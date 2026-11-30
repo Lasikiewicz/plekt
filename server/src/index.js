@@ -238,7 +238,7 @@ async function dispatch(req, res) {
     if (path === "playstate-aliases" || path.startsWith("playstate-aliases/")) return handlePlaystateAliases(req, res, path);
     if (path === "split-episode-audit" || path === "split-episode-repair" || path === "split-episode-undo") return handleSplitEpisodeRepair(req, res, path);
     if (path === "webhook-port/status") return handleWebhookPort(req, res, path);
-    if (path === "plugin-updates" || path === "plugin-updates/dismiss") return handlePluginUpdates(req, res, path);
+    if (path === "plugin-updates" || path.startsWith("plugin-updates/")) return handlePluginUpdates(req, res, path);
     if (path.startsWith("webhook-test/")) return handleWebhookTest(req, res, path);
     if (path === "playback-progress") return handlePlaybackProgressList(req, res);
     if (path === "playback-progress/watch") return handlePlaybackProgressWatch(req, res);

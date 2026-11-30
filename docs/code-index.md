@@ -101,7 +101,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `plembfin-backups/restore` | `handlePlektRestore` | `routes/plektRestore.js` |
 | `plembfin-backups/upload` | `handlePlektRestoreUpload` | `routes/plektRestore.js` |
 | `plembfin-backups` | `handlePlektBackups` | `routes/backups.js` |
-| `plugin-updates`, `plugin-updates/dismiss` | `handlePluginUpdates` | `routes/pluginUpdates.js` |
+| `plugin-updates`, `startsWith("plugin-updates/")` | `handlePluginUpdates` | `routes/pluginUpdates.js` |
 | `poster-batch` | `handlePosterBatch` | `routes/metadata.js` |
 | `poster` | `handlePoster` | `routes/metadata.js` |
 | `rating-sync/status`, `rating-sync/run`, `rating-sync/push`, `rating-sync/retry`, `rating-sync` | `handleRatingSync` | `routes/ratingSync.js` |
@@ -481,7 +481,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexTokenManager.js`: ensurePlexServerOwnership, getValidPlexServerToken, getValidPlexToken
 - `plexWatchlistClient.js`: add, addPlexWatchlistItem, capabilities, fetchPlexWatchlistRss, fetchPlexWatchlistSnapshot and 7 more
 - `plexWatchstate.js`: PLEX_WATCHED_ROLLBACK_GRACE_MS, embyLikeUnplayedIsPartWatchedClear, isNewerPlexNotificationWatch, plexHeldStoredResume, plexUnplayedHasWatchEvidence and 3 more
-- `pluginUpdates.js`: PLUGIN_REPOS, comparePluginVersions, dismissPluginUpdate, displayPluginVersion, latestPluginRelease and 6 more
+- `pluginUpdates.js`: PLUGIN_REPOS, comparePluginVersions, dismissPluginUpdate, displayPluginVersion, latestPluginRelease and 7 more
 - `posterCache.js`: ARTWORK_SIZES, ARTWORK_WEBP_EFFORT, cacheArtworkFromUrl, cacheBackdropFromUrl, cacheLogoFromUrl and 8 more
 - `processErrorHandlers.js`: installProcessErrorHandlers
 - `processRole.js`: createInstanceId, resolveProcessRole, roleHasWeb, roleHasWorker

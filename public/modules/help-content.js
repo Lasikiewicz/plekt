@@ -366,7 +366,7 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
           <li>Disable any built-in Emby webhook posting to the same Plekt server, then play and pause an item and check Plekt's <b>Sync Activity</b> for incoming events.</li>
         </ol>
         <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">No Emby Premiere subscription is required. Tested on Emby Server 4.10.1.0; other versions are unverified. Progress is sent at most every 30 seconds. Plekt's scheduled sync catches up missed activity.</p>
-        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Emby Plugin Update Available</b> in the sidebar when a newer plugin release is out.</p>
+        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Emby Plugin Update Available</b> in the sidebar when a newer plugin release is out. After updating and restarting Emby, select <b>Recheck</b> on the notice to clear it.</p>
         ${pluginConfirm}
         </div>
         </div>
@@ -454,7 +454,7 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
             </div>
           </li>
         </ol>
-        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Jellyfin Plugin Update Available</b> in the sidebar when a newer plugin release is out.</p>
+        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Jellyfin Plugin Update Available</b> in the sidebar when a newer plugin release is out. After updating and restarting Jellyfin, select <b>Recheck</b> on the notice to clear it.</p>
         ${pluginConfirm}
         </div>
         </div>

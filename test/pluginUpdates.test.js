@@ -11,9 +11,10 @@ import {
   resetPluginReleaseCache,
   webhookPluginReport,
   latestPluginRelease,
+  recheckInstalledPlugin,
 } from "../server/src/utils/pluginUpdates.js";
 import { getOnboardingState, saveOnboardingState } from "../server/src/utils/onboardingStore.js";
-import { setRuntimeState } from "../server/src/utils/configStore.js";
+import { loadRuntimeState, setRuntimeState } from "../server/src/utils/configStore.js";
 
 test("plugin versions normalize and compare across three and four parts", () => {
   assert.equal(normalizePluginVersion("v0.1.1"), "0.1.1.0");
@@ -99,4 +100,21 @@ test("notice shows only for plugin-connected providers that are behind, and dism
     saveOnboardingState({ acknowledgements: original.acknowledgements });
     await setRuntimeState({ pluginVersionsSeen: {}, pluginUpdateDismissed: {} });
   }
+});
+
+test("recheck records the version the server reports and explains failures", async () => {
+  const now = Date.now();
+  const status = async () => ({ updates: [] });
+  const connected = () => true;
+  await setRuntimeState({ pluginVersionsSeen: {} });
+
+  const ok = await recheckInstalledPlugin("emby", { now, connected, status, readInstalled: async () => "0.1.2.0" });
+  assert.deepEqual(ok, { installedVersion: "0.1.2", updates: [] });
+  assert.deepEqual((await loadRuntimeState()).pluginVersionsSeen.emby, { version: "0.1.2.0", seenAt: now });
+
+  assert.match((await recheckInstalledPlugin("emby", { connected: () => false, status })).error, /not connected to Emby/);
+  assert.match((await recheckInstalledPlugin("jellyfin", { connected, status, readInstalled: async () => { throw new Error("down"); } })).error, /Could not reach Jellyfin/);
+  assert.match((await recheckInstalledPlugin("jellyfin", { connected, status, readInstalled: async () => null })).error, /does not list the Plekt plugin/);
+  assert.equal((await recheckInstalledPlugin("plex", { connected, status })).error, "Unknown plugin");
+  assert.equal((await loadRuntimeState()).pluginVersionsSeen.jellyfin, undefined);
 });

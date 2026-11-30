@@ -35,11 +35,11 @@ https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifes
 
 ## Check it worked
 
-Play something or mark a title watched, then open [Settings → Webhooks](/docs/settings/webhooks/). The notice clears once the updated plugin sends an event.
+Open [Settings → Webhooks](/docs/settings/webhooks/) and select **Recheck** on the notice. Plekt asks your server which plugin version it has loaded and clears the notice if it is current. The notice also clears on its own the next time the updated plugin sends an event.
 
 Notice still there?
 
-- Make sure the server restarted.
+- Make sure the server restarted. A replaced plugin only loads after a restart.
 - Make sure only one copy of the plugin is installed.
 - Use the **Test** button on Settings → Webhooks to confirm events reach Plekt.
 

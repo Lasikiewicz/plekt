@@ -3,7 +3,8 @@
 // GET /api/plugin-updates lists plugin-connected providers whose plugin is older
 // than the newest GitHub release. The sidebar shows a notice above the sync status
 // that opens Settings > Webhooks; Settings > Webhooks and the Media Servers cards
-// list each update with its release link and the plekt.net Plugin Update Guide. Opening Settings > Webhooks re-checks.
+// list each update with its release link, the plekt.net Plugin Update Guide and a
+// Recheck button that asks the server which plugin version it has loaded. Opening Settings > Webhooks re-checks.
 // Dismissing the sidebar notice hides those versions until a newer release exists.
 import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.1";
 import { state } from "./state.js?v=2.4.0.0.1";
@@ -12,6 +13,8 @@ const POLL_MS = 60 * 60 * 1000;
 const PLUGIN_UPDATE_GUIDE_URL = "https://plekt.net/docs/update-emby-jellyfin-plugin/";
 let pollTimer = null;
 let updates = [];
+// Recheck results per provider, kept after the notice clears so the outcome stays visible.
+const recheckMessages = new Map();
 
 function byId(id) {
   return typeof document === "undefined" ? null : document.getElementById(id);
@@ -36,27 +39,76 @@ function fillNotice(container, update) {
   guide.target = "_blank";
   guide.rel = "noopener noreferrer";
   guide.textContent = "Plugin Update Guide";
-  container.append(text, link, guide);
+  const recheck = document.createElement("button");
+  recheck.type = "button";
+  recheck.className = "button-primary sync-action-btn sync-tool-button plugin-update-recheck";
+  recheck.textContent = "Recheck";
+  recheck.title = `Ask ${update.provider === "emby" ? "Emby" : "Jellyfin"} which Plekt plugin version is installed`;
+  recheck.addEventListener("click", () => { recheckPlugin(update.provider, recheck); });
+  container.append(text, link, guide, recheck);
+}
+
+function messageRow(provider) {
+  const message = recheckMessages.get(provider);
+  if (!message) return null;
+  const row = document.createElement("div");
+  row.className = `plugin-update-recheck-result${message.error ? " is-error" : ""}`;
+  row.setAttribute("role", "status");
+  row.textContent = message.text;
+  return row;
+}
+
+async function recheckPlugin(provider, button) {
+  const label = provider === "emby" ? "Emby" : "Jellyfin";
+  button.disabled = true;
+  button.textContent = "Checking...";
+  let body = {};
+  try {
+    const response = await fetch("/api/plugin-updates/recheck", {
+      method: "POST",
+      headers: { ...buildAuthHeaders(state.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ provider }),
+    });
+    body = await response.json().catch(() => ({}));
+    if (!response.ok && !body.error) body.error = `Recheck failed (HTTP ${response.status}).`;
+  } catch {
+    body = { error: `Could not reach Plekt to recheck the ${label} plugin.` };
+  }
+  if (Array.isArray(body.updates)) updates = body.updates;
+  const stillBehind = updates.some((item) => item.provider === provider);
+  recheckMessages.set(provider, body.error
+    ? { error: true, text: body.error }
+    : { text: stillBehind
+      ? `${label} reports plugin ${body.installedVersion}. Restart ${label} Server after replacing the plugin, then recheck.`
+      : `${label} plugin ${body.installedVersion} is up to date.` });
+  render();
 }
 
 function renderCard(provider) {
   const container = byId(`${provider}PluginUpdateNotice`);
   if (!container) return;
   const update = updates.find((item) => item.provider === provider);
+  const message = messageRow(provider);
   container.replaceChildren();
-  container.classList.toggle("hidden", !update);
+  container.classList.toggle("hidden", !update && !message);
+  container.classList.toggle("is-result", !update && Boolean(message));
   if (update) fillNotice(container, update);
+  if (message) container.append(message);
 }
 
 function renderWebhooksList() {
   const container = byId("webhooksPluginUpdateNotice");
   if (!container) return;
   container.replaceChildren();
-  container.classList.toggle("hidden", !updates.length);
-  for (const update of updates) {
+  const providers = [...new Set([...updates.map((item) => item.provider), ...recheckMessages.keys()])];
+  container.classList.toggle("hidden", !providers.length);
+  for (const provider of providers) {
+    const update = updates.find((item) => item.provider === provider);
     const row = document.createElement("div");
-    row.className = "plugin-update-notice";
-    fillNotice(row, update);
+    row.className = update ? "plugin-update-notice" : "plugin-update-notice is-result";
+    if (update) fillNotice(row, update);
+    const message = messageRow(provider);
+    if (message) row.append(message);
     container.append(row);
   }
 }
@@ -160,5 +212,6 @@ export function stopPluginUpdateNotice() {
   if (pollTimer) window.clearInterval(pollTimer);
   pollTimer = null;
   updates = [];
+  recheckMessages.clear();
   render();
 }

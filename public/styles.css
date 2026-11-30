@@ -39733,6 +39733,25 @@ html.light-mode .remote-restore-group {
   font-weight: 600;
 }
 
+.plugin-update-notice .plugin-update-recheck {
+  margin-left: auto;
+}
+
+.plugin-update-notice.is-result {
+  border-color: var(--line-strong);
+  background: transparent;
+}
+
+.plugin-update-recheck-result {
+  flex-basis: 100%;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+.plugin-update-recheck-result.is-error {
+  color: var(--red);
+}
+
 .plugin-update-notice-list {
   display: flex;
   flex-direction: column;

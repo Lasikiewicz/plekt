@@ -6,10 +6,13 @@
 // reports an update when the reported version is older. A reported version proves
 // the plugin is installed. An event without a version counts as an older plugin
 // only when the webhook connection is marked as the plugin ("Plugin - Connected").
+// The Recheck button reads the installed version from the server's /Plugins list.
 import { fetchWithTimeout } from "./outbound.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
 import { getOnboardingState } from "./onboardingStore.js";
 import { getActiveDataDir } from "./userContext.js";
+import { getMediaConnection, resolveConnectedProviderConfig } from "./mediaConnectionRepo.js";
+import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
 
 export const PLUGIN_REPOS = Object.freeze({
   emby: "Lasikiewicz/emby-plugin-plekt",
@@ -164,4 +167,41 @@ export async function dismissPluginUpdate(provider, version) {
   const state = await loadRuntimeState();
   await setRuntimeState({ pluginUpdateDismissed: { ...(state?.pluginUpdateDismissed || {}), [provider]: normalized } });
   return true;
+}
+
+// Ask the connected server which Plekt plugin version it has loaded. Emby and
+// Jellyfin both list loaded plugins at /Plugins; a replaced DLL shows its new
+// version only after the server restarts.
+async function readInstalledPluginVersion(provider) {
+  const config = resolveConnectedProviderConfig(provider);
+  const headers = provider === "emby"
+    ? { Accept: "application/json", "X-Emby-Token": config.apiKey }
+    : jellyfinAuthHeaders(config);
+  const response = await fetchWithTimeout(`${config.baseUrl}/Plugins`, { headers, lane: "sync" }, 10000);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const plugins = await response.json();
+  const plugin = (Array.isArray(plugins) ? plugins : []).find((item) => /^plekt$/i.test(String(item?.Name || "").trim()));
+  return plugin ? normalizePluginVersion(plugin.Version) : null;
+}
+
+// Recheck button: record the installed version straight from the server, then
+// return the refreshed status. Errors explain why the notice could not be cleared.
+export async function recheckInstalledPlugin(provider, { now = Date.now(), connected = getMediaConnection, readInstalled = readInstalledPluginVersion, status = pluginUpdateStatus } = {}) {
+  if (!PLUGIN_REPOS[provider]) return { error: "Unknown plugin" };
+  const name = PLUGIN_NAMES[provider];
+  if (!connected(provider)) {
+    return { error: `Plekt is not connected to ${name}, so it cannot ask which plugin version is installed.` };
+  }
+  let version;
+  try {
+    version = await readInstalled(provider);
+  } catch {
+    return { error: `Could not reach ${name} to read the installed plugin version.` };
+  }
+  if (version === null) return { error: `${name} does not list the Plekt plugin. If you just installed it, restart ${name} Server.` };
+  if (!version) return { error: `${name} reported a plugin version Plekt could not read.` };
+  const state = await loadRuntimeState();
+  await setRuntimeState({ pluginVersionsSeen: { ...(state?.pluginVersionsSeen || {}), [provider]: { version, seenAt: now } } });
+  seenWrites.set(`${getActiveDataDir()}|${provider}`, { version, at: now });
+  return { installedVersion: displayPluginVersion(version), ...(await status({ now, refresh: true })) };
 }
