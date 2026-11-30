@@ -201,7 +201,7 @@ function renderServers() {
             ` : ""}
           </div>
         ` : ""}
-        ${server.tested ? `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-panel="${provider}"></div>` : ""}
+        ${server.tested ? `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-panel="${provider}" data-library-monitoring-autosave></div>` : ""}
         <div class="setup-server-row-actions">
           <div class="setup-server-row-meta">
             ${server.baseUrl ? `

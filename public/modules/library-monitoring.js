@@ -11,6 +11,9 @@ const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const discoveryCache = new Map();
 const draftSelection = new Map();
 const busyProviders = new Set();
+// Onboarding hosts save on every tick; a tick made while a save is running is
+// saved once that save finishes.
+const autosavePending = new Set();
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
@@ -247,6 +250,11 @@ function bindMonitoringPanel(container, provider, monitoring) {
       const draft = getDraftSet(provider, monitoring);
       if (input.checked) draft.add(String(input.value));
       else draft.delete(String(input.value));
+      if (container.hasAttribute("data-library-monitoring-autosave")) {
+        if (busyProviders.has(provider)) autosavePending.add(provider);
+        else void saveProviderLibraries(provider);
+        return;
+      }
       renderProviderMonitoringPanel(provider);
     });
   });
@@ -352,6 +360,7 @@ async function saveProviderLibraries(provider) {
     });
   } finally {
     busyProviders.delete(provider);
+    if (autosavePending.delete(provider)) void saveProviderLibraries(provider);
   }
 }
 
@@ -370,4 +379,5 @@ export function resetLibraryMonitoringCache() {
   discoveryCache.clear();
   draftSelection.clear();
   busyProviders.clear();
+  autosavePending.clear();
 }

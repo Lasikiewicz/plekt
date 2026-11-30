@@ -53,7 +53,7 @@ test("media server toggles use the shared choice-box layout", () => {
   assert.match(html, /settings-choice-grid setup-server-toggles/);
   assert.match(html, /data-setup-watchlist-toggle/);
   assert.match(html, /data-setup-import-toggle="plex"/);
-  assert.match(html, /data-library-monitoring-panel="plex"/, "a tested server hosts the monitored libraries checklist");
+  assert.match(html, /data-library-monitoring-panel="plex" data-library-monitoring-autosave/, "a tested server hosts the auto-saving monitored libraries checklist");
   assert.doesNotMatch(html, /data-library-monitoring-panel="emby"/, "an untested server has no checklist yet");
 });
 
@@ -65,6 +65,9 @@ test("onboarding holds Continue until tested servers have libraries and hides th
   assert.match(onboarding, /data-setup-action="continue" disabled/);
   const css = fs.readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.page-shell\[data-active-view="setup"\] #librarySelectionBanner \{\s*display: none;/);
+  assert.match(css, /\[data-library-monitoring-autosave\] \.library-monitoring-save \{\s*display: none;/);
+  const monitoring = fs.readFileSync(new URL("../public/modules/library-monitoring.js", import.meta.url), "utf8");
+  assert.match(monitoring, /hasAttribute\("data-library-monitoring-autosave"\)/, "onboarding ticks save straight away");
 });
 
 test("Import & sync hosts One Time Imports for Tautulli and Netflix", () => {

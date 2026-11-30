@@ -31474,6 +31474,11 @@ html.light-mode .manual-watch-review-inline-bar {
   display: none;
 }
 
+/* Onboarding saves each tick straight away, so it has no Save button. */
+[data-library-monitoring-autosave] .library-monitoring-save {
+  display: none;
+}
+
 .library-selection-banner-copy {
   display: flex;
   flex-direction: column;

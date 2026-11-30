@@ -46,7 +46,8 @@ as side-by-side checkbox cards in one Other options section, stacking on mobile.
   Settings → Media Servers. No server is actually required - Plekt also works from
   manually marking titles watched (via search), so this step can be skipped like any other
   optional one. Each connected server shows the same **Monitored libraries** checklist as
-  Settings → Media Servers, and Continue stays disabled until every connected server has at
+  Settings → Media Servers, except that each tick saves straight away (no Save button),
+  and Continue stays disabled until every connected server has at
   least one saved library, because server imports only read selected libraries. The app-wide
   "No libraries selected" banner is hidden while the wizard is open.
 - **Metadata** - TMDB save/test, plus a note on which providers (TheTVDB, Fanart.tv) are
