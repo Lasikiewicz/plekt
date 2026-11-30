@@ -6,7 +6,8 @@
 // reports an update when the reported version is older. A reported version proves
 // the plugin is installed. An event without a version counts as an older plugin
 // only when the webhook connection is marked as the plugin ("Plugin - Connected").
-// The Recheck button reads the installed version from the server's /Plugins list.
+// The Recheck button, and opening Settings > Webhooks when no version is on
+// record, read the installed version from the server's /Plugins list.
 import { fetchWithTimeout } from "./outbound.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
 import { getOnboardingState } from "./onboardingStore.js";
@@ -129,9 +130,50 @@ export async function latestPluginRelease(provider, { now = Date.now(), fetchRel
 export function resetPluginReleaseCache() {
   releaseCache.clear();
   seenWrites.clear();
+  installedLookups.clear();
 }
 
-export async function pluginUpdateStatus({ now = Date.now(), latestRelease = latestPluginRelease, refresh = false } = {}) {
+// Opening Settings > Webhooks asks a connected server for the installed plugin
+// version when no event has reported one yet (for example right after upgrading
+// from a plugin that did not send PluginVersion). At most once per account and
+// provider every few minutes; failures and unlisted plugins are silent.
+const INSTALLED_LOOKUP_INTERVAL_MS = 5 * 60 * 1000;
+const installedLookups = new Map();
+
+async function fillMissingPluginVersions({ now, connected, readInstalled }) {
+  const state = await loadRuntimeState();
+  const seen = state?.pluginVersionsSeen || {};
+  const found = {};
+  for (const provider of Object.keys(PLUGIN_REPOS)) {
+    const report = seen[provider];
+    if (report?.version && now - Number(report.seenAt || 0) < ACTIVE_WINDOW_MS) continue;
+    const key = `${getActiveDataDir()}|${provider}`;
+    if (now - Number(installedLookups.get(key) || 0) < INSTALLED_LOOKUP_INTERVAL_MS) continue;
+    installedLookups.set(key, now);
+    try {
+      if (!connected(provider)) continue;
+      const version = await readInstalled(provider);
+      if (!version) continue;
+      found[provider] = { version, seenAt: now };
+      seenWrites.set(key, { version, at: now });
+    } catch {
+      // Advisory only; the label falls back to "Plugin - Connected".
+    }
+  }
+  if (Object.keys(found).length) {
+    const latest = await loadRuntimeState();
+    await setRuntimeState({ pluginVersionsSeen: { ...(latest?.pluginVersionsSeen || {}), ...found } });
+  }
+}
+
+export async function pluginUpdateStatus({
+  now = Date.now(),
+  latestRelease = latestPluginRelease,
+  refresh = false,
+  connected = getMediaConnection,
+  readInstalled = readInstalledPluginVersion,
+} = {}) {
+  if (refresh) await fillMissingPluginVersions({ now, connected, readInstalled });
   const webhooks = getOnboardingState()?.acknowledgements?.webhooks || {};
   const state = await loadRuntimeState();
   const seen = state?.pluginVersionsSeen || {};

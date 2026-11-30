@@ -125,3 +125,28 @@ test("status lists the installed plugin version reported by recent events", asyn
   const { installed } = await pluginUpdateStatus({ now, latestRelease: async () => ({ version: "0.1.2.0", url: "u" }) });
   assert.deepEqual(installed, { emby: "0.1.2" });
 });
+
+test("opening Settings > Webhooks reads a missing plugin version from the connected server", async () => {
+  resetPluginReleaseCache();
+  const now = Date.now();
+  const latestRelease = async () => ({ version: "0.1.2.0", url: "u" });
+  await setRuntimeState({ pluginVersionsSeen: { emby: { version: "0.1.2.0", seenAt: now }, jellyfin: { version: "", seenAt: now } } });
+  const asked = [];
+  const readInstalled = async (provider) => { asked.push(provider); return "0.1.2.0"; };
+  const connected = () => true;
+  assert.deepEqual((await pluginUpdateStatus({ now, latestRelease, connected, readInstalled })).installed, { emby: "0.1.2" }, "no lookup without refresh");
+  const { installed } = await pluginUpdateStatus({ now, latestRelease, connected, readInstalled, refresh: true });
+  assert.deepEqual(asked, ["jellyfin"], "only the provider without a version is asked");
+  assert.deepEqual(installed, { emby: "0.1.2", jellyfin: "0.1.2" });
+  assert.deepEqual((await loadRuntimeState()).pluginVersionsSeen.jellyfin, { version: "0.1.2.0", seenAt: now });
+
+  await setRuntimeState({ pluginVersionsSeen: {} });
+  resetPluginReleaseCache();
+  asked.length = 0;
+  await pluginUpdateStatus({ now, latestRelease, connected: (p) => p === "emby", readInstalled: async (p) => { asked.push(p); return null; }, refresh: true });
+  assert.deepEqual(asked, ["emby"], "unconnected providers are not asked");
+  assert.deepEqual((await loadRuntimeState()).pluginVersionsSeen, {}, "an unlisted plugin records nothing");
+  await pluginUpdateStatus({ now: now + 1000, latestRelease, connected, readInstalled: async (p) => { asked.push(p); return null; }, refresh: true });
+  assert.deepEqual(asked, ["emby"], "lookups are throttled per provider");
+  await setRuntimeState({ pluginVersionsSeen: {} });
+});
