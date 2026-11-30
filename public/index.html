@@ -2435,7 +2435,7 @@
                               <span>Enable scheduled local snapshots of watched state, playstate, and resume progress</span>
                             </summary>
                             <div class="tool-item-row" style="padding: var(--space-3); width: 100%;">
-                              <div class="backup-settings-grid backup-settings-inline">
+                              <div class="backup-settings-grid backup-settings-inline" data-backup-admin-control>
                                 <div class="backup-settings-center">
                                   <label class="field-label">
                                     Backup time (local)
@@ -2450,19 +2450,19 @@
                               <div id="watchBackupRuntime" class="backup-runtime" aria-live="polite"></div>
                               <div id="watchBackupProgress" class="backup-progress hidden" role="progressbar" aria-label="Backup in progress"><span class="backup-progress-bar"></span></div>
                               <div class="backup-settings-grid backup-settings-inline" style="margin-top: var(--space-2);">
-                                <label class="checkbox-label backup-enable-row">
+                                <label class="checkbox-label backup-enable-row" data-backup-admin-control>
                                   <input id="watchBackupEnabled" type="checkbox" />
                                   <span>Enable daily backups</span>
                                 </label>
                                 <div class="backup-settings-right">
-                                  <button id="saveWatchBackupConfigButton" class="button-primary sync-action-btn sync-tool-button" type="button">Save Schedule</button>
+                                  <button id="saveWatchBackupConfigButton" class="button-primary sync-action-btn sync-tool-button" type="button" data-backup-admin-control>Save Schedule</button>
                                   <button id="createWatchBackupButton" class="button-ghost sync-action-btn sync-tool-button" type="button">Back Up Now</button>
                                 </div>
                               </div>
                             </div>
                           </details>
 
-                          <details id="local-plembfin-backups" class="sync-tool-details">
+                          <details id="local-plembfin-backups" class="sync-tool-details" data-backup-full>
                             <summary class="accordion-header">
                               <div class="sync-tool-summary-title">
                                 <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
@@ -2527,7 +2527,7 @@
                         <div>
                           <ul>
                             <li><b>Local Watch History Backups</b><span>Creates daily snapshots of watched state, playstate, and resume progress on the server. No passphrase is needed; scheduling and <b>Back Up Now</b> work when enabled.</span></li>
-                            <li><b>Local Plekt Backups</b><span>Creates a full encrypted export of the database and saved settings, including credentials and API keys. The browser encrypts it with your passphrase and Plekt never stores the plaintext. Use at least 12 characters; a lost passphrase cannot be recovered.</span><span>Saving the passphrase lets scheduled backups run without an open browser. If it is not saved, only <b>Back Up Now</b> works.</span></li>
+                            <li data-backup-full><b>Local Plekt Backups</b><span>Creates a full encrypted export of the database and saved settings, including credentials and API keys. The browser encrypts it with your passphrase and Plekt never stores the plaintext. Use at least 12 characters; a lost passphrase cannot be recovered.</span><span>Saving the passphrase lets scheduled backups run without an open browser. If it is not saved, only <b>Back Up Now</b> works.</span></li>
                           </ul>
                         </div>
                       </div>
@@ -2546,7 +2546,9 @@
                         <span>Configure each remote backup location and its watch-history / full backup settings</span>
                       </div>
                       <div style="display: flex; flex-direction: column; gap: var(--space-3);">
-                          <details id="remote-schedule-settings" class="sync-tool-details">
+                          <p id="backupSharedNote" class="muted-copy backup-shared-note"></p>
+                          <div id="backupSectionsPanel" data-backup-admin-control></div>
+                          <details id="remote-schedule-settings" class="sync-tool-details" data-backup-admin-control>
                             <summary class="accordion-header">
                               <div class="sync-tool-summary-title">
                                 <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
@@ -2632,7 +2634,8 @@
                             </div>
                           </details>
 
-                          <div id="backupDestinationCards" class="backup-dest-accordions"></div>
+                          <div id="backupDestinationCards" class="backup-dest-accordions" data-backup-admin-control></div>
+                          <div id="backupDestinationStatus" class="backup-dest-status-list" data-backup-status-only aria-live="polite"></div>
                       </div>
                     </article>
                   </div>
@@ -2646,11 +2649,11 @@
                       <div class="settings-help-content">
                         <div>
                           <ul>
-                            <li><b>Remote Schedule &amp; Encryption</b><span>Sets the daily schedule, default retention counts, and shared encryption passphrase for remote backups.</span></li>
-                            <li><b>Remote Destinations</b><span>Each added target (Backblaze B2, Dropbox, S3-compatible, WebDAV, or external mounted folder) has its own Watch History and Full Plekt toggles, retention override (Dropbox defaults to 2 full backups), and targeted Back Up Now buttons.</span></li>
+                            <li data-backup-admin-control><b>Remote Schedule &amp; Encryption</b><span>Sets the daily schedule, default retention counts, and shared encryption passphrase for remote backups.</span></li>
+                            <li data-backup-admin-control><b>Remote Destinations</b><span>Each added target (Backblaze B2, Dropbox, S3-compatible, WebDAV, or external mounted folder) has its own Watch History and Full Plekt toggles, retention override (Dropbox defaults to 2 full backups), and targeted Back Up Now buttons.</span></li>
                           </ul>
                         </div>
-                        <div id="backupDestinationHelpGuides" class="backup-help-guides"></div>
+                        <div id="backupDestinationHelpGuides" class="backup-help-guides" data-backup-admin-control></div>
                       </div>
                     </article>
                   </div>
@@ -2680,7 +2683,7 @@
                             </summary>
                             <div class="tool-item-row" style="padding: var(--space-3); width: 100%;">
                               <div id="watchBackupList" class="watch-backup-list" data-watch-backup-list="local" aria-live="polite"></div>
-                              <div class="restore-upload-panel" style="margin-top: var(--space-2);">
+                              <div class="restore-upload-panel" style="margin-top: var(--space-2);" data-backup-admin-control>
                                 <input id="watchBackupUploadFile" type="file" accept=".gz,application/gzip,application/x-gzip" hidden />
                                 <button id="chooseWatchBackupFileButton" class="button-ghost sync-action-btn sync-tool-button" type="button">Add Watch-History File</button>
                                 <span id="watchBackupUploadStatus">No watch-history file selected</span>
@@ -2688,7 +2691,7 @@
                             </div>
                           </details>
 
-                          <details id="local-plembfin-restore" class="sync-tool-details">
+                          <details id="local-plembfin-restore" class="sync-tool-details" data-backup-full>
                             <summary class="accordion-header">
                               <div class="sync-tool-summary-title">
                                 <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
@@ -2742,7 +2745,7 @@
                             </div>
                           </details>
 
-                          <details id="remote-plembfin-restore" class="sync-tool-details">
+                          <details id="remote-plembfin-restore" class="sync-tool-details" data-backup-full>
                             <summary class="accordion-header">
                               <div class="sync-tool-summary-title">
                                 <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
@@ -2777,9 +2780,9 @@
                         <div>
                           <ul>
                             <li><b>Local Watch History Restore</b><span>Restores watched state, playstate, and resume progress from a watch-history file stored locally or uploaded from your computer. The selected backup becomes the source of truth, preserves watch dates, and pushes the restored state to Plex, Emby, and Jellyfin.</span><span>During the restore, scheduled sync and incoming webhooks are paused so the restored state cannot be overwritten mid-run.</span></li>
-                            <li><b>Local Plekt Restore</b><span>Restores an encrypted full Plekt backup containing database data and saved settings, including credentials and API keys. Enter the same passphrase used when the backup was created.</span></li>
+                            <li data-backup-full><b>Local Plekt Restore</b><span>Restores an encrypted full Plekt backup containing database data and saved settings, including credentials and API keys. Enter the same passphrase used when the backup was created.</span></li>
                             <li><b>Remote Watch History Restore</b><span>Restores a watch-history backup mirrored to a configured remote destination. It uses the same source-of-truth restore process and preserves the recorded watch dates.</span></li>
-                            <li><b>Remote Plekt Restore</b><span>Restores an encrypted full Plekt backup from remote storage. The original encryption passphrase is required before the saved data can be read.</span></li>
+                            <li data-backup-full><b>Remote Plekt Restore</b><span>Restores an encrypted full Plekt backup from remote storage. The original encryption passphrase is required before the saved data can be read.</span></li>
                           </ul>
                         </div>
                       </div>

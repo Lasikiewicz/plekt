@@ -97,3 +97,25 @@ test("S3 upload reports the provider's error", async (t) => {
   });
   await assert.rejects(adapter.upload(filePath, "plembfin-backup-20260927T000000Z.encrypted.json"), /S3 upload failed \(403\): <Error>SignatureDoesNotMatch/);
 });
+
+test("S3 list returns only files directly under the prefix, not users' subfolders", async (t) => {
+  const keys = [
+    "plekt/plekt-watch-history-20260101T000000Z.json.gz",
+    "plekt/alice/plekt-watch-history-20260102T000000Z.json.gz",
+    "plekt/notes.txt",
+  ];
+  const server = http.createServer((req, res) => {
+    req.resume();
+    const contents = keys.map((key) => `<Contents><Key>${key}</Key><Size>1</Size><LastModified>2026-01-01T00:00:00.000Z</LastModified></Contents>`).join("");
+    res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult>${contents}</ListBucketResult>`);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+
+  const adapter = createS3Adapter({
+    type: "s3",
+    settings: { endpoint: `http://127.0.0.1:${server.address().port}`, region: "us-east-1", bucket: "bucket", accessKeyId: "AKID", prefix: "plekt" },
+    secrets: { secretAccessKey: "secret" },
+  });
+  assert.deepEqual((await adapter.list()).map((file) => file.name), ["plekt-watch-history-20260101T000000Z.json.gz"]);
+});

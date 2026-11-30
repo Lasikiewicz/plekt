@@ -6,6 +6,7 @@ import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.6"
 import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.4.0.0.6";
 import { updateAdminCredentials } from "./auth.js?v=2.4.0.0.6";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.6";
+import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.4.0.0.6";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _supervised = false;
@@ -226,6 +227,7 @@ function renderUserRow(user, supervised) {
                 <p class="message user-action-status" role="status" aria-live="polite"></p>
               </div>
             </details>
+            ${renderUserBackupsSection(user)}
           </div>
         </article>
       </div>
@@ -240,6 +242,10 @@ function renderUserRow(user, supervised) {
                 <li>
                   <b>Data folder</b>
                   <span><code>data/users/${name}</code></span>
+                </li>
+                <li>
+                  <b>Backups</b>
+                  <span>Back up, restore, download or delete this user's watch-history backups. Remote copies go to the user's own folder on each shared destination.</span>
                 </li>
                 <li>
                   <b>Webhook path</b>
@@ -465,6 +471,7 @@ export function initSettingsUsers({ authHeaders } = {}) {
 
   const list = document.querySelector("#usersList");
   if (list) bindListEvents(list);
+  if (list) bindUserBackupsPanel(list, { authHeaders: () => _authHeaders() });
 
   const selfServiceForm = document.querySelector("#userPasswordForm");
   selfServiceForm?.addEventListener("submit", async (event) => {

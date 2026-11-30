@@ -11,6 +11,7 @@ import {
   openSettingsPickerModal,
   renderServiceCardGrid,
 } from "./settings-ui.js?v=2.4.0.0.6";
+import { backupSectionsLine, renderBackupSectionsSettings } from "./backup-sections.js?v=2.4.0.0.6";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
@@ -498,6 +499,56 @@ function formatTypeRuntime(entry, enabled) {
   return `<span class="muted-copy">Last synced ${escapeHtml(when)}</span>`;
 }
 
+// Shared destinations: one line for the install administrator, and for anyone
+// else the folder their backups go to (or that none is set up yet).
+function sharedBackupNote({ destinations = [], folderKey = "" } = {}) {
+  if (!document.documentElement.classList.contains("backup-status-only")) {
+    return "Every user backs up into their own subfolder of each destination. Retention and restore lists only see that user's subfolder.";
+  }
+  if (!destinations.some((destination) => destination.enabled)) {
+    return "Your administrator has not set up a backup destination.";
+  }
+  const folder = folderKey ? ` Your backups go to your own folder, ${folderKey}.` : " Your backups go to your own folder, created on your first remote backup.";
+  return `Your administrator manages these backup destinations.${folder}`;
+}
+
+// Status-only list for anyone but the install administrator: no endpoints,
+// credentials or settings, just the last result and a Back Up Now button.
+export function renderSharedBackupStatus(container, { destinations = [], statusMap = {}, sections = null, onChanged, setMessage = () => {} } = {}) {
+  if (!container) return;
+  const enabled = destinations.filter((destination) => destination.enabled && destination.settings?.backupWatchHistory !== false);
+  container.innerHTML = backupSectionsLine(sections) + enabled.map((destination) => {
+    const form = DESTINATION_FORMS[destination.type];
+    const status = statusMap[destination.id] || {};
+    const runtime = status.watchHistory || (status.lastSuccessAt && !status.fullBackup ? status : null);
+    return `
+      <div class="backup-dest-status-row" data-shared-dest-id="${escapeAttribute(destination.id)}">
+        <div>
+          <b>${escapeHtml(destination.label || form?.label || destination.type)}</b>
+          ${formatTypeRuntime(runtime, true)}
+        </div>
+        <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-shared-backup-now>Back Up Now</button>
+      </div>`;
+  }).join("");
+  container.querySelectorAll("[data-shared-backup-now]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const id = button.closest("[data-shared-dest-id]")?.dataset.sharedDestId || "";
+      button.disabled = true;
+      button.textContent = "Backing up...";
+      try {
+        await postDestinationAction({ action: "create", remote: true, destinationId: id });
+        setMessage("Watch-history backup uploaded.", "success");
+        await onChanged?.();
+      } catch (error) {
+        setMessage(error.message || "Backup failed.", "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Back Up Now";
+      }
+    });
+  });
+}
+
 function buildAccordionEntries(destinations) {
   const ordered = [...destinations].sort((a, b) => Number(Boolean(b.enabled)) - Number(Boolean(a.enabled)));
   const entries = [];
@@ -539,9 +590,19 @@ export function renderBackupDestinationAccordions(container, {
   onChanged,
   setMessage = () => {},
   openConfirmDialog = async () => false,
+  folderKey = "",
 } = {}) {
   if (!container) return;
   renderBackupDestinationHelpGuides(document.getElementById("backupDestinationHelpGuides"));
+  const sharedNote = document.getElementById("backupSharedNote");
+  if (sharedNote) sharedNote.textContent = sharedBackupNote({ destinations, folderKey });
+  const sections = state.watchBackups?.sections || null;
+  renderSharedBackupStatus(document.getElementById("backupDestinationStatus"), { destinations, statusMap, sections, onChanged, setMessage });
+  renderBackupSectionsSettings(document.getElementById("backupSectionsPanel"), sections, {
+    post: (payload) => postBackupEndpoint("/api/watch-backups", payload),
+    onSaved: onChanged,
+    setMessage,
+  });
 
   // Preserve open accordions across re-renders (e.g. after Save, Test, Connect, Back Up Now).
   const openKeys = new Set();

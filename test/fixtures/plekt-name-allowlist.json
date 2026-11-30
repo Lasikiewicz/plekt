@@ -3446,7 +3446,7 @@
           1
         ],
         [
-          "<details id=\"local-plembfin-backups\" class=\"sync-tool-details\">",
+          "<details id=\"local-plembfin-backups\" class=\"sync-tool-details\" data-backup-full>",
           1
         ],
         [
@@ -3454,7 +3454,7 @@
           1
         ],
         [
-          "<details id=\"local-plembfin-restore\" class=\"sync-tool-details\">",
+          "<details id=\"local-plembfin-restore\" class=\"sync-tool-details\" data-backup-full>",
           1
         ],
         [
@@ -3466,7 +3466,7 @@
           1
         ],
         [
-          "<details id=\"remote-plembfin-restore\" class=\"sync-tool-details\">",
+          "<details id=\"remote-plembfin-restore\" class=\"sync-tool-details\" data-backup-full>",
           1
         ],
         [
@@ -3712,7 +3712,7 @@
           1
         ],
         [
-          "backupSetupLoading = Promise.all([api(\"/api/plembfin-backups\"), api(\"/api/watch-backups\")])",
+          "[\"backup-status-only\", \"backup-tenant-view\"].some((name) => document.documentElement.classList.contains(name)) ? null : api(\"/api/plembfin-backups\"),",
           1
         ],
         [

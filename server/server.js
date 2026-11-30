@@ -375,10 +375,11 @@ app.use(["/api", "/u/:tenant/api"], (_req, res, next) => {
 const isStreamedUpload = (req) => /^\/api\/plembfin-backups\/upload\/?$/i.test(String(req.path || ""));
 const isStreamedTenantUpload = (req) => isStreamedUpload({ path: String(req.path || "").replace(/^\/u\/[^/]+/i, "") });
 // Routes that always operate against the root install (login, logout, claim,
-// user management, and the admin's unprefixed /api/webhook). All other
-// unprefixed /api/* requests follow the active user in the session cookie.
+// user management, the admin's unprefixed /api/webhook, and encrypted full
+// backups). All other unprefixed /api/* requests, including watch-history
+// backups, follow the active user in the session cookie.
 const FULL_BACKUP_API_PREFIX = `/api/${path.basename(FULL_BACKUPS_DIR)}-backups`;
-const ROOT_ONLY_API_RE = /^\/api\/(?:webhook|login|logout|auth\/claim|users|watch-backups)(?:\/|$)/i;
+const ROOT_ONLY_API_RE = /^\/api\/(?:webhook|login|logout|auth\/claim|users)(?:\/|$)/i;
 const isRootOnlyApiPath = (pathOnly) => (
   ROOT_ONLY_API_RE.test(pathOnly)
   || pathOnly.toLowerCase() === FULL_BACKUP_API_PREFIX

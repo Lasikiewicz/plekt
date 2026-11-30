@@ -253,7 +253,11 @@ export function renderSidebarOnboardingCta() {
 async function loadBackupSetupData({ force = false } = {}) {
   if (backupSetupLoading) return backupSetupLoading;
   if (backupSetupData && !force) return backupSetupData;
-  backupSetupLoading = Promise.all([api("/api/plembfin-backups"), api("/api/watch-backups")])
+  backupSetupLoading = Promise.all([
+    // Encrypted full backups are the install administrator's own (403 for anyone else).
+    ["backup-status-only", "backup-tenant-view"].some((name) => document.documentElement.classList.contains(name)) ? null : api("/api/plembfin-backups"),
+    api("/api/watch-backups"),
+  ])
     .then(([plembfin, watch]) => {
       backupSetupData = { plembfin, watch };
       if (currentStep() === "backup" || restoreView === "remote") renderSetupPage();

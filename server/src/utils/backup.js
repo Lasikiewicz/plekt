@@ -545,7 +545,7 @@ function restoreWatchlistMedia(row) {
 // remote observation and outbound result from the source instance. The next
 // explicit Publish restored watchlist action is the only operation allowed to
 // establish new provider state.
-function createWatchlistRestoreRevision() {
+export function createWatchlistRestoreRevision() {
   const now = Date.now();
   const restoreState = getWatchlistRestoreState();
   const restoreId = restoreState.restoreId || crypto.randomUUID();

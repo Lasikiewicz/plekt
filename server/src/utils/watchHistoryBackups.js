@@ -7,8 +7,10 @@ import { DATA_DIR, FULL_BACKUPS_DIR, WATCH_HISTORY_BACKUPS_DIR } from "../paths.
 import { getActiveDataDir, isNonAdminTenantContext } from "./userContext.js";
 import { decryptCredential, encryptCredential } from "./credentialVault.js";
 import { sameServerUrl } from "./outbound.js";
-import { createAdapter, DESTINATION_TYPES } from "./backupDestinations/index.js";
+import { createAdapter, DESTINATION_TYPES, destinationWithSubfolder } from "./backupDestinations/index.js";
+import { backupFolderKey, inRootScope, isAdminBackupScope, loadUserBackupSchedule } from "./sharedBackupScope.js";
 import { protectedSnapshotFiles } from "./syncPlans.js";
+import { backupSectionsStatus, collectPersonalSections, finishPersonalRestore, personalSectionCounts, replacePersonalSections, validatePersonalSections } from "./personalBackupSections.js";
 import { persistedWatchDerivedFields } from "./watchDerivedFields.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
 import {
@@ -22,7 +24,10 @@ import {
 } from "./backupNames.js";
 
 const FORMAT = WATCH_HISTORY_BACKUP_FORMAT;
+// Version 2 adds the optional personal sections (data.personal); a file without
+// them is still written as version 1 so older Plekt versions can restore it.
 const VERSION = 1;
+const PERSONAL_VERSION = 2;
 const CONFIG_ID = "watchHistoryBackups";
 const RUNTIME_ID = "watchHistoryBackups";
 const DESTINATIONS_ID = "watchBackupDestinations";
@@ -59,13 +64,14 @@ function safeConfig(value = {}) {
   };
 }
 
+// The schedule is the install administrator's and applies to every user.
 export function loadWatchBackupConfig() {
-  return safeConfig(parseJson(selectSetting.get(CONFIG_ID)?.data, {}) || {});
+  return inRootScope(() => safeConfig(parseJson(selectSetting.get(CONFIG_ID)?.data, {}) || {}));
 }
 
 export function saveWatchBackupConfig(value = {}) {
   const config = safeConfig(value);
-  upsertSetting.run(CONFIG_ID, toJson(config), Date.now());
+  inRootScope(() => upsertSetting.run(CONFIG_ID, toJson(config), Date.now()));
   return config;
 }
 
@@ -257,7 +263,13 @@ function destinationEndpointChanged(existing = {}, next = {}) {
   return false;
 }
 
+// Destinations are shared: they always come from the install administrator's
+// database, whichever user is active.
 export function loadBackupDestinations() {
+  return inRootScope(loadRootBackupDestinations);
+}
+
+function loadRootBackupDestinations() {
   const list = parseJson(selectSetting.get(DESTINATIONS_ID)?.data, []) || [];
   const stored = Array.isArray(list)
     ? list.map((item) => ({
@@ -270,11 +282,13 @@ export function loadBackupDestinations() {
 }
 
 function writeBackupDestinations(list) {
-  const encrypted = (Array.isArray(list) ? list : []).map((item) => ({
-    ...item,
-    secrets: encryptDestinationSecrets(item.secrets || {}),
-  }));
-  upsertSetting.run(DESTINATIONS_ID, toJson(encrypted), Date.now());
+  inRootScope(() => {
+    const encrypted = (Array.isArray(list) ? list : []).map((item) => ({
+      ...item,
+      secrets: encryptDestinationSecrets(item.secrets || {}),
+    }));
+    upsertSetting.run(DESTINATIONS_ID, toJson(encrypted), Date.now());
+  });
 }
 
 // Replace secrets with "is-set" boolean flags so the UI never receives credentials.
@@ -305,6 +319,10 @@ export function getBackupDestination(id) {
 // supplied, are removed when explicitly null, and are otherwise preserved - so the
 // UI can save settings without re-sending stored credentials.
 export function saveBackupDestination(input = {}) {
+  return inRootScope(() => saveRootBackupDestination(input));
+}
+
+function saveRootBackupDestination(input = {}) {
   const list = loadBackupDestinations();
   const index = list.findIndex((item) => item.id === input.id);
   const existing = index >= 0 ? list[index] : null;
@@ -339,11 +357,13 @@ export function removeBackupDestination(id) {
 
 // Merge rotated OAuth refresh tokens (or any secret) back into storage.
 export function updateDestinationSecrets(id, partial = {}) {
-  const list = loadBackupDestinations();
-  const index = list.findIndex((item) => item.id === id);
-  if (index < 0) return;
-  list[index].secrets = { ...(list[index].secrets || {}), ...partial };
-  writeBackupDestinations(list);
+  inRootScope(() => {
+    const list = loadBackupDestinations();
+    const index = list.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    list[index].secrets = { ...(list[index].secrets || {}), ...partial };
+    writeBackupDestinations(list);
+  });
 }
 
 function adapterFor(destination) {
@@ -356,32 +376,76 @@ export async function testBackupDestination(destination) {
   return adapterFor(destination).testConnection();
 }
 
+// Where the active user's backups live on a shared destination: their own
+// subfolder, plus (for the install administrator only) the files left at the
+// top of the folder by builds before per-user subfolders ("earlier" backups).
+function remoteSources(destination, { assign = false } = {}) {
+  const folderKey = backupFolderKey({ assign });
+  const sources = [];
+  if (folderKey) sources.push({ adapter: adapterFor(destinationWithSubfolder(destination, folderKey)), earlier: false });
+  if (isAdminBackupScope()) sources.push({ adapter: adapterFor(destination), earlier: true });
+  return sources;
+}
+
+async function listRemoteSources(sources, pattern) {
+  const seen = new Set();
+  const files = [];
+  for (const source of sources) {
+    for (const file of await source.adapter.list()) {
+      if (!pattern.test(file.name) || seen.has(file.name)) continue;
+      seen.add(file.name);
+      files.push({ ...file, ...(source.earlier ? { earlier: true } : {}), source });
+    }
+  }
+  return files;
+}
+
+const publicRemoteFile = ({ source, ...file }) => file;
+
+async function locateRemoteFile(id, filename, pattern) {
+  const destination = getBackupDestination(id);
+  if (!destination) throw new Error("Destination not found");
+  const name = path.basename(String(filename || ""));
+  if (!pattern.test(name)) throw new Error("Invalid backup filename");
+  const file = (await listRemoteSources(remoteSources(destination), pattern)).find((item) => item.name === name);
+  if (!file) throw new Error("Backup not found on this destination");
+  return { name, adapter: file.source.adapter };
+}
+
 export async function listRemoteBackups(id) {
   const destination = getBackupDestination(id);
   if (!destination) throw new Error("Destination not found");
   // Remote destinations also hold encrypted full Plembfin backups; this listing feeds the
   // watch-history restore flow, so only watch-history files belong here.
-  const files = await adapterFor(destination).list();
-  return files.filter((file) => FILE_PATTERN.test(file.name));
+  const files = await listRemoteSources(remoteSources(destination), FILE_PATTERN);
+  return files.map(publicRemoteFile);
+}
+
+export async function deleteRemoteBackup(id, filename) {
+  const { name, adapter } = await locateRemoteFile(id, filename, FILE_PATTERN);
+  await adapter.delete(name);
+  return { deleted: name };
+}
+
+// Streams one of the active user's remote watch-history backups for download.
+export async function downloadRemoteBackup(id, filename) {
+  const { name, adapter } = await locateRemoteFile(id, filename, FILE_PATTERN);
+  return { name, buffer: await adapter.download(name) };
 }
 
 // Download a backup from a remote destination, verify it is an intact Plembfin
 // backup, and place it in the local store so the normal restore flow can use it.
 // This is what makes "restore from either local or cloud" work end to end.
 export async function pullRemoteBackupToLocal(id, filename) {
-  const destination = getBackupDestination(id);
-  if (!destination) throw new Error("Destination not found");
-  const name = path.basename(String(filename || ""));
-  if (!FILE_PATTERN.test(name)) throw new Error("Invalid backup filename");
-
-  const buffer = await adapterFor(destination).download(name);
+  const { name, adapter } = await locateRemoteFile(id, filename, FILE_PATTERN);
+  const buffer = await adapter.download(name);
   let document;
   try {
     document = JSON.parse(zlib.gunzipSync(buffer).toString("utf8"));
   } catch {
     throw new Error("Downloaded file is not a valid gzip backup");
   }
-  if (!isWatchHistoryBackupFormat(document?.format) ||Number(document?.version) !== VERSION) {
+  if (!isWatchHistoryBackupFormat(document?.format) || ![VERSION, PERSONAL_VERSION].includes(Number(document?.version))) {
     throw new Error("Downloaded file is not a Plekt watch-history backup");
   }
 
@@ -398,20 +462,16 @@ export async function pullRemoteBackupToLocal(id, filename) {
 export async function listRemotePlektBackups(id) {
   const destination = getBackupDestination(id);
   if (!destination) throw new Error("Destination not found");
-  const files = await adapterFor(destination).list();
-  return files.filter((file) => FULL_BACKUP_FILE_PATTERN.test(file.name));
+  const files = await listRemoteSources(remoteSources(destination), FULL_BACKUP_FILE_PATTERN);
+  return files.map(publicRemoteFile);
 }
 
 // Download an encrypted full Plembfin backup from a remote destination and place it in
 // the local store, so the existing local-file restore flow (decrypt in the browser with
 // the passphrase, then import) can use it without any changes.
 export async function pullRemotePlektBackupToLocal(id, filename) {
-  const destination = getBackupDestination(id);
-  if (!destination) throw new Error("Destination not found");
-  const name = path.basename(String(filename || ""));
-  if (!FULL_BACKUP_FILE_PATTERN.test(name)) throw new Error("Invalid backup filename");
-
-  const buffer = await adapterFor(destination).download(name);
+  const { name, adapter } = await locateRemoteFile(id, filename, FULL_BACKUP_FILE_PATTERN);
+  const buffer = await adapter.download(name);
   let document;
   try {
     document = JSON.parse(buffer.toString("utf8"));
@@ -441,7 +501,7 @@ export function importWatchHistoryBackupFile({ filename = "", buffer }) {
   } catch {
     throw new Error("Uploaded file is not a valid gzip backup");
   }
-  if (!isWatchHistoryBackupFormat(document?.format) ||Number(document?.version) !== VERSION) {
+  if (!isWatchHistoryBackupFormat(document?.format) || ![VERSION, PERSONAL_VERSION].includes(Number(document?.version))) {
     throw new Error("Uploaded file is not a Plekt watch-history backup");
   }
   for (const key of ["watchHistory", "playstate", "playbackProgress"]) {
@@ -451,6 +511,7 @@ export function importWatchHistoryBackupFile({ filename = "", buffer }) {
   if (!document.dataChecksum || document.dataChecksum !== actualChecksum) {
     throw new Error("Uploaded backup data checksum verification failed");
   }
+  validatePersonalSections(document.data.personal);
 
   const dir = activeWatchHistoryBackupsDir();
   fs.mkdirSync(dir, { recursive: true });
@@ -475,16 +536,18 @@ export function importWatchHistoryBackupFile({ filename = "", buffer }) {
   };
 }
 
-async function applyRemoteRetention(adapter, retention, pattern) {
+async function applyRemoteRetention(sources, retention, pattern) {
   // Retention only counts and deletes files of the same backup type as the one just
   // uploaded - watch-history and full Plembfin backups keep independent retention.
-  const files = (await adapter.list()).filter((file) => pattern.test(file.name));
+  // It sees only the active user's subfolder; the install administrator's run also
+  // counts the earlier top-level files, so they age out as new backups arrive.
+  const files = await listRemoteSources(sources, pattern);
   // Order by the name's embedded UTC timestamp, not remote-reported mtimes, so this
   // is newest-first regardless of how the remote reports dates. The stamp alone is
   // compared: by whole name, every older-prefixed file would sort as the newest.
   const newestFirst = [...files].sort((a, b) => backupFileStamp(b.name).localeCompare(backupFileStamp(a.name)));
   for (const file of newestFirst.slice(Math.max(1, retention))) {
-    await adapter.delete(file.name);
+    await file.source.adapter.delete(file.name);
   }
 }
 
@@ -506,10 +569,10 @@ export async function pushBackupToRemotes(localAbsolutePath, filename, retention
   for (const destination of destinations) {
     const lastAttemptAt = Date.now();
     try {
-      const adapter = adapterFor(destination);
-      const { bytes, durationMs } = await adapter.upload(localAbsolutePath, filename);
+      const sources = remoteSources(destination, { assign: true });
+      const { bytes, durationMs } = await sources[0].adapter.upload(localAbsolutePath, filename);
       const targetRetention = destinationRetentionForBackupType(destination, isFullBackup, retention);
-      await applyRemoteRetention(adapter, targetRetention, retentionPattern).catch(() => null);
+      await applyRemoteRetention(sources, targetRetention, retentionPattern).catch(() => null);
       statuses.push({ id: destination.id, status: "success", lastAttemptAt, lastSuccessAt: Date.now(), lastError: "", bytes, durationMs });
     } catch (error) {
       statuses.push({ id: destination.id, status: "error", lastAttemptAt, lastError: error.message || String(error) });
@@ -573,15 +636,19 @@ function backupDocument() {
   const watchHistory = essentialWatchHistory();
   const playstate = essentialPlaystate();
   const playbackProgress = essentialProgress();
-  const data = { watchHistory, playstate, playbackProgress };
+  const personal = collectPersonalSections();
+  const sections = Object.keys(personal);
+  const data = sections.length ? { watchHistory, playstate, playbackProgress, personal } : { watchHistory, playstate, playbackProgress };
   return {
     format: FORMAT,
-    version: VERSION,
+    version: sections.length ? PERSONAL_VERSION : VERSION,
     createdAt: new Date().toISOString(),
+    ...(sections.length ? { sections } : {}),
     counts: {
       watchHistory: watchHistory.length,
       playstate: playstate.length,
       playbackProgress: playbackProgress.length,
+      ...personalSectionCounts(personal),
     },
     dataChecksum: checksum(Buffer.from(JSON.stringify(data), "utf8")),
     data,
@@ -678,6 +745,14 @@ export async function createWatchHistoryBackup({ reason = "manual", mirrorRemote
   return result;
 }
 
+export function deleteWatchBackup(filename) {
+  const absolute = backupPath(filename);
+  if (!fs.existsSync(absolute)) throw new Error("Backup file not found");
+  fs.unlinkSync(absolute);
+  fs.rmSync(`${absolute}.safety`, { force: true });
+  return { deleted: path.basename(absolute) };
+}
+
 export function readWatchBackupFile(filename) {
   const absolute = backupPath(filename);
   const compressed = fs.readFileSync(absolute);
@@ -692,12 +767,13 @@ function parseBackup(filename) {
   } catch {
     throw new Error("Backup is not valid gzip JSON");
   }
-  if (!isWatchHistoryBackupFormat(document?.format) ||Number(document?.version) !== VERSION) {
+  if (!isWatchHistoryBackupFormat(document?.format) || ![VERSION, PERSONAL_VERSION].includes(Number(document?.version))) {
     throw new Error("Unsupported watch-history backup format or version");
   }
   for (const key of ["watchHistory", "playstate", "playbackProgress"]) {
     if (!Array.isArray(document.data?.[key])) throw new Error(`Backup is missing ${key}`);
   }
+  validatePersonalSections(document.data.personal);
   const actualChecksum = checksum(Buffer.from(JSON.stringify(document.data), "utf8"));
   if (!document.dataChecksum || document.dataChecksum !== actualChecksum) {
     throw new Error("Backup data checksum verification failed");
@@ -716,6 +792,7 @@ function restoreSummary(document, mode) {
     watchHistory: document.data.watchHistory.length,
     playstate: document.data.playstate.length,
     playbackProgress: document.data.playbackProgress.length,
+    personal: personalSectionCounts(document.data.personal),
   };
 }
 
@@ -778,7 +855,10 @@ export function restoreWatchHistoryBackup(filename, { mode = "merge", dryRun = f
   const summary = restoreSummary(document, mode);
   if (dryRun) return { ...summary, dryRun: true };
 
+  let personalRestored = [];
   db.transaction(() => {
+    // Personal sections are always replaced (decision 5 of the personal backups plan).
+    personalRestored = replacePersonalSections(document.data.personal);
     if (mode === "replace") {
       db.prepare("DELETE FROM watch_history").run();
       db.prepare("DELETE FROM playstate").run();
@@ -804,6 +884,7 @@ export function restoreWatchHistoryBackup(filename, { mode = "merge", dryRun = f
     for (const row of document.data.playstate) insertPlaystate.run(row);
     for (const row of document.data.playbackProgress) insertProgress.run(row);
   })();
+  finishPersonalRestore(personalRestored);
   bumpDataVersion();
   scheduleShowProgressRebuild("watch history restore");
   // NOTE: lastRestoreAt is intentionally NOT set here. The authoritative restore job
@@ -819,13 +900,17 @@ export function watchBackupStatus() {
     runtime: loadWatchBackupRuntime(),
     files: listWatchBackups(),
     destinations: loadBackupDestinationsRedacted(),
-    backupsDir: WATCH_HISTORY_BACKUPS_DIR,
+    backupsDir: activeWatchHistoryBackupsDir(),
+    folderKey: backupFolderKey(),
+    adminScope: isAdminBackupScope(),
+    schedule: loadUserBackupSchedule(),
+    sections: backupSectionsStatus(),
   };
 }
 
 export async function runScheduledWatchBackup() {
   const config = loadWatchBackupConfig();
-  if (!config.enabled) return null;
+  if (!config.enabled || loadUserBackupSchedule().excluded) return null;
   const now = new Date();
   const today = localDateKey(now);
   const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -843,7 +928,7 @@ export async function runScheduledWatchBackup() {
 // to every enabled destination, applying the remote retention count on the remote side.
 export async function runScheduledRemoteWatchBackup() {
   const config = loadWatchBackupConfig();
-  if (!config.remoteEnabled) return null;
+  if (!config.remoteEnabled || loadUserBackupSchedule().excluded) return null;
   const now = new Date();
   const today = localDateKey(now);
   const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;

@@ -218,7 +218,9 @@ export function createS3Adapter(destination) {
       const blocks = xml.match(/<Contents>[\s\S]*?<\/Contents>/g) || [];
       for (const block of blocks) {
         const key = (block.match(/<Key>([\s\S]*?)<\/Key>/) || [])[1] || "";
-        const name = key.split("/").pop();
+        // Only files directly under the prefix: per-user subfolders below it
+        // (shared destinations) belong to other listings and retention runs.
+        const name = key.startsWith(cfg.prefix) ? key.slice(cfg.prefix.length) : "";
         if (!FILE_PATTERN.test(name)) continue;
         const size = (block.match(/<Size>(\d+)<\/Size>/) || [])[1];
         const modified = (block.match(/<LastModified>([\s\S]*?)<\/LastModified>/) || [])[1];

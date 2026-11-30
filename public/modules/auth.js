@@ -34,6 +34,10 @@ function applyTenantStatusFlags(data = {}) {
   document.documentElement.classList.toggle("supervised-child", isAdminOnNonAdminTenant);
   document.documentElement.classList.toggle("non-admin-user", isNonAdminUser);
   document.documentElement.classList.toggle("elevated-admin", isElevatedAdmin);
+  // Shared backup destinations: status-only for anyone but the install admin,
+  // and no full encrypted backups while a user's data is open.
+  document.documentElement.classList.toggle("backup-status-only", data.authenticated === true && data.installAdmin !== true);
+  document.documentElement.classList.toggle("backup-tenant-view", data.nonAdminTenant === true);
   const selfServicePasswordForm = document.querySelector("#userPasswordForm");
   if (selfServicePasswordForm) selfServicePasswordForm.hidden = !(isNonAdminUser || isElevatedAdmin);
   if (typeof data.webhookPath === "string" && data.webhookPath.startsWith("/")) {

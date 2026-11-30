@@ -183,7 +183,9 @@ test("non-admin settings routes expose profile sections but omit shared settings
     assert.equal(general.kind, "task");
     assert.deepEqual(general.subPanels, ["general-login"]);
     assert.equal(parseSettingsRoute("/settings/metadata").kind, "overview");
-    assert.equal(parseSettingsRoute("/settings/backup").kind, "overview");
+    // Backups: a status-only view of the user's own backups (shared backup destinations).
+    assert.equal(parseSettingsRoute("/settings/backup").kind, "task");
+    assert.equal(parseSettingsRoute("/settings/restore").kind, "task");
     assert.equal(parseSettingsRoute("/settings/tools").kind, "overview");
     assert.equal(parseSettingsRoute("/settings/users").kind, "overview");
     assert.deepEqual(parseSettingsRoute("/settings/media-servers").subPanels, [

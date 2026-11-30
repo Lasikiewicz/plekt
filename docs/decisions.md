@@ -1689,3 +1689,22 @@ Jellyfin receives date-only ordering writes. Broad omission-based hiding would r
 native rail items Plekt had never ingested or could not classify.
 
 The settings preview and `server/src/utils/upNextMirror.js` implement these rules.
+
+### 68. Remote backup destinations are shared, with a fixed folder per user
+
+**Date:** 2026-11-30  |  **Status:** Active
+
+With added users, the install administrator sets up remote backup destinations and the
+watch-history schedule once; every user backs up into their own folder of each destination,
+and retention and restore lists see only that folder. Per-user destinations were rejected:
+each user would need their own cloud account and credentials. A folder name is fixed at the
+user's first remote backup and never reused (a root registry), so a rename or a new user with
+an old name can never list, restore or prune another person's backups. Files from before
+per-user folders are not moved: moving needs a download, upload and delete per file on every
+adapter, and a half-finished move could lose backups. They stay visible to the install
+administrator and age out through the administrator's retention. Users given Make admin are
+not the install administrator and get the status-only view. Encrypted full backups stay with
+the install administrator (decision of the 5 November 2026 app audit).
+
+`server/src/utils/sharedBackupScope.js`, `server/src/routes/watchBackupAccess.js` and
+`destinationWithSubfolder` in `server/src/utils/backupDestinations/index.js` implement this.

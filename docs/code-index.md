@@ -211,7 +211,8 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `app-events.js`: closeMobileMenu, initAppEvents, setMobileMenuState
 - `appearance.js`: APPEARANCE_DEFAULTS, ART_TOGGLES, ART_TOGGLE_EVENT, applyAppearanceToBody, applyTextScale and 3 more
 - `auth.js`: buildAuthHeaders, buildNowPlayingUrl, claimAdminAccount, currentUser, getWebhookPath and 8 more
-- `backup-destinations.js`: DESTINATION_FORMS, destinationLabel, openBackupDestinationModal, openBackupDestinationPicker, renderBackupDestinationAccordions and 3 more
+- `backup-destinations.js`: DESTINATION_FORMS, destinationLabel, openBackupDestinationModal, openBackupDestinationPicker, renderBackupDestinationAccordions and 4 more
+- `backup-sections.js`: BACKUP_SECTION_LABELS, backupSectionsLine, backupSectionsText, readUserBackupSections, renderBackupSectionsSettings and 2 more
 - `calendar-picker.js`: calendarStateFromIso, formatCalendarDisplay, mountCalendarPicker, renderCalendarPickerHtml
 - `card-art.js`: ART_RETRY_DELAYS_MS, artKey, cardArtAttribute, mediaArtKey, observeCardArtwork and 1 more
 - `cast-disclosure.js`: hydrateDeferredCastDisclosure, renderCastActor
@@ -303,6 +304,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `up-next-shared.js`: UP_NEXT_SORT_MODES, applyUpNextSyncControlState, chooseUpNextAddOptions, chooseUpNextRemovalScope, formatUpNextRelativeTime and 18 more
 - `up-next.js`: UP_NEXT_DISMISSED_KEY, addShowToUpNext, chooseUpNextRemovalScope, initUpNext, loadUpNext and 19 more
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, renderUpcoming
+- `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
 - `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 63 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
 - `watchlist-sync-settings.js`: applyWatchlistSyncConfig, initWatchlistSyncSettings, refreshWatchlistSyncStatus, resumeWatchlistSyncSettings, runWatchlistSyncNow and 1 more
@@ -354,6 +356,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tautulli.js`: handleTautulli
 - `trackerAuth.js`: handleTrackerAuth, handleTrackerConnections
 - `users.js`: handleUserManage, handleUserPassword, handleUsers, listUserAccounts, resolveLandingPathForUser
+- `watchBackupAccess.js`: handleSharedBackupAction, refuseInstallAdminAction, refuseUnlessInstallAdmin, sendRemoteBackupDownload, statusForAccess and 1 more
 - `watchlistSync.js`: handleWatchlistSync
 - `webhookPort.js`: handleWebhookPort
 - `webhookTest.js`: handleWebhookTest
@@ -368,9 +371,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `anidbMovieMatches.js`: createAnidbMovieLookup, lookupAnidbMovie
 - `anidbProtocol.js`: ANIDB_MAX_BYTES, ANIDB_SCHEMA_VERSION, anidbError, normalizeAnidbId, parseAnidbAnime and 1 more
 - `anidbRepository.js`: ANIDB_DAY_MS, ANIDB_INTERVAL_MS, createAnidbRepository
-- `auth.js`: handleAuthApiKey, handleAuthClaim, handleAuthCredentials, handleAuthStatus, handleAuthWebhookSecret and 13 more
+- `auth.js`: handleAuthApiKey, handleAuthClaim, handleAuthCredentials, handleAuthStatus, handleAuthWebhookSecret and 14 more
 - `backgroundJobs.js`: BACKGROUND_JOB_STALE_MS, appendBackgroundJobLog, cancelSyncJobsForAuthoritativeRestore, claimNextBackgroundJob, enqueueBackgroundJob and 8 more
-- `backup.js`: BACKUP_COLLECTIONS, BACKUP_FORMAT, BACKUP_VERSION, BROWSER_BACKUP_COLLECTIONS, backupManifest and 4 more
+- `backup.js`: BACKUP_COLLECTIONS, BACKUP_FORMAT, BACKUP_VERSION, BROWSER_BACKUP_COLLECTIONS, backupManifest and 5 more
 - `backupNames.js`: BACKUP_FORMAT, ENCRYPTED_BACKUP_FORMAT, ENCRYPTED_BACKUP_FORMAT_FIELD_PATTERN, FULL_BACKUP_FILE_PATTERN, FULL_BACKUP_TEMPORARY_FILE_PATTERN and 14 more
 - `backupStreamScanner.js`: BackupStreamScanner
 - `brandEnv.js`: brandEnv, legacyEnvNamesInUse, logLegacyEnvNames, providerAppName
@@ -448,6 +451,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `pendingDispatchGuard.js`: acquirePendingDispatch
 - `perUserState.js`: createPerUserState
 - `personCreditWatchRows.js`: getPersonCreditWatchRows
+- `personalBackupSections.js`: PERSONAL_BACKUP_SECTIONS, backupSectionsStatus, collectPersonalSections, finishPersonalRestore, loadSharedBackupSections and 7 more
 - `personalMediaKey.js`: normalizePersonalMediaType, personalMediaKey
 - `personalRatingIdentity.js`: normalizePersonalRatingMedia, normalizePersonalRatingType, personalRatingMediaAliases, personalRatingMediaKey, ratingMediaForStorage and 1 more
 - `personalRatingRepository.js`: PERSONAL_RATING_PROVIDERS, acknowledgePersonalRatingQueue, claimPersonalRatingQueue, deleteCanonicalPersonalRating, enqueuePersonalRatingMutation and 24 more
@@ -503,6 +507,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `schedulerLease.js`: claimSchedulerLease, markSchedulerTick, releaseSchedulerLease, renewSchedulerLease, schedulerLeaseStatus and 1 more
 - `seasonSource.js`: DEFAULT_SEASON_SOURCE, SEASON_SOURCES, normalizeSeasonSource, pinUnrecordedSeasonSources, readGlobalSeasonSource and 5 more
 - `seriesIdentity.js`: librarySeriesItemId, resetSeriesIdentityCache, resolveEpisodeSeriesItemId, resolveSeriesIds, withSeriesIdentity
+- `sharedBackupScope.js`: backupFolderKey, inRootScope, isAdminBackupScope, loadUserBackupSchedule, saveUserBackupSchedule
 - `sharedMetadataStore.js`: clearSharedProviderCaches, closeAllSharedMetadataDatabases, extractTmdbExternalTvdbId, extractTmdbSeasonPosters, getSharedMetadataDb and 10 more
 - `showProgressCache.js`: clearCachedShowProgress, flushShowProgressUpdates, getCachedShowProgress, initShowProgressCache, queueShowProgressUpdate and 2 more
 - `showSeasonTranslation.js`: annotateShowNumbering, inRowNumbering, previewShowSeasonSource, showNumberMap, translatedWatchedCount and 2 more
@@ -575,7 +580,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `watchAudit.js`: AUDIT_PAYLOAD_RETENTION_MS, auditSourceEventPayload, countPrunableAuditPayloads, hasWatchAuditEventForRecord, listWatchAuditEvents and 5 more
 - `watchDates.js`: airDayOf, dateOnlyIso, embyLikePlayedDate, episodeTimingWatchDate, episodeTimingWatchMatch and 13 more
 - `watchDerivedFields.js`: decodeStoredWatchTitle, episodeCoordinatesFromStoredTitle, persistedWatchDerivedFields, repairedStoredEpisodeTitle
-- `watchHistoryBackups.js`: clearRestoreStatus, createWatchHistoryBackup, destinationAcceptsBackupType, destinationRetentionForBackupType, getBackupDestination and 26 more
+- `watchHistoryBackups.js`: clearRestoreStatus, createWatchHistoryBackup, deleteRemoteBackup, deleteWatchBackup, destinationAcceptsBackupType and 29 more
 - `watchProvenance.js`: buildWatchProvenance, legacyProvenanceNote, normalizeProviderOverrides, normalizeWatchProvenance, provenanceTelemetryLines
 - `watchStateTransitions.js`: applyUnwatchedTransition, applyWatchedTransition
 - `watchSyncPolicy.js`: DEFAULT_WATCH_SYNC_INTENT, HISTORICAL_WATCH_SYNC_INTENTS, PLEX_ALREADY_MATCHING_DETAIL, PLEX_POLICY_SKIP_DETAIL, TARGET_DECISIONS and 12 more
@@ -585,9 +590,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 
 ### server/src/utils/backupDestinations/
 
-- `dropbox.js`: createDropboxAdapter
+- `dropbox.js`: DEFAULT_DROPBOX_FOLDER, createDropboxAdapter, folderPath
 - `folder.js`: createFolderAdapter
-- `index.js`: DESTINATION_TYPES, createAdapter
+- `index.js`: BACKUP_FOLDER_KEY_PATTERN, DESTINATION_TYPES, createAdapter, destinationWithSubfolder
 - `onedrive.js`: ONEDRIVE_SCOPE, createOneDriveAdapter, deviceCodeEndpoint, tokenEndpoint
 - `s3.js`: createS3Adapter, signV4
 - `webdav.js`: createWebdavAdapter

@@ -517,6 +517,10 @@ passphrase is remembered because nobody is present to enter it.
 
 To add an off-server mirror, expand **Remote destinations** and use the **+** card to pick **Backblaze B2**, **S3-Compatible** (Cloudflare R2, AWS S3, MinIO, Wasabi, and others), **WebDAV** (Nextcloud, ownCloud, Hetzner Storage Box, NAS), **Dropbox**, or an **External / Mounted Folder**. Each destination has a setup guide and a **Test** action. The Dropbox form also includes **Connect Dropbox**. Save and test at least one destination before enabling scheduled remote uploads.
 
+With added users, only the install administrator sets up destinations and schedules. Each user's watch-history backups go to their own folder on every destination (for example `/Plekt Backups/<username>/`), and their Backup step and settings show status only. The administrator manages each user's backups and restores from that user's card in **Settings → Users**.
+
+Besides watch history, backups can include ratings, the watchlist, playlists and Up Next choices. The administrator picks these for everyone under **Settings → Backup → Remote → What to include** (all four to start with) and can choose differently for one user on their card in **Settings → Users**. Restoring a backup replaces each of these with the backup's copy without pushing anything: playlists come back unlinked from media-server playlists, and a restored watchlist waits for **Publish restored watchlist**.
+
 **7. Import & sync.** Review the Trakt and media-server imports you selected. Imports
 continue in the background, so you do not need to wait on this page. Trakt runs first;
 selected server imports may show **Waiting** until it finishes.

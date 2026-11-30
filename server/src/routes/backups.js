@@ -3,7 +3,7 @@ import { getTrackerAdapter, isTrackerProvider } from "../utils/trackers/registry
 import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { requireInstallAdmin } from "../utils/auth.js";
+import { requireAdmin, requireInstallAdmin } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { fetchWithTimeout } from "../utils/outbound.js";
@@ -54,6 +54,7 @@ import {
 } from "../utils/plektBackups.js";
 import { deviceCodeEndpoint, tokenEndpoint, ONEDRIVE_SCOPE } from "../utils/backupDestinations/onedrive.js";
 import { resolveDropboxAppKey } from "../utils/dropboxAppConfig.js";
+import { watchBackupAccess, handleSharedBackupAction, refuseInstallAdminAction, refuseUnlessInstallAdmin, sendRemoteBackupDownload, statusForAccess } from "./watchBackupAccess.js";
 
 const insertRestoreReportStmt = db.prepare(`
   INSERT INTO restore_reports (run_id, result_json, log_json, created_at, updated_at)
@@ -1103,10 +1104,14 @@ async function startAuthoritativeRestore(filename, clearMode) {
 
 export async function handleWatchBackups(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
-  if (!(await requireInstallAdmin(req, res))) return;
+  const access = watchBackupAccess(await requireAdmin(req, res), res);
+  if (!access) return;
 
   if (req.method === "GET") {
+    if (req.query?.remoteDownload) return sendRemoteBackupDownload(req, res, access);
     const filename = String(req.query?.download || "").trim();
+    // Downloading and uploading backup files are install-administrator controls.
+    if (filename && refuseUnlessInstallAdmin(res, access)) return;
     if (!filename) {
       const runtime = await loadRuntimeState();
       const since = Math.min(Math.max(Number(req.query?.since) || 0, 0), 1_000_000);
@@ -1125,7 +1130,7 @@ export async function handleWatchBackups(req, res) {
         }
       }
       return sendJson(res, {
-        ...watchBackupStatus(),
+        ...statusForAccess(watchBackupStatus(), access),
         restoreSync: {
           active,
           log,
@@ -1151,6 +1156,7 @@ export async function handleWatchBackups(req, res) {
 
   if (req.method !== "POST") return methodNotAllowed(res);
   if (String(req.query?.upload || "") === "1") {
+    if (refuseUnlessInstallAdmin(res, access)) return;
     try {
       const uploaded = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
       const filename = String(req.query?.filename || "");
@@ -1162,7 +1168,9 @@ export async function handleWatchBackups(req, res) {
 
   const body = await readJson(req);
   const action = String(body.action || "").trim();
+  if (refuseInstallAdminAction(res, access, action)) return;
   try {
+    if (await handleSharedBackupAction(res, action, body)) return;
     if (action === "configure") {
       return sendJson(res, { ok: true, config: saveWatchBackupConfig(body.config || {}) });
     }

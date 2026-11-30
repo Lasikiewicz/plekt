@@ -39070,6 +39070,112 @@ html.elevated-admin .account-user-only {
   display: revert !important;
 }
 
+/* Shared backup destinations: only the install administrator manages
+   destinations, schedules and backup files; everyone else sees status. Full
+   encrypted backups belong to the install administrator's own view. */
+html.backup-status-only [data-backup-admin-control],
+html.backup-status-only [data-backup-full],
+html.backup-tenant-view [data-backup-full],
+html:not(.backup-status-only) [data-backup-status-only] {
+  display: none !important;
+}
+
+.backup-shared-note:empty,
+#backupSectionsPanel:empty {
+  display: none;
+}
+
+/* What goes into backups besides watch history (backup-sections.js). */
+.backup-sections {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.backup-sections p {
+  margin: 0;
+}
+
+.backup-sections-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.backup-sections-line {
+  margin: 0;
+}
+
+.backup-dest-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.backup-dest-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.user-backups-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.user-backup-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.user-backup-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.user-backup-file .user-option-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-backup-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.user-backup-confirm.hidden {
+  display: none;
+}
+
+.user-backup-upload {
+  cursor: pointer;
+}
+
+.backup-dest-status-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 /* Generic settings-card form layout uses display:flex !important, so explicitly
    preserve the browser's hidden state until auth confirms a non-admin account. */
 .settings-pane .settings-card #userPasswordForm[hidden] {

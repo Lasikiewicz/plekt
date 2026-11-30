@@ -1,6 +1,10 @@
 import { elements } from "./state.js?v=2.4.0.0.6";
-import { escapeAttribute } from "./utils.js?v=2.4.0.0.6";
-import { renderBackupDestinationCardGrid } from "./backup-destinations.js?v=2.4.0.0.6";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.6";
+import { renderBackupDestinationCardGrid, renderSharedBackupStatus } from "./backup-destinations.js?v=2.4.0.0.6";
+
+// Shared backup destinations: only the install administrator sets them up.
+const backupStatusOnly = () => document.documentElement.classList.contains("backup-status-only");
+const backupTenantView = () => document.documentElement.classList.contains("backup-tenant-view");
 
 export function createOnboardingBackups({
   getBackupData,
@@ -50,9 +54,21 @@ export function createOnboardingBackups({
   }
 
   function mountBackupDestinations() {
-    const container = elements.setupPageRoot?.querySelector("#setupBackupDestinationCards");
-    if (!container || !getBackupData()) return;
+    if (!getBackupData()) return;
     const watch = getBackupData().watch || {};
+    const statusContainer = elements.setupPageRoot?.querySelector("#setupBackupDestinationStatus");
+    if (statusContainer) {
+      renderSharedBackupStatus(statusContainer, {
+        destinations: Array.isArray(watch.destinations) ? watch.destinations : [],
+        statusMap: watch.runtime?.destinations || {},
+        sections: watch.sections || null,
+        onChanged: () => loadBackupSetupData({ force: true }),
+        setMessage,
+      });
+      return;
+    }
+    const container = elements.setupPageRoot?.querySelector("#setupBackupDestinationCards");
+    if (!container) return;
     renderBackupDestinationCardGrid(container, {
       destinations: Array.isArray(watch.destinations) ? watch.destinations : [],
       statusMap: watch.runtime?.destinations || {},
@@ -66,8 +82,25 @@ export function createOnboardingBackups({
     });
   }
 
+  function renderSharedStatus() {
+    const destinations = remoteDestinations().filter((destination) => destination.enabled);
+    const folderKey = getBackupData().watch?.folderKey || "";
+    const intro = destinations.length
+      ? `Your administrator manages backups. Your watch history is backed up to your own folder${folderKey ? `, ${escapeHtml(folderKey)},` : ""} on each destination below.`
+      : "Your administrator has not set up a backup destination.";
+    return `
+      <p class="muted-copy setup-step-intro">${intro}</p>
+      <div id="setupBackupDestinationStatus" class="backup-dest-status-list"></div>`;
+  }
+
   function renderBackup() {
     if (!getBackupData()) return `<p class="muted-copy">Loading backup settings...</p>`;
+    if (backupStatusOnly()) return renderSharedStatus();
+    if (backupTenantView()) {
+      return `
+        <p class="muted-copy setup-step-intro">Every user backs up into their own subfolder of each destination. Encrypted full backups are set up in your own view.</p>
+        ${renderRemoteDestinationsCard({ showScheduleToggle: false, mode: "setup" })}`;
+    }
     const config = getBackupData().plembfin?.config || {};
     return `
       <p class="muted-copy setup-step-intro setup-step-intro--nowrap">Schedule encrypted local backups. Remote storage is optional.</p>
@@ -118,6 +151,8 @@ export function createOnboardingBackups({
 
   async function saveBackupSetup() {
     if (!getBackupData()) return false;
+    // Nothing to save outside the install administrator's own view.
+    if (backupStatusOnly() || backupTenantView()) return true;
     const previous = getBackupData().plembfin?.config || {};
     const enabled = setupFieldChecked('[data-setup-backup-field="enabled"]');
     const remoteEnabled = setupFieldChecked('[data-setup-backup-field="remoteEnabled"]');

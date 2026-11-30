@@ -115,8 +115,19 @@ delete(remoteName)`.
 | `dropbox` | `dropbox.js` | OAuth 2.0 PKCE with bundled Plekt App Key (no secret needed; optional custom app override); refresh token persisted; chunked `upload_session` above 8 MiB (default folder `/Plekt Backups`) |
 | `folder` | `folder.js` | none - external/mounted absolute path outside Plekt's built-in `data/backups/` (NAS share, external drive, Docker mount, desktop sync folder) |
 
+**Shared destinations, per-user folders.** Destinations and the watch-history schedule belong
+to the install administrator and are shared by every user (`sharedBackupScope.js` reads and
+writes them in the root database, whose credential key encrypts the secrets). Each user's
+uploads, remote listings, pulls, deletes and retention use `destinationWithSubfolder` in
+`backupDestinations/index.js` to point the destination at that user's folder (folder path,
+S3 prefix, WebDAV directory, OneDrive folder or Dropbox folder plus `/<folder name>`). Every
+adapter lists only files directly in its folder (S3 skips keys in subfolders below its
+prefix). The install administrator also sees, and ages out through retention, the files left
+at the top of the folder by earlier builds. See
+[watch-history-backups.md](watch-history-backups.md#shared-destinations-and-per-user-folders).
+
 Destination records (`{ id, type, label, settings, secrets }`) live in the settings row
-`watchBackupDestinations`. Secret fields (`password`, `secretAccessKey`, `appSecret`,
+`watchBackupDestinations` of the install administrator's database. Secret fields (`password`, `secretAccessKey`, `appSecret`,
 `refreshToken`) never reach the browser - every API response redacts them to "is-set"
 flags (`loadBackupDestinationsRedacted`). Backup transfers use a 60-second outbound
 timeout (vs the configurable 10s default). All network adapters stream uploads from disk
@@ -257,9 +268,11 @@ connection settings remain in encrypted full backups as before; browser portable
 does not include provider credentials. Restore never treats old provider success markers
 as current truth and never publishes automatically.
 
-Watch-history-only backups intentionally do **not** include personal watchlist rows,
-mutations, provider ledgers, queues, or runs. Restoring one cannot change the Watchlist
-page or provider watchlists.
+Watch-history backups include personal watchlist rows and mutations only when the
+Watchlist section is chosen (see [watch-history-backups.md](watch-history-backups.md),
+"Personal sections"), and never provider ledgers, queues, or runs. Restoring one that holds
+the Watchlist section replaces the Watchlist page through a restore revision and waits for
+**Publish restored watchlist**; it never changes provider watchlists by itself.
 - The `portableValue`/`reviveValue` helpers keep timestamps portable, and the format
   also revives `_seconds`-style timestamps found in old exports.
 

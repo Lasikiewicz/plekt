@@ -428,12 +428,12 @@ export function renderWatchBackups() {
         <b>${escapeHtml(entry.name)}</b>
         <span>
           ${escapeHtml(watchBackupDate(entry.createdAt))} · ${escapeHtml(formatBytes(entry.sizeBytes))}
-          <span class="status-pill status-muted" style="font-size: 0.7rem; padding: 1px 6px; margin-left: 4px;">${escapeHtml(entry.destLabel || "Local")}</span>
+          <span class="status-pill status-muted" style="font-size: 0.7rem; padding: 1px 6px; margin-left: 4px;">${escapeHtml(entry.earlier ? `${entry.destLabel}, earlier shared folder` : entry.destLabel || "Local")}</span>
         </span>
       </div>
       <div class="watch-backup-actions">
         ${entry.source === "local" ? `
-          <button class="button-ghost" type="button" data-watch-backup-download="${escapeAttribute(entry.name)}">Download</button>
+          <button class="button-ghost" type="button" data-backup-admin-control data-watch-backup-download="${escapeAttribute(entry.name)}">Download</button>
           <button class="button-ghost" type="button" data-watch-backup-dry-run="${escapeAttribute(entry.name)}">Validate</button>` : ""}
         <button class="button-primary" type="button"
           data-watch-backup-restore="${escapeAttribute(entry.name)}"
@@ -564,7 +564,7 @@ export function renderBackupDestinationCards() {
   setEnabledStatus(elements.backupDestinationSummary, destinations.some((destination) => destination.enabled));
   renderBackupDestinationAccordions(elements.backupDestinationCards, {
     destinations,
-    statusMap,
+    statusMap, folderKey: state.watchBackups?.folderKey || "",
     globalWatchRetention: Number(state.watchBackups?.config?.remoteRetention) || 7,
     globalFullRetention: Number(state.plektBackups?.config?.remoteRetention || state.plektBackups?.config?.retention) || 7,
     getPlektPassphrase: () => elements.plektBackupRemotePassphrase?.value.trim() || elements.backupExportPassphrase?.value.trim() || "",
@@ -579,7 +579,7 @@ export async function restoreRemoteBackupFromCard(card, filename, clearMode = "w
     title: "Restore watch history?",
     body: `⚠️ AUTHORITATIVE RESTORE - this backup becomes the source of truth.\n\nWill DELETE all current watch history, playstate and resume progress, restore from:\n\n${filename}\n\nand push that state to every connected app.\n\n${wipe
       ? "Clear mode: FULL WIPE - every currently-watched item on each app is first marked unwatched."
-      : "Clear mode: RECONCILE - only items tracked by the backup are pushed."}\n\nThis cannot be undone.`,
+      : "Clear mode: RECONCILE - only items tracked by the backup are pushed."}\n\nAny ratings, watchlist, playlists or Up Next choices in the backup also replace yours, without being pushed: playlists come back unlinked and the watchlist waits for Publish restored watchlist.\n\nThis cannot be undone.`,
     confirmLabel: wipe ? "Wipe Apps and Restore" : "Restore and Push",
     danger: true,
   });
@@ -612,7 +612,7 @@ export async function postWatchBackupAction(payload) {
   return body;
 }
 export async function loadPlektBackups({ force = false } = {}) {
-  if (!state.token || state.plektBackupsLoading || (state.plektBackups && !force)) return state.plektBackups;
+  if (!state.token || state.plektBackupsLoading || (state.plektBackups && !force) || /backup-(?:status-only|tenant-view)/.test(document.documentElement.className)) return state.plektBackups;
   state.plektBackupsLoading = true;
   renderPlektBackups();
   try {
@@ -968,7 +968,7 @@ export async function restoreRemotePlektBackup(destinationId, filename) {
 export async function loadRemotePlektBackupsForRestoreTab() {
   const data = state.watchBackups;
   if (!data) return;
-  const destinations = (Array.isArray(data.destinations) ? data.destinations : []).filter((dest) => dest.enabled);
+  const destinations = (Array.isArray(data.destinations) && !/backup-(?:status-only|tenant-view)/.test(document.documentElement.className) ? data.destinations : []).filter((dest) => dest.enabled); // full backups: install admin only
   state.remotePlektBackupFiles = [];
   state.remotePlektRestoreGroups = [];
   if (!destinations.length) {
@@ -1165,7 +1165,7 @@ export async function restoreWatchBackup(filename, clearMode = "wipe", dryRun = 
     title: "⚠️ Wipe and restore watch history?",
     body: `⚠️ AUTHORITATIVE RESTORE - this backup becomes the source of truth.\n\nWill DELETE all current watch history, playstate and resume progress, restore from ${filename}, and push that state to every connected app (Plex/Emby/Jellyfin).\n\n${wipe
       ? "Clear mode: FULL WIPE - every currently-watched item on each app is first marked unwatched, so the apps end up matching the backup exactly."
-      : "Clear mode: RECONCILE - only items tracked by the backup are pushed; extra watched items on the apps are left as-is."}\n\nThis cannot be undone.`,
+      : "Clear mode: RECONCILE - only items tracked by the backup are pushed; extra watched items on the apps are left as-is."}\n\nAny ratings, watchlist, playlists or Up Next choices in the backup also replace yours, without being pushed: playlists come back unlinked and the watchlist waits for Publish restored watchlist.\n\nThis cannot be undone.`,
     confirmLabel: wipe ? "Wipe Apps and Restore" : "Restore and Push",
     danger: true,
   });

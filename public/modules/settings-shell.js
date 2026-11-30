@@ -409,11 +409,13 @@ const SECTION_GROUPS = [
   },
 ];
 
-// Non-admin accounts manage their own connections and profile. Installation
-// settings and maintenance sections remain visible to the install admin only.
+// Non-admin accounts manage their own connections and profile, and see a
+// status-only view of their own backups (admin controls hidden by CSS).
+// Installation settings and maintenance stay with the install admin only.
 const USER_SETTINGS_SECTIONS = new Set([
   "account", "plex", "emby", "jellyfin", "setup-guides", "webhook-secret",
   "trakt", "one-time-imports", "seerr", "sync-history", "changelog",
+  "backup-local", "backup-remote", "restore-local", "restore-remote",
 ]);
 
 function isNonAdminSettingsUser() {

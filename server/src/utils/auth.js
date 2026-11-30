@@ -299,6 +299,15 @@ export async function requireInstallAdmin(req, res) {
   return principal;
 }
 
+// The original install administrator only: signed in as the root admin account,
+// or the root API key in the root context. Users given "Make admin" also carry
+// the admin role, so requireInstallAdmin alone lets them through.
+export function isInstallAdminPrincipal(principal) {
+  if (!principal || principal.role !== ADMIN_ROLE) return false;
+  if (principal.via === "apikey") return !isNonAdminTenantContext(DATA_DIR);
+  return normalizeUserName(principal.loginUsername || principal.username) === normalizeUserName(getRootAdminUsername());
+}
+
 // --- Auth routes -----------------------------------------------------------
 export async function handleLogin(req, res) {
   if (req.method !== "POST") return sendJson(res, { error: "Method not allowed" }, 405);
@@ -376,6 +385,7 @@ export async function handleAuthStatus(req, res) {
     nonAdminTenant: inTenant,
     supervisedView,
     elevatedAdmin,
+    installAdmin: isInstallAdminPrincipal(principal),
     webhookPath,
     mustChangePassword: inTenant ? false : isDefaultPassword(),
     claimRequired: false,
