@@ -1,7 +1,25 @@
 {
-  "version": "2.4.0.0.0",
-  "build": 0,
+  "version": "2.4.0.0.1",
+  "build": 1,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-11-26T14:51:01.887Z",
-  "entries": []
+  "updatedAt": "2026-11-30T12:56:59.435Z",
+  "entries": [
+    {
+      "build": 1,
+      "date": "2026-11-30T12:56:59.435Z",
+      "commit": "99b99829f40545fb506419fec3bb7abc8be84dd4",
+      "message": "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
+      "author": "Lasikiewicz",
+      "details": [
+        "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
+        "The sidebar notice opens Settings > Webhooks, which lists each update with a View release link and a Plugin Update Guide link; the Emby and Jellyfin cards in Settings > Media Servers show the same notice",
+        "Opening Settings > Webhooks checks GitHub for new plugin releases straight away; otherwise Plekt checks at most once a day",
+        "Dismissing the sidebar notice hides it until the next plugin release",
+        "Webhook setups that do not use the Plekt plugin never see the notice",
+        "New Plugin Update Guide on plekt.net with short update steps for the Emby and Jellyfin plugins and what to check if the notice stays",
+        "Clear old queue entries when local records confirm the same Trakt unwatch already succeeded",
+        "Use the saved unwatch date so new Trakt removals reuse the queue entry for that transition"
+      ]
+    }
+  ]
 }
