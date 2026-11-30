@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.1",
-  "build": 1,
+  "version": "2.4.0.0.2",
+  "build": 2,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-11-30T12:56:59.435Z",
+  "updatedAt": "2026-11-30T13:50:02.286Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-11-30T12:56:59.435Z",
-      "commit": "99b99829f40545fb506419fec3bb7abc8be84dd4",
-      "message": "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
+      "build": 2,
+      "date": "2026-11-30T13:50:02.286Z",
+      "commit": "c3b9690ec773af4a97cdb21b872a6c04d5535bba",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds and add recheck to emby and jellyfin plugin update notices.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -18,7 +18,15 @@
         "Webhook setups that do not use the Plekt plugin never see the notice",
         "New Plugin Update Guide on plekt.net with short update steps for the Emby and Jellyfin plugins and what to check if the notice stays",
         "Clear old queue entries when local records confirm the same Trakt unwatch already succeeded",
-        "Use the saved unwatch date so new Trakt removals reuse the queue entry for that transition"
+        "Use the saved unwatch date so new Trakt removals reuse the queue entry for that transition",
+        "Each plugin update notice has a Recheck button that asks the connected Emby or Jellyfin server which Plekt plugin version it has loaded and clears the notice straight away when it is current",
+        "When the server still reports the older plugin, the notice says so and reminds you to restart the server after replacing the plugin",
+        "If Plekt cannot reach the server, is not connected to it, or the server does not list the Plekt plugin, the notice explains why it could not recheck",
+        "The Plugin Update Guide on plekt.net explains Recheck in its \"Check it worked\" steps"
+      ],
+      "messageFragments": [
+        "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
+        "Feature - Add recheck to emby and jellyfin plugin update notices"
       ]
     }
   ]

@@ -1,6 +1,6 @@
-import { elements } from "./state.js?v=2.4.0.0.1";
-import { escapeAttribute } from "./utils.js?v=2.4.0.0.1";
-import { renderBackupDestinationCardGrid } from "./backup-destinations.js?v=2.4.0.0.1";
+import { elements } from "./state.js?v=2.4.0.0.2";
+import { escapeAttribute } from "./utils.js?v=2.4.0.0.2";
+import { renderBackupDestinationCardGrid } from "./backup-destinations.js?v=2.4.0.0.2";
 
 export function createOnboardingBackups({
   getBackupData,
