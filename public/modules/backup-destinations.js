@@ -2,16 +2,16 @@
 // status-card grid (/setup), edit modal, and built-in Dropbox PKCE OAuth flow.
 // Shared by Settings → Backup → Remote (`tools-backups.js`) and `/setup`
 // (`onboarding-backups.js`, `onboarding.js`).
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.6";
-import { state } from "./state.js?v=2.4.0.0.6";
-import { escapeHtml, escapeAttribute, formatDate } from "./utils.js?v=2.4.0.0.6";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.7";
+import { state } from "./state.js?v=2.4.0.0.7";
+import { escapeHtml, escapeAttribute, formatDate } from "./utils.js?v=2.4.0.0.7";
 import {
   collectFieldValues,
   openSettingsEditModal,
   openSettingsPickerModal,
   renderServiceCardGrid,
-} from "./settings-ui.js?v=2.4.0.0.6";
-import { backupSectionsLine, renderBackupSectionsSettings } from "./backup-sections.js?v=2.4.0.0.6";
+} from "./settings-ui.js?v=2.4.0.0.7";
+import { backupSectionsLine, renderBackupSectionsSettings } from "./backup-sections.js?v=2.4.0.0.7";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);

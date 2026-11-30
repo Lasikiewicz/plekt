@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.6",
-  "build": 6,
+  "version": "2.4.0.0.7",
+  "build": 7,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-11-30T16:01:09.984Z",
+  "updatedAt": "2026-11-30T17:55:21.508Z",
   "entries": [
     {
-      "build": 6,
-      "date": "2026-11-30T16:01:09.984Z",
-      "commit": "cd2af8e7f36a6bb108a367a44af734613004661d",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, and save onboarding library choices as soon as they are ticked.",
+      "build": 7,
+      "date": "2026-11-30T17:55:21.508Z",
+      "commit": "ed569027b1eba244f444b41f009b87a410bdab48",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, and shared backup destinations with per-user folders and chosen contents.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -29,7 +29,14 @@
         "Continue on that step stays disabled until every connected server has at least one saved library, so server imports no longer finish with 0 items",
         "The \"No libraries selected\" banner no longer appears over the setup wizard, where its link would leave onboarding",
         "Ticking or unticking a library on the setup wizard's Media Servers step saves it straight away, so Continue unlocks without a separate Save libraries button, which the step no longer shows",
-        "Settings > Media Servers keeps its Save libraries button"
+        "Settings > Media Servers keeps its Save libraries button",
+        "Remote backup destinations set up by the administrator are now shared by every user, and each user's backups go to their own folder on each destination",
+        "Retention and restore lists only see your own folder, so users never see or prune each other's backups",
+        "Users other than the administrator, including users given Make admin, see a status-only backup view in Settings, Restore and the setup Backup step: each destination, their last result, Back Up Now and restore, with no credentials or destination settings",
+        "Users can now open Settings > Backup and Settings > Restore to see and restore their own backups",
+        "The administrator can back up, restore, download, delete and upload a user's backups, and leave a user out of the daily schedule, from the Backups / Restore section on that user's card in Settings > Users",
+        "Backups can now include ratings, the watchlist, playlists and Up Next choices besides watch history; the administrator chooses them for everyone under Settings > Backup > Remote > What to include (all four to start with) and can choose differently per user",
+        "Restoring a backup replaces each of these with the backup's copy without pushing anything to your apps: playlists come back unlinked from media-server playlists and a restored watchlist waits for Publish restored watchlist"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
@@ -37,7 +44,8 @@
         "Feature - Show installed emby and jellyfin plugin version on settings webhooks",
         "Fix - Read the installed emby or jellyfin plugin version when no event reported it",
         "Fix - Choose monitored libraries in the onboarding media servers step",
-        "Fix - Save onboarding library choices as soon as they are ticked"
+        "Fix - Save onboarding library choices as soon as they are ticked",
+        "Feature - Shared backup destinations with per-user folders and chosen contents"
       ]
     }
   ]

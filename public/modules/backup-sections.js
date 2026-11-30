@@ -2,7 +2,7 @@
 // playlists and Up Next choices. The install administrator picks them for
 // everyone in Settings → Backup and can change them per user on the Users page;
 // everyone else sees their sections read-only (Settings and /setup).
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.6";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.7";
 
 export const BACKUP_SECTION_LABELS = {
   ratings: "Ratings",
