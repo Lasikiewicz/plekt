@@ -406,7 +406,8 @@ connected Plex, Emby, or Jellyfin server, then save.
 
 - **Opt-in by default (fresh installs and upgrades):** Plekt starts with no libraries selected
   and shows a persistent app-wide banner linking to **Settings → Media servers** until every
-  connected media server has at least one selected library. Existing watch history is retained
+  connected media server has at least one selected library. The setup wizard hides the banner
+  and shows the same checklist on its **Media servers** step instead. Existing watch history is retained
   untouched, and selecting a library starts monitoring going forward without automatic backfill.
 - **New, renamed, and replaced libraries:** Newly created libraries remain unchecked until you
   select them. Renaming a library preserves selection because Plekt stores native server and

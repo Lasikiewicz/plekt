@@ -53,6 +53,18 @@ test("media server toggles use the shared choice-box layout", () => {
   assert.match(html, /settings-choice-grid setup-server-toggles/);
   assert.match(html, /data-setup-watchlist-toggle/);
   assert.match(html, /data-setup-import-toggle="plex"/);
+  assert.match(html, /data-library-monitoring-panel="plex"/, "a tested server hosts the monitored libraries checklist");
+  assert.doesNotMatch(html, /data-library-monitoring-panel="emby"/, "an untested server has no checklist yet");
+});
+
+test("onboarding holds Continue until tested servers have libraries and hides the app-wide banner", async () => {
+  const fs = await import("node:fs");
+  const onboarding = fs.readFileSync(new URL("../public/modules/onboarding.js", import.meta.url), "utf8");
+  assert.match(onboarding, /if \(step === "servers"\) renderLibraryMonitoringPanels\(\);/);
+  assert.match(onboarding, /if \(serversMissingLibraries\(\)\.length\) return;/);
+  assert.match(onboarding, /data-setup-action="continue" disabled/);
+  const css = fs.readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.page-shell\[data-active-view="setup"\] #librarySelectionBanner \{\s*display: none;/);
 });
 
 test("Import & sync hosts One Time Imports for Tautulli and Netflix", () => {

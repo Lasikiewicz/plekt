@@ -31469,6 +31469,11 @@ html.light-mode .manual-watch-review-inline-bar {
   background: color-mix(in srgb, var(--yellow) 12%, var(--panel-2));
 }
 
+/* Onboarding's Media Servers step has its own library checklist. */
+.page-shell[data-active-view="setup"] #librarySelectionBanner {
+  display: none;
+}
+
 .library-selection-banner-copy {
   display: flex;
   flex-direction: column;

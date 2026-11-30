@@ -107,9 +107,16 @@ function getDraftSet(provider, monitoring) {
   return draftSelection.get(provider);
 }
 
+// Settings > Media Servers owns #<provider>LibraryMonitoringPanel; the onboarding
+// Media Servers step adds its own [data-library-monitoring-panel] host. Both show
+// the same draft, so a change in one is reflected in the other.
+function monitoringPanelContainers(provider) {
+  return [...document.querySelectorAll(`#${provider}LibraryMonitoringPanel, [data-library-monitoring-panel="${provider}"]`)];
+}
+
 function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTone = "muted" } = {}) {
-  const container = document.querySelector(`#${provider}LibraryMonitoringPanel`);
-  if (!container) return;
+  const containers = monitoringPanelContainers(provider);
+  if (!containers.length) return;
 
   const monitoring = monitoringStateFor(provider);
   const label = PROVIDER_LABELS[provider] || provider;
@@ -117,12 +124,13 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
   if (!monitoring.connected) {
     discoveryCache.delete(provider);
     draftSelection.delete(provider);
-    container.innerHTML = "";
-    container.classList.add("hidden");
+    for (const container of containers) {
+      container.innerHTML = "";
+      container.classList.add("hidden");
+    }
     return;
   }
 
-  container.classList.remove("hidden");
   const discovered = discoveryCache.get(provider);
   const isBusy = busyProviders.has(provider);
   const selectedCount = monitoring.selectedIds?.length || 0;
@@ -204,7 +212,7 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     ? `<p class="library-monitoring-status library-monitoring-status-${escapeAttribute(statusTone)}" role="status">${escapeHtml(statusMessage)}</p>`
     : "";
 
-  container.innerHTML = `
+  const html = `
     <div class="library-monitoring-header">
       <div class="library-monitoring-heading">
         <strong>Monitored libraries</strong>
@@ -226,6 +234,14 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     ${statusHtml}
   `;
 
+  for (const container of containers) {
+    container.classList.remove("hidden");
+    container.innerHTML = html;
+    bindMonitoringPanel(container, provider, monitoring);
+  }
+}
+
+function bindMonitoringPanel(container, provider, monitoring) {
   container.querySelectorAll(`[data-library-monitoring-check="${provider}"]`).forEach((input) => {
     input.addEventListener("change", () => {
       const draft = getDraftSet(provider, monitoring);

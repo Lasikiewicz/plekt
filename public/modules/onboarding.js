@@ -10,6 +10,7 @@ import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?
 import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.4.0.0.4";
 import { openServiceEditModal } from "./settings-services.js?v=2.4.0.0.4";
 import { claimAdminAccount } from "./auth.js?v=2.4.0.0.4";
+import { renderLibraryMonitoringPanels } from "./library-monitoring.js?v=2.4.0.0.4";
 import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.4.0.0.4";
 import {
   plexHistoricalSyncEnabled,
@@ -424,7 +425,7 @@ function stepDone(id) {
   if (!cachedStatus) return false;
   const { servers, trackers, metadata, seerr, onboarding } = cachedStatus;
   if (id === "overview") return !isPreClaimSetup();
-  if (id === "servers") return servers.some((s) => s.tested);
+  if (id === "servers") return servers.some((s) => s.tested) && !serversMissingLibraries().length;
   if (id === "metadata") return Boolean(metadata.tmdbConfigured);
   if (id === "webhooks") return servers.filter((s) => s.tested && webhookSetupRequired(s.provider)).every((s) => onboarding.acknowledgements.webhooks?.[s.provider]);
   if (id === "seerr") return Boolean(seerr?.configured || state.savedConfig?.seerr?.configured);
@@ -433,6 +434,19 @@ function stepDone(id) {
   if (id === "options") return Boolean(state.savedConfig?.tuning?.watchImportMode || cachedStatus.options?.watchImportMode);
   if (id === "backup") return Boolean(backupSetupData?.plembfin?.config?.enabled);
   return false;
+}
+
+// Tested servers with no saved monitored library. Their imports would find
+// nothing, so the Media Servers step holds Continue until each has one.
+function serversMissingLibraries() {
+  const unselected = new Set((state.savedConfig?.libraryMonitoring?.unselectedConnectedProviders || []).map((item) => item.provider));
+  return (cachedStatus?.servers || []).filter((server) => server.tested && unselected.has(server.provider));
+}
+
+function missingLibrariesNote(missing) {
+  const names = missing.map((server) => server.serverName || server.provider);
+  const joined = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  return `Save at least one monitored library for ${escapeHtml(joined)} to continue.`;
 }
 
 export function renderSetupPage() {
@@ -465,6 +479,7 @@ export function renderSetupPage() {
   // This only drives the Review step's nudge styling now, not whether
   // setup can be completed.
   const hasTestedServer = cachedStatus.servers.some((s) => s.tested);
+  const missingLibraries = step === "servers" ? serversMissingLibraries() : [];
   root.innerHTML = `
     <div class="setup-brand">
       <img class="setup-brand-logo brand-logo" src="${logoSrc}" alt="Plekt" />
@@ -499,6 +514,8 @@ export function renderSetupPage() {
               </span>`
             : step === "trackers"
               ? `<span class="setup-continue-group">${trackers.hasSelectedImports() ? `<span class="muted-copy setup-import-continue-note">Selected tracker imports will start after you press Continue.</span>` : ""}<button type="button" class="button-primary" data-setup-action="continue">Continue</button></span>`
+            : missingLibraries.length
+              ? `<span class="setup-continue-group"><span class="muted-copy setup-import-continue-note">${missingLibrariesNote(missingLibraries)}</span><button type="button" class="button-primary" data-setup-action="continue" disabled>Continue</button></span>`
             : SKIPPABLE_STEPS.has(step) && !stepDone(step)
               ? `<button type="button" class="button-ghost" data-setup-action="continue">Skip for now</button>`
               : `<button type="button" class="button-primary" data-setup-action="continue">Continue</button>`}
@@ -507,6 +524,7 @@ export function renderSetupPage() {
     ${setupSwitchMarkup()}`;
   if (step === "overview" && isPreClaim) mountClaimPanel();
   if (step === "imports") mountOneTimeImports();
+  if (step === "servers") renderLibraryMonitoringPanels();
   if (step === "backup") {
     mountBackupDestinations();
     updateBackupContinueAction();
@@ -773,6 +791,7 @@ async function handleSetupClick(event) {
       catch(error) {setMessage(error.message,'error');return;}
     }
     if (currentStep() === "servers") {
+      if (serversMissingLibraries().length) return;
       // The coordinator persists the shared tracker wait server-side,
       // so queued server imports survive navigation and page reloads.
       await startPendingServerImports().catch(() => {});
