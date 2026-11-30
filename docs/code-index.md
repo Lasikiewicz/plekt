@@ -101,6 +101,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `plembfin-backups/restore` | `handlePlektRestore` | `routes/plektRestore.js` |
 | `plembfin-backups/upload` | `handlePlektRestoreUpload` | `routes/plektRestore.js` |
 | `plembfin-backups` | `handlePlektBackups` | `routes/backups.js` |
+| `plugin-updates`, `plugin-updates/dismiss` | `handlePluginUpdates` | `routes/pluginUpdates.js` |
 | `poster-batch` | `handlePosterBatch` | `routes/metadata.js` |
 | `poster` | `handlePoster` | `routes/metadata.js` |
 | `rating-sync/status`, `rating-sync/run`, `rating-sync/push`, `rating-sync/retry`, `rating-sync` | `handleRatingSync` | `routes/ratingSync.js` |
@@ -264,6 +265,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `playlist-rules.js`: bindRuleEditor, choiceCardHtml, handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml and 7 more
 - `playlists.js`: PLAYLIST_PROVIDER_LABELS, bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog and 15 more
 - `plex-history-policy.js`: PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_HELP_HTML, PLEX_HISTORICAL_SYNC_LABEL, PLEX_HISTORICAL_SYNC_OFF_CONSEQUENCES, PROVIDER_DATE_NOTE_HTML and 4 more
+- `plugin-update-notice.js`: loadPluginUpdates, startPluginUpdateNotice, stopPluginUpdateNotice
 - `poster-menu.js`: closePosterOverflowMenu, initPosterOverflowMenu, setPosterOverflowMenuActionPending
 - `rating-sync-settings.js`: applyRatingSyncConfig, initRatingSyncSettings, refreshRatingSyncStatus, resumeRatingSyncSettings, runRatingSyncNow and 1 more
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES and 14 more
@@ -340,6 +342,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `personal.js`: handlePersonalMedia, personalMediaKey
 - `playstateAliases.js`: handlePlaystateAliases
 - `plektRestore.js`: handlePlektRestore, handlePlektRestoreUpload
+- `pluginUpdates.js`: handlePluginUpdates, notePluginWebhookRequest
 - `ratingSync.js`: handleRatingSync
 - `seasonArtwork.js`: handleSeasonPosterOptions, handleSeasonPosters
 - `showSeasonSource.js`: handleShowSeasonSource, handleShowSeasonSourcePreview, handleShowSeasonSourceTraktPreview, handleShowSeasonSourceTraktReplace
@@ -478,6 +481,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexTokenManager.js`: ensurePlexServerOwnership, getValidPlexServerToken, getValidPlexToken
 - `plexWatchlistClient.js`: add, addPlexWatchlistItem, capabilities, fetchPlexWatchlistRss, fetchPlexWatchlistSnapshot and 7 more
 - `plexWatchstate.js`: PLEX_WATCHED_ROLLBACK_GRACE_MS, embyLikeUnplayedIsPartWatchedClear, isNewerPlexNotificationWatch, plexHeldStoredResume, plexUnplayedHasWatchEvidence and 3 more
+- `pluginUpdates.js`: PLUGIN_REPOS, comparePluginVersions, dismissPluginUpdate, displayPluginVersion, latestPluginRelease and 6 more
 - `posterCache.js`: ARTWORK_SIZES, ARTWORK_WEBP_EFFORT, cacheArtworkFromUrl, cacheBackdropFromUrl, cacheLogoFromUrl and 8 more
 - `processErrorHandlers.js`: installProcessErrorHandlers
 - `processRole.js`: createInstanceId, resolveProcessRole, roleHasWeb, roleHasWorker

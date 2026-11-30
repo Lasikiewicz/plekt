@@ -46,6 +46,32 @@ const closeSkippedUnsentTraktIntents = db.prepare(`UPDATE tracker_write_intents 
     AND EXISTS (SELECT 1 FROM watch_history w WHERE w.id=watch_record_id
       AND COALESCE(w.sync_dispatch_telemetry,'') NOT LIKE '%Dispatch status: pending%'
       AND (w.sync_dispatch_telemetry LIKE '%Target trakt status: skipped%' OR w.sync_dispatch_telemetry LIKE '%Trakt status: skipped%'))`);
+// Older unwatch dispatches could use a different date from the captured intent.
+// Retire the unused capture when the same local transition confirms Trakt succeeded.
+// Later LAN-only retries can replace the row's telemetry, so also check its original
+// activity using the persisted provenance timestamp to distinguish reused row IDs.
+const closeCompletedUnsentTraktUnwatches = db.prepare(`UPDATE tracker_write_intents AS i
+    SET status='cancelled',settled_at=?,updated_at=?,last_error='Not sent: the linked unwatch already succeeded on Trakt'
+    WHERE i.provider='trakt' AND i.action='unwatched' AND i.attempts=0 AND i.status IN ('pending','review')
+    AND i.created_at<?
+    AND EXISTS (SELECT 1 FROM tracker_connections c WHERE c.provider=i.provider AND c.id=i.connection_id AND c.remote_user_id=i.account_id)
+    AND EXISTS (SELECT 1 FROM watch_history w WHERE w.id=i.watch_record_id AND w.watched_at=i.watched_at
+      AND w.sync_action IN ('unwatched','unplayed') AND w.created_at<=i.created_at
+      AND (
+        instr(char(10) || replace(w.sync_dispatch_telemetry, char(13), '') || char(10),
+          char(10) || 'Target trakt status: success - Marked unwatched on Trakt' || char(10)) > 0
+        OR EXISTS (
+          SELECT 1 FROM sync_history s, json_each(CASE WHEN json_valid(s.target_states) THEN s.target_states END) target
+          WHERE s.timestamp BETWEEN i.created_at AND w.updated_at AND s.action=i.action
+            AND json_extract(CASE WHEN json_valid(s.raw_payload_debug) THEN s.raw_payload_debug END, '$.watchRecordId')=w.id
+            AND json_extract(CASE WHEN json_valid(s.raw_payload_debug) THEN s.raw_payload_debug END, '$.mediaKey')=w.media_key
+            AND json_extract(CASE WHEN json_valid(s.raw_payload_debug) THEN s.raw_payload_debug END, '$.provenance.captured_at')
+              =json_extract(CASE WHEN json_valid(i.media_json) THEN i.media_json END, '$.watch_provenance.captured_at')
+            AND json_extract(CASE WHEN target.type='object' THEN target.value END, '$.target')='trakt'
+            AND json_extract(CASE WHEN target.type='object' THEN target.value END, '$.status')='success'
+            AND json_extract(CASE WHEN target.type='object' THEN target.value END, '$.detail')='Marked unwatched on Trakt'
+        )
+      ))`);
 const reviewExpiredIntents = db.prepare(`UPDATE tracker_write_intents SET status='review',last_error='Unresolved tracker write is older than 30 days',updated_at=? WHERE ${KNOWN} AND settled_at IS NULL AND created_at<? AND status NOT IN ('review','sending')`);
 
 export function maintainTrackerWriteIntents(now = Date.now(), { prune = true } = {}) {
@@ -54,6 +80,7 @@ export function maintainTrackerWriteIntents(now = Date.now(), { prune = true } =
   recoverAuditRejections.run(now);
   recoverSimklSends.run(now, now + 5 * 60_000, now);
   closeSkippedUnsentTraktIntents.run(now, now);
+  closeCompletedUnsentTraktUnwatches.run(now, now, cutoff);
   const maintenance = intentMaintenanceState();
   if (prune || maintenance.lastPruneAt === null || now < maintenance.lastPruneAt || now - maintenance.lastPruneAt >= INTENT_PRUNE_INTERVAL_MS) {
     pruneSettledIntents.run(providers, cutoff);

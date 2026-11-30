@@ -433,7 +433,9 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
 
   if (localTransitionBlocked() || shouldDefer?.()) return { ...deferredUnwatchedResult(existingRecord), wasDeleted, id: result.id };
 
-  const summary = await syncMediaUnplayedPlaystate({ ...syncMedia, watchRecordId: result.id }, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(syncMedia) || shouldDefer?.() }).catch((error) => ({
+  // Use the saved transition date so Trakt claims the intent captured with this row.
+  const dispatchMedia = { ...syncMedia, watchRecordId: result.id, watched_at: result.record.watched_at };
+  const summary = await syncMediaUnplayedPlaystate(dispatchMedia, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(syncMedia) || shouldDefer?.() }).catch((error) => ({
     skipped: false,
     status: "error",
     details: `Unwatched propagation failed: ${error.message || String(error)}`,

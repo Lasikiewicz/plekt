@@ -33,6 +33,7 @@ import { handleManualWatchReview } from "./routes/manualWatchReview.js";
 import { handlePlaystateAliases } from "./routes/playstateAliases.js";
 import { handleSplitEpisodeRepair } from "./routes/splitEpisodeRepair.js";
 import { handleWebhookPort } from "./routes/webhookPort.js";
+import { handlePluginUpdates, notePluginWebhookRequest } from "./routes/pluginUpdates.js";
 import { handleWebhookTest } from "./routes/webhookTest.js";
 import { isDemoMode } from "./utils/demoMode.js";
 import { handleTautulli } from "./routes/tautulli.js";
@@ -237,6 +238,7 @@ async function dispatch(req, res) {
     if (path === "playstate-aliases" || path.startsWith("playstate-aliases/")) return handlePlaystateAliases(req, res, path);
     if (path === "split-episode-audit" || path === "split-episode-repair" || path === "split-episode-undo") return handleSplitEpisodeRepair(req, res, path);
     if (path === "webhook-port/status") return handleWebhookPort(req, res, path);
+    if (path === "plugin-updates" || path === "plugin-updates/dismiss") return handlePluginUpdates(req, res, path);
     if (path.startsWith("webhook-test/")) return handleWebhookTest(req, res, path);
     if (path === "playback-progress") return handlePlaybackProgressList(req, res);
     if (path === "playback-progress/watch") return handlePlaybackProgressWatch(req, res);
@@ -309,7 +311,7 @@ async function dispatch(req, res) {
     if (path === "tmdb-person") return handleTmdbPerson(req, res);
     if (path === "youtube-meta") return handleYoutubeMeta(req, res);
     if (path === "omdb-rating") return handleOmdbRating(req, res);
-    if (path === "webhook") return handleWebhook(req, res);
+    if (path === "webhook") return handleWebhook(req, res).then((result) => { if (res.statusCode < 400) notePluginWebhookRequest(req); return result; });
     if (path === "test-connection") return handleTestConnection(req, res);
     if (path === "test-plex-notifications") return handleTestPlexNotifications(req, res);
     if (path === "seerr/status") return handleSeerrStatus(req, res);

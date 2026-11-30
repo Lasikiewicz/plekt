@@ -21,6 +21,7 @@
     <link rel="modulepreload" href="/modules/state.js?v=2.4.0.0.0" />
     <link rel="modulepreload" href="/modules/appearance.js?v=2.4.0.0.0" />
     <link rel="modulepreload" href="/modules/status-indicators.js?v=2.4.0.0.0" />
+    <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.4.0.0.0" />
     <link rel="modulepreload" href="/modules/initial-sync.js?v=2.4.0.0.0" />
     <link rel="modulepreload" href="/modules/media-routing.js?v=2.4.0.0.0" />
     <link rel="modulepreload" href="/modules/explorer-page-cache.js?v=2.4.0.0.0" />
@@ -180,6 +181,10 @@
             <div id="sidebarOnboardingCta" class="sidebar-onboarding-cta hidden">
               <button id="sidebarOnboardingButton" type="button" class="sidebar-onboarding-cta-button">Finish Setup</button>
               <button id="sidebarOnboardingDismiss" type="button" class="sidebar-onboarding-cta-dismiss" title="Dismiss setup reminder" aria-label="Dismiss Finish Setup reminder">&times;</button>
+            </div>
+            <div id="sidebarPluginUpdate" class="sidebar-onboarding-cta sidebar-plugin-update hidden" role="status">
+              <a id="sidebarPluginUpdateLink" class="sidebar-onboarding-cta-button" href="#" target="_blank" rel="noopener noreferrer">Plugin update available</a>
+              <button id="sidebarPluginUpdateDismiss" type="button" class="sidebar-onboarding-cta-dismiss" title="Dismiss until the next plugin release" aria-label="Dismiss plugin update notice">&times;</button>
             </div>
             <div id="sidebarSyncAttention" class="sidebar-sync-attention hidden" aria-live="polite">
               <button id="sidebarSyncAttentionButton" class="sidebar-sync-attention-button" type="button" aria-controls="sync-activity-view" aria-label="Attention - Issue. Open Sync Activity for details.">
@@ -1235,6 +1240,7 @@
                         <span>Sync watch history with an Emby server</span>
                       </div>
                       <div id="embyServerContent">
+                        <div id="embyPluginUpdateNotice" class="plugin-update-notice hidden" role="status"></div>
                         <details id="embyServerDetails" class="sync-tool-details">
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
@@ -1281,6 +1287,7 @@
                         <span>Sync watch history with a Jellyfin server</span>
                       </div>
                       <div id="jellyfinServerContent">
+                        <div id="jellyfinPluginUpdateNotice" class="plugin-update-notice hidden" role="status"></div>
                         <details id="jellyfinServerDetails" class="sync-tool-details">
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
@@ -1331,6 +1338,7 @@
                         <span>Platform setup guides</span>
                       </div>
 
+                      <div id="webhooksPluginUpdateNotice" class="plugin-update-notice-list hidden" role="status"></div>
                       <div id="webhookSetupGuides" class="webhook-setup-guides" style="display: flex; flex-direction: column; gap: var(--space-3);"></div>
                     </article>
                   </div>

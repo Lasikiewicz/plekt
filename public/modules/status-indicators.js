@@ -2,6 +2,7 @@ import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.0";
 import { state, elements } from "./state.js?v=2.4.0.0.0";
 import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.4.0.0.0";
 import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.4.0.0.0";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.4.0.0.0";
 
 const REVIEW_POLL_MS = 30000;
 
@@ -198,6 +199,7 @@ export async function loadSyncAttentionSummary() {
 export function startStatusSummaryPolling() {
   renderLibrarySelectionBanner(state.savedConfig);
   if (reviewPollTimer) return;
+  startPluginUpdateNotice();
   startInitialSyncUi().catch(() => null);
   reviewPollTimer = window.setInterval(() => {
     if (document.visibilityState === "hidden" || !state.token) return;
@@ -210,6 +212,7 @@ export function stopStatusSummaryPolling() {
   if (reviewPollTimer) window.clearInterval(reviewPollTimer);
   reviewPollTimer = null;
   stopInitialSyncUi();
+  stopPluginUpdateNotice();
   resetLibraryMonitoringCache();
   renderLibrarySelectionBanner({});
 }

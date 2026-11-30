@@ -635,6 +635,7 @@ export const docsNav = [
       { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt", description: "Set up two-way Plex and Trakt watch-history sync." },
       { slug: "import-netflix-viewing-history", label: "Import Netflix viewing history", description: "Preview and import selected Netflix viewing activity into Plekt." },
       { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' Plex history to Emby or Jellyfin", description: "Import each Tautulli user's history into a separate Plekt user and matching media-server account." },
+      { slug: "update-emby-jellyfin-plugin", label: "Update the Emby or Jellyfin plugin", description: "Install the newest Plekt plugin when Plekt shows a plugin update notice." },
       { slug: "moving-to-port-5056", label: "Move to port 5056", description: "Change the instance port and update dependent services." },
       {
         slug: "watch-history-before-library-rebuild",
@@ -730,6 +731,7 @@ export const docsSidebarNav = [
       { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt" },
       { slug: "import-netflix-viewing-history", label: "Import Netflix viewing history" },
       { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' Plex history to Emby or Jellyfin" },
+      { slug: "update-emby-jellyfin-plugin", label: "Update the Emby or Jellyfin plugin" },
       { slug: "upgrading-from-plembfin", label: "Upgrading from Plembfin" },
       { slug: "moving-to-port-5056", label: "Moving to port 5056" },
       { slug: "concepts", label: "The sync model" },
@@ -781,6 +783,7 @@ export const docsPageNav = [
   { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt" },
   { slug: "import-netflix-viewing-history", label: "Import Netflix viewing history" },
   { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' Plex history to Emby or Jellyfin" },
+  { slug: "update-emby-jellyfin-plugin", label: "Update the Emby or Jellyfin plugin" },
   { slug: "settings", label: "Settings" },
   { slug: "settings/general", label: "General" },
   { slug: "settings/media-servers", label: "Media servers" },

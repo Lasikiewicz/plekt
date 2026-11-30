@@ -633,9 +633,11 @@ full-sync push before its preview and approval safeguards.
 
 The **Watch updates on hold** panel in Sync Activity groups updates by movie or
 show and shows the destination trackers. A show with updates for one episode
-shows the episode number in its summary. Both Simkl and Trakt holds are
-rechecked automatically every six hours; **Check watch status** runs that check
+shows the episode number in its summary. Eligible held watches on Simkl and Trakt
+are rechecked automatically every six hours. **Check watch status** runs a check
 immediately and shows how many were confirmed and how many are still on hold.
+Plekt clears stale unsent Trakt unwatch entries when local records confirm that the
+same unwatch already succeeded.
 **Cancel selected updates** removes the updates for the selected titles from the
 queue after confirmation and preserves local and tracker watch history.
 

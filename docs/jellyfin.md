@@ -28,7 +28,7 @@ The Plekt Jellyfin server plugin lives in its own repository at
 watched or unwatched events straight to Plekt's webhook address, so it does not use the
 Jellyfin Webhook plugin. All work on the plugin is done from the plekt project; its files are
 outside this repo and are not covered by the checks here. See the plugin README for build and
-configuration details. Starting with plugin v0.1.0.11, payloads include an optional versioned
+configuration details. Starting with plugin v0.1.1, payloads include an optional versioned
 `LibraryContext` object (resolved from Jellyfin's `ILibraryManager.GetCollectionFolders` with
 short-lived caching and invalidation on library changes) and `ServerId` so Plekt can verify
 monitored-library membership without an extra API call. Library selection stays centralized in
@@ -68,6 +68,10 @@ the user does not own. Plekt therefore keeps the personal watchlist projection o
 whose account Universal Watchlist can hold the full catalogue. Jellyfin's watched-state
 and personal-rating integrations remain independent of that feature; see
 [personal-watchlist.md](personal-watchlist.md) for the supported watchlist flow.
+
+For multi-user setups in the updated Plekt plugin, connect each Plekt account to its own Jellyfin user. Under **Additional users** in the plugin settings, select **Add user**, choose the Jellyfin user from the list, and paste that person's complete Plekt webhook address. Each additional address receives only its selected user's events. This requires a plugin build containing multi-user support.
+
+**Plugin update notice.** The Plekt Jellyfin plugin reports its version with each event (plugin v0.1.2 and later). Plekt compares it against the newest release on GitHub, checked at most once a day. When the plugin is older, or when a server confirmed as **Plugin - Connected** sends events too old to carry a version, Plekt shows **Jellyfin Plugin Update Available** in the sidebar above the sync status (**Emby / Jellyfin Plugin Updates Available** when both are behind), which opens **Settings > Webhooks**. That page and the Jellyfin card in **Settings > Media Servers** show the update with a **View release** link and a **Plugin Update Guide** link to [plekt.net/docs/update-emby-jellyfin-plugin](https://plekt.net/docs/update-emby-jellyfin-plugin/), and opening **Settings > Webhooks** checks for new plugin releases straight away. Dismissing the sidebar notice hides it until the next plugin release. Webhook setups that do not use the plugin never see it.
 
 ## Inbound: webhooks
 

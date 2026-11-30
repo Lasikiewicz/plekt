@@ -1,0 +1,46 @@
+---
+title: "Update the Plekt Emby or Jellyfin plugin"
+description: Install the newest Plekt plugin on Emby or Jellyfin when Plekt shows a plugin update notice.
+category: Guides
+order: 7.05
+sourceVersion: "2.4.0"
+sourcePaths:
+  - docs/emby.md
+  - docs/jellyfin.md
+---
+
+Plekt tells you in the sidebar when a newer Plekt plugin is available. Select the notice to see the update on [Settings → Webhooks](/docs/settings/webhooks/), then follow the steps below for your server.
+
+Updating keeps your plugin settings and webhook addresses.
+
+## Update the Emby plugin
+
+1. Download `Emby.Plugin.Plekt.dll` from the newest [Emby plugin release](https://github.com/Lasikiewicz/emby-plugin-plekt/releases).
+2. Replace the old file in Emby's `plugins` folder (`/config/plugins` in Docker).
+3. Restart Emby Server.
+
+Emby's plugin catalog does not list the Plekt plugin, so updates are always manual.
+
+## Update the Jellyfin plugin
+
+1. In the Jellyfin Dashboard, open **Plugins** and find **Plekt** in the catalog.
+2. Install the newest version.
+3. Restart Jellyfin.
+
+Plekt not in the catalog? Add a repository named `Plekt` with this URL:
+
+```text
+https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifest.json
+```
+
+## Check it worked
+
+Play something or mark a title watched, then open [Settings → Webhooks](/docs/settings/webhooks/). The notice clears once the updated plugin sends an event.
+
+Notice still there?
+
+- Make sure the server restarted.
+- Make sure only one copy of the plugin is installed.
+- Use the **Test** button on Settings → Webhooks to confirm events reach Plekt.
+
+First-time setup is in the [Emby](/docs/emby/) and [Jellyfin](/docs/jellyfin/) guides.

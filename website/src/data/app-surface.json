@@ -235,6 +235,12 @@
     "sourcePaths": ["public/modules/settings-users.js", "public/modules/tautulli-import.js", "server/src/routes/users.js", "server/src/routes/tautulli.js", "server/src/utils/tautulliImport.js"]
   },
   {
+    "id": "plugin-update-notice",
+    "label": "Emby and Jellyfin plugin update notice",
+    "docSlug": "update-emby-jellyfin-plugin",
+    "sourcePaths": ["public/modules/plugin-update-notice.js", "server/src/utils/pluginUpdates.js", "server/src/routes/pluginUpdates.js"]
+  },
+  {
     "id": "seerr-connection",
     "label": "Seerr connection",
     "docSlug": "seerr",

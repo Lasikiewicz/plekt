@@ -508,3 +508,65 @@ test("unsent skipped Trakt intents close on maintenance and via closeUnsentTrack
   assert.equal(ledger.closeUnsentTrackerWriteIntent("trakt", { ...media(), watchRecordId: "already-attempted" }, "watched", "cancelled", "skip"), false);
   assert.equal(get(attempted.id).status, "pending");
 });
+
+test("expired unsent Trakt unwatches close only when their local transition already succeeded", () => {
+  const connection = connect();
+  const now = Date.now();
+  const created = now - ledger.TRACKER_INTENT_RETENTION_MS - 10_000;
+  const item = { ...media(), watch_provenance: { captured_at: new Date(created).toISOString() } };
+  const recordSuccess = "Target trakt status: success - Marked unwatched on Trakt";
+  const activitySuccess = JSON.stringify([{ target: "trakt", status: "success", detail: "Marked unwatched on Trakt" }]);
+  function capture(id, telemetry, provenance = null) {
+    db.prepare(`INSERT INTO watch_history (id,title,media_type,source,watched_at,sync_action,media_key,sync_dispatch_telemetry,created_at,updated_at)
+      VALUES (?,?,?,'plex',?,'unwatched',?,?,?,?)`).run(id, item.title, item.type, item.watched_at, id, telemetry, created, created + 4000);
+    const intent = ledger.createTrackerWriteIntent({ provider: "trakt", connection, media: item, action: "unwatched", watchRecordId: id, now: created });
+    if (provenance) {
+      db.prepare(`INSERT INTO sync_history (timestamp,action,raw_payload_debug,target_states) VALUES (?,'unwatched',?,?)`)
+        .run(created + 1000, JSON.stringify({ watchRecordId: id, mediaKey: id, provenance }), activitySuccess);
+    }
+    return intent;
+  }
+  const withTelemetry = capture("telemetry-success", recordSuccess);
+  const withActivity = capture("activity-success", "Target plex status: success", item.watch_provenance);
+  ledger.finishTrackerWriteIntent(withActivity.id, "review", "Unresolved tracker write is older than 30 days");
+  const wrongTransition = capture("other-transition", "Target plex status: success", { captured_at: "2026-09-10T12:00:00.000Z" });
+  const attempted = capture("attempted", recordSuccess);
+  db.prepare("UPDATE tracker_write_intents SET attempts=1 WHERE id=?").run(attempted.id);
+
+  ledger.maintainTrackerWriteIntents(now);
+
+  assert.equal(get(withTelemetry.id).status, "cancelled");
+  assert.equal(get(withActivity.id).status, "cancelled");
+  assert.equal(get(wrongTransition.id).status, "review");
+  assert.equal(get(attempted.id).status, "review");
+});
+
+test("an unwatch dispatch uses the Trakt intent captured at the saved transition date", async (t) => {
+  const { applyUnwatchedTransition } = await import("../server/src/utils/watchStateTransitions.js");
+  const { createLoopStore } = await import("../server/src/utils/loopStore.js");
+  repo.saveTrackerConnection({
+    provider: "trakt", remoteUserId: "unwatch-account", clientId: "offline-client",
+    accessToken: "offline-token", refreshToken: "offline-refresh", accessTokenExpiresAt: Date.now() + 3600000,
+  });
+  const episode = {
+    type: "episode", source: "manual", isValid: true,
+    title: "Unwatch Test Show - S01E01", showTitle: "Unwatch Test Show",
+    ids: { tmdb: "123" }, season: 1, episode: 1,
+    watchedAt: "2026-10-01T12:00:00.000Z",
+  };
+  const previousFetch = globalThis.fetch;
+  const removals = [];
+  t.after(() => { globalThis.fetch = previousFetch; });
+  globalThis.fetch = async (url, options) => {
+    if (new URL(url).pathname !== "/sync/history/remove") throw new Error("Unexpected provider request");
+    removals.push(options.method);
+    return Response.json({ deleted: { episodes: 1 }, not_found: {} });
+  };
+
+  const result = await applyUnwatchedTransition(episode, {}, createLoopStore(), { trackDispatch: false });
+  const saved = db.prepare("SELECT watched_at FROM watch_history WHERE id=?").get(result.id);
+  const intents = db.prepare("SELECT status, attempts, watched_at FROM tracker_write_intents WHERE provider='trakt'").all();
+  assert.deepEqual(removals, ["POST"]);
+  assert.notEqual(saved.watched_at, episode.watchedAt);
+  assert.deepEqual(intents, [{ status: "settled", attempts: 1, watched_at: saved.watched_at }]);
+});

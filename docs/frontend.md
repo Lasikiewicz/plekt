@@ -716,6 +716,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Static help/guide HTML | `modules/help-content.js` |
 | Always-available appearance preferences | `modules/appearance.js` |
 | Always-available sync/manual-review indicators and compact status summaries | `modules/status-indicators.js` |
+| Emby/Jellyfin plugin update notice (sidebar above Sync - Idle and Settings > Media Servers cards) | `modules/plugin-update-notice.js` |
 | In-app user switcher (sidebar between Appearance and About, and `/setup` footer) | `modules/supervisor-switch.js` |
 | Settings → Users panel and non-admin self-service password form | `modules/settings-users.js` (account list refreshes each time the Users route opens) |
 | Core movie lookups and Now Playing route links | `modules/media-routing.js` |

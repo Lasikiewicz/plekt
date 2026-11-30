@@ -39704,3 +39704,46 @@ html.light-mode .remote-restore-group {
   align-items: baseline;
   gap: var(--space-2);
 }
+
+/* Plekt Emby/Jellyfin plugin update notice (sidebar and Settings > Media Servers). */
+.sidebar-plugin-update .sidebar-onboarding-cta-button {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.plugin-update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--accent, #e5a00d);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, #e5a00d) 12%, transparent);
+}
+
+.plugin-update-notice.hidden {
+  display: none;
+}
+
+.plugin-update-notice a {
+  font-weight: 600;
+}
+
+.plugin-update-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.plugin-update-notice-list.hidden {
+  display: none;
+}
+
+.plugin-update-notice-list .plugin-update-notice {
+  margin: 0;
+}

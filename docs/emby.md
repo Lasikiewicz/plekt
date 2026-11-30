@@ -36,6 +36,10 @@ and runtime-tested on Emby Server 4.10.1.0; other server versions are unverified
 4. In Docker, use Plekt's reachable LAN address or hostname, not `localhost` or `127.0.0.1`.
 5. Disable any built-in Emby webhook posting to the same Plekt server to avoid duplicate events.
 
+For multi-user setups in the updated plugin, connect each Plekt account to its own Emby user. On the plugin settings page, choose the Emby user in an **Additional user** field (up to five) and paste that person's full Plekt webhook URL into the matching **webhook address** field. Events are sent to an additional URL only for the selected Emby user. The original webhook address retains its existing behavior. This requires a plugin build containing multi-user support.
+
+**Plugin update notice.** The Plekt Emby plugin reports its version with each event (plugin v0.1.2 and later). Plekt compares it against the newest release on GitHub, checked at most once a day. When the plugin is older, or when a server confirmed as **Plugin - Connected** sends events too old to carry a version, Plekt shows **Emby Plugin Update Available** in the sidebar above the sync status (**Emby / Jellyfin Plugin Updates Available** when both are behind), which opens **Settings > Webhooks**. That page and the Emby card in **Settings > Media Servers** show the update with a **View release** link and a **Plugin Update Guide** link to [plekt.net/docs/update-emby-jellyfin-plugin](https://plekt.net/docs/update-emby-jellyfin-plugin/), and opening **Settings > Webhooks** checks for new plugin releases straight away. Dismissing the sidebar notice hides it until the next plugin release. Webhook setups that do not use the plugin never see it.
+
 Each release includes a SHA-256 file for download verification. The plugin is not in Emby's
 plugin catalog, so installation and updates are manual. To update, replace the DLL and restart
 Emby Server. Settings survive a restart or reinstall. To uninstall, remove the plugin through
@@ -46,7 +50,7 @@ session/item/user, and explicit played/unplayed changes. Delivery is ordered and
 with a five-second timeout, no retry and at most 100 pending events. Plekt's scheduled sync
 catches up missed activity. Delivery failure logs exclude the webhook address and token.
 
-Starting with plugin v0.1.0.2, payloads also include an optional versioned `LibraryContext`
+Starting with plugin v0.1.1, payloads also include an optional versioned `LibraryContext`
 object (resolved from Emby's `ILibraryManager.GetCollectionFolders` with short-lived caching and
 invalidation on library changes) plus `Server.Id`. Plekt validates that context against the
 configured server identity and selected libraries as a fast path, while keeping selection policy
