@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.5";
-import { state, elements } from "./state.js?v=2.4.0.0.5";
-import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.4.0.0.5";
-import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.4.0.0.5";
-import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.4.0.0.5";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.6";
+import { state, elements } from "./state.js?v=2.4.0.0.6";
+import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.4.0.0.6";
+import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.4.0.0.6";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.4.0.0.6";
 
 const REVIEW_POLL_MS = 30000;
 

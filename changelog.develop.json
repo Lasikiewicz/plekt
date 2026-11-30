@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.5",
-  "build": 5,
+  "version": "2.4.0.0.6",
+  "build": 6,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-11-30T15:39:46.879Z",
+  "updatedAt": "2026-11-30T16:01:09.984Z",
   "entries": [
     {
-      "build": 5,
-      "date": "2026-11-30T15:39:46.879Z",
-      "commit": "dd6cfbf8d92dfdddc77c603c6771f4d717bdcb76",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, and choose monitored libraries in the onboarding media servers step.",
+      "build": 6,
+      "date": "2026-11-30T16:01:09.984Z",
+      "commit": "cd2af8e7f36a6bb108a367a44af734613004661d",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, and save onboarding library choices as soon as they are ticked.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -27,14 +27,17 @@
         "Opening Settings > Webhooks now asks a connected Emby or Jellyfin server which Plekt plugin version it has loaded when no event has reported one yet, so the setup row shows \"Plugin v0.1.2 - Connected\" straight after upgrading instead of waiting for the next playback",
         "The setup wizard's Media Servers step shows the Monitored libraries checklist inside each connected server card, the same one as Settings > Media Servers",
         "Continue on that step stays disabled until every connected server has at least one saved library, so server imports no longer finish with 0 items",
-        "The \"No libraries selected\" banner no longer appears over the setup wizard, where its link would leave onboarding"
+        "The \"No libraries selected\" banner no longer appears over the setup wizard, where its link would leave onboarding",
+        "Ticking or unticking a library on the setup wizard's Media Servers step saves it straight away, so Continue unlocks without a separate Save libraries button, which the step no longer shows",
+        "Settings > Media Servers keeps its Save libraries button"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
         "Feature - Add recheck to emby and jellyfin plugin update notices",
         "Feature - Show installed emby and jellyfin plugin version on settings webhooks",
         "Fix - Read the installed emby or jellyfin plugin version when no event reported it",
-        "Fix - Choose monitored libraries in the onboarding media servers step"
+        "Fix - Choose monitored libraries in the onboarding media servers step",
+        "Fix - Save onboarding library choices as soon as they are ticked"
       ]
     }
   ]
