@@ -137,9 +137,12 @@ export async function pluginUpdateStatus({ now = Date.now(), latestRelease = lat
   const seen = state?.pluginVersionsSeen || {};
   const dismissed = state?.pluginUpdateDismissed || {};
   const updates = [];
+  // Installed version per provider from the latest event or Recheck, shown on Settings > Webhooks.
+  const installed = {};
   for (const provider of Object.keys(PLUGIN_REPOS)) {
     const report = seen[provider];
     if (!report || !(now - Number(report.seenAt || 0) < ACTIVE_WINDOW_MS)) continue;
+    if (report.version) installed[provider] = displayPluginVersion(report.version);
     // A reported version proves the plugin is installed (built-in webhooks never send one),
     // whatever connection method was saved. Without one, only a server confirmed as the
     // plugin can be assumed to run an older plugin rather than a built-in webhook.
@@ -157,7 +160,7 @@ export async function pluginUpdateStatus({ now = Date.now(), latestRelease = lat
       dismissed: normalizePluginVersion(dismissed[provider]) === latest.version,
     });
   }
-  return { updates };
+  return { updates, installed };
 }
 
 export async function dismissPluginUpdate(provider, version) {

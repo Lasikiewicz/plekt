@@ -118,3 +118,10 @@ test("recheck records the version the server reports and explains failures", asy
   assert.equal((await recheckInstalledPlugin("plex", { connected, status })).error, "Unknown plugin");
   assert.equal((await loadRuntimeState()).pluginVersionsSeen.jellyfin, undefined);
 });
+
+test("status lists the installed plugin version reported by recent events", async () => {
+  const now = Date.now();
+  await setRuntimeState({ pluginVersionsSeen: { emby: { version: "0.1.2.0", seenAt: now }, jellyfin: { version: "", seenAt: now } } });
+  const { installed } = await pluginUpdateStatus({ now, latestRelease: async () => ({ version: "0.1.2.0", url: "u" }) });
+  assert.deepEqual(installed, { emby: "0.1.2" });
+});

@@ -2,6 +2,7 @@ import { buildAuthHeaders, getWebhookPath, getWebhookToken } from "./auth.js?v=2
 import { state } from "./state.js?v=2.4.0.0.2";
 import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.2";
 import { webhookTestButton } from "./webhook-test.js?v=2.4.0.0.2";
+import { pluginStatusLabel } from "./plugin-update-notice.js?v=2.4.0.0.2";
 
 function webhookAckEntry(acks, provider) {
   return acks?.[provider] || null;
@@ -21,7 +22,7 @@ function webhookConnectedLabel(method) {
 function webhookGuideStatusPill(provider, ack = null) {
   if (provider === "plex") return `<span class="status-pill status-ready">Automatic</span>`;
   if (ack) {
-    return `<span id="${provider}WebhookStatus" class="status-pill status-ready">${escapeHtml(webhookConnectedLabel(webhookAckMethod(ack)))}</span>`;
+    return `<span id="${provider}WebhookStatus" class="status-pill status-ready">${escapeHtml(pluginStatusLabel(provider, webhookConnectedLabel(webhookAckMethod(ack))))}</span>`;
   }
   return `<span id="${provider}WebhookStatus" class="status-pill status-muted">Not confirmed</span>`;
 }

@@ -13,6 +13,27 @@ const POLL_MS = 60 * 60 * 1000;
 const PLUGIN_UPDATE_GUIDE_URL = "https://plekt.net/docs/update-emby-jellyfin-plugin/";
 let pollTimer = null;
 let updates = [];
+let installed = {};
+
+// Installed Plekt plugin version for a provider ("0.1.2"), or "" when no event has reported one.
+export function installedPluginVersion(provider) {
+  return installed[provider] || "";
+}
+
+// "Plugin - Connected" on the Settings > Webhooks setup rows becomes "Plugin v0.1.2 - Connected".
+export function pluginStatusLabel(provider, label) {
+  const version = installedPluginVersion(provider);
+  return version && label === "Plugin - Connected" ? `Plugin v${version} - Connected` : label;
+}
+
+function renderStatusPills() {
+  for (const provider of ["emby", "jellyfin"]) {
+    const pill = byId(`${provider}WebhookStatus`);
+    if (!pill) continue;
+    const base = /^Plugin (v\S+ )?- Connected$/.test(pill.textContent.trim()) ? "Plugin - Connected" : null;
+    if (base) pill.textContent = pluginStatusLabel(provider, base);
+  }
+}
 // Recheck results per provider, kept after the notice clears so the outcome stays visible.
 const recheckMessages = new Map();
 
@@ -75,6 +96,7 @@ async function recheckPlugin(provider, button) {
     body = { error: `Could not reach Plekt to recheck the ${label} plugin.` };
   }
   if (Array.isArray(body.updates)) updates = body.updates;
+  if (body.installed && typeof body.installed === "object") installed = body.installed;
   const stillBehind = updates.some((item) => item.provider === provider);
   recheckMessages.set(provider, body.error
     ? { error: true, text: body.error }
@@ -134,11 +156,13 @@ function render() {
   renderWebhooksList();
   renderCard("emby");
   renderCard("jellyfin");
+  renderStatusPills();
 }
 
 export async function loadPluginUpdates({ refresh = false } = {}) {
   if (!state.token) {
     updates = [];
+    installed = {};
     render();
     return updates;
   }
@@ -146,6 +170,7 @@ export async function loadPluginUpdates({ refresh = false } = {}) {
     const response = await fetch(refresh ? "/api/plugin-updates?refresh=1" : "/api/plugin-updates", { headers: buildAuthHeaders(state.token), cache: "no-store" });
     const body = await response.json().catch(() => ({}));
     updates = response.ok && Array.isArray(body.updates) ? body.updates : [];
+    installed = response.ok && body.installed && typeof body.installed === "object" ? body.installed : {};
   } catch {
     updates = [];
   }
@@ -212,6 +237,7 @@ export function stopPluginUpdateNotice() {
   if (pollTimer) window.clearInterval(pollTimer);
   pollTimer = null;
   updates = [];
+  installed = {};
   recheckMessages.clear();
   render();
 }
