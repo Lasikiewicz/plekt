@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.3",
-  "build": 3,
+  "version": "2.4.0.0.4",
+  "build": 4,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-11-30T14:31:25.692Z",
+  "updatedAt": "2026-11-30T14:55:53.285Z",
   "entries": [
     {
-      "build": 3,
-      "date": "2026-11-30T14:31:25.692Z",
-      "commit": "f40105582fa99a4e87db4a8d0d7a5135dd279964",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, and show installed emby and jellyfin plugin version on settings webhooks.",
+      "build": 4,
+      "date": "2026-11-30T14:55:53.285Z",
+      "commit": "fec11c54b73b9096a7ef947b7d69c4513f31fc08",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, and read the installed emby or jellyfin plugin version when no event reported it.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -23,12 +23,14 @@
         "When the server still reports the older plugin, the notice says so and reminds you to restart the server after replacing the plugin",
         "If Plekt cannot reach the server, is not connected to it, or the server does not list the Plekt plugin, the notice explains why it could not recheck",
         "The Plugin Update Guide on plekt.net explains Recheck in its \"Check it worked\" steps",
-        "The Emby and Jellyfin setup rows on Settings > Webhooks show the installed Plekt plugin version in their status, for example \"Plugin v0.1.2 - Connected\", taken from the plugin's latest event or a Recheck"
+        "The Emby and Jellyfin setup rows on Settings > Webhooks show the installed Plekt plugin version in their status, for example \"Plugin v0.1.2 - Connected\", taken from the plugin's latest event or a Recheck",
+        "Opening Settings > Webhooks now asks a connected Emby or Jellyfin server which Plekt plugin version it has loaded when no event has reported one yet, so the setup row shows \"Plugin v0.1.2 - Connected\" straight after upgrading instead of waiting for the next playback"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
         "Feature - Add recheck to emby and jellyfin plugin update notices",
-        "Feature - Show installed emby and jellyfin plugin version on settings webhooks"
+        "Feature - Show installed emby and jellyfin plugin version on settings webhooks",
+        "Fix - Read the installed emby or jellyfin plugin version when no event reported it"
       ]
     }
   ]
