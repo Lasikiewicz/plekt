@@ -40294,15 +40294,17 @@ html.light-mode .setup-error p {
 }
 
 /* Minimal Settings for a signed-in user ("Add users from your server").
-   One Time Imports shows only the Netflix importer for them. */
+   Tautulli is the administrator's, so One Time Imports shows only the Netflix
+   importer to any non-admin view (a user's own sign-in or the administrator's
+   Open view of a user), in Settings and in the setup wizard's Import & sync. */
 .one-time-imports-row .user-role-imports-title,
 .one-time-imports-row .user-role-imports-note { display: none; }
-html.user-role-session .one-time-imports-row .user-role-imports-title,
-html.user-role-session .one-time-imports-row .user-role-imports-note { display: revert; }
-html.user-role-session .one-time-imports-row .sync-heading-title > p:not(.user-role-imports-title),
-html.user-role-session .one-time-imports-row .admin-imports-note,
-html.user-role-session #tautulliImportDetails,
-html.user-role-session .one-time-imports-row .tautulli-help-item,
+html.non-admin-user .one-time-imports-row .user-role-imports-title,
+html.non-admin-user .one-time-imports-row .user-role-imports-note { display: revert; }
+html.non-admin-user .one-time-imports-row .sync-heading-title > p:not(.user-role-imports-title),
+html.non-admin-user .one-time-imports-row .admin-imports-note,
+html.non-admin-user #tautulliImportDetails,
+html.non-admin-user .one-time-imports-row .tautulli-help-item,
 html.user-role-session #sidebarOnboardingCta,
 html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
 
@@ -40310,20 +40312,15 @@ html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
 .settings-linked-panel .settings-inline-save { display: none; }
 .settings-linked-note { margin: 0 0 var(--space-3); color: var(--soft); font-size: 0.88rem; }
 
-/* Dashboard import card (signed-in user, after the first history import). */
-.welcome-card { display: flex; flex-direction: column; gap: var(--space-3); padding: 1.25rem; max-width: 34rem; border-color: rgba(16, 185, 129, 0.28); }
+/* Dashboard import card (signed-in user, after the first history import).
+   Built on the library-selection banner (copy, title, text) with a neutral tone. */
+.welcome-card { margin: 0 0 var(--space-4); border-color: var(--line); background: var(--surface); }
 .welcome-card[hidden] { display: none; }
-.welcome-card h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
-.welcome-card p { margin: 0; color: var(--soft); font-size: 0.88rem; }
-.welcome-card .welcome-quiet { color: var(--muted); font-size: 0.8rem; }
-.welcome-sources { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.welcome-actions { display: flex; justify-content: flex-end; }
+.welcome-card .library-selection-banner-title { color: var(--text); }
+.welcome-card .library-selection-banner-text { color: var(--soft); }
+.welcome-card .library-selection-banner-link { white-space: normal; }
 .page-shell[data-active-view="dashboard"] #timeline-view:has(> #dashboardImportCard:not([hidden])) {
   grid-template-rows: auto repeat(4, minmax(0, 1fr));
-}
-@media (max-width: 760px) {
-  .welcome-card { padding: 1rem; max-width: none; }
-  .welcome-actions > button { width: 100%; }
 }
 
 /* Static section headers: stack the title and the description on phones so the

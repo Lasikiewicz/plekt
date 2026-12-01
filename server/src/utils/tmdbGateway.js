@@ -4,7 +4,7 @@ import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMet
 import { fetchWithTimeout } from "./outbound.js";
 import { retryAfterMs } from "./retryAfter.js";
 import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStore.js";
-import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "./posterCache.js";
+import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, getPosterCache, localArtworkExists, markPosterMissing, usableCachedPoster } from "./posterCache.js";
 import { getFanartMovieArt, getFanartTvArt } from "./fanartGateway.js";
 import { RELATED_TV_SEARCH_MISS_TTL_MS, resolveTvdbSeriesId, resolveTvdbSeriesIdFromEpisodeId, getTvdbSeriesExtended, getTvdbEnglishSeriesOverview, getTvdbSeasonEpisodes, getCachedTvdbSeasonEpisodes, shapeTvdbSeriesAsTmdb, tvdbSeriesTitleMatches } from "./tvdbGateway.js";
 import { isDemoMode } from "./demoMode.js";
@@ -1798,5 +1798,20 @@ export function getCachedTvdbId(tmdbId) {
 
 export async function getTmdbPosterUrl({ mediaType, tmdbId = "", title = "", ids = {} }) {
   const details = await getTmdbDetails({ mediaType, tmdbId, title, ids });
-  return details.cached_poster_url || (details.poster_path ? `${IMAGE_ROOT}/w500${details.poster_path}` : null);
+  // The metadata cache is install-wide, but the file it names is referenced by
+  // the poster_cache row of whichever user fetched it. Never hand out a path
+  // whose file is gone, and record a row for this user before handing out one
+  // that exists, so the orphan sweep counts it for every user who stores it.
+  const cachedPoster = String(details?.cached_poster_url || "");
+  if (cachedPoster.startsWith("/media/")) {
+    const id = String(details.id || tmdbId || "").trim();
+    if (localArtworkExists(cachedPoster)) {
+      if (!id) return cachedPoster;
+      const recorded = await cachePosterFromUrl(`tmdb:${mediaType}:${id}`, cachedPoster, "tmdb").catch(() => null);
+      return recorded?.url || cachedPoster;
+    }
+  } else if (cachedPoster) {
+    return cachedPoster;
+  }
+  return details?.poster_path ? `${IMAGE_ROOT}/w500${details.poster_path}` : null;
 }

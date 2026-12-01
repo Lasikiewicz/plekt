@@ -9,7 +9,7 @@ import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.0.9";
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);
-const { getStatus, getBackupData, MEDIA_SERVERS, WATCH_IMPORT_MODES, isPreClaimSetup, serverImportPending, watchlistSyncPending, seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync, currentStep, api, setMessage, loadBackupSetupData } = context;
+const { getStatus, getBackupData, MEDIA_SERVERS, WATCH_IMPORT_MODES, isPreClaimSetup, serverImportPending, watchlistSyncPending, seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync, currentStep, api, setMessage, loadBackupSetupData, isNonAdminView = () => false } = context;
 function claimedAdminUsername() {
   const user = state.currentUser || {};
   return String(user.username || user.email || storageGet("adminUsername") || "admin").trim() || "admin";
@@ -366,14 +366,25 @@ function renderImports() {
     // import can have no item count until the media-server pull begins.
     rows.push(importProgressRow(provider, server?.serverName || provider, info, serverImportPending(provider)));
   }
+  // Tautulli is the administrator's; a user's Plex history already came through
+  // it at Settings > Users > Add from server, so non-admin views offer Netflix only.
+  const nonAdmin = isNonAdminView();
+  const optionalImports = nonAdmin
+    ? "Optionally add a Netflix viewing-activity CSV below"
+    : "Optionally add Tautulli or a Netflix viewing-activity CSV below - same tools as Settings → Connections → One Time Imports";
+  const oneTimeCopy = nonAdmin
+    ? "Optional. Import completed plays from your Netflix viewing activity. Skip it if you do not use Netflix."
+    : "Optional. Import completed plays from Tautulli or Netflix viewing activity. Skip either if you do not use them.";
   return `
-    <p class="muted-copy setup-step-intro">Import watch history from connected trackers and media servers. Optionally add Tautulli or a Netflix viewing-activity CSV below - same tools as Settings → Connections → One Time Imports. Background imports keep running if you continue.</p>
-    <div class="guide-callout setup-import-note">Continue starts initial sync after your selected imports finish. Plekt adds missing watches to your connected trackers and media servers. Progress stays available above Sync / Idle.</div>
+    <p class="muted-copy setup-step-intro">Import watch history from connected trackers and media servers. ${optionalImports}. Background imports keep running if you continue.</p>
+    <div class="guide-callout setup-import-note">${nonAdmin
+      ? "Continue moves on to the next step. New plays sync automatically to your connected apps."
+      : "Continue starts initial sync after your selected imports finish. Plekt adds missing watches to your connected trackers and media servers. Progress stays available above Sync / Idle."}</div>
     <div class="setup-import-list">${rows.join("") || `<p class="muted-copy">No tracker or media-server imports were requested. Plekt will track new activity from this point forward.</p>`}</div>
-    <section class="setup-one-time-imports" aria-labelledby="setupOneTimeImportsTitle">
+    <section class="setup-one-time-imports${nonAdmin ? " setup-one-time-imports--netflix-only" : ""}" aria-labelledby="setupOneTimeImportsTitle">
       <div class="setup-options-heading">
-        <b id="setupOneTimeImportsTitle">One Time Imports</b>
-        <p class="muted-copy">Optional. Import completed plays from Tautulli or Netflix viewing activity. Skip either if you do not use them.</p>
+        <b id="setupOneTimeImportsTitle">${nonAdmin ? "Netflix import" : "One Time Imports"}</b>
+        <p class="muted-copy">${oneTimeCopy}</p>
       </div>
       <div id="setupOneTimeImportsHost" class="setup-one-time-imports-host"></div>
     </section>`;

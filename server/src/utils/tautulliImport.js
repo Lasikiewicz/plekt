@@ -1,3 +1,4 @@
+import { fetchPlexMetadataItem } from "./plexClient.js";
 import { batchInsertWatchRecords, getCachedHistory, mediaKeyFor } from "./dataRepo.js";
 import { canonicalShowTitleKey } from "./dataRepo.js";
 import { releaseDateForSourceItem } from "./watchDates.js";
@@ -680,4 +681,28 @@ export async function fetchTautulliUserHistory(client, userId, { fromDate = "", 
     client.getHistory({ userId, mediaType: "episode", fromDate, onProgress }),
   ]);
   return filterTautulliRows([...movies, ...episodes], { userId, fromDate });
+}
+
+function plexTitleKey(value) {
+  return String(value || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "");
+}
+
+// The Plex item a Tautulli watch row names, for the poster lookup (routes/metadata.js),
+// or null. `watch_provenance.item_id` is the Plex ratingKey for rows settled from a Plex
+// review, but a history import stores Tautulli's own row id there when it has one, and a
+// ratingKey belongs to one Plex server. The item is returned only when its type and title
+// (and, for an episode, show, season and episode) match the row; the caller then falls
+// back to the Plex title search.
+export async function tautulliPlexItem(row = {}, plexConfig = {}, { fetchItem = fetchPlexMetadataItem } = {}) {
+  const ratingKey = text(row.watch_provenance?.item_id);
+  if (row.source !== TAUTULLI_SOURCE || !/^\d{1,20}$/.test(ratingKey) || !plexConfig?.baseUrl || !plexConfig?.token) return null;
+  const item = await fetchItem(plexConfig, ratingKey).catch(() => null);
+  if (!item) return null;
+  if (row.media_type === "episode") {
+    const show = row.show_title || String(row.title || "").replace(/\s+-\s+S\d{1,3}E\d{1,4}\b.*$/i, "");
+    const same = item.type === "episode" && plexTitleKey(item.grandparentTitle) === plexTitleKey(show)
+      && Number(item.parentIndex) === Number(row.season) && Number(item.index) === Number(row.episode);
+    return same ? item : null;
+  }
+  return item.type === "movie" && plexTitleKey(item.title) === plexTitleKey(row.title) ? item : null;
 }

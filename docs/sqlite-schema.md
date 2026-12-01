@@ -248,7 +248,9 @@ policies or mappings invalidates approval; a consumed plan cannot be replayed.
 `user_history_import` (in an added user's own database) holds the one-time history
 import summary for the Dashboard card: status, start/finish times, a backup-failed flag,
 a dismissed time, and per provider (`emby`, `jellyfin`, `plex`) the imported, skipped,
-failed and ambiguous counts with an optional error code. No titles, URLs or keys.
+failed and ambiguous counts with an optional error code. `skipped` excludes `ambiguous`
+(possible rewatches or duplicates that were not imported); summaries stored before this
+change still include the ambiguous rows in `skipped`. No titles, URLs or keys.
 Written by `server/src/utils/userHistoryImport.js`.
 
 JSON blob with provider mode and non-secret connection configuration, legacy manual

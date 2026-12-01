@@ -20,12 +20,22 @@ function joinNames(names) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+// "843 skipped (partial plays or already recorded), 668 possible rewatches not imported."
+function importCardDetail(skipped, ambiguous) {
+  const parts = [];
+  if (skipped) parts.push(`${skipped} skipped (partial plays or already recorded)`);
+  if (ambiguous) parts.push(`${ambiguous} possible ${ambiguous === 1 ? "rewatch" : "rewatches"} not imported`);
+  return parts.length ? `${parts.join(", ")}.` : "";
+}
+
 // null when nothing should show: no summary, still running, dismissed, or
 // nothing imported.
 export function importCardModel(summary) {
   if (!summary || summary.dismissed || summary.status === "running") return null;
   const sources = SOURCES
     .map(([key, label]) => ({ key, label, imported: count(summary.providers?.[key]?.imported), ambiguous: count(summary.providers?.[key]?.ambiguous) }));
+  const skipped = SOURCES.reduce((total, [key]) => total + count(summary.providers?.[key]?.skipped), 0);
+  const ambiguous = sources.reduce((total, source) => total + source.ambiguous, 0);
   const imported = sources.reduce((total, source) => total + source.imported, 0);
   if (!imported) return null;
   const withImports = sources.filter((source) => source.imported > 0);
@@ -33,20 +43,22 @@ export function importCardModel(summary) {
     imported,
     sources: withImports.map(({ label, imported: value }) => ({ label, imported: value })),
     message: `We brought in ${imported} ${imported === 1 ? "thing" : "things"} you've watched from ${joinNames(withImports.map((source) => source.label))}.`,
-    // Only rows that matched more than one title. Titles already in Plekt are
-    // not mentioned.
     showSkipped: sources.some((source) => source.ambiguous > 0),
+    ambiguous,
+    skipped,
+    detail: importCardDetail(skipped, ambiguous),
   };
 }
 
 export function importCardHtml(model) {
   if (!model) return "";
   return `
-    <h2>Your watch history is here</h2>
-    <p>${escapeHtml(model.message)}</p>
-    <div class="welcome-sources">${model.sources.map((source) => `<span class="status-pill">${escapeHtml(source.label)}: ${source.imported}</span>`).join("")}</div>
-    ${model.showSkipped ? `<p class="welcome-quiet">Some titles were skipped because we couldn't be sure which one you watched.</p>` : ""}
-    <div class="welcome-actions"><button class="button-ghost sync-action-btn" type="button" data-import-card-dismiss>Dismiss</button></div>`;
+    <div class="library-selection-banner-copy">
+      <strong class="library-selection-banner-title">Your watch history is here</strong>
+      <span class="library-selection-banner-text">${escapeHtml(model.message)}</span>
+      ${model.detail ? `<span class="library-selection-banner-text">${escapeHtml(model.detail)}</span>` : ""}
+    </div>
+    <button class="button-ghost library-selection-banner-link" type="button" data-import-card-dismiss>Dismiss</button>`;
 }
 
 function cardElement() {

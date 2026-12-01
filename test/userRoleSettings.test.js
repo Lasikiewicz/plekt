@@ -146,18 +146,24 @@ test("import card shows per-source counts and the skipped sentence only for unsu
   assert.equal(model.showSkipped, true);
   const html = importCardHtml(model);
   assert.match(html, /Your watch history is here/);
-  assert.match(html, /<span class="status-pill">Emby: 12<\/span><span class="status-pill">Plex: 7<\/span>/);
-  assert.match(html, /Some titles were skipped/);
+  assert.match(html, /We brought in 19 things/);
+  assert.match(html, /2 skipped \(partial plays or already recorded\), 2 possible rewatches not imported\./);
+  assert.doesNotMatch(html, /status-pill|glass-panel/);
+  assert.match(html, /class="library-selection-banner-copy"/);
   assert.match(html, /data-import-card-dismiss>Dismiss<\/button>/);
 
-  // Titles already in Plekt are counted as skipped but never mentioned.
+  // Skipped rows are counted; no rewatch text without ambiguous plays.
   const duplicatesOnly = importCardModel(summary({ emby: { imported: 5, skipped: 9 }, plex: { imported: 2, skipped: 3, ambiguous: 0 } }));
   assert.equal(duplicatesOnly.showSkipped, false);
-  assert.doesNotMatch(importCardHtml(duplicatesOnly), /skipped/);
+  assert.equal(duplicatesOnly.detail, "12 skipped (partial plays or already recorded).");
+  assert.doesNotMatch(importCardHtml(duplicatesOnly), /rewatch/);
+  assert.equal(importCardModel(summary({ plex: { imported: 821, skipped: 843, ambiguous: 668 } })).detail,
+    "843 skipped (partial plays or already recorded), 668 possible rewatches not imported.");
   const clean = importCardModel(summary({ jellyfin: { imported: 1, skipped: 0 } }));
   assert.equal(clean.message, "We brought in 1 thing you've watched from Jellyfin.");
   assert.equal(clean.showSkipped, false);
-  assert.doesNotMatch(importCardHtml(clean), /skipped/);
+  assert.equal(clean.detail, "");
+  assert.doesNotMatch(importCardHtml(clean), /skipped|rewatch/);
   assert.equal(importCardModel(summary({ emby: { imported: 1 }, jellyfin: { imported: 2 }, plex: { imported: 3 } })).message,
     "We brought in 6 things you've watched from Emby, Jellyfin and Plex.");
 });
@@ -179,5 +185,5 @@ test("import card is wired into the signed-in status start and stop, for signed-
   assert.match(indicators, /stopInitialSyncUi\(\);\s*stopImportCard\(\);/);
   assert.match(card, /!isUserRoleSession\(\)\) return renderImportCard\(null\)/);
   assert.match(card, /"\/api\/dashboard\/import-summary\/dismiss", \{ method: "POST"/);
-  assert.match(html, /<h1 class="sr-only">Dashboard<\/h1>\s*<article id="dashboardImportCard" class="glass-panel welcome-card" aria-live="polite" hidden><\/article>/);
+  assert.match(html, /<h1 class="sr-only">Dashboard<\/h1>\s*<article id="dashboardImportCard" class="library-selection-banner welcome-card" aria-live="polite" hidden><\/article>/);
 });

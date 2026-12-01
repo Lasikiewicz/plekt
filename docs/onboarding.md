@@ -76,7 +76,10 @@ as side-by-side checkbox cards in one Other options section, stacking on mobile.
   push anything outward, so they don't take the same lock a full Force Sync push does.
   The **Import & sync** step also hosts Settings → Connections → **One Time Imports**
   (Tautulli and Netflix) in place, so those optional inbound importers run from the
-  wizard without a separate Settings detour.
+  wizard without a separate Settings detour. In a non-admin view (a user's own data,
+  including the administrator's Open view of a user) only Netflix is offered: Tautulli
+  belongs to the administrator, and a linked user's Plex history already came through it
+  at Settings → Users → Add from server.
 - **Tracker baseline imports** - same idea, using each provider's first-sync path
   once a connection's baseline snapshot isn't complete yet. An import is only
   started by an explicit onboarding choice, an import request for a newly connected
@@ -102,7 +105,12 @@ as side-by-side checkbox cards in one Other options section, stacking on mobile.
   Failed imports wait for retry or an explicit skip; uncommitted previews are skipped.
   Each connected writable tracker or media server receives only missing watches,
   once per item at its earliest Plekt date. Existing watches and dates are preserved;
-  removals and rewatch replay are excluded. Provider holds, quota reserves, sync roles
+  removals and rewatch replay are excluded. A user's own data (Settings → Users) never
+  claims the account, so its onboarding `runState` stays `not_started`: Continue still
+  moves on (`POST /api/setup/step` refuses `startInitialSync` only off the step or once
+  setup is completed), but no initial sync is armed there. Its notice instead reads
+  "Continue moves on to the next step. New plays sync automatically to your connected
+  apps." Provider holds, quota reserves, sync roles
   and Plex historical-sync policy still apply. Independent destination queues use
   the existing paced dispatch and tracker batch paths.
   A chip above **Sync / Idle** opens the **Initial sync** screen with destination

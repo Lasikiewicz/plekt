@@ -151,7 +151,8 @@ async function importTautulli(tautulli, tautulliUserId) {
   return {
     status: "complete",
     imported: count(result.inserted),
-    skipped: count(result.merged) + count(result.needs_review) + count(result.skipped_newer_unwatch) + count(result.skipped_incomplete) + count(result.skipped),
+    // Ambiguous rows are reported only as `ambiguous`, never also as skipped.
+    skipped: count(result.merged) + count(result.skipped_newer_unwatch) + count(result.skipped_incomplete) + count(result.skipped),
     failed: count(result.rejected) + count(result.rejectedRows),
     ambiguous: count(result.needs_review),
   };

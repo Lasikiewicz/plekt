@@ -70,6 +70,20 @@ For the resolved row it tries candidates in order:
    `Items/<id>/Images/Primary`)
 3. TMDB fallback (`fetchPosterFromTmdb`)
 
+A stored `/media/...` `poster_url` whose file is gone from `data/media/` counts as no poster:
+it is never served or redirected to, a fresh `missing`/`failed` entry does not block the
+retry (the rule for rows without a poster), and a resolved poster replaces it on the row.
+A `/media/...` candidate is used only when its file exists, and goes through
+`cacheArtworkFromUrl`, which records the active user's `poster_cache` row for it.
+
+The Plex lookup runs for Plex rows and for `tautulli_import` rows (Tautulli history is
+Plex playback) whenever the user's resolved Plex config has a URL and token. A Tautulli
+row first reads the Plex item named by its `watch_provenance.item_id`
+(`tautulliPlexItem` in `server/src/utils/tautulliImport.js`), used only when that item's
+type and title (and, for an episode, show, season and episode) match the row, because a
+history import stores Tautulli's own row id there when it has one. Otherwise it falls
+back to the Plex title search used for Plex rows.
+
 The first candidate that downloads successfully goes through `cacheArtworkFromUrl`
 (`posterCache.js`):
 
@@ -105,6 +119,12 @@ Canonical show and movie poster resolution also checks saved `/media/...` refere
 against the local file before returning them. If an old artwork override or metadata-cache
 row points at a file that is absent from local storage, resolution falls through to the
 provider poster path instead of repeatedly selecting the broken file.
+
+The TMDB metadata cache is install-wide, but its `cached_poster_url` file is referenced only
+by the `poster_cache` row of the user who fetched it. `getTmdbPosterUrl` (used by
+`fetchPosterFromTmdb`, so by imports and the poster route) returns that path only when the
+file exists, records the active user's own `tmdb:<type>:<id>` row for it first so the daily
+sweep counts it for that user too, and otherwise returns the TMDB `poster_path` URL.
 
 **Negative caching:** failures are recorded as `failed` (retry after 24h) or `missing`
 (retry after 7 days) so a dead lookup doesn't hammer upstream on every page view.

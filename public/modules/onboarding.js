@@ -300,7 +300,7 @@ const sections = createOnboardingSections({
   getStatus: () => cachedStatus, getBackupData: () => backupSetupData,
   MEDIA_SERVERS, WATCH_IMPORT_MODES, isPreClaimSetup, serverImportPending, watchlistSyncPending,
   seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync,
-  currentStep, api, setMessage, openConfirmDialog, loadBackupSetupData,
+  currentStep, api, setMessage, openConfirmDialog, loadBackupSetupData, isNonAdminView,
   onDestinationsChanged: async () => {
     if (restoreView === "remote") await loadWatchBackups({ force: true }).catch(() => {});
   },
@@ -563,11 +563,22 @@ function mountOneTimeImports() {
   const content = document.getElementById("oneTimeImportsContent");
   if (!host || !content) return;
   host.appendChild(content);
+  // Tautulli is the administrator's: a non-admin view gets Netflix only
+  // (the Tautulli card is hidden by the html.non-admin-user CSS rule).
+  if (isNonAdminView()) {
+    loadRouteModule("netflix-import").catch(() => {});
+    return;
+  }
   Promise.all([loadRouteModule("tautulli-import"), loadRouteModule("netflix-import")])
     .then(() => {
       loadedRouteModule("tautulli-import")?.refreshTautulliImport?.();
     })
     .catch(() => {});
+}
+
+// A user's own sign-in or the administrator's Open view of a user (auth.js).
+function isNonAdminView() {
+  return typeof document !== "undefined" && document.documentElement?.classList.contains("non-admin-user") === true;
 }
 
 function renderRestoreChoice() {

@@ -77,7 +77,9 @@ test("import status lines for running, finished and failed imports", () => {
   const running = describeImport({ status: "running", providers: { emby: { status: "complete" }, plex: { status: "pending" } } });
   assert.deepEqual(running, { tone: "muted", running: true, text: "Importing past history from Emby, Plex: 1 of 2 done" });
   const done = describeImport({ status: "complete", providers: { emby: { status: "complete", imported: 12, skipped: 4 }, plex: { status: "complete", imported: 7, skipped: 6 } } });
-  assert.deepEqual(done, { tone: "success", running: false, text: "History import finished: 19 imported, 10 skipped" });
+  assert.deepEqual(done, { tone: "success", running: false, text: "History import finished: 19 imported, 10 skipped (partial plays or already recorded)" });
+  const withAmbiguous = describeImport({ status: "complete", providers: { plex: { status: "complete", imported: 821, skipped: 843, ambiguous: 668 } } });
+  assert.equal(withAmbiguous.text, "History import finished: 821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported");
   assert.equal(describeImport({ status: "failed", backupFailed: true, providers: {} }).tone, "error");
   assert.match(describeImport({ status: "complete", providers: { emby: { status: "complete", imported: 1 }, plex: { status: "failed", code: "TAUTULLI_USER_NOT_FOUND" } } }).text, /Plex could not be imported/);
 });

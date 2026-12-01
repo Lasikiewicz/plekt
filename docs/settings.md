@@ -117,7 +117,7 @@ and mobile use the **Settings section** select control for the full settings cat
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Database Repairs, Library Rebuilds and Backfills, Wipe data (Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
-| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, watch count, history import and Link Plex on cards of users added from the server), Add from server (install administrator only), Add user | - |
+| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, watch count, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user | - |
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
 
@@ -234,7 +234,11 @@ Connections includes a **One Time Imports** parent card containing Tautulli and 
 accordion sections in the same compact content group, with one combined help card beside the parent.
 `#oneTimeImportsContent` is also borrowed by the guided-setup **Import & sync** step
 (`onboarding.js`); `applySettingsRoute()` re-parents it under `#oneTimeImportsHome` when
-Connections → One Time Imports is opened directly. The Netflix accordion shows
+Connections → One Time Imports is opened directly. Tautulli is the administrator's (linked users
+get their Plex history through it at Settings → Users → Add from server), so any non-admin view
+(`html.non-admin-user`: a user's own sign-in or the administrator's Open view of a user) shows
+only the Netflix importer, headed **Netflix import**, both here and in the setup wizard's
+**Import & sync** step. The Netflix accordion shows
 whether a CSV is needed or selected. The Tautulli importer
 stores its URL and API key separately from the Plex connection, scopes each request to one
 selected Tautulli user, and previews completed movies and episodes before writing. A local

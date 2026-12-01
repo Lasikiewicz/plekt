@@ -163,7 +163,10 @@ export async function handleSetupStep(req, res) {
   const body = await readJson(req).catch(() => ({}));
   if(body.startInitialSync===true) {
     const state=getOnboardingState();
-    if(state.currentStep!=='imports'||state.runState!=='in_progress')return sendJson(res,{error:'Initial sync starts from Import & sync during setup',code:'INITIAL_SYNC_NOT_AVAILABLE'},409);
+    // A user's own data (Settings > Users) is never claimed, so its runState stays
+    // "not_started" through the wizard. Continue must still advance there;
+    // armInitialSync() arms nothing for a run that is not eligible.
+    if(state.currentStep!=='imports'||state.runState==='completed')return sendJson(res,{error:'Initial sync starts from Import & sync during setup',code:'INITIAL_SYNC_NOT_AVAILABLE'},409);
     await armInitialSync();
   }
   const patch = {};

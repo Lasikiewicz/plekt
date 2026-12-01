@@ -791,7 +791,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Auth, session, tokens | `modules/auth.js` |
 | Guided first-run setup (`/setup`), account-claim form wiring, Finish Setup sidebar reminder, Settings resume banner and navigation | `modules/onboarding.js` |
 | Initial outward-sync sidebar chip, authenticated progress reads, destination counts and pending/held item dialog | `modules/initial-sync.js` (core graph through status indicators) |
-| Dashboard import card for a signed-in user after the administrator imported their history: per-source counts, skipped note, Dismiss (`GET /api/dashboard/import-summary`, `POST .../dismiss`); started and stopped with the status indicators | `modules/dashboard-import-card.js` (core graph through status indicators) |
+| Dashboard import card for a signed-in user after the administrator imported their history: per-source counts, note of possible rewatches or duplicates not imported, Dismiss (`GET /api/dashboard/import-summary`, `POST .../dismiss`); started and stopped with the status indicators | `modules/dashboard-import-card.js` (core graph through status indicators) |
 | Setup step rendering, server imports, metadata, webhooks, Seerr, Import & sync (incl. borrowed One Time Imports), options and review | `modules/onboarding-sections.js` |
 | Setup encrypted backup configuration and shared remote-destination form | `modules/onboarding-backups.js` |
 | Registry-driven setup tracker cards, per-provider authorization flows, import choices and parallel import requests | `modules/onboarding-trackers.js` |

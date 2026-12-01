@@ -92,9 +92,11 @@ export function describeImport(summary, { running = false } = {}) {
   const totals = providers.reduce((sum, [, entry]) => ({
     imported: sum.imported + (Number(entry.imported) || 0),
     skipped: sum.skipped + (Number(entry.skipped) || 0),
-  }), { imported: 0, skipped: 0 });
+    ambiguous: sum.ambiguous + (Number(entry.ambiguous) || 0),
+  }), { imported: 0, skipped: 0, ambiguous: 0 });
   const failed = providers.filter(([, entry]) => entry.status === "failed").map(([provider]) => PROVIDER_LABELS[provider] || provider);
-  const counts = `${totals.imported} imported, ${totals.skipped} skipped`;
+  // Possible rewatches or duplicates are counted apart from skipped rows.
+  const counts = `${totals.imported} imported, ${totals.skipped} skipped (partial plays or already recorded)${totals.ambiguous ? `, ${totals.ambiguous} possible rewatches not imported` : ""}`;
   if (summary.status === "failed") return { tone: "error", running: false, text: `History import failed${failed.length ? ` for ${failed.join(", ")}` : ""}.` };
   if (failed.length) return { tone: "error", running: false, text: `History import finished: ${counts}. ${failed.join(", ")} could not be imported.` };
   return { tone: "success", running: false, text: `History import finished: ${counts}` };

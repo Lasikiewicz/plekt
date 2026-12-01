@@ -23,7 +23,8 @@ import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyf
 import { getTargetsForSource, shouldSyncResumeProgress, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
 import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
-import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
+import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, localArtworkExists, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
+import { TAUTULLI_SOURCE, tautulliPlexItem } from "../utils/tautulliImport.js";
 import { getTmdbDetails, getTmdbImages, getTmdbPerson, getTmdbSeason, searchTmdb, searchTmdbCollections, getTmdbCollection, getTmdbDiscovery, getTmdbRecommendations, getCachedTvdbId } from "../utils/tmdbGateway.js";
 import { searchTvdbSeriesList, resolveTvdbSeriesId, getTvdbSeriesArtwork } from "../utils/tvdbGateway.js";
 import { getUpcomingCalendarMonth } from "../utils/upcomingCalendarCache.js";
@@ -318,6 +319,9 @@ async function resolvePosterPayload({ rowId, provider = "", fallbackRequested = 
     const config = await loadMediaConfig().catch(() => ({}));
     const mediaKey = row.media_key || mediaKeyFor(row);
     const posterUpdateId = row.id || rowId;
+    // A stored local path whose file is gone counts as no poster: re-resolve
+    // it, past a negative entry, instead of serving a dead URL.
+    if (isCachedStorageUrl(row.poster_url) && !localArtworkExists(row.poster_url)) row = { ...row, poster_url: null };
     const persistResolvedPoster = async (url) => {
       if (manualReviewPoster) return;
       await updateWatchPosterUrl(posterUpdateId, url, { invalidate: false }).catch((error) => {
@@ -363,8 +367,10 @@ async function resolvePosterPayload({ rowId, provider = "", fallbackRequested = 
           if (configuredUrl) candidates.push({ url: configuredUrl, source: configForPosterSource(config, row.source).source || "configured" });
         }
 
-        if (String(row.source || "").toLowerCase().includes("plex") && config.plex?.baseUrl && config.plex?.token) {
-          const item = await findPlexItem(config.plex, {
+        const rowSource = String(row.source || "").toLowerCase();
+        // Tautulli rows were played on Plex: try the item they name, then search.
+        if ((rowSource.includes("plex") || rowSource === TAUTULLI_SOURCE) && config.plex?.baseUrl && config.plex?.token) {
+          const item = await tautulliPlexItem(row, config.plex) || await findPlexItem(config.plex, {
             title: row.title,
             type: row.media_type,
             ids: { imdb: row.imdb_id || null, tmdb: row.tmdb_id || null, tvdb: row.tvdb_id || null },
@@ -377,13 +383,10 @@ async function resolvePosterPayload({ rowId, provider = "", fallbackRequested = 
           const path = row.media_type === "episode"
             ? item?.grandparentThumb || item?.parentThumb || item?.thumb || item?.grandparentArt || item?.parentArt || item?.art || ""
             : item?.thumb || item?.parentThumb || item?.grandparentThumb || item?.art || item?.parentArt || item?.grandparentArt || "";
-          if (path) {
-            const configuredUrl = configuredPosterUrl(path, "plex", config);
-            if (configuredUrl) candidates.push({ url: configuredUrl, source: "plex" });
-          }
+          const configuredUrl = path ? configuredPosterUrl(path, "plex", config) : "";
+          if (configuredUrl) candidates.push({ url: configuredUrl, source: "plex" });
         }
 
-        const rowSource = String(row.source || "").toLowerCase();
         if ((rowSource.includes("emby") || rowSource.includes("jellyfin"))
           && configForPosterSource(config, rowSource).baseUrl
           && configForPosterSource(config, rowSource).apiKey) {
@@ -439,12 +442,9 @@ async function resolvePosterPayload({ rowId, provider = "", fallbackRequested = 
           if (!candidate.url || seen.has(candidate.url)) continue;
           seen.add(candidate.url);
 
-          // If the URL is already a cached storage image, return it directly
-          if (isCachedStorageUrl(candidate.url)) {
-            await persistResolvedPoster(candidate.url);
-            return { url: candidate.url, cached: true, source: candidate.source };
-          }
-
+          // A local path whose file is gone is skipped. One that exists goes
+          // through the cache too, which records this user's poster_cache row.
+          if (isCachedStorageUrl(candidate.url) && !localArtworkExists(candidate.url)) continue;
           const cachedPoster = await cachePosterFromUrl(mediaKey, candidate.url, candidate.source);
           if (cachedPoster?.url) {
             await persistResolvedPoster(cachedPoster.url);

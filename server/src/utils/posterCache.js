@@ -143,6 +143,18 @@ export async function getPosterCache(mediaKey = "", variant = "poster") {
   return rowToCache(selectStmt.get(currentCacheIdFor(mediaKey, variant)));
 }
 
+// True when `url` is a local /media/<variant>s/<file> artwork path whose file is
+// on disk. A stored path is shared between users and can outlive its file (the
+// owning user's cache row was removed, the cache was cleared), so callers that
+// hold one must check it before serving it.
+export function localArtworkExists(url = "") {
+  const raw = String(url || "").trim();
+  if (!raw.startsWith("/media/")) return false;
+  const storagePath = raw.slice("/media/".length).split(/[?#]/, 1)[0];
+  if (!/^(?:posters|backdrops|profiles|logos)\/[\w.-]+$/.test(storagePath)) return false;
+  return existsSync(path.join(MEDIA_DIR, storagePath));
+}
+
 export function usableCachedPoster(cache = {}) {
   const localFileExists = cache?.storagePath && existsSync(path.join(MEDIA_DIR, cache.storagePath));
   if (cache?.status === "cached" && String(cache.url || "").startsWith("/media/") && localFileExists) {
