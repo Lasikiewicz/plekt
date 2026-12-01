@@ -8,11 +8,11 @@ import {
   tvShowHrefFromEpisode,
   tvShowTmdbHref,
   tvShowTvdbHref,
-} from "./utils.js?v=2.4.0.0.10";
-import { posterMarkup, posterOverflowMenu, proxiedArtworkUrl, tmdbPoster } from "./images.js?v=2.4.0.0.10";
-import { cardArtAttribute } from "./card-art.js?v=2.4.0.0.10";
+} from "./utils.js?v=2.4.0.0.11";
+import { posterMarkup, posterOverflowMenu, proxiedArtworkUrl, tmdbPoster } from "./images.js?v=2.4.0.0.11";
+import { cardArtAttribute } from "./card-art.js?v=2.4.0.0.11";
 // With Posters only on, a clicked poster opens its card (Discover, Watchlist, Ratings, Playlists).
-import "./page-card-open.js?v=2.4.0.0.10";
+import "./page-card-open.js?v=2.4.0.0.11";
 
 function normalizedType(item = {}) {
   const raw = String(item.media_type || item.mediaType || item.type || "").toLowerCase();

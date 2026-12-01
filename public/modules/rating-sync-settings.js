@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.4.0.0.10";
-import { escapeHtml } from "./utils.js?v=2.4.0.0.10";
+import { state } from "./state.js?v=2.4.0.0.11";
+import { escapeHtml } from "./utils.js?v=2.4.0.0.11";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "trakt", "simkl"];
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", trakt: "Trakt", simkl: "Simkl" };

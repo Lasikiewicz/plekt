@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.4.0.0.10";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.10";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.10";
+import { state } from "./state.js?v=2.4.0.0.11";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.11";
 import {
   PLEX_HISTORICAL_SYNC_LABEL,
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.4.0.0.10";
+} from "./plex-history-policy.js?v=2.4.0.0.11";
 
 let bound = false;
 let preview = null;

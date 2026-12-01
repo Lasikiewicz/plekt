@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.10";
-import { state, elements } from "./state.js?v=2.4.0.0.10";
-import { escapeHtml, escapeAttribute, formatNumber, formatDate } from "./utils.js?v=2.4.0.0.10";
-import { DESTINATION_FORMS, openBackupDestinationModal as openDestinationModalShared, renderBackupDestinationAccordions, renderRemoteRestoreGroups } from "./backup-destinations.js?v=2.4.0.0.10";
-import { applyAppearanceToBody } from "./appearance.js?v=2.4.0.0.10";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
+import { state, elements } from "./state.js?v=2.4.0.0.11";
+import { escapeHtml, escapeAttribute, formatNumber, formatDate } from "./utils.js?v=2.4.0.0.11";
+import { DESTINATION_FORMS, openBackupDestinationModal as openDestinationModalShared, renderBackupDestinationAccordions, renderRemoteRestoreGroups } from "./backup-destinations.js?v=2.4.0.0.11";
+import { applyAppearanceToBody } from "./appearance.js?v=2.4.0.0.11";
 
 let _setMessage = () => {};
 let _openConfirmDialog = async () => false;
@@ -1010,14 +1010,14 @@ export async function saveAppearanceSettings() {
   applyAppearanceToBody(prefs);
 
   if (state.activeShowModalKey) {
-    const { openShowInlineDetail, renderImmersiveShowModal } = await import("./media-detail-show.js?v=2.4.0.0.10");
+    const { openShowInlineDetail, renderImmersiveShowModal } = await import("./media-detail-show.js?v=2.4.0.0.11");
     if (state.mediaDetailInline) {
       openShowInlineDetail(state.activeShowModalKey, state.activeShowModalSeason).catch(() => null);
     } else {
       renderImmersiveShowModal(state.activeShowModalKey, state.activeShowModalSeason).catch(() => null);
     }
   } else if (state.activeMovieTmdbId || state.activeMovieModalId) {
-    const { openMovieImmersiveModalByTmdbId, openMovieImmersiveModal } = await import("./media-detail-movie.js?v=2.4.0.0.10");
+    const { openMovieImmersiveModalByTmdbId, openMovieImmersiveModal } = await import("./media-detail-movie.js?v=2.4.0.0.11");
     if (state.activeMovieTmdbId) {
       openMovieImmersiveModalByTmdbId(state.activeMovieTmdbId).catch(() => null);
     } else if (state.activeMovieModalId) {

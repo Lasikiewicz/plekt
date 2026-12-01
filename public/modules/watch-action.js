@@ -1,15 +1,15 @@
-import { state, elements } from "./state.js?v=2.4.0.0.10";
-import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatSeasonTitle, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.4.0.0.10";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.10";
-import { isWatchedHistoryAction } from "./sync.js?v=2.4.0.0.10";
-import { mergeShowDetail } from "./explorer.js?v=2.4.0.0.10";
-import { dedupeMediaRecords } from "./media-records.js?v=2.4.0.0.10"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.4.0.0.10";
-import { tvSeasonAvailability } from "./media-detail-shared.js?v=2.4.0.0.10";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.4.0.0.10";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.10";
-import { episodeStillUrl } from "./images.js?v=2.4.0.0.10";
-import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.4.0.0.10";
-import { ifLoaded } from "./route-modules.js?v=2.4.0.0.10";
+import { state, elements } from "./state.js?v=2.4.0.0.11";
+import { escapeHtml, escapeAttribute, formatDate, toDateTimeInputValue, episodeCode, seasonLabel, formatSeasonTitle, formatTmdbDate, showEpisodeKey } from "./utils.js?v=2.4.0.0.11";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
+import { isWatchedHistoryAction } from "./sync.js?v=2.4.0.0.11";
+import { mergeShowDetail } from "./explorer.js?v=2.4.0.0.11";
+import { dedupeMediaRecords } from "./media-records.js?v=2.4.0.0.11"; import { preflightEpisodeOrderAction } from "./episode-order.js?v=2.4.0.0.11";
+import { tvSeasonAvailability } from "./media-detail-shared.js?v=2.4.0.0.11";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.4.0.0.11";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.11";
+import { episodeStillUrl } from "./images.js?v=2.4.0.0.11";
+import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.4.0.0.11";
+import { ifLoaded } from "./route-modules.js?v=2.4.0.0.11";
 
 const resetPartWatchedView = ifLoaded("dashboard", "resetPartWatchedView");
 const renderPartWatched = ifLoaded("dashboard", "renderPartWatched");

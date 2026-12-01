@@ -1,19 +1,19 @@
-import { state, elements } from "./state.js?v=2.4.0.0.10";
-import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.4.0.0.10";
-import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.4.0.0.10";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.4.0.0.10";
-import { fetchTmdbDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.4.0.0.10";
-import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.4.0.0.10";
-import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.4.0.0.10";
-import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.4.0.0.10";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.4.0.0.10";
+import { state, elements } from "./state.js?v=2.4.0.0.11";
+import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.4.0.0.11";
+import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.4.0.0.11";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.4.0.0.11";
+import { fetchTmdbDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.4.0.0.11";
+import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.4.0.0.11";
+import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.4.0.0.11";
+import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.4.0.0.11";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.4.0.0.11";
 import {
   renderCastSection, renderTrailersSection, renderReviewsSection, renderMediaImagesSection, renderMediaFacts,
   renderExternalRatingPills, ratingPillHtml, renderSeerrRequestPill, fetchSeerrMediaStatus,
   refreshActiveMediaDetailAfterSeerrStatus, rankedRecommendations, recommendedTvShowsForMovie,
   renderRecommendationSection, hydrateMediaAppLinks, renderCollectionSection, mediaAppLinksHtml,
   markDetailPrimaryReady,
-} from "./media-detail-shared.js?v=2.4.0.0.10";
+} from "./media-detail-shared.js?v=2.4.0.0.11";
 
 // Watch history list - playHistory (every { id, watched_at, source } entry for
 // this movie, collapsed server-side in dedupeMovies/collapseMovieCluster) has

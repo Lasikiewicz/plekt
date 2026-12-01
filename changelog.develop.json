@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.10",
-  "build": 10,
+  "version": "2.4.0.0.11",
+  "build": 11,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-12-01T19:39:44.110Z",
+  "updatedAt": "2026-12-01T20:13:50.709Z",
   "entries": [
     {
-      "build": 10,
-      "date": "2026-12-01T19:39:44.110Z",
-      "commit": "ea0a3aadfd0a77a1966dd11d6fc2319f9f37617c",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, keep typed passwords during an import and let linked users use your library choice, and let added users finish setup, show clearer import counts and restore missing posters.",
+      "build": 11,
+      "date": "2026-12-01T20:13:50.709Z",
+      "commit": "29fadabfa5435c43892a9ca4e6038c06ccd6f38e",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, keep typed passwords during an import and let linked users use your library choice, let added users finish setup, show clearer import counts and restore missing posters, and fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -63,7 +63,10 @@
         "History import summaries list possible rewatches separately instead of counting them twice inside skipped, on the user card in Settings > Users and on the Dashboard",
         "The Dashboard history import card now matches the other Dashboard notices, with a solid background in light and dark themes and readable counts",
         "Posters whose saved image file has gone missing are fetched again instead of staying blank",
-        "Plays imported from Tautulli can now get their poster from Plex"
+        "Plays imported from Tautulli can now get their poster from Plex",
+        "Dashboard TV Shows Recently watched now fills with your other recent shows after a long run of one show, and the episode badge shows the run's real length",
+        "Movies Recently watched lists your most recent distinct films across your whole history, so many rewatches of one film no longer crowd others out",
+        "Plays imported from Tautulli now keep their Plex item, so Plex can find their exact poster; plays imported earlier still match by title"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
@@ -75,7 +78,8 @@
         "Feature - Shared backup destinations with per-user folders and chosen contents",
         "Feature - Add users from your connected servers, with linked history and a minimal user UI",
         "Fix - Keep typed passwords during an import and let linked users use your library choice",
-        "Fix - Let added users finish setup, show clearer import counts and restore missing posters"
+        "Fix - Let added users finish setup, show clearer import counts and restore missing posters",
+        "Fix - Fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item"
       ]
     }
   ]

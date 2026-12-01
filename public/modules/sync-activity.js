@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.10";
-import { state, elements } from "./state.js?v=2.4.0.0.10";
-import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.4.0.0.10";
-import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.4.0.0.10";
-import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.4.0.0.10";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
+import { state, elements } from "./state.js?v=2.4.0.0.11";
+import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.4.0.0.11";
+import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.4.0.0.11";
+import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.4.0.0.11";
 
 const REFRESH_MS = 15000;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -274,10 +274,10 @@ function isActive() {
 // dispatch as Plex here. Sync activity names trackers as well as servers, so it
 // resolves platforms itself.
 const PLATFORMS = {
-  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.4.0.0.10" },
-  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.4.0.0.10" },
-  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.4.0.0.10" },
-  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.4.0.0.10" },
+  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.4.0.0.11" },
+  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.4.0.0.11" },
+  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.4.0.0.11" },
+  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.4.0.0.11" },
   plembfin: { name: "Plekt", icon: "" },
 };
 

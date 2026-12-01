@@ -4,20 +4,20 @@
 // echoes credentials, only a `configured` flag per section, and a blank secret
 // on save means "keep the stored credential" (except Seerr, whose key is only
 // sent when non-empty).
-import { state } from "./state.js?v=2.4.0.0.10";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.0.10";
-import { linkedServiceNoteText, linkedServicePanelOptions } from "./user-role-settings.js?v=2.4.0.0.10";
-import { openSettingsEditModal, openSettingsPickerModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.4.0.0.10";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.10";
-import { escapeAttribute, escapeHtml, openConfirmDialog } from "./utils.js?v=2.4.0.0.10";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.4.0.0.10";
-import { renderLibraryMonitoringPanels, renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.4.0.0.10";
+import { state } from "./state.js?v=2.4.0.0.11";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.0.11";
+import { linkedServiceNoteText, linkedServicePanelOptions } from "./user-role-settings.js?v=2.4.0.0.11";
+import { openSettingsEditModal, openSettingsPickerModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.4.0.0.11";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.11";
+import { escapeAttribute, escapeHtml, openConfirmDialog } from "./utils.js?v=2.4.0.0.11";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.4.0.0.11";
+import { renderLibraryMonitoringPanels, renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.4.0.0.11";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.4.0.0.10";
+} from "./help-content.js?v=2.4.0.0.11";
 import {
   PLEX_HISTORICAL_SYNC_HELP_HTML,
   PLEX_HISTORICAL_SYNC_CHOICES,
@@ -25,7 +25,7 @@ import {
   PROVIDER_DATE_NOTE_HTML,
   plexHistoricalSyncEnabled,
   plexHistoricalSyncOffWarningHtml,
-} from "./plex-history-policy.js?v=2.4.0.0.10";
+} from "./plex-history-policy.js?v=2.4.0.0.11";
 
 let _cb = {};
 let _tautulliImport = {
