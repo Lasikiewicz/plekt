@@ -2267,7 +2267,12 @@
         [
           "| `plembfin-backups` | `handlePlektBackups` | `routes/backups.js` |",
           1
-        ],
+        ]
+      ]
+    },
+    "docs/code-index-server.md": {
+      "reason": "compatibility",
+      "lines": [
         [
           "- `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById, getUpNextFeedSourceVersion and 8 more",
           1

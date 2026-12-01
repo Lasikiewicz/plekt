@@ -91,8 +91,8 @@ direction are defined in [frontend.md](frontend.md).
 ## Where to look first
 
 Start here for "where is X?" questions: open the named file, then Grep the symbol inside
-it. Route paths and exported names per file are in the generated
-[code-index.md](code-index.md).
+it. Route paths are in the generated [code-index.md](code-index.md); exported names per file
+are in [code-index-server.md](code-index-server.md) and [code-index-public.md](code-index-public.md).
 
 | Task | Owning files | Topic doc |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ it. Route paths and exported names per file are in the generated
   `server/src/routes/`, `server/src/utils/`), [file-map-public.md](file-map-public.md)
   (`public/`, `public/modules/`), [file-map-repo.md](file-map-repo.md) (repository root,
   `.github/`, `docs/`, `scripts/`, `test/`, retired Reddit app).
-- Routes and exported names per source file: [code-index.md](code-index.md) (generated).
+- Routes: [code-index.md](code-index.md); exported names per source file: [code-index-server.md](code-index-server.md) and [code-index-public.md](code-index-public.md) (all generated).
 - Server-wide runtime behaviour with no feature owner: [architecture-flows.md](architecture-flows.md).
 - Topic docs: the Source column of the subsystem map above, and the documentation index
   in [README.md](README.md).

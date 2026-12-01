@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CODE_INDEX_PATH, generateCodeIndex } from "./generate-code-index.js";
+import { generateCodeIndexFiles } from "./generate-code-index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -101,21 +101,25 @@ export function checkDocumentationConsistency({ packageJson, readme } = {}) {
 // only useful if an agent can read it in one call.
 export const CODE_INDEX_MAX_BYTES = 60 * 1024;
 
-// docs/code-index.md is generated. It carries no line numbers, so it only goes
-// stale when a route, a source file or an export name changes.
-export function checkCodeIndex({ rootDir = root, committed } = {}) {
+// The code index files (docs/code-index.md, docs/code-index-server.md and
+// docs/code-index-public.md) are generated. They carry no line numbers, so they
+// only go stale when a route, a source file or an export name changes. Each
+// file is checked for freshness and size on its own. `committed` optionally
+// maps a repository path to its contents instead of reading the file.
+export function checkCodeIndex({ rootDir = root, committed = {}, maxBytes = CODE_INDEX_MAX_BYTES } = {}) {
   const failures = [];
-  const expected = generateCodeIndex({ rootDir });
-  const indexPath = path.join(rootDir, CODE_INDEX_PATH);
-  const current = committed ?? (fs.existsSync(indexPath) ? fs.readFileSync(indexPath, "utf8") : null);
-  if (current === null) {
-    failures.push(`${CODE_INDEX_PATH} is missing - run \`npm run code-index\``);
-  } else if (current.replace(/\r\n/g, "\n") !== expected) {
-    failures.push(`${CODE_INDEX_PATH} is out of date with the source - run \`npm run code-index\` and commit the result`);
-  }
-  const size = Buffer.byteLength(expected);
-  if (size > CODE_INDEX_MAX_BYTES) {
-    failures.push(`${CODE_INDEX_PATH} would be ${size} bytes, over the ${CODE_INDEX_MAX_BYTES}-byte whole-file Read limit - lower MAX_EXPORTS_PER_ROW in scripts/generate-code-index.js`);
+  for (const [relative, expected] of Object.entries(generateCodeIndexFiles({ rootDir }))) {
+    const indexPath = path.join(rootDir, relative);
+    const current = committed[relative] ?? (fs.existsSync(indexPath) ? fs.readFileSync(indexPath, "utf8") : null);
+    if (current === null) {
+      failures.push(`${relative} is missing - run \`npm run code-index\``);
+    } else if (current.replace(/\r\n/g, "\n") !== expected) {
+      failures.push(`${relative} is out of date with the source - run \`npm run code-index\` and commit the result`);
+    }
+    const size = Buffer.byteLength(expected);
+    if (size > maxBytes) {
+      failures.push(`${relative} would be ${size} bytes, over the ${maxBytes}-byte whole-file Read limit - lower MAX_EXPORTS_PER_ROW or split the file further in scripts/generate-code-index.js`);
+    }
   }
   return failures;
 }

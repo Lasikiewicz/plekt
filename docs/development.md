@@ -110,8 +110,8 @@ npm start         # serve the local checkout as a develop build
 npm run dev       # same, with --watch auto-reload
 npm test          # node:test suite in test/**/*.test.js
 npm run test:multiprocess # real isolated web/worker replica test
-npm run docs:check # verify README setup guidance matches package/runtime requirements, and docs/code-index.md is current
-npm run code-index # regenerate docs/code-index.md after adding, removing or renaming a route, source file or export
+npm run docs:check # verify README setup guidance matches package/runtime requirements, and the three docs/code-index*.md files are current
+npm run code-index # regenerate docs/code-index.md (routes), docs/code-index-server.md and docs/code-index-public.md (modules) after adding, removing or renaming a route, source file or export
 npm run build     # syntax check + npm test + server boot gate
 npm run seed:demo # insert fictional demo movies/shows with generated posters
 npm run server:restart # stop whatever listens on PORT, start detached, wait for /api/ping (--if-down reuses)

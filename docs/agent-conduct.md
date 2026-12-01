@@ -77,7 +77,8 @@ conversation. Keep both small without cutting any verification.
   Grep with small context, or Read with `offset`/`limit`, instead of `sed -n` ranges, whole-file
   dumps, or unbounded `git diff` output. Do not re-read a file already in context unless it
   changed. Before a repo-wide Grep for a route, function or module name, check
-  [`docs/code-index.md`](code-index.md); it names the owning file, so the Grep can target that one
+  [`docs/code-index.md`](code-index.md) (routes) or [`docs/code-index-server.md`](code-index-server.md) /
+  [`docs/code-index-public.md`](code-index-public.md) (modules); it names the owning file, so the Grep can target that one
   file. Delegate broad multi-file searches to an Explore subagent so only its conclusion
   enters the main context.
 - **Edit with the Edit tool**, not ad-hoc Python/shell rewrite scripts.

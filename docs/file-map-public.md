@@ -1,6 +1,6 @@
 # File map: public
 
-Part of the file map (with [file-map-server.md](file-map-server.md) and [file-map-repo.md](file-map-repo.md)). To look up a route or an exported function, use the generated [code-index.md](code-index.md). The architecture overview is in [architecture.md](architecture.md).
+Part of the file map (with [file-map-server.md](file-map-server.md) and [file-map-repo.md](file-map-repo.md)). To look up a route, use the generated [code-index.md](code-index.md); for an exported function, [code-index-server.md](code-index-server.md) or [code-index-public.md](code-index-public.md). The architecture overview is in [architecture.md](architecture.md).
 
 ## `public/`
 

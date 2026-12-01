@@ -113,7 +113,7 @@ For every selected changed file, check whether the corresponding doc **and** the
 | New feature or setting | `docs/architecture.md` + the matching feature doc | 🌟 Key Features / 🔧 Full Setup Guide |
 | New env variable | README Configuration Reference (+ `docs/architecture-flows.md` for conventions) | ⚙️ Configuration Reference |
 | New file, or a file moved/renamed | the matching `docs/file-map-*.md` file, and `npm run code-index` for source files | - |
-| New, removed or renamed route or export | `npm run code-index` (regenerates `docs/code-index.md`; `docs:check` fails until it is current) | - |
+| New, removed or renamed route or export | `npm run code-index` (regenerates `docs/code-index.md`, `docs/code-index-server.md` and `docs/code-index-public.md`; `docs:check` fails until all three are current) | - |
 | Any server-side breaking change | `docs/troubleshooting.md` | relevant setup section |
 | Overall architecture change | `docs/architecture.md` + `docs/README.md` | 🛠️ Architecture |
 | Docker / deployment change | `docs/development.md` | 🚀 Getting Started |

@@ -16,7 +16,9 @@ behavior, configuration, operations, and integration contracts.
 | [architecture.md](architecture.md) | Big picture, subsystem map, and the "Where to look first" task-to-file table. |
 | [architecture-flows.md](architecture-flows.md) | Request flow, access logging, security headers, rate limiting, shutdown, environment variable conventions, and synchronization safety modules. |
 | [file-map-server.md](file-map-server.md), [file-map-public.md](file-map-public.md), [file-map-repo.md](file-map-repo.md) | Repository file map, one row per file. |
-| [code-index.md](code-index.md) | Generated (`npm run code-index`): every API route with its handler and file, and the exported names of each server and frontend module. |
+| [code-index.md](code-index.md) | Generated (`npm run code-index`): every API route with its handler and file. |
+| [code-index-server.md](code-index-server.md) | Generated (`npm run code-index`): the exported names of each `server/` module. |
+| [code-index-public.md](code-index-public.md) | Generated (`npm run code-index`): the exported names of each `public/` (frontend) module. |
 | [frontend.md](frontend.md) | SPA routing, state, module ownership, and data-loading conventions. |
 | [sqlite-schema.md](sqlite-schema.md) | SQLite tables, columns, indexes, and migration behavior. |
 | [personal-ratings.md](personal-ratings.md) | Canonical personal ratings, one-toggle two-way sync, queue delivery, identity, and Force Sync actions. |
