@@ -2,13 +2,13 @@
 // and runs the admin actions on each user (open, restart/stop/start, reset
 // password, sign out, disable/enable, rename, remove).
 
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.9";
-import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.4.0.0.9";
-import { updateAdminCredentials } from "./auth.js?v=2.4.0.0.9";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.9";
-import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.4.0.0.9";
-import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.4.0.0.9";
-import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.4.0.0.9";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.10";
+import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.4.0.0.10";
+import { updateAdminCredentials } from "./auth.js?v=2.4.0.0.10";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.10";
+import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.4.0.0.10";
+import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.4.0.0.10";
+import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.4.0.0.10";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _supervised = false;
