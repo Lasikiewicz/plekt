@@ -18,6 +18,7 @@ import { findWatchedByAnyMediaKey, getCachedHistory, getPlaystateForMedia, inval
 import { insertRecentWatchIfMissing } from "./recentWatchImportInsert.js";
 import { librarySeriesItemId, withSeriesIdentity } from "./seriesIdentity.js";
 import { enqueueManualWatchReview } from "./manualWatchReview.js";
+import { recheckPendingPlexReviewsFromTautulli, resolveNewPlexReviewFromTautulli } from "./tautulliReviewEvidence.js";
 import { addTimingHistoryRow, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { checkIncomingEpisodeSourceMismatch } from "./sourceMismatch.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
@@ -410,7 +411,13 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
           reason: watchDate.note || "Plex reported a watched library flag without playback evidence.",
           allowWhenUnwatched: true,
         });
-        if (queued.queued) logger(`Plex: queued manual watch review: ${media.title}`);
+        if (queued.queued) {
+          logger(`Plex: queued manual watch review: ${media.title}`);
+          // A completed Tautulli play of this exact item by this user is play
+          // evidence the flag alone is not; it resolves the review.
+          const evidence = await resolveNewPlexReviewFromTautulli(queued.review, { config, logger, invalidate: false });
+          if (evidence.status === "resolved" || evidence.status === "duplicate") historyChanged = true;
+        }
         continue;
       }
 
@@ -517,6 +524,11 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
 
   if (skippedMalformed.length) {
     logger(`Plex: skipped ${skippedMalformed.length} malformed watched item(s) (${summariseTitles(skippedMalformed)}).`);
+  }
+  // Tautulli logs a play when the session stops, which can be after the
+  // review was queued. Rate limited inside; a no-op without Tautulli.
+  if (!isAuthoritativeRestoreActive()) {
+    await recheckPendingPlexReviewsFromTautulli(config, logger).catch((error) => logger(`Plex: Tautulli review check failed: ${error.message || String(error)}`));
   }
   return syncedCount;
 }

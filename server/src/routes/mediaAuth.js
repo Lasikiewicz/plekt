@@ -10,18 +10,18 @@ import { createPlexPin, plexAuthUrl, plexClientHeaders, plexTokenExpiresAt, poll
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
 import { authenticateEmbyLike, initiateJellyfinQuickConnect, jellyfinQuickConnectEnabled, logoutEmbyLike, pollJellyfinQuickConnect } from "../utils/embyLikeAuth.js";
 
-function requestFingerprint(req) {
+export function requestFingerprint(req) {
   return crypto.createHash("sha256").update(String(req.cookies?.plembfin_session || "")).digest("base64url");
 }
 
-async function requireMediaAuthAdmin(req, res, principal) {
+export async function requireMediaAuthAdmin(req, res, principal) {
   if (!mediaAccountAuthEnabled()) { sendJson(res, { error: "Media account authentication is disabled" }, 404); return null; }
   if (principal.via !== "session") { sendJson(res, { error: "An administrator browser session is required" }, 403); return null; }
   if (!isSameOriginBrowserRequest(req)) { sendJson(res, { error: "Same-origin request required" }, 403); return null; }
   return principal;
 }
 
-async function plexAccount(device, token) {
+export async function plexAccount(device, token) {
   const response = await fetchWithTimeout("https://plex.tv/api/v2/user", { headers: plexClientHeaders(device, { token }) });
   if (!response.ok) throw Object.assign(new Error(`Plex account verification failed with HTTP ${response.status}`), { status: 502 });
   const body = await response.json();
@@ -30,7 +30,7 @@ async function plexAccount(device, token) {
   return { id, username: String(body.username || body.friendlyName || body.title || "") };
 }
 
-async function plexResources(device, token) {
+export async function plexResources(device, token) {
   const response = await fetchWithTimeout("https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1", { headers: plexClientHeaders(device, { token }) });
   if (!response.ok) throw Object.assign(new Error(`Plex server discovery failed with HTTP ${response.status}`), { status: 502 });
   const body = await response.json();
@@ -50,7 +50,7 @@ function connectionUris(server) {
   });
 }
 
-async function verifyPlexServer(server, token) {
+export async function verifyPlexServer(server, token) {
   const expected = String(server.clientIdentifier || server.machineIdentifier || "");
   let lastError = new Error("Plex server has no usable connection URI");
   for (const uri of connectionUris(server)) {

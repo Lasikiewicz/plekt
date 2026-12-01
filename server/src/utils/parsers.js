@@ -445,6 +445,7 @@ function buildPayload({
   offsetMs = 0,
   durationMs = 0,
   user,
+  accountId = "",
   device,
   deviceId,
   client,
@@ -513,6 +514,7 @@ function buildPayload({
     offsetMs: Number.isFinite(Number(offsetMs)) ? Math.max(0, Math.round(Number(offsetMs))) : 0,
     durationMs: Number.isFinite(Number(durationMs)) ? Math.max(0, Math.round(Number(durationMs))) : 0,
     user,
+    ...(accountId ? { accountId: String(accountId) } : {}),
     device,
     deviceId,
     client,
@@ -571,6 +573,9 @@ export async function parsePlexWebhook(formData) {
     const ids = parsePlexMediaIds(metadata, type);
     const releaseDate = releaseDateForPlexItem(metadata);
     const user = payload.Account?.title || "";
+    // Webhook routing to linked users goes by account ID, never by name. The
+    // server owner shows as local account 1; shared users as their plex.tv ID.
+    const accountId = payload.Account?.id == null ? "" : String(payload.Account.id).trim();
     const client = plexClientFrom(payload);
     const rawType = String(metadata.type || "").trim();
     const librarySectionId = String(metadata.librarySectionID ?? metadata.librarySectionId ?? "").trim();
@@ -593,6 +598,7 @@ export async function parsePlexWebhook(formData) {
         offsetMs,
         durationMs,
         user,
+        accountId,
         device: client.device,
         deviceId: client.deviceId,
         client: client.client,
@@ -625,6 +631,7 @@ export async function parsePlexWebhook(formData) {
       offsetMs,
       durationMs,
       user,
+      accountId,
       device: client.device,
       deviceId: client.deviceId,
       client: client.client,

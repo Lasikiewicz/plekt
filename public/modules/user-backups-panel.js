@@ -2,7 +2,7 @@
 // watch-history backups (shared backup destinations). Every call goes through
 // /u/<name>/api/watch-backups, so it runs in that user's own data and folder.
 import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.0.7";
-import { readUserBackupSections, syncUserBackupSectionsToggle, userBackupSectionsHtml } from "./backup-sections.js?v=2.4.0.0.7";
+import { queueSectionsSave, readUserBackupSections, syncUserBackupSectionsToggle, userBackupSectionsHtml } from "./backup-sections.js?v=2.4.0.0.7";
 
 let _authHeaders = () => ({});
 
@@ -166,6 +166,24 @@ async function runAction(details, label, work, doneText) {
   }
 }
 
+// Every switch in "What to include" saves straight away, in order.
+function saveSections(details) {
+  const name = details.dataset.userBackups;
+  syncUserBackupSectionsToggle(details);
+  const payload = readUserBackupSections(details);
+  const card = details.querySelector("[data-user-backup-sections]");
+  setStatus(details, "Saving...");
+  queueSectionsSave(card, async () => {
+    try {
+      await request(name, { method: "POST", body: payload });
+      setStatus(details, payload.sections ? `Saved what ${name}'s backups include.` : `${name} follows the shared backup contents.`, "success");
+    } catch (error) {
+      await loadPanel(details);
+      setStatus(details, error.message, "error");
+    }
+  });
+}
+
 async function handleFileAction(details, button) {
   const name = details.dataset.userBackups;
   const row = button.closest("[data-backup-file]");
@@ -239,11 +257,6 @@ export function bindUserBackupsPanel(list, { authHeaders } = {}) {
     const details = button?.closest("[data-user-backups]");
     if (!details) return;
     const name = details.dataset.userBackups;
-    if (button.dataset.backupDo === "save-sections") {
-      const payload = readUserBackupSections(details);
-      runAction(details, "Saving...", () => request(name, { method: "POST", body: payload }), payload.sections ? `Saved what ${name}'s backups include.` : `${name} follows the shared backup contents.`);
-      return;
-    }
     if (button.dataset.backupDo === "backup-now") {
       runAction(details, `Backing up ${name}...`, () => request(name, { method: "POST", body: { action: "create", remote: true } }), `Backed up ${name}.`);
       return;
@@ -254,8 +267,8 @@ export function bindUserBackupsPanel(list, { authHeaders } = {}) {
     const target = event.target;
     const details = target instanceof Element ? target.closest("[data-user-backups]") : null;
     if (!details) return;
-    if (target.matches("[data-user-backup-sections-custom]")) {
-      syncUserBackupSectionsToggle(details);
+    if (target.matches("[data-user-backup-sections-custom], [data-user-backup-section]")) {
+      saveSections(details);
       return;
     }
     if (target.matches("[data-backup-upload]")) {

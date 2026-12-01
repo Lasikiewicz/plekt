@@ -306,6 +306,12 @@ stays set to the slug throughout, so the address bar keeps the `/tvshow/:key` fo
 - `modules/settings-shell.js` is the settings route registry. It resolves flat sections
   and legacy aliases, renders the landing list/sidebar/mobile selector, and applies
   focused panel visibility.
+  Which sections a viewer may see comes from `modules/user-role-settings.js`: the
+  install admin sees all, an admin's Open view of a user keeps the user list in
+  `settings-shell.js`, and a signed-in user gets the minimal list; a hidden route
+  resolves to the `/settings` overview.
+- A signed-in user (`user-role-session`) never gets the `/setup` wizard: `app.js` skips
+  the deferred onboarding check for them and sends a direct `/setup` visit to `/`.
 - `popstate` re-runs `handleRouting` for browser back/forward; direct URL loads hydrate
   the same UI (the server falls back to `index.html` for any non-API path).
 - `modules/live-updates.js` coordinates its streaming `/api/live-updates` request with
@@ -745,6 +751,9 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Backup/restore tools (Settings route) | `modules/tools-backups.js` |
 | Remote backup destination forms, picker, and OAuth/device-code modals (shared by Settings and `/setup`) | `modules/backup-destinations.js` |
 | Per-user Backups section on the Users page | `modules/user-backups-panel.js` |
+| Settings → Users **Add from server** panel (install administrator only): server people grouped by source, ticked rows combined by username, `POST /api/users/add-from-server` | `modules/user-setup-panel.js` |
+| User card additions for users added from the server: links with Unlink, watch count, history import status (polled while running), "No password yet" with Set password, Link Plex sign-in (`GET /api/users/setup-status`, `/api/users/:name/plex/link`) | `modules/user-setup-cards.js` |
+| Pure helpers for the above (payload building, import status text, error messages); unit-tested in `test/userSetupLogic.test.js` | `modules/user-setup-logic.js` |
 | What backups include (shared checklist, per-user choice, read-only line) | `modules/backup-sections.js` |
 | Settings changelog renderer and Main/Alpha tabs (build-version display formatting is core, in `modules/utils.js`) | `modules/changelog-channels.js` |
 | TV/movie detail entry points, lookups, modal-close routing | `modules/media-detail.js` |
@@ -782,6 +791,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Auth, session, tokens | `modules/auth.js` |
 | Guided first-run setup (`/setup`), account-claim form wiring, Finish Setup sidebar reminder, Settings resume banner and navigation | `modules/onboarding.js` |
 | Initial outward-sync sidebar chip, authenticated progress reads, destination counts and pending/held item dialog | `modules/initial-sync.js` (core graph through status indicators) |
+| Dashboard import card for a signed-in user after the administrator imported their history: per-source counts, skipped note, Dismiss (`GET /api/dashboard/import-summary`, `POST .../dismiss`); started and stopped with the status indicators | `modules/dashboard-import-card.js` (core graph through status indicators) |
 | Setup step rendering, server imports, metadata, webhooks, Seerr, Import & sync (incl. borrowed One Time Imports), options and review | `modules/onboarding-sections.js` |
 | Setup encrypted backup configuration and shared remote-destination form | `modules/onboarding-backups.js` |
 | Registry-driven setup tracker cards, per-provider authorization flows, import choices and parallel import requests | `modules/onboarding-trackers.js` |
@@ -793,6 +803,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Personal Rating Sync settings, provider directions, status polling, and manual actions | `modules/rating-sync-settings.js` |
 | Anonymous daily check: Settings → General → Privacy switch, exact payload, and the one-time question | `modules/install-check.js` |
 | Flat settings routes, landing list, sidebar, help panels, and clean path routing (`/settings/media-servers`, `/settings/sync`, etc.) | `modules/settings-shell.js` |
+| Minimal Settings rules for a signed-in user (`role: "user"`, html class `user-role-session`): allowed sections, the Webhooks exception (`own-webhook-user`, from `needsOwnWebhook` in `/api/auth/status`), and the "Linked by your administrator" Emby/Jellyfin panel. Pure, no imports; used by `settings-shell.js` and `settings-services.js`, unit-tested in `test/userRoleSettings.test.js` | `modules/user-role-settings.js` (core graph) |
 | Shared `state` and `elements` objects | `modules/state.js` |
 | Global app event wiring | `modules/app-events.js` |
 | Settings-page event wiring (logs, admin login/webhook secret, import, backups, maintenance tools, sync controls, user management), loaded with the Settings route | `modules/settings-events.js` |

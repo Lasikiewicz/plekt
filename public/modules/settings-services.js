@@ -5,7 +5,8 @@
 // on save means "keep the stored credential" (except Seerr, whose key is only
 // sent when non-empty).
 import { state } from "./state.js?v=2.4.0.0.7";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.7";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.0.7";
+import { linkedServiceNoteText, linkedServicePanelOptions } from "./user-role-settings.js?v=2.4.0.0.7";
 import { openSettingsEditModal, openSettingsPickerModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.4.0.0.7";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.7";
 import { escapeAttribute, escapeHtml, openConfirmDialog } from "./utils.js?v=2.4.0.0.7";
@@ -940,15 +941,18 @@ export function renderMediaServerPanels() {
   for (const serviceId of ["plex", "emby", "jellyfin"]) {
     const container = document.querySelector(`#${serviceId}ServerPanel`);
     if (!container) continue;
-    const options = buildServiceEditOptions(serviceId);
+    // A signed-in user linked by the administrator gets no URL/key fields.
+    const options = linkedServicePanelOptions(serviceId, buildServiceEditOptions(serviceId), { userRole: isUserRoleSession(), supervised: document.documentElement.classList.contains("supervised-child") });
     if (!options) continue;
     const status = document.querySelector(`#${serviceId}ServerStatus`);
-    const configured = connectionTouched(options.config);
+    const configured = options.linked || connectionTouched(options.config);
     if (status) {
-      status.textContent = configured ? "Configured" : "Not configured";
+      status.textContent = options.linked ? options.statusText : configured ? "Configured" : "Not configured";
       status.className = `status-pill status-${configured ? "ready" : "muted"}`;
     }
     renderInlineServicePanel(container, options);
+    container.classList.toggle("settings-linked-panel", Boolean(options.linked));
+    if (options.linked) container.insertAdjacentHTML("afterbegin", `<p class="settings-linked-note">${linkedServiceNoteText(serviceId, options.config, { supervised: !isUserRoleSession() })}</p>`);
   }
   renderLibraryMonitoringPanels();
 }

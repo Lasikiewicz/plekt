@@ -36,7 +36,8 @@ The install administrator picks the sections for everyone in **Settings → Back
 What to include** (all four until first changed) and can choose differently for one user in
 that user's **Backups / Restore** section on **Settings → Users** (actions
 `set-default-sections` and `set-user-sections`, install administrator only). Other users see
-their sections read-only. A file with sections is version 2; one without is still version 1,
+their sections read-only. Both cards save each switch as soon as it changes; on a user's card,
+**Choose for this user** off means the user follows the shared choice. A file with sections is version 2; one without is still version 1,
 and both restore.
 
 Restoring a file replaces every section it holds and leaves the others alone. Nothing in these

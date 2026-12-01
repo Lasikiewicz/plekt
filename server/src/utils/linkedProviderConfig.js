@@ -1,0 +1,143 @@
+// Run-time Emby/Jellyfin config for a Plekt user linked to a person on the
+// install administrator's server ("Add users from your server").
+//
+// When the current non-admin user has no personal connection for Emby or
+// Jellyfin but has a link for it, their resolved config uses the
+// administrator's connection (base URL, key or access token, server ID) with
+// the linked remote user ID, and the administrator's library choices. It is
+// built on every loadMediaConfig() call and never saved into the user's data,
+// so a change to the administrator's URL or key is followed automatically.
+//
+// A user linked through Link Plex who has not chosen Plex libraries of their
+// own gets the administrator's Plex library choices the same way, so plays
+// routed from the administrator's webhook are not skipped by library monitoring.
+//
+// The section carries `linkedViaAdmin: true`. Browser-facing config
+// (publicMediaConfig) is built from the stored config, never from this one, so
+// the administrator's key or token is never returned to the linked user.
+import { getMediaConnection } from "./mediaConnectionRepo.js";
+import { sameServerUrl } from "./outbound.js";
+import { getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
+import { listLinksForUser } from "./userLinks.js";
+
+export const LINKED_ADMIN_PROVIDERS = Object.freeze(["emby", "jellyfin"]);
+
+function credentialOf(section = {}) {
+  return String(section.apiKey || section.api_key || section.token || "").trim();
+}
+
+// True when the current user has their own Emby/Jellyfin connection (a saved
+// sign-in, or a manual URL and key in their settings). A personal connection
+// always wins over a link.
+export function hasPersonalConnection(provider, section = {}) {
+  if (getMediaConnection(provider)) return true;
+  return Boolean(String(section.baseUrl || "").trim() && credentialOf(section));
+}
+
+// The current user's link for a provider, or null (always null for the
+// administrator and when no user context is active).
+export function currentUserLink(provider) {
+  if (!LINKED_ADMIN_PROVIDERS.includes(provider) || !isNonAdminTenantContext()) return null;
+  return listLinksForUser(getActiveUserName()).find((link) => link.provider === provider) || null;
+}
+
+// Rewrites `merged.emby` / `merged.jellyfin` (and their library choices) in
+// place for a linked user. `loadAdminConfig` is configStore's loadMediaConfig,
+// passed in to avoid a circular import. Returns the providers it filled in.
+export async function applyAdminLinkedProviders(merged, loadAdminConfig) {
+  if (!isNonAdminTenantContext()) return [];
+  const pending = [];
+  for (const provider of LINKED_ADMIN_PROVIDERS) {
+    if (hasPersonalConnection(provider, merged[provider])) continue;
+    const link = currentUserLink(provider);
+    if (link) pending.push({ provider, link });
+  }
+  const plexLink = linkedPlexWithoutOwnLibraries(merged);
+  if (!pending.length && !plexLink) return [];
+  const admin = await runAsAdmin(() => loadAdminConfig());
+  const applied = [];
+  if (plexLink && String(admin?.plex?.serverId || "") === plexLink.serverId && admin?.libraryMonitoring?.plex) {
+    merged.libraryMonitoring = { ...(merged.libraryMonitoring || {}), plex: structuredClone(admin.libraryMonitoring.plex) };
+  }
+  for (const { provider, link } of pending) {
+    const source = admin?.[provider] || {};
+    if (source.disabled || !String(source.baseUrl || "").trim() || !credentialOf(source)) continue;
+    // A link made for a previous server does not apply to a different one:
+    // its remote user ID belongs to the old server.
+    if (source.serverId && String(source.serverId) !== link.serverId) continue;
+    const own = merged[provider] || {};
+    merged[provider] = {
+      ...own,
+      baseUrl: source.baseUrl,
+      apiKey: credentialOf(source),
+      userId: link.remoteUserId,
+      serverId: source.serverId || link.serverId,
+      serverName: source.serverName || "",
+      authKind: source.authKind || "",
+      authMode: "account",
+      disabled: Boolean(own.disabled),
+      linkedViaAdmin: true,
+      linkedRemoteUsername: link.remoteUsername,
+    };
+    if (admin?.libraryMonitoring?.[provider]) {
+      merged.libraryMonitoring = { ...(merged.libraryMonitoring || {}), [provider]: structuredClone(admin.libraryMonitoring[provider]) };
+    }
+    applied.push(provider);
+  }
+  return applied;
+}
+
+// The user's Plex link when their Plex connection is the one Link Plex made
+// (the linked account on the administrator's server) and they have not chosen
+// Plex libraries of their own. Their Plex library choices then follow the
+// administrator's at run time, like Emby/Jellyfin links; once they choose their
+// own, those win. Never saved into the user's data.
+function linkedPlexWithoutOwnLibraries(merged) {
+  const own = merged.libraryMonitoring?.plex;
+  if (Array.isArray(own?.selectedIds) && own.selectedIds.length) return null;
+  const link = listLinksForUser(getActiveUserName()).find((entry) => entry.provider === "plex");
+  const connection = link ? getMediaConnection("plex") : null;
+  if (!connection || String(connection.remoteUserId ?? "") !== link.remoteUserId || String(connection.serverId ?? "") !== link.serverId) return null;
+  return link;
+}
+
+// True when the current non-admin user has a personal Emby or Jellyfin
+// connection to a server that isn't the administrator's. Their plays then
+// arrive on their own webhook, so the minimal Settings still show Setup Guides
+// and Webhook Secret. Only the boolean leaves the server: no URL, key or ID.
+// `loadStoredConfig` is configStore's stored-config loader (no circular import).
+export async function needsOwnWebhook(loadStoredConfig) {
+  if (!isNonAdminTenantContext()) return false;
+  const own = await loadStoredConfig();
+  const personal = LINKED_ADMIN_PROVIDERS.filter((provider) => hasPersonalConnection(provider, own?.[provider]));
+  if (!personal.length) return false;
+  const ownServers = Object.fromEntries(personal.map((provider) => [provider, serverIdentity(provider, own?.[provider])]));
+  const adminServers = await runAsAdmin(async () => {
+    const admin = await loadStoredConfig();
+    return Object.fromEntries(personal.map((provider) => [provider, serverIdentity(provider, admin?.[provider])]));
+  });
+  return personal.some((provider) => !sameServer(ownServers[provider], adminServers[provider]));
+}
+
+function serverIdentity(provider, section = {}) {
+  const connection = getMediaConnection(provider);
+  return {
+    configured: Boolean(connection || (String(section.baseUrl || "").trim() && credentialOf(section))),
+    serverId: String(section.serverId || connection?.serverId || ""),
+    baseUrl: String(section.baseUrl || connection?.baseUrl || ""),
+  };
+}
+
+function sameServer(own, admin) {
+  if (!admin?.configured) return false;
+  if (own.serverId && admin.serverId) return own.serverId === admin.serverId;
+  return sameServerUrl(own.baseUrl, admin.baseUrl);
+}
+
+// Non-secret link state for the browser-facing config: no URL, key, token or
+// remote user ID, only that the provider is linked via the administrator.
+export function publicLinkedState(provider, storedSection = {}) {
+  const link = currentUserLink(provider);
+  if (!link || hasPersonalConnection(provider, storedSection)) return {};
+  return { linkedViaAdmin: true, linkedRemoteUsername: link.remoteUsername };
+}

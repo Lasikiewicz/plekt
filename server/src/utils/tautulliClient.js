@@ -4,6 +4,24 @@ import { normalizeHttpUrl, assertSafeOutboundUrl } from "./outbound.js";
 export const TAUTULLI_MAX_HISTORY_ROWS = 50_000;
 export const TAUTULLI_PAGE_SIZE = 1_000;
 
+function flag(value) {
+  if (value === true || value === 1 || value === "1") return true;
+  if (value === false || value === 0 || value === "0") return false;
+  return null;
+}
+
+// "managed" (Plex Home managed profile: is_restricted), "home" (full Plex Home
+// member), "standard" (not in a Plex Home) or "unknown" when Tautulli did not
+// say. Only a clear flag decides; null or missing flags stay "unknown".
+export function plexAccountType(user = {}) {
+  const restricted = flag(user.is_restricted);
+  const home = flag(user.is_home_user);
+  if (restricted === true) return "managed";
+  if (restricted === false && home === true) return "home";
+  if (restricted === false && home === false) return "standard";
+  return "unknown";
+}
+
 function clean(value) {
   return String(value ?? "").trim();
 }
@@ -91,6 +109,19 @@ export function createTautulliClient({ baseUrl, apiKey, fetcher = fetchWithTimeo
         id: clean(user.user_id ?? user.id),
         name: clean(user.friendly_name || user.username || user.user_name || user.name || user.user_id),
       })).filter((user) => user.id);
+    },
+    // Account type per Tautulli user ID, from get_users (is_restricted and
+    // is_home_user come from plex.tv's home-users list). A flag that is missing
+    // or null leaves the type "unknown"; it is never guessed.
+    async getUserAccountTypes() {
+      const data = await request("get_users");
+      const rows = Array.isArray(data) ? data : (data?.users || data?.rows || []);
+      const types = new Map();
+      for (const user of rows) {
+        const id = clean(user.user_id ?? user.id);
+        if (id) types.set(id, plexAccountType(user));
+      }
+      return types;
     },
     getServerInfo() {
       return request("get_server_info");

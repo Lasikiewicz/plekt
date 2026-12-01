@@ -1836,6 +1836,17 @@ const migrations = [
       }
     },
   },
+  {
+    id: 66,
+    up(database) {
+      // Server links for "Add users from your server" (schema.sql has the same shape).
+      database.exec(`CREATE TABLE IF NOT EXISTS user_server_links (
+        id TEXT PRIMARY KEY, plekt_user TEXT NOT NULL, provider TEXT NOT NULL, server_id TEXT NOT NULL,
+        remote_user_id TEXT NOT NULL, remote_username TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+        UNIQUE (provider, server_id, remote_user_id));
+        CREATE INDEX IF NOT EXISTS idx_user_server_links_user ON user_server_links(plekt_user);`);
+    },
+  },
 ];
 
 function parseJsonValue(value, fallback) {

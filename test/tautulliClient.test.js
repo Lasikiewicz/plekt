@@ -115,3 +115,14 @@ test("a from-date is sent as Tautulli's range filter, not its single-day filter"
     assert.equal(url.searchParams.get("start_date"), null);
   }
 });
+
+test("plexAccountType uses only clear is_restricted and is_home_user flags", async () => {
+  const { plexAccountType } = await import("../server/src/utils/tautulliClient.js");
+  assert.equal(plexAccountType({ is_restricted: 1, is_home_user: 1 }), "managed");
+  assert.equal(plexAccountType({ is_restricted: "1" }), "managed");
+  assert.equal(plexAccountType({ is_restricted: 0, is_home_user: 1 }), "home");
+  assert.equal(plexAccountType({ is_restricted: 0, is_home_user: 0 }), "standard");
+  assert.equal(plexAccountType({ is_restricted: 0 }), "unknown");
+  assert.equal(plexAccountType({ is_restricted: null, is_home_user: null }), "unknown");
+  assert.equal(plexAccountType({}), "unknown");
+});

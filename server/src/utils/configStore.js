@@ -16,6 +16,7 @@ import {
 } from "./tuning.js";
 import { normalizeSyncRoles, validateSyncRolesSection, normalizeAuthority } from "./syncRoles.js";
 import { getMediaConnection, resolveConnectedProviderConfig } from "./mediaConnectionRepo.js";
+import { applyAdminLinkedProviders, publicLinkedState } from "./linkedProviderConfig.js";
 import { getValidPlexServerToken, getValidPlexToken } from "./plexTokenManager.js";
 import { activityGroupKeyFor, activityGroupMediaType, activityGroupTitleFromRecord, activityItemKeyFor } from "./syncActivityIdentity.js";
 import { brandEnv } from "./brandEnv.js";
@@ -526,6 +527,9 @@ export async function loadMediaConfig({ resolveConnections = true } = {}) {
       if (merged[provider].authMode === "manual") continue;
       merged[provider] = resolveConnectedProviderConfig(provider, merged[provider]);
     }
+    // A linked user without a personal Emby/Jellyfin connection uses the
+    // administrator's, resolved here at run time and never saved.
+    if (nonAdminTenant) await applyAdminLinkedProviders(merged, loadMediaConfig);
   }
   if (!nonAdminTenant) {
     applyTuningConfig(merged.tuning);
@@ -544,6 +548,8 @@ export function publicMediaConfig(config = {}) {
   const plexConn = getMediaConnection("plex");
   const embyConn = getMediaConnection("emby");
   const jellyfinConn = getMediaConnection("jellyfin");
+  // Linked via the administrator: report that, never their URL or key.
+  const links = Object.fromEntries(["emby", "jellyfin"].map((p) => [p, publicLinkedState(p, config?.[p]?.linkedViaAdmin ? {} : normalized[p])]));
   const effectiveForMonitoring = {
     ...normalized,
     plex: {
@@ -581,8 +587,9 @@ export function publicMediaConfig(config = {}) {
     },
     emby: {
       configured: Boolean(normalized.emby.apiKey || (embyConn && embyConn.status !== "disabled" && embyConn.baseUrl)),
-      baseUrl: normalized.emby.baseUrl || embyConn?.baseUrl || "",
-      userId: normalized.emby.userId || embyConn?.remoteUserId || "",
+      baseUrl: links.emby.linkedViaAdmin ? "" : normalized.emby.baseUrl || embyConn?.baseUrl || "",
+      userId: links.emby.linkedViaAdmin ? "" : normalized.emby.userId || embyConn?.remoteUserId || "",
+      ...links.emby,
       authMode: normalized.emby.authMode || embyConn?.authKind || "manual",
       disabled: normalized.emby.disabled,
       sync: normalized.emby.sync,
@@ -590,8 +597,9 @@ export function publicMediaConfig(config = {}) {
     },
     jellyfin: {
       configured: Boolean(normalized.jellyfin.apiKey || (jellyfinConn && jellyfinConn.status !== "disabled" && jellyfinConn.baseUrl)),
-      baseUrl: normalized.jellyfin.baseUrl || jellyfinConn?.baseUrl || "",
-      userId: normalized.jellyfin.userId || jellyfinConn?.remoteUserId || "",
+      baseUrl: links.jellyfin.linkedViaAdmin ? "" : normalized.jellyfin.baseUrl || jellyfinConn?.baseUrl || "",
+      userId: links.jellyfin.linkedViaAdmin ? "" : normalized.jellyfin.userId || jellyfinConn?.remoteUserId || "",
+      ...links.jellyfin,
       authMode: normalized.jellyfin.authMode || jellyfinConn?.authKind || "manual",
       disabled: normalized.jellyfin.disabled,
       sync: normalized.jellyfin.sync,

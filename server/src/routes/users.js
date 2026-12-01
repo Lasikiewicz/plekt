@@ -29,6 +29,7 @@ import {
   tenantDataDir,
 } from "../utils/tenancy.js";
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
+import { removeLinksForUser, renameLinkedUser } from "../utils/userLinks.js";
 
 const PROCESS_STARTED_AT = Date.now();
 const ADMIN_ACTIONS = new Set(["restart", "open"]);
@@ -233,6 +234,7 @@ export async function handleUserManage(req, res) {
         clearTenantAuthConfigCache(folder);
       },
     });
+    if (result.status === 200) renameLinkedUser(name, result.body.user.name);
   } else if (action === "remove") {
     result = removeUserAccount({
       dataDir: DATA_DIR,
@@ -243,6 +245,7 @@ export async function handleUserManage(req, res) {
         clearTenantAuthConfigCache(folder);
       },
     });
+    if (result.status === 200) removeLinksForUser(name);
   }
 
   if (!result || result.status !== 200) {

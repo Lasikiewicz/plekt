@@ -1,4 +1,4 @@
-import { buildAuthHeaders, buildNowPlayingUrl, currentUser, getWebhookToken, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.4.0.0.7";
+import { buildAuthHeaders, buildNowPlayingUrl, currentUser, getWebhookToken, isUserRoleSession, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.4.0.0.7";
 import { storageGet, storageSet, storageRemove, openConfirmDialog } from "./modules/utils.js?v=2.4.0.0.7";
 import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./modules/logs.js?v=2.4.0.0.7";
 import { createLogsViewer } from "./modules/logs-viewer.js?v=2.4.0.0.7";
@@ -1694,7 +1694,7 @@ function handleRoutingNow(path) {
     state.mediaDetailInline = false;
     clearMediaDetailState();
     if (pathname !== "/about") history.replaceState(history.state, "", "/about");
-  } else if (isDemoMode() && (
+  } else if ((isUserRoleSession() && pathname === "/setup") || isDemoMode() && (
     pathname === "/setup"
     || pathname === "/sync"
     || pathname === "/logs"
@@ -3459,7 +3459,7 @@ function initialize() {
       storageSet("adminUsername", user.email || "");
       setUnlocked(true);
       applyMustChangePassword();
-      if (!isDemoMode() && !state.mustChangePassword && fullPath !== "/setup") {
+      if (!isDemoMode() && !isUserRoleSession() && !state.mustChangePassword && fullPath !== "/setup") {
         // Onboarding no longer force-navigates here on every load/refresh - it
         // only redirected once and left no way back except finishing the whole
         // wizard. loadSetupStatus() renders the persistent, dismissible

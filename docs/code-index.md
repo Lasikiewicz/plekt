@@ -34,6 +34,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `config` | `handleConfig` | `routes/admin.js` |
 | `cron-sync/status` | `handleCronSyncStatus` | `routes/sync.js` |
 | `cron-sync` | `handleCronSync` | `routes/sync.js` |
+| `dashboard/import-summary`, `dashboard/import-summary/dismiss` | `handleImportSummary` | `routes/importSummary.js` |
 | `debug-plex-match` | `handleDebugPlexMatch` | `routes/maintenance.js` |
 | `delete-history-record` | `handleDeleteHistoryRecord` | `routes/media.js` |
 | `delete-media` | `handleDeleteMedia` | `routes/media.js` |
@@ -210,13 +211,14 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `anidb-settings.js`: renderAnidbSettings
 - `app-events.js`: closeMobileMenu, initAppEvents, setMobileMenuState
 - `appearance.js`: APPEARANCE_DEFAULTS, ART_TOGGLES, ART_TOGGLE_EVENT, applyAppearanceToBody, applyTextScale and 3 more
-- `auth.js`: buildAuthHeaders, buildNowPlayingUrl, claimAdminAccount, currentUser, getWebhookPath and 8 more
+- `auth.js`: buildAuthHeaders, buildNowPlayingUrl, claimAdminAccount, currentUser, getWebhookPath and 9 more
 - `backup-destinations.js`: DESTINATION_FORMS, destinationLabel, openBackupDestinationModal, openBackupDestinationPicker, renderBackupDestinationAccordions and 4 more
-- `backup-sections.js`: BACKUP_SECTION_LABELS, backupSectionsLine, backupSectionsText, readUserBackupSections, renderBackupSectionsSettings and 2 more
+- `backup-sections.js`: BACKUP_SECTION_LABELS, backupSectionsLine, backupSectionsText, queueSectionsSave, readUserBackupSections and 3 more
 - `calendar-picker.js`: calendarStateFromIso, formatCalendarDisplay, mountCalendarPicker, renderCalendarPickerHtml
 - `card-art.js`: ART_RETRY_DELAYS_MS, artKey, cardArtAttribute, mediaArtKey, observeCardArtwork and 1 more
 - `cast-disclosure.js`: hydrateDeferredCastDisclosure, renderCastActor
 - `changelog-channels.js`: OFFICIAL_LINKS, baseVersionOf, bindChangelogChannelTabs, defaultChangelogChannel, developVersionForBuild and 9 more
+- `dashboard-import-card.js`: importCardHtml, importCardModel, renderImportCard, startImportCard, stopImportCard
 - `dashboard-modern.js`: bindDashboardRuns, createDashboardHistoryLiveRefresh, dashboardTvRowUnits, isDashboardRowCompact, renderDashboardTvRowUnit and 3 more
 - `dashboard.js`: dedupePlaybackProgress, getRowFitLimit, initDashboard, loadPartWatched, mergeDashboardHistoryEntries and 15 more
 - `discover.js`: dontRecommendDiscoverItem, initDiscover, loadDiscover, renderDiscover, resetDiscover
@@ -305,6 +307,10 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `up-next.js`: UP_NEXT_DISMISSED_KEY, addShowToUpNext, chooseUpNextRemovalScope, initUpNext, loadUpNext and 19 more
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, renderUpcoming
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
+- `user-role-settings.js`: OWN_WEBHOOK_SECTIONS, USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedServiceNoteText, linkedServicePanelOptions and 3 more
+- `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
+- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, addButtonLabel, buildAddPayload, describeImport and 7 more
+- `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
 - `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 63 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
 - `watchlist-sync-settings.js`: applyWatchlistSyncConfig, initWatchlistSyncSettings, refreshWatchlistSyncStatus, resumeWatchlistSyncSettings, runWatchlistSyncNow and 1 more
@@ -329,6 +335,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `calendarFeed.js`: handleCalendarFeed, handleCalendarFeedSettings
 - `droppedTitles.js`: handleDroppedTitles
 - `episodeOrder.js`: handleEpisodeOrder, handleEpisodeOrderPreflight
+- `importSummary.js`: handleImportSummary, isImportSummaryPath
 - `initialSync.js`: handleInitialSyncStatus
 - `installCheck.js`: handleInstallCheck
 - `legacyImage.js`: handleLegacyImage
@@ -337,7 +344,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `maintenance.js`: describePendingAlphaBuild, describePendingDevelopBuild, handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt and 28 more
 - `manualWatchReview.js`: handleManualWatchReview, waitForManualWatchReviewBulkIdle
 - `media.js`: handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate and 15 more
-- `mediaAuth.js`: handleEmbyLikeAuth, handleEmbyLikeConnection, handlePlexAuth, handlePlexConnection
+- `mediaAuth.js`: handleEmbyLikeAuth, handleEmbyLikeConnection, handlePlexAuth, handlePlexConnection, plexAccount and 4 more
 - `metadata.js`: handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch and 20 more
 - `netflixImport.js`: handleNetflixImport
 - `onboarding.js`: handleSetupChecklistDismiss, handleSetupComplete, handleSetupCtaDismiss, handleSetupImport, handleSetupRestart and 2 more
@@ -355,6 +362,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncAttention.js`: handleSyncAttention
 - `tautulli.js`: handleTautulli
 - `trackerAuth.js`: handleTrackerAuth, handleTrackerConnections
+- `userSetup.js`: handleUserSetup, isUserSetupPath
 - `users.js`: handleUserManage, handleUserPassword, handleUsers, listUserAccounts, resolveLandingPathForUser
 - `watchBackupAccess.js`: handleSharedBackupAction, refuseInstallAdminAction, refuseUnlessInstallAdmin, sendRemoteBackupDownload, statusForAccess and 1 more
 - `watchlistSync.js`: handleWatchlistSync
@@ -424,6 +432,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `libraryAvailabilitySync.js`: mediaFromLibraryItem, reconcileAvailableWatchedItems
 - `libraryForceSync.js`: forceSyncLibraryState, normalizeLibraryForceSyncRequest, plannerMediaToSyncMedia, withLibrarySeriesIds
 - `librarySelection.js`: DEFAULT_LIBRARY_MONITORING, LIBRARY_MONITORING_PROVIDERS, PROVIDER_LABELS, attachProviderLibraryMonitoring, buildLibrarySkipDiagnostic and 17 more
+- `linkedProviderConfig.js`: LINKED_ADMIN_PROVIDERS, applyAdminLinkedProviders, currentUserLink, hasPersonalConnection, needsOwnWebhook and 1 more
 - `liveSessionCompletion.js`: UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS, __setCompletionAfterInsertHook, __setCompletionBeforeRecheckHook, __setStoppedProgressBeforeWriteHook, refreshLiveSessions and 1 more
 - `liveSessionPoller.js`: createLiveSessionPoller
 - `liveSessionTenants.js`: refreshTenantLiveSessions, routePlexSessions
@@ -477,7 +486,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexAccountClaims.js`: otherPlektUserOnPlexAccount
 - `plexAdaptivePoller.js`: createPlexAdaptivePoller
 - `plexAuth.js`: PLEX_CLIENTS_ORIGIN, PLEX_TOKEN_REFRESH_SCOPE, createPlexPin, decodeJwtClaims, plexAuthUrl and 5 more
-- `plexClient.js`: __resetPlexIdentityCache, __setPlexIdentityCacheNow, clearPlexPersonalRating, countPlexWatchedItems, fetchPlexContainerEpisodes and 23 more
+- `plexClient.js`: __resetPlexIdentityCache, __setPlexIdentityCacheNow, clearPlexPersonalRating, countPlexWatchedItems, fetchPlexContainerEpisodes and 24 more
 - `plexFetch.js`: fetchPlexWithRefresh, plexRequestHeaders
 - `plexNotificationListener.js`: createPlexNotificationListener, isPlexPlayingNotification, parsePlexNotificationRatingKeys, probePlexNotificationSocket
 - `plexPersonalWatch.js`: storePlexPersonalWatch
@@ -507,6 +516,8 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `schedulerLease.js`: claimSchedulerLease, markSchedulerTick, releaseSchedulerLease, renewSchedulerLease, schedulerLeaseStatus and 1 more
 - `seasonSource.js`: DEFAULT_SEASON_SOURCE, SEASON_SOURCES, normalizeSeasonSource, pinUnrecordedSeasonSources, readGlobalSeasonSource and 5 more
 - `seriesIdentity.js`: librarySeriesItemId, resetSeriesIdentityCache, resolveEpisodeSeriesItemId, resolveSeriesIds, withSeriesIdentity
+- `serverAccountClaims.js`: otherPlektUserOwningServerAccount
+- `serverPeople.js`: __setServerPeopleFetcher, listEmbyLikePeople, listTautulliPeople, loadAdminServerConfig, loadServerPeople and 1 more
 - `sharedBackupScope.js`: backupFolderKey, inRootScope, isAdminBackupScope, loadUserBackupSchedule, saveUserBackupSchedule
 - `sharedMetadataStore.js`: clearSharedProviderCaches, closeAllSharedMetadataDatabases, extractTmdbExternalTvdbId, extractTmdbSeasonPosters, getSharedMetadataDb and 10 more
 - `showProgressCache.js`: clearCachedShowProgress, flushShowProgressUpdates, getCachedShowProgress, initShowProgressCache, queueShowProgressUpdate and 2 more
@@ -530,8 +541,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncOrchestrator.js`: appendCanonicalTrackerDispatch, clearOutboundPlayedMarks, completeDispatchTracking, dispatchProgressKey, finishDispatchTracking and 26 more
 - `syncPlans.js`: PLAN_RETENTION_MS, confirmSyncPlan, createSyncPlanRecord, finishSyncPlan, getLatestSyncPlan and 8 more
 - `syncRoles.js`: ROLE_PRESETS, STATE_MODES, SYNC_STATE_TYPES, canReceiveState, canSendState and 7 more
-- `tautulliClient.js`: TAUTULLI_MAX_HISTORY_ROWS, TAUTULLI_PAGE_SIZE, createTautulliClient, sanitizeTautulliError
-- `tautulliImport.js`: APPROXIMATED_MERGE_WINDOW_DAYS, REWATCH_REVIEW_WINDOW_DAYS, TAUTULLI_SOURCE, buildTautulliTelemetry, commitTautulliImport and 8 more
+- `tautulliClient.js`: TAUTULLI_MAX_HISTORY_ROWS, TAUTULLI_PAGE_SIZE, createTautulliClient, plexAccountType, sanitizeTautulliError
+- `tautulliImport.js`: APPROXIMATED_MERGE_WINDOW_DAYS, REWATCH_REVIEW_WINDOW_DAYS, TAUTULLI_SOURCE, buildTautulliTelemetry, commitTautulliImport and 10 more
+- `tautulliReviewEvidence.js`: PENDING_PASS_BATCH, PENDING_PASS_INTERVAL_MS, REVIEW_CHECK_INTERVAL_MS, TAUTULLI_DUPLICATE_DECISION, TAUTULLI_REVIEW_DECISION and 6 more
 - `tenancy.js`: ACCOUNT_NAME_PATTERN, ADMINISTRATOR_ROLE, ADMIN_KEY, ADMIN_ROLE, INVALID_NAME_MESSAGE and 33 more
 - `tenantDatabase.js`: closeAllTenantDatabases, closeTenantDatabase, getTenantDatabaseForUser, openTenantDatabase, registerTenantDatabaseInitializer and 1 more
 - `tenantRouting.js`: createTenantApiHandler
@@ -577,6 +589,8 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upcomingCalendarCache.js`: getUpcomingCalendarMonth, refreshUpcomingCalendarCache, sortAndDedupeEpisodes
 - `upgradeScreenHtml.js`: renderUpgradeScreenHtml
 - `userContext.js`: getActiveDataDir, getActiveUserName, getUserContext, isNonAdminTenantContext, ownsArtworkFiles and 3 more
+- `userHistoryImport.js`: TAUTULLI_USER_ID_PATTERN, __setHistoryImportHooks, __waitForHistoryImports, dismissImportSummary, isHistoryImportRunning and 2 more
+- `userLinks.js`: LINK_PROVIDERS, addLink, findLinkByRemote, listLinks, listLinksForUser and 5 more
 - `watchAudit.js`: AUDIT_PAYLOAD_RETENTION_MS, auditSourceEventPayload, countPrunableAuditPayloads, hasWatchAuditEventForRecord, listWatchAuditEvents and 5 more
 - `watchDates.js`: airDayOf, dateOnlyIso, embyLikePlayedDate, episodeTimingWatchDate, episodeTimingWatchMatch and 13 more
 - `watchDerivedFields.js`: decodeStoredWatchTitle, episodeCoordinatesFromStoredTitle, persistedWatchDerivedFields, repairedStoredEpisodeTitle
@@ -587,6 +601,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `watchlistAdapterUtils.js`: clean, listItems, normalizeRemoteMedia, normalizeTitle, pageResult and 7 more
 - `webhookPortCheck.js`: buildWebhookPortFindings, getWebhookPortStatus, portFromUri, publishedPortFromEnv, readJellyfinWebhookDestinations and 1 more
 - `webhookTest.js`: WEBHOOK_TEST_ECHO_MS, WEBHOOK_TEST_HOLD_MS, WEBHOOK_TEST_SOURCES, WEBHOOK_TEST_WINDOW_MS, cancelWebhookTest and 12 more
+- `webhookUserRouting.js`: ROUTED_WEBHOOK, routeLinkedWebhook, shouldIgnoreWebhookUser, webhookUserMismatch
 
 ### server/src/utils/backupDestinations/
 

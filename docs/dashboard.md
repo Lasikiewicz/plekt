@@ -261,7 +261,10 @@ refreshes the provider's native calculated rail from the immediately preceding w
 Plex and Emby receive their native watched mark; Jellyfin receives only a merged `LastPlayedDate`
 update, preserving its play count, watched flag, and resume position. Genuine part-watches are
 never overwritten, and an item that is already part-watched is already on its provider's rail by
-that position alone.
+that position alone. For Plex and Emby the refresh first reads that account's Continue Watching
+feed and skips the unwatch/watch toggle when the target is already listed, so the predecessor's
+last-watched time is not reset on every sync. If the feed cannot be read the refresh runs as
+before, and an item whose rail order needs mirroring is still refreshed. Jellyfin is unchanged.
 
 Automatic pushes read the shared server snapshot, waiting for its deduplicated rebuild when
 history or queue state changes, instead of building a separate projection. Within each build,

@@ -301,13 +301,15 @@ export function listUserAccounts(rootDataDir = DATA_DIR) {
   ];
 }
 
-export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password }) {
+// `withoutPassword: true` creates the user with no password (passwordHash null):
+// they can't sign in until the administrator sets one.
+export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password, withoutPassword = false }) {
   const validated = validateAccountUserName(rawName);
   if (!validated.ok) {
     return { status: 400, body: { error: validated.error, code: "INVALID_NAME" } };
   }
   const name = validated.name;
-  if (String(password || "").length < MIN_PASSWORD_LENGTH) {
+  if (!withoutPassword && String(password || "").length < MIN_PASSWORD_LENGTH) {
     return {
       status: 400,
       body: { error: `Use at least ${MIN_PASSWORD_LENGTH} characters for the starting password.`, code: "PASSWORD_TOO_SHORT" },
@@ -327,7 +329,7 @@ export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password }) 
     disabled: false,
     stopped: false,
     sessionsValidAfter: Date.now(),
-    passwordHash: hashUserPassword(password),
+    passwordHash: withoutPassword ? null : hashUserPassword(password),
   });
   saveUsersRegistry(registry, dataDir);
   return { status: 201, body: { ok: true, user: { name }, restartRequired: false } };

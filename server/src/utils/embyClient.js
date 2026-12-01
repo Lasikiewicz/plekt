@@ -1039,6 +1039,9 @@ export async function touchEmbyResumeRail(config, itemId, { lane = "interactive"
   requireEmbyConfig(config);
   const id = String(itemId || "").trim();
   if (!id) return { platform: "emby", status: "not_found" };
+  // Session reports act as the token's own user. A user linked via the
+  // administrator's token would move the administrator's rail, so skip.
+  if (config.linkedViaAdmin) return { platform: "emby", status: "skipped", reason: "linked_via_admin" };
 
   const before = await fetchEmbyUserData(config, id, lane);
   const payload = {

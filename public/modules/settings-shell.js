@@ -3,6 +3,8 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.0.7";
+
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {
   // Parent groups show all their child sections on one page
@@ -242,6 +244,14 @@ const SECTIONS = {
     subPanels: ["tools-one-time-imports"],
     isDisplayOnly: true,
   },
+  // Signed-in users only: the same panel, showing just the Netflix importer.
+  "netflix-import": {
+    label: "Netflix import",
+    description: "Import your Netflix viewing history from its CSV",
+    panel: "tools",
+    subPanels: ["tools-one-time-imports"],
+    isDisplayOnly: true,
+  },
   "system-integrity": {
     label: "System integrity check",
     description: "Connection diagnostics and system integrity checks",
@@ -356,8 +366,8 @@ const SECTION_GROUPS = [
   {
     id: "connections",
     label: "Connections",
-    sections: ["trakt", "one-time-imports", "seerr"],
-    displayOnly: ["trakt", "one-time-imports", "seerr"],
+    sections: ["trakt", "one-time-imports", "netflix-import", "seerr"],
+    displayOnly: ["trakt", "one-time-imports", "netflix-import", "seerr"],
   },
   {
     id: "metadata",
@@ -418,24 +428,27 @@ const USER_SETTINGS_SECTIONS = new Set([
   "backup-local", "backup-remote", "restore-local", "restore-remote",
 ]);
 
-function isNonAdminSettingsUser() {
-  return typeof document !== "undefined" && (
-    document.documentElement?.classList.contains("non-admin-user")
-    || document.documentElement?.classList.contains("supervised-child")
-  );
+// One section filter for every viewer (user-role-settings.js): the install
+// admin sees everything, an admin's Open view of a user keeps the list above,
+// and a signed-in user gets the minimal list.
+function sectionAllowed(sectionId) {
+  const classList = typeof document !== "undefined" ? document.documentElement?.classList : null;
+  const viewer = settingsViewer(classList);
+  if (viewer === "user") return userRoleSectionAllowed(sectionId, { ownWebhook: classList.contains("own-webhook-user") });
+  if (USER_ROLE_ONLY_SECTIONS.includes(sectionId)) return false;
+  return viewer === "admin" || USER_SETTINGS_SECTIONS.has(sectionId);
 }
 
 function canOpenSettingsSection(sectionId) {
-  if (!isNonAdminSettingsUser()) return true;
-  if (USER_SETTINGS_SECTIONS.has(sectionId)) return true;
+  // Administrators can still open a user-only section's route directly.
+  if (settingsViewer(typeof document !== "undefined" ? document.documentElement?.classList : null) === "admin") return true;
+  if (sectionAllowed(sectionId)) return true;
   const group = SECTION_GROUPS.find((entry) => entry.id === sectionId);
-  return Boolean(group?.sections.some((section) => USER_SETTINGS_SECTIONS.has(section)));
+  return Boolean(group?.sections.some(sectionAllowed));
 }
 
 function visibleSettingsSections(group) {
-  return isNonAdminSettingsUser()
-    ? group.sections.filter((section) => USER_SETTINGS_SECTIONS.has(section))
-    : group.sections;
+  return group.sections.filter(sectionAllowed);
 }
 
 // One-line summaries for the group boxes on the settings landing page.
@@ -693,6 +706,7 @@ function renderSettingsOverview() {
   if (!list) return;
   list.replaceChildren();
 
+  const isUser = settingsViewer(document.documentElement.classList) === "user";
   for (const group of SECTION_GROUPS) {
     const sections = visibleSettingsSections(group);
     if (!sections.length && !canOpenSettingsSection(group.id)) continue;
@@ -711,7 +725,9 @@ function renderSettingsOverview() {
 
     const description = document.createElement("p");
     description.className = "settings-group-description";
-    description.textContent = GROUP_DESCRIPTIONS[group.id] || "";
+    description.textContent = isUser && ["general", "connections", "webhooks"].includes(group.id)
+      ? sections.map((id) => SECTIONS[id].label).join(", ")
+      : GROUP_DESCRIPTIONS[group.id] || "";
 
     box.append(groupHeading, description);
     list.append(box);

@@ -103,7 +103,8 @@ export function saveMediaConnection(input, { vaultOptions = {} } = {}) {
   const id = input.id || crypto.randomUUID();
   const now = Date.now();
   db.transaction(() => {
-    db.prepare("UPDATE media_connections SET status='disabled', updated_at=? WHERE provider=? AND id<>? AND status IN ('connected','reauth_required','legacy')").run(now, provider, id);
+    // A superseded connection is disabled exactly like disableMediaConnection(): credentials wiped.
+    db.prepare("UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND id<>? AND status IN ('connected','reauth_required','legacy')").run(now, provider, id);
     db.prepare(`INSERT INTO media_connections
       (id,provider,base_url,server_id,server_name,auth_device_id,remote_user_id,remote_username,auth_kind,credential_ciphertext,credential_iv,credential_tag,token_version,server_credential_ciphertext,server_credential_iv,server_credential_tag,server_token_version,access_token_expires_at,last_refreshed_at,refresh_failure_count,status,last_validated_at,server_owned,created_at,updated_at)
       VALUES (@id,@provider,@baseUrl,@serverId,@serverName,@deviceId,@userId,@username,@authKind,@ciphertext,@iv,@tag,@version,@serverCiphertext,@serverIv,@serverTag,@serverVersion,@expiresAt,@refreshedAt,0,@status,@validatedAt,@serverOwned,@now,@now)
@@ -123,6 +124,9 @@ export function disableMediaConnection(provider) {
   return result.changes > 0;
 }
 
+// Personal connections only. A linked user's Emby/Jellyfin config built from the
+// administrator's connection is added after this by loadMediaConfig()
+// (utils/linkedProviderConfig.js), because it needs the administrator's config.
 export function resolveConnectedProviderConfig(provider, legacyConfig = {}, options = {}) {
   const connection = getMediaConnection(provider, { includeCredential: true, vaultOptions: options.vaultOptions });
   if (!connection) return legacyConfig;

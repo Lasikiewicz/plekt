@@ -299,6 +299,26 @@ Suspected unwatches are checked against live Plex metadata. A confirmed
 mismatch records the unwatched transition in Plekt and propagates it to the other
 eligible destinations.
 
+**Tautulli plays settle Plex watch reviews.** A Plex watched flag on its own is never
+treated as a play, so it waits in Manual Watch review. When the administrator has
+connected Tautulli (Settings → Connections → One time imports), Plekt asks Tautulli
+whether that exact Plex item (the same ratingKey) was played to Tautulli's watched
+threshold by the Plex account linked to this Plekt user. If it was, the review closes on
+its own and the watch is recorded with Tautulli's play time (source `tautulli_import`).
+If the same viewing is already in watch history (within two days), the review closes
+without adding a second watch and sends nothing. A newly recorded watch is sent on once,
+the way an approved review is: to the other connected servers and trackers, never back to
+Plex, with echoes from Emby and Jellyfin suppressed the same way. It is not re-sent later.
+The review stays pending when there is no completed play, when the only plays belong to
+another Plex user or another item, when the play is older than the item's last unwatch
+or the last watch-history restore, or when an earlier watch of the item on another date
+already exists. It is skipped entirely when Tautulli is not connected, when the user's
+Plex account is unknown (no Plex sign-in or Link Plex), or when Tautulli watches a
+different Plex server than the user's. Plekt checks a review once when the Plex
+catch-up poll queues it, and then, because Tautulli writes a play only when playback
+stops, rechecks up to 10 pending Plex reviews every 15 minutes after that poll (each
+review at most once per 15 minutes).
+
 The same fallback rotates through up to 30 stored resume rows per poll, including
 items with no watch history or pending review. Only positions Plex reported or
 successfully received are eligible. A live metadata lookup must confirm both zero

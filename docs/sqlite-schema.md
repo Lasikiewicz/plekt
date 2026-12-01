@@ -24,6 +24,7 @@ identity. Mirror uses it to protect newly seen items.
 | Table | Purpose | Written by | Read by |
 | --- | --- | --- | --- |
 | `revoked_sessions` | Install-wide SHA-256 hashes of logged-out cookies with their original expiry; shared across tenant contexts and processes | logout (also prunes expired rows) | session verification |
+| `user_server_links` | Admin database only: links from a Plekt user to a person on the admin's Emby/Jellyfin/Plex server (unique per provider + server ID + remote user ID); no secrets; in the admin's backups (`userServerLinks`) | `utils/userLinks.js` via `routes/userSetup.js` | `routes/userSetup.js` |
 | `watch_history` | Canonical watch records (one row per unique watched item) | webhook `completed`/`unplayed`, scheduled catch-up, import | history endpoints, dashboard |
 | `live_tracking_cache` | Snapshot of currently-playing sessions from the scheduler | elected worker only | `handleNowPlaying` |
 | `active_sessions` | Live sessions from webhook `active` events (5-min TTL) | webhook `active` phase | `handleNowPlaying`, `active-sessions` |
@@ -243,6 +244,12 @@ state fingerprints, typed item actions, one-hour expiry and a one-time apply cla
 The connection's `full_sync_json` exposes the public item list, progress and backup
 result. Plans contain history metadata but no credentials. Changing accounts, state,
 policies or mappings invalidates approval; a consumed plan cannot be replayed.
+
+`user_history_import` (in an added user's own database) holds the one-time history
+import summary for the Dashboard card: status, start/finish times, a backup-failed flag,
+a dismissed time, and per provider (`emby`, `jellyfin`, `plex`) the imported, skipped,
+failed and ambiguous counts with an optional error code. No titles, URLs or keys.
+Written by `server/src/utils/userHistoryImport.js`.
 
 JSON blob with provider mode and non-secret connection configuration, legacy manual
 Plex URL/token, Emby/Jellyfin URL/API key/user ID, TMDB key, Fanart.tv key, YouTube key,

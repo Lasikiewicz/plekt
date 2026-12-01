@@ -738,6 +738,23 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     });
   }
 
+  // Read the provider's own feed once per refresh, scoped to the same account
+  // the refresh would write to. null means it could not be read.
+  let railFeedIds;
+  const targetAlreadyOnProviderRail = async (providerItemId) => {
+    if (railFeedIds === undefined) {
+      try {
+        const feed = provider === "plex"
+          ? await fetchPlexContinueWatchingItems(config.plex, { limit: 0 })
+          : await fetchEmbyResumableItems(config.emby, { limit: 0 });
+        railFeedIds = new Set((Array.isArray(feed) ? feed : []).map((entry) => providerEpisodeId(provider, entry)).filter(Boolean));
+      } catch {
+        railFeedIds = null;
+      }
+    }
+    return railFeedIds?.has(providerItemId) === true;
+  };
+
   const loopStore = createLoopStore();
   // Native rails sort newest watched input first. Reverse the desired list so
   // the first Plembfin item receives the newest provider timestamp.
@@ -814,6 +831,19 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       };
       continue;
     }
+    // The unwatch/watch toggle resets the predecessor's last-watched time, so
+    // it is only worth doing when the provider does not already show the
+    // target in this account's Continue Watching/On Deck. An unreadable feed
+    // keeps the refresh (the toggle is the only way to recover a missing
+    // entry). A mirror order change still needs the write to reorder the rail.
+    if (!mirrorOrder && provider !== "jellyfin" && await targetAlreadyOnProviderRail(candidate.providerItemId)) {
+      outcomes[candidate.resultIndex] = {
+        ...result,
+        status: "skipped",
+        reason: `The target is already shown in ${provider}'s Continue Watching, so the predecessor was left untouched.`,
+      };
+      continue;
+    }
     let destinationChanged = false;
     // A provider-side skip (an item outside the monitored libraries) is not a
     // failure: report it as skipped so it does not queue retries.
@@ -873,8 +903,8 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
         }
         if (provider === "emby") {
           const rail = await touchEmbyResumeRail(config.emby, candidate.providerItemId, { lane: "interactive" });
-          if (rail?.status !== "fulfilled") throw new Error("Emby did not accept the native Continue Watching rail refresh.");
-          result.resume_rail_touched = true;
+          if (!["fulfilled", "skipped"].includes(rail?.status)) throw new Error("Emby did not accept the native Continue Watching rail refresh.");
+          result.resume_rail_touched = rail.status === "fulfilled";
         }
         return true;
       });

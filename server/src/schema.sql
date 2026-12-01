@@ -1400,3 +1400,17 @@ CREATE TABLE IF NOT EXISTS revoked_sessions (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_revoked_sessions_expiry ON revoked_sessions(expires_at);
+-- Links from a Plekt user to a person on the install administrator's Emby,
+-- Jellyfin or Plex server. Only the administrator's database holds rows. No
+-- passwords, tokens or keys. One remote user belongs to one Plekt user.
+CREATE TABLE IF NOT EXISTS user_server_links (
+  id TEXT PRIMARY KEY,
+  plekt_user TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  server_id TEXT NOT NULL,
+  remote_user_id TEXT NOT NULL,
+  remote_username TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  UNIQUE (provider, server_id, remote_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_server_links_user ON user_server_links(plekt_user);

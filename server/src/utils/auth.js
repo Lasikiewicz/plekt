@@ -334,7 +334,8 @@ export async function handleLogin(req, res) {
     // 2. When multi-user mode is on, check non-admin accounts in users.json.
     const user = multiUserEnabled(DATA_DIR) ? findUser(username, DATA_DIR) : null;
     const passwordMatches = verifyUserPasswordHash(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
-    if (user && user.role !== ADMIN_ROLE && !user.disabled && !user.stopped && passwordMatches) {
+    // A user added without a password (passwordHash null) can never sign in.
+    if (user && user.passwordHash && user.role !== ADMIN_ROLE && !user.disabled && !user.stopped && passwordMatches) {
       const role = user.role === ADMINISTRATOR_ROLE ? ADMIN_ROLE : USER_ROLE;
       resetRateLimit(`login:${ip}`);
       if (!isDemoMode()) {
@@ -362,6 +363,16 @@ export async function handleLogout(req, res) {
   return sendJson(res, { ok: true });
 }
 
+// Loaded on demand: configStore sits above this module in the import graph.
+async function userNeedsOwnWebhook() {
+  try {
+    const [{ needsOwnWebhook }, { loadMediaConfig }] = await Promise.all([import("./linkedProviderConfig.js"), import("./configStore.js")]);
+    return await needsOwnWebhook(() => loadMediaConfig({ resolveConnections: false }));
+  } catch {
+    return false;
+  }
+}
+
 export async function handleAuthStatus(req, res) {
   const principal = resolveAdminPrincipal(req);
   if (!principal) return sendJson(res, { authenticated: false, claimRequired: isClaimRequired() });
@@ -376,6 +387,9 @@ export async function handleAuthStatus(req, res) {
     && findUser(loginUsername, DATA_DIR)?.role === ADMINISTRATOR_ROLE;
   const webhookPath = inTenant ? `/u/${encodeURIComponent(activeTenantName)}/api/webhook` : "/api/webhook";
   return sendJson(res, {
+    // Minimal Settings for a signed-in user: whether they still need Webhooks
+    // (a personal Emby/Jellyfin connection to a server that isn't the admin's).
+    needsOwnWebhook: principal.role === USER_ROLE && inTenant ? await userNeedsOwnWebhook() : false,
     authenticated: true,
     username: principal.username,
     loginUsername,

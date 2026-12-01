@@ -41,6 +41,8 @@ import { handleNetflixImport } from "./routes/netflixImport.js";
 import { handleAnidb } from "./routes/anidb.js";
 import { handlePlektRestore, handlePlektRestoreUpload } from "./routes/plektRestore.js";
 import { handleUsers, handleUserPassword, handleUserManage } from "./routes/users.js";
+import { handleUserSetup, isUserSetupPath } from "./routes/userSetup.js";
+import { handleImportSummary } from "./routes/importSummary.js";
 import { handleStorageCompactDb, handleStorageOptimizeArtwork, handleStorageRecompressBackups, handleStorageStatus, handleUpgradeStatus } from "./routes/storage.js";
 import { noteRequestActivity } from "./utils/cacheWarmup.js";
 
@@ -157,6 +159,8 @@ async function dispatch(req, res) {
     if (path === "users") return handleUsers(req, res);
     if (path === "users/password") return handleUserPassword(req, res);
     if (path === "users/manage") return handleUserManage(req, res);
+    if (isUserSetupPath(path)) return handleUserSetup(req, res, path);
+    if (path === "dashboard/import-summary" || path === "dashboard/import-summary/dismiss") return handleImportSummary(req, res, path);
     if (path === "setup/status") return handleSetupStatus(req, res);
     if (path === "setup/initial-sync") return handleInitialSyncStatus(req, res);
     if (path === "setup/step") return handleSetupStep(req, res);

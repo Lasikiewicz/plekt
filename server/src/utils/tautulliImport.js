@@ -644,6 +644,20 @@ export async function prepareTautulliImport(rows = [], options = {}) {
   };
 }
 
+// One record checked against history outside a batch import (the Plex review
+// resolver in tautulliReviewEvidence.js): the nearest watch of the same item,
+// whatever its date, and when the item was last unwatched (0 if never).
+export function tautulliRecordHistoryContext(record = {}, history = []) {
+  const index = buildIdentityIndex(history);
+  let nearest = null;
+  for (const candidate of indexedCandidates(index, record)) {
+    if (!identityMatchesIgnoringDate(record, candidate)) continue;
+    const gap = dayGap(candidate.watched_at, record.watched_at);
+    if (!nearest || gap < nearest.gap) nearest = { candidate, gap };
+  }
+  return { nearest, newestUnwatchAt: newestUnwatchTime(index, record) };
+}
+
 export async function commitTautulliImport(rows = [], options = {}) {
   const preview = await prepareTautulliImport(rows, options);
   const inserted = await batchInsertWatchRecords(preview.records, {
@@ -656,4 +670,14 @@ export async function commitTautulliImport(rows = [], options = {}) {
 
 export function filterTautulliRows(rows = [], { userId = "", fromDate = "" } = {}) {
   return rows.filter((row) => selectedUserValue(row) === text(userId) && dateWithinFromDate(timestamp(row.stopped) || timestamp(row.date) || releaseFallback(row), fromDate));
+}
+
+// One Tautulli user's movie and episode plays, read with `client` and filtered
+// to that user (and to `fromDate` onward when given).
+export async function fetchTautulliUserHistory(client, userId, { fromDate = "", onProgress } = {}) {
+  const [movies, episodes] = await Promise.all([
+    client.getHistory({ userId, mediaType: "movie", fromDate, onProgress }),
+    client.getHistory({ userId, mediaType: "episode", fromDate, onProgress }),
+  ]);
+  return filterTautulliRows([...movies, ...episodes], { userId, fromDate });
 }

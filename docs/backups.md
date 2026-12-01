@@ -85,6 +85,11 @@ Small, automatic backups of just the data needed to restore watch state.
   (`handleWatchBackups` in `index.js`): status, list, create, download, upload,
   restore, destination CRUD, destination test, remote list/pull.
 
+When **Settings → Users → Add from server** imports someone's history, Plekt first saves a
+local watch-history backup for that Plekt user. If the backup fails, the import stops.
+Imported watches stay in the user's Plekt history. The administrator can check the result
+on the user card or in Sync History, and the user sees imported counts on their Dashboard.
+
 The Tautulli one-time importer uses the same local watch-history backup format, but
 stages its workflow separately: preview and resolve matches first, create the
 recommended pre-import backup (or explicitly skip it), then run the import. The

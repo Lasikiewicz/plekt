@@ -62,7 +62,7 @@ import {
 } from "../utils/manualWatchReview.js";
 import { applyUnwatchedTransition } from "../utils/watchStateTransitions.js";
 import { auditSourceEventPayload, recordWatchAuditEvent, recordWatchAuditEvents } from "../utils/watchAudit.js";
-import { captureWebhookTestMark, discountEchoForWebhookTest, isHeldWebhookTestEvent, noteRejectedWebhookForTest, observeWebhookForTest } from "../utils/webhookTest.js";
+import { captureWebhookTestMark, discountEchoForWebhookTest, isHeldWebhookTestEvent, noteRejectedWebhookForTest, observeWebhookForTest } from "../utils/webhookTest.js"; import { ROUTED_WEBHOOK, routeLinkedWebhook, webhookUserMismatch } from "../utils/webhookUserRouting.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
 import { cacheBackdropFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
 import { getTmdbDetails, getTmdbImages, getTmdbPerson, getTmdbSeason, searchTmdb, getCachedTvdbId, queueTmdbMetadataWarmup } from "../utils/tmdbGateway.js";
@@ -497,26 +497,6 @@ async function resolveWebhookFlagWatchDate(media = {}) {
     historyRows,
   });
   return { mode, dateChoice };
-}
-
-function normalizedIdentity(value = "") {
-  const text = String(value || "").trim().toLowerCase();
-  // Jellyfin's webhook sends user GUIDs with dashes, but the stored id has none.
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(text) ? text.replace(/-/g, "") : text;
-}
-
-function looksLikeServerUserId(value = "") {
-  const text = normalizedIdentity(value);
-  return /^[0-9a-f-]{16,}$/i.test(text) || /^[a-z0-9_-]{20,}$/i.test(text);
-}
-
-function shouldIgnoreWebhookUser(mediaUser = "", configuredUser = "", { strictName = false } = {}) {
-  const incoming = normalizedIdentity(mediaUser);
-  const configured = normalizedIdentity(configuredUser);
-  if (!configured || !incoming) return false;
-  if (incoming === configured) return false;
-  if (strictName) return true;
-  return looksLikeServerUserId(incoming);
 }
 
 export function manualWatchMediaFromRecord(record = {}) {
@@ -3155,7 +3135,7 @@ export async function handleWebhook(req, res) {
   const legacyHeaderToken = String(req.get("x-plembfin-webhook-secret") || "").trim();
   const authToken = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   const queryToken = String(req.query?.token || "").trim();
-  if (![headerToken, legacyHeaderToken, authToken, queryToken].some((token) => verifyWebhookToken(token))) {
+  if (!req[ROUTED_WEBHOOK] && ![headerToken, legacyHeaderToken, authToken, queryToken].some((token) => verifyWebhookToken(token))) {
     noteRejectedWebhookForTest();
     return sendJson(res, { error: "Unauthorized" }, 401);
   }
@@ -3186,6 +3166,8 @@ export async function handleWebhook(req, res) {
   }
 
   const config = await loadMediaConfig();
+  // A linked person's play on the administrator's webhook runs in that user's context (utils/webhookUserRouting.js).
+  if (await routeLinkedWebhook(req, res, media, config, handleWebhook, loadMediaConfig)) return;
 
   if (isSyntheticUpNextWebhook(media)) {
     discountEchoForWebhookTest(media);
@@ -3357,26 +3339,11 @@ export async function handleWebhook(req, res) {
       }, media.phase || "webhook").catch(() => null);
       return sendJson(res, { ok: true, ignored: true, reason: "Source platform is disabled" });
     }
-    if (media.source === "plex" && shouldIgnoreWebhookUser(media.user, config.plex?.username, { strictName: true })) {
+    const mismatchedUser = webhookUserMismatch(media, config, req);
+    if (mismatchedUser) {
       await recordSyncHistory(media, {
         status: "skipped",
-        details: "Webhook ignored because Plex user did not match configured user",
-        targetStates: [],
-      }, media.phase || "webhook").catch(() => null);
-      return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
-    }
-    if (media.source === "emby" && shouldIgnoreWebhookUser(media.user, config.emby?.userId)) {
-      await recordSyncHistory(media, {
-        status: "skipped",
-        details: "Webhook ignored because Emby user did not match configured user",
-        targetStates: [],
-      }, media.phase || "webhook").catch(() => null);
-      return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
-    }
-    if (media.source === "jellyfin" && shouldIgnoreWebhookUser(media.user, config.jellyfin?.userId)) {
-      await recordSyncHistory(media, {
-        status: "skipped",
-        details: "Webhook ignored because Jellyfin user did not match configured user",
+        details: `Webhook ignored because ${mismatchedUser} user did not match configured user`,
         targetStates: [],
       }, media.phase || "webhook").catch(() => null);
       return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });

@@ -117,14 +117,59 @@ and mobile use the **Settings section** select control for the full settings cat
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Database Repairs, Library Rebuilds and Backfills, Wipe data (Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
-| Users (admin only) | `/settings/users` | Multi-user stats, account list, Add user | - |
+| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, watch count, history import and Link Plex on cards of users added from the server), Add from server (install administrator only), Add user | - |
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
 
-For a non-admin user, the General parent route contains only that user's Account section. The
+To add people, sign in as the original install administrator and open **Settings → Users → Add from server**.
+Select their Emby, Jellyfin or Tautulli entries. Give entries for the same person the same Plekt
+username to create one account. Once added, check the import result and set their password on
+their user card. Tautulli supplies past Plex history. For future Plex plays, choose **Link Plex**
+on the card and send the sign-in link to the person. They must use their own Plex account with
+access to the administrator's server. The card reports if that account is already linked.
+One Emby or Jellyfin account belongs to one Plekt user: an account that another Plekt user has
+connected as their own (in their Emby or Jellyfin settings) cannot be linked to someone else, and
+plays from such an account are never routed to a linked user.
+
+Plex Home managed profiles: when Tautulli reports a person as a managed profile, ticking them shows
+a warning. Managed profiles are discouraged here. Their past history can still be imported from
+Tautulli, but new plays can only be tracked with a separate Plex account that can complete Link
+Plex. Plekt reads the account type from Tautulli (`is_restricted`, `is_home_user`); when Tautulli
+does not say, the type stays unknown and no warning is shown.
+
+Plex counts as set up only after a valid Link Plex: the person's own Plex account signed in on the
+administrator's Plex server and linked to this Plekt user. A Tautulli username or imported history
+never marks Plex as connected, and the history-only import works without a link. The card shows
+**Not linked** before linking, after a failed or duplicate sign-in (the account is already linked to
+another Plekt user), and after **Unlink**. If a link exists but no longer matches the user's saved
+Plex connection or the administrator's server, the card shows **Needs Link Plex again**.
+**Unlink** on Plex also disables the user's own Plex connection (status `disabled`, saved tokens
+wiped), so it stops claiming that Plex account and another Plekt user can link it. Watch history is
+kept, and a later Link Plex saves a fresh connection for the same or a different account.
+
+A user signed in with their own login (`role: "user"`) gets minimal Settings: Account (password
+and sessions), Plex, Emby and Jellyfin, External trackers (Trakt and Simkl), **Netflix import**
+(`/settings/netflix-import`, the Netflix importer from One Time Imports on its own) and
+Changelog. Everything else (One Time Imports with Tautulli, Webhooks, Seerr, Metadata, Sync
+Tuning/Tools/History, Backup, Restore, Tools, Users and Logs) is left out of the sidebar, the
+overview and the section select, and a direct link to it opens the Settings overview instead.
+Anything the user already set up there (their own Tautulli, Seerr or backups) keeps running; only
+the screens are hidden. Exception: a user whose own Emby or Jellyfin connection points at a server
+that isn't the administrator's also keeps Webhooks (Setup Guides and Webhook Secret), because
+their plays arrive on their own webhook. The server works this out and reports only
+`needsOwnWebhook: true|false` in `GET /api/auth/status`.
+
+When the administrator linked the user's Emby or Jellyfin account (Settings → Users → Add from
+server), that panel shows **Linked by your administrator** with the linked account name and no
+server address, key, Save or Test controls. The user can optionally sign in with their own account,
+which replaces the link. In the administrator's Open view of that user, the same panel reads
+**Linked by you** with the linked account name, read-only (no address, key or sign-in fields).
+
+When the administrator opens a user's account from Settings → Users, the Settings list is
+unchanged from before: the General parent route contains only that user's Account section; the
 sidebar, Settings overview, and route aggregation omit shared installation settings and
-maintenance sections; personal media-server and connection settings, webhook setup, sync history,
-appearance, and Changelog remain available.
+maintenance sections; personal media-server and connection settings, One Time Imports, Seerr,
+webhook setup, sync history, the user's backups, appearance, and Changelog remain available.
 
 The administrator's signed-in account appears in the sidebar footer above Version. Selecting it
 opens the account switcher when more than one account is available; non-admin accounts see their
@@ -193,7 +238,10 @@ Connections → One Time Imports is opened directly. The Netflix accordion shows
 whether a CSV is needed or selected. The Tautulli importer
 stores its URL and API key separately from the Plex connection, scopes each request to one
 selected Tautulli user, and previews completed movies and episodes before writing. A local
-watch-history backup is created before a confirmed import.
+watch-history backup is created before a confirmed import. Once the Tautulli URL and key are
+saved, Plekt also uses them to settle pending Plex watch reviews: a completed Tautulli play
+of the same Plex item by the user's own linked Plex account closes the review and records the
+watch with Tautulli's play time and sends it on once to the other servers and trackers. See [Plex](plex.md).
 
 During first-run setup, active one-time import commits join the initial-sync completion
 barrier. Continue on Import & sync then sends missing watches to writable destinations;

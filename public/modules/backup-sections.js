@@ -1,7 +1,8 @@
 // What goes into watch-history backups besides watch history: ratings, watchlist,
 // playlists and Up Next choices. The install administrator picks them for
 // everyone in Settings → Backup and can change them per user on the Users page;
-// everyone else sees their sections read-only (Settings and /setup).
+// everyone else sees their sections read-only (Settings and /setup). Both admin
+// cards save on every switch change; there is no Save button.
 import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.7";
 
 export const BACKUP_SECTION_LABELS = {
@@ -23,14 +24,20 @@ export function backupSectionsLine(status) {
   return `<p class="muted-copy backup-sections-line">Your backups include: ${escapeHtml(backupSectionsText(status.effective))}.</p>`;
 }
 
-function checkboxes(selected = [], { name = "backup-section", disabled = false } = {}) {
-  return `
-    <label class="checkbox-label"><input type="checkbox" checked disabled /><span>Watch history (always included)</span></label>
-    ${SECTIONS.map((id) => `<label class="checkbox-label"><input type="checkbox" data-${name}="${escapeAttribute(id)}"${selected.includes(id) ? " checked" : ""}${disabled ? " disabled" : ""} /><span>${escapeHtml(BACKUP_SECTION_LABELS[id])}</span></label>`).join("")}`;
+function switches(selected = [], name = "backup-section") {
+  return SECTIONS.map((id) => `<label class="checkbox-label"><input type="checkbox" data-${name}="${escapeAttribute(id)}"${selected.includes(id) ? " checked" : ""} /><span>${escapeHtml(BACKUP_SECTION_LABELS[id])}</span></label>`).join("");
 }
 
 function checkedSections(root, name = "backup-section") {
   return [...root.querySelectorAll(`input[data-${name}]`)].filter((input) => input.checked).map((input) => input.getAttribute(`data-${name}`));
+}
+
+// Runs saves for one card in order, so the last switch change is the one that sticks.
+const saveQueues = new WeakMap();
+export function queueSectionsSave(root, work) {
+  const next = (saveQueues.get(root) || Promise.resolve()).then(work, work);
+  saveQueues.set(root, next.catch(() => {}));
+  return next;
 }
 
 // Settings → Backup, install administrator: the shared choice for every user.
@@ -41,21 +48,20 @@ export function renderBackupSectionsSettings(container, status, { post, onSaved,
     <div class="backup-sections">
       <b>What to include</b>
       <p class="muted-copy">Applies to every user's backups unless you change it for a user on the Users page. Restoring a backup replaces each of these with the backup's copy; playlists come back unlinked from media-server playlists, and a restored watchlist waits for <b>Publish restored watchlist</b>.</p>
-      <div class="backup-sections-options">${checkboxes(status.shared || [])}</div>
-      <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-backup-sections-save>Save</button>
+      <p class="muted-copy">Watch history is always included.</p>
+      <div class="backup-sections-options">${switches(status.shared || [])}</div>
     </div>`;
-  container.querySelector("[data-backup-sections-save]")?.addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      const result = await post({ action: "set-default-sections", sections: checkedSections(container) });
-      setMessage(`Backups now include: ${backupSectionsText(result.sections || [])}.`, "success");
+  container.querySelector(".backup-sections-options")?.addEventListener("change", () => {
+    const sections = checkedSections(container);
+    queueSectionsSave(container, async () => {
+      try {
+        const result = await post({ action: "set-default-sections", sections });
+        setMessage(`Backups now include: ${backupSectionsText(result.sections || [])}.`, "success");
+      } catch (error) {
+        setMessage(error.message || "Could not save backup contents.", "error");
+      }
       await onSaved?.();
-    } catch (error) {
-      setMessage(error.message || "Could not save backup contents.", "error");
-    } finally {
-      button.disabled = false;
-    }
+    });
   });
 }
 
@@ -64,11 +70,14 @@ export function userBackupSectionsHtml(status) {
   if (!status) return "";
   const custom = Array.isArray(status.override);
   return `
-    <div class="backup-sections user-backup-sections" data-user-backup-sections>
-      <b>What to include</b>
-      <label class="checkbox-label"><input type="checkbox" data-user-backup-sections-custom${custom ? " checked" : ""} /><span>Choose for this user (otherwise: ${escapeHtml(backupSectionsText(status.shared || []))})</span></label>
-      <div class="backup-sections-options">${checkboxes(custom ? status.override : status.shared || [], { name: "user-backup-section", disabled: !custom })}</div>
-      <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-backup-do="save-sections">Save</button>
+    <div class="backup-sections user-backup-sections" data-user-backup-sections data-custom="${custom ? "1" : "0"}">
+      <div class="backup-sections-head">
+        <b>What to include</b>
+        <label class="checkbox-label"><input type="checkbox" data-user-backup-sections-custom${custom ? " checked" : ""} /><span>Choose for this user</span></label>
+      </div>
+      <p class="muted-copy backup-sections-shared">Shared choice: ${escapeHtml(backupSectionsText(status.shared || []))}</p>
+      <p class="muted-copy backup-sections-own">Watch history is always included.</p>
+      <div class="backup-sections-options backup-sections-own">${switches(custom ? status.override : status.shared || [], "user-backup-section")}</div>
     </div>`;
 }
 
@@ -80,5 +89,6 @@ export function readUserBackupSections(root) {
 
 export function syncUserBackupSectionsToggle(root) {
   const custom = root.querySelector("[data-user-backup-sections-custom]")?.checked === true;
-  root.querySelectorAll("input[data-user-backup-section]").forEach((input) => { input.disabled = !custom; });
+  const card = root.querySelector("[data-user-backup-sections]");
+  if (card) card.dataset.custom = custom ? "1" : "0";
 }

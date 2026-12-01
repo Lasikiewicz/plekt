@@ -2789,6 +2789,10 @@ html.light-mode .auth-panel .field {
   color: #fda4af;
 }
 
+.message[data-tone="warning"] {
+  color: #fcd34d;
+}
+
 .status-pill,
 .source-badge,
 .history-action-pill,
@@ -39089,18 +39093,48 @@ html:not(.backup-status-only) [data-backup-status-only] {
 .backup-sections {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--brand-menu);
+  min-width: 0;
 }
 
 .backup-sections p {
   margin: 0;
 }
 
-.backup-sections-options {
+.backup-sections-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2) var(--space-4);
+}
+
+.backup-sections-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.user-backup-sections[data-custom="1"] .backup-sections-shared,
+.user-backup-sections[data-custom="0"] .backup-sections-own {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .backup-sections-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .backup-sections-options {
+    grid-template-columns: 1fr;
+  }
 }
 
 .backup-sections-line {
@@ -39881,4 +39915,437 @@ html.light-mode .remote-restore-group {
 
 .plugin-update-notice-list .plugin-update-notice {
   margin: 0;
+}
+
+/* Settings > Users: Add from server panel and user card links (user-setup-panel.js, user-setup-cards.js). */
+.users-add-from-server-row {
+  margin-top: var(--space-2);
+}
+
+.setup-body,
+.user-setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.setup-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.setup-group-head b {
+  font-size: 0.86rem;
+}
+
+.setup-group-head span,
+.setup-row-name small {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.setup-rows,
+.link-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--brand-menu);
+}
+
+.setup-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(9rem, 12rem);
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.55rem var(--space-3);
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.setup-row:first-child,
+.link-row:first-child {
+  border-top: 0;
+}
+
+.setup-row.is-ticked {
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.setup-row.is-disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.setup-row-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.setup-row-name b {
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.setup-row .field {
+  min-height: 1.9rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.setup-row .field[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.setup-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--nav-active-border);
+  border-radius: var(--radius);
+  background: var(--nav-active-bg);
+}
+
+.setup-summary-head {
+  color: var(--nav-active-text);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.setup-summary-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.setup-summary ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--soft);
+  font-size: 0.78rem;
+}
+
+.setup-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setup-notes p,
+.setup-summary p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.setup-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 0.6rem var(--space-3);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  border-radius: var(--radius);
+  background: rgba(244, 63, 94, 0.06);
+}
+
+.setup-error p {
+  margin: 0;
+  color: #fecdd3;
+  font-size: 0.78rem;
+}
+
+html.light-mode .setup-error p {
+  color: #be123c;
+}
+
+.setup-start {
+  align-items: center;
+}
+
+.setup-start > .message,
+.setup-body .message:empty,
+.user-setup-card > .message:empty {
+  margin: 0;
+}
+
+.setup-start > .message {
+  flex: 1 1 14rem;
+}
+
+.user-setup-card > .message:empty {
+  display: none;
+}
+
+.link-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.55rem var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.link-provider {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.link-remote {
+  min-width: 0;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.link-remote.is-empty {
+  color: var(--muted);
+}
+
+.link-pending {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--line-strong);
+}
+
+.copy-field {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.copy-field .field {
+  min-width: 0;
+  font-size: 0.76rem;
+}
+
+.copy-field a.button-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  color: #fda4af;
+}
+
+.button-small {
+  min-height: 1.6rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+}
+
+.user-stats,
+.import-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.import-line .message {
+  margin: 0;
+}
+
+.import-line .progress {
+  width: 8rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.import-line .progress > i {
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--blue);
+  animation: user-setup-progress 1.6s ease-in-out infinite;
+}
+
+@keyframes user-setup-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .import-line .progress > i {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .setup-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+
+  .setup-row .field {
+    grid-column: 2;
+  }
+
+  .link-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .link-provider {
+    grid-column: 1 / -1;
+  }
+
+  .copy-field {
+    flex-wrap: wrap;
+  }
+
+  .copy-field .field {
+    flex: 1 1 100%;
+  }
+
+  .copy-field > .button-ghost {
+    flex: 1 1 auto;
+  }
+
+  .users-add-from-server-row .user-options-footer,
+  .user-setup-card .user-options-footer {
+    justify-content: stretch;
+  }
+
+  .users-add-from-server-row .user-options-footer > button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Add from server / user card: wrap the heading and match the 2.75rem Settings touch targets on mobile. */
+.users-add-from-server-row .sync-static-heading,
+.users-add-from-server-row .sync-static-heading > div {
+  flex-wrap: wrap !important;
+}
+
+@media (max-width: 760px) {
+  .users-add-from-server-row .sync-static-heading > span {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-pane :is(.users-add-from-server-row, .user-setup-card) :is(button:not(.accordion-header), .field),
+  .settings-pane .user-setup-card .copy-field a.button-ghost {
+    min-height: 2.75rem !important;
+  }
+
+  .users-add-from-server-row .user-options-footer > button,
+  .user-setup-card .user-option-actions > *,
+  .copy-field > .button-ghost {
+    flex: 1 1 auto;
+  }
+
+  .users-add-from-server-row input[type="checkbox"] {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .link-button {
+    padding: 0 var(--space-2);
+  }
+
+  .link-row > .button-ghost,
+  .link-row > .link-button {
+    justify-self: end;
+  }
+
+  .link-pending,
+  .copy-field {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* Minimal Settings for a signed-in user ("Add users from your server").
+   One Time Imports shows only the Netflix importer for them. */
+.one-time-imports-row .user-role-imports-title,
+.one-time-imports-row .user-role-imports-note { display: none; }
+html.user-role-session .one-time-imports-row .user-role-imports-title,
+html.user-role-session .one-time-imports-row .user-role-imports-note { display: revert; }
+html.user-role-session .one-time-imports-row .sync-heading-title > p:not(.user-role-imports-title),
+html.user-role-session .one-time-imports-row .admin-imports-note,
+html.user-role-session #tautulliImportDetails,
+html.user-role-session .one-time-imports-row .tautulli-help-item,
+html.user-role-session #sidebarOnboardingCta,
+html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
+
+/* Emby/Jellyfin linked by the administrator: nothing to save. */
+.settings-linked-panel .settings-inline-save { display: none; }
+.settings-linked-note { margin: 0 0 var(--space-3); color: var(--soft); font-size: 0.88rem; }
+
+/* Dashboard import card (signed-in user, after the first history import). */
+.welcome-card { display: flex; flex-direction: column; gap: var(--space-3); padding: 1.25rem; max-width: 34rem; border-color: rgba(16, 185, 129, 0.28); }
+.welcome-card[hidden] { display: none; }
+.welcome-card h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.welcome-card p { margin: 0; color: var(--soft); font-size: 0.88rem; }
+.welcome-card .welcome-quiet { color: var(--muted); font-size: 0.8rem; }
+.welcome-sources { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.welcome-actions { display: flex; justify-content: flex-end; }
+.page-shell[data-active-view="dashboard"] #timeline-view:has(> #dashboardImportCard:not([hidden])) {
+  grid-template-rows: auto repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 760px) {
+  .welcome-card { padding: 1rem; max-width: none; }
+  .welcome-actions > button { width: 100%; }
+}
+
+/* Static section headers: stack the title and the description on phones so the
+   description wraps instead of being clipped by its nowrap/flex-row desktop rule. */
+@media (max-width: 760px) {
+  .section-heading.sync-static-heading {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    flex-wrap: nowrap !important;
+    min-width: 0;
+  }
+  .section-heading.sync-static-heading > span,
+  .section-heading.sync-static-heading > div > span {
+    flex: 1 1 auto !important;
+    min-width: 0;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-align: left !important;
+  }
+  .section-heading.sync-static-heading > div {
+    flex-wrap: wrap;
+  }
 }

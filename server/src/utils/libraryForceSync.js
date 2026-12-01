@@ -368,7 +368,7 @@ async function appendLibraryForceSyncProgressHistory(media, summary, requested) 
   }).catch(() => null);
 }
 
-async function syncOneLibraryItem(media, requested, config, loopStore, logger) {
+async function syncOneLibraryItem(media, requested, config, loopStore, logger, settledTelemetry = null) {
   const canonicalState = "watched";
   let record = await findWatchedByAnyMediaKey(media).catch(() => null);
   let inserted = false;
@@ -378,7 +378,7 @@ async function syncOneLibraryItem(media, requested, config, loopStore, logger) {
     const insertedResult = await insertWatchRecord({
       ...media,
       sync_action: "watched",
-      sync_dispatch_telemetry: pendingTelemetry(media, requested),
+      sync_dispatch_telemetry: settledTelemetry ? settledTelemetry(media) : pendingTelemetry(media, requested),
     }, { skipInvalidate: true, watchlistConfig: config });
     record = insertedResult.record;
     record.id = insertedResult.id;
@@ -434,8 +434,12 @@ async function syncOneLibraryProgressItem(media, requested, config, loopStore, l
   return summary;
 }
 
-export async function forceSyncLibraryState(input, { config = null, now = Date.now(), logger = () => {}, isCancelled = () => false } = {}) {
+// `settledTelemetry(media)` (pull only) writes settled, never-dispatched
+// telemetry on each inserted row and leaves existing rows' telemetry alone. A
+// one-time history import uses it so its rows never reach the dispatch queue.
+export async function forceSyncLibraryState(input, { config = null, now = Date.now(), logger = () => {}, isCancelled = () => false, settledTelemetry = null } = {}) {
   const requested = normalizeLibraryForceSyncRequest(input);
+  if (settledTelemetry && requested.mode !== "pull") throw new Error("settledTelemetry is for pulls only");
   const resolvedConfig = config || await loadMediaConfig();
   if (isAuthoritativeRestoreActive()) {
     logger(`[${requested.mode}] paused because an authoritative watch-history restore is active.`);
@@ -480,13 +484,13 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
       return;
     }
     try {
-      const { record, inserted, summary } = await syncOneLibraryItem(media, requested, resolvedConfig, loopStore, logger);
+      const { record, inserted, summary } = await syncOneLibraryItem(media, requested, resolvedConfig, loopStore, logger, settledTelemetry);
       if (record?.id) {
         if (isAuthoritativeRestoreActive()) {
           cancelled = true;
           return;
         }
-        await updateWatchTelemetry(record.id, completedTelemetry(media, summary, requested), { skipInvalidate: true });
+        if (!settledTelemetry) await updateWatchTelemetry(record.id, completedTelemetry(media, summary, requested), { skipInvalidate: true });
         await appendLibraryForceSyncHistory(media, summary, requested);
       }
       const status = requested.mode === "pull" ? "pulled" : summary.status || "unknown";

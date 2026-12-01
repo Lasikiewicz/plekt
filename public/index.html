@@ -18,9 +18,11 @@
     <link rel="modulepreload" href="/modules/logs.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/logs-viewer.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/settings-shell.js?v=2.4.0.0.7" />
+    <link rel="modulepreload" href="/modules/user-role-settings.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/state.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/appearance.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/status-indicators.js?v=2.4.0.0.7" />
+    <link rel="modulepreload" href="/modules/dashboard-import-card.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/initial-sync.js?v=2.4.0.0.7" />
     <link rel="modulepreload" href="/modules/media-routing.js?v=2.4.0.0.7" />
@@ -349,6 +351,7 @@
 
         <section id="timeline-view" class="view-panel" data-view-panel="dashboard">
           <h1 class="sr-only">Dashboard</h1>
+          <article id="dashboardImportCard" class="glass-panel welcome-card" aria-live="polite" hidden></article>
     <section class="glass-panel p-section live-panel">
             <div class="section-heading now-playing-section-heading">
               <div class="up-next-heading-copy">
@@ -1780,8 +1783,10 @@
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
                           <p style="margin: 0;">One Time Imports</p>
+                          <p class="user-role-imports-title" style="margin: 0;">Netflix import</p>
                         </div>
-                        <span>Import watch history from Tautulli and Netflix</span>
+                        <span class="admin-imports-note">Import watch history from Tautulli and Netflix</span>
+                        <span class="user-role-imports-note">Import your Netflix viewing history from its CSV</span>
                       </div>
                       <div id="oneTimeImportsHome">
                       <div id="oneTimeImportsContent">
@@ -1974,7 +1979,7 @@
                       <div class="settings-help-content">
                         <div>
                           <ul>
-                            <li>
+                            <li class="tautulli-help-item">
                               <b>Tautulli</b>
                               <span>Import one user's completed movie and episode plays without changing Tautulli.</span>
                               <ul>
@@ -3141,6 +3146,7 @@
                 </article>
 
                 <div id="usersList" class="users-list" aria-live="polite"></div>
+                <div id="userSetupPanel" class="settings-row users-add-from-server-row hidden"></div>
                 <div class="settings-row users-add-user-row">
                   <div class="settings-row-main">
                     <article class="glass-panel p-section settings-card tool-section-card">

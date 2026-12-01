@@ -1708,3 +1708,26 @@ the install administrator (decision of the 5 November 2026 app audit).
 
 `server/src/utils/sharedBackupScope.js`, `server/src/routes/watchBackupAccess.js` and
 `destinationWithSubfolder` in `server/src/utils/backupDestinations/index.js` implement this.
+
+### 69. A Tautulli play settles a pending Plex watch review
+
+**Date:** 2026-12-01  |  **Status:** Active
+
+A Plex watched flag alone stays in Manual Watch review (decision 32), but a Tautulli
+history row is a logged playback session that Tautulli marks watched only past its own
+threshold, so it is play evidence. When the administrator's Tautulli watches the user's
+Plex server and has a completed row for the review's exact ratingKey by the user's exact
+Plex account ID (Plex sign-in or Link Plex; never a username or another account), the
+review closes and the watch is recorded with the row's time, source `tautulli_import`.
+Those rows are sent on once, as an approved manual review is: a single
+`syncMediaPlaystate` call (interactive lane) with the review's Plex source, so the other
+servers and trackers receive it, Plex never does, and echo suppression matches manual
+approval. The row starts with pending telemetry that marks Plex settled, and that one
+dispatch settles it, so no later poll or sweep re-sends it. A duplicate-close dispatches
+nothing. A play no newer than the item's last unwatch or the last restore, or an existing
+watch of the item more than two days away, leaves the review for the user; one within two
+days closes the review without a new row. Rejected: matching by title or username, and
+leaving these watches unsent (superseded by the user's decision to send once).
+
+`server/src/utils/tautulliReviewEvidence.js` and `test/tautulliReviewEvidence.test.js`
+implement this.

@@ -3,6 +3,7 @@ import { state, elements } from "./state.js?v=2.4.0.0.7";
 import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.4.0.0.7";
 import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.4.0.0.7";
 import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.4.0.0.7";
+import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.4.0.0.7";
 
 const REVIEW_POLL_MS = 30000;
 
@@ -201,6 +202,7 @@ export function startStatusSummaryPolling() {
   if (reviewPollTimer) return;
   startPluginUpdateNotice();
   startInitialSyncUi().catch(() => null);
+  startImportCard();
   reviewPollTimer = window.setInterval(() => {
     if (document.visibilityState === "hidden" || !state.token) return;
     loadManualWatchReviewSummary().catch(() => null);
@@ -212,6 +214,7 @@ export function stopStatusSummaryPolling() {
   if (reviewPollTimer) window.clearInterval(reviewPollTimer);
   reviewPollTimer = null;
   stopInitialSyncUi();
+  stopImportCard();
   stopPluginUpdateNotice();
   resetLibraryMonitoringCache();
   renderLibrarySelectionBanner({});

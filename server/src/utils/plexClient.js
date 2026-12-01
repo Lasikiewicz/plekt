@@ -58,6 +58,18 @@ function accountMatchesUsername(account = {}, username = "") {
 const accountIdCache = new Map();
 const ACCOUNT_ID_TTL_MS = 10 * 60 * 1000;
 const ACCOUNT_ID_NEGATIVE_TTL_MS = 60 * 1000;
+// One warning per account until it resolves, so a retrying poller does not flood the log.
+const accountWarned = new Set();
+function warnAccountMappingOnce(key, message) {
+  if (accountWarned.has(key)) return;
+  accountWarned.add(key);
+  console.warn(message);
+}
+
+export function resetPlexAccountIdCacheForTests() {
+  accountIdCache.clear();
+  accountWarned.clear();
+}
 
 export async function resolvePlexAccountId(config = {}, { lane = "sync" } = {}) {
   const username = normalizePlexIdentity(config.username);
@@ -71,14 +83,28 @@ export async function resolvePlexAccountId(config = {}, { lane = "sync" } = {}) 
 
   const accountsUrl = new URL(`${baseUrl}/accounts`);
 
+  // A token that does not belong to the server owner (friend or Home user) cannot
+  // read /accounts, but its local account id is the plex.tv user id stored with the
+  // connection. serverOwned === false proves non-owner; a 401/403 from /accounts is
+  // the same proof when ownership was never recorded.
+  const linkedId = Number(config.remoteUserId);
+  const hasLinkedId = Number.isInteger(linkedId) && linkedId > 0;
+  if (hasLinkedId && config.serverOwned === false) {
+    accountIdCache.set(cacheKey, { value: linkedId, expiresAt: Date.now() + ACCOUNT_ID_TTL_MS });
+    return linkedId;
+  }
+
   let accountId = null;
   // Only a definite answer from /accounts is cached. A failed request is not
   // "not found", so it is retried on the next call instead of being remembered.
   let definite = false;
   try {
     const response = await fetchPlexWithRefresh(config, accountsUrl, { lane });
-    if (!response.ok) {
-      console.warn(`Plex account mapping failed with HTTP ${response.status}`);
+    if ((response.status === 401 || response.status === 403) && hasLinkedId) {
+      accountId = linkedId;
+      definite = true;
+    } else if (!response.ok) {
+      warnAccountMappingOnce(cacheKey, `Plex account mapping failed with HTTP ${response.status}`);
     } else {
       const body = await response.json();
       const accounts = body?.MediaContainer?.Account || [];
@@ -89,9 +115,10 @@ export async function resolvePlexAccountId(config = {}, { lane = "sync" } = {}) 
       definite = true;
     }
   } catch (error) {
-    console.warn(`Plex account mapping failed: ${error.message}`);
+    warnAccountMappingOnce(cacheKey, `Plex account mapping failed: ${error.message}`);
   }
   if (!definite) return null;
+  if (accountId != null) accountWarned.delete(cacheKey);
 
   accountIdCache.set(cacheKey, {
     value: accountId,

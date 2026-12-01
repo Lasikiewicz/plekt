@@ -5,7 +5,7 @@ import { sameServerUrl } from "../utils/outbound.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { loadMediaConfig, mergeIncomingConfig, publicMediaConfig } from "../utils/configStore.js";
 import { createTautulliClient, sanitizeTautulliError } from "../utils/tautulliClient.js";
-import { commitTautulliImport, filterTautulliRows, normalizeReviewDecisions, prepareTautulliImport, targetDefaults } from "../utils/tautulliImport.js";
+import { commitTautulliImport, fetchTautulliUserHistory, normalizeReviewDecisions, prepareTautulliImport, targetDefaults } from "../utils/tautulliImport.js";
 import { createWatchHistoryBackup, watchBackupStatus } from "../utils/watchHistoryBackups.js";
 import { withInitialInboundImport } from '../utils/initialSyncStore.js';
 import { createPerUserState } from "../utils/perUserState.js";
@@ -49,12 +49,8 @@ async function selectedContext(config, body = {}) {
   return { client, users, user, userId, serverInfo, activeTargets };
 }
 
-async function historyRows(context, fromDate = "", onProgress) {
-  const [movies, episodes] = await Promise.all([
-    context.client.getHistory({ userId: context.userId, mediaType: "movie", fromDate, onProgress }),
-    context.client.getHistory({ userId: context.userId, mediaType: "episode", fromDate, onProgress }),
-  ]);
-  return filterTautulliRows([...movies, ...episodes], { userId: context.userId, fromDate });
+function historyRows(context, fromDate = "", onProgress) {
+  return fetchTautulliUserHistory(context.client, context.userId, { fromDate, onProgress });
 }
 
 function publicPreviewJob(job) {

@@ -7,6 +7,8 @@ import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.4.0.0.7";
 import { updateAdminCredentials } from "./auth.js?v=2.4.0.0.7";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.0.7";
 import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.4.0.0.7";
+import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.4.0.0.7";
+import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.4.0.0.7";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _supervised = false;
@@ -148,6 +150,7 @@ function renderUserRow(user, supervised) {
             </div>
             <span>${escapeHtml(subtitle || "User")}</span>
           </div>
+          ${renderUserSetupSlot(user)}
           <div class="user-options-shell" style="display: flex; flex-direction: column; gap: var(--space-3);">
             <details class="sync-tool-details user-options-details">
               <summary class="accordion-header">
@@ -301,6 +304,8 @@ function renderUsersList(users = [], supervised = false, processInfo = {}) {
     .map((user) => (user.isInstallAdmin ? renderAdminRow(user, _supervised) : renderUserRow(user, _supervised)))
     .join("");
   prepareHelpReadMore();
+  renderUserSetupPanel();
+  refreshUserSetupCards();
 }
 
 function setCardStatus(card, text, tone = "muted") {
@@ -472,6 +477,8 @@ export function initSettingsUsers({ authHeaders } = {}) {
   const list = document.querySelector("#usersList");
   if (list) bindListEvents(list);
   if (list) bindUserBackupsPanel(list, { authHeaders: () => _authHeaders() });
+  if (list) bindUserSetupCards(list, { authHeaders: () => _authHeaders() });
+  initUserSetupPanel({ authHeaders: () => _authHeaders(), onUsersAdded: async () => { await loadSettingsUsers(); refreshSwitchUsers(); } });
 
   const selfServiceForm = document.querySelector("#userPasswordForm");
   selfServiceForm?.addEventListener("submit", async (event) => {

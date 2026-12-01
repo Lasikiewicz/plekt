@@ -517,9 +517,9 @@ passphrase is remembered because nobody is present to enter it.
 
 To add an off-server mirror, expand **Remote destinations** and use the **+** card to pick **Backblaze B2**, **S3-Compatible** (Cloudflare R2, AWS S3, MinIO, Wasabi, and others), **WebDAV** (Nextcloud, ownCloud, Hetzner Storage Box, NAS), **Dropbox**, or an **External / Mounted Folder**. Each destination has a setup guide and a **Test** action. The Dropbox form also includes **Connect Dropbox**. Save and test at least one destination before enabling scheduled remote uploads.
 
-With added users, only the install administrator sets up destinations and schedules. Each user's watch-history backups go to their own folder on every destination (for example `/Plekt Backups/<username>/`), and their Backup step and settings show status only. The administrator manages each user's backups and restores from that user's card in **Settings → Users**.
+With added users, only the install administrator sets up destinations and schedules. Each user's watch-history backups go to their own folder on every destination (for example `/Plekt Backups/<username>/`). The administrator manages each user's backups and restores from that user's card in **Settings → Users**.
 
-Besides watch history, backups can include ratings, the watchlist, playlists and Up Next choices. The administrator picks these for everyone under **Settings → Backup → Remote → What to include** (all four to start with) and can choose differently for one user on their card in **Settings → Users**. Restoring a backup replaces each of these with the backup's copy without pushing anything: playlists come back unlinked from media-server playlists, and a restored watchlist waits for **Publish restored watchlist**.
+Besides watch history, backups can include ratings, the watchlist, playlists and Up Next choices. The administrator picks these for everyone under **Settings → Backup → Remote → What to include** (all four to start with) and can choose differently for one user on their card in **Settings → Users**; each switch saves as soon as it changes. Restoring a backup replaces each of these with the backup's copy without pushing anything: playlists come back unlinked from media-server playlists, and a restored watchlist waits for **Publish restored watchlist**.
 
 **7. Import & sync.** Review the Trakt and media-server imports you selected. Imports
 continue in the background, so you do not need to wait on this page. Trakt runs first;
@@ -630,6 +630,10 @@ configure the Tautulli URL/API key, select one user, preview completed
 history, and choose the media-server targets. Plekt creates a local watch-history
 backup before importing, keeps Tautulli unchanged, and merges same-day plays already
 represented by Trakt or another source while preserving rewatches on different days.
+With Tautulli saved there, a Plex watched flag waiting in Manual Watch Review closes on
+its own when Tautulli logged a completed play of that same item by your Plex account;
+the watch is recorded with Tautulli's play time and sent on once to your other servers
+and trackers (never back to Plex), like an approved review.
 
 **From Netflix (one-time):** under **Settings → Connections → One time imports**, upload
 `ViewingActivity.csv` from the Netflix personal-information download (Account → Security &
@@ -759,6 +763,16 @@ For SQLite tables and persisted application data, see [`docs/sqlite-schema.md`](
 Added users receive their own scheduled sync and queued-job processing. Each user should
 connect their own Plex account; account sign-in blocks a Plex account already connected
 to another Plekt user to prevent shared watch history.
+The install administrator can use **Settings → Users → Add from server** to create accounts
+from Emby, Jellyfin or Tautulli and import each person's watched history. Set their password
+on their user card. For new Plex plays, use **Link Plex** there to connect their own Plex account;
+Plex shows as set up only after a valid link. Plex Home managed profiles get a warning: their
+Tautulli history can be imported, but new plays need a separate Plex account that can use Link Plex.
+Unlinking Plex also disables that user's Plex sign-in, so the Plex account is free for another user.
+An Emby or Jellyfin account that another Plekt user has connected as their own cannot be linked
+to someone else, so one user's writes never come back as another user's plays.
+Added users land on their Dashboard and see Account, Plex, Emby, Jellyfin, External trackers,
+Netflix import and Changelog in Settings.
 Non-owner Plex Now Playing uses a connected owner's session list on the same server,
 matched by user ID; each user's history and writes keep using their own connection.
 
