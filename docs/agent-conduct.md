@@ -34,6 +34,27 @@ conversation. Keep both small without cutting any verification.
 
 **Working style:**
 
+- **The main chat is always the orchestrator.** In every session, the main agent plans,
+  splits the work, briefs subagents, makes decisions, asks the user, and integrates and
+  reviews results. Implementation, investigation, live/browser checks, log reading, plan and
+  evidence updates, and full check runs go to subagents. The main agent only does trivial
+  single-command steps itself, such as a status check, a one-line fix to a child's mistake, or
+  a lifecycle command the user just asked for. This is standing authorization; do not ask
+  before delegating. The provider and model rules in the next bullet still apply.
+  - Run independent tasks in parallel. Run tasks one after another when they share the live
+    instance (server restarts, playback, data cleanup) or the same files. When one task needs
+    data that another would clean up, finish the task that reads that data first.
+  - Give each child a self-contained brief: the goal, the starting files, the environment, the
+    exact actions it may take, and what it must not do. That usually means no commits or
+    pushes, no server restart while others use the instance, no reverting other work, and no
+    edits to plan files unless that is the child's job. Ask for a report with a word limit and
+    evidence (ids, timestamps, test names).
+  - Parallel code children run only their focused tests. One child runs `npm test`,
+    `npm run build`, `npm run code-index` and `npm run todo:check` after all edits are in.
+  - Behavior choices raised by a child go to the user from the main chat (AskUserQuestion)
+    before anyone builds them. Check child claims that conflict with known evidence before
+    relaying them.
+  - Commits (`commit-locally`) and other named-command skills stay with the main agent.
 - **Always use cheaper subagents for routine tasks.** Delegate bounded browser/UI
   checks, API verification, log inspection, broad searches and other straightforward
   independent work to a lower-cost capable model instead of doing it in the main
