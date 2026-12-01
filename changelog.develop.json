@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.8",
-  "build": 8,
+  "version": "2.4.0.0.9",
+  "build": 9,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-12-01T16:40:06.136Z",
+  "updatedAt": "2026-12-01T17:10:05.469Z",
   "entries": [
     {
-      "build": 8,
-      "date": "2026-12-01T16:40:06.136Z",
-      "commit": "ab29430922389415a25113e66ccbcf6cc8d1e11a",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, and add users from your connected servers, with linked history and a minimal user UI.",
+      "build": 9,
+      "date": "2026-12-01T17:10:05.469Z",
+      "commit": "bd1da338e8a23be4416f03868cb0bd033cc77ae4",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, and keep typed passwords during an import and let linked users use your library choice.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -52,7 +52,11 @@
         "\"What to include\" is now a single bordered card on a user's Backups / Restore section in Settings > Users and in Settings > Backup > Remote",
         "On a user's card, \"Choose for this user\" sits in the card header; when off, the shared choice is shown as text and the section switches are hidden",
         "Ratings, Watchlist, Playlists and Up Next choices sit in a compact grid that wraps on phones",
-        "Each switch saves as soon as it changes; there is no Save button any more"
+        "Each switch saves as soon as it changes; there is no Save button any more",
+        "The Set password box on a user's card in Settings > Users keeps what you type while that user's history import is running, instead of clearing every few seconds",
+        "A Plex, Emby or Jellyfin user linked to your server now uses your library choice until they save their own, so the Dashboard no longer says no libraries are selected and the card no longer shows Monitoring paused while their libraries appear ticked",
+        "A linked user can save their own library choice without the \"changed in another session\" error, and their choice then replaces yours for them",
+        "Plays queued while a linked user is using your library choice are no longer rejected when they are checked again later"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
@@ -62,7 +66,8 @@
         "Fix - Choose monitored libraries in the onboarding media servers step",
         "Fix - Save onboarding library choices as soon as they are ticked",
         "Feature - Shared backup destinations with per-user folders and chosen contents",
-        "Feature - Add users from your connected servers, with linked history and a minimal user UI"
+        "Feature - Add users from your connected servers, with linked history and a minimal user UI",
+        "Fix - Keep typed passwords during an import and let linked users use your library choice"
       ]
     }
   ]

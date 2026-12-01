@@ -1,6 +1,6 @@
-import { elements } from "./state.js?v=2.4.0.0.8";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.8";
-import { renderBackupDestinationCardGrid, renderSharedBackupStatus } from "./backup-destinations.js?v=2.4.0.0.8";
+import { elements } from "./state.js?v=2.4.0.0.9";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.9";
+import { renderBackupDestinationCardGrid, renderSharedBackupStatus } from "./backup-destinations.js?v=2.4.0.0.9";
 
 // Shared backup destinations: only the install administrator sets them up.
 const backupStatusOnly = () => document.documentElement.classList.contains("backup-status-only");

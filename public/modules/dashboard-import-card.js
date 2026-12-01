@@ -2,9 +2,9 @@
 // past watch history ("Add users from your server"). Shows what came in per
 // source, says when a title was skipped as unsure, and stays dismissed once closed.
 // Talks to GET /api/dashboard/import-summary and POST .../dismiss.
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.0.8";
-import { state } from "./state.js?v=2.4.0.0.8";
-import { escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.8";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.0.9";
+import { state } from "./state.js?v=2.4.0.0.9";
+import { escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.9";
 
 const SOURCES = [["emby", "Emby"], ["jellyfin", "Jellyfin"], ["plex", "Plex"]];
 let requestSerial = 0;

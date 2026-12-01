@@ -1,8 +1,8 @@
 // Users page: the install administrator's full control of one user's
 // watch-history backups (shared backup destinations). Every call goes through
 // /u/<name>/api/watch-backups, so it runs in that user's own data and folder.
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.0.8";
-import { queueSectionsSave, readUserBackupSections, syncUserBackupSectionsToggle, userBackupSectionsHtml } from "./backup-sections.js?v=2.4.0.0.8";
+import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.0.9";
+import { queueSectionsSave, readUserBackupSections, syncUserBackupSectionsToggle, userBackupSectionsHtml } from "./backup-sections.js?v=2.4.0.0.9";
 
 let _authHeaders = () => ({});
 
