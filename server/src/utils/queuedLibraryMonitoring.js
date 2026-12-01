@@ -1,5 +1,6 @@
 import { getStoredLibraryMonitoringRevision, loadMediaConfig } from "./configStore.js";
 import { getProviderLibrarySelection, LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "./librarySelection.js";
+import { runAsAdmin } from "./userContext.js";
 import { normalizeWatchProvenance } from "./watchProvenance.js";
 
 export async function authorizeQueuedLibraryWatch(media, config = null) {
@@ -20,6 +21,11 @@ export async function authorizeQueuedLibraryWatch(media, config = null) {
   const selection = getProviderLibrarySelection(await loadMediaConfig(), source);
   if (!selection.hasSelectedLibraries || selection.revision !== decision.revision
     || !selection.selectedIdSet.has(decision.libraryId)) return null;
-  const isCurrent = () => getStoredLibraryMonitoringRevision(source) === decision.revision;
+  // An inherited choice (a linked user without their own) stays current while
+  // the user still has none and the administrator's choice is unchanged.
+  const isCurrent = selection.inheritedFromAdmin
+    ? () => getStoredLibraryMonitoringRevision(source) === selection.ownRevision
+      && runAsAdmin(() => getStoredLibraryMonitoringRevision(source)) === decision.revision
+    : () => getStoredLibraryMonitoringRevision(source) === decision.revision;
   return isCurrent() ? isCurrent : null;
 }

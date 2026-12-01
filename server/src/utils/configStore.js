@@ -551,7 +551,7 @@ export function publicMediaConfig(config = {}) {
   // Linked via the administrator: report that, never their URL or key.
   const links = Object.fromEntries(["emby", "jellyfin"].map((p) => [p, publicLinkedState(p, config?.[p]?.linkedViaAdmin ? {} : normalized[p])]));
   const effectiveForMonitoring = {
-    ...normalized,
+    ...normalized, libraryMonitoringInherited: config?.libraryMonitoringInherited,
     plex: {
       ...normalized.plex,
       baseUrl: normalized.plex.baseUrl || plexConn?.baseUrl || "",

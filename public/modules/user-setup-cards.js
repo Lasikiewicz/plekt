@@ -7,7 +7,7 @@
 
 import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.8";
 import { isInstallAdminView } from "./user-setup-panel.js?v=2.4.0.0.8";
-import { PROVIDER_LABELS, describeImport, plexRowState, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.8";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.8";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;
@@ -84,6 +84,7 @@ function renderSlot(slot, status) {
   const byProvider = (provider) => links.find((link) => link.provider === provider) || null;
   const importLine = describeImport(status.historyImport, { running: status.importRunning });
   const message = _messages.get(name);
+  const captured = captureSlotInputs(slot);
   slot.innerHTML = `
     <div class="user-stats">
       ${Number.isFinite(status.watchCount) ? `<span class="status-pill">${status.watchCount} watched</span>` : ""}
@@ -119,6 +120,7 @@ function renderSlot(slot, status) {
       </div>
     </div>`}
     <p class="message" role="status" aria-live="polite" data-tone="${message?.tone || "muted"}" data-setup-card-status>${escapeHtml(message?.text || "")}</p>`;
+  restoreSlotInputs(slot, captured);
   slot.hidden = false;
   const title = slot.closest("[data-user-card]")?.querySelector(".sync-heading-title");
   title?.querySelector("[data-setup-no-password]")?.remove();

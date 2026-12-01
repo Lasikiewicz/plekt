@@ -232,6 +232,10 @@ export function getProviderLibrarySelection(config = {}, provider = "") {
   if (section?.disabled) reason = "provider_disabled";
   else if (serverMismatch) reason = "server_mismatch";
   else if (!hasSelectedLibraries) reason = "not_configured";
+  // A linked user's run-time config can carry the administrator's choice
+  // (linkedProviderConfig.js). Saves are checked against the user's own
+  // stored revision, never the inherited one.
+  const inherited = isRootConfig ? config?.libraryMonitoringInherited?.[normalized] : null;
 
   return {
     provider: normalized,
@@ -246,6 +250,8 @@ export function getProviderLibrarySelection(config = {}, provider = "") {
     connectionServerId,
     serverMismatch,
     revision: stored.revision,
+    inheritedFromAdmin: Boolean(inherited),
+    ownRevision: inherited ? Math.max(0, Math.round(Number(inherited.ownRevision) || 0)) : stored.revision,
     updatedAt: stored.updatedAt,
     reason,
   };
@@ -283,7 +289,10 @@ export function publicLibraryMonitoringConfig(config = {}) {
       serverName: selection.serverName,
       connectionServerId: selection.connectionServerId,
       serverMismatch: selection.serverMismatch,
-      revision: selection.revision,
+      // The revision a save must send back: the user's own, even while the
+      // administrator's choice is inherited.
+      revision: selection.ownRevision,
+      inheritedFromAdmin: selection.inheritedFromAdmin,
       updatedAt: selection.updatedAt,
       reason: selection.reason,
     };

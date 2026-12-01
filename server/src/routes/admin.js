@@ -11,6 +11,7 @@ import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "..
 import { hydrateCachedSession, loadLiveTrackingCache } from "../utils/liveSessions.js";
 import { runForceSync } from "../utils/forceSyncRun.js";
 import { runScheduledSync } from "../scheduled.js";
+import { withInheritedLibraryMonitoring } from "../utils/linkedProviderConfig.js";
 import { appendSyncHistory, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistory, loadRuntimeState, setRuntimeState, appendRuntimeLog } from "../utils/configStore.js";
 import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes } from "../utils/plexClient.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
@@ -207,7 +208,8 @@ export async function handleConfig(req, res) {
 
   if (req.method === "GET") {
     const runtime = await loadRuntimeState();
-    const storedConfig = await loadMediaConfig({ resolveConnections: false });
+    // A linked user's inherited library choice is shown as enforced.
+    const storedConfig = await withInheritedLibraryMonitoring(await loadMediaConfig({ resolveConnections: false }), loadMediaConfig);
     return sendJson(res, {
       config: publicMediaConfig(storedConfig),
       history: await getSyncHistory(),
@@ -251,7 +253,7 @@ export async function handleConfig(req, res) {
       pinUnrecordedSeasonSources((await getCachedShows()).map((show) => show.tvdb_id));
     }
     writeAuditLog("settings.saved", { ip: req.ip || req.socket?.remoteAddress });
-    const storedConfig = await loadMediaConfig({ resolveConnections: false });
+    const storedConfig = await withInheritedLibraryMonitoring(await loadMediaConfig({ resolveConnections: false }), loadMediaConfig);
     return sendJson(res, { ok: true, config: publicMediaConfig(storedConfig) });
   }
 

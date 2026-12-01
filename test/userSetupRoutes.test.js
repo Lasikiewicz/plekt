@@ -20,6 +20,7 @@ const { __waitForHistoryImports } = await import("../server/src/utils/userHistor
 const { handleLogin } = await import("../server/src/utils/auth.js");
 const { handleUserManage, handleUserPassword } = await import("../server/src/routes/users.js");
 const { handleConfig } = await import("../server/src/routes/admin.js");
+const { handleLibraryMonitoring } = await import("../server/src/routes/libraryMonitoring.js");
 const { loadMediaConfig, publicMediaConfig } = await import("../server/src/utils/configStore.js");
 const { db } = await import("../server/src/db.js");
 
@@ -61,6 +62,9 @@ globalThis.fetch = async (input) => {
     if (url.pathname === "/api/v2/resources") {
       return json([{ product: "Plex Media Server", provides: "server", clientIdentifier: "plex-machine-1", name: "Home Plex", owned: false, accessToken: "CARA-SERVER-TOKEN", connections: [{ uri: "https://plex.example.test:32400" }] }]);
     }
+  }
+  if (url.hostname === "plex.example.test" && url.pathname === "/library/sections") {
+    return json({ MediaContainer: { Directory: [{ key: "1", type: "movie", title: "Movies" }, { key: "2", type: "show", title: "TV Shows" }] } });
   }
   if (url.hostname === "plex.example.test" && url.pathname === "/identity") return json({ MediaContainer: { machineIdentifier: "plex-machine-1" } });
   return json({ error: `unexpected ${url}` }, 599);
@@ -510,4 +514,73 @@ test("Emby rail session reports are skipped for a linked user, since they would 
   const { touchEmbyResumeRail } = await import("../server/src/utils/embyClient.js");
   const rail = await touchEmbyResumeRail({ baseUrl: "https://emby.example.test", apiKey: "EMBY-SECRET-KEY", userId: "emby-anna", linkedViaAdmin: true }, "item-1");
   assert.equal(rail.status, "skipped");
+});
+
+function setAdminLibraryMonitoring(provider, value) {
+  runAsAdmin(() => {
+    const row = adminDb.prepare("SELECT data FROM settings WHERE id='mediaConfig'").get();
+    const data = JSON.parse(row.data);
+    data.libraryMonitoring = { ...(data.libraryMonitoring || {}), [provider]: value };
+    adminDb.prepare("UPDATE settings SET data=?, updated_at=? WHERE id='mediaConfig'").run(JSON.stringify(data), Date.now() + 2000);
+  });
+}
+
+async function asDave(handler, options = {}) {
+  const res = makeRes();
+  await runWithUserContext(tenant("dave"), () => handler(makeReq({ cookies: userCookies, ...options }), res));
+  return res;
+}
+
+test("a linked Plex user with no library choice of their own uses the administrator's, shown as monitored, until they save their own", async () => {
+  assert.deepEqual((await plexSetupOf("dave")).plexSetup, { state: "linked" });
+  setAdminLibraryMonitoring("plex", { serverId: "plex-machine-1", serverName: "Home Plex", revision: 4, selectedIds: ["1"], selectedLibraries: [{ id: "1", name: "Movies", type: "movie" }], updatedAt: 1 });
+
+  const before = await asDave(handleConfig);
+  assert.equal(before.statusCode, 200, JSON.stringify(before.body));
+  const publicPlex = before.body.config.libraryMonitoring.providers.plex;
+  assert.equal(publicPlex.connected, true);
+  assert.equal(publicPlex.hasSelectedLibraries, true, "no paused pill for the inherited choice");
+  assert.deepEqual(publicPlex.selectedIds, ["1"]);
+  assert.equal(publicPlex.inheritedFromAdmin, true);
+  assert.equal(publicPlex.revision, 0, "the revision a save sends back is the user's own");
+  assert.ok(!before.body.config.libraryMonitoring.unselectedConnectedProviders.some((entry) => entry.provider === "plex"), "no No libraries selected banner");
+  for (const secret of SECRETS) assert.ok(!JSON.stringify(before.body).includes(secret), `config leaked ${secret}`);
+
+  const libraries = await asDave((req, res) => handleLibraryMonitoring(req, res, "library-monitoring/plex/libraries"));
+  assert.equal(libraries.statusCode, 200, JSON.stringify(libraries.body));
+  assert.deepEqual(libraries.body.selection.selectedIds, publicPlex.selectedIds, "the card list and the banner agree");
+  assert.equal(libraries.body.selection.revision, publicPlex.revision);
+
+  const saved = await asDave((req, res) => handleLibraryMonitoring(req, res, "library-monitoring/plex"), {
+    method: "PUT",
+    body: { selectedIds: ["2"], serverId: "plex-machine-1", expectedRevision: publicPlex.revision },
+  });
+  assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+  assert.deepEqual(saved.body.saved.selectedIds, ["2"]);
+  assert.equal(saved.body.saved.revision, 1);
+  assert.equal(saved.body.libraryMonitoring.providers.plex.inheritedFromAdmin, false);
+  assert.deepEqual(saved.body.libraryMonitoring.providers.plex.selectedIds, ["2"]);
+
+  const after = await asDave(handleConfig);
+  assert.deepEqual(after.body.config.libraryMonitoring.providers.plex.selectedIds, ["2"], "the user's own choice wins once saved");
+  assert.equal(after.body.config.libraryMonitoring.providers.plex.inheritedFromAdmin, false);
+  const runtime = await runWithUserContext(tenant("dave"), () => loadMediaConfig());
+  assert.deepEqual(runtime.libraryMonitoring.plex.selectedIds, ["2"], "the enforced choice is the user's own");
+  assert.equal(runtime.libraryMonitoringInherited?.plex, undefined);
+  const admin = await runAsAdmin(() => loadMediaConfig());
+  assert.deepEqual(admin.libraryMonitoring.plex.selectedIds, ["1"], "the administrator's choice is untouched");
+
+  const stale = await asDave((req, res) => handleLibraryMonitoring(req, res, "library-monitoring/plex"), {
+    method: "PUT",
+    body: { selectedIds: ["1"], serverId: "plex-machine-1", expectedRevision: 0 },
+  });
+  assert.equal(stale.statusCode, 409, "a stale revision still conflicts");
+
+  const paused = await asDave((req, res) => handleLibraryMonitoring(req, res, "library-monitoring/plex"), {
+    method: "PUT",
+    body: { selectedIds: [], serverId: "plex-machine-1", expectedRevision: 1 },
+  });
+  assert.equal(paused.statusCode, 200, JSON.stringify(paused.body));
+  const pausedConfig = await runWithUserContext(tenant("dave"), () => loadMediaConfig());
+  assert.deepEqual(pausedConfig.libraryMonitoring.plex.selectedIds, [], "a saved empty choice is the user's own and pauses monitoring");
 });

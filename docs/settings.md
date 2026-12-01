@@ -457,6 +457,11 @@ connected Plex, Emby, or Jellyfin server, then save.
   connected media server has at least one selected library. The setup wizard hides the banner
   and shows the same checklist on its **Media servers** step instead. Existing watch history is retained
   untouched, and selecting a library starts monitoring going forward without automatic backfill.
+- **Users added from your server:** a user linked to a person on the administrator's Plex, Emby,
+  or Jellyfin server who has not saved a library choice of their own uses the administrator's
+  choice for that server. The card shows "Using your administrator's library choice" and no
+  banner appears while the administrator has libraries selected. Saving a choice (even an empty
+  one) makes it the user's own from then on; it is checked against the user's own saved revision.
 - **New, renamed, and replaced libraries:** Newly created libraries remain unchecked until you
   select them. Renaming a library preserves selection because Plekt stores native server and
   library IDs rather than names. Replacing a server or recreating a library with a new ID

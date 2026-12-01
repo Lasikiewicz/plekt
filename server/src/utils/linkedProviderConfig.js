@@ -11,10 +11,15 @@
 // A user linked through Link Plex who has not chosen Plex libraries of their
 // own gets the administrator's Plex library choices the same way, so plays
 // routed from the administrator's webhook are not skipped by library monitoring.
+// For every provider the inherited choice lasts only until the user saves one
+// of their own for that server. An inherited choice is marked in
+// `libraryMonitoringInherited[provider]` with the user's own stored revision,
+// which is what a save is checked against.
 //
 // The section carries `linkedViaAdmin: true`. Browser-facing config
 // (publicMediaConfig) is built from the stored config, never from this one, so
 // the administrator's key or token is never returned to the linked user.
+import { normalizeLibraryMonitoringProvider } from "./librarySelection.js";
 import { getMediaConnection } from "./mediaConnectionRepo.js";
 import { sameServerUrl } from "./outbound.js";
 import { getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
@@ -52,12 +57,12 @@ export async function applyAdminLinkedProviders(merged, loadAdminConfig) {
     const link = currentUserLink(provider);
     if (link) pending.push({ provider, link });
   }
-  const plexLink = linkedPlexWithoutOwnLibraries(merged);
+  const plexLink = linkedPlexLink();
   if (!pending.length && !plexLink) return [];
   const admin = await runAsAdmin(() => loadAdminConfig());
   const applied = [];
-  if (plexLink && String(admin?.plex?.serverId || "") === plexLink.serverId && admin?.libraryMonitoring?.plex) {
-    merged.libraryMonitoring = { ...(merged.libraryMonitoring || {}), plex: structuredClone(admin.libraryMonitoring.plex) };
+  if (plexLink && String(admin?.plex?.serverId || "") === plexLink.serverId) {
+    inheritAdminLibraries(merged, admin, "plex", plexLink.serverId);
   }
   for (const { provider, link } of pending) {
     const source = admin?.[provider] || {};
@@ -79,22 +84,64 @@ export async function applyAdminLinkedProviders(merged, loadAdminConfig) {
       linkedViaAdmin: true,
       linkedRemoteUsername: link.remoteUsername,
     };
-    if (admin?.libraryMonitoring?.[provider]) {
-      merged.libraryMonitoring = { ...(merged.libraryMonitoring || {}), [provider]: structuredClone(admin.libraryMonitoring[provider]) };
-    }
+    inheritAdminLibraries(merged, admin, provider, merged[provider].serverId);
     applied.push(provider);
   }
   return applied;
 }
 
+// The same inherited library choices for the browser-facing config, which is
+// built from the stored config (no connections resolved), so the Dashboard
+// banner and the Monitored libraries card agree with what is enforced.
+// Returns a copy; the stored config passed in is never changed.
+export async function withInheritedLibraryMonitoring(storedConfig, loadAdminConfig) {
+  if (!isNonAdminTenantContext() || !storedConfig) return storedConfig;
+  const plexLink = linkedPlexLink();
+  const links = LINKED_ADMIN_PROVIDERS
+    .filter((provider) => !hasPersonalConnection(provider, storedConfig[provider]))
+    .map((provider) => ({ provider, link: currentUserLink(provider) }))
+    .filter((entry) => entry.link);
+  if (!plexLink && !links.length) return storedConfig;
+  const admin = await runAsAdmin(() => loadAdminConfig());
+  const next = { ...storedConfig };
+  if (plexLink && String(admin?.plex?.serverId || "") === plexLink.serverId) {
+    inheritAdminLibraries(next, admin, "plex", plexLink.serverId);
+  }
+  for (const { provider, link } of links) {
+    const serverId = String(admin?.[provider]?.serverId || "");
+    if (serverId && serverId !== link.serverId) continue;
+    inheritAdminLibraries(next, admin, provider, serverId || link.serverId);
+  }
+  return next;
+}
+
+// True when the user has saved library choices of their own for this server:
+// any selected library, or a saved (possibly empty) choice for the same server.
+// A choice for a different server is stale and does not count.
+function hasOwnLibraryChoice(raw, serverId) {
+  const own = normalizeLibraryMonitoringProvider(raw);
+  if (own.serverId && serverId && own.serverId !== String(serverId)) return false;
+  return own.selectedIds.length > 0 || Boolean(own.revision > 0 && own.serverId);
+}
+
+function inheritAdminLibraries(merged, admin, provider, serverId) {
+  const adminChoice = admin?.libraryMonitoring?.[provider];
+  if (!adminChoice) return;
+  const own = merged.libraryMonitoring?.[provider];
+  if (hasOwnLibraryChoice(own, serverId)) return;
+  merged.libraryMonitoring = { ...(merged.libraryMonitoring || {}), [provider]: structuredClone(adminChoice) };
+  merged.libraryMonitoringInherited = {
+    ...(merged.libraryMonitoringInherited || {}),
+    [provider]: { ownRevision: normalizeLibraryMonitoringProvider(own).revision },
+  };
+}
+
 // The user's Plex link when their Plex connection is the one Link Plex made
-// (the linked account on the administrator's server) and they have not chosen
-// Plex libraries of their own. Their Plex library choices then follow the
-// administrator's at run time, like Emby/Jellyfin links; once they choose their
-// own, those win. Never saved into the user's data.
-function linkedPlexWithoutOwnLibraries(merged) {
-  const own = merged.libraryMonitoring?.plex;
-  if (Array.isArray(own?.selectedIds) && own.selectedIds.length) return null;
+// (the linked account on the administrator's server). Their Plex library
+// choices then follow the administrator's at run time, like Emby/Jellyfin
+// links, until they choose their own. Never saved into the user's data.
+function linkedPlexLink() {
+  if (!isNonAdminTenantContext()) return null;
   const link = listLinksForUser(getActiveUserName()).find((entry) => entry.provider === "plex");
   const connection = link ? getMediaConnection("plex") : null;
   if (!connection || String(connection.remoteUserId ?? "") !== link.remoteUserId || String(connection.serverId ?? "") !== link.serverId) return null;

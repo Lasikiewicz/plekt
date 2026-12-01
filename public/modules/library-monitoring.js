@@ -148,7 +148,9 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     ? `<p class="library-monitoring-notice library-monitoring-notice-warning" role="alert">Connected ${escapeHtml(label)} server identity changed. Nothing is monitored until you review and save libraries for this server.</p>`
     : !monitoring.hasSelectedLibraries
       ? `<p class="library-monitoring-notice library-monitoring-notice-warning" role="status">Monitoring is paused for ${escapeHtml(label)}. Select at least one library below and save before Plekt records watches, reviews, or sync writes for this server.</p>`
-      : `<p class="library-monitoring-notice">Only checked libraries are monitored. Unchecked and newly created libraries stay ignored.</p>`;
+      : monitoring.inheritedFromAdmin
+        ? `<p class="library-monitoring-notice">Using your administrator's library choice until you save your own. Only checked libraries are monitored.</p>`
+        : `<p class="library-monitoring-notice">Only checked libraries are monitored. Unchecked and newly created libraries stay ignored.</p>`;
 
   let listHtml = "";
   if (!discovered && isBusy) {
@@ -208,6 +210,8 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
       || [...draftSet].some((id) => !savedSet.has(id))
       || (discovered?.unavailableLibraries?.length > 0)
       || monitoring.serverMismatch
+      // Saving the administrator's choice unchanged makes it the user's own.
+      || monitoring.inheritedFromAdmin
     ),
   );
 

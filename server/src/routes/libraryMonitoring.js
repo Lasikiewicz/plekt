@@ -98,13 +98,16 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
     return sendJson(res, { error: `${PROVIDER_LABELS[provider]} is not configured or is disabled.` }, 400);
   }
 
+  // A linked user may be using the administrator's choice (inheritedFromAdmin);
+  // the save is still checked against and written over their own stored one.
+  const ownRevision = current.ownRevision;
   if (body?.expectedRevision !== undefined && body?.expectedRevision !== null) {
     const expectedRev = Number(body.expectedRevision);
-    if (Number.isFinite(expectedRev) && expectedRev !== current.revision) {
+    if (Number.isFinite(expectedRev) && expectedRev !== ownRevision) {
       return sendJson(res, {
         error: "Library monitoring settings changed in another session. Refresh and try again.",
         code: "LIBRARY_SELECTION_CONFLICT",
-        currentRevision: current.revision,
+        currentRevision: ownRevision,
       }, 409);
     }
   }
@@ -114,10 +117,10 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
       provider,
       providerConfig: config[provider],
       requestedIds: Array.isArray(body?.selectedIds) ? body.selectedIds : null,
-      currentMonitoring: config.libraryMonitoring?.[provider],
+      currentMonitoring: current.inheritedFromAdmin ? { revision: ownRevision } : config.libraryMonitoring?.[provider],
       expectedServerId: body?.serverId || "",
     });
-    const saved = saveProviderLibraryMonitoring(provider, selection, { expectedRevision: current.revision });
+    const saved = saveProviderLibraryMonitoring(provider, selection, { expectedRevision: ownRevision });
     writeAuditLog("library-monitoring.updated", {
       ip: req.ip || req.socket?.remoteAddress,
       detail: {

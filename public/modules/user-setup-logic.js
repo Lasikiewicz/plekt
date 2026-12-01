@@ -140,3 +140,37 @@ export function managedProfileWarnings(selections = []) {
     message: MANAGED_PROFILE_WARNING,
   }));
 }
+
+// Keeps typed input (and focus/caret) across a re-render of a card slot, so the
+// import progress poll does not wipe a half-typed password. Works on any object
+// with querySelectorAll/ownerDocument, so it is tested with a small fake.
+export function captureSlotInputs(slot) {
+  const doc = slot.ownerDocument || globalThis.document;
+  const active = doc?.activeElement || null;
+  const values = {};
+  let focus = null;
+  for (const input of slot.querySelectorAll("input[name]")) {
+    values[input.name] = input.value;
+    if (input === active) {
+      focus = { name: input.name, start: null, end: null };
+      try {
+        focus.start = input.selectionStart;
+        focus.end = input.selectionEnd;
+      } catch { /* input type without selection */ }
+    }
+  }
+  return { values, focus };
+}
+
+export function restoreSlotInputs(slot, captured) {
+  if (!captured) return;
+  for (const input of slot.querySelectorAll("input[name]")) {
+    if (Object.hasOwn(captured.values, input.name) && captured.values[input.name]) input.value = captured.values[input.name];
+    if (captured.focus && captured.focus.name === input.name) {
+      input.focus?.();
+      try {
+        if (captured.focus.start != null) input.setSelectionRange(captured.focus.start, captured.focus.end);
+      } catch { /* selection unsupported */ }
+    }
+  }
+}

@@ -309,7 +309,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
 - `user-role-settings.js`: OWN_WEBHOOK_SECTIONS, USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedServiceNoteText, linkedServicePanelOptions and 3 more
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
-- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, addButtonLabel, buildAddPayload, describeImport and 7 more
+- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, addButtonLabel, buildAddPayload, captureSlotInputs and 9 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
 - `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 63 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
@@ -432,7 +432,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `libraryAvailabilitySync.js`: mediaFromLibraryItem, reconcileAvailableWatchedItems
 - `libraryForceSync.js`: forceSyncLibraryState, normalizeLibraryForceSyncRequest, plannerMediaToSyncMedia, withLibrarySeriesIds
 - `librarySelection.js`: DEFAULT_LIBRARY_MONITORING, LIBRARY_MONITORING_PROVIDERS, PROVIDER_LABELS, attachProviderLibraryMonitoring, buildLibrarySkipDiagnostic and 17 more
-- `linkedProviderConfig.js`: LINKED_ADMIN_PROVIDERS, applyAdminLinkedProviders, currentUserLink, hasPersonalConnection, needsOwnWebhook and 1 more
+- `linkedProviderConfig.js`: LINKED_ADMIN_PROVIDERS, applyAdminLinkedProviders, currentUserLink, hasPersonalConnection, needsOwnWebhook and 2 more
 - `liveSessionCompletion.js`: UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS, __setCompletionAfterInsertHook, __setCompletionBeforeRecheckHook, __setStoppedProgressBeforeWriteHook, refreshLiveSessions and 1 more
 - `liveSessionPoller.js`: createLiveSessionPoller
 - `liveSessionTenants.js`: refreshTenantLiveSessions, routePlexSessions

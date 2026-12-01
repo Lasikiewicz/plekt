@@ -122,3 +122,30 @@ test("only a person Tautulli reports as a managed profile gets the managed warni
   assert.match(warnings[0].message, /separate Plex account.*Link Plex/);
   assert.deepEqual(buildAddPayload([{ person: managed, username: "test1" }]).users, [{ username: "test1", links: [], tautulliUserId: "777" }], "a managed profile can still be added for the history import");
 });
+
+test("slot input capture and restore keeps typed value, focus and caret across a re-render", async () => {
+  const { captureSlotInputs, restoreSlotInputs } = await import("../public/modules/user-setup-logic.js");
+  const makeInput = (name, value) => ({ name, value, start: null, end: null, focused: false,
+    selectionStart: 2, selectionEnd: 4,
+    focus() { this.focused = true; }, setSelectionRange(a, b) { this.start = a; this.end = b; } });
+  const oldInput = makeInput("password", "hunter22");
+  const doc = { activeElement: oldInput };
+  const oldSlot = { ownerDocument: doc, querySelectorAll: () => [oldInput] };
+  const captured = captureSlotInputs(oldSlot);
+  assert.deepEqual(captured.values, { password: "hunter22" });
+  assert.deepEqual(captured.focus, { name: "password", start: 2, end: 4 });
+  const fresh = makeInput("password", "");
+  restoreSlotInputs({ querySelectorAll: () => [fresh] }, captured);
+  assert.equal(fresh.value, "hunter22");
+  assert.equal(fresh.focused, true);
+  assert.deepEqual([fresh.start, fresh.end], [2, 4]);
+  // Form removed after a successful submit: nothing to restore, no error.
+  restoreSlotInputs({ querySelectorAll: () => [] }, captured);
+  // Unfocused input keeps value without taking focus.
+  const other = makeInput("password", "abc");
+  const cap2 = captureSlotInputs({ ownerDocument: { activeElement: null }, querySelectorAll: () => [other] });
+  const fresh2 = makeInput("password", "");
+  restoreSlotInputs({ querySelectorAll: () => [fresh2] }, cap2);
+  assert.equal(fresh2.value, "abc");
+  assert.equal(fresh2.focused, false);
+});
