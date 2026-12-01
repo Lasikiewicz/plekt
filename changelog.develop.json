@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.7",
-  "build": 7,
+  "version": "2.4.0.0.8",
+  "build": 8,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-11-30T17:55:21.508Z",
+  "updatedAt": "2026-12-01T16:40:06.136Z",
   "entries": [
     {
-      "build": 7,
-      "date": "2026-11-30T17:55:21.508Z",
-      "commit": "ed569027b1eba244f444b41f009b87a410bdab48",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, and shared backup destinations with per-user folders and chosen contents.",
+      "build": 8,
+      "date": "2026-12-01T16:40:06.136Z",
+      "commit": "ab29430922389415a25113e66ccbcf6cc8d1e11a",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, and add users from your connected servers, with linked history and a minimal user UI.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -36,7 +36,23 @@
         "Users can now open Settings > Backup and Settings > Restore to see and restore their own backups",
         "The administrator can back up, restore, download, delete and upload a user's backups, and leave a user out of the daily schedule, from the Backups / Restore section on that user's card in Settings > Users",
         "Backups can now include ratings, the watchlist, playlists and Up Next choices besides watch history; the administrator chooses them for everyone under Settings > Backup > Remote > What to include (all four to start with) and can choose differently per user",
-        "Restoring a backup replaces each of these with the backup's copy without pushing anything to your apps: playlists come back unlinked from media-server playlists and a restored watchlist waits for Publish restored watchlist"
+        "Restoring a backup replaces each of these with the backup's copy without pushing anything to your apps: playlists come back unlinked from media-server playlists and a restored watchlist waits for Publish restored watchlist",
+        "Settings > Users > Add from server lists the people on your connected Emby, Jellyfin and Plex servers, creates Plekt users for them, links their accounts and imports their past history (Plex history through your Tautulli), backing up first",
+        "Plays on your own server webhooks are routed to the linked user, and linked Emby and Jellyfin users use your server connection, including for Force Sync",
+        "Plex Home managed profiles are labelled and warned about: their Tautulli history can still be imported, but new plays need a separate Plex account that completes Link Plex",
+        "A user's Plex setup only counts as connected after a valid Link Plex for your Plex server; a Tautulli username or imported history alone never does, and the card shows Needs Link Plex again when the link no longer matches",
+        "Unlinking Plex also turns off that user's own Plex sign-in, so another user can link that account",
+        "An Emby, Jellyfin or Plex account that is already another Plekt user's own connection can no longer be linked to someone else, and plays from such an account are never routed to the wrong user, so echoes no longer create reviews or watches in another account",
+        "Plex friend accounts now resolve correctly, so their reviews, resume sync and live sessions work instead of failing repeatedly",
+        "A pending Plex watch review is turned into a watch when your Tautulli shows that exact linked account finished it, and the watch is sent once to your other apps; a possible rewatch more than two days away stays for you to decide",
+        "Up Next no longer marks the previous episode unwatched and watched again on Plex or Emby when the next episode is already in Continue Watching",
+        "Users who sign in land on the Dashboard with a trimmed, non-technical Settings and an import card",
+        "Replaced connections no longer keep their saved sign-in",
+        "The Multi-user stats heading no longer cuts off on phones",
+        "\"What to include\" is now a single bordered card on a user's Backups / Restore section in Settings > Users and in Settings > Backup > Remote",
+        "On a user's card, \"Choose for this user\" sits in the card header; when off, the shared choice is shown as text and the section switches are hidden",
+        "Ratings, Watchlist, Playlists and Up Next choices sit in a compact grid that wraps on phones",
+        "Each switch saves as soon as it changes; there is no Save button any more"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
@@ -45,7 +61,8 @@
         "Fix - Read the installed emby or jellyfin plugin version when no event reported it",
         "Fix - Choose monitored libraries in the onboarding media servers step",
         "Fix - Save onboarding library choices as soon as they are ticked",
-        "Feature - Shared backup destinations with per-user folders and chosen contents"
+        "Feature - Shared backup destinations with per-user folders and chosen contents",
+        "Feature - Add users from your connected servers, with linked history and a minimal user UI"
       ]
     }
   ]
