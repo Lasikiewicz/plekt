@@ -289,7 +289,7 @@ export async function resolvePlexReviewFromTautulli(review, { config = {}, logge
     watched_at: watchedAt,
   };
   media.watchProvenance = keepOrderProvenance(reviewMedia.watchProvenance || reviewMedia.watch_provenance, buildWatchProvenance(
-    { source: TAUTULLI_SOURCE, event: "history_import", phase: "tautulli", itemId: ratingKey, user: play.record.watch_provenance?.user },
+    { source: TAUTULLI_SOURCE, event: "history_import", phase: "tautulli", itemId: ratingKey, plexRatingKey: ratingKey, user: play.record.watch_provenance?.user },
     {
       ingestPath: "tautulli_review_evidence",
       sourceTimestamp: watchedAt,

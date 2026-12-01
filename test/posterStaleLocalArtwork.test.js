@@ -178,3 +178,51 @@ test("the poster route asks Plex for a Tautulli row with no provider ids", async
   assert.ok(requested.includes("/library/metadata/11046"));
   assert.equal((await getWatchRecordByIdLight(row.id)).tmdb_id, null);
 });
+
+test("a Tautulli row tries its stored Plex rating key before the Tautulli row id", async () => {
+  const row = { ...tautulliMovie, watch_provenance: { item_id: "9001", plex_rating_key: "11046" } };
+  const calls = [];
+  const item = await tautulliPlexItem(row, plex, {
+    fetchItem: async (_config, key) => { calls.push(key); return key === "11046" ? { type: "movie", title: "Rio", thumb: "/rio" } : null; },
+  });
+  assert.equal(item?.thumb, "/rio");
+  assert.deepEqual(calls, ["11046"]);
+});
+
+test("a stored Plex rating key that now names another item falls back to the item id, then to nothing", async () => {
+  const row = { ...tautulliMovie, watch_provenance: { item_id: "9001", plex_rating_key: "11046" } };
+  const calls = [];
+  const items = { 11046: { type: "movie", title: "The Lion King", thumb: "/wrong" }, 9001: { type: "movie", title: "Rio", thumb: "/rio" } };
+  const item = await tautulliPlexItem(row, plex, { fetchItem: async (_config, key) => { calls.push(key); return items[key] || null; } });
+  assert.equal(item?.thumb, "/rio");
+  assert.deepEqual(calls, ["11046", "9001"]);
+  assert.equal(await tautulliPlexItem(row, plex, { fetchItem: async () => items[11046] }), null);
+});
+
+test("an imported Tautulli row keeps its Plex rating key and the poster route reads that item", async (t) => {
+  await saveMediaConfig({ tmdb: { apiKey: "" }, plex: { ...plex, authMode: "manual" } });
+  const row = await insertMovie("Rio Two", {
+    watch_provenance: { event: "history_import", phase: "tautulli", source: "tautulli_import", item_id: "9001", plex_rating_key: "22001" },
+  });
+  assert.equal(row.watch_provenance.plex_rating_key, "22001");
+  assert.equal(row.watch_provenance.item_id, "9001");
+  const png = Buffer.from(PNG.split(",")[1], "base64");
+  const requested = [];
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    requested.push(url.pathname);
+    if (url.pathname === "/library/metadata/22001") {
+      return new Response(JSON.stringify({ MediaContainer: { Metadata: [{ ratingKey: "22001", type: "movie", title: "Rio Two", thumb: "/library/metadata/22001/thumb/3" }] } }), { headers: { "Content-Type": "application/json" } });
+    }
+    if (url.pathname === "/library/metadata/22001/thumb/3") return new Response(png, { headers: { "Content-Type": "image/png" } });
+    return new Response(JSON.stringify({ MediaContainer: {} }), { status: 404, headers: { "Content-Type": "application/json" } });
+  };
+  const json = capture();
+  await handlePoster(posterRequest(row.id, "", { fallback: "1" }), json);
+  const body = JSON.parse(json.result.body);
+  assert.equal(body.source, "plex");
+  assert.ok(requested.includes("/library/metadata/22001"));
+  assert.equal(requested.includes("/library/metadata/9001"), false);
+});

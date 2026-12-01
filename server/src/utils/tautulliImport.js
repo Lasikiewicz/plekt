@@ -97,12 +97,16 @@ export function mapTautulliHistoryRow(row = {}, { userId = "", userName = "" } =
     : title;
   const percent = number(row.percent_complete);
   const itemId = text(row.row_id || row.rating_key || row.ratingKey);
+  // The played item's own Plex ratingKey (never the season's or show's), so the
+  // poster lookup can read that exact item. item_id keeps Tautulli's row id.
+  const plexRatingKey = text(row.rating_key ?? row.ratingKey);
   const provenance = {
     event: "history_import",
     phase: "tautulli",
     source: TAUTULLI_SOURCE,
     user: text(userName),
     item_id: itemId,
+    ...(plexRatingKey ? { plex_rating_key: plexRatingKey } : {}),
     source_timestamp: sourceTimestamp || watchedAt,
     ...(percent !== null ? { percent_complete: percent } : {}),
   };
@@ -687,22 +691,32 @@ function plexTitleKey(value) {
   return String(value || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "");
 }
 
-// The Plex item a Tautulli watch row names, for the poster lookup (routes/metadata.js),
-// or null. `watch_provenance.item_id` is the Plex ratingKey for rows settled from a Plex
-// review, but a history import stores Tautulli's own row id there when it has one, and a
-// ratingKey belongs to one Plex server. The item is returned only when its type and title
-// (and, for an episode, show, season and episode) match the row; the caller then falls
-// back to the Plex title search.
-export async function tautulliPlexItem(row = {}, plexConfig = {}, { fetchItem = fetchPlexMetadataItem } = {}) {
-  const ratingKey = text(row.watch_provenance?.item_id);
-  if (row.source !== TAUTULLI_SOURCE || !/^\d{1,20}$/.test(ratingKey) || !plexConfig?.baseUrl || !plexConfig?.token) return null;
-  const item = await fetchItem(plexConfig, ratingKey).catch(() => null);
-  if (!item) return null;
+function plexItemMatchesRow(item, row) {
+  if (!item) return false;
   if (row.media_type === "episode") {
     const show = row.show_title || String(row.title || "").replace(/\s+-\s+S\d{1,3}E\d{1,4}\b.*$/i, "");
-    const same = item.type === "episode" && plexTitleKey(item.grandparentTitle) === plexTitleKey(show)
+    return item.type === "episode" && plexTitleKey(item.grandparentTitle) === plexTitleKey(show)
       && Number(item.parentIndex) === Number(row.season) && Number(item.index) === Number(row.episode);
-    return same ? item : null;
   }
-  return item.type === "movie" && plexTitleKey(item.title) === plexTitleKey(row.title) ? item : null;
+  return item.type === "movie" && plexTitleKey(item.title) === plexTitleKey(row.title);
+}
+
+// The Plex item a Tautulli watch row names, for the poster lookup (routes/metadata.js),
+// or null. A history import stores the played item's ratingKey in
+// `watch_provenance.plex_rating_key` and Tautulli's own row id in `item_id`; a row
+// settled from a Plex review holds the ratingKey in `item_id`. Rows imported before
+// plex_rating_key existed have only item_id. The stored ratingKey is tried first, then
+// item_id. A ratingKey belongs to one Plex server and can be reused or renumbered, so
+// an item is returned only when its type and title (and, for an episode, show, season
+// and episode) match the row; otherwise the caller falls back to the Plex title search.
+export async function tautulliPlexItem(row = {}, plexConfig = {}, { fetchItem = fetchPlexMetadataItem } = {}) {
+  if (row.source !== TAUTULLI_SOURCE || !plexConfig?.baseUrl || !plexConfig?.token) return null;
+  const provenance = row.watch_provenance || {};
+  const keys = [...new Set([text(provenance.plex_rating_key), text(provenance.item_id)])]
+    .filter((key) => /^\d{1,20}$/.test(key));
+  for (const ratingKey of keys) {
+    const item = await fetchItem(plexConfig, ratingKey).catch(() => null);
+    if (plexItemMatchesRow(item, row)) return item;
+  }
+  return null;
 }

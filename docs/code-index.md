@@ -417,7 +417,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `forceSyncExecutor.js`: executeForceSyncPlan
 - `forceSyncPlanner.js`: DESTRUCTIVE_CONFIRM_COUNT, DESTRUCTIVE_CONFIRM_HISTORY_FRACTION, PLAN_TTL_MS, SYNC_SERVERS, buildForceSyncPlan and 13 more
 - `forceSyncRun.js`: runForceSync
-- `historyCacheState.js`: historyCaches
+- `historyCacheState.js`: historyCaches, selectTvPreviewRows
 - `http.js`: methodNotAllowed, notFound, sendApiError, sendJson, sendOptions
 - `httpPerformance.js`: createCspImageOriginMemo, createHttpTimingMiddleware, createResponseCompression, mediaImageOrigins, setPublicAssetCacheHeaders
 - `initialOutwardSync.js`: armInitialSync, initialSyncDestinations, runInitialDestination, runInitialSync

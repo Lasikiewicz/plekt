@@ -10,6 +10,17 @@ with a follow-up when needed; existing rows stay visible until the fresh preview
 Marking episodes watched also explicitly refreshes the acting browser's history preview
 after success, alongside Up Next, without depending on a live event reaching that window.
 
+The preview (`/api/history?limit=120`, `queryWatchHistoryPreview` in
+`server/src/utils/dataRepo.js`) dedupes the whole watch history, not a window of recent
+rows, so a long binge of one show or many rewatches of one movie never crowds the other
+titles out. Movies send the newest 120 distinct titles. TV sends the newest 120 episodes,
+then keeps reading until there are 24 runs (consecutive episodes of one show, the cards the
+rail shows in posters-only mode), sending at most 24 episodes for each later run
+(`selectTvPreviewRows` in `server/src/utils/historyCacheState.js`). A run's "N eps"
+badge is the run's real length: when only part of a long run was sent, its newest entry
+carries `run_episode_total`, and expanding it shows the sent episodes. Each card's "actual
+watches" count covers the whole history.
+
 At desktop widths, the four sections split the available height evenly and use matching
 title bands. The three lower rails show a scrollbar when their content overflows; Up Next
 can use the slider space for cards when its content fits. Now Playing has no scrollbar and

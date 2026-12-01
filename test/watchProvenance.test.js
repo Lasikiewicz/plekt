@@ -76,3 +76,15 @@ test("provenance keeps import source_title for later CSV dedupe", () => {
   });
   assert.equal(normalized.source_title, "Last Christmas");
 });
+
+test("provenance keeps a Tautulli play's Plex rating key beside its item id", () => {
+  const normalized = normalizeWatchProvenance(JSON.stringify({
+    source: "tautulli_import",
+    item_id: "9001",
+    plex_rating_key: "11046",
+  }));
+  assert.equal(normalized.item_id, "9001");
+  assert.equal(normalized.plex_rating_key, "11046");
+  assert.equal("plex_rating_key" in normalizeWatchProvenance({ source: "plex", item_id: "5" }), false);
+  assert.equal(buildWatchProvenance({ source: "tautulli_import", itemId: "9001", plexRatingKey: "11046" }).plex_rating_key, "11046");
+});

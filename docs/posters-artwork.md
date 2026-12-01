@@ -78,11 +78,15 @@ A `/media/...` candidate is used only when its file exists, and goes through
 
 The Plex lookup runs for Plex rows and for `tautulli_import` rows (Tautulli history is
 Plex playback) whenever the user's resolved Plex config has a URL and token. A Tautulli
-row first reads the Plex item named by its `watch_provenance.item_id`
-(`tautulliPlexItem` in `server/src/utils/tautulliImport.js`), used only when that item's
+row first reads the Plex item named by its `watch_provenance.plex_rating_key` (the played
+movie's or episode's own Plex ratingKey, stored by the Tautulli import and by a Tautulli
+play that settles a Plex review), then the one named by `watch_provenance.item_id`
+(`tautulliPlexItem` in `server/src/utils/tautulliImport.js`). An item is used only when its
 type and title (and, for an episode, show, season and episode) match the row, because a
-history import stores Tautulli's own row id there when it has one. Otherwise it falls
-back to the Plex title search used for Plex rows.
+ratingKey can be reused or renumbered on the Plex server and a history import stores
+Tautulli's own row id in `item_id`. Otherwise it falls back to the Plex title search used
+for Plex rows. Rows imported before `plex_rating_key` was stored are not backfilled; they
+keep working through the `item_id` read and the title search.
 
 The first candidate that downloads successfully goes through `cacheArtworkFromUrl`
 (`posterCache.js`):

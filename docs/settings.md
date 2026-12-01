@@ -241,7 +241,10 @@ only the Netflix importer, headed **Netflix import**, both here and in the setup
 **Import & sync** step. The Netflix accordion shows
 whether a CSV is needed or selected. The Tautulli importer
 stores its URL and API key separately from the Plex connection, scopes each request to one
-selected Tautulli user, and previews completed movies and episodes before writing. A local
+selected Tautulli user, and previews completed movies and episodes before writing. Each
+imported play keeps Tautulli's history row id (`item_id`) and the played item's own Plex
+ratingKey (`plex_rating_key`) in its watch provenance, so poster lookups can read that exact
+Plex item ([posters-artwork.md](posters-artwork.md)); earlier imports are not backfilled. A local
 watch-history backup is created before a confirmed import. Once the Tautulli URL and key are
 saved, Plekt also uses them to settle pending Plex watch reviews: a completed Tautulli play
 of the same Plex item by the user's own linked Plex account closes the review and records the

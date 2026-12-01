@@ -195,7 +195,9 @@ When a watch looks unexpected, start with the show's **Info** export (the data b
 `/api/history-audit`) rather than the displayed timestamp alone. Compare these fields:
 
 - `watch_provenance.source`, `ingest_path`, `event`, `phase`, `source_timestamp`,
-  `captured_at`, `item_id`, `user`, `session_id`, `device`, and `client`.
+  `captured_at`, `item_id`, `user`, `session_id`, `device`, and `client`. A Tautulli history
+  import holds Tautulli's history row id in `item_id` and the played item's Plex ratingKey in
+  `plex_rating_key` (absent on rows imported before that field existed).
 - `sync_dispatch_telemetry`, then the `watch_audit_events` entries for `source_event`,
   `history_added`, `sync_dispatch`, and `sync_target`. The export includes the latest
   2,000 matching audit events in chronological order. Refreshing the dashboard history

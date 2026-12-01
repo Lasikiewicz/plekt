@@ -241,7 +241,8 @@ export function renderDashboardTvRowUnit(unit, renderCard) {
 
   const newest = unit.entries[0];
   const oldest = unit.entries.at(-1);
-  const count = unit.entries.length;
+  // A long run is sent capped; its newest entry then carries the full length.
+  const count = Math.max(unit.entries.length, Number(newest.run_episode_total) || 0);
   const card = document.createElement("article");
   card.className = `${source.className} dashboard-collapsed-run-card`;
   if (source.dataset.art) card.dataset.art = source.dataset.art;
@@ -249,7 +250,9 @@ export function renderDashboardTvRowUnit(unit, renderCard) {
   card.setAttribute("role", "button");
   card.setAttribute("tabindex", "0");
   card.setAttribute("aria-expanded", "false");
-  card.setAttribute("aria-label", `Show all ${count} episodes of ${runTitle(newest)}`);
+  card.setAttribute("aria-label", count > unit.entries.length
+    ? `Show the latest ${unit.entries.length} of ${count} episodes of ${runTitle(newest)}`
+    : `Show all ${count} episodes of ${runTitle(newest)}`);
   card.innerHTML = source.innerHTML;
 
   const range = card.querySelector(".history-card-meta-row .meta-value");

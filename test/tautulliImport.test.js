@@ -95,3 +95,17 @@ test("telemetry remains explicit for selected and skipped targets", () => {
   assert.match(telemetry, /Target plex status: skipped/);
   assert.match(telemetry, /Target jellyfin status: pending/);
 });
+
+test("a Tautulli play stores the played item's own Plex rating key and keeps the row id as item id", () => {
+  const movie = mapTautulliHistoryRow({ ...fixture.movies[0], rating_key: 11046 }, { userId: "7" });
+  assert.equal(movie.record.watch_provenance.item_id, "101");
+  assert.equal(movie.record.watch_provenance.plex_rating_key, "11046");
+
+  const episode = mapTautulliHistoryRow({
+    ...fixture.episodes[0], row_id: 555, rating_key: 201, parent_rating_key: 200, grandparent_rating_key: 199,
+  }, { userId: "7" });
+  assert.equal(episode.record.watch_provenance.item_id, "555");
+  assert.equal(episode.record.watch_provenance.plex_rating_key, "201");
+
+  assert.equal("plex_rating_key" in mapTautulliHistoryRow(fixture.movies[0], { userId: "7" }).record.watch_provenance, false);
+});

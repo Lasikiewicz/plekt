@@ -157,7 +157,9 @@ Rules that keep this correct:
 - Dashboard behaviour lives in
   `modules/dashboard-modern.js` (imported by `dashboard.js`): consecutive watches of one show
   collapse into a single TV history card that expands in place when clicked (the newest
-  expanded card has a Collapse button). The same module owns the compact toggle beside each
+  expanded card has a Collapse button). The run's "N eps" badge counts every consecutive
+  episode in that run; a run longer than the preview sent shows the real length from the
+  newest entry's `run_episode_total` and expands to the sent entries only. The same module owns the compact toggle beside each
   "Recently watched" title (stored per row under `plembfin:dashboard-compact:tv`
   and `:movie`): every card in the row folds to its poster (the details slide closed behind
   it), clicking a folded poster opens that card, and a further click behaves as normal. The

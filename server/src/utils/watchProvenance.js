@@ -85,6 +85,10 @@ export function normalizeWatchProvenance(value, defaults = {}) {
   // Kept for one-time imports (Netflix CSV, etc.) so a later re-upload can skip
   // already-imported title+date rows before hitting metadata providers.
   const sourceTitle = text(input.source_title || input.sourceTitle || defaults.source_title || defaults.sourceTitle, 400);
+  // The Plex item (ratingKey) a Tautulli play names. Kept beside item_id, which
+  // holds Tautulli's own history row id for a history import, so the poster
+  // lookup can read the exact Plex item without changing item_id's meaning.
+  const plexRatingKey = text(input.plex_rating_key || input.plexRatingKey || defaults.plex_rating_key || defaults.plexRatingKey, 40);
 
   return {
     version: 1,
@@ -93,6 +97,7 @@ export function normalizeWatchProvenance(value, defaults = {}) {
     event: sourceEvent,
     phase: text(input.phase || defaults.phase),
     item_id: text(input.item_id || input.itemId || defaults.itemId),
+    ...(plexRatingKey ? { plex_rating_key: plexRatingKey } : {}),
     session_id: text(input.session_id || input.sessionId || defaults.sessionId),
     user: text(input.user || defaults.user),
     device: text(input.device || input.deviceName || defaults.device || defaults.deviceName),
@@ -130,6 +135,7 @@ export function buildWatchProvenance(media = {}, {
     event: media.event,
     phase: media.phase,
     item_id: media.item_id || media.itemId || media.providerItemId || media.provider_item_id || media.watchProvenance?.item_id || media.watch_provenance?.item_id,
+    plex_rating_key: media.plex_rating_key || media.plexRatingKey,
     session_id: media.session_id || media.sessionId,
     user: media.user,
     device: device || media.device || media.deviceName,

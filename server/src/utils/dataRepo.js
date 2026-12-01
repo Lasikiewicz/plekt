@@ -30,7 +30,7 @@ import {
 } from "./watchDerivedFields.js";
 import { yieldToEventLoop } from "./eventLoop.js";
 import { brandEnv } from "./brandEnv.js";
-import { historyCaches } from "./historyCacheState.js";
+import { historyCaches, selectTvPreviewRows } from "./historyCacheState.js";
 import { createPerUserState } from "./perUserState.js";
 
 // Initialize TV show progress cache on startup
@@ -41,7 +41,6 @@ initShowProgressCache().catch((err) => {
 
 const MAX_HISTORY_LIMIT = 25000;
 const HISTORY_VISIBILITY_CACHE_VERSION = 4;
-const HISTORY_PREVIEW_SCAN_LIMIT = 600;
 
 // The history-derived caches are kept per user in historyCacheState.js.
 // Longest synchronous run a background-capable cache build does before
@@ -3658,7 +3657,8 @@ async function buildHistoryPreview(all, safeLimit) {
   const showByEpisodeId = new Map();
   const showByAliasCoordinate = new Map();
   const previewShowRows = all.filter((row) => row.media_type === "episode" && isPlektTrackedWatchRow(row));
-  for (const group of await groupShowRowsYielding(dedupeHistory(previewShowRows))) {
+  const tvDedupedAll = dedupeHistory(previewShowRows);
+  for (const group of await groupShowRowsYielding(tvDedupedAll)) {
     const hasProviderIdentity = Boolean(group.tvdb_id || group.tmdb_id || group.imdb_id);
     for (const episode of group.episodes || []) {
       if (episode.id && hasProviderIdentity) showByEpisodeId.set(String(episode.id), group);
@@ -3669,10 +3669,10 @@ async function buildHistoryPreview(all, safeLimit) {
       showByAliasCoordinate.set(aliasKey, existing === undefined ? group : existing === group ? group : null);
     }
   }
-  const tvRows = all.filter((row) => row.media_type === "episode" && isPlektTrackedWatchRow(row)).slice(0, HISTORY_PREVIEW_SCAN_LIMIT);
-  const movieRows = all.filter((row) => row.media_type === "movie" && isPlektTrackedWatchRow(row)).slice(0, HISTORY_PREVIEW_SCAN_LIMIT);
+  // Whole history, not a raw-row window: one binge or rewatched movie must not crowd others out.
+  const movieRows = all.filter((row) => row.media_type === "movie" && isPlektTrackedWatchRow(row));
 
-  const tvDeduped = dedupeHistory(tvRows).slice(0, safeLimit).map((row) => {
+  const tvDeduped = selectTvPreviewRows(tvDedupedAll.map((row) => {
     const compact = compactHistoryPreviewRow(row);
     const directShow = showByEpisodeId.get(String(row.id));
     const aliasKey = row.season == null || row.episode == null
@@ -3691,7 +3691,7 @@ async function buildHistoryPreview(all, safeLimit) {
       show_tmdb_id: show.tmdb_id || null,
       show_tvdb_id: show.tvdb_id || null,
     };
-  });
+  }), safeLimit);
   const movieDeduped = dedupeHistory(movieRows).slice(0, safeLimit).map((row) => {
     const compact = compactHistoryPreviewRow(row);
     const canonicalPoster = getCanonicalPosterUrl({
