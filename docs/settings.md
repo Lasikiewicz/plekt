@@ -117,16 +117,50 @@ and mobile use the **Settings section** select control for the full settings cat
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Database Repairs, Library Rebuilds and Backfills, Wipe data (Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
-| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, watch count, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user | - |
+| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user. Each user card starts collapsed: its heading (name, then toward the right the media server icons, role, access, state and uptime or state) is a disclosure whose columns line up across cards. The icons (Plex, Emby, Jellyfin, in that order, in a fixed column) show the servers the user's plays come from now: an active link (Plex only once signed in) or their own active connection, and the administrator's own connections on their card; each has a tooltip such as "Emby: anna on emby.example.com" with the host only, and opening it shows the links box, password setup, Options and Backups / Restore | - |
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
 
 To add people, sign in as the original install administrator and open **Settings → Users → Add from server**.
-Select their Emby, Jellyfin or Tautulli entries. Give entries for the same person the same Plekt
-username to create one account. Once added, check the import result and set their password on
+The list shows one row per person: accounts on Emby, Jellyfin and Plex (from Tautulli) whose
+names give the same suggested Plekt username share a row, with a tick column per connected
+server and one Plekt username for the row. A dash means the person isn't on that server; a short
+note (for example "Plekt signs in as this", "Server owner" or "Linked to anna") means that
+account can't be added, and a row with nothing to add shows "Can't be added". Tick the servers
+to bring in for each person and check their Plekt username. Rows given the same username still
+become one account. On phones each row shows the name and username on one line with the server
+ticks as small labelled chips below. Once added, check the import result and set their password on
 their user card. Tautulli supplies past Plex history. For future Plex plays, choose **Link Plex**
 on the card and send the sign-in link to the person. They must use their own Plex account with
 access to the administrator's server. The card reports if that account is already linked.
+To link an existing user, open their card: the Links box offers **Link Emby** or **Link
+Jellyfin** for each connected server they have no link for yet. It opens a short list of that
+server's people who can be linked (the same rule as Add from server: not linked to any Plekt user
+and not the account Plekt signs in as). Choosing one saves the link, backs up the user's watch
+history and imports that account's past history once (items already in their history are
+skipped and nothing is sent on), and from then on their plays on that server go to them. While a
+history import runs for the user, a new link is refused until it finishes. Unlink keeps the
+history. Link states on the card show as a small coloured dot with plain text. Each Links row
+(Emby, Jellyfin, Plex, linked or not) shows the server it points to under the account name, as
+the host and any non-default port only (for example `emby.example.com`), never a scheme,
+path, query or key; Plex shows the server's name when its address is a `plex.direct` one, and a
+link whose server is no longer connected shows "Unknown server".
+If the user has their own Emby or Jellyfin connection to the same server, the picker warns
+"<user> has their own Emby connection; linking replaces it." Linking then backs up their watch
+history, disconnects their own connection (its credentials are wiped) and uses the link instead
+([`decisions.md`](decisions.md) entry 70). A link their own connection already overrides shows
+"Overridden by their own connection" with **Use link**, which does the same after a second
+click to confirm; the import line then shows an amber note such as "Jellyfin not imported: their
+own Jellyfin connection overrides the link. Choose Use link to replace it." apart from the rest of
+the result, which keeps its own colour (red only for real failures). A
+connection to a different server is never replaced from here. After a replace, Emby/Jellyfin
+rating and watchlist sync stop for that user, as for anyone added from the server. Notices about
+one link (the replace warning, Use link's confirmation, linked or unlinked results and errors)
+appear on a full-width line under that link's row in the Links box; other card notices appear at
+the end of the Links box. Clicking anywhere else, including Unlink, cancels a pending Use link
+confirmation. An older failed import for a link that is overridden shows the same amber note. A
+"...is being imported" notice under a row clears once that import finishes, and an import for a
+second server adds its result to the line next to the first one's.
 One Emby or Jellyfin account belongs to one Plekt user: an account that another Plekt user has
 connected as their own (in their Emby or Jellyfin settings) cannot be linked to someone else, and
 plays from such an account are never routed to a linked user.
@@ -456,8 +490,14 @@ supported decision in bulk. Any rows that cannot be processed remain pending.
 
 ### Media servers: monitored libraries
 
-In **Settings → Media servers**, explicitly select the libraries Plekt should monitor on each
-connected Plex, Emby, or Jellyfin server, then save.
+In **Settings → Media servers**, each connected Plex, Emby, or Jellyfin server has its own
+**Monitored libraries** disclosure under the server's own disclosure. Its summary row shows the
+title and the monitoring status; the description, the library checklist and, bottom-right below
+it, the **Refresh libraries** / **Save libraries** buttons are in its body. It starts collapsed and opens
+on its own when no library is selected (monitoring paused), the connected server changed, there
+are unsaved changes, or an error is shown, and it stays open while you keep it open. A linked
+user's "Using your administrator's library choice" note is in the body too. Select the libraries
+Plekt should monitor, then save. The setup wizard's Media servers step keeps the open checklist.
 
 - **Opt-in by default (fresh installs and upgrades):** Plekt starts with no libraries selected
   and shows a persistent app-wide banner linking to **Settings → Media servers** until every

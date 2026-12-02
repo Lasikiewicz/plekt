@@ -6,17 +6,12 @@
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
 import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.11";
-import { addButtonLabel, buildAddPayload, isManagedProfile, managedProfileWarnings, personBlockReason, personKey, setupErrorMessage, suggestUsername } from "./user-setup-logic.js?v=2.4.0.0.11";
-
-const GROUPS = [
-  { key: "emby", title: "Emby" },
-  { key: "jellyfin", title: "Jellyfin" },
-  { key: "tautulli", title: "Plex via Tautulli", note: "Brings in their past Plex history. Use Link Plex on their card for new plays." },
-];
+import { SERVER_COLUMNS, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.11";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
 let _people = null;
+let _rows = [];
 let _bound = false;
 
 export const isInstallAdminView = () => !document.documentElement.classList.contains("backup-status-only") && !isDemoMode();
@@ -29,38 +24,64 @@ function existingUserNames() {
   return [...document.querySelectorAll("#usersList [data-user-card]")].map((card) => card.getAttribute("data-user-card") || "");
 }
 
-function blockedNote(person, reason) {
-  if (reason === "linked") return `<span class="status-pill status-muted">Linked to ${escapeHtml(person.linkedUser)}</span>`;
-  if (reason === "own") return "<small>Plekt signs in as this account</small>";
-  if (reason === "owner") return "<small>Server owner (you)</small>";
-  if (reason === "unknown") return "<small>Server ID unknown</small>";
-  if (isManagedProfile(person)) return '<small>Managed Plex Home profile</small>';
-  return person.disabled ? "<small>Disabled on the server</small>" : "";
+function cellReason(person, reason) {
+  if (reason === "linked") return `Linked to ${person.linkedUser}`;
+  if (reason === "own") return "Plekt signs in as this";
+  if (reason === "owner") return "Server owner";
+  if (reason === "unknown") return "Server ID unknown";
+  return "";
 }
 
-function renderRow(person) {
-  const reason = personBlockReason(person);
+function cellNote(person) {
+  if (isManagedProfile(person)) return "Managed profile";
+  return person.disabled ? "Disabled" : "";
+}
+
+// One server cell: a tick, a muted reason when that account can't be added, or
+// a muted dash when the person isn't on that server. The column name shows as a
+// chip label on phones, where the header row is hidden.
+function renderCell(row, column) {
+  const cell = row.cells[column.key];
+  const label = `<span class="setup-cell-label">${escapeHtml(column.title)}</span>`;
+  if (!cell) return `<span class="setup-cell is-absent"><span class="setup-cell-none" aria-label="Not on ${escapeAttribute(column.title)}">-</span></span>`;
+  const { person, reason } = cell;
+  if (reason) return `<span class="setup-cell is-blocked">${label}<small>${escapeHtml(cellReason(person, reason))}</small></span>`;
   const key = escapeAttribute(personKey(person));
-  const label = escapeAttribute(person.remoteUsername || person.remoteUserId);
-  const value = reason === "linked" ? person.linkedUser : reason ? "" : suggestUsername(person.remoteUsername);
+  const account = escapeAttribute(person.remoteUsername || person.remoteUserId);
+  const note = cellNote(person);
   return `
-    <label class="setup-row${reason ? " is-disabled" : ""}" data-setup-row="${key}">
-      <input type="checkbox" data-setup-tick="${key}" ${reason ? "disabled" : ""} aria-label="Add ${label}" />
-      <span class="setup-row-name"><b>${escapeHtml(person.remoteUsername || person.remoteUserId)}</b>${blockedNote(person, reason)}</span>
-      <input class="field" type="text" data-setup-name="${key}" value="${escapeAttribute(value)}" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore="true" ${reason ? `disabled placeholder="Can't be added"` : ""} aria-label="Plekt username for ${label}" />
-    </label>`;
+        <label class="setup-cell" title="${escapeAttribute(column.title)}: ${account}">
+          <input type="checkbox" data-setup-tick="${key}" aria-label="Add ${account} from ${escapeAttribute(column.title)}" />
+          ${label}${note ? `<small>${escapeHtml(note)}</small>` : ""}
+        </label>`;
 }
 
-function renderGroup(group, section) {
-  if (!section?.configured) return "";
-  const subtitle = group.note || section.serverName || "";
-  const head = `<div class="setup-group-head"><b>${escapeHtml(group.title)}</b>${subtitle ? `<span>${escapeHtml(subtitle)}</span>` : ""}</div>`;
-  if (section.error) {
-    return `<div class="setup-group">${head}<div class="setup-error" role="alert"><span class="status-pill status-error">${escapeHtml(group.title)}</span><p>${escapeHtml(section.error.message || "Plekt could not list these users.")}</p></div></div>`;
-  }
-  const people = Array.isArray(section.people) ? section.people : [];
-  const rows = people.length ? people.map(renderRow).join("") : `<p class="message setup-empty">No users found.</p>`;
-  return `<div class="setup-group">${head}<div class="setup-rows">${rows}</div></div>`;
+function renderRow(row, columns) {
+  const id = escapeAttribute(row.id);
+  const name = escapeAttribute(row.name);
+  return `
+    <div class="setup-row${row.addable ? "" : " is-disabled"}" data-setup-row="${id}">
+      <span class="setup-row-name"><b>${escapeHtml(row.name)}</b></span>
+      <span class="setup-ticks">${columns.map((column) => renderCell(row, column)).join("")}</span>
+      <input class="field" type="text" data-setup-name="${id}" value="${escapeAttribute(row.username)}" maxlength="32" autocomplete="off" data-lpignore="true" data-1p-ignore="true" ${row.addable ? "" : `disabled placeholder="Can't be added"`} aria-label="Plekt username for ${name}" />
+    </div>`;
+}
+
+function renderSectionError(column, section) {
+  return `<div class="setup-error" role="alert"><span class="status-pill status-error">${escapeHtml(column.title)}</span><p>${escapeHtml(section.error.message || "Plekt could not list these users.")}</p></div>`;
+}
+
+function renderList(columns) {
+  if (!columns.length) return "";
+  if (!_rows.length) return `<p class="message setup-empty">No users found.</p>`;
+  const plex = columns.find((column) => column.note);
+  const head = columns.map((column) => `<span${column.note ? ` title="${escapeAttribute(column.note)}"` : ""}>${escapeHtml(column.title)}</span>`).join("");
+  return `
+    <div class="setup-list" style="--setup-cols: ${columns.length}">
+      <div class="setup-row setup-list-head" aria-hidden="true"><span>Person</span><span class="setup-ticks">${head}</span><span>Plekt username</span></div>
+      ${_rows.map((row) => renderRow(row, columns)).join("")}
+    </div>
+    ${plex ? `<p class="setup-list-note"><b>Plex:</b> ${escapeHtml(plex.note)}</p>` : ""}`;
 }
 
 function renderIdle(root, message = "", tone = "muted") {
@@ -73,9 +94,13 @@ function renderIdle(root, message = "", tone = "muted") {
 }
 
 function renderPeople(root) {
-  const groups = GROUPS.map((group) => renderGroup(group, _people?.[group.key])).join("");
+  const configured = SERVER_COLUMNS.filter((column) => _people?.[column.key]?.configured);
+  const errors = configured.filter((column) => _people[column.key].error).map((column) => renderSectionError(column, _people[column.key])).join("");
+  const columns = configured.filter((column) => !_people[column.key].error);
+  _rows = groupPeopleByName(_people, columns);
+  const body = errors + renderList(columns);
   root.querySelector("[data-setup-body]").innerHTML = `
-    ${groups || `<p class="message">Connect Emby, Jellyfin or Tautulli in Settings first to add people from them.</p>`}
+    ${body || `<p class="message">Connect Emby, Jellyfin or Tautulli in Settings first to add people from them.</p>`}
     <div class="setup-summary hidden" aria-live="polite" data-setup-summary></div>
     <div class="setup-notes">
       <p>Linked people don't need Additional user rows in the Emby or Jellyfin plugin.</p>
@@ -89,24 +114,19 @@ function renderPeople(root) {
   updateSelection(root);
 }
 
-function allPeople() {
-  return GROUPS.flatMap((group) => (Array.isArray(_people?.[group.key]?.people) ? _people[group.key].people : []));
-}
-
+// Ticked server accounts with their row's Plekt username, in the order of the
+// per-server lists, so the request body is the same as before the rows merged.
 function currentSelection(root) {
-  const byKey = new Map(allPeople().map((person) => [personKey(person), person]));
-  return [...root.querySelectorAll("[data-setup-tick]:checked")].map((tick) => {
-    const key = tick.getAttribute("data-setup-tick");
-    const input = root.querySelector(`[data-setup-name="${CSS.escape(key)}"]`);
-    return { person: byKey.get(key), username: input?.value || "" };
-  }).filter((entry) => entry.person);
+  const ticked = new Set([...root.querySelectorAll("[data-setup-tick]:checked")].map((tick) => tick.getAttribute("data-setup-tick")));
+  const usernameOf = (row) => root.querySelector(`[data-setup-name="${CSS.escape(row.id)}"]`)?.value || "";
+  return selectionFromRows(_rows, (key) => ticked.has(key), usernameOf);
 }
 
 function updateSelection(root) {
   const selection = currentSelection(root);
   const plan = buildAddPayload(selection, { existingNames: existingUserNames() });
   root.querySelectorAll("[data-setup-row]").forEach((row) => {
-    row.classList.toggle("is-ticked", Boolean(row.querySelector("[data-setup-tick]")?.checked));
+    row.classList.toggle("is-ticked", Boolean(row.querySelector("[data-setup-tick]:checked")));
   });
   const pill = root.querySelector("[data-setup-ticked]");
   if (pill) {
@@ -119,7 +139,7 @@ function updateSelection(root) {
     summary.innerHTML = selection.length ? `
       <span class="setup-summary-head">Will create</span>
       ${plan.groups.map((group) => `
-        <div class="setup-summary-user"><b>${escapeHtml(group.username)}</b><span class="status-pill">${group.sources.length} source${group.sources.length === 1 ? "" : "s"}</span></div>
+        <div class="setup-summary-user"><b>${escapeHtml(group.username)}</b><span class="status-pill status-muted">${group.sources.length} source${group.sources.length === 1 ? "" : "s"}</span></div>
         <ul>${group.sources.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`).join("")}
       ${plan.errors.map((error) => `<p class="message" data-tone="error">${escapeHtml(error.message)}</p>`).join("")}
       ${managedProfileWarnings(selection).map((warning) => `<p class="message" data-tone="warning" role="alert" data-setup-managed-warning><b>${escapeHtml(warning.name)}:</b> ${escapeHtml(warning.message)}</p>`).join("")}` : "";
@@ -197,6 +217,7 @@ async function addUsers(root) {
     const result = describeResult(body);
     await _onUsersAdded();
     _people = null;
+    _rows = [];
     renderIdle(root, result.text, result.tone);
   } catch (error) {
     setStatus(root, error.message || "Could not add these users.", "error");
@@ -223,9 +244,10 @@ function renderShell(root) {
         <div class="section-heading"><p>Add from server - Help</p></div>
         <div class="settings-help-content"><div><ul>
           <li><b>Who is listed</b><span>The users on your connected Emby and Jellyfin servers, and the Plex users in your Tautulli. People already linked to a Plekt user can't be ticked again.</span></li>
-          <li><b>One person, several servers</b><span>Give their rows the same Plekt username and they become one user with every link.</span></li>
+          <li><b>One row per person</b><span>Accounts with the same name on Emby, Jellyfin and Plex share a row, with a tick for each server. Tick the servers to bring in and check the Plekt username. A dash means they aren't on that server; a short note means that account can't be added. Rows with the same Plekt username still become one user with every link.</span></li>
           <li><b>Past history</b><span>Plekt backs up the new user, then imports their watched history from Emby or Jellyfin, and their Plex history from Tautulli. Nothing is sent on to Trakt, Simkl or other servers.</span></li>
           <li><b>New plays</b><span>Your webhook receives plays for linked Emby and Jellyfin users. Leave those people out of Additional users in the plugin. For Plex, choose Link Plex on their card and send them the sign-in link. Their Plex account needs access to your server.</span></li>
+          <li><b>Existing users</b><span>To link someone who already has a Plekt user, open their card and choose Link Emby or Link Jellyfin in Links. Their past history from that account is imported once, the same way.</span></li>
           <li><b>Passwords</b><span>Added users have no password and can't sign in until you set one on their card.</span></li>
         </ul></div></div>
       </article>
@@ -241,6 +263,7 @@ function bindEvents(root) {
     if (action === "load") loadPeople(root);
     else if (action === "cancel") {
       _people = null;
+      _rows = [];
       renderIdle(root);
     } else if (action === "add") addUsers(root);
   });

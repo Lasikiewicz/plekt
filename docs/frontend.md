@@ -40,6 +40,24 @@ depth-based rule set at the end of `styles.css` paints every listed settings sur
 without gradients. Add a new settings surface to that shared list instead of giving it a
 per-section background.
 
+Settings has no pills. Every status pill or badge inside `#settings-view` (`.status-pill`,
+`.target-pill`, `.history-action-pill`, `.log-badge`, `.sync-attention-issue-badge`, `.badge`)
+and the `.status-dot` class for new markup render as a small coloured dot plus plain muted text,
+with no background, border or rounded pill. The dot colour follows the meaning: `status-ready`,
+`status-success`, `is-ok` or `data-status="success"` is green; `status-warning`,
+`status-pending`, `is-warning` or `data-status="pending"` is amber; `status-error`,
+`status-danger`, `is-error` or `data-status="error"` is red; anything else is muted. One shared
+rule set at the end of `styles.css` does this; use `.status-dot` with a tone class for new
+Settings statuses instead of per-section pill CSS. Pills outside Settings keep their styles.
+
+Every Settings page uses the landing card treatment. Top-level section cards (and the landing
+cards) have 0.94rem medium-weight (600) titles with a muted 0.9rem subtitle, var(--space-3)
+heading and body padding, a 1px `--line-strong` border with `--radius` corners, and a
+var(--space-3) gap between cards. Nested boxes and disclosures keep the same border and radius,
+with slightly tighter summary padding (0.625rem by var(--space-3)) and 0.88rem titles; their
+tones still follow the depth rule. One shared rule set at the end of `styles.css` does this for
+`#settings-view`; do not add per-page heading weights or card padding.
+
 - **`public/index.html`** - the single shell: nav tabs, one `view-panel` section per
   view (`data-view-panel="dashboard|history|stats|explorer|upcoming|discover|personal-media|settings|search"`),
   every modal/dialog, and `modulepreload` links for each module. All element IDs the JS
@@ -753,7 +771,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Backup/restore tools (Settings route) | `modules/tools-backups.js` |
 | Remote backup destination forms, picker, and OAuth/device-code modals (shared by Settings and `/setup`) | `modules/backup-destinations.js` |
 | Per-user Backups section on the Users page | `modules/user-backups-panel.js` |
-| Settings → Users **Add from server** panel (install administrator only): server people grouped by source, ticked rows combined by username, `POST /api/users/add-from-server` | `modules/user-setup-panel.js` |
+| Settings → Users **Add from server** panel (install administrator only): one row per person with a tick column per server, ticked accounts combined by username, `POST /api/users/add-from-server` | `modules/user-setup-panel.js` |
 | User card additions for users added from the server: links with Unlink, watch count, history import status (polled while running), "No password yet" with Set password, Link Plex sign-in (`GET /api/users/setup-status`, `/api/users/:name/plex/link`) | `modules/user-setup-cards.js` |
 | Pure helpers for the above (payload building, import status text, error messages); unit-tested in `test/userSetupLogic.test.js` | `modules/user-setup-logic.js` |
 | What backups include (shared checklist, per-user choice, read-only line) | `modules/backup-sections.js` |

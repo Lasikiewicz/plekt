@@ -52,7 +52,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncAttention.js`: handleSyncAttention
 - `tautulli.js`: handleTautulli
 - `trackerAuth.js`: handleTrackerAuth, handleTrackerConnections
-- `userSetup.js`: handleUserSetup, isUserSetupPath
+- `userSetup.js`: handleUserSetup, isUserSetupPath, serverAddress
 - `users.js`: handleUserManage, handleUserPassword, handleUsers, listUserAccounts, resolveLandingPathForUser
 - `watchBackupAccess.js`: handleSharedBackupAction, refuseInstallAdminAction, refuseUnlessInstallAdmin, sendRemoteBackupDownload, statusForAccess and 1 more
 - `watchlistSync.js`: handleWatchlistSync
@@ -122,7 +122,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `libraryAvailabilitySync.js`: mediaFromLibraryItem, reconcileAvailableWatchedItems
 - `libraryForceSync.js`: forceSyncLibraryState, normalizeLibraryForceSyncRequest, plannerMediaToSyncMedia, withLibrarySeriesIds
 - `librarySelection.js`: DEFAULT_LIBRARY_MONITORING, LIBRARY_MONITORING_PROVIDERS, PROVIDER_LABELS, attachProviderLibraryMonitoring, buildLibrarySkipDiagnostic and 17 more
-- `linkedProviderConfig.js`: LINKED_ADMIN_PROVIDERS, applyAdminLinkedProviders, currentUserLink, hasPersonalConnection, needsOwnWebhook and 2 more
+- `linkedProviderConfig.js`: LINKED_ADMIN_PROVIDERS, applyAdminLinkedProviders, currentUserLink, hasPersonalConnection, needsOwnWebhook and 3 more
 - `liveSessionCompletion.js`: UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS, __setCompletionAfterInsertHook, __setCompletionBeforeRecheckHook, __setStoppedProgressBeforeWriteHook, refreshLiveSessions and 1 more
 - `liveSessionPoller.js`: createLiveSessionPoller
 - `liveSessionTenants.js`: refreshTenantLiveSessions, routePlexSessions
@@ -185,7 +185,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexWatchlistClient.js`: add, addPlexWatchlistItem, capabilities, fetchPlexWatchlistRss, fetchPlexWatchlistSnapshot and 7 more
 - `plexWatchstate.js`: PLEX_WATCHED_ROLLBACK_GRACE_MS, embyLikeUnplayedIsPartWatchedClear, isNewerPlexNotificationWatch, plexHeldStoredResume, plexUnplayedHasWatchEvidence and 3 more
 - `pluginUpdates.js`: PLUGIN_REPOS, comparePluginVersions, dismissPluginUpdate, displayPluginVersion, latestPluginRelease and 7 more
-- `posterCache.js`: ARTWORK_SIZES, ARTWORK_WEBP_EFFORT, cacheArtworkFromUrl, cacheBackdropFromUrl, cacheLogoFromUrl and 9 more
+- `posterCache.js`: ARTWORK_SIZES, ARTWORK_WEBP_EFFORT, cacheArtworkFromUrl, cacheBackdropFromUrl, cacheLogoFromUrl and 12 more
 - `processErrorHandlers.js`: installProcessErrorHandlers
 - `processRole.js`: createInstanceId, resolveProcessRole, roleHasWeb, roleHasWorker
 - `providerItemIds.js`: nativeProviderItemIds
@@ -279,7 +279,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upcomingCalendarCache.js`: getUpcomingCalendarMonth, refreshUpcomingCalendarCache, sortAndDedupeEpisodes
 - `upgradeScreenHtml.js`: renderUpgradeScreenHtml
 - `userContext.js`: getActiveDataDir, getActiveUserName, getUserContext, isNonAdminTenantContext, ownsArtworkFiles and 3 more
-- `userHistoryImport.js`: TAUTULLI_USER_ID_PATTERN, __setHistoryImportHooks, __waitForHistoryImports, dismissImportSummary, isHistoryImportRunning and 2 more
+- `userHistoryImport.js`: TAUTULLI_USER_ID_PATTERN, __setHistoryImportHooks, __waitForHistoryImports, backupBeforeLinkReplace, dismissImportSummary and 3 more
 - `userLinks.js`: LINK_PROVIDERS, addLink, findLinkByRemote, listLinks, listLinksForUser and 5 more
 - `watchAudit.js`: AUDIT_PAYLOAD_RETENTION_MS, auditSourceEventPayload, countPrunableAuditPayloads, hasWatchAuditEventForRecord, listWatchAuditEvents and 5 more
 - `watchDates.js`: airDayOf, dateOnlyIso, embyLikePlayedDate, episodeTimingWatchDate, episodeTimingWatchMatch and 13 more

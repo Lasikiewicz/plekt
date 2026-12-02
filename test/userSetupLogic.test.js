@@ -8,10 +8,14 @@ const {
   addButtonLabel,
   buildAddPayload,
   describeImport,
+  groupPeopleByName,
   isManagedProfile,
+  linkablePeople,
+  linkServerLabel,
   managedProfileWarnings,
   personBlockReason,
   plexRowState,
+  selectionFromRows,
   setupErrorMessage,
   suggestUsername,
 } = await import("../public/modules/user-setup-logic.js");
@@ -150,4 +154,188 @@ test("slot input capture and restore keeps typed value, focus and caret across a
   restoreSlotInputs({ querySelectorAll: () => [fresh2] }, cap2);
   assert.equal(fresh2.value, "abc");
   assert.equal(fresh2.focused, false);
+});
+
+test("Add from server shows one row per person, merging server accounts whose suggested username matches", () => {
+  const sections = {
+    emby: { configured: true, people: [emby, ben, { ...emby, remoteUserId: "e-own", remoteUsername: "Admin", ownConnection: true }] },
+    jellyfin: { configured: true, people: [{ ...jellyfin, remoteUsername: "zed", remoteUserId: "j-zed" }, jellyfin, { provider: "jellyfin", serverId: "jf-1", remoteUserId: "j-ben", remoteUsername: "ben smith" }] },
+    tautulli: { configured: true, people: [{ ...tautulli, remoteUsername: "ANNA" }, { provider: "plex", serverId: "plex-1", remoteUserId: "9", remoteUsername: "cjsephton" }, { provider: "plex", serverId: "plex-1", remoteUserId: "1", remoteUsername: "admin", ownConnection: true }] },
+  };
+  const rows = groupPeopleByName(sections);
+  assert.deepEqual(rows.map((row) => [row.name, row.username, row.addable, Boolean(row.cells.emby), Boolean(row.cells.jellyfin), Boolean(row.cells.tautulli)]), [
+    ["Anna", "anna", true, true, true, true],
+    ["Ben Smith", "ben-smith", true, true, true, false],
+    ["Admin", "", false, true, false, true],
+    ["zed", "zed", true, false, true, false],
+    ["cjsephton", "cjsephton", true, false, false, true],
+  ]);
+  assert.equal(rows[2].cells.emby.reason, "own");
+  assert.equal(rows[2].cells.tautulli.reason, "owner");
+
+  // Only configured columns are used; a second same-server account with the same name gets its own row.
+  const twoEmby = groupPeopleByName({ emby: { people: [emby, { ...emby, remoteUserId: "e-anna2" }] } }, [{ key: "emby", title: "Emby" }]);
+  assert.equal(twoEmby.length, 2);
+  // A name with no usable suggestion is never merged.
+  assert.equal(groupPeopleByName({ emby: { people: [{ ...emby, remoteUsername: "_" }] }, jellyfin: { people: [{ ...jellyfin, remoteUsername: "_" }] } }).length, 2);
+});
+
+test("the ticked accounts of merged rows give the same payload as the per-server lists did", () => {
+  const sections = {
+    emby: { configured: true, people: [ben, emby] },
+    jellyfin: { configured: true, people: [{ ...jellyfin, remoteUsername: "zed", remoteUserId: "j-zed" }, jellyfin] },
+    tautulli: { configured: true, people: [{ ...tautulli, remoteUsername: "Anna", accountType: "managed" }] },
+  };
+  const rows = groupPeopleByName(sections);
+  const ticked = new Set(["emby:emby-1:e-anna", "jellyfin:jf-1:j-anna", "plex:plex-1:777", "emby:emby-1:e-ben", "jellyfin:jf-1:j-zed"]);
+  const names = new Map([["emby:emby-1:e-anna", "anna"], ["emby:emby-1:e-ben", "ben"], ["jellyfin:jf-1:j-zed", "zed"]]);
+  const selection = selectionFromRows(rows, (key) => ticked.has(key), (row) => names.get(row.id));
+  // Per-server order (Emby, then Jellyfin, then Tautulli), each with its row's username.
+  const legacy = [
+    { person: ben, username: "ben" },
+    { person: emby, username: "anna" },
+    { person: sections.jellyfin.people[0], username: "zed" },
+    { person: jellyfin, username: "anna" },
+    { person: sections.tautulli.people[0], username: "anna" },
+  ];
+  assert.deepEqual(selection, legacy);
+  assert.deepEqual(buildAddPayload(selection), buildAddPayload(legacy));
+  assert.equal(managedProfileWarnings(selection).length, 1, "a ticked managed Plex profile still warns");
+  // Blocked accounts are never selected even if a stale tick says so.
+  const blocked = groupPeopleByName({ emby: { people: [{ ...emby, linkedUser: "anna" }] } });
+  assert.deepEqual(selectionFromRows(blocked, () => true), []);
+  assert.equal(blocked[0].addable, false);
+  assert.equal(blocked[0].username, "");
+});
+
+test("the Add from server panel renders one row per person with a column per server and keeps the Plex note", () => {
+  const panel = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-panel.js"), "utf8");
+  assert.match(panel, /groupPeopleByName\(_people, columns\)/);
+  assert.match(panel, /selectionFromRows\(_rows,/);
+  assert.match(panel, /data-setup-tick="\$\{key\}"/);
+  assert.match(panel, /data-setup-name="\$\{id\}"/);
+  assert.match(panel, /disabled placeholder="Can't be added"/);
+  assert.match(panel, /setup-list-note/);
+  assert.match(panel, /"Plekt signs in as this"/);
+  assert.match(panel, /`Linked to \$\{person\.linkedUser\}`/);
+});
+
+test("user cards show no watched pill and Plex link states as a dot with plain text", () => {
+  const read = (file) => fs.readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8");
+  const cards = read("public/modules/user-setup-cards.js");
+  assert.doesNotMatch(cards, /watched<\/span>/);
+  assert.doesNotMatch(cards, /status-pill status-success">Signed in/);
+  assert.match(cards, /<span class="status-dot is-ok">Signed in<\/span>/);
+  assert.match(cards, /<span class="status-dot is-warning">Needs Link Plex again<\/span>/);
+  assert.match(cards, /link-remote is-empty">Not linked/);
+  const styles = read("public/styles.css");
+  assert.doesNotMatch(styles, /\.user-stats/);
+});
+
+test("Link Emby / Link Jellyfin on a user card offers only people Add from server could add", () => {
+  const section = { people: [emby, { ...emby, remoteUserId: "e-own", ownConnection: true }, { ...ben, linkedUser: "ben" }, { ...emby, remoteUserId: "" }, { ...ben, remoteUserId: "e-cara", remoteUsername: "Cara", disabled: true }] };
+  assert.deepEqual(linkablePeople(section).map((person) => person.remoteUserId), ["e-anna", "e-cara"]);
+  assert.deepEqual(linkablePeople(undefined), []);
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(cards, /_servers\[provider\] \? unlinkedRow\(name, provider, status\.personal\?\.\[provider\]\)/, "only connected servers without a link get Link <server>");
+  assert.match(cards, /data-setup-link="\$\{provider\}">Link \$\{label\}<\/button>/);
+  assert.match(cards, /requestJson\("\/api\/users\/server-people"\)/);
+  assert.match(cards, /action: "add", provider: person\.provider, serverId: person\.serverId, remoteUserId: person\.remoteUserId/);
+  assert.match(cards, /<select class="field" data-setup-link-person/);
+});
+
+test("a link overridden by the user's own connection is explained on the card and can be replaced", () => {
+  const failed = describeImport({ status: "failed", providers: { emby: { status: "failed", code: "PERSONAL_CONNECTION" }, jellyfin: { status: "failed", code: "PERSONAL_CONNECTION" } } });
+  assert.deepEqual(failed, { tone: "warning", running: false, text: "Emby and Jellyfin not imported: their own Emby and Jellyfin connection overrides the link. Choose Use link to replace it." });
+  assert.equal(describeImport({ status: "failed", providers: { emby: { status: "failed", code: "NOT_LINKED" } } }).text, "History import failed for Emby.");
+  assert.equal(setupErrorMessage({ code: "PERSONAL_CONNECTION", error: "anna has their own Emby connection; linking replaces it." }), "anna has their own Emby connection; linking replaces it.");
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(cards, /<span class="status-dot is-warning">\$\{personal === "other_server" \? "Overridden by their own connection to another server" : "Overridden by their own connection"\}<\/span>/);
+  assert.match(cards, /data-setup-use-link="\$\{provider\}">\$\{confirming \? "Replace their connection" : "Use link"\}/);
+  assert.match(cards, /has their own \$\{label\} connection; linking replaces it\./);
+  assert.match(cards, /replacePersonal: _status\.get\(name\)\?\.personal\?\.\[person\.provider\] === "same_server"/);
+  assert.match(cards, /replacePersonal: true/);
+});
+
+test("an old NOT_LINKED failure on an overridden link reads as the override, and link notices sit under their row", () => {
+  const old = { status: "failed", providers: { emby: { status: "failed", code: "NOT_LINKED" }, jellyfin: { status: "failed", code: "NOT_LINKED" } } };
+  assert.equal(describeImport(old, { overridden: ["emby", "jellyfin"] }).text, "Emby and Jellyfin not imported: their own Emby and Jellyfin connection overrides the link. Choose Use link to replace it.");
+  const partly = describeImport(old, { overridden: ["emby"] });
+  assert.deepEqual([partly.tone, partly.text], ["error", "History import failed for Jellyfin."], "a real failure stays red");
+  assert.deepEqual(partly.note, { tone: "warning", text: "Emby not imported: their own Emby connection overrides the link. Choose Use link to replace it." });
+  assert.equal(describeImport(old).text, "History import failed for Emby, Jellyfin.");
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(cards, /class="message link-row-message"/);
+  assert.match(cards, /rowMessage\?\.provider === provider \? withRowNote\(row, rowMessage\)/);
+  assert.match(cards, /Click Replace their connection to confirm\.`, "warning", provider\)/);
+  assert.match(cards, /`\$\{label\} linked\.\$\{replaced\}\$\{imported\} New \$\{label\} plays go to \$\{name\}\.`, "success", provider\)/);
+  assert.match(cards, /unlinked\.\$\{plexNote\}[^`]*`, "success", provider\)/);
+  assert.match(cards, /document\.addEventListener\("click", cancelUseConfirm, true\)/);
+  // The card notice lives inside the Links box, not after it.
+  assert.match(cards, /<\/div>\s*<p class="message" role="status" aria-live="polite" data-tone="\$\{cardMessage\?\.tone \|\| "muted"\}" data-setup-card-status>[^\n]*\n\s*<\/div>/);
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/styles.css"), "utf8");
+  assert.match(styles, /\.link-row-message \{\s*grid-column: 1 \/ -1;/);
+});
+
+test("a finished import with an overridden provider is a success line plus a separate amber note", () => {
+  // manageduser after Use link on Emby: Emby finished, Jellyfin's older run failed because their own connection overrides it.
+  const summary = { status: "complete", providers: { emby: { status: "complete", imported: 0, skipped: 10, failed: 0 }, jellyfin: { status: "failed", imported: 0, skipped: 0, failed: 0, code: "NOT_LINKED" } } };
+  const line = describeImport(summary, { overridden: ["jellyfin"] });
+  assert.deepEqual(line, {
+    tone: "success",
+    running: false,
+    text: "History import finished: 0 imported, 10 skipped (partial plays or already recorded)",
+    note: { tone: "warning", text: "Jellyfin not imported: their own Jellyfin connection overrides the link. Choose Use link to replace it." },
+  });
+  const withRealFailure = describeImport({ status: "complete", providers: { emby: { status: "complete", imported: 2 }, plex: { status: "failed", code: "IMPORT_FAILED" }, jellyfin: { status: "failed", code: "PERSONAL_CONNECTION" } } });
+  assert.equal(withRealFailure.tone, "error");
+  assert.equal(withRealFailure.text, "History import finished: 2 imported, 0 skipped (partial plays or already recorded). Plex could not be imported.");
+  assert.equal(withRealFailure.note.tone, "warning");
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(cards, /importLine\.note \? `<span class="message" data-tone="\$\{importLine\.note\.tone\}">/);
+  assert.match(cards, /_messages\.get\(name\)\.untilImportDone = true/);
+  assert.match(cards, /message\.untilImportDone && status && !status\.importRunning && status\.historyImport\?\.status !== "running"/);
+});
+
+test("each Links row shows the server it points to, or Unknown server", () => {
+  const addresses = { emby: { serverId: "emby-1", address: "emby.example.com" }, jellyfin: { serverId: "", address: "jf.lan:8096" }, plex: { serverId: "plex-1", address: "Home Plex" } };
+  assert.equal(linkServerLabel("emby", { serverId: "emby-1" }, addresses), "emby.example.com");
+  assert.equal(linkServerLabel("emby", { serverId: "old-server" }, addresses), "Unknown server", "a link for a server that is no longer connected");
+  assert.equal(linkServerLabel("jellyfin", { serverId: "jf-anything" }, addresses), "jf.lan:8096", "no saved server ID: the connected server");
+  assert.equal(linkServerLabel("plex", null, addresses), "Home Plex", "a Not linked row shows the server it would link to");
+  assert.equal(linkServerLabel("emby", null, {}), "");
+  assert.equal(linkServerLabel("plex", { serverId: "plex-1" }, {}), "Unknown server");
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(cards, /withServerLine\(html, linkServerLabel\(provider, byProvider\(provider\), _serverAddresses\)\)/);
+  assert.match(cards, /`<span class="link-server">\$\{escapeHtml\(label\)\}<\/span>`/);
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/styles.css"), "utf8");
+  assert.match(styles, /\.link-server \{\s*display: block;[\s\S]*?overflow-wrap: anywhere;/);
+});
+
+test("user card headings show media server icons in a fixed column and order, with safe labels", async () => {
+  const { serverIcons } = await import("../public/modules/user-setup-logic.js");
+  assert.deepEqual(serverIcons([
+    { provider: "jellyfin", account: "lasikieload", address: "jf.example.com:8920" },
+    { provider: "emby", account: "LasikieLoad", address: "emby.example.com" },
+    { provider: "plex", account: "", address: "Home Plex" },
+    { provider: "trakt", account: "x" },
+  ]), [
+    { provider: "plex", label: "Plex on Home Plex" },
+    { provider: "emby", label: "Emby: LasikieLoad on emby.example.com" },
+    { provider: "jellyfin", label: "Jellyfin: lasikieload on jf.example.com:8920" },
+  ]);
+  assert.deepEqual(serverIcons(undefined), []);
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(cards, /role="img" aria-label="\$\{escapeAttribute\(icon\.label\)\}" title="\$\{escapeAttribute\(icon\.label\)\}">\$\{platformIconMarkup\(icon\.provider, "user-card-server-icon"\)\}/);
+  assert.match(cards, /card\.hasAttribute\("data-install-admin"\) \? _adminServers/);
+  const users = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/settings-users.js"), "utf8");
+  // Order: name, icons, role, access, state, uptime (rightmost).
+  assert.match(users, /<span class="sync-heading-title user-card-name">[^\n]*\n\s*<span class="user-card-servers" data-user-card-servers><\/span>\n\s*<span class="user-card-meta user-card-role">[^\n]*\n\s*<span class="user-card-meta user-card-access">[^\n]*\n\s*<span class="user-card-state">[^\n]*\n\s*<span class="user-card-meta user-card-detail">/);
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/styles.css"), "utf8");
+  assert.match(styles, /grid-template-columns: minmax\(0, 1fr\) 4\.65rem minmax\(0, 1fr\) 6\.75rem 6\.25rem 5\.75rem 8\.5rem;/, "icons centred in the free space, fixed columns after");
+  assert.match(styles, /\.user-card-servers \{\s*display: flex;\s*align-items: center;\s*justify-content: center;\s*gap: 0\.75rem;/, "icons centred with a clear gap");
+  assert.match(styles, /\.user-card-server \{[^}]*width: 1\.05rem;/, "fixed icon slots");
+  assert.match(cards, /SERVER_ICON_ORDER\.map\(\(provider\) => \{[\s\S]*?class="user-card-server is-empty" data-server="\$\{provider\}" aria-hidden="true"/, "empty slots are kept so a server sits in the same place on every card");
+  assert.match(styles, /\.user-card-state \{\s*flex: 0 0 auto;\s*justify-content: flex-end;\s*order: 2;/, "phones: state stays on the first row");
+  assert.doesNotMatch(styles.match(/\.user-card-server \{[^}]*\}/)[0], /background|border|radius/, "no pill");
 });

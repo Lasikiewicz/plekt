@@ -28,16 +28,36 @@
 //   the background (utils/userHistoryImport.js), or { queued: false, code }.
 // POST users/:name/links
 //   body { action: "add"|"remove", provider, serverId, remoteUserId, remoteUsername }
-//   Add is Emby/Jellyfin only (409 LINK_TAKEN / ACCOUNT_TAKEN as above);
+//   Add is Emby/Jellyfin only (409 LINK_TAKEN / ACCOUNT_TAKEN as above, 409
+//   IMPORT_RUNNING while the user's history import runs). A new link starts the
+//   same one-time history import as add-from-server for that account (backup
+//   first, rows already recorded are skipped, nothing re-propagated); webhook
+//   plays route through the link as for an added user (webhookUserRouting.js).
+//   When the user has their own connection for that provider on the same
+//   server, add needs replacePersonal: true (else 409 PERSONAL_CONNECTION): the
+//   user's watch history is backed up, their personal connection is disabled
+//   with its credentials wiped (local only, as Plex unlink does), then the link
+//   is saved and the import started. The same request re-applies an existing
+//   link that their connection overrides ("Use link"). A personal connection to
+//   another server is never replaced (409 PERSONAL_OTHER_SERVER).
 //   remove works for any provider and keeps history.
-//   -> { ok, removed?, links }
+//   -> { ok, added?, replacedPersonal?, removed?, links, historyImport? }
 // POST users/:name/plex/link            -> { flowId, authUrl, expiresAt }
 // GET  users/:name/plex/link/:flowId    -> { status: "pending"|"authorised"|"linked", account?, serverAccessible? }
 // POST users/:name/plex/link/:flowId    -> { ok, link } once the person has signed in
 //   Saves a personal Plex connection on the administrator's Plex server in the
 //   target user's data (their own token) and a Plex link with their plex.tv ID.
 // GET  users/setup-status
-//   -> { users: [{ username, hasPassword, links, plexSetup, watchCount, importRunning, historyImport }] }
+//   -> { users: [{ username, hasPassword, links, plexSetup, watchCount, importRunning, historyImport,
+//                  personal: { emby, jellyfin } ("none"|"same_server"|"other_server": their own connection),
+//                  mediaServers: [{ provider, account, address }] the servers their plays come from now:
+//                  an active link (Plex only when signed in) or their own active connection, in the
+//                  order Plex, Emby, Jellyfin; address is host[:port] or a server name, never a URL or key }],
+//        servers: { emby, jellyfin } (true when the administrator has that server connected),
+//        admin: { mediaServers } for the install administrator's own card,
+//        serverAddresses: { emby, jellyfin, plex } each { serverId, address } or null: the
+//        administrator's server a link points to, as host[:port] only (no scheme, path, query,
+//        user info or token; a Plex server's name when its address is a plex.direct one) }
 //   plexSetup is { state: "linked"|"not_linked"|"needs_relink", reason? }: Plex counts as
 //   set up only with a Plex link for the administrator's server whose account matches the
 //   user's own saved Plex connection (utils/userLinks.js plexSetupState). A Tautulli user
@@ -55,6 +75,7 @@ import { isInstallAdminPrincipal, isSameOrigin, requireAdmin } from "../utils/au
 import { sendJson, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig } from "../utils/configStore.js";
+import { hasPersonalConnection, personalConnectionServer } from "../utils/linkedProviderConfig.js";
 import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnection, getAuthFlow, getMediaConnection, getPlexLegacyAuthDevice, saveMediaConnection } from "../utils/mediaConnectionRepo.js";
 import { createPlexPin, plexAuthUrl, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
@@ -63,7 +84,7 @@ import { ADMINISTRATOR_ROLE, USER_ROLE, addUserAccount, findUser, isAdminUserNam
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
 import { addLink, findLinkByRemote, listLinksForUser, normalizeLink, plexSetupState, removeLink } from "../utils/userLinks.js";
 import { listTautulliPeople, loadAdminServerConfig, loadServerPeople, resolveEmbyLikeServerId } from "../utils/serverPeople.js";
-import { isHistoryImportRunning, loadImportSummary, startHistoryImport, TAUTULLI_USER_ID_PATTERN } from "../utils/userHistoryImport.js";
+import { backupBeforeLinkReplace, isHistoryImportRunning, loadImportSummary, startHistoryImport, TAUTULLI_USER_ID_PATTERN } from "../utils/userHistoryImport.js";
 import { plexAccount, plexResources, requestFingerprint, requireMediaAuthAdmin, verifyPlexServer } from "./mediaAuth.js";
 
 const NAME = "([a-z\\d_-]{1,32})";
@@ -149,29 +170,130 @@ async function handleServerPeople(req, res) {
 // Watched rows only: unwatched/unplayed markers are not plays.
 const WATCH_COUNT_SQL = "SELECT COUNT(*) AS c FROM watch_history WHERE sync_action IS NULL OR sync_action NOT IN ('unwatched', 'unplayed')";
 
-function userSetupStatus(user, adminServerId) {
+const EMBY_LIKE = ["emby", "jellyfin"];
+
+// The administrator's Emby/Jellyfin server identity for comparing a user's
+// personal connection (the link's server ID when the admin config has none).
+function adminServerOf(admin, provider, serverId = "") {
+  return { serverId: admin[provider]?.serverId || serverId, baseUrl: admin[provider]?.baseUrl || "" };
+}
+
+// Run in the user's context: their personal Emby/Jellyfin connection per provider.
+async function personalConnections(name, admin) {
+  const stored = await loadMediaConfig({ resolveConnections: false });
+  const links = listLinksForUser(name);
+  return Object.fromEntries(EMBY_LIKE.map((provider) => {
+    const link = links.find((entry) => entry.provider === provider);
+    return [provider, personalConnectionServer(provider, stored?.[provider], adminServerOf(admin, provider, link?.serverId))];
+  }));
+}
+
+// A server address for display (see serverAddress): a plex.direct host is a
+// long generated name, so a Plex server's name is used instead.
+function displayAddress(baseUrl, serverName, { preferName = false } = {}) {
+  const host = serverAddress(baseUrl);
+  if (preferName && (!host || /\.plex\.direct(:\d+)?$/i.test(host))) return String(serverName || host || "");
+  return host || String(serverName || "");
+}
+
+// Run in a user's (or the administrator's) context: their own active
+// connection for a provider as { provider, account, address }, or null.
+function ownMediaServer(provider, storedSection = {}) {
+  const connection = getMediaConnection(provider);
+  if (connection) return { provider, account: String(connection.remoteUsername || ""), address: displayAddress(connection.baseUrl, connection.serverName, { preferName: provider === "plex" }) };
+  if (provider === "plex" || storedSection?.disabled || !hasPersonalConnection(provider, storedSection)) return null;
+  return { provider, account: String(storedSection.username || ""), address: displayAddress(storedSection.baseUrl, storedSection.serverName) };
+}
+
+// Run in the user's context: the servers their plays come from now.
+async function userMediaServers(links, plexSetup, personal, admin, addresses) {
+  const stored = await loadMediaConfig({ resolveConnections: false });
+  const servers = [];
+  const plexLink = links.find((link) => link.provider === "plex");
+  if (plexLink && plexSetup.state === "linked") servers.push({ provider: "plex", account: plexLink.remoteUsername || "", address: addresses.plex?.address || "" });
+  else {
+    const own = ownMediaServer("plex");
+    if (own) servers.push(own);
+  }
+  for (const provider of EMBY_LIKE) {
+    if (personal[provider] !== "none") {
+      const own = ownMediaServer(provider, stored?.[provider]);
+      if (own) servers.push(own);
+      continue;
+    }
+    const link = links.find((entry) => entry.provider === provider);
+    const section = admin[provider];
+    if (link && section?.configured && (!section.serverId || section.serverId === link.serverId)) {
+      servers.push({ provider, account: link.remoteUsername || "", address: addresses[provider]?.address || "" });
+    }
+  }
+  return servers;
+}
+
+// The install administrator's own connections for their card.
+async function adminMediaServers() {
+  return runAsAdmin(async () => {
+    const stored = await loadMediaConfig({ resolveConnections: false });
+    return ["plex", ...EMBY_LIKE].map((provider) => ownMediaServer(provider, stored?.[provider])).filter(Boolean);
+  });
+}
+
+async function userSetupStatus(user, admin, addresses = {}) {
   const name = user.name;
   let watchCount = null;
   let historyImport = null;
   let connection = null;
+  let personal = { emby: "none", jellyfin: "none" };
+  let mediaServers = [];
+  const links = listLinksForUser(name);
   try {
-    runWithUserContext({ name, role: "user", dataDir: tenantDataDir(name, DATA_DIR) }, () => {
+    await runWithUserContext({ name, role: "user", dataDir: tenantDataDir(name, DATA_DIR) }, async () => {
       watchCount = Number(db.prepare(WATCH_COUNT_SQL).get()?.c) || 0;
       historyImport = loadImportSummary();
       connection = getMediaConnection("plex");
+      personal = await personalConnections(name, admin);
+      const plexSetup = plexSetupState({ links, connection, adminServerId: admin.plex.serverId });
+      mediaServers = await userMediaServers(links, plexSetup, personal, admin, addresses);
     });
   } catch {
     // A user whose data can't be opened still gets their links listed.
   }
-  const links = listLinksForUser(name);
-  return { username: name, hasPassword: Boolean(user.passwordHash), links, plexSetup: plexSetupState({ links, connection, adminServerId }), watchCount, importRunning: isHistoryImportRunning(name), historyImport };
+  return { username: name, hasPassword: Boolean(user.passwordHash), links, plexSetup: plexSetupState({ links, connection, adminServerId: admin.plex.serverId }), watchCount, importRunning: isHistoryImportRunning(name), historyImport, personal, mediaServers };
+}
+
+// host[:port] of a server URL for display: no scheme, path, query, user info
+// or token. "" when the URL can't be parsed.
+export function serverAddress(rawUrl) {
+  try {
+    const url = new URL(String(rawUrl || "").trim());
+    if (!["http:", "https:"].includes(url.protocol) || !url.hostname) return "";
+    return `${url.hostname}${url.port ? `:${url.port}` : ""}`;
+  } catch {
+    return "";
+  }
+}
+
+// The administrator's server each link type points to, for the Links rows.
+function adminServerAddresses(admin) {
+  const entry = (section, { preferName = false } = {}) => {
+    const address = displayAddress(section?.baseUrl, section?.serverName, { preferName });
+    return address ? { serverId: String(section?.serverId || ""), address } : null;
+  };
+  return {
+    emby: admin.emby?.configured ? entry(admin.emby) : null,
+    jellyfin: admin.jellyfin?.configured ? entry(admin.jellyfin) : null,
+    plex: admin.plex?.serverId ? entry(admin.plex, { preferName: true }) : null,
+  };
 }
 
 async function handleUserSetupStatus(req, res) {
   if (req.method !== "GET") return methodNotAllowed(res);
-  const adminServerId = (await loadAdminServerConfig()).plex.serverId;
-  const users = listNonAdminUsers(DATA_DIR).filter((user) => [USER_ROLE, ADMINISTRATOR_ROLE].includes(user.role)).map((user) => userSetupStatus(user, adminServerId));
-  return sendJson(res, { users }, 200, { "Cache-Control": "no-store" });
+  const admin = await loadAdminServerConfig();
+  const serverAddresses = adminServerAddresses(admin);
+  const users = [];
+  for (const user of listNonAdminUsers(DATA_DIR).filter((entry) => [USER_ROLE, ADMINISTRATOR_ROLE].includes(entry.role))) users.push(await userSetupStatus(user, admin, serverAddresses));
+  const servers = { emby: Boolean(admin.emby?.configured), jellyfin: Boolean(admin.jellyfin?.configured) };
+  return sendJson(res, { users, servers, serverAddresses, admin: { mediaServers: await adminMediaServers() } }, 200, { "Cache-Control": "no-store" });
 }
 
 async function handleAddFromServer(req, res, principal) {
@@ -237,6 +359,31 @@ async function handleAddFromServer(req, res, principal) {
   return sendJson(res, { ok, users: results }, ok ? 201 : 200);
 }
 
+// Before an Emby/Jellyfin link is added or re-applied: the user's personal
+// connection for that provider on the administrator's server overrides links,
+// so with replacePersonal it is backed up and disconnected (credentials wiped,
+// local only). Returns true when one was replaced.
+async function replacePersonalConnection(name, context, link, admin, replacePersonal) {
+  const label = PROVIDER_LABELS[link.provider];
+  return runWithUserContext(context, async () => {
+    const stored = await loadMediaConfig({ resolveConnections: false });
+    const state = personalConnectionServer(link.provider, stored?.[link.provider], adminServerOf(admin, link.provider, link.serverId));
+    if (state === "none") return false;
+    if (state === "other_server") throw fail(`${name} has their own ${label} connection to another server, so it can't be replaced from here.`, 409, "PERSONAL_OTHER_SERVER");
+    if (!replacePersonal) throw fail(`${name} has their own ${label} connection; linking replaces it.`, 409, "PERSONAL_CONNECTION");
+    try {
+      await backupBeforeLinkReplace();
+    } catch {
+      throw fail(`Plekt could not back up ${name}'s watch history, so their ${label} connection was not changed.`, 500, "BACKUP_FAILED");
+    }
+    disableMediaConnection(link.provider);
+    // A manual URL and key in their settings is a personal connection too.
+    const after = await loadMediaConfig({ resolveConnections: false });
+    if (hasPersonalConnection(link.provider, after?.[link.provider])) disableStoredLegacyCredential(link.provider, "", { authMode: "account" });
+    return true;
+  });
+}
+
 async function handleLinks(req, res, rawName) {
   if (req.method !== "POST") return methodNotAllowed(res);
   const { name } = targetUser(rawName);
@@ -257,9 +404,18 @@ async function handleLinks(req, res, rawName) {
   const admin = await loadAdminServerConfig();
   await checkEmbyLikeLink(link, admin, {});
   assertLinkFree(link, name, admin);
+  // Refused rather than linked without its import: a second import can't start while one runs.
+  if (isHistoryImportRunning(name)) throw fail("A history import is already running for this user. Try again when it finishes.", 409, "IMPORT_RUNNING");
+  const replacedPersonal = await replacePersonalConnection(name, targetUser(name).context, link, admin, body?.replacePersonal === true);
   const result = addLink(name, link);
-  if (result.added) audit(req, "users.link-added", { name, provider: link.provider });
-  return sendJson(res, { ok: true, added: result.added, links: listLinksForUser(name) });
+  // A new link (or one their own connection overrode until now) brings in that
+  // account's past history once, as add-from-server does.
+  const historyImport = result.added || replacedPersonal
+    ? await startHistoryImport(name, [result.link]).catch(() => ({ queued: false, code: "IMPORT_NOT_STARTED" }))
+    : { queued: false, code: "ALREADY_LINKED" };
+  if (replacedPersonal) audit(req, "users.personal-connection-replaced", { name, provider: link.provider });
+  if (result.added || replacedPersonal) audit(req, "users.link-added", { name, provider: link.provider, historyImport: historyImport.queued === true });
+  return sendJson(res, { ok: true, added: result.added, replacedPersonal, links: listLinksForUser(name), historyImport });
 }
 
 async function handlePlexStart(req, res, principal, rawName) {

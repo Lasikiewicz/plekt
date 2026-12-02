@@ -467,10 +467,15 @@ details.issue-category,
   outline-offset: 2px;
 }
 
+/* The Settings landing page sits in the same column as the Settings panes, so
+   it takes the same width limits and gap (.settings-pane). */
 .settings-overview {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .settings-overview-header {
@@ -642,10 +647,6 @@ html.light-mode .settings-disclosure {
 }
 
 @media (max-width: 40rem) {
-  .settings-overview {
-    gap: var(--space-5);
-  }
-
   .settings-pane .settings-card,
   .settings-pane .sync-panel,
   .settings-pane .logs-panel,
@@ -26103,46 +26104,39 @@ details.sync-match-report > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* ── Grouped settings overview ─────────────────────────────────────────── */
+/* Each landing card matches a Settings section card: the same border, radius
+   and inner padding as a section heading (var(--space-3)), and its tone from
+   the shared Settings depth rules. It never grows past its column. */
 .settings-group-section {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  width: 100%;
   min-width: 0;
-  padding: var(--space-4) var(--space-4);
-  border: 1px solid var(--line);
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: #202428;
   color: var(--text);
   font: inherit;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
 .settings-group-section:hover,
 .settings-group-section:focus-visible {
-  border-color: var(--line-strong);
-  background: color-mix(in srgb, #1a1a1a, white 8%);
-  transform: translateY(-2px);
-}
-
-/* Settings landing cards use the sidebar surface in both dark themes. */
-html:not(.light-mode):root .settings-group-section,
-html:not(.light-mode):root .settings-group-section:hover,
-html:not(.light-mode):root .settings-group-section:focus-visible {
-  background: #1f242c;
-}
-
-html.light-mode .settings-group-section {
-  background: var(--panel-2);
-}
-
-html.light-mode .settings-group-section:hover,
-html.light-mode .settings-group-section:focus-visible {
-  background: color-mix(in srgb, var(--panel-2), black 4%);
+  border-color: var(--blue);
 }
 
 .settings-group-section:focus-visible {
@@ -26152,8 +26146,8 @@ html.light-mode .settings-group-section:focus-visible {
 
 .settings-group-heading {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 0.94rem;
+  font-weight: 600;
   color: var(--text);
   text-transform: none;
   letter-spacing: 0;
@@ -31517,6 +31511,26 @@ html.light-mode .manual-watch-review-inline-bar {
   gap: var(--space-3);
 }
 
+/* Settings > Media Servers: the section only spaces the Monitored libraries
+   disclosure below the server one; the disclosure is the nested box (border,
+   radius and tone from the shared Settings rules). */
+.settings-pane .library-monitoring-section {
+  margin-top: var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.library-monitoring-body-actions {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.library-monitoring-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .library-monitoring-header {
   display: flex;
   flex-wrap: wrap;
@@ -34867,27 +34881,27 @@ body #statsTopbarControls .stats-filter-field .field {
   background: var(--brand-main);
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-menu) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-main) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-menu) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-main) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-menu) !important;
   background-image: none !important;
 }
@@ -38652,11 +38666,9 @@ body.person-detail-active #pageTopbarActions {
 }
 
 
-/* Settings > Users: the admin's controls inside one user's box, one row per control. */
-.users-stats-panel {
-  gap: var(--space-3) !important;
-}
-
+/* Settings > Users "Multi-user stats": a settings-row card like the other Users
+   sections, so the canonical card padding, heading and gaps apply. The tiles
+   take their tone from the shared Settings depth rules. */
 .users-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
@@ -38669,7 +38681,6 @@ body.person-detail-active #pageTopbarActions {
   padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--brand-main);
 }
 
 .users-stat dt {
@@ -38683,13 +38694,6 @@ body.person-detail-active #pageTopbarActions {
   font-size: 1rem;
   font-weight: 650;
   overflow-wrap: anywhere;
-}
-
-.users-stats-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  text-align: right;
 }
 
 .settings-pane #addUserForm .users-add-user-grid > .field-label {
@@ -38758,15 +38762,13 @@ details.sync-tool-details > .tool-item-row.user-options {
   padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--brand-menu);
   min-width: 0;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: border-color 160ms ease;
 }
 
 .user-options-grid > .user-option:hover,
 .user-options-grid > .user-option:focus-within {
   border-color: var(--blue);
-  background: var(--panel-3);
 }
 
 .settings-card .user-options-grid > form.user-option {
@@ -38813,11 +38815,6 @@ details.sync-tool-details > .tool-item-row.user-options {
 .user-option-actions > .field {
   width: min(12rem, 100%);
   max-width: 100%;
-}
-
-html #settings-view .settings-row-main .user-options-grid :is([data-user-rename-form], [data-user-password-form]) .field:not(#syncTuningFields):not(#syncTuningFields):not(#syncTuningFields):not(#syncTuningFields) {
-  background: var(--brand-main) !important;
-  background-image: none !important;
 }
 
 .user-option-card > .user-option-actions {
@@ -39950,28 +39947,90 @@ html.light-mode .remote-restore-group {
 }
 
 .setup-group-head span,
-.setup-row-name small {
+.setup-list-note {
   color: var(--muted);
   font-size: 0.74rem;
 }
 
-.setup-rows,
+/* Surfaces (list, links box, option boxes) get their tone from the shared
+   Settings depth rules; only borders and layout live here. */
+.setup-list,
 .link-list {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--brand-menu);
 }
 
+/* One row per person: name, one cell per connected server, Plekt username. */
 .setup-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(9rem, 12rem);
+  grid-template-columns: minmax(6rem, 1fr) repeat(var(--setup-cols, 3), minmax(4.5rem, 7rem)) minmax(8rem, 11rem);
   align-items: center;
   gap: var(--space-3);
   padding: 0.55rem var(--space-3);
   border-top: 1px solid var(--line);
+}
+
+.setup-ticks {
+  display: contents;
+}
+
+.setup-list-head {
+  padding-block: 0.4rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.setup-list-head [title] {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.setup-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+label.setup-cell {
   cursor: pointer;
+}
+
+.setup-cell small,
+.setup-cell-none {
+  color: var(--muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.setup-cell-label {
+  display: none;
+}
+
+.setup-list-note {
+  margin: 0;
+}
+
+.user-setup-card[hidden] {
+  display: none;
+}
+
+/* The Links box sits at the same depth as the Options and Backups / Restore
+   disclosures below it, so it shares their border. */
+.user-setup-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
 }
 
 .setup-row:first-child,
@@ -40018,11 +40077,10 @@ html.light-mode .remote-restore-group {
   padding: var(--space-3);
   border: 1px solid var(--nav-active-border);
   border-radius: var(--radius);
-  background: var(--nav-active-bg);
 }
 
 .setup-summary-head {
-  color: var(--nav-active-text);
+  color: var(--text);
   font-size: 0.78rem;
   font-weight: 800;
 }
@@ -40113,8 +40171,23 @@ html.light-mode .setup-error p {
   overflow-wrap: anywhere;
 }
 
+/* The server a link points to: muted, under the account name, wrapping on phones. */
+.link-server {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 .link-remote.is-empty {
   color: var(--muted);
+}
+
+/* Plex link states use the shared Settings status style (.status-dot, end of file). */
+.link-remote > .status-dot:not(:first-child) {
+  margin-left: var(--space-1);
 }
 
 .link-pending {
@@ -40124,6 +40197,44 @@ html.light-mode .setup-error p {
   gap: var(--space-2);
   padding-top: var(--space-2);
   border-top: 1px dashed var(--line-strong);
+}
+
+/* A notice about one link: a full-width line under its row, inside the Links box. */
+.link-row-message {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-setup-links > .message {
+  margin: 0;
+}
+
+.user-setup-links > .message:empty {
+  display: none;
+}
+
+.link-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Link Emby / Link Jellyfin picker on a user card. */
+.link-picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.link-picker-controls .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .copy-field {
@@ -40167,7 +40278,6 @@ html.light-mode .setup-error p {
   font-size: 0.72rem;
 }
 
-.user-stats,
 .import-line {
   display: flex;
   align-items: center;
@@ -40177,6 +40287,10 @@ html.light-mode .setup-error p {
 
 .import-line .message {
   margin: 0;
+}
+
+.import-line > .message + .message {
+  flex-basis: 100%;
 }
 
 .import-line .progress {
@@ -40207,13 +40321,53 @@ html.light-mode .setup-error p {
 }
 
 @media (max-width: 760px) {
+  /* Phones: name and Plekt username on one line, the server ticks as small
+     labelled chips under them; servers the person isn't on are left out. */
+  .setup-list-head {
+    display: none;
+  }
+
   .setup-row {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem);
     row-gap: var(--space-2);
+  }
+
+  .setup-row-name {
+    grid-column: 1;
+    grid-row: 1;
   }
 
   .setup-row .field {
     grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .setup-ticks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .setup-cell {
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+
+  .setup-cell.is-absent {
+    display: none;
+  }
+
+  .setup-cell-label {
+    display: inline;
+    font-size: 0.78rem;
+    font-weight: 700;
   }
 
   .link-row {
@@ -40293,6 +40447,206 @@ html.light-mode .setup-error p {
   }
 }
 
+/* Settings > Users: collapsed user cards (settings-users.js). The heading is one
+   grid on every card (name, state pill, detail, role, access) so the right-hand
+   columns line up from card to card; empty cells keep their space. Narrow cards
+   (and phones) relax to a wrapping line. The card body's boxes take their tone
+   from the shared Settings depth rules. */
+.users-list .settings-card[data-user-card] {
+  container: user-card / inline-size;
+}
+
+.settings-pane .settings-row-main > .settings-card > details.user-card-details {
+  padding: 0 !important;
+}
+
+.user-card-head {
+  display: grid;
+  /* name | icons | free space | role, access, state, detail (uptime). The name
+     and the free space share the room equally, so the fixed-width icon group
+     sits in the middle between the name's start and the role column, at the
+     same place on every card whatever the name's length. */
+  grid-template-columns: minmax(0, 1fr) 4.65rem minmax(0, 1fr) 6.75rem 6.25rem 5.75rem 8.5rem;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.settings-pane .settings-row-main > .settings-card > div.user-card-head {
+  padding: var(--space-3) !important;
+  gap: var(--space-1) var(--space-3) !important;
+}
+
+summary.user-card-summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+summary.user-card-summary::-webkit-details-marker {
+  display: none;
+}
+
+summary.user-card-summary:focus {
+  outline: none;
+}
+
+summary.user-card-summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+details.user-card-details[open] > summary.user-card-summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.user-card-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.user-card-name > p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Media server icons (Plex, Emby, Jellyfin): a fixed column so cards with 0 to
+   3 icons stay lined up. Plain platform icons, no pill. */
+.user-card-name { grid-column: 1; }
+.user-card-servers { grid-column: 2; }
+.user-card-role { grid-column: 4; }
+.user-card-access { grid-column: 5; }
+.user-card-state { grid-column: 6; }
+.user-card-detail { grid-column: 7; }
+
+.user-card-servers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Fixed 1.05rem slots in Plex, Emby, Jellyfin order; an empty slot keeps its place. */
+.user-card-server {
+  display: inline-flex;
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  line-height: 0;
+}
+
+.user-card-server-icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  object-fit: contain;
+}
+
+.user-card-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.user-card-meta {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.user-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+/* A collapsed card's help shows only its heading; the help body (matched to
+   the card's height by prepareHelpReadMore) returns when the card opens. */
+.users-list .settings-row:has(> .settings-row-main details.user-card-details:not([open])) > .settings-row-help > .settings-card > :not(.section-heading) {
+  display: none !important;
+}
+
+/* Status lines on the cards and in Add from server keep readable contrast on
+   the light surfaces: the tone colour is mixed toward the theme text. */
+html.light-mode :is(#usersList, #userSetupPanel) .message[data-tone="success"] {
+  color: color-mix(in srgb, var(--green) 70%, var(--text));
+}
+
+html.light-mode :is(#usersList, #userSetupPanel) .message[data-tone="error"] {
+  color: color-mix(in srgb, var(--red) 80%, var(--text));
+}
+
+html.light-mode :is(#usersList, #userSetupPanel) .message[data-tone="warning"] {
+  color: color-mix(in srgb, var(--yellow) 65%, var(--text));
+}
+
+/* An open card must not turn the chevrons of its closed Options and Backups disclosures. */
+.user-card-details details:not([open]) > summary .accordion-chevron {
+  transform: none !important;
+}
+
+@container user-card (max-width: 48rem) {
+  .user-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  /* Row one: name, icons, state; row two: role, access, uptime. */
+  .user-card-name {
+    flex: 1 1 calc(100% - 13rem);
+    order: 0;
+  }
+
+  .user-card-servers {
+    flex: 0 0 auto;
+    order: 1;
+  }
+
+  .user-card-servers:not(:has(.user-card-server:not(.is-empty))) {
+    display: none;
+  }
+
+  .user-card-servers {
+    gap: 0.375rem;
+  }
+
+  .user-card-server.is-empty {
+    display: none;
+  }
+
+  .user-card-state {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    order: 2;
+  }
+
+  .user-card-meta {
+    flex: 0 1 auto;
+    order: 3;
+  }
+
+  .user-card-meta:empty {
+    display: none;
+  }
+
+  .user-card-meta:not(:empty) ~ .user-card-meta:not(:empty)::before {
+    content: "\00b7  ";
+  }
+}
+
 /* Minimal Settings for a signed-in user ("Add users from your server").
    Tautulli is the administrator's, so One Time Imports shows only the Netflix
    importer to any non-admin view (a user's own sign-in or the administrator's
@@ -40345,4 +40699,97 @@ html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
   .section-heading.sync-static-heading > div {
     flex-wrap: wrap;
   }
+}
+
+/* Settings status style: no pills anywhere in Settings. Every status pill or
+   badge inside #settings-view (and .status-dot, the class for new markup) is a
+   small coloured dot plus plain muted text, with no background, border or
+   rounded pill. The dot takes its colour from the meaning: success/ready green,
+   warning/pending amber, error/danger red, anything else muted. Pills outside
+   Settings (Dashboard, History, media pages, navbar) keep their own styles.
+   :not(#settings-status-dot) lifts these above per-section pill rules. */
+html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot, [hidden]) {
+  display: inline-flex;
+  align-items: center !important;
+  gap: 0.35rem !important;
+  width: auto !important;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  margin-block: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--muted) !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot)::before {
+  content: "" !important;
+  display: block !important;
+  flex: none !important;
+  width: 0.5rem !important;
+  height: 0.5rem !important;
+  border-radius: 50% !important;
+  background: var(--muted) !important;
+}
+
+html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-ready, .status-success, .status-ok, .is-ok, [data-status="success"], [data-status="ok"])::before {
+  background: var(--green) !important;
+}
+
+html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-warning, .status-pending, .is-warning, [data-status="pending"], [data-status="warning"], [data-status="partial"])::before {
+  background: var(--yellow) !important;
+}
+
+html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-error, .status-danger, .is-error, [data-status="error"], [data-status="failed"])::before {
+  background: var(--red) !important;
+}
+
+html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):empty {
+  display: none !important;
+}
+
+/* Settings card style: every Settings page uses the landing card treatment.
+   Top-level section titles (and the landing card titles) are 0.94rem medium
+   weight with the muted 0.9rem subtitle; section cards keep the canonical
+   var(--space-3) heading and body padding, 1px --line-strong border, the
+   --radius corners and the var(--space-3) gap between cards. Nested boxes and
+   disclosures keep the same border and radius with slightly tighter summary
+   padding and 0.88rem titles. Tones stay on the shared depth rules above.
+   The 760px heading rules still stack titles and subtitles on phones. */
+html #settings-view .section-heading :is(p, h2, h3):not(.status-pill),
+html #settings-view .settings-group-heading {
+  font-size: 0.94rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.35;
+}
+
+html #settings-view .settings-group-description {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+html #settings-view :is(details.sync-tool-details, details.sync-match-report, details.issue-category) {
+  border-radius: var(--radius) !important;
+}
+
+html #settings-view :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary.accordion-header {
+  padding: 0.625rem var(--space-3) !important;
+}
+
+html #settings-view :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary :is(.sync-tool-summary-title b, .sync-tool-summary-title strong),
+html #settings-view .user-option-copy > b {
+  font-size: 0.88rem;
+  font-weight: 600;
 }

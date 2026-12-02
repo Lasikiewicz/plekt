@@ -16,7 +16,7 @@ const { __setOutboundDnsLookupForTest } = await import("../server/src/utils/outb
 const { addLink, findLinkByRemote, listLinksForUser, removeLink } = await import("../server/src/utils/userLinks.js");
 const { BACKUP_COLLECTIONS, BROWSER_BACKUP_COLLECTIONS, getFullBackup, importCollectionBatch } = await import("../server/src/utils/backup.js");
 const { handleUserSetup, isUserSetupPath } = await import("../server/src/routes/userSetup.js");
-const { __waitForHistoryImports } = await import("../server/src/utils/userHistoryImport.js");
+const { __setHistoryImportHooks, __waitForHistoryImports, isHistoryImportRunning } = await import("../server/src/utils/userHistoryImport.js");
 const { handleLogin } = await import("../server/src/utils/auth.js");
 const { handleUserManage, handleUserPassword } = await import("../server/src/routes/users.js");
 const { handleConfig } = await import("../server/src/routes/admin.js");
@@ -115,10 +115,13 @@ async function call(path, { context = null, cookies = installCookies, ...options
   return res;
 }
 
-function assertNoSecrets(res) {
+// allowServerHosts: the install administrator's setup-status may show a server's
+// host[:port], but never a full URL, path, query or credential.
+function assertNoSecrets(res, { allowServerHosts = false } = {}) {
   const text = JSON.stringify(res.body);
   for (const secret of SECRETS) assert.ok(!text.includes(secret), `response leaked ${secret}`);
-  assert.ok(!/example\.test/.test(text), "response leaked a server URL");
+  if (allowServerHosts) assert.ok(!/https?:|\/\/|[?&](api_key|token|X-Plex-Token)=|@[a-z]/i.test(text), "response leaked a server URL or credential");
+  else assert.ok(!/example\.test/.test(text), "response leaked a server URL");
 }
 
 test.before(async () => {
@@ -227,8 +230,9 @@ test("an account that is another Plekt user's own Emby connection cannot be link
   assert.equal(findUser("fran2", dataDir), null);
   assert.equal(findLinkByRemote("emby", "emby-server-1", "emby-fran"), null);
   const own = await call("users/fran/links", { method: "POST", body: { action: "add", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-fran" } });
-  assert.equal(own.statusCode, 200, "the owner may link their own account");
-  await call("users/fran/links", { method: "POST", body: { action: "remove", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-fran" } });
+  assert.equal(own.statusCode, 409, "linking the owner's account would replace their own connection, so it must be confirmed");
+  assert.equal(own.body.code, "PERSONAL_CONNECTION");
+  assert.equal(findLinkByRemote("emby", "emby-server-1", "emby-fran"), null);
 });
 
 test("a Plex-only person with a Tautulli user and no links is added; an entry with neither is refused", async () => {
@@ -250,7 +254,7 @@ test("a Plex-only person with a Tautulli user and no links is added; an entry wi
 test("setup-status lists each added user's links, password state, watch count and import summary, with no secrets", async () => {
   const res = await call("users/setup-status");
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-  assertNoSecrets(res);
+  assertNoSecrets(res, { allowServerHosts: true });
   const byName = Object.fromEntries(res.body.users.map((user) => [user.username, user]));
   assert.ok(!byName.rootadmin, "the install administrator is not listed");
   assert.equal(byName.anna.hasPassword, false);
@@ -583,4 +587,204 @@ test("a linked Plex user with no library choice of their own uses the administra
   assert.equal(paused.statusCode, 200, JSON.stringify(paused.body));
   const pausedConfig = await runWithUserContext(tenant("dave"), () => loadMediaConfig());
   assert.deepEqual(pausedConfig.libraryMonitoring.plex.selectedIds, [], "a saved empty choice is the user's own and pauses monitoring");
+});
+
+test("linking an existing user from their card starts the same one-time history import and refuses while one runs", async () => {
+  addUserAccount({ dataDir, name: "gail", password: "GailPassword123!" });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const backups = [];
+  __setHistoryImportHooks({ backup: async (options) => { backups.push(options.reason); await gate; } });
+  try {
+    const add = await call("users/gail/links", { method: "POST", body: { action: "add", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-gail", remoteUsername: "Gail" } });
+    assert.equal(add.statusCode, 200, JSON.stringify(add.body));
+    assertNoSecrets(add);
+    assert.equal(add.body.added, true);
+    assert.deepEqual(add.body.historyImport, { queued: true });
+    assert.deepEqual(add.body.links.map((link) => [link.provider, link.remoteUserId]), [["emby", "emby-gail"]]);
+    assert.equal(isHistoryImportRunning("gail"), true);
+    assert.equal(findLinkByRemote("emby", "emby-server-1", "emby-gail").username, "gail", "webhook routing reads this link");
+
+    const busy = await call("users/gail/links", { method: "POST", body: { action: "add", provider: "jellyfin", serverId: "jf-server-1", remoteUserId: "jf-gail" } });
+    assert.equal(busy.statusCode, 409);
+    assert.equal(busy.body.code, "IMPORT_RUNNING");
+    assert.equal(findLinkByRemote("jellyfin", "jf-server-1", "jf-gail"), null, "no link is saved without its import");
+
+    release();
+    await __waitForHistoryImports();
+    assert.deepEqual(backups, ["pre_history_import"], "the user's history is backed up before the import");
+    const status = await call("users/setup-status");
+    assert.deepEqual(status.body.servers, { emby: true, jellyfin: true });
+    const gail = status.body.users.find((user) => user.username === "gail");
+    assert.ok(gail.historyImport.providers.emby, JSON.stringify(gail.historyImport));
+    assert.equal(gail.importRunning, false);
+
+    const again = await call("users/gail/links", { method: "POST", body: { action: "add", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-gail" } });
+    assert.equal(again.body.added, false);
+    assert.equal(again.body.historyImport.queued, false, "an existing link does not import again");
+
+    const unlink = await call("users/gail/links", { method: "POST", body: { action: "remove", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-gail" } });
+    assert.equal(unlink.body.removed, true);
+    assert.deepEqual(unlink.body.links, []);
+  } finally {
+    release();
+    __setHistoryImportHooks({});
+  }
+});
+
+test("linking replaces the user's own same-server Emby connection: backup, disconnect, then link and import", async () => {
+  const { getOrCreateAuthDevice } = await import("../server/src/utils/mediaConnectionRepo.js");
+  addUserAccount({ dataDir, name: "hana", password: "HanaPassword123!" });
+  const hana = { name: "hana", role: "user", dataDir: tenantDataDir("hana", dataDir) };
+  await runWithUserContext(hana, () => {
+    const device = getOrCreateAuthDevice("emby");
+    saveMediaConnection({ provider: "emby", baseUrl: "https://emby.example.test", serverId: "emby-server-1", serverName: "Home Emby", authDeviceId: device.id, remoteUserId: "emby-hana", remoteUsername: "Hana", authKind: "emby_user", credential: "HANA-OWN-TOKEN" });
+  });
+  const before = await call("users/setup-status");
+  assert.deepEqual(before.body.users.find((user) => user.username === "hana").personal, { emby: "same_server", jellyfin: "none" });
+
+  const link = { action: "add", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-hana", remoteUsername: "Hana" };
+  const unconfirmed = await call("users/hana/links", { method: "POST", body: link });
+  assert.equal(unconfirmed.statusCode, 409);
+  assert.equal(unconfirmed.body.code, "PERSONAL_CONNECTION");
+  assert.match(unconfirmed.body.error, /hana has their own Emby connection; linking replaces it/);
+  assert.equal(findLinkByRemote("emby", "emby-server-1", "emby-hana"), null);
+  assert.ok(await runWithUserContext(hana, () => getMediaConnection("emby")), "nothing changes without confirmation");
+
+  const order = [];
+  __setHistoryImportHooks({ backup: async (options) => { order.push(options.reason); } });
+  try {
+    const replaced = await call("users/hana/links", { method: "POST", body: { ...link, replacePersonal: true } });
+    assert.equal(replaced.statusCode, 200, JSON.stringify(replaced.body));
+    assertNoSecrets(replaced);
+    assert.equal(replaced.body.replacedPersonal, true);
+    assert.equal(replaced.body.added, true);
+    assert.deepEqual(replaced.body.historyImport, { queued: true });
+    await __waitForHistoryImports();
+    assert.deepEqual(order, ["pre_link_replace", "pre_history_import"], "backed up before the disconnect, then again before the import");
+  } finally {
+    __setHistoryImportHooks({});
+  }
+  await runWithUserContext(hana, async () => {
+    assert.equal(getMediaConnection("emby"), null, "the personal connection is disabled");
+    const row = db.prepare("SELECT status, credential_ciphertext FROM media_connections WHERE provider = 'emby'").get();
+    assert.deepEqual([row.status, row.credential_ciphertext], ["disabled", ""], "its credentials are wiped");
+    const resolved = await loadMediaConfig();
+    assert.equal(resolved.emby.linkedViaAdmin, true, "the resolved config uses the link at once");
+    assert.equal(resolved.emby.userId, "emby-hana");
+  });
+  const after = await call("users/setup-status");
+  const status = after.body.users.find((user) => user.username === "hana");
+  assert.equal(status.personal.emby, "none");
+  assert.notEqual(status.historyImport.providers.emby.code, "PERSONAL_CONNECTION");
+  assert.notEqual(status.historyImport.providers.emby.code, "NOT_LINKED");
+});
+
+test("a link overridden by the user's own connection fails its import with PERSONAL_CONNECTION, and Use link fixes it", async () => {
+  const { startHistoryImport } = await import("../server/src/utils/userHistoryImport.js");
+  addUserAccount({ dataDir, name: "ivy", password: "IvyPassword123!" });
+  const ivy = { name: "ivy", role: "user", dataDir: tenantDataDir("ivy", dataDir) };
+  const link = { provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-ivy", remoteUsername: "Ivy" };
+  addLink("ivy", link);
+  await runWithUserContext(ivy, () => saveMediaConfig({ emby: { baseUrl: "https://emby.example.test/", apiKey: "IVY-OWN-KEY", userId: "emby-ivy-own", authMode: "manual" } }));
+  __setHistoryImportHooks({ backup: async () => {} });
+  try {
+    assert.deepEqual(await startHistoryImport("ivy", [link]), { queued: true });
+    await __waitForHistoryImports();
+    let status = (await call("users/setup-status")).body.users.find((user) => user.username === "ivy");
+    assert.equal(status.historyImport.providers.emby.code, "PERSONAL_CONNECTION");
+    assert.equal(status.personal.emby, "same_server");
+
+    const used = await call("users/ivy/links", { method: "POST", body: { action: "add", ...link, replacePersonal: true } });
+    assert.equal(used.statusCode, 200, JSON.stringify(used.body));
+    assert.equal(used.body.added, false, "the link already existed");
+    assert.equal(used.body.replacedPersonal, true);
+    assert.deepEqual(used.body.historyImport, { queued: true }, "re-applying an overridden link imports its history");
+    await __waitForHistoryImports();
+    status = (await call("users/setup-status")).body.users.find((user) => user.username === "ivy");
+    assert.equal(status.personal.emby, "none");
+    assert.notEqual(status.historyImport.providers.emby.code, "PERSONAL_CONNECTION");
+    await runWithUserContext(ivy, async () => {
+      const stored = await loadMediaConfig({ resolveConnections: false });
+      assert.ok(!stored.emby.apiKey, "the manual key is wiped");
+      assert.equal((await loadMediaConfig()).emby.linkedViaAdmin, true);
+    });
+  } finally {
+    __setHistoryImportHooks({});
+  }
+});
+
+test("a personal connection to another server is never replaced", async () => {
+  addUserAccount({ dataDir, name: "jo", password: "JoPassword123!" });
+  const jo = { name: "jo", role: "user", dataDir: tenantDataDir("jo", dataDir) };
+  await runWithUserContext(jo, () => saveMediaConfig({ emby: { baseUrl: "https://other-emby.example.test", apiKey: "JO-OWN-KEY", userId: "jo-own", authMode: "manual" } }));
+  const res = await call("users/jo/links", { method: "POST", body: { action: "add", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-jo", replacePersonal: true } });
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.code, "PERSONAL_OTHER_SERVER");
+  assert.equal(findLinkByRemote("emby", "emby-server-1", "emby-jo"), null);
+  await runWithUserContext(jo, async () => assert.equal((await loadMediaConfig({ resolveConnections: false })).emby.apiKey, "JO-OWN-KEY"));
+});
+
+test("a second provider's import merges into the user's summary instead of replacing it", async () => {
+  const { startHistoryImport } = await import("../server/src/utils/userHistoryImport.js");
+  addUserAccount({ dataDir, name: "kim", password: "KimPassword123!" });
+  const emby = { provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-kim" };
+  const jellyfin = { provider: "jellyfin", serverId: "jf-server-1", remoteUserId: "jf-kim" };
+  addLink("kim", emby);
+  addLink("kim", jellyfin);
+  __setHistoryImportHooks({ backup: async () => {} });
+  try {
+    assert.deepEqual(await startHistoryImport("kim", [emby]), { queued: true });
+    await __waitForHistoryImports();
+    const first = (await call("users/setup-status")).body.users.find((user) => user.username === "kim").historyImport;
+    assert.deepEqual(Object.keys(first.providers), ["emby"]);
+    assert.deepEqual(await startHistoryImport("kim", [jellyfin]), { queued: true });
+    await __waitForHistoryImports();
+    const second = (await call("users/setup-status")).body.users.find((user) => user.username === "kim").historyImport;
+    assert.deepEqual(Object.keys(second.providers).sort(), ["emby", "jellyfin"], "Jellyfin's result is added next to Emby's");
+    assert.deepEqual(second.providers.emby, first.providers.emby, "Emby's earlier result is kept");
+  } finally {
+    __setHistoryImportHooks({});
+  }
+});
+
+test("setup-status gives each link type's server as host[:port] only, for the install administrator", async () => {
+  const { serverAddress } = await import("../server/src/routes/userSetup.js");
+  assert.equal(serverAddress("https://user:pass@emby.example.com:8920/emby/web/index.html?api_key=SECRET#x"), "emby.example.com:8920");
+  assert.equal(serverAddress("https://emby.example.com/"), "emby.example.com", "a default port is left out");
+  assert.equal(serverAddress("http://192.168.1.5:8096"), "192.168.1.5:8096");
+  assert.equal(serverAddress("javascript:alert(1)"), "");
+  assert.equal(serverAddress("not a url"), "");
+  assert.equal(serverAddress(""), "");
+
+  const res = await call("users/setup-status");
+  assert.equal(res.statusCode, 200);
+  assertNoSecrets(res, { allowServerHosts: true });
+  assert.deepEqual(res.body.serverAddresses, {
+    emby: { serverId: "", address: "emby.example.test" },
+    jellyfin: { serverId: "", address: "jf.example.test" },
+    plex: { serverId: "plex-machine-1", address: "plex.example.test:32400" },
+  });
+  const denied = await call("users/setup-status", { cookies: promotedCookies });
+  assert.equal(denied.statusCode, 403, "a promoted administrator gets nothing");
+  assert.equal(denied.body.serverAddresses, undefined);
+  const user = await call("users/setup-status", { cookies: userCookies, context: { name: "dave", role: "user", dataDir: tenantDataDir("dave", dataDir) } });
+  assert.notEqual(user.statusCode, 200, "a signed-in user gets nothing");
+});
+
+test("setup-status lists the media servers each user's plays come from, and the install administrator's own", async () => {
+  const res = await call("users/setup-status");
+  assert.equal(res.statusCode, 200);
+  assertNoSecrets(res, { allowServerHosts: true });
+  assert.deepEqual(res.body.admin.mediaServers, [
+    { provider: "plex", account: "rootadmin", address: "plex.example.test:32400" },
+    { provider: "emby", account: "", address: "emby.example.test" },
+    { provider: "jellyfin", account: "", address: "jf.example.test" },
+  ]);
+  const byName = Object.fromEntries(res.body.users.map((user) => [user.username, user]));
+  assert.deepEqual(byName.anna.mediaServers, [{ provider: "emby", account: "Anna", address: "emby.example.test" }], "an Emby link on the administrator's server");
+  assert.deepEqual(byName.hana.mediaServers, [{ provider: "emby", account: "Hana", address: "emby.example.test" }], "after a replace the link is the source");
+  assert.deepEqual(byName.jo.mediaServers, [{ provider: "emby", account: "", address: "other-emby.example.test" }], "their own connection to another server");
+  assert.deepEqual(byName.plexonly.mediaServers, [], "a Tautulli history import is not a media server");
+  assert.deepEqual(byName.gail.mediaServers, [], "no links and no connections (her link was removed)");
 });

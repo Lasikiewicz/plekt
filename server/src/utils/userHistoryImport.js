@@ -21,6 +21,7 @@ import { DATA_DIR } from "../paths.js";
 import { db } from "../db.js";
 import { appendSyncHistory, loadMediaConfig } from "./configStore.js";
 import { forceSyncLibraryState } from "./libraryForceSync.js";
+import { hasPersonalConnection } from "./linkedProviderConfig.js";
 import { fetchWithTimeout } from "./outbound.js";
 import { createTautulliClient } from "./tautulliClient.js";
 import { commitTautulliImport, fetchTautulliUserHistory } from "./tautulliImport.js";
@@ -122,10 +123,13 @@ function settledTelemetry(media) {
 async function pullEmbyLike(provider, link) {
   const config = await loadMediaConfig();
   const section = config?.[provider] || {};
-  // Only the linked connection: a personal connection is the user's own, and
-  // a link for another server no longer applies.
+  // Only the linked connection: a personal connection is the user's own (it
+  // overrides the link, PERSONAL_CONNECTION), and a link for another server no
+  // longer applies (NOT_LINKED).
   if (section.linkedViaAdmin !== true || String(section.userId || "") !== link.remoteUserId) {
-    return { status: "failed", imported: 0, skipped: 0, failed: 0, code: "NOT_LINKED" };
+    const stored = await loadMediaConfig({ resolveConnections: false });
+    const code = hasPersonalConnection(provider, stored?.[provider]) ? "PERSONAL_CONNECTION" : "NOT_LINKED";
+    return { status: "failed", imported: 0, skipped: 0, failed: 0, code };
   }
   const result = await forceSyncLibraryState({ mode: "pull", source: provider }, { config, settledTelemetry });
   if (result.cancelled) return { status: "failed", imported: count(result.imported), skipped: count(result.existing), failed: count(result.errors), code: "INTERRUPTED" };
@@ -225,6 +229,14 @@ async function markFailed(name) {
     const summary = readSummary();
     if (summary?.status === "running") writeSummary({ ...summary, status: "failed", completedAt: Date.now() });
   }).catch(() => null);
+}
+
+// Backs up the current user's watch history before Settings > Users replaces
+// their personal Emby/Jellyfin connection with a link (the test backup hook
+// applies). Throws when the backup fails, so nothing is changed.
+export async function backupBeforeLinkReplace() {
+  const backup = hooks.backup || createWatchHistoryBackup;
+  await backup({ reason: "pre_link_replace", mirrorRemote: false });
 }
 
 // Queues the import for `username` and returns at once. `links` are the

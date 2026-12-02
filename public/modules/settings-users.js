@@ -63,6 +63,40 @@ function instanceSummary(user, supervised) {
   };
 }
 
+// Each user card is collapsed by default: its heading is the summary and the
+// body opens on click. Open cards stay open across list refreshes. The heading
+// is one grid shared by every card: name, media server icons (filled by
+// user-setup-cards.js) toward the right, role, access, state, then detail
+// (uptime or state) as the rightmost column,
+// role and access each sit in a fixed column in the same order, and empty cells
+// keep their space so the columns line up from card to card. A card with no
+// body keeps the same heading without the disclosure.
+const _openCards = new Set();
+
+function userCardHead({ name, pills, detail, role, access }, disclosure) {
+  const chevron = disclosure ? '<svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>' : "";
+  return `
+              <span class="sync-heading-title user-card-name">${chevron}<p>${escapeHtml(name)}</p></span>
+              <span class="user-card-servers" data-user-card-servers></span>
+              <span class="user-card-meta user-card-role">${escapeHtml(role || "")}</span>
+              <span class="user-card-meta user-card-access">${escapeHtml(access || "")}</span>
+              <span class="user-card-state">${pills}</span>
+              <span class="user-card-meta user-card-detail">${escapeHtml(detail || "")}</span>`;
+}
+
+function userCardDisclosure(key, head, bodyHtml) {
+  if (!bodyHtml) return `
+          <div class="user-card-head">${userCardHead(head, false)}
+          </div>`;
+  return `
+          <details class="user-card-details" data-user-card-details="${escapeAttribute(key)}"${_openCards.has(key) ? " open" : ""}>
+            <summary class="user-card-head user-card-summary">${userCardHead(head, true)}
+            </summary>
+            <div class="user-card-body">${bodyHtml}
+            </div>
+          </details>`;
+}
+
 function renderAdminRow(user, supervised) {
   const summary = instanceSummary(user, supervised);
   const key = escapeAttribute(user.key || "admin");
@@ -71,15 +105,14 @@ function renderAdminRow(user, supervised) {
   return `
     <div class="settings-row">
       <div class="settings-row-main">
-        <article class="glass-panel p-section settings-card tool-section-card" data-user-card="${key}">
-          <div class="section-heading sync-heading sync-static-heading">
-            <div class="sync-heading-title">
-              <p style="margin: 0;">${escapeHtml(user.name)}</p>
-              <span class="status-pill ${summary.pillTone}">${escapeHtml(summary.pillText)}</span>
-            </div>
-            <span>Administrator · ${escapeHtml(summary.detail)}${isCurrent ? " · Open now" : ""}</span>
-          </div>
-          ${supervised ? `
+        <article class="glass-panel p-section settings-card tool-section-card" data-user-card="${key}" data-install-admin>
+          ${userCardDisclosure(user.key || "admin", {
+            name: user.name,
+            pills: `<span class="status-pill ${summary.pillTone}">${escapeHtml(summary.pillText)}</span>`,
+            detail: summary.detail,
+            role: "Administrator",
+            access: isCurrent ? "Open now" : "",
+          }, supervised ? `
           <div class="user-options-shell" style="display: flex; flex-direction: column; gap: var(--space-3);">
             <details class="sync-tool-details user-options-details">
               <summary class="accordion-header">
@@ -97,7 +130,7 @@ function renderAdminRow(user, supervised) {
                 <p class="message user-action-status" role="status" aria-live="polite"></p>
               </div>
             </details>
-          </div>` : ""}
+          </div>` : "")}
         </article>
       </div>
       <div class="settings-row-help">
@@ -132,24 +165,18 @@ function renderUserRow(user, supervised) {
   const state = user.instance?.state || "stopped";
   const isRunning = state === "running" || state === "starting";
   const isCurrent = Boolean(user.active);
-  const flags = [];
-  if (user.isAdmin) flags.push("Administrator");
-  if (user.disabled) flags.push("Sign-in disabled");
-  if (isCurrent) flags.push("Open now");
-  const subtitle = [summary.detail, ...flags].filter(Boolean).join(" · ");
 
   return `
     <div class="settings-row">
       <div class="settings-row-main">
         <article class="glass-panel p-section settings-card tool-section-card" data-user-card="${attr}">
-          <div class="section-heading sync-heading sync-static-heading">
-            <div class="sync-heading-title">
-              <p style="margin: 0;">${name}</p>
-              <span class="status-pill ${summary.pillTone}">${escapeHtml(summary.pillText)}</span>
-              ${user.disabled ? `<span class="status-pill status-muted">Disabled</span>` : ""}
-            </div>
-            <span>${escapeHtml(subtitle || "User")}</span>
-          </div>
+          ${userCardDisclosure(user.name, {
+            name: user.name,
+            pills: `<span class="status-pill ${summary.pillTone}">${escapeHtml(summary.pillText)}</span>${user.disabled ? `<span class="status-pill status-muted">Disabled</span>` : ""}`,
+            detail: summary.detail,
+            role: user.isAdmin ? "Administrator" : "",
+            access: [user.disabled ? "Sign-in disabled" : "", isCurrent ? "Open now" : ""].filter(Boolean).join(" · "),
+          }, `
           ${renderUserSetupSlot(user)}
           <div class="user-options-shell" style="display: flex; flex-direction: column; gap: var(--space-3);">
             <details class="sync-tool-details user-options-details">
@@ -231,7 +258,7 @@ function renderUserRow(user, supervised) {
               </div>
             </details>
             ${renderUserBackupsSection(user)}
-          </div>
+          </div>`)}
         </article>
       </div>
       <div class="settings-row-help">
@@ -365,6 +392,8 @@ async function runManageAction(card, payload, progressText, doneText) {
     refreshSwitchUsers();
     const refreshedCard = document.querySelector(`[data-user-card="${CSS.escape(payload.newName || payload.name)}"]`);
     if (refreshedCard && doneText) {
+      const cardDetails = refreshedCard.querySelector("details.user-card-details");
+      if (cardDetails) cardDetails.open = true;
       const details = refreshedCard.querySelector("details.sync-tool-details");
       if (details) details.open = true;
       setCardStatus(refreshedCard, doneText, "success");
@@ -400,6 +429,15 @@ async function submitPasswordReset(form) {
 }
 
 function bindListEvents(list) {
+  // toggle does not bubble, so listen in the capture phase.
+  list.addEventListener("toggle", (event) => {
+    const details = event.target instanceof Element && event.target.matches("details.user-card-details") ? event.target : null;
+    const key = details?.getAttribute("data-user-card-details");
+    if (!key) return;
+    if (details.open) _openCards.add(key);
+    else _openCards.delete(key);
+  }, true);
+
   list.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -464,6 +502,7 @@ function bindListEvents(list) {
       const card = form.closest("[data-user-card]");
       const input = form.querySelector('input[name="newName"]');
       const newName = String(input?.value || "").trim();
+      if (_openCards.has(name)) _openCards.add(newName.toLowerCase());
       runManageAction(card, { action: "rename", name, newName }, `Renaming ${name}...`, `Renamed ${name} to ${newName.toLowerCase()}.`);
     }
   });

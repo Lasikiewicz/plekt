@@ -1,5 +1,6 @@
-// Pure helpers for "Add users from your server" in Settings > Users: turning
-// ticked server people into the add-from-server payload, the import status
+// Pure helpers for "Add from server" in Settings > Users: grouping server people
+// into one row per person, turning ticked server accounts into the
+// add-from-server payload, the import status
 // line on a user card, and plain messages for the setup routes' error codes.
 // No DOM or network here, so it is unit-tested directly (test/userSetupLogic.test.js).
 
@@ -27,6 +28,86 @@ export function personBlockReason(person = {}) {
   if (person.ownConnection) return person.provider === "plex" ? "owner" : "own";
   if (!person.remoteUserId || !person.serverId) return "unknown";
   return "";
+}
+
+// The server columns of the Add from server list, in payload order. key is the
+// section key in GET /api/users/server-people; Tautulli people carry provider "plex".
+export const SERVER_COLUMNS = [
+  { key: "emby", title: "Emby" },
+  { key: "jellyfin", title: "Jellyfin" },
+  { key: "tautulli", title: "Plex", note: "Brings in their past Plex history. Use Link Plex on their card for new plays." },
+];
+
+// One row per person: server people whose suggested Plekt username matches
+// (case-insensitive) share a row, one cell per column. A second person from the
+// same server with the same name, or a name with no usable suggestion, gets its
+// own row. Each cell keeps the person's place in the server lists (order) so the
+// ticked selection is built in the same order as the per-server lists were.
+// Returns [{ id, name, username, addable, cells: { [columnKey]: { person, reason, order } | null } }].
+export function groupPeopleByName(sections = {}, columns = SERVER_COLUMNS) {
+  const rows = [];
+  const byName = new Map();
+  let order = 0;
+  for (const column of columns) {
+    const people = Array.isArray(sections?.[column.key]?.people) ? sections[column.key].people : [];
+    for (const person of people) {
+      const suggested = suggestUsername(person.remoteUsername);
+      const cell = { person, reason: personBlockReason(person), order: order++ };
+      let row = suggested ? (byName.get(suggested) || []).find((candidate) => !candidate.cells[column.key]) : null;
+      if (!row) {
+        row = { id: personKey(person), name: String(person.remoteUsername || person.remoteUserId || ""), suggested, cells: Object.fromEntries(columns.map((entry) => [entry.key, null])) };
+        rows.push(row);
+        if (suggested) byName.set(suggested, [...(byName.get(suggested) || []), row]);
+      }
+      row.cells[column.key] = cell;
+    }
+  }
+  return rows.map(({ suggested, ...row }) => {
+    const addable = Object.values(row.cells).some((cell) => cell && !cell.reason);
+    return { ...row, addable, username: addable ? suggested : "" };
+  });
+}
+
+// The ticked server accounts as [{ person, username }] for buildAddPayload, each
+// with its row's Plekt username, in the per-server list order (Emby, Jellyfin,
+// then Tautulli) so the request body matches a per-server list's selection.
+export function selectionFromRows(rows = [], isTicked = () => false, usernameOf = (row) => row.username) {
+  return rows.flatMap((row) => Object.values(row.cells)
+    .filter((cell) => cell && !cell.reason && isTicked(personKey(cell.person)))
+    .map((cell) => ({ order: cell.order, person: cell.person, username: usernameOf(row) })))
+    .sort((a, b) => a.order - b.order)
+    .map(({ person, username }) => ({ person, username }));
+}
+
+// The people of one server-people section an existing user can be linked to
+// from their card: the same rule as Add from server (not linked to any Plekt
+// user, not the account Plekt signs in as, known server and user IDs).
+export function linkablePeople(section = {}) {
+  return (Array.isArray(section?.people) ? section.people : []).filter((person) => !personBlockReason(person));
+}
+
+// The server a Links row points to: the administrator's server address for a
+// link on that server (or any "Not linked" row), else "Unknown server".
+// addresses is setup-status serverAddresses ({ [provider]: { serverId, address } }).
+export function linkServerLabel(provider, link, addresses = {}) {
+  const server = addresses?.[provider];
+  if (!link) return server?.address || "";
+  if (server?.address && (!server.serverId || server.serverId === link.serverId)) return server.address;
+  return "Unknown server";
+}
+
+// The header icons of a user card: setup-status mediaServers in the fixed order
+// Plex, Emby, Jellyfin, each with its tooltip, e.g. "Emby: anna on emby.example.com".
+export const SERVER_ICON_ORDER = ["plex", "emby", "jellyfin"];
+
+export function serverIcons(servers = []) {
+  const list = Array.isArray(servers) ? servers : [];
+  return SERVER_ICON_ORDER.map((provider) => list.find((server) => server?.provider === provider)).filter(Boolean).map((server) => {
+    const label = PROVIDER_LABELS[server.provider];
+    const account = String(server.account || "").trim();
+    const address = String(server.address || "").trim();
+    return { provider: server.provider, label: `${label}${account ? `: ${account}` : ""}${address ? ` on ${address}` : ""}` };
+  });
 }
 
 // selections: [{ person, username }] for ticked rows. Rows with the same
@@ -78,8 +159,12 @@ export function addButtonLabel(count) {
   return count ? `Add ${plural(count, "user")}` : "Add users";
 }
 
-// The import line on a user card: { tone, text, running } or null.
-export function describeImport(summary, { running = false } = {}) {
+// The import line on a user card: { tone, text, running, note? } or null. note
+// ({ tone: "warning", text }) is shown apart, for links their own connection overrides.
+// overridden: providers whose link the user's own connection overrides now; an
+// older failed run for them (NOT_LINKED, before the clearer code) is explained
+// the same way as PERSONAL_CONNECTION.
+export function describeImport(summary, { running = false, overridden = [] } = {}) {
   if (!summary && !running) return null;
   const providers = Object.entries(summary?.providers || {});
   if (running || summary?.status === "running") {
@@ -94,12 +179,23 @@ export function describeImport(summary, { running = false } = {}) {
     skipped: sum.skipped + (Number(entry.skipped) || 0),
     ambiguous: sum.ambiguous + (Number(entry.ambiguous) || 0),
   }), { imported: 0, skipped: 0, ambiguous: 0 });
-  const failed = providers.filter(([, entry]) => entry.status === "failed").map(([provider]) => PROVIDER_LABELS[provider] || provider);
+  // A personal connection overrode the link: not a real failure, so it is a
+  // separate amber note (with how to fix it) and the rest keeps its own tone.
+  const overriddenNow = new Set(overridden);
+  const isBlocked = ([provider, entry]) => entry.status === "failed" && (entry.code === "PERSONAL_CONNECTION" || (entry.code === "NOT_LINKED" && overriddenNow.has(provider)));
+  const label = ([provider]) => PROVIDER_LABELS[provider] || provider;
+  const blocked = providers.filter(isBlocked).map(label);
+  const failed = providers.filter((entry) => entry[1].status === "failed" && !isBlocked(entry)).map(label);
+  const note = blocked.length ? { tone: "warning", text: `${blocked.join(" and ")} not imported: their own ${blocked.join(" and ")} connection overrides the link. Choose Use link to replace it.` } : null;
+  const withNote = (line) => (note ? { ...line, note } : line);
   // Possible rewatches or duplicates are counted apart from skipped rows.
   const counts = `${totals.imported} imported, ${totals.skipped} skipped (partial plays or already recorded)${totals.ambiguous ? `, ${totals.ambiguous} possible rewatches not imported` : ""}`;
-  if (summary.status === "failed") return { tone: "error", running: false, text: `History import failed${failed.length ? ` for ${failed.join(", ")}` : ""}.` };
-  if (failed.length) return { tone: "error", running: false, text: `History import finished: ${counts}. ${failed.join(", ")} could not be imported.` };
-  return { tone: "success", running: false, text: `History import finished: ${counts}` };
+  const ran = providers.filter((entry) => !isBlocked(entry));
+  if (!ran.length && note) return { tone: "warning", running: false, text: note.text };
+  if (summary.status === "failed" && failed.length) return withNote({ tone: "error", running: false, text: `History import failed for ${failed.join(", ")}.` });
+  if (summary.status === "failed" && !note) return { tone: "error", running: false, text: "History import failed." };
+  if (failed.length) return withNote({ tone: "error", running: false, text: `History import finished: ${counts}. ${failed.join(", ")} could not be imported.` });
+  return withNote({ tone: "success", running: false, text: `History import finished: ${counts}` });
 }
 
 // A plain message for a failed setup request ({ error, code, username, linkedUser }).
@@ -109,6 +205,10 @@ export function setupErrorMessage(body = {}, fallback = "Something went wrong.")
     case "SERVER_NOT_SHARED": return "This Plex account can't see your Plex server. Share your server with them in Plex, then try again.";
     case "PLEX_ACCOUNT_TAKEN": return "This Plex account is already connected to another Plekt user.";
     case "ADMIN_PLEX_NOT_CONNECTED": return "Connect your own Plex server in Plekt first.";
+    case "PERSONAL_CONNECTION":
+    case "PERSONAL_OTHER_SERVER":
+    case "BACKUP_FAILED":
+    case "IMPORT_RUNNING": return body.error || fallback;
     case "INSTALL_ADMIN_ONLY": return "Only the original administrator can add or link users from the server.";
     default: return body.error || fallback;
   }

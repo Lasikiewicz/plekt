@@ -1731,3 +1731,29 @@ leaving these watches unsent (superseded by the user's decision to send once).
 
 `server/src/utils/tautulliReviewEvidence.js` and `test/tautulliReviewEvidence.test.js`
 implement this.
+
+### 70. Linking from Settings > Users replaces a same-server personal connection
+
+**Date:** 2026-12-02  |  **Status:** Active
+
+At run time a user's own Emby or Jellyfin connection still wins over a link
+(`hasPersonalConnection`), so a link alone would stay inert and its history import fails
+with `PERSONAL_CONNECTION`. By the user's decision of 2 December 2026, when the install
+administrator links (or chooses Use link for) an account on the administrator's server for a
+user who has their own connection to that same server, Plekt backs up the user's watch
+history, disables that personal connection with its credentials wiped (local only, as Plex
+unlink does; a manual URL and key in their settings are wiped too), then saves the link and
+starts the one-time history import. The request must say `replacePersonal: true`, which the
+card sends only after showing "<user> has their own Emby connection; linking replaces it."
+A personal connection to a different server is never replaced (`PERSONAL_OTHER_SERVER`),
+confirmed by the user on 2 December 2026: it would cut the person off from their own server.
+Also accepted that day: after a replace, Emby/Jellyfin rating and watchlist sync stop for that
+user (they need a personal connection, as for anyone added from the server), and watchlist
+jobs queued for the old connection are left unsent.
+Rejected: leaving the link inert (the person's plays and history never arrive), and making
+the link win over a personal connection everywhere (an unseen change for every user with
+both). The Plekt device session on the user's server is not revoked remotely.
+
+`replacePersonalConnection` in `server/src/routes/userSetup.js`,
+`personalConnectionServer` in `server/src/utils/linkedProviderConfig.js` and
+`test/userSetupRoutes.test.js` implement this.

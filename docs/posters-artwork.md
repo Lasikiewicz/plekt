@@ -130,6 +130,22 @@ by the `poster_cache` row of the user who fetched it. `getTmdbPosterUrl` (used b
 file exists, records the active user's own `tmdb:<type>:<id>` row for it first so the daily
 sweep counts it for that user too, and otherwise returns the TMDB `poster_path` URL.
 
+The same holds for `cached_backdrop_url` and `cached_logo_url` (shared backdrop and logo
+files). Every cache-hit read of TMDB details (`getMovieDetails`, `getTvShowDetails`) checks
+the `/media/` value of all three fields with `localArtworkExists`:
+
+- A field whose file is gone is dropped from the returned details. A full read then treats
+  the cache as stale and refetches, so `cacheCanonicalArtwork` downloads the artwork again.
+  A light read (the Dashboard card backdrops) keeps its cache hit, so the client falls back
+  to the TMDB `backdrop_path` image, and queues the full refetch on the metadata warm-up.
+- A field whose file exists gets a `poster_cache` row for the active user
+  (`recordDetailsArtwork`, unless that user already has a usable row for the variant), so
+  the orphan sweep keeps it.
+- Only a stored `/media/` path whose file is gone triggers a refetch. An empty field (TMDB
+  or fanart.tv has no backdrop or logo) or a remote URL never does, so there is no refetch
+  loop. The metadata warm-up likewise skips a cached record only while the artwork files it
+  names exist.
+
 **Negative caching:** failures are recorded as `failed` (retry after 24h) or `missing`
 (retry after 7 days) so a dead lookup doesn't hammer upstream on every page view.
 HTTP 429/503 are treated as transient and not persisted. `usableCachedPoster` only

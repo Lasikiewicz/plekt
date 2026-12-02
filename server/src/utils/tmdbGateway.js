@@ -4,7 +4,7 @@ import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMet
 import { fetchWithTimeout } from "./outbound.js";
 import { retryAfterMs } from "./retryAfter.js";
 import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStore.js";
-import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, getPosterCache, localArtworkExists, markPosterMissing, usableCachedPoster } from "./posterCache.js";
+import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, deadDetailsArtworkFields, getPosterCache, localArtworkExists, markPosterMissing, recordDetailsArtwork, usableCachedPoster, withoutDeadDetailsArtwork } from "./posterCache.js";
 import { getFanartMovieArt, getFanartTvArt } from "./fanartGateway.js";
 import { RELATED_TV_SEARCH_MISS_TTL_MS, resolveTvdbSeriesId, resolveTvdbSeriesIdFromEpisodeId, getTvdbSeriesExtended, getTvdbEnglishSeriesOverview, getTvdbSeasonEpisodes, getCachedTvdbSeasonEpisodes, shapeTvdbSeriesAsTmdb, tvdbSeriesTitleMatches } from "./tvdbGateway.js";
 import { isDemoMode } from "./demoMode.js";
@@ -246,6 +246,25 @@ function cacheSatisfies(cached, { light = false, requireEnglishTvSynopsis = fals
   if (cached.details.tmdb_incomplete_at_ms
     && !fresh({ updatedAtMs: cached.details.tmdb_incomplete_at_ms }, TMDB_INCOMPLETE_RETRY_MS)) return false;
   return cached.schemaVersion >= DETAILS_SCHEMA_VERSION && fresh(cached, detailsTtl(cached.details));
+}
+
+// A full caller refetches a row naming a /media artwork file that is gone, so
+// cacheCanonicalArtwork downloads it again. A light caller keeps its cache hit
+// without the dead field and queues that full refetch in the background.
+function cachedArtworkIsLive(cached, { light = false } = {}) {
+  return light || !deadDetailsArtworkFields(cached?.details).length;
+}
+
+async function serveCachedDetails(type, details, mediaId = "") {
+  if (deadDetailsArtworkFields(details).length) {
+    const externalIds = details.external_ids || {};
+    queueTmdbMetadataWarmup([{ mediaType: type, tmdbId: details.id || mediaId, title: details.title || details.name || "", ids: { tvdbId: externalIds.tvdb_id || "", imdbId: externalIds.imdb_id || "" } }], { reason: "dead-artwork" });
+  }
+  const served = withoutDeadDetailsArtwork(details);
+  const id = String(served.id || mediaId || "").trim();
+  const tvdbId = String(served.external_ids?.tvdb_id || "").trim();
+  await recordDetailsArtwork(id ? `tmdb:${type}:${id}` : type === "tv" && tvdbId ? `tmdb:tv:tvdb-${tvdbId}` : "", served);
+  return served;
 }
 
 // TMDB being unreachable is temporary: a network error, timeout, 429 or 5xx. A 404
@@ -774,7 +793,8 @@ export function queueTmdbMetadataWarmup(items = [], { reason = "discovery" } = {
       || cached.details.poster_path
       || cached.details.tvdb_poster_url
     );
-    if (cacheSatisfies(cached, { light: false, requireEnglishTvSynopsis: normalized.mediaType === "tv" }) && cachedArtwork && !needsTranslatedSeasonWarmup(cached.details)) continue;
+    if (cacheSatisfies(cached, { light: false, requireEnglishTvSynopsis: normalized.mediaType === "tv" }) && cachedArtwork
+      && cachedArtworkIsLive(cached) && !needsTranslatedSeasonWarmup(cached.details)) continue;
     metadataWarmupQueued.add(key);
     accepted.push({ ...normalized, force: normalized.force || Boolean(cached), key });
   }
@@ -803,10 +823,10 @@ async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = fals
   return collapse(key, async () => {
     const cacheId = `${type}_${resolvedId}`;
     const cached = metaGet(cacheId);
-    if (!force && cacheSatisfies(cached, { light })) return cached.details;
+    if (!force && cacheSatisfies(cached, { light }) && cachedArtworkIsLive(cached, { light })) return serveCachedDetails(type, cached.details, resolvedId);
     try {
       const fetched = await fetchTmdbRaw(type, resolvedId, lane);
-      const details = { ...(cached?.details || {}), ...fetched };
+      const details = { ...(withoutDeadDetailsArtwork(cached?.details) || {}), ...fetched };
       if (light) {
         details.details_light = true;
       } else {
@@ -822,7 +842,7 @@ async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = fals
       metaSet(cacheId, { tmdbId: resolvedId, mediaType: type, details, schemaVersion: DETAILS_SCHEMA_VERSION, updatedAtMs: Date.now() });
       return details;
     } catch (error) {
-      if (cached?.details) return { ...cached.details, cache_stale: true };
+      if (cached?.details) return { ...withoutDeadDetailsArtwork(cached.details), cache_stale: true };
       if (error.status === 404 && (title || ids.imdbId || ids.imdb_id || ids.imdb)) {
         const fallbackId = await resolveTmdbId(type, "", title, ids, { ignoreTmdbId: true, lane }).catch(() => "");
         if (fallbackId && String(fallbackId) !== String(resolvedId)) {
@@ -894,7 +914,8 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
     // never serve cached metadata for a different series merely because the
     // TMDB id matches. This is what otherwise allows same-title shows such as
     // The Assembly (UK) and The Assembly to render each other's watch rows.
-    if (!force && cachedIdentityIsSafe && cachedTitleIsSafe && cacheSatisfies(cached, { light, requireEnglishTvSynopsis: true })) return cached.details;
+    if (!force && cachedIdentityIsSafe && cachedTitleIsSafe && cacheSatisfies(cached, { light, requireEnglishTvSynopsis: true })
+      && cachedArtworkIsLive(cached, { light })) return serveCachedDetails("tv", cached.details);
     try {
       // Older library records can carry a TVDB episode ID rather than the
       // series ID. If that ID cannot be loaded as a series, first ask TVDB
@@ -979,8 +1000,9 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
         if (cacheSatisfies(resolvedCached, { light, requireEnglishTvSynopsis: true })
           && String(resolvedCached.details?.external_ids?.tvdb_id || "") === seriesTvdbId
           && (!requestedImdbId || !resolvedCached.details?.external_ids?.imdb_id
-            || String(resolvedCached.details.external_ids.imdb_id).toLowerCase() === requestedImdbId.toLowerCase())) {
-          return resolvedCached.details;
+            || String(resolvedCached.details.external_ids.imdb_id).toLowerCase() === requestedImdbId.toLowerCase())
+          && cachedArtworkIsLive(resolvedCached, { light })) {
+          return serveCachedDetails("tv", resolvedCached.details, resolvedTmdbId);
         }
       }
 
@@ -1034,8 +1056,9 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
         // recomputing them; the details_light stamp makes the next full caller
         // refetch and complete the row.
         if (cached?.details?.next_airing_date) details.next_airing_date = cached.details.next_airing_date;
+        const cachedArtwork = withoutDeadDetailsArtwork(cached?.details);
         for (const field of ["cached_poster_url", "cached_backdrop_url", "cached_logo_url"]) {
-          if (cached?.details?.[field]) details[field] = cached.details[field];
+          if (cachedArtwork?.[field]) details[field] = cachedArtwork[field];
         }
         details.details_light = true;
       } else {
@@ -1053,8 +1076,10 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
         } else {
           // Without TMDB's image list the logo would be recorded as missing for a
           // week. Keep the artwork already cached and settle it on the retry.
+          const previousArtwork = withoutDeadDetailsArtwork(previousDetails);
+          const cachedArtwork = withoutDeadDetailsArtwork(cached?.details);
           for (const field of ["cached_poster_url", "cached_backdrop_url", "cached_logo_url"]) {
-            const kept = previousDetails?.[field] || cached?.details?.[field];
+            const kept = previousArtwork?.[field] || cachedArtwork?.[field];
             if (kept) details[field] = kept;
           }
         }
@@ -1070,7 +1095,7 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
       if (resolvedTmdbId && seriesTvdbId) metaSet(`tv_tvdb_${seriesTvdbId}`, cacheValue);
       return details;
     } catch (error) {
-      if (cached?.details && cachedIdentityIsSafe && cachedTitleIsSafe) return { ...cached.details, cache_stale: true };
+      if (cached?.details && cachedIdentityIsSafe && cachedTitleIsSafe) return { ...withoutDeadDetailsArtwork(cached.details), cache_stale: true };
       throw error;
     }
   });

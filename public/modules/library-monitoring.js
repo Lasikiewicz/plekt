@@ -14,6 +14,9 @@ const busyProviders = new Set();
 // Onboarding hosts save on every tick; a tick made while a save is running is
 // saved once that save finishes.
 const autosavePending = new Set();
+// Settings > Media Servers shows the checklist as a collapsed disclosure; the
+// administrator's open/closed choice per provider survives re-renders.
+const disclosureOpen = new Map();
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
@@ -115,6 +118,16 @@ function getDraftSet(provider, monitoring) {
 // the same draft, so a change in one is reflected in the other.
 function monitoringPanelContainers(provider) {
   return [...document.querySelectorAll(`#${provider}LibraryMonitoringPanel, [data-library-monitoring-panel="${provider}"]`)];
+}
+
+// Whether the Settings disclosure opens on its own: monitoring paused or the
+// server changed, unsaved changes, or an error to read.
+export function libraryMonitoringNeedsAttention({ hasSelectedLibraries = false, serverMismatch = false, userChanged = false, error = false } = {}) {
+  return !hasSelectedLibraries || serverMismatch || userChanged || error;
+}
+
+function isSettingsContainer(container, provider) {
+  return container.id === `${provider}LibraryMonitoringPanel`;
 }
 
 function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTone = "muted" } = {}) {
@@ -219,12 +232,7 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     ? `<p class="library-monitoring-status library-monitoring-status-${escapeAttribute(statusTone)}" role="status">${escapeHtml(statusMessage)}</p>`
     : "";
 
-  const html = `
-    <div class="library-monitoring-header">
-      <div class="library-monitoring-heading">
-        <strong>Monitored libraries</strong>
-        <span class="status-pill ${pillClass}">${escapeHtml(pillText)}</span>
-      </div>
+  const actionsHtml = `
       <div class="library-monitoring-actions">
         <button type="button" class="button-ghost library-monitoring-refresh" data-library-monitoring-refresh="${escapeAttribute(provider)}" ${isBusy ? "disabled" : ""}>
           ${isBusy ? "Loading…" : discovered ? "Refresh libraries" : "Load libraries"}
@@ -234,16 +242,60 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
             Save libraries
           </button>
         ` : ""}
+      </div>`;
+
+  // Onboarding hosts keep the open box with its heading row.
+  const html = `
+    <div class="library-monitoring-header">
+      <div class="library-monitoring-heading">
+        <strong>Monitored libraries</strong>
+        <span class="status-pill ${pillClass}">${escapeHtml(pillText)}</span>
       </div>
+      ${actionsHtml}
     </div>
     ${warningHtml}
     ${listHtml}
     ${statusHtml}
   `;
 
+  // Settings > Media Servers: a disclosure like the server one above it,
+  // collapsed unless it needs attention or the administrator left it open. The
+  // summary has only the title and status; Refresh / Save sit bottom-right of
+  // the body, so they are hidden while it is collapsed.
+  // Unsaved changes the user made (an inherited administrator choice alone is not one).
+  const userChanged = Boolean(draftSet && (
+    draftSet.size !== savedSet.size
+    || [...draftSet].some((id) => !savedSet.has(id))
+    || discovered?.unavailableLibraries?.length > 0
+    || monitoring.serverMismatch
+  ));
+  const open = libraryMonitoringNeedsAttention({
+    hasSelectedLibraries: monitoring.hasSelectedLibraries,
+    serverMismatch: monitoring.serverMismatch,
+    userChanged,
+    error: Boolean(discovered?.error) || statusTone === "error",
+  }) || disclosureOpen.get(provider) === true;
+  const disclosureHtml = `
+    <details class="sync-tool-details library-monitoring-details" data-library-monitoring-details="${escapeAttribute(provider)}"${open ? " open" : ""}>
+      <summary class="accordion-header">
+        <div class="sync-tool-summary-title">
+          <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+          <b>Monitored libraries</b>
+        </div>
+        <span class="status-pill ${pillClass}">${escapeHtml(pillText)}</span>
+      </summary>
+      <div class="tool-item-row library-monitoring-body">
+        ${warningHtml}
+        ${listHtml}
+        ${statusHtml}
+        ${actionsHtml.replace('class="library-monitoring-actions"', 'class="library-monitoring-actions library-monitoring-body-actions"')}
+      </div>
+    </details>
+  `;
+
   for (const container of containers) {
     container.classList.remove("hidden");
-    container.innerHTML = html;
+    container.innerHTML = isSettingsContainer(container, provider) ? disclosureHtml : html;
     bindMonitoringPanel(container, provider, monitoring);
   }
 }
@@ -269,6 +321,11 @@ function bindMonitoringPanel(container, provider, monitoring) {
 
   container.querySelector(`[data-library-monitoring-save="${provider}"]`)?.addEventListener("click", () => {
     void saveProviderLibraries(provider);
+  });
+
+  const details = container.querySelector(`[data-library-monitoring-details="${provider}"]`);
+  details?.addEventListener("toggle", () => {
+    disclosureOpen.set(provider, details.open);
   });
 }
 
@@ -384,4 +441,5 @@ export function resetLibraryMonitoringCache() {
   draftSelection.clear();
   busyProviders.clear();
   autosavePending.clear();
+  disclosureOpen.clear();
 }

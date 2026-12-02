@@ -33,7 +33,8 @@ function credentialOf(section = {}) {
 
 // True when the current user has their own Emby/Jellyfin connection (a saved
 // sign-in, or a manual URL and key in their settings). A personal connection
-// always wins over a link.
+// wins over a link at run time; the install administrator can replace a
+// same-server one from Settings > Users (Link or Use link), which disconnects it.
 export function hasPersonalConnection(provider, section = {}) {
   if (getMediaConnection(provider)) return true;
   return Boolean(String(section.baseUrl || "").trim() && credentialOf(section));
@@ -164,6 +165,16 @@ export async function needsOwnWebhook(loadStoredConfig) {
     return Object.fromEntries(personal.map((provider) => [provider, serverIdentity(provider, admin?.[provider])]));
   });
   return personal.some((provider) => !sameServer(ownServers[provider], adminServers[provider]));
+}
+
+// The current user's personal Emby/Jellyfin connection compared with the
+// administrator's server `adminServer` ({ serverId, baseUrl }): "none",
+// "same_server" or "other_server". Linking from Settings > Users replaces a
+// same-server personal connection (routes/userSetup.js).
+export function personalConnectionServer(provider, storedSection = {}, adminServer = {}) {
+  if (!hasPersonalConnection(provider, storedSection)) return "none";
+  const admin = { configured: true, serverId: String(adminServer.serverId || ""), baseUrl: String(adminServer.baseUrl || "") };
+  return sameServer(serverIdentity(provider, storedSection), admin) ? "same_server" : "other_server";
 }
 
 function serverIdentity(provider, section = {}) {

@@ -155,6 +155,41 @@ export function localArtworkExists(url = "") {
   return existsSync(path.join(MEDIA_DIR, storagePath));
 }
 
+// The artwork fields of the install-wide TMDB details cache, by poster_cache variant.
+const DETAILS_ARTWORK_FIELDS = Object.freeze({ cached_poster_url: "poster", cached_backdrop_url: "backdrop", cached_logo_url: "logo" });
+
+// The artwork fields of cached TMDB details that name a /media file which is gone.
+// A field with no value or a remote URL is never dead, so an item TMDB has no
+// backdrop for does not count.
+export function deadDetailsArtworkFields(details = {}) {
+  return Object.keys(DETAILS_ARTWORK_FIELDS).filter((field) => {
+    const value = String(details?.[field] || "");
+    return value.startsWith("/media/") && !localArtworkExists(value);
+  });
+}
+
+// A copy of cached TMDB details without the artwork fields whose file is gone.
+export function withoutDeadDetailsArtwork(details) {
+  const dead = details ? deadDetailsArtworkFields(details) : [];
+  if (!dead.length) return details;
+  const copy = { ...details };
+  for (const field of dead) delete copy[field];
+  return copy;
+}
+
+// The details cache is install-wide, but the shared files it names are kept from
+// the orphan sweep only by some user's poster_cache row. Record a row for the
+// current user for each named file that exists, unless one is already usable.
+export async function recordDetailsArtwork(mediaKey = "", details = {}) {
+  if (!mediaKey) return;
+  for (const [field, variant] of Object.entries(DETAILS_ARTWORK_FIELDS)) {
+    const url = String(details?.[field] || "");
+    if (!localArtworkExists(url)) continue;
+    if (usableCachedPoster(rowToCache(selectStmt.get(currentCacheIdFor(mediaKey, variant))))?.url) continue;
+    await cacheArtworkFromUrl(mediaKey, url, "tmdb", { variant, ...ARTWORK_SIZES[variant] }).catch(() => null);
+  }
+}
+
 export function usableCachedPoster(cache = {}) {
   const localFileExists = cache?.storagePath && existsSync(path.join(MEDIA_DIR, cache.storagePath));
   if (cache?.status === "cached" && String(cache.url || "").startsWith("/media/") && localFileExists) {

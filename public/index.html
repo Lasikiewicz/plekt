@@ -3129,21 +3129,25 @@
               </section>
 
               <section class="settings-pane hidden" data-settings-panel="users">
-                <article class="glass-panel p-section settings-card tool-section-card users-stats-panel">
-                  <div class="section-heading sync-heading sync-static-heading">
-                    <div class="sync-heading-title"><p style="margin: 0;">Multi-user stats</p></div>
-                    <span class="users-stats-note">All accounts share this Node process. Memory is the process total, not per-user usage.</span>
+                <div class="settings-row users-stats-row">
+                  <div class="settings-row-main">
+                    <article class="glass-panel p-section settings-card tool-section-card users-stats-panel">
+                      <div class="section-heading sync-heading sync-static-heading">
+                        <div class="sync-heading-title"><p style="margin: 0;">Multi-user stats</p></div>
+                        <span class="users-stats-note">All accounts share this Node process. Memory is the process total, not per-user usage.</span>
+                      </div>
+                      <dl id="usersStats" class="users-stats-grid">
+                        <div class="users-stat"><dt>Accounts</dt><dd data-user-stat="total">-</dd></div>
+                        <div class="users-stat"><dt>Running</dt><dd data-user-stat="running">-</dd></div>
+                        <div class="users-stat"><dt>Stopped</dt><dd data-user-stat="stopped">-</dd></div>
+                        <div class="users-stat"><dt>Sign-in disabled</dt><dd data-user-stat="disabled">-</dd></div>
+                        <div class="users-stat"><dt>Open account</dt><dd data-user-stat="active">-</dd></div>
+                        <div class="users-stat"><dt>Process memory</dt><dd data-user-stat="memory">-</dd></div>
+                        <div class="users-stat"><dt>Process uptime</dt><dd data-user-stat="uptime">-</dd></div>
+                      </dl>
+                    </article>
                   </div>
-                  <dl id="usersStats" class="users-stats-grid">
-                    <div class="users-stat"><dt>Accounts</dt><dd data-user-stat="total">—</dd></div>
-                    <div class="users-stat"><dt>Running</dt><dd data-user-stat="running">—</dd></div>
-                    <div class="users-stat"><dt>Stopped</dt><dd data-user-stat="stopped">—</dd></div>
-                    <div class="users-stat"><dt>Sign-in disabled</dt><dd data-user-stat="disabled">—</dd></div>
-                    <div class="users-stat"><dt>Open account</dt><dd data-user-stat="active">—</dd></div>
-                    <div class="users-stat"><dt>Process memory</dt><dd data-user-stat="memory">—</dd></div>
-                    <div class="users-stat"><dt>Process uptime</dt><dd data-user-stat="uptime">—</dd></div>
-                  </dl>
-                </article>
+                </div>
 
                 <div id="usersList" class="users-list" aria-live="polite"></div>
                 <div id="userSetupPanel" class="settings-row users-add-from-server-row hidden"></div>

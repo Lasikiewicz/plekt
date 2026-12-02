@@ -50,7 +50,7 @@ export async function loadAdminServerConfig() {
   return {
     emby: embyLike("emby"),
     jellyfin: embyLike("jellyfin"),
-    plex: { serverId: String(config?.plex?.serverId || ""), serverName: String(config?.plex?.serverName || ""), ownUserId: String(config?.plex?.remoteUserId || "") },
+    plex: { serverId: String(config?.plex?.serverId || ""), serverName: String(config?.plex?.serverName || ""), baseUrl: String(config?.plex?.baseUrl || ""), ownUserId: String(config?.plex?.remoteUserId || "") },
     tautulli: { configured: Boolean(tautulli.baseUrl && tautulli.apiKey && !tautulli.disabled), baseUrl: tautulli.baseUrl || "", apiKey: tautulli.apiKey || "" },
     publicBaseUrl: config?.publicBaseUrl || "",
   };

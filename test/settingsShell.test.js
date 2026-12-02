@@ -138,9 +138,33 @@ test("user management options render paired action cards and keep instance contr
   assert.match(users, /class="user-options-grid"[\s\S]*?data-user-rename-form[\s\S]*?data-user-password-form[\s\S]*?Administrator access/);
   assert.match(users, /class="user-options-footer"[\s\S]*?data-user-remove-open/);
   assert.match(styles, /\.user-options-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(styles, /\.user-option\s*\{[\s\S]*?background:\s*var\(--brand-menu\)/);
-  assert.match(styles, /\.user-options-grid[\s\S]*?\.field:not\(#syncTuningFields\)[\s\S]*?background:\s*var\(--brand-main\)/);
+  // Option boxes, the card body and the Links box take their tone from the shared Settings depth rules.
+  const depthRule = styles.match(/html #settings-view :is\(([^)]*\([^)]*\)[^)]*)*\) \{\s*background: var\(--brand-menu\) !important;/);
+  assert.ok(depthRule, "shared Settings depth rule");
+  for (const surface of [".user-card-body", ".user-setup-links", ".link-list", ".user-option", ".setup-list", ".setup-summary"]) {
+    assert.ok(depthRule[0].includes(`${surface},`), `${surface} is in the shared depth list`);
+  }
+  assert.doesNotMatch(styles.match(/\n\.user-option \{[^}]*\}/)[0], /background/);
+  assert.doesNotMatch(styles, /\.user-options-grid :is\(\[data-user-rename-form\], \[data-user-password-form\]\) \.field/);
+  assert.match(users, /<details class="user-card-details" data-user-card-details=[\s\S]*?<summary class="user-card-head user-card-summary">/);
   assert.match(styles, /\.user-options-heading-actions\s*\{[\s\S]*?position:\s*static/);
+});
+
+test("Settings shows statuses as a coloured dot and plain text, never as a pill", () => {
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  const list = ".status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge";
+  const at = styles.indexOf(`html #settings-view :is(${list}):not(#settings-status-dot, [hidden]) {`);
+  assert.ok(at > 0, "shared Settings status rule is present");
+  const base = styles.slice(at);
+  const block = base.slice(0, base.indexOf("}"));
+  for (const declaration of ["padding: 0 !important", "border: 0 !important", "background: transparent !important", "color: var(--muted) !important"]) {
+    assert.ok(block.includes(declaration), declaration);
+  }
+  assert.match(styles, /:is\(\.status-ready, \.status-success[^)]*\)::before \{\s*background: var\(--green\) !important;/);
+  assert.match(styles, /:is\(\.status-warning, \.status-pending[^)]*\)::before \{\s*background: var\(--yellow\) !important;/);
+  assert.match(styles, /:is\(\.status-error, \.status-danger[^)]*\)::before \{\s*background: var\(--red\) !important;/);
+  // Scoped to Settings: the base pill style outside Settings is untouched.
+  assert.match(styles, /\.status-pill,\s*\.source-badge,[\s\S]*?border-radius: 999px;/);
 });
 
 test("legacy and invalid settings routes normalize safely", () => {
@@ -226,4 +250,43 @@ test("One Time Imports groups Tautulli and Netflix with contextual help", () => 
   assert.doesNotMatch(row[1], /Before committing, Plekt creates a local watch-history backup/);
   assert.match(styles, /\.settings-row\.one-time-imports-row\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*3fr\)\s+minmax\(280px,\s*2fr\);/);
   assert.match(styles, /#netflixImportStatus\[hidden\][\s\S]*display:\s*none !important/);
+});
+
+test("Multi-user stats is a settings-row card like the other Users sections, with tiles on the shared depth rules", () => {
+  const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  assert.match(html, /<div class="settings-row users-stats-row">\s*<div class="settings-row-main">\s*<article class="glass-panel p-section settings-card tool-section-card users-stats-panel">/);
+  assert.doesNotMatch(styles, /\.users-stats-panel\s*\{/, "no one-off padding or gap for the stats card");
+  assert.doesNotMatch(styles, /\.users-stats-note\s*\{/, "the heading note uses the shared heading style");
+  assert.doesNotMatch(styles.match(/\n\.users-stat \{[^}]*\}/)[0], /background/);
+  const depthRule = styles.match(/html #settings-view :is\(([^)]*\([^)]*\)[^)]*)*\) \{\s*background: var\(--brand-menu\) !important;/)[0];
+  assert.ok(depthRule.includes(".users-stat,"), "stat tiles are one depth below their section");
+});
+
+test("the Settings landing cards use the Settings pane column, card padding and depth tones without overflowing", () => {
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  const block = (selector) => styles.match(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*\\}`))[0];
+  const overview = block(".settings-overview");
+  assert.match(overview, /gap: var\(--space-3\);[\s\S]*min-width: 0;[\s\S]*max-width: 100%;/, "same gap and width limits as .settings-pane");
+  const card = block(".settings-group-section");
+  for (const rule of ["box-sizing: border-box", "width: 100%", "min-width: 0", "max-width: 100%", "padding: var(--space-3)", "border: 1px solid var(--line-strong)", "white-space: normal"]) {
+    assert.ok(card.includes(rule), rule);
+  }
+  assert.doesNotMatch(card, /background/, "the tone comes from the shared depth rules");
+  assert.doesNotMatch(styles, /html:not\(\.light-mode\):root \.settings-group-section|html\.light-mode \.settings-group-section/, "no per-theme landing card backgrounds");
+  assert.doesNotMatch(styles, /\.settings-overview \{\s*gap: var\(--space-5\);/, "no different phone gap");
+  const depthRule = styles.match(/html #settings-view :is\(([^)]*\([^)]*\)[^)]*)*\) \{\s*background: var\(--brand-menu\) !important;/)[0];
+  assert.ok(depthRule.includes(".settings-group-section,"));
+});
+
+test("every Settings page uses the landing card title, subtitle and nested summary style through one shared rule", () => {
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  assert.match(styles, /html #settings-view \.section-heading :is\(p, h2, h3\):not\(\.status-pill\),\nhtml #settings-view \.settings-group-heading \{\s*font-size: 0\.94rem !important;\s*font-weight: 600 !important;/);
+  assert.match(styles, /html #settings-view \.settings-group-description \{\s*color: var\(--muted\);\s*font-size: 0\.9rem;/);
+  assert.match(styles, /> summary\.accordion-header \{\s*padding: 0\.625rem var\(--space-3\) !important;/);
+  // The canonical section card padding and border the landing cards match.
+  assert.match(styles, /\.settings-pane \.settings-row-main > :is\(\.settings-card, \.sync-panel, \.logs-panel, \.backup-settings-panel\) \{[\s\S]*?padding: 0 !important;[\s\S]*?border: 1px solid var\(--line-strong\) !important;/);
+  assert.match(styles, /\.settings-pane \.settings-row-main > :is\(\.settings-card, \.sync-panel, \.logs-panel, \.backup-settings-panel\) > \.section-heading \{[\s\S]*?padding: var\(--space-3\) !important;/);
+  const docs = fs.readFileSync(path.resolve(import.meta.dirname, "../docs/frontend.md"), "utf8");
+  assert.match(docs, /Every Settings page uses the landing card treatment/);
 });

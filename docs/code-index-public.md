@@ -38,7 +38,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `initial-sync.js`: initialSyncDialogMarkup, loadInitialSyncSummary, openInitialSyncDialog, renderInitialSync, startInitialSyncUi and 1 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
-- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatUnselectedBannerCopy, loadProviderLibraries, renderLibraryMonitoringPanels and 2 more
+- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention, loadProviderLibraries and 3 more
 - `live-updates.js`: startLiveUpdates, stopLiveUpdates
 - `logs-viewer.js`: createLogsViewer, filterLogLines
 - `logs.js`: DEBUG_LOGS_KEY, MAX_DEBUG_LOGS, appendDebugLog, clearDebugLogs, clearDiagnosticLogs and 7 more
@@ -111,7 +111,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
 - `user-role-settings.js`: OWN_WEBHOOK_SECTIONS, USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedServiceNoteText, linkedServicePanelOptions and 3 more
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
-- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, addButtonLabel, buildAddPayload, captureSlotInputs and 9 more
+- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, addButtonLabel and 16 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
 - `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 63 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
