@@ -6,8 +6,8 @@
 // list each update with its release link, the plekt.net Plugin Update Guide and a
 // Recheck button that asks the server which plugin version it has loaded. Opening Settings > Webhooks re-checks.
 // Dismissing the sidebar notice hides those versions until a newer release exists.
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { state } from "./state.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.1.0";
+import { state } from "./state.js?v=2.4.0.1.0";
 
 const POLL_MS = 60 * 60 * 1000;
 const PLUGIN_UPDATE_GUIDE_URL = "https://plekt.net/docs/update-emby-jellyfin-plugin/";

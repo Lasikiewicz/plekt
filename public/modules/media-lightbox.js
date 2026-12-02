@@ -1,4 +1,4 @@
-import { escapeAttribute, isDemoMode } from "./utils.js?v=2.4.0.0.14";
+import { escapeAttribute, isDemoMode } from "./utils.js?v=2.4.0.1.0";
 
 export function initMediaLightbox() {
   // Side-effect globals below preserve existing inline/event-delegated handlers.

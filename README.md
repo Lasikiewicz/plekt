@@ -597,6 +597,11 @@ The plugin needs no Webhooks plugin. Alternatively, install the **Webhooks** plu
 → paste the URL → enable `Playback Start/Progress/Stop` and `User Data Saved` under
 Notification Type, `Movies`/`Episodes` under Item Type → check **Send All Properties**.
 
+**Plugin updates.** **Settings → Webhooks** shows the installed Plekt plugin version for
+connected Emby and Jellyfin servers and links to available releases. After installing
+an update and restarting the media server, select **Recheck** in the update notice to
+confirm which version the server loaded. See the [Plugin Update Guide](https://plekt.net/docs/update-emby-jellyfin-plugin/).
+
 ---
 
 ## Backup & Restore
