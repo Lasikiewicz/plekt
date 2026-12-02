@@ -1,10 +1,47 @@
 {
   "baseVersion": "2.4.0",
-  "build": 1,
-  "version": "2.4.0.1.0",
-  "updatedAt": "2026-12-02T12:13:42.440Z",
+  "build": 2,
+  "version": "2.4.0.2.0",
+  "updatedAt": "2026-12-02T18:18:02.904Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 2,
+      "version": "2.4.0.2.0",
+      "shortVersion": "2.4.0.2.0",
+      "date": "2026-12-02T18:18:02.904Z",
+      "commit": "a6a406d9d662fcaffbeaf31d1d2e94ef9dfc65f0",
+      "message": "Keep Plekt controls accessible on tablets in portrait and landscape.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Fix: Keep global search inside the sidebar in portrait and landscape.",
+        "Fix: Wrap page controls inside the header and let the Stats header grow to fit.",
+        "Fix: Keep full-size controls on touch-first browsers while preserving compact desktop scaling."
+      ],
+      "sections": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          "Keep global search inside the sidebar in portrait and landscape.",
+          "Wrap page controls inside the header and let the Stats header grow to fit.",
+          "Keep full-size controls on touch-first browsers while preserving compact desktop scaling."
+        ],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Keep global search inside the sidebar in portrait and landscape.",
+              "Wrap page controls inside the header and let the Stats header grow to fit.",
+              "Keep full-size controls on touch-first browsers while preserving compact desktop scaling."
+            ]
+          }
+        ],
+        "tweaks": []
+      }
+    },
     {
       "build": 1,
       "version": "2.4.0.1.0",
@@ -151,5 +188,5 @@
       ]
     }
   ],
-  "shortVersion": "2.4.0.1.0"
+  "shortVersion": "2.4.0.2.0"
 }
