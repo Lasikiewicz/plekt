@@ -5,6 +5,20 @@ import path from "node:path";
 
 import { parseSettingsRoute, settingsHelpLayout, settingsPathForLegacy, SETTINGS_SECTIONS } from "../public/modules/settings-shell.js";
 
+
+// The shared Settings depth rule that paints --brand-menu, found by plain string search
+// (a nested-group regex here backtracks badly on long selector lists).
+function settingsDepthRule(css) {
+  const marker = /\) \{\s*background: var\(--brand-menu\) !important;/g;
+  let found;
+  while ((found = marker.exec(css))) {
+    const start = css.lastIndexOf("html #settings-view :is(", found.index);
+    if (start < 0 || css.slice(start, found.index).includes("{")) continue;
+    return [css.slice(start, found.index + found[0].length)];
+  }
+  return null;
+}
+
 test("settings routes resolve flat sections and panels", () => {
   assert.equal(parseSettingsRoute("/settings").kind, "overview");
   assert.equal(parseSettingsRoute("/settings/media-servers").group, "media-servers");
@@ -139,7 +153,7 @@ test("user management options render paired action cards and keep instance contr
   assert.match(users, /class="user-options-footer"[\s\S]*?data-user-remove-open/);
   assert.match(styles, /\.user-options-grid\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   // Option boxes, the card body and the Links box take their tone from the shared Settings depth rules.
-  const depthRule = styles.match(/html #settings-view :is\(([^)]*\([^)]*\)[^)]*)*\) \{\s*background: var\(--brand-menu\) !important;/);
+  const depthRule = settingsDepthRule(styles);
   assert.ok(depthRule, "shared Settings depth rule");
   for (const surface of [".user-card-body", ".user-setup-links", ".link-list", ".user-option", ".setup-list", ".setup-summary"]) {
     assert.ok(depthRule[0].includes(`${surface},`), `${surface} is in the shared depth list`);
@@ -259,7 +273,7 @@ test("Multi-user stats is a settings-row card like the other Users sections, wit
   assert.doesNotMatch(styles, /\.users-stats-panel\s*\{/, "no one-off padding or gap for the stats card");
   assert.doesNotMatch(styles, /\.users-stats-note\s*\{/, "the heading note uses the shared heading style");
   assert.doesNotMatch(styles.match(/\n\.users-stat \{[^}]*\}/)[0], /background/);
-  const depthRule = styles.match(/html #settings-view :is\(([^)]*\([^)]*\)[^)]*)*\) \{\s*background: var\(--brand-menu\) !important;/)[0];
+  const depthRule = settingsDepthRule(styles)[0];
   assert.ok(depthRule.includes(".users-stat,"), "stat tiles are one depth below their section");
 });
 
@@ -275,7 +289,7 @@ test("the Settings landing cards use the Settings pane column, card padding and 
   assert.doesNotMatch(card, /background/, "the tone comes from the shared depth rules");
   assert.doesNotMatch(styles, /html:not\(\.light-mode\):root \.settings-group-section|html\.light-mode \.settings-group-section/, "no per-theme landing card backgrounds");
   assert.doesNotMatch(styles, /\.settings-overview \{\s*gap: var\(--space-5\);/, "no different phone gap");
-  const depthRule = styles.match(/html #settings-view :is\(([^)]*\([^)]*\)[^)]*)*\) \{\s*background: var\(--brand-menu\) !important;/)[0];
+  const depthRule = settingsDepthRule(styles)[0];
   assert.ok(depthRule.includes(".settings-group-section,"));
 });
 
