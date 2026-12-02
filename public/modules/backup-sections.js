@@ -3,7 +3,7 @@
 // everyone in Settings → Backup and can change them per user on the Users page;
 // everyone else sees their sections read-only (Settings and /setup). Both admin
 // cards save on every switch change; there is no Save button.
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.12";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.13";
 
 export const BACKUP_SECTION_LABELS = {
   ratings: "Ratings",

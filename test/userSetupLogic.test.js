@@ -220,6 +220,18 @@ test("the Add from server panel renders one row per person with a column per ser
   assert.match(panel, /`Linked to \$\{person\.linkedUser\}`/);
 });
 
+test("selected Emby, Jellyfin and Plex accounts on different rows can share one Plekt username", () => {
+  const plex = { ...tautulli, remoteUsername: "AnnaPlex" };
+  const rows = groupPeopleByName({ emby: { people: [emby] }, jellyfin: { people: [jellyfin] }, tautulli: { people: [plex] } });
+  assert.deepEqual(rows.map((row) => row.username), ["anna", "annaplex"]);
+
+  const selection = selectionFromRows(rows, () => true, (row) => row.name === "AnnaPlex" ? "anna" : row.username);
+  const plan = buildAddPayload(selection);
+  assert.deepEqual(plan.errors, []);
+  assert.deepEqual(plan.users, [{ username: "anna", links: [emby, jellyfin], tautulliUserId: plex.remoteUserId }]);
+  assert.deepEqual(plan.groups, [{ username: "anna", sources: ["Emby: Anna", "Jellyfin: anna", "Plex history from Tautulli: AnnaPlex"] }]);
+});
+
 test("user cards show no watched pill and Plex link states as a dot with plain text", () => {
   const read = (file) => fs.readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8");
   const cards = read("public/modules/user-setup-cards.js");

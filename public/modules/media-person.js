@@ -1,11 +1,11 @@
-import { state, elements } from "./state.js?v=2.4.0.0.12";
-import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, showEpisodeKey } from "./utils.js?v=2.4.0.0.12";
-import { tmdbProfile, tmdbPoster, hydratePosters } from "./images.js?v=2.4.0.0.12";
-import { isWatchedHistoryAction } from "./sync.js?v=2.4.0.0.12";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.12";
-import { movieBySlugOrId, clearMediaDetailState, mediaDetailRoot, mediaDetailLoaderHtml } from "./media-detail.js?v=2.4.0.0.12";
-import { registerMediaDetailCleanup } from "./media-detail-context.js?v=2.4.0.0.12";
-import { FILMOGRAPHY_PAGE_SIZE, resolvedTmdbCache } from "./explorer.js?v=2.4.0.0.12";
+import { state, elements } from "./state.js?v=2.4.0.0.13";
+import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, showEpisodeKey } from "./utils.js?v=2.4.0.0.13";
+import { tmdbProfile, tmdbPoster, hydratePosters } from "./images.js?v=2.4.0.0.13";
+import { isWatchedHistoryAction } from "./sync.js?v=2.4.0.0.13";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.13";
+import { movieBySlugOrId, clearMediaDetailState, mediaDetailRoot, mediaDetailLoaderHtml } from "./media-detail.js?v=2.4.0.0.13";
+import { registerMediaDetailCleanup } from "./media-detail-context.js?v=2.4.0.0.13";
+import { FILMOGRAPHY_PAGE_SIZE, resolvedTmdbCache } from "./explorer.js?v=2.4.0.0.13";
 
 let _cb = {};
 const PERSON_LIBRARY_CACHE_TTL_MS = 5 * 60 * 1000;

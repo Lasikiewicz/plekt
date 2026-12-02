@@ -112,7 +112,7 @@ export function serverIcons(servers = []) {
 
 // selections: [{ person, username }] for ticked rows. Rows with the same
 // username become one user. Returns { users (request body entries), groups
-// (for the "Will create" summary), errors }.
+// (for the creation preview), errors }.
 export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
   const taken = new Set(existingNames.map((name) => String(name || "").trim().toLowerCase()));
   const byName = new Map();

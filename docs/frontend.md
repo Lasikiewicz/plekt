@@ -578,8 +578,9 @@ and navbar.
 ## Settings Layout & Design Standards
 
 Settings → Users starts with live account and shared-process statistics, followed by the
-account list and the Add user form. The overview reports account, running, stopped and disabled
-counts, the account open in the current session, process memory and uptime; memory is one shared
+account list and the Add from server and Add user sections. Both sections start with a collapsed
+disclosure row. The overview reports account, running, stopped and disabled counts, the account
+open in the current session, process memory and uptime; memory is one shared
 Node-process value, never a per-user estimate. The Add user help card follows the shared
 height-matching behavior and offers Read more when its content exceeds the collapsed height.
 User option rows use compact vertical spacing so accounts remain easy to scan. Non-admin Settings

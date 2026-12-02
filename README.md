@@ -763,9 +763,11 @@ For SQLite tables and persisted application data, see [`docs/sqlite-schema.md`](
 Added users receive their own scheduled sync and queued-job processing. Each user should
 connect their own Plex account; account sign-in blocks a Plex account already connected
 to another Plekt user to prevent shared watch history.
-The install administrator can use **Settings → Users → Add from server** to create accounts
-from Emby, Jellyfin or Tautulli and import each person's watched history. Set their password
-on their user card, where **Link Emby** or **Link Jellyfin** also links an existing user to their account and imports its history once. For new Plex plays, use **Link Plex** there to connect their own Plex account;
+Under **Settings → Users → Add from server**, the install administrator can expand **Show people on your servers**
+to create accounts from Emby, Jellyfin or Tautulli and import each person's watched history.
+If someone uses different names on different servers, select their accounts and enter the same
+**Plekt username** on each selected row to create one user.
+Set their password on their user card, where **Link Emby** or **Link Jellyfin** also links an existing user to their account and imports its history once. For new Plex plays, use **Link Plex** there to connect their own Plex account;
 Plex shows as set up only after a valid link. Plex Home managed profiles get a warning: their
 Tautulli history can be imported, but new plays need a separate Plex account that can use Link Plex.
 Unlinking Plex also disables that user's Plex sign-in, so the Plex account is free for another user.

@@ -5,14 +5,15 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.12";
-import { SERVER_COLUMNS, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.12";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.13";
+import { SERVER_COLUMNS, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.13";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
 let _people = null;
 let _rows = [];
 let _bound = false;
+let _adding = false;
 
 export const isInstallAdminView = () => !document.documentElement.classList.contains("backup-status-only") && !isDemoMode();
 
@@ -77,6 +78,7 @@ function renderList(columns) {
   const plex = columns.find((column) => column.note);
   const head = columns.map((column) => `<span${column.note ? ` title="${escapeAttribute(column.note)}"` : ""}>${escapeHtml(column.title)}</span>`).join("");
   return `
+    <p class="message">To combine server accounts into one Plekt user, tick the accounts and enter the same <b>Plekt username</b> on each row.</p>
     <div class="setup-list" style="--setup-cols: ${columns.length}">
       <div class="setup-row setup-list-head" aria-hidden="true"><span>Person</span><span class="setup-ticks">${head}</span><span>Plekt username</span></div>
       ${_rows.map((row) => renderRow(row, columns)).join("")}
@@ -84,12 +86,13 @@ function renderList(columns) {
     ${plex ? `<p class="setup-list-note"><b>Plex:</b> ${escapeHtml(plex.note)}</p>` : ""}`;
 }
 
-function renderIdle(root, message = "", tone = "muted") {
+function renderLoadAction(root, message, tone, label) {
   root.querySelector("[data-setup-body]").innerHTML = `
     <div class="user-options-footer setup-start">
-      <p class="message" role="status" aria-live="polite" data-tone="${tone}">${escapeHtml(message)}</p>
-      <button class="button-primary is-ready sync-action-btn sync-tool-button" type="button" data-setup-action="load">Show people on your servers</button>
+      <p class="message" data-tone="${tone}">${escapeHtml(message)}</p>
+      <button class="button-primary is-ready sync-action-btn sync-tool-button" type="button" data-setup-action="load">${label}</button>
     </div>`;
+  root.querySelector("[data-setup-announcement]").textContent = message;
   root.querySelector("[data-setup-ticked]")?.classList.add("hidden");
 }
 
@@ -137,9 +140,9 @@ function updateSelection(root) {
   if (summary) {
     summary.classList.toggle("hidden", !selection.length);
     summary.innerHTML = selection.length ? `
-      <span class="setup-summary-head">Will create</span>
+      <span class="setup-summary-head">Plekt users to create</span>
       ${plan.groups.map((group) => `
-        <div class="setup-summary-user"><b>${escapeHtml(group.username)}</b><span class="status-pill status-muted">${group.sources.length} source${group.sources.length === 1 ? "" : "s"}</span></div>
+        <div class="setup-summary-user"><b>${escapeHtml(group.username)}</b><span class="status-pill status-muted">${group.sources.length} selected account${group.sources.length === 1 ? "" : "s"}</span></div>
         <ul>${group.sources.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`).join("")}
       ${plan.errors.map((error) => `<p class="message" data-tone="error">${escapeHtml(error.message)}</p>`).join("")}
       ${managedProfileWarnings(selection).map((warning) => `<p class="message" data-tone="warning" role="alert" data-setup-managed-warning><b>${escapeHtml(warning.name)}:</b> ${escapeHtml(warning.message)}</p>`).join("")}` : "";
@@ -147,7 +150,7 @@ function updateSelection(root) {
   const button = root.querySelector('[data-setup-action="add"]');
   if (button) {
     button.textContent = addButtonLabel(plan.users.length);
-    button.disabled = !plan.users.length || plan.errors.length > 0;
+    button.disabled = _adding || !plan.users.length || plan.errors.length > 0;
   }
   return plan;
 }
@@ -166,21 +169,25 @@ async function requestJson(url, options = {}) {
 }
 
 async function loadPeople(root) {
-  root.querySelector("[data-setup-body]").innerHTML = `<p class="message" role="status">Looking for people on your servers...</p>`;
+  const message = "Looking for people on your servers...";
+  root.querySelector("[data-setup-body]").innerHTML = `<p class="message">${message}</p>`;
+  const announcement = root.querySelector("[data-setup-announcement]");
+  announcement.textContent = message;
   try {
     const { response, body } = await requestJson("/api/users/server-people");
+    announcement.textContent = "";
     if (response.status === 403) {
       root.classList.add("hidden");
       return;
     }
     if (!response.ok) {
-      renderIdle(root, setupErrorMessage(body, "Could not list the people on your servers."), "error");
+      renderLoadAction(root, setupErrorMessage(body, "Could not list the people on your servers."), "error", "Try again");
       return;
     }
     _people = body;
     renderPeople(root);
   } catch (error) {
-    renderIdle(root, error.message || "Could not list the people on your servers.", "error");
+    renderLoadAction(root, error.message || "Could not list the people on your servers.", "error", "Try again");
   }
 }
 
@@ -196,10 +203,14 @@ function describeResult(body) {
 }
 
 async function addUsers(root) {
+  if (_adding) return;
   const plan = updateSelection(root);
   if (!plan.users.length || plan.errors.length) return;
   const button = root.querySelector('[data-setup-action="add"]');
+  const cancel = root.querySelector('[data-setup-action="cancel"]');
+  _adding = true;
   if (button) button.disabled = true;
+  if (cancel) cancel.disabled = true;
   root.querySelectorAll("[data-setup-name]").forEach((input) => input.removeAttribute("aria-invalid"));
   setStatus(root, `Adding ${plan.users.length === 1 ? plan.users[0].username : `${plan.users.length} users`}...`);
   try {
@@ -211,17 +222,19 @@ async function addUsers(root) {
         });
       }
       setStatus(root, setupErrorMessage(body, "Could not add these users."), "error");
-      if (button) button.disabled = false;
       return;
     }
     const result = describeResult(body);
     await _onUsersAdded();
     _people = null;
     _rows = [];
-    renderIdle(root, result.text, result.tone);
+    renderLoadAction(root, result.text, result.tone, "Refresh people");
   } catch (error) {
     setStatus(root, error.message || "Could not add these users.", "error");
-    if (button) button.disabled = false;
+  } finally {
+    _adding = false;
+    if (cancel) cancel.disabled = false;
+    updateSelection(root);
   }
 }
 
@@ -230,13 +243,23 @@ function renderShell(root) {
     <div class="settings-row-main">
       <article class="glass-panel p-section settings-card tool-section-card" data-user-setup-panel>
         <div class="section-heading sync-heading sync-static-heading">
-          <div class="sync-heading-title">
-            <p style="margin: 0;">Add from server</p>
-            <span class="status-pill status-success hidden" data-setup-ticked></span>
-          </div>
-          <span>Pick people from your servers. Ticked rows with the same Plekt username become one user.</span>
+          <div class="sync-heading-title"><p style="margin: 0;">Add from server</p></div>
+          <span>Create accounts and import their watch history</span>
         </div>
-        <div class="setup-body" data-setup-body></div>
+        <div>
+          <details class="sync-tool-details" data-setup-details>
+            <summary class="accordion-header">
+              <div class="sync-tool-summary-title">
+                <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                <b>Show people on your servers</b>
+              </div>
+              <span>Choose server accounts and set their Plekt usernames</span>
+              <span class="status-pill status-success hidden" data-setup-ticked></span>
+            </summary>
+            <div class="tool-item-row setup-body" data-setup-body></div>
+          </details>
+          <p class="sr-only" role="status" data-setup-announcement></p>
+        </div>
       </article>
     </div>
     <div class="settings-row-help">
@@ -252,10 +275,14 @@ function renderShell(root) {
         </ul></div></div>
       </article>
     </div>`;
-  renderIdle(root);
 }
 
 function bindEvents(root) {
+  const details = root.querySelector("[data-setup-details]");
+  const body = root.querySelector("[data-setup-body]");
+  details.addEventListener("toggle", () => {
+    if (details.open && !body.hasChildNodes()) loadPeople(root);
+  });
   root.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("[data-setup-action]") : null;
     if (!button) return;
@@ -264,7 +291,10 @@ function bindEvents(root) {
     else if (action === "cancel") {
       _people = null;
       _rows = [];
-      renderIdle(root);
+      root.querySelector("[data-setup-ticked]")?.classList.add("hidden");
+      details.open = false;
+      body.replaceChildren();
+      details.querySelector("summary").focus();
     } else if (action === "add") addUsers(root);
   });
   root.addEventListener("change", (event) => {

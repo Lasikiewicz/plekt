@@ -3,7 +3,7 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
-import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.0.12";
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.0.13";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {

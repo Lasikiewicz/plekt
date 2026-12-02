@@ -121,16 +121,18 @@ and mobile use the **Settings section** select control for the full settings cat
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
 
-To add people, sign in as the original install administrator and open **Settings → Users → Add from server**.
-The list shows one row per person: accounts on Emby, Jellyfin and Plex (from Tautulli) whose
-names give the same suggested Plekt username share a row, with a tick column per connected
-server and one Plekt username for the row. A dash means the person isn't on that server; a short
+To add people, sign in as the original install administrator and expand **Show people on your servers**
+under **Settings → Users → Add from server**. The list loads when you open the row.
+Accounts on Emby, Jellyfin and Plex (from Tautulli) share a row when their names give the same
+suggested Plekt username. Each row has a tick column per connected server and one Plekt username.
+A dash means the person isn't on that server. A short
 note (for example "Plekt signs in as this", "Server owner" or "Linked to anna") means that
-account can't be added, and a row with nothing to add shows "Can't be added". Tick the servers
-to bring in for each person and check their Plekt username. Rows given the same username still
-become one account. On phones each row shows the name and username on one line with the server
-ticks as small labelled chips below. Once added, check the import result and set their password on
-their user card. Tautulli supplies past Plex history. For future Plex plays, choose **Link Plex**
+account can't be added, and a row with nothing to add shows "Can't be added". Tick the accounts
+you want to bring in. If the same person appears on different rows, enter the same **Plekt username**
+on each row so Plekt creates one account. Check the preview before adding. On phones each row shows
+the name and username on one line with the server ticks as small labelled chips below. Once added,
+check the import result and set their password on their user card. Tautulli supplies past Plex
+history. For future Plex plays, choose **Link Plex**
 on the card and send the sign-in link to the person. They must use their own Plex account with
 access to the administrator's server. The card reports if that account is already linked.
 To link an existing user, open their card: the Links box offers **Link Emby** or **Link
