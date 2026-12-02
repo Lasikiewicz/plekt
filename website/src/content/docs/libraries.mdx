@@ -29,7 +29,7 @@ they are not raw file browsers for every connected server.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/movies-dark.png"
   lightSrc="/assets/app-captures/movies-light.png"
-  alt="Plekt Movies library showing search, sort, poster size, and view controls"
+  alt="Plekt Movies library showing search, sort, and view controls"
   caption="Shared library controls change how the loaded records are searched, ordered, and presented."
 />
 
@@ -37,19 +37,21 @@ Both libraries provide a similar set of browsing controls.
 
 The exact available sort values depend on the page and the loaded data.
 
-- **Size** leads the control bar and changes how many poster cards fit across the page.
+- **Show poster view** / **Show full cards** (**Poster view** / **Card view** on mobile) folds
+  cards to their posters or expands them back to full cards, and is remembered separately for
+  Movies and TV Shows.
 - **Search** narrows the loaded titles by the title and available library fields.
-- **Sort** changes the order, including title, watch date, and the available next-airing order.
-- **Poster, list, or overview-card view** changes how much information is visible while browsing.
-- **Posters only** folds cards to their posters and is remembered separately for Movies and
-  TV Shows.
+- **Sort** changes the order by title or watch date, plus **Next Airing** on **TV Shows**
+  (selecting **Sort → Next Airing** switches TV Shows to its list view; **Next Airing** is not
+  available on **Movies**).
 - **A–Z** jumps to a letter in the loaded result set.
-- **Dropped only** limits the Movies or TV Shows library to titles marked dropped.
+- **Dropped only** (available on **TV Shows**, not **Movies**) limits the library to shows marked
+  dropped.
 
-Every control sits directly in the control bar; there is no separate Options menu.
-- Selecting a poster opens the relevant [media detail page](/docs/media-details/).
+Controls sit directly in the top bar on desktop and collapse under **Options** on narrow screens.
+Selecting a full card opens the relevant [media detail page](/docs/media-details/).
 
-With **Posters only** on, select a folded poster to open its card in place. Other cards stay
+In poster view, select a folded poster to open its card in place. Other cards stay
 where they are, and selecting the open card again opens its media detail page. Library cards
 keep the **Watched Twice** or **Watched N Times** label when a title has multiple recorded
 watches; Dashboard history cards omit that line.
@@ -77,8 +79,9 @@ Open it and choose:
 - **Edit watch date** to inspect, change, add, or remove a recorded viewing date;
 - **Fix match** to correct the provider identity attached to the local record;
 - **Rate** to set a private local score;
-- **Add to watch list** to save a title for later;
-- **Add to playlist** to pick a [playlist](/docs/playlists/) or create one; and
+- **Add to watch list** (or **Remove from watchlist** when saved) to manage your watchlist;
+- **Add to playlist** to pick a [playlist](/docs/playlists/) or create one;
+- **Add to up next** / **Remove from up next** and **Drop** / **Un-drop** (on **TV Shows** cards only); and
 - **Mark unwatched** to clear the current watched state and propagate that correction.
 
 The card refreshes in place after the action.

@@ -1,0 +1,140 @@
+---
+title: Set up multi-user household sync
+description: Add household members from your connected servers, link their Plex, Emby, and Jellyfin accounts, and route webhooks without exposing admin plugins.
+category: Guides
+order: 4.55
+sourceVersion: "2.4.0"
+sourcePaths:
+  - public/modules/settings-users.js
+  - public/modules/user-setup-panel.js
+  - public/modules/user-setup-cards.js
+  - server/src/routes/userSetup.js
+  - server/src/utils/webhookUserRouting.js
+  - server/src/utils/liveSessionTenants.js
+screenshots:
+  - /assets/app-captures/settings-users-add-from-server-dark.png
+  - /assets/app-captures/settings-users-add-from-server-light.png
+  - /assets/app-captures/settings-users-card-links-dark.png
+  - /assets/app-captures/settings-users-card-links-light.png
+---
+
+import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+
+One Plekt server can track watch history, resume progress, and trackers for everyone in a
+household. Each Plekt user gets an isolated instance (`data/users/<name>`) with its own watch
+history, media server connections, Trakt or Simkl links, backups, settings, and webhook path,
+while reusing shared artwork and metadata.
+
+## Add household members with Add from server (recommended)
+
+**Add from server** is the main way to add additional users to your Plekt server. It is
+available to the install administrator in [Settings → Users](/docs/settings/users/) once you
+have connected Emby, Jellyfin, or [Tautulli](/docs/tautulli/) on your administrator account.
+
+<ScreenshotFigure
+  darkSrc="/assets/app-captures/settings-users-add-from-server-dark.png"
+  lightSrc="/assets/app-captures/settings-users-add-from-server-light.png"
+  alt="Plekt Add from server panel expanded with Emby, Jellyfin, and Plex columns, one person ticked, and the Plekt users to create preview"
+  caption="Add from server reads accounts from Emby, Jellyfin, and Tautulli, previews the Plekt users that will be created, and flags managed Plex Home profiles before you commit."
+/>
+
+1. Sign in as the install administrator and open [Settings → Users](/docs/settings/users/).
+2. Under **Add from server**, expand **Show people on your servers**.
+3. Tick the accounts you want to bring in under **Emby**, **Jellyfin**, and **Plex** (Tautulli):
+   - **Matching names share one row:** If a person uses the same username across Emby, Jellyfin,
+     and Plex, Plekt groups them onto a single row with one tick box per server.
+   - **Different names across servers:** If the same person has different usernames on two
+     servers, tick both rows and type the exact same **Plekt username** in both text fields.
+     Plekt combines them into one user with every selected link.
+   - **Plex via Tautulli:** Ticking a person under **Plex** imports their past Plex watch
+     history from Tautulli. Use **Link Plex** on their user card afterwards to track live and
+     future Plex plays.
+4. Check the **Plekt users to create** preview box and any warnings, then select **Add 1 user**
+   (or **Add N users**).
+
+### What each cell status means
+
+| Cell display | Meaning |
+| --- | --- |
+| Tick box | Account can be added or combined into a new Plekt user. |
+| `-` | Person does not have an account on that server. |
+| `Linked to <user>` | Already linked to an existing Plekt user and cannot be ticked again. |
+| `Plekt signs in as this` / `Server owner` | Account already belongs to the administrator connection. |
+| `Managed profile` | Plex Managed Home profile. Past Tautulli history can still be imported, but new Plex plays require a separate Plex login via **Link Plex**. |
+| `Disabled` | Account is currently disabled on the Emby or Jellyfin server. |
+
+### What happens after you add users from a server
+
+- **Backup and one-time history import:** Plekt automatically backs up each new user and runs a
+  one-time import of their watched history from linked Emby or Jellyfin accounts and from
+  Tautulli for Plex. Nothing is pushed out to Trakt, Simkl, or other servers during this import.
+- **No password yet:** Users added from a server start with a **No password yet** badge and
+  cannot sign in until you use **Set password** on their card. You can leave them without a
+  Plekt login and manage their instance yourself at any time using **Open**.
+- **Linking existing Plekt users:** If someone already has a Plekt user, expand their card and
+  choose **Link Emby**, **Link Jellyfin**, or **Link Plex** under **Links**. Linking Emby or
+  Jellyfin runs the same backup and one-time history import.
+
+<ScreenshotFigure
+  darkSrc="/assets/app-captures/settings-users-card-links-dark.png"
+  lightSrc="/assets/app-captures/settings-users-card-links-light.png"
+  alt="Expanded Plekt user card showing history import status and linked Emby, Jellyfin, and Plex accounts under Links"
+  caption="After adding a user, expand their card to check history import progress, manage Links (Emby, Jellyfin, and Link Plex), set a password, or open their instance."
+/>
+
+## Plex account compatibility
+
+Plex requires an individual Plex login to isolate each person's watch history and writes:
+
+| Plex account type | Sync and live playback support |
+| --- | --- |
+| **Server Owner** | Full sync, watch history, writes, and [Now Playing](/docs/now-playing/) across the household. Plekt reads Plex `/status/sessions?allUsers=1` using the server owner's connection and routes each live session to the matching Plekt user. |
+| **Separate Plex Account / Plex Home member with own login** | Full sync via **Link Plex** on their user card. Plekt provides a sign-in link with **Copy** and **Open** controls so they can authorize Plex. The Plex server must already be shared with them in Plex, and each Plex account can belong to only one Plekt user. |
+| **Managed Plex Home profiles** | Discouraged. Managed profiles have no independent Plex login, so new plays cannot be tracked through **Link Plex**. Past plays can still be imported from [Tautulli](/docs/tautulli/). |
+
+**Use manual token setup** in [Settings → Media servers](/docs/settings/media-servers/) is a
+legacy compatibility option. It bypasses standard Plex sign-in linking and does not prove user
+isolation across accounts.
+
+## Emby and Jellyfin webhook routing for non-admin users
+
+Non-admin household members do not need access to your Emby or Jellyfin server plugins:
+
+- When you link a person's Emby or Jellyfin account through **Add from server**, **Link Emby**,
+  or **Link Jellyfin**, the install administrator's webhook automatically receives plays for
+  those linked accounts and routes each event into the matching Plekt user by server user ID.
+- **Leave linked people out of Additional users** in the Emby or Jellyfin plugin. Adding them
+  there is unnecessary and can cause duplicate event delivery.
+- A per-user webhook URL (`/u/<name>/api/webhook`) is only needed when a Plekt user connects
+  their own independent Emby or Jellyfin server instead of sharing the administrator's
+  connection.
+
+For plugin installation and webhook verification, see [Settings → Webhooks](/docs/settings/webhooks/),
+the [Emby guide](/docs/emby/), and the [Jellyfin guide](/docs/jellyfin/).
+
+## Connect per-user Trakt and Simkl accounts
+
+Because trackers are scoped per Plekt user, connect [Trakt](/docs/trakt/) or
+[Simkl](/docs/simkl/) inside each person's own instance:
+
+1. In [Settings → Users](/docs/settings/users/), choose **Open** on the person's user row.
+2. Open [Settings → Connections](/docs/settings/connections/) and link their Trakt or Simkl
+   account.
+
+Each person's watches and ratings stay isolated and never mix with other household users.
+
+## Add a user manually (when not importing from a server)
+
+If you want to create a blank user account that is not listed on your Emby, Jellyfin, or
+Tautulli servers (for example, someone connecting their own separate media server or using
+Trakt only):
+
+1. In [Settings → Users](/docs/settings/users/), expand **Add user → New user**.
+2. Enter a **User name** and a **Starting password** (at least 8 characters).
+3. Select **Add user**, then choose **Open** on their row to configure their connections.
+
+## Related guides
+
+- Manage user passwords, admin roles, backups, and linked cards in [Settings → Users](/docs/settings/users/).
+- Import separate historical Plex libraries from Tautulli during a handover in
+  [Move friends' Plex history to Emby or Jellyfin](/docs/move-friends-from-plex-to-emby-or-jellyfin/).

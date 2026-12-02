@@ -1,24 +1,37 @@
 ---
 title: Users
-description: Add household users, manage their separate instances, and control sign-in and administrator access.
+description: Add household users from your connected servers, manage their separate instances, and control sign-in and administrator access.
 category: Settings
 order: 5.15
 sourceVersion: "2.4.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-users.js
+  - public/modules/user-setup-panel.js
+  - public/modules/user-setup-cards.js
   - public/modules/settings-shell.js
   - docs/auth.md
   - docs/frontend.md
+screenshots:
+  - /assets/app-captures/settings-users-add-from-server-dark.png
+  - /assets/app-captures/settings-users-add-from-server-light.png
+  - /assets/app-captures/settings-users-card-links-dark.png
+  - /assets/app-captures/settings-users-card-links-light.png
 ---
+
+import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
 Users lets an administrator add more people to one Plekt server. Each user gets their own
 isolated Plekt instance with separate watch history, watch-history backup folder, in-memory
 state, connections, settings, artwork restores, browser caches, and webhook path. Shared
 artwork and metadata are reused across users.
 
-Only administrators see **Users**. A standard user's Settings shows their own account,
-appearance, media-server and personal connection settings, webhook setup, and sync history.
+Only administrators see **Users**. Signed-in standard (non-admin) users see **Password** (under
+Account), **Plex**, **Emby**, and **Jellyfin** (read-only linked status with optional
+own-account sign-in), **Trakt** and other external trackers, **Netflix import**, and
+**Changelog**, plus **Setup Guides** and **Webhook Secret** only when they connect their own
+Emby or Jellyfin server. When an administrator uses **Open** on a user, the administrator sees
+the fuller user management panels.
 
 ## Each user needs their own accounts
 
@@ -33,8 +46,7 @@ cannot be tracked separately: their watches land in one history.
 - Connect personal trackers such as Trakt or Simkl only to the matching Plekt user.
 
 An administrator can open and configure each user's instance without asking them to sign in.
-For separate Tautulli histories moving to individual Emby users, follow the
-[Plex history migration guide](/docs/move-friends-from-plex-to-emby-or-jellyfin/).
+For a full household walkthrough, see [Set up multi-user household sync](/docs/multi-user-setup/).
 
 ## Multi-user stats
 
@@ -46,45 +58,112 @@ The top card summarizes the server:
 
 All accounts share one Node process, so memory is the process total, not per-user usage.
 
-## Add a user
+## Add from server (recommended)
+
+**Add from server** is the recommended way for the install administrator to add household
+members. It scans your connected Emby, Jellyfin, and Tautulli servers, creates isolated Plekt
+users in one step, links their Emby and Jellyfin accounts automatically, backs up each new user,
+and imports their existing watch history.
+
+<ScreenshotFigure
+  darkSrc="/assets/app-captures/settings-users-add-from-server-dark.png"
+  lightSrc="/assets/app-captures/settings-users-add-from-server-light.png"
+  alt="Plekt Settings Users Add from server panel showing Emby, Jellyfin, and Plex columns, a ticked person, and the Plekt users to create preview"
+  caption="Add from server lists people across your connected Emby, Jellyfin, and Tautulli servers, previews which Plekt users will be created, and links accounts automatically."
+/>
+
+1. Expand **Show people on your servers** under **Add from server**.
+2. Review the grid of accounts across **Emby**, **Jellyfin**, and **Plex** (Tautulli people):
+   - Accounts with the same name across servers share one row with a tick box for each server.
+   - To combine rows that use different names on different servers into one Plekt user, tick
+     each row and enter the same **Plekt username** on both rows.
+   - A `-` means the person is not on that server. Muted labels explain why a cell cannot be
+     ticked (`Linked to <user>`, `Plekt signs in as this`, `Server owner`, or `Server ID unknown`).
+   - `Managed profile` flags a Plex Managed Home profile (past Tautulli history can still be
+     imported, but new Plex plays require a separate Plex account using **Link Plex**).
+3. Review the **Plekt users to create** preview box and any warnings, then select **Add 1 user**
+   (or **Add N users**).
+
+What happens automatically after you add someone from a server:
+
+- **Past history import:** Plekt backs up the new user and runs a one-time import of their
+  watched history from linked Emby or Jellyfin accounts and from Tautulli for Plex. Nothing is
+  pushed out to Trakt, Simkl, or other media servers during this initial import.
+- **Emby and Jellyfin live plays:** The install administrator's webhook automatically receives
+  plays for linked Emby and Jellyfin users and routes them to the right Plekt user. Leave linked
+  people out of **Additional users** in the Emby or Jellyfin plugin.
+- **Plex live plays:** After the user card appears, expand it and select **Link Plex** under
+  **Links**, then open or copy the sign-in link for them to authorize their own Plex account.
+- **Passwords:** Users added from a server start with **No password yet** and cannot sign in
+  until you use **Set password** on their card. You can still manage their instance with **Open**
+  without giving them a Plekt login.
+
+**Add from server** is reserved for the install administrator (promoted administrators do not
+see it).
+
+## Add a user manually
+
+Use **Add user → New user** only when you need an empty Plekt user without scanning connected
+servers (for example, if a user will connect their own separate media server or only sync a
+tracker):
 
 1. Expand **Add user → New user**.
 2. Enter a **User name**: letters, numbers, dashes, or underscores, 2 to 32 characters,
    starting with a letter or number.
 3. Enter a **Starting password** of at least 8 characters and select **Add user**.
-4. Give the password to the user. They can change it in
-   [Settings → General](/docs/settings/general/).
+4. Give the password to the user (they can change it in
+   [Settings → General](/docs/settings/general/)), or open their card later and use **Link Emby**,
+   **Link Jellyfin**, or **Link Plex** under **Links**.
 
 Plekt creates the user's folder under `data/users` and their instance is ready immediately.
-The user signs in with their own user name and password and sees only their own instance.
 
 ## What each user sets up
 
-- **Media servers:** each user connects their own accounts in
-  [Settings → Media servers](/docs/settings/media-servers/). See
-  [Plex](/docs/plex/) for how playback on a server another user owns appears in
-  Now Playing.
-- **Webhooks:** each user has their own webhook path, `/u/<name>/api/webhook`, shown in their
-  user row. Point that user's senders at it; see [Settings → Webhooks](/docs/settings/webhooks/).
-- **Sync:** each user's scheduled sync and queued jobs run independently, so one user's
+- **Media servers:** Linked Emby and Jellyfin accounts are managed from the administrator's
+  **Links** section. If a user connects their own independent server instead, they configure it
+  in [Settings → Media servers](/docs/settings/media-servers/). See [Plex](/docs/plex/) for how
+  playback on a server another user owns appears in Now Playing.
+- **Webhooks:** Linked Emby and Jellyfin users share the install administrator's webhook
+  automatically. Each user also has an individual webhook path, `/u/<name>/api/webhook`, shown
+  when they connect their own separate server; see [Settings → Webhooks](/docs/settings/webhooks/).
+- **Sync:** Each user's scheduled sync and queued jobs run independently, so one user's
   backlog does not hold up another's.
 
 ## Manage a user
 
-Expand a user in the account list to see their data folder, webhook path, and these options:
+Expand a user in the account list to see their linked server icons, history import status,
+**Links**, **Backups / Restore** (install administrator only), and **Options**.
 
+<ScreenshotFigure
+  darkSrc="/assets/app-captures/settings-users-card-links-dark.png"
+  lightSrc="/assets/app-captures/settings-users-card-links-light.png"
+  alt="Expanded Plekt user card showing history import status, linked Emby, Jellyfin, and Plex accounts under Links, and Options controls"
+  caption="Each user card shows history import status, linked Emby, Jellyfin, and Plex accounts under Links, and quick controls for Open, Restart, Stop, Options, and Backups / Restore."
+/>
+
+- **Links**: manage linked media-server accounts with **Link Emby**, **Link Jellyfin**, **Link
+  Plex**, **Unlink**, and **Use link**. Linking Emby or Jellyfin on an existing Plekt user also
+  runs a one-time history import after a backup. If the user was added without a password, an
+  inline **Set password** card appears here as well.
+- **Backups / Restore** (install administrator only; not available to promoted administrators):
+  run **Back up now**, use **Upload and restore**, toggle the daily backup schedule, configure
+  per-user **What to include**, and Download, Restore, or Delete individual backup files.
 - **Open** switches your session into that user's instance while it is running. The account
   picker stays available so you can switch back.
 - **Restart**, **Stop**, and **Start** control the user's instance. A stopped instance stops
   receiving webhooks until it is started again.
-- **Rename** moves `data/users/<name>` and changes the user's webhook URL to
-  `/u/<new-name>/api/webhook`. Update their media-server senders afterwards.
+- **Rename** moves `data/users/<name>` and changes their webhook URL to
+  `/u/<new-name>/api/webhook`. Update any standalone media-server senders afterwards.
 - **Reset password** sets a new password of at least 8 characters and signs out their sessions.
 - **Access** offers **Sign out sessions** and **Disable sign-in** (or **Enable sign-in**).
-- **Administrator access** grants or removes full access to shared settings and user
-  management. Changing it signs out that user's existing sessions.
+- **Administrator access** grants or removes access to shared settings and user management.
+  Promoted administrators cannot use **Add from server** or per-user backup administration;
+  those stay reserved for the install administrator. Changing this setting signs out that
+  user's existing sessions.
 - **Remove user** asks for confirmation. Tick **Also delete** to remove their folder with all of
   their watch history, connections, and backups; shared artwork and metadata are kept.
 
-The administrator account opens any user's instance and manages users. It cannot be stopped,
-disabled, renamed, or removed, and its data stays in the root `data/` folder.
+The install administrator account opens any user's instance and manages users. Its card's
+**Options** show **Restart**, plus **Open** when you are currently viewing another user. It
+cannot be stopped, disabled, renamed, or removed, and its data stays in the root `data/`
+folder.

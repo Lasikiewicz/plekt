@@ -33,6 +33,16 @@ running Docker. Sign in with username `admin` and the password you set in Portai
 
 Do not publish or share the stack's environment values.
 
+## If the stack stops with a secrets error
+
+If any of `API_KEY`, `WEBHOOK_SECRET`, or `SESSION_SECRET` is passed through Portainer's
+**Environment variables** with fewer than **32 characters**, startup exits immediately with an
+error such as `API_KEY must be at least 32 characters (got ...)` (before logging
+`[security] Pinned secrets were loaded from the environment.`).
+
+- With `docker-compose.quickstart.yml`, leave `API_KEY`, `WEBHOOK_SECRET`, and `SESSION_SECRET` **unset**. Only `ADMIN_PASSWORD` is needed, and Plekt generates valid secrets automatically inside `/data/config.json`.
+- If you intentionally pin those secrets (for example, with `docker-compose.secure.yml`), give each variable at least **32 random characters**.
+
 For the full Compose setup and other install options, see [Getting started](/docs/getting-started/).
 
 <p class="install-next-step"><a class="button-primary" href="/docs/onboarding/">Next step: onboarding</a></p>

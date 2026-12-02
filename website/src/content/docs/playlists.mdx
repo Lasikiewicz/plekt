@@ -59,7 +59,7 @@ page.
 
 Each heading shows:
 
-- the playlist type: **Movies**, **TV**, or **Mixed**;
+- the playlist type: **Movies**, **TV Shows**, or **Mixed**;
 - an app badge for each app it syncs to. Hover a badge for its status: synced, waiting for
   the first sync, failed, or not found. **Plekt only** means no app is selected;
 - the item count, and an **Auto** tag on automatic playlists;
@@ -73,8 +73,8 @@ Those items stay in that app untouched.
 ## Create a playlist
 
 1. Choose **New playlist**, then **Pick items** (or **Automatic**, see below).
-2. On **Name and type**, enter a name and choose **Movies**, **TV**, or **Mixed**. The type
-   cannot change later.
+2. On **Name and type**, enter a name and choose **Movies**, **TV Shows**, or **Mixed**. The
+   type cannot change later.
 3. Leave **Remove items once watched** on to drop titles from the playlist once you watch
    them, or turn it off to keep them.
 4. On **Apps**, tick the apps to sync to. Only connected apps can be ticked; see
@@ -90,13 +90,15 @@ the rule:
 - **Source**: your libraries, or the whole TMDB catalogue.
 - Genres, original language (English is ticked on a new playlist), years or a decade, watched
   state (movies only), and recently added (library source only).
-- **Maximum** titles (20 by default) and the order: ranked, or by full release date.
+- **Most titles** (Movies) or **Most shows** (TV Shows), 20 by default, and **Order**:
+  **Ranked**, **Newest first**, **Oldest first**, **Title A to Z**, **Highest rated**, or
+  **Random (shuffled once)**.
 
 Release-date rules use the Plekt server's local calendar day.
 
 Talk and news shows, and library titles not yet matched to TMDB, IMDb, or TVDB, are left out.
-An automatic playlist can be Movies or TV, not Mixed. A TV one holds the next episode to watch
-of each show.
+An automatic playlist can be **Movies** or **TV Shows**, not **Mixed**. A TV one holds the
+next episode to watch of each show.
 
 Plekt checks the rule every hour. A new playlist shows **Checking the rule** until its
 titles arrive. The **Options** menu adds **Info** (the full rule), **Refresh now**, and
@@ -165,12 +167,13 @@ into a single poster.
   darkSrc="/assets/app-captures/playlists-cards-dark.png"
   lightSrc="/assets/app-captures/playlists-cards-light.png"
   alt="Plekt playlist cards with the Move pill"
-  caption="Drag a card to reorder it on desktop, or use its Move pill on a touch screen."
+  caption="Drag a card to reorder it on desktop, or use the Move pill on any full card."
 />
 
 - On desktop, drag a card within its rail. The other cards slide aside to show where it will
   land.
-- On a touch screen, use the **Move** pill at the bottom of a full card.
+- Full cards also show a **Move** control on both desktop and touch screens (especially handy
+  on touch screens alongside drag-and-drop on desktop).
 - **Remove from this playlist** in the card menu removes the title from this playlist only.
   Other playlists, Watchlist, Ratings, the library, and watch history stay unchanged.
 

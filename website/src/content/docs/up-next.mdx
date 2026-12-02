@@ -38,8 +38,9 @@ progress lives here; it is not a separate history rail.
 **Why it differs.** These rails are calculated by each app, so Plekt cannot hand an app an
 arbitrary item. For a ready episode it restamps the episode watched just before it, and the app
 works out the rest. Jellyfin's Next Up is a read-only feed with no per-item removal, which is why a
-removed or dropped title can linger there. In every app the push only adds, so it never hides
-something that is missing from Plekt's queue.
+removed or dropped title can linger there. By default (outside Mirror mode), the push only adds in
+every app, so it never hides something that is missing from Plekt's queue. Enabling optional Mirror
+mode for Plex or Emby also hides dismissed, dropped, finished, and superseded items there.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-up-next-dark.png"
@@ -50,8 +51,11 @@ something that is missing from Plekt's queue.
 
 ## How the queue is built
 
-- Resume cards are ordered by their latest progress update. Next-up cards follow in show, season,
-  and episode order.
+- Queue order follows the configurable **Up Next order** (**Recently watched**, **Newly aired
+  first**, **Oldest unwatched first**, **Closest to finishing**, or **Custom**) and **Part
+  watched first** (which keeps part-watched items ahead of other Up Next items when enabled).
+- Per-show **Up Next options** (**Pin to top**, **Push to bottom**, and **Latest released**)
+  override the default placement for individual shows.
 - Each show appears once. A part-watched episode with a known position replaces that show's
   next-up card, and of several part-watched episodes the most recently updated one is kept.
 - The episode or movie playing right now moves to the top while it plays.
@@ -60,7 +64,7 @@ something that is missing from Plekt's queue.
 - When your latest play is behind the furthest episode you have watched, the episode after it gets
   its own card beside the show's ordinary next episode. See [Rewatch tracking](/docs/rewatch-tracking/).
 
-Each card shows the episode name, its season and episode code, and **Watch Now** links that open
+Each card shows the episode name, its season and episode code, and **Watch now** links that open
 a matching item in Plex, Emby, or Jellyfin when a connected server can provide one. A cached local
 resume card stays useful without a provider connection.
 
@@ -78,9 +82,10 @@ rebuilds, and pages stay responsive while tracker polls, cache warm-ups, and reb
 
 ## Card actions
 
-Use a card's **More options** menu for **Mark Watched**, **Rate**, **Add to watch list**,
-**Clear Progress** (when resume exists), **Remove from Up Next**, and **Drop**. Mark Watched
-commits locally first and then goes out through the normal sync path.
+Use a card's **More options** menu for **Mark watched**, **Rate**, **Add to watch list** (or
+**Remove from watchlist**), **Add to playlist**, **Up Next options** (episodes), **Clear
+progress** (when resume exists), **Remove from up next**, and **Drop** / **Un-drop** (episodes
+only). **Mark watched** commits locally first and then goes out through the normal sync path.
 
 ## What each app receives
 
@@ -89,7 +94,7 @@ When **Sync Up Next to media apps** is on in
 one background push whenever the queue changes, even with the Dashboard closed. Queue builds
 and pushes respect your [monitored library selection](/docs/settings/media-servers/#monitored-libraries)
 for each server, and optional Mirror mode ordering and per-show Up Next overrides let you tune
-how each show appears. Use **Sync Up Next** for an immediate push.
+how each show appears. Use the sync icon button beside **Up Next** for an immediate push.
 
 The Dashboard's [Now Playing and Up Next options cog](/docs/dashboard/#now-playing-panel-options)
 controls the same saved setting.
@@ -98,11 +103,12 @@ The [Works on](#works-on) table shows the rail each app uses. For a ready episod
 It then refreshes the app's calculated rail from the watched episode just before it. Genuine
 part-watches in an app are never overwritten.
 
-The push only adds. An item that an app lists but Plekt's queue does not is left in place and
-reported as an app-only item. An item leaves an app's rail only when you clear its progress or
-remove it in Plekt, so stale entries you never touched can stay on a rail until the app drops them
-or you remove them. To take a whole title out of the queue everywhere, use
-[Drop](/docs/drop-titles/).
+By default (outside Mirror mode), the push only adds. An item that an app lists but Plekt's queue
+does not is left in place and reported as an app-only item. An item leaves an app's rail only when
+you clear its progress or remove it in Plekt, so stale entries you never touched can stay on a rail
+until the app drops them or you remove them. Enabling optional Mirror mode for Plex or Emby also
+hides dismissed, dropped, finished, and superseded items there. To take a whole show out of the
+queue everywhere, use [Drop](/docs/drop-titles/).
 
 When an app echoes Plekt's own push back, the automatic push does not send the same queue to your
 providers a second time.
@@ -113,7 +119,7 @@ own Up Next stays available.
 
 ## Remove and restore
 
-**Remove from Up Next** hides the card at once, clears its local resume progress, marks it
+**Remove from up next** hides the card at once, clears its local resume progress, marks it
 unwatched, and records the removal on the server, so it applies on every device. For a show set
 to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Plekt first checks that
 it can identify the episode in every place the change must reach, and refuses rather than

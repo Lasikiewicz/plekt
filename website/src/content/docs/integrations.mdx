@@ -68,8 +68,8 @@ Add the other services once the first connection is healthy.
 
 | Service | What Plekt uses it for | Inbound events |
 | --- | --- | --- |
-| Plex | Library state, playback, watch history, artwork context, and playlists | Built-in WebSocket notification channel and scheduled checks |
-| Emby | Library state, playback, watch history, resume progress, and playlists | Webhooks plus polling |
+| Plex | Library state, playback, watch history, resume progress, artwork context, and playlists | Built-in WebSocket notification channel and scheduled checks |
+| Emby | Library state, playback, watch history, resume progress, and playlists | Plekt Emby plugin (beta) or Webhooks, plus polling |
 | Jellyfin | Library state, playback, watch history, resume progress, and playlists | Plekt plugin or Webhooks plugin, plus polling |
 
 The server running Plekt must reach each configured URL. Each media server card also lets you
@@ -79,8 +79,8 @@ tracks across playback, Up Next, ratings, and sync.
 [Playlists](/docs/playlists/) can sync two ways with any of the three servers, chosen per
 playlist. Automatic playlists are sent one way, from Plekt to the apps.
 
-The Plex, Jellyfin, and Trakt account connection flows also work when Plekt is opened by a
-plain HTTP address on your local network.
+Media-server and tracker account connection flows (including Plex, Emby, Jellyfin, Trakt, and
+Simkl) also work when Plekt is opened by a plain HTTP address on your local network.
 
 Shows or films that share a title are kept apart by their TMDB, TVDB, and IMDb ids. When two
 Plex shows share a title, Plekt uses the one whose ids match, including a show Plex titles

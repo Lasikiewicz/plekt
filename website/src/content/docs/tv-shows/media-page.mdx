@@ -120,8 +120,7 @@ large show can render its header and season summary without waiting for every ep
 Season navigation and artwork load incrementally. The page reserves image space and uses a
 shimmer while artwork arrives, so the show header and controls remain usable on a cold load.
 
-- Select a season row to expand or collapse its episodes.
-- Use **Expand All** or **Collapse All** to change the season accordion state.
+- Select a season row to expand or collapse its episodes individually.
 - Episode rows show episode identity, air date, watched state, and available actions once
   that season has loaded.
 
@@ -160,14 +159,16 @@ guides for those workflows. Episode ratings are covered in [Ratings](/docs/ratin
 
 ### Watch-state actions
 
-Use **Mark Watched** or **Mark Unwatched** for the show's episode set. The show-level action
+Use **Mark watched** or **Mark Unwatched** for the show's episode set. The show-level action
 can mark every eligible released episode across all seasons; the date dialog can apply each
 episode's release date, and specials can be included explicitly. A season-level **Mark season
 watched** action updates only episodes that are still unwatched and eligible; watched episodes
 remain unchanged. As the action runs, episode rows and season summaries show **Saving** and
-live completion progress without replacing the detail page. When the selected scope is already
-fully watched, the control becomes **Resync** and replays the existing state without creating a
-new watch event. Use [Sync Activity](/docs/sync-tools/) to confirm destination results.
+live completion progress without replacing the detail page. When all episodes in a season are
+already watched, the season control becomes **Resync season** and replays that season's state
+without creating a new watch event. Once all episodes of the show are watched, show-level
+**Mark watched** is hidden; use **Options → Force Sync** to replay a fully watched show. Use
+[Sync Activity](/docs/sync-tools/) to confirm destination results.
 
 ### Hide Spoilers Enabled
 
@@ -190,14 +191,14 @@ new watch event. Use [Sync Activity](/docs/sync-tools/) to confirm destination r
 **Hide Spoilers** changes presentation for unwatched episodes only. It does not change
 metadata, watch state, progress, or sync.
 
-### Tools
+### Options
 
 <ScreenshotFigure
   compact={true}
   darkSrc="/assets/app-captures/media-tools-focus-dark.png"
   lightSrc="/assets/app-captures/media-tools-focus-light.png"
-  alt="Plekt media detail Tools menu showing the common Force Sync, Info, Edit Images, Fix Match, and Delete actions"
-  caption="The shared Tools menu is always available for title-scoped maintenance; TV shows also add Merge."
+  alt="Plekt media detail Options menu showing the common Force Sync, Info, Edit Images, Fix Match, and Delete actions"
+  caption="The shared Options menu is always available for title-scoped maintenance; TV shows also add Merge."
 />
 
 Use the title-scoped **Options** menu for maintenance, sync evidence, artwork, identity
@@ -219,7 +220,7 @@ Sync](/docs/settings/sync/).
 
 For a single show or episode:
 
-1. Open **Tools → Force Sync** on the detail page.
+1. Open **Options → Force Sync** on the detail page.
 2. Select the direction and destination shown by the dialog. Push sends Plekt's recorded
    watched or resume state out; pull imports the selected title's state from a connected
    server.
@@ -288,13 +289,13 @@ DVD, absolute or alternate, under TheTVDB's own names. A show with no alternativ
 keeps the aired order.
 
 1. Select an order to preview it. Each row shows what your media server calls the episode on
-   the left and the aired episode it becomes in Plekt and Trakt on the right. **Show all**
-   includes episodes whose numbers do not change.
+   the left and the aired episode it becomes in Plekt and Trakt on the right. **Show all N
+   episodes** includes episodes whose numbers do not change (toggling to **Show only changes**).
 2. If an episode has no matching aired episode, the row reads **No match**. Choose the aired
    episode and select **Link**. A hand-made link carries a **Manual link** badge; **Remove
    link** returns that episode to automatic matching. Links belong to the order they were made
    in, and links saved before orders were added count as DVD.
-3. Select **Use** with the order's name to switch. The page reloads. Existing watch history is
+3. Select **Use &lt;Order Name&gt;** to switch. The page reloads. Existing watch history is
    not rewritten.
 
 Once an order is in use, Plekt translates each new watch to the aired episode before saving it
@@ -395,8 +396,7 @@ These sections belong to the selected series. They are not additional library pa
   caption="The full Appearance panel shows the switches that control optional TV detail sections."
 />
 
-Open [Appearance](/docs/appearance/#media-detail-options) in the sidebar while this TV show media page is active. The
-TV-specific switches control which optional sections are rendered:
+Open [Appearance](/docs/appearance/#media-detail-options) in the sidebar while this TV show media page is active. Alongside the global panel controls (**Light** / **Dark**, **Background Art**, **Hide Links**, and **Text size**), the six section switches control which optional sections are rendered:
 
 - **Logo Art**
 - **Cast Members**

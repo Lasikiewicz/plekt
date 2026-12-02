@@ -46,7 +46,7 @@ updates until at least **11 April 2027**, so there is no rush, but it will stop 
 4. Open Plekt and sign in. Check your history is there and
    [Settings → About](/docs/settings/about/) shows the version you expect.
 
-If you see **Claim this Plekt instance** or an empty history, stop and check that the data
+If you see **Claim account** or an empty history, stop and check that the data
 folder is mounted at `/data` before doing anything else.
 
 Not using Docker, or want the full upgrade with backups and rollback? Use the guide below.
@@ -57,7 +57,8 @@ Not using Docker, or want the full upgrade with backups and rollback? Use the gu
 
 1. In [Settings → Backup](/docs/settings/backup/), create a **full encrypted backup** and
    download a copy somewhere outside the application's data folder. Keep its passphrase
-   separately. A watch-history-only backup does not preserve all settings and personal lists.
+   separately. A watch-history backup does not preserve instance settings, credentials, or
+   server connections.
 2. Record the current version, image tag or installer, dashboard port, data location, and
    configuration. Keep your Compose file, `.env` file, or service configuration privately.
 3. Stop the existing instance, then make a separate copy or snapshot of its **entire data
@@ -171,7 +172,7 @@ bookmarks, reverse-proxy upstreams, firewall rules, and each media-server
 5. Check [backup settings](/docs/settings/backup/) and create a fresh backup after the
    successful update. Retain the pre-upgrade copy until you are satisfied.
 
-If you see **Claim this Plekt instance** or unexpectedly empty history, stop the app and
+If you see **Claim account** or unexpectedly empty history, stop the app and
 check its data mount or `DATA_DIR` first. Do not claim it, reconnect services, or start a
 bulk sync to reconstruct data that should already be present.
 

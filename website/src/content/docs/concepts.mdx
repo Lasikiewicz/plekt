@@ -185,40 +185,41 @@ Each row is grouped by movie or show and can show:
 - the reason a destination was skipped or failed; and
 - a retry or log action when one is available.
 
-Expand a group to load every resume checkpoint and target result inline. The failed-count
-summary pill filters the current page to groups with failed results, **Retry all failed**
-operates across the full history as a background job, and **Download all logs** exports the
-expanded group's events as one local text file.
+Expand a group to load every resume checkpoint and target result inline. Select **Issues only**
+(and toggle back with **Show all activity**) to filter Sync Activity server-side across your
+activity history, use **Retry all failed** to retry across the full history as a background
+job, and use **Download all logs** to export the expanded group's events as one local text
+file.
 
 A tracker write that needs review appears as a compact card with the title, the watch date,
-and a button that opens that tracker's history, such as **Check Simkl Watch History**. Confirm
-the play there before choosing **Skip this issue**. Historical Simkl baseline evidence is not
-kept as a persistent warning.
+and a button that opens that tracker's history, such as **View Simkl watch history** or
+**View Trakt watch history**. Confirm the play there before choosing **Cancel update** (or use
+**Check watch status** and **Cancel selected updates** in grouped review). Historical Simkl
+baseline evidence is not kept as a persistent warning.
 
 The [sidebar Sync indicator](/docs/navigation/#sidebar-status-and-actions) is a summary.
 
 Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) or
-[Settings → Logs](/docs/settings/#logs) for the detailed explanation.
+[Settings → Logs](/docs/settings/logs/) for the detailed explanation.
 
 A `skipped` result usually means there was no matching item or the destination was not in
 scope.
 
-Check [Settings → Sync → Sync Issues and Match Report](/docs/settings/#sync-issues-and-match-report)
-for matching and scope details.
+Check [Sync Activity](/docs/sync-tools/) for matching, repair, and scope details.
 
 A `failed` result means the request or provider operation did not complete.
 
-Check [Settings → Connections](/docs/settings/#connections),
-[Settings → Metadata](/docs/settings/#metadata-providers), and
-[Settings → Logs](/docs/settings/#logs) for the relevant connection, provider, and error.
+Check [Settings → Connections](/docs/settings/connections/),
+[Settings → Metadata](/docs/settings/metadata/), and
+[Settings → Logs](/docs/settings/logs/) for the relevant connection, provider, and error.
 
 Quick links:
 
 - [Sync Activity](/docs/sync-tools/)
-- [Settings → Sync](/docs/settings/#sync)
-- [Settings → Connections](/docs/settings/#connections)
-- [Settings → Metadata](/docs/settings/#metadata)
-- [Settings → Logs](/docs/settings/#logs)
+- [Settings → Sync](/docs/settings/sync/)
+- [Settings → Connections](/docs/settings/connections/)
+- [Settings → Metadata](/docs/settings/metadata/)
+- [Settings → Logs](/docs/settings/logs/)
 
 ## Important boundaries
 

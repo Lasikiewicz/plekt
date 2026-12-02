@@ -76,11 +76,12 @@ The sidebar opens the main pages.
 The Dashboard content is arranged in this order:
 
 1. **Now Playing** for active media-server sessions. The top panel
-   holds up to three items: live sessions first, then part watched items, then other Up Next
-   items in any slots left. While nothing is playing it features only those items and its
-   heading reads **Up Next**; a featured item is hidden from the Up Next rail so it never
-   shows twice. The cog beside the heading sets which kinds are allowed and how many items
-   (1 to 3) it holds; see [Now Playing panel options](#now-playing-panel-options).
+   holds up to three items: live sessions first, then part-watched items (when **Part watched
+   first** is enabled), then other Up Next items in any slots left. While nothing is playing it
+   features only those items and its heading reads **Up Next**; a featured item is hidden from
+   the Up Next rail so it never shows twice. The cog beside the heading sets which kinds are
+   allowed, how many items (1 to 3) it holds, and Up Next ordering; see
+   [Now Playing panel options](#now-playing-panel-options).
 2. **Up Next** for movie and TV continuation items, including saved resume progress and
    released episodes selected from tracked shows.
 3. **TV Shows – Recently watched** for recent completed TV watches.
@@ -161,8 +162,12 @@ once and applies to the whole server:
 />
 
 - **Show part watched items** and **Show Up Next items** are both on by default.
-  Part watched items fill the free slots first, then the other Up Next items.
+  When **Part watched first** is enabled, part-watched items fill the free slots first, then
+  the other Up Next items.
 - **Number of items** (1 to 3) sets how many cards the panel holds, live sessions included.
+- **Up Next order** sets how the queue is ordered: **Recently watched**, **Newly aired first**,
+  **Oldest unwatched first**, **Closest to finishing**, or **Custom**.
+- **Part watched first** keeps part-watched items ahead of other Up Next items.
 - **Sync Up Next to media apps** controls the same setting as [Sync tuning](/docs/settings/sync/#up-next-provider-sync),
   for Plex, Emby and Jellyfin. Turning it off leaves those apps' queues unchanged.
 
@@ -179,9 +184,9 @@ If a session never appears, follow
 The full feature guides are [Up Next](/docs/up-next/) and [Drop and Un-drop](/docs/drop-titles/),
 including what each app receives.
 
-Use a title's menu to drop it from Up Next or restore it later from its detail page. Dropping
-does not erase its watch history or resume progress. The Movies, TV Shows and History filters
-can show dropped titles, and Stats reports their count.
+Use a show's menu to drop it from Up Next or restore it later from its detail page. Dropping
+does not erase its watch history or resume progress. The **TV Shows** and **History** (**All** and
+**TV Shows**) filters can show dropped titles, and Stats reports their count.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-up-next-dark.png"
@@ -191,9 +196,9 @@ can show dropped titles, and Stats reports their count.
 />
 
 Up Next is the dashboard's mixed continuation rail. It combines actionable resume records
-for movies and episodes with released **next up** episodes from tracked shows. Resume cards
-are ordered by their latest progress update; next-up cards follow with deterministic show,
-season, and episode ordering.
+for movies and episodes with released **next up** episodes from tracked shows. Queue order
+follows **Up Next order**, **Part watched first** (keeping resume items ahead when enabled),
+and per-show **Up Next options** (**Pin to top**, **Push to bottom**, and **Latest released**).
 
 Each show appears once. A part-watched episode with a known position replaces that show's
 next-up card, and when several episodes of a show are part-watched, the most recently updated
@@ -207,7 +212,7 @@ episode per show and follow the rewatch.
 
 Each card shows its real episode name, with the season and episode code directly under it, and
 the media servers where it is available. A resume card shows its progress bar above the
-**Watch Now** apps; Up Next cards carry no availability line. **Watch Now** links open a matching
+**Watch now** apps; Up Next cards carry no availability line. **Watch now** links open a matching
 item in Plex, Emby, or Jellyfin when a connected server can provide one. A cached local
 resume card remains useful without a provider connection.
 
@@ -221,12 +226,14 @@ days) while Plekt checks for changes, and the server's answer then replaces them
 When **Sync Up Next to media apps** is enabled in [Settings → Sync → Sync tuning](/docs/settings/sync/#sync-tuning),
 Plekt queues one coalesced background push whenever the unified queue changes. Additions,
 reorderings, and resume-progress changes are sent to Plex Continue Watching, Emby Continue
-Watching, and Jellyfin Next Up. The push never removes an item just because Plekt's queue
-does not list it: an item leaves a media app only when you clear its progress or remove it in
-Plekt, and the sync message reports how many app-only items were left in place. The worker
-uses the latest queue and continues even when the Dashboard is closed. Use **Sync Up Next** for
-an explicit immediate push; turning the setting off leaves those provider lists unchanged while
-Plekt's own Up Next view remains available.
+Watching, and Jellyfin Next Up. By default (outside Mirror mode), the push never removes an item
+just because Plekt's queue does not list it: an item leaves a media app only when you clear its
+progress or remove it in Plekt, and the sync message reports how many app-only items were left in
+place. Enabling optional Mirror mode on Plex or Emby also hides dismissed, dropped, finished, and
+superseded items there. The worker uses the latest queue and continues even when the Dashboard is
+closed. Use the sync icon button beside **Up Next** for an explicit immediate push; turning the
+setting off leaves those provider lists unchanged while Plekt's own Up Next view remains
+available.
 
 If a provider feed fails, Plekt keeps the last good observation and shows a compact
 source-status message instead of deleting the queue. An offline server is skipped by the push
@@ -234,15 +241,16 @@ and a new push is queued as soon as it answers again. The builder deduplicates m
 and next-up observations, keeps shows that share a title but have different TMDB or TVDB ids
 as separate cards, and does not merge a re-release or reboot from a different year.
 
-Use the card's **More options** menu for **Mark Watched**, **Rate**, **Add to watch list**,
-**Clear Progress** when resume exists, or **Remove from Up Next**. Removing a card updates
-the local rail immediately and attempts to clear the connected-app resume state through the
-provider endpoint when that target is available. Marking watched commits locally first and
-then dispatches through the normal sync path.
+Use the card's **More options** menu for **Mark watched**, **Rate**, **Add to watch list**
+(or **Remove from watchlist**), **Add to playlist**, **Up Next options** (episodes),
+**Clear progress** (when resume exists), **Remove from up next**, and **Drop** / **Un-drop**
+(episodes). Removing a card updates the local rail immediately and attempts to clear the
+connected-app resume state through the provider endpoint when that target is available.
+Marking watched commits locally first and then dispatches through the normal sync path.
 
 ### Dismiss and restore an Up Next item
 
-**Remove from Up Next** is the dismissal action. When a show has two cards because of a
+**Remove from up next** is the dismissal action. When a show has two cards because of a
 rewatch, Plekt asks whether to hide only that card's season or the whole show; a hidden
 season appears as its own entry in the dismissed list. After you confirm it, Plekt hides the card
 immediately, clears its local resume progress, marks it unwatched, and records the dismissal on
@@ -268,9 +276,9 @@ progress is recorded.
 Resume progress lives in **Up Next**. A resume card appears while its progress has not crossed
 the configured watched threshold and keeps the actions needed to decide what happens next:
 
-- **Watch Now** or **Resume** opens the title so playback can continue in the connected media service.
-- **Clear Progress** removes the resume marker without marking the title watched.
-- **Mark Watched** records a completed watch and sends it through the normal sync path.
+- **Watch now** links in the card footer open the title so playback can continue in a connected media service.
+- **Clear** (inline in the resume card footer) or **Clear progress** (in **More options**) removes the resume marker without marking the title watched.
+- **Mark watched** (in **More options**) records a completed watch and sends it through the normal sync path.
 
 The card's More options menu also exposes the personal rating, watchlist, and removal actions.
 

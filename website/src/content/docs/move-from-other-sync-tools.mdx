@@ -1,0 +1,55 @@
+---
+title: Move from CrossWatch, WatchState, or PlexTraktSync
+description: Switch from pairwise sync scripts or Trakt plugins to Plekt's local hub without duplicate plays, competing writers, or Trakt VIP requirements.
+category: Guides
+order: 4.59
+sourceVersion: "2.4.0"
+sourcePaths:
+  - docs/architecture.md
+  - docs/support-matrix.md
+  - docs/scheduled-sync.md
+  - website/src/pages/index.astro
+screenshots: []
+---
+
+Plekt replaces separate server-to-server scripts and tracker plugins with one local hub. Moving
+cleanly comes down to one rule: stop any other tool from writing to a server or tracker before
+Plekt takes over outbound sync for it.
+
+## How Plekt's hub model differs
+
+Pairwise sync tools connect services link by link (such as Plex ↔ Emby, Plex ↔ Trakt, and
+Emby ↔ Trakt). In Plekt, each media server (**Plex**, **Emby**, **Jellyfin**) and each tracker
+(**Trakt**, **Simkl**) connects once to Plekt's local SQLite archive.
+
+Plekt records canonical watched state, resume progress, and rewatches in that archive, then
+delivers updates out to every connected destination. See [The sync model](/docs/concepts/) for
+how observation and delivery stay separated.
+
+## Stop competing writers first
+
+Running two sync tools against the same media server or tracker causes duplicate scrobbles,
+reverted unwatches, and echo loops. Before enabling two-way sync in Plekt:
+
+- **Emby and Jellyfin:** Disable the built-in **Emby Trakt** and **Jellyfin Trakt** plugins if Plekt is syncing Trakt.
+- **Pairwise sync jobs:** Pause or disable **PlexTraktSync**, **CrossWatch**, or **WatchState** schedules for every media server and tracker you are moving to Plekt.
+- **Plex Trakt webhooks:** Remove external **Trakt Plex webhooks** so Plekt is the single writer. Plekt connects to Plex via account sign-in and listens to Plex WebSockets directly, handling both live playback and history without Plex Pass webhooks or Trakt VIP.
+
+## Safe transition steps
+
+1. Install Plekt and finish [Onboarding](/docs/onboarding/). Take a backup of your existing media server or export your Trakt history if you want an extra safety net.
+2. Connect your primary media server first, or connect **Trakt** via built-in device-code sign-in (no Trakt VIP or personal API app required) and confirm your history in Plekt ([Trakt](/docs/trakt/)).
+   - If you are moving from **Simkl**, Plekt's first Simkl check establishes a baseline without auto-importing history. Use **Compare with Plekt** in [Settings → Connections](/docs/settings/connections/) to preview and apply historical sync ([Simkl](/docs/simkl/)).
+3. If you want older Plex watch history that is no longer present on Plex, run a one-time [Tautulli](/docs/tautulli/) import or upload `watched-history.json` (or `history.json`) in [Trakt](/docs/trakt/).
+4. Take a local Watch History backup in [Settings → Backup](/docs/settings/backup/), then pause or disable your previous sync tool for the targets you are moving.
+5. Connect your remaining media servers ([Plex](/docs/plex/), [Emby](/docs/emby/), or [Jellyfin](/docs/jellyfin/)) in [Settings → Media servers](/docs/settings/media-servers/) and confirm outbound delivery in [Sync Activity](/docs/sync-tools/).
+
+## Running another tool alongside Plekt
+
+Each Plekt user supports **one connection per platform**: one Plex, one Emby, and one Jellyfin
+server.
+
+If you maintain a second failover or backup server of the *same* platform (for example, a primary
+Emby server and a standby Emby server), let Plekt manage your primary servers and keep any
+secondary replication strictly **one-way** (primary → backup). Never let a second tool write back
+into a server that Plekt actively syncs.

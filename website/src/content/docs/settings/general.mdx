@@ -38,13 +38,14 @@ local storage changes.
 
 Account manages the administrator login used to access Plekt.
 
-- **Username** identifies the dashboard account.
+- **User name** identifies the dashboard account.
 - **Current password** verifies an existing password before a change.
 - **New password** and **Confirm new password** set the replacement password.
 - **Save Login** stores the change and signs out other active dashboard sessions.
 
-Sign in again with the new credentials after a password change. Keep credentials out of
-screenshots, issue reports, and shared logs.
+Standard (non-admin) users see only the **Password** fields and **Save Password**. Sign in
+again with the new credentials after a password change. Keep credentials out of screenshots,
+issue reports, and shared logs.
 
 ## System Integrity
 
@@ -86,11 +87,12 @@ count how many installs are active and which versions they run. It is off until 
 - **Exactly what is sent:** the panel prints the message, so you can read it before turning
   the switch on. Turning it off stops it straight away.
 
-The status line under the switch reads **Off. Nothing is sent**, or **On** with the time of the
-last send. The switch is greyed out in the public demo. If you have not answered yet, Plekt
-asks once with a **Help count Plekt installs?** card for the administrator; **Keep it off**
-leaves it off, and you can change your mind here at any time. The check also runs on alpha and
-develop builds.
+The status line under the switch reads **Off until you choose. Nothing is sent.** before you
+answer, **Off. Nothing is sent.** when kept or turned off, **On. Not sent yet.** before the
+first send, or **On** with the time of the last send. The switch is greyed out in the public
+demo. If you have not answered yet, Plekt asks once with a **Help count Plekt installs?** card
+for the administrator; **Keep it off** leaves it off, and you can change your mind here at any
+time. The check also runs on alpha and develop builds.
 
 ## Storage and cache
 
@@ -101,22 +103,23 @@ develop builds.
   caption="Storage and cache reports local disk usage and provides artwork cache cleanup and Storage Optimization controls."
 />
 
-Storage and cache manages the local artwork cache and provides **Storage Optimization** for the
-data directory.
+Storage and cache contains **Image Cache** and **Storage Optimization** for the data directory.
 
-Use **Refresh Cache Stats** when you need an up-to-date count or size. Clearing the image cache
-removes cached posters, backdrops, and cast profiles, without removing watch history. Plekt
-fetches the images again when a page needs them.
+In **Image Cache**, use **Refresh Cache Stats** when you need an up-to-date count or size, and
+use the per-category **Clear** buttons or **Clear All** to remove cached posters, backdrops,
+and cast profiles without removing watch history. Plekt fetches the images again when a page
+needs them.
 
-Expand **Storage Optimization** to inspect card-based disk usage gauges across databases, shared
-metadata, artwork, logs, and backups, and run targeted maintenance with live progress:
+Expand **Storage Optimization** to inspect the six disk usage gauges (**Databases**,
+**Shared Metadata**, **Cached Artwork**, **Logs**, **Backups**, and **Total**), select
+**Refresh** to recalculate usage, and run targeted maintenance with live progress:
 
-- **Compact databases** reclaims unused SQLite space after compression or cleanup without losing
+- **Compact Databases** reclaims unused SQLite space after compression or cleanup without losing
   data. Plekt also compresses large JSON payloads in local SQLite databases and shared metadata
   caches automatically.
-- **Optimize cached artwork** converts cached images into smaller, sharper WebP files.
-- **Recompress legacy backups** compresses older uncompressed encrypted full backups with live
-  per-file progress.
+- **Optimize Artwork** converts cached images into smaller, sharper WebP files.
+- **Recompress N Legacy Backup(s)** compresses older uncompressed encrypted full backups with
+  live per-file progress.
 
 If artwork is still missing after a refresh, check [Metadata](/docs/settings/metadata/) and
 then follow [the metadata troubleshooting guide](/docs/troubleshooting/#refresh-metadata-did-not-update-a-title).

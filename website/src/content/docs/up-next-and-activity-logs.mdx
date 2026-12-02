@@ -1,0 +1,67 @@
+---
+title: Understand Up Next sync, activity logs, and dropped shows
+description: Learn how Plekt updates Continue Watching and Next Up on Plex, Emby, and Jellyfin, why Plekt Up Next appears in Emby logs, and when to drop vs. remove a show.
+category: Guides
+order: 4.72
+sourceVersion: "2.4.0"
+sourcePaths:
+  - server/src/utils/upNextProviderSync.js
+  - server/src/utils/upNextRailSeed.js
+  - server/src/utils/embyClient.js
+  - server/src/utils/droppedTitles.js
+  - server/src/utils/upNextDismissals.js
+screenshots: []
+---
+
+Plekt keeps one continuation queue in [Up Next](/docs/up-next/) and can push updates to the
+native continuation rails in **Plex**, **Emby**, and **Jellyfin**. Each media app calculates its
+rail differently, which explains why Emby logs a brief `Plekt Up Next` device session and why
+hiding a card behaves differently on Jellyfin.
+
+## How each app receives Up Next updates
+
+| App | Native rail | How Plekt refreshes it | Hiding and Mirror mode |
+| --- | --- | --- | --- |
+| **Plex** | Continue Watching | Touches the watched predecessor episode (requires **Sync historical watched items to Plex** enabled). | Supports hiding removed/dropped titles and opt-in **Mirror Plex Continue Watching** (reordering + hiding). |
+| **Emby** | Continue Watching | Touches the watched predecessor (restoring its original play date unless Mirror ordering is on) and sends a brief zero-position session (`Device="Plekt Up Next"`) so Emby recalculates its resume rail, then restores watched state, play count, and position. | Supports hiding removed/dropped titles and opt-in **Mirror Emby Continue Watching** (reordering + hiding). |
+| **Jellyfin** | Next Up | Updates `LastPlayedDate` on the watched predecessor without toggling unplayed/played. | Cannot hide existing `Next Up` cards without clearing progress; **Mirror Jellyfin Next Up (order only)** reorders only. |
+| **Trakt, Simkl** | None | Not targeted by Up Next rail pushes. | Drops sync two ways with Trakt and Simkl for TV shows. |
+
+Plekt updates each app's native rail directly. It does **not** create a `Plembfin Up Next`
+playlist or write 6% fake resume positions.
+
+## Why "Plekt Up Next" appears in Emby activity logs
+
+When **Sync Up Next to media apps** is enabled and Emby is connected, Emby's activity log shows
+brief start/stop entries under device **`Plekt Up Next`**.
+
+- These entries are harmless rail-refresh touches, not real playback or extra scrobbles.
+- Immediately after refreshing the rail, Plekt restores the item's watched state, play count, and resume position.
+- Only **Emby** produces these session entries; Plex and Jellyfin use different refresh paths.
+
+### How to turn them off
+
+Disable **Sync Up Next to media apps** in either place:
+
+- The [Dashboard](/docs/dashboard/) **Now Playing and Up Next options** menu.
+- [Settings → Sync](/docs/settings/sync/) under **Sync Tuning**.
+
+Plekt's own [Up Next](/docs/up-next/) rail keeps working normally; it only stops pushing rail
+refreshes back to Plex, Emby, and Jellyfin.
+
+## Drop vs. Remove from Up Next
+
+Use **Remove from Up Next** when you want a card out of the way for now, and **Drop** when you
+have stopped watching a title for good.
+
+| Aspect | Remove from Up Next | Drop |
+| --- | --- | --- |
+| **Intent** | Temporary "not now" dismissal (capped at newest 500 entries). | Permanent, uncapped exclusion for a TV show you are done watching (in Plekt's UI, **Drop** / **Un-drop** and **Dropped only** apply to **TV shows**). |
+| **Watch history & progress** | **Clears local resume progress and marks the item unwatched.** | **Never alters** watched state, watch dates, play counts, or resume progress. |
+| **Plex & Emby rails** | Hides the item from Continue Watching. | Hides the title from Continue Watching. |
+| **Jellyfin rail** | Cannot clear existing `Next Up` cards. | Cannot clear existing `Next Up` cards. |
+| **Trakt & Simkl** | Local to Plekt and media-server rails. | Syncs two ways with **Trakt** and **Simkl** for TV shows. |
+| **How to undo** | Open **Dismissed Up Next** and choose **Add back** or **Add all back**, or record newer genuine playback. | Choose **Un-drop** on the TV show (detail page, card menu, or **Dropped only** filter), or record a new completed live play dated after the drop. |
+
+For every card action and menu location, see [Up Next](/docs/up-next/) and
+[Drop and Un-drop](/docs/drop-titles/).

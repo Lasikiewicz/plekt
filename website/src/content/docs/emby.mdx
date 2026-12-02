@@ -32,10 +32,12 @@ The setup guide does not store the password after obtaining a token.
 change the address, enter the token again before testing. The same applies to
 [Plex](/docs/plex/) and [Jellyfin](/docs/jellyfin/).
 
-[Force Sync](/docs/sync-tools/#force-sync) scans Emby with cheaper paging, and its library replay
-runs several items at once while keeping each item's order. For a show set to a non-Aired
-[episode order](/docs/tv-shows/media-page/#episode-order), the scheduled recently-watched import
-and live playback completion are translated to the aired episode before they are saved.
+[Force Sync](/docs/sync-tools/#force-sync) scans Emby in 500-item pages ordered by item ID
+without image metadata, and executes distinct item actions concurrently (bounded per host by
+the outbound governor) while keeping each item's order. For a show set to a non-Aired
+[episode order](/docs/tv-shows/media-page/#episode-order), incoming plugin and webhook
+watched/unwatched events, the scheduled recently-watched import, and live playback completion
+are translated to the aired episode before they are saved.
 Cleared resume positions are also sent to matching connected servers; see
 [Cross-platform resume](/docs/cross-platform-resume/).
 

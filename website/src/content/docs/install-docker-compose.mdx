@@ -22,7 +22,7 @@ Create `docker-compose.yml`:
 ```yaml
 services:
   plekt:
-    image: plembfin/plekt:latest
+    image: ghcr.io/lasikiewicz/plekt:latest
     container_name: plekt
     ports:
       - "5056:5055"
@@ -35,9 +35,9 @@ services:
     restart: unless-stopped
 ```
 
-Stable release images are available as `plembfin/plekt:latest` on Docker Hub and as
-`ghcr.io/lasikiewicz/plekt:latest` on GitHub Container Registry. You can pin a stable
-version, such as `plembfin/plekt:2.0.0`. Alpha and develop images are published on GHCR
+Stable release images are available as `ghcr.io/lasikiewicz/plekt:latest` on GitHub Container
+Registry and as `plembfin/plekt:latest` on Docker Hub. You can pin a stable version, such as
+`ghcr.io/lasikiewicz/plekt:2.4.0` or `plembfin/plekt:2.4.0`. Alpha and develop images are published on GHCR
 only. Installs that still use the old `plembfin/plembfin` or `ghcr.io/lasikiewicz/plembfin`
 image names keep receiving releases for at least six months after the rebrand; see
 [Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) for the safe update procedure.

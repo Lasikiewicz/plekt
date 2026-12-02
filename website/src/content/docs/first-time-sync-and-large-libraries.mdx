@@ -1,0 +1,76 @@
+---
+title: First-time sync and large libraries
+description: Know what to configure before your first import, how large libraries page and time out, and how to confirm progress without interrupting sync.
+category: Guides
+order: 4.52
+sourceVersion: "2.4.0"
+sourcePaths:
+  - public/modules/onboarding.js
+  - public/modules/library-monitoring.js
+  - public/modules/settings-services.js
+  - server/src/utils/tuning.js
+  - server/src/utils/outboundGovernor.js
+  - server/src/scheduled.js
+screenshots: []
+---
+
+Large Plex, Emby, and Jellyfin libraries can take several minutes to scan and enrich on the
+first run. Configuring metadata, monitored libraries, and timeouts up front prevents avoidable
+retries and makes it clear whether Plekt is still making progress.
+
+## Configure these items before your first import
+
+- **Add a TMDB API key.** TheTVDB and Fanart.tv include **Using built-in access**, while
+  **TMDB** requires your own free API key for posters, backdrops, episode details, and search.
+  If TMDB is not configured, [Onboarding](/docs/onboarding/) keeps Metadata marked incomplete.
+  Choose **TVDB** (default) or **TMDB** for the default season source (labeled **Choose your
+  default metadata provider** in Onboarding and **Season and episode structure** in
+  [Settings → Metadata](/docs/settings/metadata/)).
+- **Select monitored libraries first.** Onboarding requires at least one monitored library per
+  tested server before continuing. Leave out music, home videos, or other libraries you do not
+  want tracked.
+  - On **Plex**, libraries using the `com.plexapp.agents.none` agent appear as **Personal Media**
+    and stay local-only inside Plekt. Plekt does not enrich them via TMDB or dispatch them to
+    Emby, Jellyfin, Trakt, or Simkl.
+- **Disable competing Trakt plugins.** Before enabling [Trakt](/docs/trakt/) in Plekt, turn off
+  Trakt plugins and their scheduled tasks in Emby and Jellyfin so two tools do not overwrite each
+  other. See [Sync Plex with Trakt](/docs/sync-plex-with-trakt/).
+
+## What to expect during a large initial sync
+
+- **Connecting a second server:** You do not need to wait for one server's background history
+  fetch to finish before adding another media server, though confirming one server first makes
+  troubleshooting simpler.
+- **Automatic library paging:** Plekt reads large libraries in pages automatically: **200**
+  items per page on **Plex**, and **500** items per page on **Emby** and **Jellyfin** (without
+  requesting images during the scan). Libraries with tens of thousands of items can still take
+  several minutes to pull and enrich.
+- **Confirming progress when the UI looks quiet:** Avoid restarting the container while an
+  initial scan is running. Check progress in:
+  - [Sync Activity](/docs/sync-tools/) (`/sync-activity`) for live dispatches and attention cards.
+  - [Settings → Sync](/docs/settings/sync/) → **Sync History** for the read-only dispatch log.
+  - [Settings → Logs](/docs/settings/logs/) under `Scheduled Polls` and `Outbound Sync`.
+
+## Normal polling intervals and sync tuning
+
+During normal operation, live playback polling runs every **10 seconds** while playback is
+active and drops to **5 minutes** when idle. Scheduled catch-up scans run every **15 minutes**
+by default.
+
+If a very large or slow server times out during initial scans, adjust **Sync Tuning** in
+[Settings → Sync](/docs/settings/sync/) and choose **Save Sync Tuning**:
+
+| Setting | Default | When to change it |
+| --- | --- | --- |
+| **Outbound Request Timeout (sec)** (`OUTBOUND_TIMEOUT_SEC`) | `10` (range `2–120`) | Raise to `30`–`60` seconds if a large Emby or Jellyfin database times out during initial pulls while live [Now Playing](/docs/now-playing/) still works normally. |
+| **Fast Local-Network Sync** | Off | Enable when Plex, Emby, and Jellyfin run on a fast local network to allow higher concurrency and shorter pacing delays. |
+
+## Safe first-sync rule
+
+While validating a fresh setup, stick to single-server **Pull state** (`Import Watched Status`)
+or **Repair Recent Items** rather than forcing a full overwrite.
+
+Once your pulled history looks right, download a local backup in
+[Settings → Backup](/docs/settings/backup/) before using **Settings → Sync → Sync Tools →
+Force Sync → Set Plekt as Source of Truth** (`Push state`). For day-to-day maintenance checks,
+see [Safe daily workflows](/docs/safe-daily-workflows/).

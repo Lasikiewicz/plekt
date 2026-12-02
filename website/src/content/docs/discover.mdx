@@ -57,8 +57,9 @@ Use **Type** to switch between:
 - **TV shows** for TV rails and TV genres.
 
 The **Genre** selector changes with the chosen type. Select **All genres** to return to the
-default feeds, or choose a genre to request filtered movie or TV rails. **Refresh** forces a
-new feed request when you want to recheck the current snapshot.
+default feeds, or choose a genre to request filtered movie or TV rails. Use **Posters only**
+(**Poster view** / **Card view** on mobile) in the Discover toolbar to fold cards to posters,
+and **Refresh** to force a new feed request when you want to recheck the current snapshot.
 
 Discover uses a short-lived local cache so a previously loaded feed can paint quickly while
 the server revalidates it. A current TMDB API key is required. If the key is missing or
@@ -79,19 +80,21 @@ available.
 />
 
 Select a card poster or title to open the standard movie or TV detail page. Cards also keep
-the common **More options** action available.
+the common **More options** menu available:
 
-From a Discover card or detail page you can:
+- **Mark watched** records a watch event for the movie or show;
+- **Request on Seerr** submits a request when Seerr is connected;
+- **Rate** chooses a personal score from 1 to 10;
+- **Don't recommend** excludes the title from the personalized recommendation rail;
+- **Add to watch list** (or **Remove from watchlist** when saved) manages your Watchlist;
+- **Add to playlist** adds the title to a playlist; and
+- **Add to up next** / **Remove from up next** (TV shows) manages the show in Up Next.
 
-- add a movie or show to **Watchlist**;
-- choose a personal **Rating** from 1 to 10;
-- add the title to a **Playlist**; and
-- choose **Don't recommend** to exclude it from the personalized recommendation rail.
-
-Those actions are private local choices. They do not create a watched event, alter the
-canonical provider match, or imply that a title is available in one of your libraries.
-Use the detail page's **Available on** and **Watch Now** information to decide where a title
-can actually be played.
+Watchlist, **Rate**, **Add to playlist**, and **Don't recommend** are private local choices:
+they do not create a watched event, alter the canonical provider match, or imply that a title
+is available in one of your libraries. **Mark watched**, by contrast, records a watch through
+the normal sync path. Use the detail page's **Available on** and **Watch Now** information to
+decide where a title can actually be played.
 
 For the pages that hold these choices, use the dedicated [Watchlist](/docs/watchlist/),
 [Ratings](/docs/ratings/), and [Playlists](/docs/playlists/) pages for the private

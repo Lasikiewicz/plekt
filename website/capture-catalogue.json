@@ -3665,6 +3665,122 @@
         "width": 1440,
         "height": 683
       }
+    },
+    "settings-users-add-from-server": {
+      "pages": [
+        "multi-user-setup",
+        "settings/users",
+        "move-friends-from-plex-to-emby-or-jellyfin"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/users",
+      "state": "Settings Users page with Add from server expanded, server accounts loaded across Emby, Jellyfin, and Plex (Tautulli), and one addable person ticked to show the Plekt users to create preview.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": "#userSetupPanel"
+        },
+        "padding": 0
+      },
+      "steps": [
+        {
+          "waitFor": "#userSetupPanel [data-setup-details] > summary"
+        },
+        {
+          "click": "#userSetupPanel [data-setup-details] > summary"
+        },
+        {
+          "waitFor": "#userSetupPanel .setup-list"
+        },
+        {
+          "setChecked": {
+            "css": "#userSetupPanel [data-setup-tick]",
+            "value": true
+          }
+        },
+        {
+          "waitFor": "#userSetupPanel [data-setup-summary]:not(.hidden)"
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-users.js",
+        "public/modules/user-setup-panel.js",
+        "public/modules/user-setup-logic.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 1196,
+          "height": 662
+        },
+        "light": {
+          "width": 1196,
+          "height": 662
+        }
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1100
+      }
+    },
+    "settings-users-card-links": {
+      "pages": [
+        "multi-user-setup",
+        "settings/users"
+      ],
+      "variants": [
+        "dark",
+        "light"
+      ],
+      "route": "/settings/users",
+      "state": "Settings Users page with a linked household user card expanded to show Links (Emby, Jellyfin, and Plex / Link Plex), history import status, and Options.",
+      "framing": {
+        "type": "element",
+        "target": {
+          "css": "#usersList [data-user-card='manageduser']"
+        },
+        "padding": 0
+      },
+      "steps": [
+        {
+          "waitFor": "#usersList [data-user-card='manageduser'] summary"
+        },
+        {
+          "click": "#usersList [data-user-card='manageduser'] summary"
+        },
+        {
+          "waitFor": "#usersList [data-user-card='manageduser'] .user-setup-links"
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "automation": "auto",
+      "sources": [
+        "public/modules/settings-users.js",
+        "public/modules/user-setup-cards.js",
+        "public/modules/user-setup-logic.js"
+      ],
+      "sizes": {
+        "dark": {
+          "width": 711,
+          "height": 424
+        },
+        "light": {
+          "width": 711,
+          "height": 424
+        }
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1100
+      }
     }
   },
   "cropSources": {

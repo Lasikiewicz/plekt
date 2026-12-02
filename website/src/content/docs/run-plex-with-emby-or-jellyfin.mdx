@@ -1,0 +1,70 @@
+---
+title: Run Plex alongside Emby or Jellyfin
+description: Keep watch history, resume progress, and rewatches aligned while running Plex with Emby or Jellyfin on the same media library, or while migrating off Plex.
+category: Guides
+order: 4.58
+sourceVersion: "2.4.0"
+sourcePaths:
+  - docs/plex.md
+  - docs/architecture.md
+  - docs/scheduled-sync.md
+  - docs/webhooks.md
+  - server/src/utils/syncOrchestrator.js
+screenshots: []
+---
+
+Use this guide when you want to run Plex permanently alongside Emby or Jellyfin (for different
+rooms or client apps), or when you are gradually moving off Plex without losing your watch
+history.
+
+## Share media folders safely
+
+Plex, Emby, and Jellyfin can all read the same movie and TV folders in parallel. Plekt never
+writes NFO files or modifies media files on disk; it reads and writes watch state exclusively
+through each server's API.
+
+## Recommended setup order
+
+Follow this order so your first server establishes a clean baseline before Plekt writes state
+to a second server:
+
+1. **Connect your primary server first.** In most setups this is [Plex](/docs/plex/) via
+   account sign-in under [Settings → Media servers](/docs/settings/media-servers/). No Plex
+   Pass is required because Plex reports events to Plekt over WebSockets rather than webhooks.
+   Select only the Movie and TV libraries you want monitored.
+2. **Verify your initial history.** Check [Dashboard](/docs/dashboard/) and **History** to
+   confirm your existing plays imported cleanly. If you want older Plex plays beyond Plex's
+   current library state, import them from [Tautulli](/docs/tautulli/).
+3. **Create a local backup.** Open [Settings → Backup](/docs/settings/backup/) and download a
+   Watch History backup before connecting the second server.
+4. **Connect Emby or Jellyfin.** Add [Emby](/docs/emby/) or [Jellyfin](/docs/jellyfin/) in
+   [Settings → Media servers](/docs/settings/media-servers/) and pick its monitored libraries.
+   Configure **one** event sender (either the Plekt plugin or the server's built-in Webhooks
+   plugin, never both) and confirm delivery with
+   [Settings → Webhooks](/docs/settings/webhooks/) → **Test**.
+5. **Reconcile state carefully.** Let Plekt sync or run a targeted pull or push from
+   [Sync Activity](/docs/sync-tools/) (`/sync-activity`). Only use **Force Sync → Set Plekt as
+   Source of Truth** (`Push state`) after verifying that Plekt's archive matches what you expect.
+
+## Differences between Plex, Emby, Jellyfin, Trakt, and Simkl
+
+Each platform stores playback metadata slightly differently:
+
+| Capability | Plex | Emby | Jellyfin | Trakt / Simkl |
+| --- | --- | --- | --- | --- |
+| **Historical watch dates** | Accepts watched state only and stamps its own current activity time. Controlled by **Sync historical watched items to Plex** in [Settings → Sync](/docs/settings/sync/) (enabled by default). | Preserves original play dates. | Preserves original play dates. | Trakt preserves original play dates; Simkl syncs watched state and timestamps where supported. |
+| **Resume progress** | Syncs in-progress timestamps across Plex, Emby, and Jellyfin without overwriting completed plays ([Cross-platform resume](/docs/cross-platform-resume/)). | Syncs across Plex, Emby, and Jellyfin. | Syncs across Plex, Emby, and Jellyfin. | Not used for live media-server resume positions. |
+| **Rewatches** | Stores view counts and latest played state ([Rewatch tracking](/docs/rewatch-tracking/)). | Stores view counts and latest played state. | Stores view counts and latest played state. | Plekt preserves full rewatch dates and syncs individual rewatches to [Trakt](/docs/trakt/). |
+| **Up Next / Drop** | Supports hiding dropped titles from Continue Watching ([Drop and Un-drop](/docs/drop-titles/)). | Supports hiding dropped titles from Continue Watching. | `Next Up` cannot hide a show while preserving playback progress. | Managed in Plekt; trackers keep watch history. |
+
+## Retiring Plex later
+
+When you are ready to stop using Plex, disconnect or disable Plex in
+[Settings → Media servers](/docs/settings/media-servers/). Your canonical watch history stays
+intact inside Plekt and continues syncing with Emby or Jellyfin, as well as [Trakt](/docs/trakt/)
+and [Simkl](/docs/simkl/).
+
+If you also need to migrate separate friends' histories from Plex into individual Emby or
+Jellyfin accounts, see
+[Move friends' Plex history to Emby or Jellyfin](/docs/move-friends-from-plex-to-emby-or-jellyfin/)
+and [Set up multi-user household sync](/docs/multi-user-setup/).

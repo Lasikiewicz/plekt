@@ -49,13 +49,13 @@ An activity row can identify:
 - a retry or log action when one is available.
 
 The list header shows how many media groups are loaded and how many have issues on the current
-page. Click the failed-count summary pill to show only groups with failed results; click it
-again to restore the full page. Search and filtering do not delete or hide the underlying
-history.
+page. Select **Issues only** to show only groups with issues, and **Show all activity** to
+restore the full page. Search and filtering do not delete or hide the underlying history.
 
 Open a group to load its current activity inline. The expanded group shows the newest current
 result for each movie or episode, resume checkpoints, and target results, newest first, with
-**Load older events** for the full audit history. Expected missing-library and unconfigured-target
+**Failed audit history** and **Load older failed audit records** for older failed sync attempts.
+Expected missing-library and unconfigured-target
 skips remain separate from real failures. Sync Activity retains every row, retry, and dismissal
 while trimming recognized raw request and response bodies after 90 days (configurable under
 [Watch Audit Retention](/docs/settings/sync/#sync-tuning)), and pauses periodic refreshes while
@@ -73,20 +73,20 @@ group.
 The [sidebar Sync indicator](/docs/navigation/#sidebar-status-and-actions) is only a summary.
 
 Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) and
-[Settings → Logs](/docs/settings/#logs) for the detailed reason.
+[Settings → Logs](/docs/settings/logs/) for the detailed reason.
 
 A **skipped** result usually means there was no matching item, the destination was not
 configured, or the item was outside the operation scope.
 
-Check [Settings → Sync → Sync Issues and Match Report](/docs/settings/#sync-issues-and-match-report).
+Check **Cross-Platform Match Issues** in [Sync Activity](#sync-issues-and-match-report) (`/sync-activity`).
 
 A **failed** result means the request or provider operation did not complete. Retry and dismiss
 actions keep their public failure response generic; use the current result and
 [Settings → Logs](/docs/settings/logs/) for deeper diagnostics.
 
-Check [Settings → Connections](/docs/settings/#connections),
-[Settings → Metadata](/docs/settings/#metadata-providers), and
-[Settings → Logs](/docs/settings/#logs).
+Check [Settings → Connections](/docs/settings/connections/),
+[Settings → Metadata](/docs/settings/metadata/#metadata-providers), and
+[Settings → Logs](/docs/settings/logs/).
 
 ## Retry one result
 
@@ -97,9 +97,9 @@ Use a row-level retry after correcting the specific cause:
 2. Find the newest row for the title.
 3. Expand or open the row and read the destination reason.
 4. Correct the match, connection, or provider setting named by that reason.
-5. Choose **Retry failed** or the available item retry. The popup displays the watch action,
+5. Choose **Retry failed…** or the available item retry. The popup displays the watch action,
    affected apps, and their recorded errors before retrying, then stays open to show the outcome
-   and any updated app errors. **Retry failed** covers media servers, Trakt, and Simkl (including
+   and any updated app errors. **Retry failed…** covers media servers, Trakt, and Simkl (including
    Simkl updates that were never sent because the watch arrived without IDs), and only offers
    retry for apps that can be retried; a refused retry displays the server's specific reason.
    For a Trakt `not_found` result, use the show-match repair described below.
@@ -201,17 +201,6 @@ Revisits recent watch records and attempts to repair incomplete delivery or matc
 
 Use this for a small recent problem before starting a library-wide operation.
 
-### Full Sync Watchstates
-
-Replays canonical watched and resume state to configured media servers in two phases.
-
-It takes a fixed snapshot, reports progress and throughput, and uses the shared sync lock so
-it cannot overlap Force Sync or backup restore.
-
-Stop controls cancel future batches.
-
-Completed batches remain applied.
-
 ### Force Sync
 
 Force Sync has two deliberate directions:
@@ -250,31 +239,26 @@ If an Emby or Jellyfin import left watches on an episode's own IDs instead of it
   caption="Issues only filters Sync Activity to current problems and shows the issue and media-group counts beside the failed groups."
 />
 
-Open [Settings → Sync → Sync Issues](/docs/settings/sync/#sync-issues-and-match-report) for unresolved jobs and the
-**Cross-Platform Match Report**. Expected missing-library items remain skips and are not
+Open **Sync Activity** (`/sync-activity`) and review **Cross-Platform Match Issues** in the
+attention panel at the top of the page. Expected missing-library items remain skips and are not
 treated as broken identity matches.
 
-The report separates two different cases:
+Cross-platform match issues separate two different cases:
 
 - no reliable IMDb, TMDB, or TVDB identity exists; or
 - the identity is known but the destination library does not contain a matching copy.
 
-Use the report like this:
+Resolve listed items like this:
 
-1. Select **Rescan** to retry the listed items and rebuild their results.
-2. Review the rows that remain.
-3. Select **Fix All Matches** when identity choices are required.
-4. Complete each title-level [Fix Match](/docs/media-details/#fix-match).
-5. Rerun the scan and inspect Sync Activity.
+1. Review each item in **Cross-Platform Match Issues**.
+2. Choose **Fix match** on an item when an identity choice is required, and complete the
+   title-level [Fix Match](/docs/media-details/#fix-match) flow.
+3. Choose **Remove** on an item to keep its local history while stopping Plekt from reporting
+   that unresolved match.
+4. Inspect the updated status in **Sync Activity**.
 
 An identified-but-missing destination is a library difference, not necessarily a broken
-archive.
-
-Cross-platform match issues counted in the Sync Activity header are also listed in the
-attention panel at the top of Sync Activity. Each has **Fix match** to correct the identity and
-**Remove** to keep the local history but stop reporting that unresolved match.
-
-Adding the title to that server allows a later catch-up to apply the local state.
+archive. Adding the title to that server allows a later catch-up to apply the local state.
 
 ## Sync History and Logs
 

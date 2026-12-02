@@ -1,0 +1,80 @@
+---
+title: FAQ, supported topologies, and limits
+description: Quick answers on server limits, offline safety, Plex Pass and Trakt VIP, reverse proxies, Docker Desktop volumes, and Trakt exports.
+category: Guides
+order: 4.95
+sourceVersion: "2.4.0"
+sourcePaths:
+  - server/src/appConfig.js
+  - server/src/utils/watchStateTransitions.js
+  - server/src/routes/trackerAuth.js
+  - docs/hardening.md
+  - docs/troubleshooting.md
+  - README.md
+screenshots: []
+---
+
+Quick answers to common deployment, topology, and safety questions across Plex, Emby, Jellyfin,
+Trakt, and Simkl.
+
+## How many media servers can I connect?
+
+Each Plekt user supports **one connection per platform**: one **Plex**, one **Emby**, and one
+**Jellyfin** server, alongside **Trakt**, **Simkl**, Seerr, and metadata providers.
+
+- **Household members:** Give each person their own isolated Plekt user on the same Plekt server; see [Set up multi-user household sync](/docs/multi-user-setup/).
+- **Failover or backup servers of the same platform:** Keep Plekt connected to your primary servers and replicate one-way to the standby server; see [Move from CrossWatch, WatchState, or PlexTraktSync](/docs/move-from-other-sync-tools/).
+
+## Will an offline server or API outage wipe my watch history?
+
+No. Plekt separates observation from delivery: an unreachable server or incomplete scan is skipped
+with backoff (`1m → 5m → 15m → 1h → 6h`) and is never treated as an empty library.
+
+Plekt also enforces an **unwatch-burst guard**. If any media server (Plex, Emby, or Jellyfin) or
+tracker (Trakt or Simkl) emits **15 or more automatic unwatches within 5 minutes**, Plekt holds
+back further automatic unwatches from that burst so a broken rescan cannot wipe history. Manual
+unwatches in Plekt and explicit **Force Sync** pushes are never blocked.
+
+## Do I need Plex Pass, Trakt VIP, or a personal API app?
+
+**No.**
+
+- **Plex:** Connects via account sign-in and listens over WebSockets directly; no Plex Pass webhook is required ([Plex](/docs/plex/)).
+- **Trakt and Simkl:** Both use built-in device-code sign-in with no Trakt VIP subscription or personal API credentials needed ([Trakt](/docs/trakt/), [Simkl](/docs/simkl/)). Trakt VIP developers can still choose **Manual Connection** if they prefer.
+- **Trakt only:** You can connect Trakt by itself to try Plekt before linking any media server.
+
+## Why does Trakt or Plex sign-in fail behind my reverse proxy?
+
+If sign-in fails with `Same-origin request required`, your reverse proxy is rewriting or dropping
+the `Host` header. Plekt's browser authentication endpoints check that the request's `Origin` or
+`Referer` host matches the `Host` header (`X-Forwarded-Host` is ignored).
+
+- Configure Traefik, Nginx, or Caddy to **preserve the public `Host` header**, including any non-default port.
+- Behind one trusted reverse proxy, set `TRUST_PROXY=1` so rate limiting uses client IPs instead of the proxy IP.
+- Set `COOKIE_SECURE=true` when serving Plekt over HTTPS. See [Backups and operations](/docs/operations/).
+
+## Why did SQLite become malformed on Docker Desktop?
+
+On **Docker Desktop for macOS or Windows**, host folder bind mounts (`./data:/data`) pass through
+a file-sharing layer that can corrupt SQLite during heavy writes such as an initial sync.
+
+- Always mount `/data` as a **named Docker volume** (`plekt-data:/data`), not a host folder bind mount.
+- Never open `plekt.db` or `plembfin.db` from the host while the container is running.
+
+Native Linux Docker hosts are not affected. See [Install with Docker Compose](/docs/install-docker-compose/)
+and [Troubleshooting](/docs/troubleshooting/).
+
+## Which file from a Trakt export should I import?
+
+Upload only **`watched-history.json`** (or **`history.json`**) under **Trakt** in
+[Settings → Connections](/docs/settings/connections/).
+
+Plekt automatically ignores show-summary files (`watched-shows.json`) and `collected_at`
+collection entries so unplayed shows are not imported as watches. See [Trakt](/docs/trakt/).
+
+## Does Plekt require AI at runtime or send my history to a cloud service?
+
+No. Plekt runs locally on your own hardware with SQLite and makes outbound requests only to the
+media servers, trackers, Seerr, and metadata providers you configure, plus an optional, opt-in
+anonymous daily install check (off by default, configurable in
+[Settings → General](/docs/settings/general/)).

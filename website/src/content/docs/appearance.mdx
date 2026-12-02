@@ -25,9 +25,10 @@ screenshots:
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 
 The **Appearance** button sits in the left menu, between Settings and About. Its panel holds
-the text size control on every page, and the section switches for the movie or TV detail
-page that is open. It controls presentation only; it does not remove watch records, metadata,
-or artwork.
+the **Light** / **Dark** theme switch, display toggles (**Card Art**, **Background Art**, and
+**Hide Links**), the **Text size** slider, and the six media-detail section switches when a
+movie or TV detail page is open. It controls presentation only; it does not remove watch
+records, metadata, or artwork.
 
 
 ## Text size
@@ -46,6 +47,14 @@ Playlists are drawn over the title's backdrop artwork. On the Dashboard, a folde
 episodes from one show is drawn as a stack with the older posters peeking out behind it.
 See [Dashboard](/docs/dashboard/) for the rows and cards involved.
 
+The Appearance panel includes three display toggles alongside **Text size**:
+
+- **Card Art** (shown on card pages, hidden on detail pages; stored per browser) toggles
+  backdrop artwork behind media cards.
+- **Background Art** (shown on the Dashboard and detail pages; stored per browser) toggles the
+  page background artwork.
+- **Hide Links** (saved with server appearance preferences) hides the sidebar footer links.
+
 ## Theme
 
 <ScreenshotFigure
@@ -55,14 +64,14 @@ See [Dashboard](/docs/dashboard/) for the rows and cards involved.
   caption="The theme switch changes the visual treatment of the app without changing data."
 />
 
-Choose **Light** or **Dark** with the separate theme control in the sidebar footer.
+Choose **Light** or **Dark** at the top of the **Appearance** panel.
 
 The choice is stored in the current browser and reused when the app opens again. Theme
 changes colors and contrast only; they do not alter data or sync behavior.
 
 ## Media-detail options
 
-The available switches depend on the detail page that is open:
+All six media-detail toggles show in the Appearance panel on both movie and TV detail pages:
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/media-appearance-dark.png"
@@ -71,15 +80,14 @@ The available switches depend on the detail page that is open:
   caption="On a media page, Appearance exposes independent switches for optional detail sections."
 />
 
-Movie and TV detail pages can provide these switches, listed in the Appearance panel:
-
 - **Logo Art**: show the provider logo when one is available.
 - **Cast Members**: show the cast section and links to person pages. Person filmographies
   offer Movies and TV Shows tabs plus Year and Genre filters.
 - **Trailers & Clips**: show available video content.
 - **Reviews**: show provider review content.
 - **Images**: show the image gallery.
-- **Related Shows**: show related and recommendation content when the page provides it.
+- **Related Shows**: controls the **Related Shows** rail on TV detail pages (it does not
+  affect movie recommendation or collection rails).
 
 Each switch is independent and saved as an appearance preference. Turning a section off
 only changes what is rendered; the provider data remains available when the switch is

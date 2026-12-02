@@ -1,0 +1,62 @@
+---
+title: Install on Unraid
+description: Deploy Plekt from Unraid Community Applications, map persistent appdata and external backup folders, and update cleanly.
+category: Start here
+order: 2.2
+sourceVersion: "2.4.0"
+sourcePaths:
+  - templates/plekt.xml
+  - templates/plembfin.xml
+  - README.md
+  - server/src/utils/backupDestinations/folder.js
+screenshots: []
+---
+
+Deploy Plekt on Unraid from **Community Applications**. Choose the **Plekt** template
+(`ghcr.io/lasikiewicz/plekt:latest`), not the legacy Plembfin template.
+
+## Install from Community Applications
+
+1. Open the **Apps** tab in Unraid and search for **Plekt**.
+2. Select the **Plekt** template (`ghcr.io/lasikiewicz/plekt:latest`) and click **Install**.
+3. Review the template defaults below, then select **Apply**.
+4. Once the container starts, open `http://<unraid-ip>:5056` and complete [Onboarding](/docs/onboarding/).
+
+### Template defaults
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| **Repository** | `ghcr.io/lasikiewicz/plekt:latest` | Current stable Plekt container image. |
+| **Network Type** | `bridge` | Standard Unraid Docker networking. |
+| **WebUI port** | Host `5056` → Container `5055` (`tcp`) | Exposes Plekt on port `5056` while the container listens on `5055`. |
+| **Appdata (`/data`)** | `/mnt/user/appdata/plekt` → `/data` (`rw`) | Persistent storage for `plekt.db`, configuration, artwork cache, logs, and local backups. |
+| **ADMIN_USERNAME** (advanced) | `admin` | Default administrator username. |
+| **ADMIN_PASSWORD** | *(blank)* | Leave blank to claim the admin account in the web UI on first start, or enter a strong private password. |
+
+## Map a host folder for external backups
+
+To write Plekt backups to another Unraid share or an external drive, add a separate path mapping
+outside `/data`:
+
+1. In Unraid, edit the **Plekt** container and select **Add another Path, Port, Variable, Label or Device**.
+2. Choose **Path** and map a host folder outside `/data` (for example, Host Path `/mnt/user/backups/plekt` to Container Path `/remote-backups` (`rw`)).
+3. Click **Apply** to recreate the container with the new mount.
+4. In Plekt, open [Settings → Backup](/docs/settings/backup/), choose **Remote → + Add remote destination → External / Mounted Folder**, and enter `/remote-backups` as **Folder path**.
+
+Plekt rejects paths inside `/data/backups` so external backups stay separate from local backups.
+
+## Update an existing Plembfin container on Unraid
+
+You do not need to delete your container or recreate your setup to switch from the retiring
+Plembfin image to Plekt:
+
+1. In [Settings → Backup](/docs/settings/backup/), create a full encrypted backup first.
+2. Edit your existing Unraid container and change **Repository** to `ghcr.io/lasikiewicz/plekt:latest` (or `plembfin/plekt:latest`).
+3. Keep your existing `/data` appdata path, existing port mapping (keep `5056:5056` if `PORT=5056` is set, or `5056:5055` without `PORT`), and existing `plembfin.db` (do not rename it).
+4. Click **Apply** and verify your history and connections after restart.
+
+Legacy `plembfin` images remain updated until at least **11 April 2027**. For full migration and
+port-change details, see [Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) and
+[Moving to port 5056](/docs/moving-to-port-5056/).
+
+<p class="install-next-step"><a class="button-primary" href="/docs/onboarding/">Next step: onboarding</a></p>
