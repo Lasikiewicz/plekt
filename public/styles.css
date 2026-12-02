@@ -13205,11 +13205,11 @@ body {
   gap: 0;
 }
 
-/* The screen height in the zoomed app's own units: 100vh is not scaled by the
-   zoom below, so anything meant to fill the screen uses this instead. */
+/* Compact desktop layouts expand the box and viewport-height token in the
+   zoomed coordinate space. Touch-first browsers keep full-size controls. */
 :root { --viewport-fill: 100vh; }
 
-@media (min-width: 1024px) and (max-height: 1200px) {
+@media (min-width: 1024px) and (max-height: 1200px) and (hover: hover) and (pointer: fine) {
   :root { --viewport-fill: 114.286vh; }
   .app-chassis {
     width: 114.286vw;
@@ -13218,7 +13218,7 @@ body {
   }
 }
 
-@media (min-width: 1024px) and (max-height: 1080px) {
+@media (min-width: 1024px) and (max-height: 1080px) and (hover: hover) and (pointer: fine) {
   :root { --viewport-fill: 133.333vh; }
   .app-chassis {
     width: 133.333vw;
@@ -15915,11 +15915,6 @@ html.light-mode #timeline-view .part-watched-app-badge {
   .app-chassis {
     display: flex;
     flex-direction: row;
-  }
-
-  .global-search {
-    width: min(28rem, 42vw);
-    min-width: 12rem;
   }
 
   .dashboard-history-grid {
@@ -33464,6 +33459,26 @@ body .page-topbar-actions #personalMediaTopbarControls > .page-action-bar {
   gap: 0.35rem !important;
 }
 
+/* Keep page toolbars inside the content column beside the title. Fixed-width
+   fields wrap when the sidebar leaves too little room. */
+@media (min-width: 761px) {
+  .page-topbar:has(> #pageTopbarActions > :is(.page-action-bar, #personalMediaTopbarControls):not(.hidden)) {
+    height: auto;
+  }
+
+  #pageTopbarActions:has(> :is(.page-action-bar, #personalMediaTopbarControls):not(.hidden)) {
+    max-width: calc(100% - 8rem);
+  }
+
+  #pageTopbarActions :is(.page-action-bar, .page-action-primary) {
+    flex-wrap: wrap;
+  }
+
+  #pageTopbarActions :is(.explorer-search-box, .discover-filter-field) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
 body .page-topbar-actions #personalMediaTopbarControls > .page-action-bar > .page-action-primary {
   min-width: 0 !important;
 }
@@ -37961,7 +37976,7 @@ html #stats-view .stats-review-facts > b {
   .page-shell[data-active-view="stats"] #appShell {
     height: 100%;
     min-height: 0;
-    grid-template-rows: var(--right-topbar-height) minmax(0, 1fr);
+    grid-template-rows: minmax(var(--right-topbar-height), auto) minmax(0, 1fr);
   }
 
   #stats-view {

@@ -75,7 +75,10 @@ tones still follow the depth rule. One shared rule set at the end of `styles.css
   dialog primitives. `settings-services.js` owns media-server/metadata behavior, while
   `tools-backups.js` consumes the same primitives for remote destinations.
 - **`public/styles.css`** - all styling, including the ≤ 760px mobile rules. Any
-  layout/appearance change must be verified on mobile.
+  layout/appearance change must be verified on mobile. The sidebar search fits
+  its sidebar at tablet widths, and page controls wrap within
+  the page header. The compact desktop shell zoom applies only when the primary
+  pointer is fine and supports hover.
 
 ### Core graph and route modules
 
