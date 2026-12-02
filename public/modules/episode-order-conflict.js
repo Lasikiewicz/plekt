@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.13";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.13";
-import { state } from "./state.js?v=2.4.0.0.13";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.14";
+import { state } from "./state.js?v=2.4.0.0.14";
 
 const code = e => `S${String(e.season).padStart(2,"0")}E${String(e.episode).padStart(2,"0")}`;
 const label = e => `${code(e)} · ${e.name || "Untitled episode"}`;

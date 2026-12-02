@@ -2,10 +2,10 @@
 // Lists accounts from the current-user control and at the foot of the setup page,
 // and calls POST /api/users/manage { action: "open", name } to switch context.
 
-import { ifLoaded } from "./route-modules.js?v=2.4.0.0.13";
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.13";
-import { currentUser } from "./auth.js?v=2.4.0.0.13";
-import { sidebarUserPresentation } from "./sidebar-navigation.js?v=2.4.0.0.13";
+import { ifLoaded } from "./route-modules.js?v=2.4.0.0.14";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.14";
+import { currentUser } from "./auth.js?v=2.4.0.0.14";
+import { sidebarUserPresentation } from "./sidebar-navigation.js?v=2.4.0.0.14";
 
 const renderSetupPage = ifLoaded("onboarding", "renderSetupPage");
 

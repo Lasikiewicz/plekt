@@ -1,4 +1,4 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.13";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const esc = (value) => String(value ?? "").replace(/[&<>\"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));

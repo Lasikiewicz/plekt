@@ -1,7 +1,7 @@
-import { escapeAttribute, showName } from "./utils.js?v=2.4.0.0.13";
-import { tmdbImage } from "./images.js?v=2.4.0.0.13";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.13";
-import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.4.0.0.13";
+import { escapeAttribute, showName } from "./utils.js?v=2.4.0.0.14";
+import { tmdbImage } from "./images.js?v=2.4.0.0.14";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.14";
+import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.4.0.0.14";
 
 // --- Modern backdrop artwork behind cards -----------------------------------
 // Cards on every page (Dashboard, History, the library, Discover, Watchlist,

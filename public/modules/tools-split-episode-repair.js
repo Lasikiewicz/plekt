@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.13";
-import { state } from "./state.js?v=2.4.0.0.13";
-import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.4.0.0.13";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
+import { state } from "./state.js?v=2.4.0.0.14";
+import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.4.0.0.14";
 
 // ── Repair Split Episode Shows ──────────────────────────────────────────────
 // Watch rows an Emby/Jellyfin Force Sync import stored under an episode's own

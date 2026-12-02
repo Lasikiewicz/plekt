@@ -12,7 +12,7 @@ function cacheState(dataDir = getActiveDataDir()) {
   const directory = path.resolve(dataDir);
   let state = cacheStates.get(directory);
   if (!state) {
-    state = { directory, progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, loaded: false, cacheMtimeMs: 0 };
+    state = { directory, progressCache: {}, pendingShowUpdates: new Set(), progressFlushPromise: null, initImmediate: null, initPromise: null, loaded: false, cacheMtimeMs: 0 };
     cacheStates.set(directory, state);
   }
   return state;
@@ -132,9 +132,24 @@ function findUncachedShowTitles(progressCache = cacheState().progressCache) {
   return titles;
 }
 
-export async function initShowProgressCache() {
+export function initShowProgressCache() {
   const state = cacheState();
-  state.loaded = true;
+  if (state.initPromise) return state.initPromise;
+  if (state.initImmediate) {
+    clearImmediate(state.initImmediate);
+    state.initImmediate = null;
+  }
+  state.initPromise = loadShowProgressCache(state)
+    .then(() => { state.loaded = true; })
+    .catch((error) => {
+      state.loaded = false;
+      throw error;
+    })
+    .finally(() => { state.initPromise = null; });
+  return state.initPromise;
+}
+
+async function loadShowProgressCache(state) {
   const cacheFile = cacheFilePath(state);
   if (fs.existsSync(cacheFile)) {
     try {
@@ -174,6 +189,8 @@ export async function initShowProgressCache() {
  */
 export function getCachedShowProgress(showKey) {
   const state = cacheState();
+  // Let the queued load observe the latest file and keep one rebuild in flight.
+  if (state.initImmediate || state.initPromise) return state.progressCache[showKey] || null;
   const cacheFile = cacheFilePath(state);
   try {
     const currentMtimeMs = fs.statSync(cacheFile).mtimeMs;
@@ -190,8 +207,8 @@ export function getCachedShowProgress(showKey) {
     }
   }
   if (!state.loaded) {
-    state.loaded = true;
-    setImmediate(() => {
+    state.initImmediate = setImmediate(() => {
+      state.initImmediate = null;
       initShowProgressCache().catch((error) => console.error("[ShowProgressCache] Tenant cache initialization failed:", error));
     });
   }

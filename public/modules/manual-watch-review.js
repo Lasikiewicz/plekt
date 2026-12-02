@@ -1,15 +1,15 @@
-import { state } from "./state.js?v=2.4.0.0.13"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.4.0.0.13";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.13";
-import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.4.0.0.13";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.13";
-import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.4.0.0.13";
+import { state } from "./state.js?v=2.4.0.0.14"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
+import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.4.0.0.14";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.0.14";
+import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.4.0.0.14";
 import {
   clearBulkReviewSelection, executeBulkSelectionAction,
   getInlineReviewDecisionItem, handleBulkSelectionChange, handleBulkSelectionClick,
   pruneBulkReviewSelection, renderBulkReviewBar, renderInlineReviewDecisionBarHtml,
   reviewSelectCheckboxHtml, runSequentialReviewBatch, syncIndeterminateCheckboxes,
   syncInlineReviewItems, triggerBulkSelectionWorkflow, validateInlineDecision,
-} from "./manual-watch-review-bulk.js?v=2.4.0.0.13";
+} from "./manual-watch-review-bulk.js?v=2.4.0.0.14";
 
 let _cb = {};
 let _openConfirmDialog = async () => false;

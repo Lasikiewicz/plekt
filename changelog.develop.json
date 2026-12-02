@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.13",
-  "build": 13,
+  "version": "2.4.0.0.14",
+  "build": 14,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-12-02T11:29:17.204Z",
+  "updatedAt": "2026-12-02T11:56:54.840Z",
   "entries": [
     {
-      "build": 13,
-      "date": "2026-12-02T11:29:17.204Z",
-      "commit": "79713f6a16efc9378e8fc87f6b78d8f213504ff1",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, keep typed passwords during an import and let linked users use your library choice, let added users finish setup, show clearer import counts and restore missing posters, fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item, link existing users to Emby and Jellyfin from their card and tidy the Settings layout, and clarify adding people from media servers.",
+      "build": 14,
+      "date": "2026-12-02T11:56:54.840Z",
+      "commit": "b13c40f47b35fe471ce77509fa856f61b6441bed",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, keep typed passwords during an import and let linked users use your library choice, let added users finish setup, show clearer import counts and restore missing posters, fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item, link existing users to Emby and Jellyfin from their card and tidy the Settings layout, clarify adding people from media servers, and prevent duplicate TV progress cache reloads.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -75,7 +75,8 @@
         "Monitored libraries is a collapsible section, with Refresh and Save at the bottom of the box",
         "Backdrops and logos whose cached image file was removed are downloaded again instead of showing a missing image",
         "Open Add from server with the same expandable row as Add user and keep selections when the row is collapsed.",
-        "Explain how to combine server accounts with different names and show the selected accounts for each Plekt user before creating it."
+        "Explain how to combine server accounts with different names and show the selected accounts for each Plekt user before creating it.",
+        "Reduce startup memory and CPU spikes by sharing one watch-history scan per user when concurrent show lookups need to load or refresh the progress cache."
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
@@ -90,7 +91,8 @@
         "Fix - Let added users finish setup, show clearer import counts and restore missing posters",
         "Fix - Fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item",
         "Feature - Link existing users to Emby and Jellyfin from their card and tidy the Settings layout",
-        "Fix - Clarify adding people from media servers"
+        "Fix - Clarify adding people from media servers",
+        "Fix - Prevent duplicate TV progress cache reloads"
       ]
     }
   ]

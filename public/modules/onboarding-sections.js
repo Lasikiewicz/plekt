@@ -1,11 +1,11 @@
-import { state, elements } from "./state.js?v=2.4.0.0.13";
-import { escapeHtml, escapeAttribute, platformIconMarkup, storageGet } from "./utils.js?v=2.4.0.0.13";
-import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.0.13";
-import { renderFieldRow } from "./settings-ui.js?v=2.4.0.0.13";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.0.13";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.0.13";
+import { state, elements } from "./state.js?v=2.4.0.0.14";
+import { escapeHtml, escapeAttribute, platformIconMarkup, storageGet } from "./utils.js?v=2.4.0.0.14";
+import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.0.14";
+import { renderFieldRow } from "./settings-ui.js?v=2.4.0.0.14";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.0.14";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.0.14";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.0.13";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.0.14";
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);

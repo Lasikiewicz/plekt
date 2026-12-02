@@ -81,3 +81,63 @@ test("file-backed caches and their memory state stay isolated by active tenant",
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("show progress loads once per tenant during cold reads and external updates", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "plekt-show-progress-"));
+  t.after(() => {
+    closeAllTenantDatabases();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const aliceDir = path.join(root, "alice");
+  const bobDir = path.join(root, "bob");
+  const aliceFile = path.join(aliceDir, "tv_progress_cache.json");
+  const bobFile = path.join(bobDir, "tv_progress_cache.json");
+  const writeProgress = (file, episodeCount, mtime) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({
+      "test-show": { title: "Test Show", episode_count: episodeCount, total_episodes: 10, schema_version: 3 },
+    }));
+    fs.utimesSync(file, mtime, mtime);
+  };
+  const load = (name, dataDir) => runWithUserContext({ name, dataDir, role: "user" }, () => getCachedShowProgress("test-show"));
+  const nextImmediate = () => new Promise((resolve) => setImmediate(resolve));
+  const readFile = fs.readFileSync;
+  const reads = [];
+  t.mock.method(fs, "readFileSync", (file, ...args) => {
+    if (file === aliceFile || file === bobFile) reads.push(file);
+    return readFile(file, ...args);
+  });
+
+  writeProgress(aliceFile, 1, 1000);
+  writeProgress(bobFile, 2, 1000);
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(load("alice", aliceDir), null);
+    assert.equal(load("bob", bobDir), null);
+  }
+  await nextImmediate();
+  assert.deepEqual(reads, [aliceFile, bobFile]);
+  assert.equal(load("alice", aliceDir)?.episode_count, 1);
+  assert.equal(load("bob", bobDir)?.episode_count, 2);
+
+  writeProgress(aliceFile, 3, 1001);
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(load("alice", aliceDir), null);
+    assert.equal(load("bob", bobDir)?.episode_count, 2);
+  }
+  await nextImmediate();
+  assert.deepEqual(reads, [aliceFile, bobFile, aliceFile]);
+  assert.equal(load("alice", aliceDir)?.episode_count, 3);
+
+  writeProgress(aliceFile, 4, 1002);
+  assert.equal(load("alice", aliceDir), null);
+  await runWithUserContext({ name: "alice", dataDir: aliceDir, role: "user" }, () => initShowProgressCache());
+  assert.equal(load("alice", aliceDir)?.episode_count, 4);
+  await nextImmediate();
+  assert.deepEqual(reads, [aliceFile, bobFile, aliceFile, aliceFile]);
+
+  fs.unlinkSync(aliceFile);
+  assert.equal(load("alice", aliceDir), null);
+  await nextImmediate();
+  assert.deepEqual(JSON.parse(fs.readFileSync(aliceFile, "utf8")), {});
+  assert.equal(load("alice", aliceDir), null);
+});

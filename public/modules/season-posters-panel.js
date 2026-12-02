@@ -1,5 +1,5 @@
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.13";
-import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.13";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.14";
+import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.14";
 
 // Season Posters tab for the Edit Images dialog. The first view lists the
 // show's seasons with their current posters. Choosing a season shows the same
