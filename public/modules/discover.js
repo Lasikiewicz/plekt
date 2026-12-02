@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
-import { state, elements, currentTenantCacheKey } from "./state.js?v=2.4.0.0.11";
-import { escapeHtml, formatTmdbDate } from "./utils.js?v=2.4.0.0.11";
-import { hydratePosters } from "./images.js?v=2.4.0.0.11";
-import { renderMediaCard } from "./media-card.js?v=2.4.0.0.11";
-import { mediaKeyForPersonalItem } from "./personal-media.js?v=2.4.0.0.11";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
+import { state, elements, currentTenantCacheKey } from "./state.js?v=2.4.0.0.12";
+import { escapeHtml, formatTmdbDate } from "./utils.js?v=2.4.0.0.12";
+import { hydratePosters } from "./images.js?v=2.4.0.0.12";
+import { renderMediaCard } from "./media-card.js?v=2.4.0.0.12";
+import { mediaKeyForPersonalItem } from "./personal-media.js?v=2.4.0.0.12";
 
 const DISCOVER_TTL_MS = 10 * 60 * 1000;
 const DISCOVER_TIMEOUT_MS = 20000;

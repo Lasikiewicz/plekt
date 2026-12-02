@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
-import { state } from "./state.js?v=2.4.0.0.11";
-import { showTitleFrom, slug } from "./utils.js?v=2.4.0.0.11";
-import { enrichAnidbDetails } from "./anidb-metadata.js?v=2.4.0.0.11";
-export { anidbDisplayTitle, anidbAttributionHtml } from "./anidb-metadata.js?v=2.4.0.0.11";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { showTitleFrom, slug } from "./utils.js?v=2.4.0.0.12";
+import { enrichAnidbDetails } from "./anidb-metadata.js?v=2.4.0.0.12";
+export { anidbDisplayTitle, anidbAttributionHtml } from "./anidb-metadata.js?v=2.4.0.0.12";
 
 let _tmdbBatchQueue = [];
 let _tmdbBatchTimer = null;

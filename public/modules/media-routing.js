@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.4.0.0.11";
-import { slug, movieSlug, movieHref, showName, tvShowTmdbHref, tvShowTvdbHref, movieTmdbHref } from "./utils.js?v=2.4.0.0.11";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { slug, movieSlug, movieHref, showName, tvShowTmdbHref, tvShowTvdbHref, movieTmdbHref } from "./utils.js?v=2.4.0.0.12";
 
 // These small lookups are used by the shell and Now Playing navigation. Keep
 // them separate from the detail renderer so its metadata graph stays route-only.

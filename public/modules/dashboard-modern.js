@@ -1,10 +1,10 @@
-import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.4.0.0.11";
-import { state } from "./state.js?v=2.4.0.0.11";
-import { artKey, requestArtKey } from "./card-art.js?v=2.4.0.0.11";
-import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.4.0.0.11";
-import { nowPlayingOptions } from "./now-playing-options.js?v=2.4.0.0.11";
+import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.4.0.0.12";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { artKey, requestArtKey } from "./card-art.js?v=2.4.0.0.12";
+import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.4.0.0.12";
+import { nowPlayingOptions } from "./now-playing-options.js?v=2.4.0.0.12";
 // The same folded-poster behaviour on the Library and History pages.
-import "./page-card-open.js?v=2.4.0.0.11";
+import "./page-card-open.js?v=2.4.0.0.12";
 
 // Dashboard behaviour added with the Modern theme style (plan/archive/theme-styles/plan.md),
 // now the only style: compact rows, collapsed TV runs, the featured Up Next cards

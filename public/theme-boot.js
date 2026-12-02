@@ -30,7 +30,7 @@
     if (value === "off") document.documentElement.setAttribute(attribute, "off");
   }
 
-  const logo = light ? "/plekt_header_logo_light.png?v=2.4.0.0.11" : "/plekt_header_logo_dark.png?v=2.4.0.0.11";
+  const logo = light ? "/plekt_header_logo_light.png?v=2.4.0.0.12" : "/plekt_header_logo_dark.png?v=2.4.0.0.12";
   const preload = document.createElement("link");
   preload.rel = "preload";
   preload.as = "image";

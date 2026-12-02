@@ -1,6 +1,6 @@
-import { state } from "./state.js?v=2.4.0.0.11";
-import { escapeHtml, slug } from "./utils.js?v=2.4.0.0.11";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { escapeHtml, slug } from "./utils.js?v=2.4.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
 
 // Fix Match "Season and episode numbers" choice for one TV show: TVDB or TMDB.
 // Stored watches keep the media server's numbers; the server translates them

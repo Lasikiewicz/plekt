@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.4.0.0.11";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.4.0.0.11";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
-import { isWatchedHistoryAction } from "./sync.js?v=2.4.0.0.11";
-import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.11";
-import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.4.0.0.11";
-import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.4.0.0.11";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.4.0.0.11";
-import { mountShowSeasonSource } from "./show-season-source.js?v=2.4.0.0.11";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.4.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
+import { isWatchedHistoryAction } from "./sync.js?v=2.4.0.0.12";
+import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.12";
+import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.4.0.0.12";
+import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.4.0.0.12";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.4.0.0.12";
+import { mountShowSeasonSource } from "./show-season-source.js?v=2.4.0.0.12";
 
 // Callbacks injected by app.js at startup.
 let _setMessage = () => {};

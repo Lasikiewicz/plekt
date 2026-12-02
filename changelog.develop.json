@@ -1,14 +1,14 @@
 {
-  "version": "2.4.0.0.11",
-  "build": 11,
+  "version": "2.4.0.0.12",
+  "build": 12,
   "resetCommit": "369a379f940bcdd00ff19f8d84491b58c5a6bb36",
-  "updatedAt": "2026-12-01T20:13:50.709Z",
+  "updatedAt": "2026-12-02T11:00:06.598Z",
   "entries": [
     {
-      "build": 11,
-      "date": "2026-12-01T20:13:50.709Z",
-      "commit": "29fadabfa5435c43892a9ca4e6038c06ccd6f38e",
-      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, keep typed passwords during an import and let linked users use your library choice, let added users finish setup, show clearer import counts and restore missing posters, and fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item.",
+      "build": 12,
+      "date": "2026-12-02T11:00:06.598Z",
+      "commit": "2111409773e9ddb77f3eed17246f0eec69026b51",
+      "message": "This update includes show emby and jellyfin plugin update notices and clear stale trakt unwatch holds, add recheck to emby and jellyfin plugin update notices, show installed emby and jellyfin plugin version on settings webhooks, read the installed emby or jellyfin plugin version when no event reported it, choose monitored libraries in the onboarding media servers step, save onboarding library choices as soon as they are ticked, shared backup destinations with per-user folders and chosen contents, add users from your connected servers, with linked history and a minimal user UI, keep typed passwords during an import and let linked users use your library choice, let added users finish setup, show clearer import counts and restore missing posters, fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item, and link existing users to Emby and Jellyfin from their card and tidy the Settings layout.",
       "author": "Lasikiewicz",
       "details": [
         "Plekt shows \"Emby Plugin Update Available\" or \"Jellyfin Plugin Update Available\" in the sidebar above the sync status when a plugin-connected server runs an older Plekt plugin than the newest release, or \"Emby / Jellyfin Plugin Updates Available\" when both are behind",
@@ -66,7 +66,14 @@
         "Plays imported from Tautulli can now get their poster from Plex",
         "Dashboard TV Shows Recently watched now fills with your other recent shows after a long run of one show, and the episode badge shows the run's real length",
         "Movies Recently watched lists your most recent distinct films across your whole history, so many rewatches of one film no longer crowd others out",
-        "Plays imported from Tautulli now keep their Plex item, so Plex can find their exact poster; plays imported earlier still match by title"
+        "Plays imported from Tautulli now keep their Plex item, so Plex can find their exact poster; plays imported earlier still match by title",
+        "Settings > Users: Add from server shows one row per person, with a tick for each server and one Plekt username",
+        "User cards start collapsed; the header shows the user's media server icons, role, access, status and uptime in aligned columns",
+        "User cards can link Emby or Jellyfin to an existing user; linking replaces their own connection to the same server and imports their past history",
+        "Each link on a user card shows the server it points to",
+        "Settings status labels are a coloured dot with plain text instead of pills, and every Settings page uses the same card style and spacing",
+        "Monitored libraries is a collapsible section, with Refresh and Save at the bottom of the box",
+        "Backdrops and logos whose cached image file was removed are downloaded again instead of showing a missing image"
       ],
       "messageFragments": [
         "Feature - Show emby and jellyfin plugin update notices and clear stale trakt unwatch holds",
@@ -79,7 +86,8 @@
         "Feature - Add users from your connected servers, with linked history and a minimal user UI",
         "Fix - Keep typed passwords during an import and let linked users use your library choice",
         "Fix - Let added users finish setup, show clearer import counts and restore missing posters",
-        "Fix - Fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item"
+        "Fix - Fill the Recently watched rails after a long binge and match Tautulli plays to their exact Plex item",
+        "Feature - Link existing users to Emby and Jellyfin from their card and tidy the Settings layout"
       ]
     }
   ]

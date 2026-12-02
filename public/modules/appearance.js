@@ -1,5 +1,5 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
-import { state, elements } from "./state.js?v=2.4.0.0.11";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
+import { state, elements } from "./state.js?v=2.4.0.0.12";
 
 export const APPEARANCE_DEFAULTS = {
   showLogoArt: true,

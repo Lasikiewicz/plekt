@@ -1,7 +1,7 @@
-import { state } from "./state.js?v=2.4.0.0.11";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.11";
-import { renderFieldRow } from "./settings-ui.js?v=2.4.0.0.11";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.12";
+import { renderFieldRow } from "./settings-ui.js?v=2.4.0.0.12";
 
 async function request(action, body, method = "POST") {
   const response = await fetch(`/api/anidb/${action}`, {

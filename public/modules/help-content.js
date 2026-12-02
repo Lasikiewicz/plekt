@@ -1,8 +1,8 @@
-import { buildAuthHeaders, getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.0.11";
-import { state } from "./state.js?v=2.4.0.0.11";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.11";
-import { webhookTestButton } from "./webhook-test.js?v=2.4.0.0.11";
-import { pluginStatusLabel } from "./plugin-update-notice.js?v=2.4.0.0.11";
+import { buildAuthHeaders, getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.0.12";
+import { state } from "./state.js?v=2.4.0.0.12";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.12";
+import { webhookTestButton } from "./webhook-test.js?v=2.4.0.0.12";
+import { pluginStatusLabel } from "./plugin-update-notice.js?v=2.4.0.0.12";
 
 function webhookAckEntry(acks, provider) {
   return acks?.[provider] || null;

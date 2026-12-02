@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.11";
-import { state, elements } from "./state.js?v=2.4.0.0.11";
-import { escapeHtml, escapeAttribute, platformName, formatDate, formatNumber } from "./utils.js?v=2.4.0.0.11";
-import { categorizeIssues } from "./sync.js?v=2.4.0.0.11";
-import { openFixMatchDialog } from "./edit-dialogs.js?v=2.4.0.0.11";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.12";
+import { state, elements } from "./state.js?v=2.4.0.0.12";
+import { escapeHtml, escapeAttribute, platformName, formatDate, formatNumber } from "./utils.js?v=2.4.0.0.12";
+import { categorizeIssues } from "./sync.js?v=2.4.0.0.12";
+import { openFixMatchDialog } from "./edit-dialogs.js?v=2.4.0.0.12";
 
 let _setMessage = () => {};
 let _showConfirmModal = () => {};

@@ -5,12 +5,12 @@
 // parsed when Settings is opened. app-events.js wires this module through
 // onRouteModuleLoaded() with the same callbacks object it received, so each
 // wrapper below reads the app.js implementation at call time.
-import { rotateWebhookSecret } from "./auth.js?v=2.4.0.0.11";
-import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.4.0.0.11";
-import { state, elements } from "./state.js?v=2.4.0.0.11";
-import { loadSyncHistory, loadSyncJobs, triggerCronSync, triggerStopSync } from "./sync.js?v=2.4.0.0.11";
-import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.4.0.0.11";
-import { ifLoaded, lazyExport } from "./route-modules.js?v=2.4.0.0.11";
+import { rotateWebhookSecret } from "./auth.js?v=2.4.0.0.12";
+import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.4.0.0.12";
+import { state, elements } from "./state.js?v=2.4.0.0.12";
+import { loadSyncHistory, loadSyncJobs, triggerCronSync, triggerStopSync } from "./sync.js?v=2.4.0.0.12";
+import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.4.0.0.12";
+import { ifLoaded, lazyExport } from "./route-modules.js?v=2.4.0.0.12";
 
 const lazyTools = (name) => lazyExport("tools", name);
 const lazyBackups = (name) => lazyExport("tools-backups", name);
