@@ -1,6 +1,6 @@
-import { buildAuthHeaders, signOutAdmin } from "./auth.js?v=2.4.0.0.14";
-import { state } from "./state.js?v=2.4.0.0.14";
-import { formatNumber } from "./utils.js?v=2.4.0.0.14";
+import { buildAuthHeaders, signOutAdmin } from "./auth.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.0.15";
+import { formatNumber } from "./utils.js?v=2.4.0.0.15";
 
 // ── Wipe data ────────────────────────────────────────────────────────────
 // Deliberately separate from tools-maintenance.js (repairs/backfills), which

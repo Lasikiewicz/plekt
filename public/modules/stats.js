@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { state, elements } from "./state.js?v=2.4.0.0.14";
-import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.4.0.0.14";
-import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.4.0.0.14";
-import { renderDroppedStats } from "./dropped-title-views.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { state, elements } from "./state.js?v=2.4.0.0.15";
+import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.4.0.0.15";
+import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.4.0.0.15";
+import { renderDroppedStats } from "./dropped-title-views.js?v=2.4.0.0.15";
 
 let _cb = {};
 

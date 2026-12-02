@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { state } from "./state.js?v=2.4.0.0.14";
-import { escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.0.15";
+import { escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.15";
 
 const VISIBLE_STATUSES = new Set(["waiting", "planning", "running", "waiting_quota", "interrupted", "partial", "failed"]);
 const ACTIVE_STATUSES = new Set(["waiting", "planning", "running", "waiting_quota"]);

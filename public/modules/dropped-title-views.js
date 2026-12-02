@@ -1,11 +1,11 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { state, elements } from "./state.js?v=2.4.0.0.14";
-import { escapeHtml, escapeAttribute, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.4.0.0.14";
-import { renderMediaCard } from "./media-card.js?v=2.4.0.0.14";
-import { hydratePosters, posterOverflowMenu, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.14";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.4.0.0.14";
-import { closePosterOverflowMenu } from "./poster-menu.js?v=2.4.0.0.14";
-import { loadRouteModule } from "./route-modules.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { state, elements } from "./state.js?v=2.4.0.0.15";
+import { escapeHtml, escapeAttribute, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.4.0.0.15";
+import { renderMediaCard } from "./media-card.js?v=2.4.0.0.15";
+import { hydratePosters, posterOverflowMenu, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.15";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.4.0.0.15";
+import { closePosterOverflowMenu } from "./poster-menu.js?v=2.4.0.0.15";
+import { loadRouteModule } from "./route-modules.js?v=2.4.0.0.15";
 
 // A separate panel includes dropped titles with no watch history. Filtering the
 // paginated history/library rows would silently omit those titles.

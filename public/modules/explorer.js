@@ -1,5 +1,5 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14"; import { renderDroppedView } from "./dropped-title-views.js?v=2.4.0.0.14";
-import { storageGet, storageSet } from "./utils.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15"; import { renderDroppedView } from "./dropped-title-views.js?v=2.4.0.0.15";
+import { storageGet, storageSet } from "./utils.js?v=2.4.0.0.15";
 import {
   state, elements, explorerCardModeKey, SessionCache,
   EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS,
@@ -7,26 +7,26 @@ import {
   HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS,
   HISTORY_VIEW_KEY, HISTORY_FILTER_KEY,
   HISTORY_VIEW_MODES, HISTORY_FILTERS,
-} from "./state.js?v=2.4.0.0.14";
+} from "./state.js?v=2.4.0.0.15";
 import {
   escapeHtml, escapeAttribute, slug, showTitleFrom, showName, tvShowBaseHrefFromEpisode,
   movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, sourceBadgeHtml, formatDate,
   computeProgress, sanitizeTitle, episodeTitle, episodeCode, appendRestInChunks,
-} from "./utils.js?v=2.4.0.0.14";
-import { posterMarkup, posterOverflowMenu, hydratePosters, bindPosterImageErrorHandler, tmdbPoster, tmdbProfile, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.14";
+} from "./utils.js?v=2.4.0.0.15";
+import { posterMarkup, posterOverflowMenu, hydratePosters, bindPosterImageErrorHandler, tmdbPoster, tmdbProfile, proxiedArtworkUrl } from "./images.js?v=2.4.0.0.15";
 import {
   historySyncPill, renderSyncStatusDot, renderMediaSyncPills,
   renderAvailabilityPills, renderShowAvailabilityPills, showAvailIssuePopup,
   isWatchedHistoryAction,
-} from "./sync.js?v=2.4.0.0.14";
-import { dedupeMediaRecords } from "./media-records.js?v=2.4.0.0.14";
-import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.4.0.0.14";
-import { renderMediaCard } from "./media-card.js?v=2.4.0.0.14";
-import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.4.0.0.14";
-import { cardArtAttribute } from "./card-art.js?v=2.4.0.0.14";
-import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.4.0.0.14";
-import { renderHistoryDayGroups } from "./history-day-view.js?v=2.4.0.0.14";
-import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate, futureListDate } from "./stats.js?v=2.4.0.0.14";
+} from "./sync.js?v=2.4.0.0.15";
+import { dedupeMediaRecords } from "./media-records.js?v=2.4.0.0.15";
+import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.4.0.0.15";
+import { renderMediaCard } from "./media-card.js?v=2.4.0.0.15";
+import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.4.0.0.15";
+import { cardArtAttribute } from "./card-art.js?v=2.4.0.0.15";
+import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.4.0.0.15";
+import { renderHistoryDayGroups } from "./history-day-view.js?v=2.4.0.0.15";
+import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate, futureListDate } from "./stats.js?v=2.4.0.0.15";
 // ---------------------------------------------------------------------------
 // Callback injection - functions defined outside the 2636-4016 range in app.js
 // ---------------------------------------------------------------------------

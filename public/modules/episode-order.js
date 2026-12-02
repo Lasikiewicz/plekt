@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.14";
-import { state } from "./state.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.0.15";
 
 const API = "/api/episode-order";
 const ORDERS = ["official", "dvd", "absolute", "alternate", "regional", "altdvd", "alttwo"];

@@ -1,13 +1,13 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { state, elements } from "./state.js?v=2.4.0.0.14";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.4.0.0.14";
-import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.4.0.0.14";
-import { initialMediaAppLinksContent } from "./media-detail-shared.js?v=2.4.0.0.14";
-import { dedupeMediaRecords } from "./media-records.js?v=2.4.0.0.14";
-import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.4.0.0.14";
-import { cardArtAttribute } from "./card-art.js?v=2.4.0.0.14";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.4.0.0.14";
-import { upNextCardCuesHtml } from "./up-next-shared.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { state, elements } from "./state.js?v=2.4.0.0.15";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.4.0.0.15";
+import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.4.0.0.15";
+import { initialMediaAppLinksContent } from "./media-detail-shared.js?v=2.4.0.0.15";
+import { dedupeMediaRecords } from "./media-records.js?v=2.4.0.0.15";
+import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.4.0.0.15";
+import { cardArtAttribute } from "./card-art.js?v=2.4.0.0.15";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.4.0.0.15";
+import { upNextCardCuesHtml } from "./up-next-shared.js?v=2.4.0.0.15";
 
 const PART_WATCHED_DASHBOARD_LIMIT = 30;
 const EXPLORER_PAGE_SIZE = 240;

@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.14";
-import { state, elements } from "./state.js?v=2.4.0.0.14";
-import { escapeHtml } from "./utils.js?v=2.4.0.0.14";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { state, elements } from "./state.js?v=2.4.0.0.15";
+import { escapeHtml } from "./utils.js?v=2.4.0.0.15";
 
 export function initHealthTools() {
   const button = document.querySelector("#refreshSyncHealthButton");
