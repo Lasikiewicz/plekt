@@ -4,14 +4,14 @@
 // historical watched sync, Continue Watching/Next Up mirroring, Seerr check,
 // monitored libraries, connection/notification testing, and disconnect).
 
-import { state } from "./state.js?v=2.4.0.2.1";
-import { buildAuthHeaders, getWebhookToken, isUserRoleSession } from "./auth.js?v=2.4.0.2.1";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, trapDialogKey } from "./utils.js?v=2.4.0.2.1";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.4.0.2.1";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.4.0.2.1";
-import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.2.1";
-import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.4.0.2.1";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.2.1";
+import { state } from "./state.js?v=2.4.0.2.2";
+import { buildAuthHeaders, getWebhookToken, isUserRoleSession } from "./auth.js?v=2.4.0.2.2";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, trapDialogKey } from "./utils.js?v=2.4.0.2.2";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.4.0.2.2";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.4.0.2.2";
+import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.2.2";
+import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.4.0.2.2";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.2.2";
 import {
   connectionOwnershipTag,
   connectionSyncRoleLabel,
@@ -21,7 +21,7 @@ import {
   hasMultipleConnectionsForProvider,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.4.0.2.1";
+} from "./server-disambiguation.js?v=2.4.0.2.2";
 
 const SYNC_ROLE_OPTIONS = [
   { value: "bidirectional", label: "Bidirectional (Source + Destination)" },

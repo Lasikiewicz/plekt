@@ -1,42 +1,29 @@
 {
-  "version": "2.4.0.2.1",
-  "build": 1,
+  "version": "2.4.0.2.2",
+  "build": 2,
   "resetCommit": "591baeac4fa134fd613bda1ce2f6511573e3080c",
-  "updatedAt": "2026-12-03T22:01:09.601Z",
+  "updatedAt": "2026-12-03T22:03:20.153Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-12-03T22:01:09.601Z",
-      "commit": "7a7638a6b985ef38c7dce96b074dfb53676ff58a",
-      "message": "This update includes migrate storage, config, telemetry, and backups to per-connection IDs, add multi-server sync routing, unified settings, and multi-user linking, document multi-server support across provider, settings, and architecture docs, preserve connection identity in multi-server manual watch reviews, and capture multi-server capabilities for the feature page.",
+      "build": 2,
+      "date": "2026-12-03T22:03:20.153Z",
+      "commit": "18dfdacd75a5e0ea7a368151a65a9acdf9c3d80a",
+      "message": "Feature - Connect multiple owned and shared media servers",
       "author": "Lasikiewicz",
       "details": [
-        "Allow multiple active Plex, Emby, and Jellyfin connections per user by replacing the single-provider uniqueness index with per-server uniqueness and addressing connections by connection ID.",
-        "Migrate Up Next, personal ratings, custom playlists, manual watch reviews, active sessions, and live tracking storage to include connection IDs while preserving existing single-server data.",
-        "Store per-server sync roles, pacing, Seerr availability defaults, library monitoring, rating sync, Up Next mirroring, and Force Sync preferences by connection ID with backwards-compatible legacy and env-var hydration.",
-        "Replace regex-parsed watch-history telemetry lookups with structured per-connection dispatch status so retries, Sync Activity, and unwatched polling distinguish servers on the same platform.",
-        "Update backup and restore serialization so legacy single-server backups restore cleanly and multi-server backups preserve all connections and ownership flags.",
-        "Isolate watch sync routing, native item IDs, series caches, webhooks, and pollers per server connection so multiple Plex, Emby, and Jellyfin servers sync cleanly without ID collisions or echo loops",
-        "Add per-server Plex URI failover, WebSocket-backed Now Playing for shared Plex servers, isolated poller error backoff, and non-admin Emby and Jellyfin permission fallbacks",
-        "Replace fixed three-card Media Servers settings with dynamic multi-server cards, multi-select Plex OAuth sign-in, and per-server controls for sync role, Fast Local-Network Sync, Plex historical sync, Up Next mirror, Seerr availability, Rating Sync, and Monitored Libraries",
-        "Disambiguate multiple servers of the same platform with server names across Watch Now links, detail sync status, Sync Activity, Force Sync previews, Playlists, Stats, Sync Health, and Onboarding while keeping single-server labels unchanged",
-        "Support linking multiple admin-owned servers per platform and running non-admin personal or friend servers alongside admin-linked servers",
-        "Document connecting multiple owned and friend-shared Plex, Emby, and Jellyfin servers, including shared-server limits, WebSocket Now Playing, URI failover, and webhook server-ID routing",
-        "Update Settings, Support Matrix, and README for the unified Media servers page, per-server sync and Seerr controls, Force Sync server targeting, and admin-linked server coexistence",
-        "Document Migration 67 connection-scoped SQLite tables, structured sync dispatch telemetry, connectionId architecture, and the Decision #70 server-scoped coexistence amendment",
-        "Preserve sourceConnectionId and sourceServerId when queuing and reconstructing manual watch reviews so shared-server detections stay scoped to their originating server instead of falling back to the primary Plex connection",
-        "Pass connectionId into library membership checks, identity lookups, and dismissals so approving or dismissing reviews from a second Plex server succeeds without 409 mismatches",
-        "Emit structured origin and target connectionId telemetry on manual watch review approval so watches propagate cleanly to sibling same-provider servers without echo loops",
-        "Add an owned and shared server capability chart covering sign-in, watch history, resume, playlists, personal ratings, watchlists, and webhooks.",
-        "Record live shared-server findings and distinguish local Plex network emulation from off-LAN and Relay verification.",
-        "Document automatic Jellyfin unwatch polling without a recent plugin webhook and Emby versions that discard numeric rating updates."
-      ],
-      "messageFragments": [
-        "Feature - Migrate storage, config, telemetry, and backups to per-connection IDs",
-        "Feature - Add multi-server sync routing, unified settings, and multi-user linking",
-        "Docs - Document multi-server support across provider, settings, and architecture docs",
-        "Fix - Preserve connection identity in multi-server manual watch reviews",
-        "Docs - Capture multi-server capabilities for the feature page"
+        "Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers under one Plekt watch history.",
+        "Select several Plex servers in one sign-in and manage all connected servers on a unified Media Servers page.",
+        "Set sync direction, monitored libraries, LAN pacing, historical Plex writes, Continue Watching and Up Next mirroring, Rating Sync, and Seerr availability per server.",
+        "Choose servers individually for Force Sync and see server names in Watch Now, item details, Sync Activity, playlists, ratings, Stats, Sync Health, and onboarding.",
+        "Let household users keep multiple admin-linked servers and add personal or shared servers alongside them.",
+        "Route watches, unwatches, resume, reviews, webhooks, and polling by server so overlapping libraries and reused item IDs stay isolated.",
+        "Keep companion servers syncing when a Plex URI fails or another server is offline, and use Plex notifications for live playback on shared servers.",
+        "Handle non-admin Emby and Jellyfin server permissions and detect Jellyfin unwatches by polling when a recent plugin webhook is unavailable.",
+        "Approve and dismiss manual watch reviews against the originating server, with sync activity showing exact source and destinations.",
+        "Preserve existing single-server data and restore both old backups and multi-server backups with ownership and server settings intact.",
+        "Document the capability chart, the Emby numeric rating limitation, and which Plex remote behavior was emulated or still needs live verification.",
+        "Add website guides for household setup, running Plex alongside Emby or Jellyfin, first-time sync, episode ordering and matching, redacted logs and testing fixes, Unraid, migrating from other sync tools, Up Next and dropped shows, and supported topologies.",
+        "Update the website Users guides, Add from server examples, install and Portainer help, navigation, and documentation links."
       ]
     }
   ]
