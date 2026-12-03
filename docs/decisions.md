@@ -1757,3 +1757,13 @@ both). The Plekt device session on the user's server is not revoked remotely.
 `replacePersonalConnection` in `server/src/routes/userSetup.js`,
 `personalConnectionServer` in `server/src/utils/linkedProviderConfig.js` and
 `test/userSetupRoutes.test.js` implement this.
+
+**Amended 2026-12-03 (v2.5.0 multi-server, user decision #5):** `hasPersonalConnection(provider, section, { serverId })`
+in `server/src/utils/linkedProviderConfig.js` is now scoped by `serverId` when checking a
+specific server, and `resolveAdminLinkedConnections` / `withInheritedLibraryMonitoring`
+hydrate admin-linked servers under deterministic IDs (`linked:${provider}:${serverId}`).
+As a result, an admin-linked server and a user's personal or friend server on a *different*
+server of the same platform coexist side-by-side instead of one shadowing the other, while
+same-server replacement (`replacePersonal: true` when matching the administrator's server,
+and `409 PERSONAL_OTHER_SERVER` when `replacePersonal: true` targets a different server)
+remains enforced in `replacePersonalConnection` (`server/src/routes/userSetup.js`).

@@ -3,8 +3,9 @@ import { bumpDataVersion, db, transaction } from "../db.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
 import { personalMediaKey } from "./personalMediaKey.js";
 import { loadMediaConfig } from "./configStore.js";
+import { getConnectionConfig, listEffectiveServerConnections } from "./connectionConfig.js";
 import { playlistLibraryDeps, runPlaylistPush, withPlaylistLock } from "./playlistPushEngine.js";
-import { TMDB_GENRES, genreKey, readLibraryCatalogues, readLibrarySeriesEpisodes } from "./playlistRuleCatalogue.js";
+import { TMDB_GENRES, genreKey, playlistRuleGenres, readLibraryCatalogues, readLibrarySeriesEpisodes } from "./playlistRuleCatalogue.js";
 import { episodeItemRow, showConversionDeps } from "./playlistShowConversion.js";
 import { normalizeLanguageCode, readTitleLanguages } from "./playlistLanguages.js";
 import { applyRemoveWatched, automaticPlaylistsToMoveOn, idKeys, isHandedOff, readHandoffKeys, readWatchIndex } from "./playlistWatched.js";
@@ -130,11 +131,12 @@ export function normalizePlaylistRule(input, kind) {
   if (limit === null && source === "catalogue") limit = RULE_DEFAULT_LIMIT;
   const order = text(input.order).toLowerCase() || "ranked";
   if (!RULE_ORDERS.includes(order)) throw badRule(`order must be one of ${RULE_ORDERS.join(", ")}`);
+  const connectionId = text(input.connectionId || input.connection_id).slice(0, 120);
   if (source === "catalogue") {
     const unknown = genres.filter((name) => !tmdbGenreIds(kind, name).length);
     if (unknown.length) throw badRule(`Not a TMDB ${kind === "tv" ? "TV" : "movie"} genre: ${unknown.join(", ")}`);
   }
-  return { source, type, genres, genreMatch, languages, yearFrom, yearTo, watched, addedWithinDays, limit, order };
+  return { source, type, genres, genreMatch, languages, yearFrom, yearTo, watched, addedWithinDays, limit, order, ...(connectionId ? { connectionId } : {}) };
 }
 
 // Rules saved before the type choice read as Top rated (decision 72).
@@ -322,6 +324,108 @@ function notHandedOff(handoffs, prefix) {
 // title its app has not matched to any id yet is left out until it is
 // (decision 74): keyed by name it duplicated the matched copy and took its
 // app entries.
+// Reads rule genres across all connected servers or a specific connectionId,
+// tagging returned connection entries with connectionId and serverName.
+export async function readPlaylistRuleGenres({
+  kind,
+  config = {},
+  connectionId = "",
+  readCatalogues = readLibraryCatalogues,
+} = {}) {
+  const requestedConnId = text(connectionId);
+  const effective = listEffectiveServerConnections(config, { includeDisabled: false })
+    .filter((conn) => PLAYLIST_PROVIDERS.includes(conn.provider));
+  if (requestedConnId) {
+    const conn = effective.find((entry) => entry.connectionId === requestedConnId)
+      || getConnectionConfig(config, requestedConnId);
+    if (!conn || !PLAYLIST_PROVIDERS.includes(conn.provider)) {
+      const error = new Error("Media connection not found");
+      error.status = 404;
+      throw error;
+    }
+    const scopedConfig = { ...config, [conn.provider]: conn };
+    const catalogues = await readCatalogues([conn.provider], scopedConfig);
+    const cat = catalogues[conn.provider] || { status: "not_configured" };
+    const apps = { [conn.provider]: { status: cat.status, error: cat.error || "" } };
+    const isLegacy = Boolean(conn.isLegacy || text(conn.connectionId).startsWith("legacy:"));
+    const connId = isLegacy ? "" : text(conn.connectionId);
+    const connections = [{
+      connectionId: connId,
+      provider: conn.provider,
+      serverId: text(conn.serverId),
+      serverName: text(conn.serverName),
+      status: cat.status,
+      error: cat.error || "",
+    }];
+    return {
+      kind,
+      ...(connId ? { connectionId: connId } : {}),
+      ...(conn.serverName ? { serverName: text(conn.serverName) } : {}),
+      genres: playlistRuleGenres(kind, catalogues),
+      apps,
+      connections,
+    };
+  }
+
+  // Multiple connections of the same provider: read each and merge catalogues.
+  const hasMultiSameProvider = effective.length > new Set(effective.map((c) => c.provider)).size;
+  if (!hasMultiSameProvider) {
+    const catalogues = await readCatalogues(PLAYLIST_PROVIDERS, config);
+    const apps = Object.fromEntries(Object.entries(catalogues).map(([provider, catalogue]) => [provider, { status: catalogue.status, error: catalogue.error || "" }]));
+    const connections = effective.map((conn) => {
+      const cat = catalogues[conn.provider] || { status: "not_configured" };
+      const isLegacy = Boolean(conn.isLegacy || text(conn.connectionId).startsWith("legacy:"));
+      return {
+        connectionId: isLegacy ? "" : text(conn.connectionId),
+        provider: conn.provider,
+        serverId: text(conn.serverId),
+        serverName: text(conn.serverName),
+        status: cat.status,
+        error: cat.error || "",
+      };
+    });
+    return { kind, genres: playlistRuleGenres(kind, catalogues), apps, connections };
+  }
+
+  const mergedCatalogues = {};
+  const connections = [];
+  await Promise.all(effective.map(async (conn) => {
+    const scopedConfig = { ...config, [conn.provider]: conn };
+    const result = await readCatalogues([conn.provider], scopedConfig);
+    const cat = result[conn.provider] || { status: "not_configured" };
+    const isLegacy = Boolean(conn.isLegacy || text(conn.connectionId).startsWith("legacy:"));
+    const connId = isLegacy ? "" : text(conn.connectionId);
+    connections.push({
+      connectionId: connId,
+      provider: conn.provider,
+      serverId: text(conn.serverId),
+      serverName: text(conn.serverName),
+      status: cat.status,
+      error: cat.error || "",
+    });
+    const prev = mergedCatalogues[conn.provider];
+    if (cat.status === "ok") {
+      const taggedItems = (cat.items || []).map((item) => ({
+        ...item,
+        ...(connId ? { connectionId: connId } : {}),
+        ...(conn.serverName ? { serverName: text(conn.serverName) } : {}),
+      }));
+      mergedCatalogues[conn.provider] = prev?.status === "ok"
+        ? { ...prev, items: [...prev.items, ...taggedItems] }
+        : { ...cat, items: taggedItems };
+    } else if (!prev) {
+      mergedCatalogues[conn.provider] = cat;
+    }
+  }));
+  const apps = Object.fromEntries(
+    PLAYLIST_PROVIDERS.map((provider) => {
+      const cat = mergedCatalogues[provider] || { status: "not_configured" };
+      return [provider, { status: cat.status, error: cat.error || "" }];
+    }),
+  );
+  return { kind, genres: playlistRuleGenres(kind, mergedCatalogues), apps, connections };
+}
+
 export function mergeLibraryTitles(catalogues, mediaType) {
   const titles = [];
   const byId = new Map();
@@ -356,7 +460,7 @@ export function mergeLibraryTitles(catalogues, mediaType) {
 // The apps a library playlist draws from: its chosen apps, or every connected
 // app for a Plembfin-only playlist (decision 50).
 function libraryProviders(list, config, targets) {
-  const chosen = targets.filter((target) => target.desired_state === "present").map((target) => target.provider);
+  const chosen = [...new Set(targets.filter((target) => target.desired_state === "present").map((target) => target.provider))];
   const providers = (chosen.length ? chosen : PLAYLIST_PROVIDERS).filter((provider) => configuredProvider(config, provider));
   if (!providers.length) throw new Error(chosen.length ? "None of this playlist's apps is connected." : "No app is connected to read a library from.");
   return providers;
@@ -379,8 +483,15 @@ async function libraryEpisodes(show, providers, config, deps) {
 }
 
 async function evaluateLibraryRule(list, rule, { config, deps, targets, force, now, index, handoffs }) {
-  const providers = libraryProviders(list, config, targets);
-  const catalogues = await deps.readCatalogues(providers, config, { force });
+  const ruleConnId = text(rule.connectionId);
+  const scopedConn = ruleConnId ? getConnectionConfig(config, ruleConnId) : null;
+  const effectiveConfig = scopedConn && PLAYLIST_PROVIDERS.includes(scopedConn.provider)
+    ? { ...config, [scopedConn.provider]: scopedConn }
+    : config;
+  const providers = scopedConn && PLAYLIST_PROVIDERS.includes(scopedConn.provider)
+    ? [scopedConn.provider]
+    : libraryProviders(list, effectiveConfig, targets);
+  const catalogues = await deps.readCatalogues(providers, effectiveConfig, { force });
   for (const provider of providers) {
     const catalogue = catalogues[provider];
     if (catalogue?.status !== "ok") throw new Error(`The ${provider} library could not be read: ${catalogue?.error || catalogue?.status || "no answer"}`);
@@ -405,7 +516,7 @@ async function evaluateLibraryRule(list, rule, { config, deps, targets, force, n
   }
   const today = todayOf(now);
   return pickShows(rule, await rankLibraryTitles(rule, mediaType, titles, deps, now), async (show, after) => (
-    pickNextEpisode(await libraryEpisodes(show, providers, config, deps), after, today)
+    pickNextEpisode(await libraryEpisodes(show, providers, effectiveConfig, deps), after, today)
   ), index, list.id);
 }
 
@@ -591,7 +702,7 @@ export const playlistRuleDeps = Object.freeze({
 });
 
 const selectListStmt = db.prepare("SELECT * FROM personal_lists WHERE id = ?");
-const selectTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC");
+const selectTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC, connection_id ASC");
 const selectItemsStmt = db.prepare("SELECT * FROM personal_list_items WHERE list_id = ? ORDER BY position ASC, media_key ASC");
 const fillPosterStmt = db.prepare("UPDATE personal_list_items SET poster_url = ? WHERE list_id = ? AND media_key = ? AND COALESCE(poster_url, '') = ''");
 const selectDueListsStmt = db.prepare(`

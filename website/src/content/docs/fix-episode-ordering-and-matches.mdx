@@ -1,0 +1,74 @@
+---
+title: Fix episode ordering and show matches
+description: Match DVD, absolute, or TVDB alternate episode orders across servers, resolve mismatched shows without duplicating plays, and review manual watches in bulk.
+category: Guides
+order: 4.65
+sourceVersion: "2.4.0"
+sourcePaths:
+  - public/modules/episode-order.js
+  - public/modules/edit-dialogs.js
+  - public/modules/manual-watch-review-bulk.js
+  - server/src/utils/tvdbOrderTypes.js
+  - server/src/utils/trackers/simklEpisodeOrder.js
+  - server/src/utils/dataRepo.js
+screenshots: []
+---
+
+When Plex, Emby, or Jellyfin numbers a show differently from aired broadcast order, or matches
+a movie or series to the wrong title, use the matching repair tool below so Plekt keeps your
+watch history aligned without duplicating plays.
+
+## Choose the right tool
+
+| Problem | Where to fix it | What it changes |
+| --- | --- | --- |
+| Server uses DVD, Absolute, Alternate (such as Netflix Parts), Regional, Alternate DVD, or Alternate 2 episode numbering | **Options → Episode order** on the TV show detail page (administrator only; requires a TVDB ID) | Maps server episode coordinates onto Plekt's aired episode order for Plex, Emby, and Jellyfin. |
+| Aired season splits differ between TVDB and TMDB | **Season and episode numbers (`TVDB` / `TMDB`)** inside **Options → Fix Match** for one show, or globally in [Settings → Metadata](/docs/settings/metadata/) | Switches which provider supplies the show's aired season and episode structure. |
+| Title matched the wrong movie or show (for example a same-title remake or wrong year) | **Options → Fix Match** on the [Media details](/docs/media-details/) page | Re-links the existing entry to the right title and updates stored records in place. |
+
+## Set a per-show episode order
+
+1. Sign in as an administrator and open the TV show detail page (`/tvshow/tvdb/<id>-<slug>`).
+2. Choose **Options → Episode order**.
+3. Pick the order that matches your Plex, Emby, or Jellyfin library (for example **DVD order**
+   or **Alternate order**).
+4. Review the preview mapping: your media server's episode numbers appear on the left and the
+   aired episode in Plekt and Trakt appears on the right. Switch between **Show all `<N>` episodes**
+   and **Show only changes** to inspect differences.
+5. For any episode marked **No match**, choose the matching aired episode under **Link to an
+   aired episode…** and select **Link**. This saves a **Manual link**, which you can clear
+   later with **Remove link**.
+6. Select **Use `<Order Name>`** to save.
+
+Saving an episode order does not rewrite existing history. New watches from Plex, Emby, and
+Jellyfin translate automatically between your chosen order and Plekt's aired coordinates.
+
+### Simkl behavior with non-Aired orders
+
+[Simkl](/docs/simkl/) matches episodes against its own aired catalogue. When Simkl is
+connected, switching a show to any non-Aired order requires ticking **I understand that some
+episodes may be skipped on Simkl.** Episodes whose season and episode numbers do not match
+Simkl's catalogue are held for review in [Sync Activity](/docs/sync-tools/) (`/sync-activity`)
+under **Review Simkl updates**, where you can inspect them and run **Send selected watches**.
+
+## Fix a wrong match without duplicating plays
+
+Open the affected movie or show page and select **Options → Fix Match**:
+
+- Use **Search all sources** to pick the right title. Optional YouTube URL fallback and
+  Trakt/TMDB split-identity controls are available in the same dialog when needed.
+- Plekt updates existing watch history and playstate records **in place** inside a single
+  database transaction, so past plays are preserved rather than duplicated.
+
+## Review manual watches and Match Reports in bulk
+
+- **Manual Watch review:** When a media server or tracker marks items watched without reliable
+  timestamps, or when episode-order conflicts occur, open
+  [Manual Watch review](/docs/manual-watch-review/).
+  - Use show or season checkboxes, or **Select all** in the top bulk bar (up to **50** items
+    per batch), then apply **Set selected dates**, **Confirm selected**, or
+    **Dismiss selected**.
+  - For episode-order conflicts, choose **Review episode identity → Confirm and repair**.
+- **Cross-Platform Match Issues:** Open [Sync Activity](/docs/sync-tools/) (`/sync-activity`)
+  to check **Cross-Platform Match Issues** attention cards for unmatched titles, and use inline
+  **Review Simkl updates** on skipped show groups for pending Simkl review items.

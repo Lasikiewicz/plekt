@@ -13,6 +13,8 @@ import {
 import { countTrackerItemStates, getTrackerConnection } from "../utils/trackerConnectionRepo.js";
 import { countWatchHistoryRows, countWatchHistoryRowsBySource } from "../utils/dataRepo.js";
 import { loadMediaConfig, publicMediaConfig, activeSyncOperation, loadRuntimeState } from "../utils/configStore.js";
+import { getConnectionConfig } from "../utils/connectionConfig.js";
+import { getMediaConnectionById, listMediaConnections } from "../utils/mediaConnectionRepo.js";
 import { tvdbBuiltInAvailable } from "../utils/tvdbGateway.js";
 import { fanartBuiltInAvailable } from "../utils/fanartGateway.js";
 import { startServerImport, cancelServerImport, startTrackerImport, cancelTrackerImport } from "../utils/onboardingImportCoordinator.js";
@@ -72,6 +74,55 @@ function checklistItems(state, { servers, trackers, tmdbConfigured, seerrConfigu
   return items;
 }
 
+function connectionSummaries(config = {}) {
+  const activeById = new Map(listMediaConnections({ includeDisabled: true }).map((entry) => [entry.id, entry]));
+  const connections = [];
+  const coveredProviders = new Set();
+  for (const [id, entry] of Object.entries(config?.connections || {})) {
+    if (!entry || !MEDIA_SERVERS.includes(entry.provider)) continue;
+    const connectionId = String(entry.connectionId || id).trim();
+    if (!connectionId) continue;
+    const active = activeById.get(connectionId) || null;
+    const connected = Boolean(entry.configured && !entry.disabled && entry.status !== "disabled");
+    if (connected) coveredProviders.add(entry.provider);
+    connections.push({
+      connectionId,
+      provider: entry.provider,
+      serverId: String(entry.serverId || active?.serverId || ""),
+      serverName: String(entry.serverName || active?.serverName || ""),
+      serverOwned: typeof entry.serverOwned === "boolean" ? entry.serverOwned : (active?.serverOwned ?? null),
+      connected,
+      status: String(entry.status || (entry.configured ? "saved" : "not_configured")),
+      baseUrl: String(entry.baseUrl || ""),
+      remoteUsername: String(entry.remoteUsername || active?.remoteUsername || ""),
+      tested: Boolean(active?.lastValidatedAt),
+    });
+  }
+  for (const provider of MEDIA_SERVERS) {
+    const section = config?.[provider];
+    if (!section?.configured || coveredProviders.has(provider)) continue;
+    if (connections.some((entry) => entry.provider === provider && entry.connected)) continue;
+    connections.push({
+      connectionId: `legacy:${provider}`,
+      provider,
+      serverId: String(section.serverId || ""),
+      serverName: String(section.serverName || ""),
+      serverOwned: typeof section.serverOwned === "boolean" ? section.serverOwned : null,
+      connected: Boolean(!section.disabled),
+      status: section.disabled ? "disabled" : "saved",
+      baseUrl: String(section.baseUrl || ""),
+      remoteUsername: String(section.connection?.remoteUsername || ""),
+      tested: Boolean(section.connection?.lastValidatedAt),
+    });
+  }
+  connections.sort((a, b) => (
+    MEDIA_SERVERS.indexOf(a.provider) - MEDIA_SERVERS.indexOf(b.provider)
+    || a.serverName.localeCompare(b.serverName)
+    || a.connectionId.localeCompare(b.connectionId)
+  ));
+  return connections;
+}
+
 export async function handleSetupStatus(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
@@ -80,12 +131,14 @@ export async function handleSetupStatus(req, res) {
   const state = getOnboardingState();
   const config = publicMediaConfig(await loadMediaConfig({ resolveConnections: false }));
   const servers = MEDIA_SERVERS.map((provider) => serverSummary(provider, config));
+  const connections = connectionSummaries(config);
   const trackers = trackerProviderIds().map(trackerSummary);
   const watchHistoryCount = await countWatchHistoryRows();
   const runtime = await loadRuntimeState();
 
   const items = checklistItems(state, {
     servers,
+    connections,
     trackers,
     tmdbConfigured: Boolean(config.tmdb?.configured),
     seerrConfigured: Boolean(config.seerr?.configured),
@@ -134,6 +187,7 @@ export async function handleSetupStatus(req, res) {
       ctaDismissedAt: state.ctaDismissedAt,
     },
     servers,
+    connections,
     trackers,
     metadata: {
       tmdbConfigured: Boolean(config.tmdb?.configured),
@@ -149,7 +203,7 @@ export async function handleSetupStatus(req, res) {
       upNextSync: config.upNextSync?.enabled !== false,
     },
     watchHistoryCount,
-    pushSyncAvailable: watchHistoryCount > 0 && servers.some((s) => s.tested),
+    pushSyncAvailable: watchHistoryCount > 0 && (servers.some((s) => s.tested) || connections.some((c) => c.tested)),
     syncLocked: Boolean(activeSyncOperation(runtime)),
     checklist: state.checklistDismissedAt ? [] : items,
   });
@@ -223,10 +277,28 @@ export async function handleSetupImport(req, res) {
     return sendJson(res, { ok: true, ...result });
   }
   if (MEDIA_SERVERS.includes(target)) {
+    const requestedConnId = String(body.connectionId || body.connection_id || "").trim();
+    if (requestedConnId) {
+      const conn = getMediaConnectionById(requestedConnId) || getConnectionConfig(await loadMediaConfig({ resolveConnections: false }), requestedConnId);
+      if (!conn || conn.provider !== target) return sendJson(res, { error: "Media connection not found", code: "CONNECTION_NOT_FOUND" }, 404);
+    }
     const result = action === "start" ? await startServerImport(target) : cancelServerImport(target);
-    writeAuditLog(`onboarding.import.${target}.${action}`, { ip: req.ip || req.socket?.remoteAddress });
+    writeAuditLog(`onboarding.import.${target}.${action}`, { ip: req.ip || req.socket?.remoteAddress, ...(requestedConnId ? { detail: { connectionId: requestedConnId } } : {}) });
     if (result?.code === "SYNC_LOCKED") return sendJson(res, { error: "A sync operation is already running.", code: "SYNC_LOCKED", retryable: true }, 409);
-    return sendJson(res, { ok: true, ...result });
+    return sendJson(res, { ok: true, ...(requestedConnId ? { connectionId: requestedConnId, provider: target } : {}), ...result });
+  }
+  const connIdCandidate = String(body.connectionId || body.connection_id || target).trim();
+  if (connIdCandidate) {
+    const conn = getMediaConnectionById(connIdCandidate) || getConnectionConfig(await loadMediaConfig({ resolveConnections: false }), connIdCandidate);
+    if (conn && MEDIA_SERVERS.includes(conn.provider)) {
+      const result = action === "start" ? await startServerImport(conn.provider) : cancelServerImport(conn.provider);
+      writeAuditLog(`onboarding.import.${conn.provider}.${action}`, { ip: req.ip || req.socket?.remoteAddress, detail: { connectionId: connIdCandidate } });
+      if (result?.code === "SYNC_LOCKED") return sendJson(res, { error: "A sync operation is already running.", code: "SYNC_LOCKED", retryable: true }, 409);
+      return sendJson(res, { ok: true, connectionId: connIdCandidate, provider: conn.provider, ...result });
+    }
+    if (body.connectionId || body.connection_id) {
+      return sendJson(res, { error: "Media connection not found", code: "CONNECTION_NOT_FOUND" }, 404);
+    }
   }
   return sendJson(res, { error: "target must be a media server or a tracker that can sync", code: "VALIDATION_FAILED", targets: [...MEDIA_SERVERS, ...trackerProviderIds()] }, 400);
 }

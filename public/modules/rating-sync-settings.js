@@ -1,8 +1,22 @@
-import { state } from "./state.js?v=2.4.0.0.15";
-import { escapeHtml } from "./utils.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.2.1";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.1";
+import {
+  connectionOwnershipTag,
+  findConnection,
+  formatServerLabel,
+  formatServerTooltip,
+  listConfiguredConnections,
+} from "./server-disambiguation.js?v=2.4.0.2.1";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "trakt", "simkl"];
+const TRACKER_PROVIDERS = ["trakt", "simkl"];
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", trakt: "Trakt", simkl: "Simkl" };
+const CONNECTION_RATING_MODES = [
+  { value: "bidirectional", label: "Two-way" },
+  { value: "receive", label: "Receive only" },
+  { value: "send", label: "Send only" },
+  { value: "off", label: "Off" },
+];
 let callbacks = {};
 let status = null;
 let refreshTimer = null;
@@ -34,35 +48,131 @@ function currentConfig() {
   };
 }
 
+function connectionRatingMode(savedConfig = {}, conn, masterEnabled = false) {
+  const explicit = conn?.ratingSync || savedConfig?.ratingSync?.connections?.[conn?.connectionId];
+  if (explicit && CONNECTION_RATING_MODES.some((item) => item.value === explicit)) return explicit;
+  return masterEnabled ? "bidirectional" : "off";
+}
+
+function statusDotClass(configured, hasIssues, enabled) {
+  if (!configured) return "status-muted";
+  if (hasIssues) return "status-warning";
+  return enabled ? "status-ready" : "status-muted";
+}
+
+function renderHoldAndIssuesHtml(provider, entry = {}) {
+  const hold = entry.run?.cursor?.ratingHold;
+  const issuesHtml = entry.issues?.length
+    ? `<details open><summary>Ratings need attention (${entry.issues.length})</summary><ul>${entry.issues.map(item => `<li><strong>${escapeHtml(item.title)}</strong>: ${escapeHtml(item.reason || item.status)}</li>`).join("")}</ul><small>Check the title on the provider before retrying a held write.</small></details>`
+    : "";
+  const retryHtml = entry.queue?.held
+    ? `<button type="button" class="button-ghost" data-rating-retry="${escapeAttribute(provider)}">Retry held ratings</button>`
+    : "";
+  const holdHtml = hold
+    ? `<div role="alert"><strong>Rating scan held for review</strong>
+        <p>${Number(hold.missingCount)} of ${Number(hold.baselineCount)} ratings are missing on ${escapeHtml(PROVIDER_LABELS[provider] || provider)}. No ratings were cleared.</p>
+        ${entry.run.last_error ? `<p>${escapeHtml(entry.run.last_error)}</p>` : ""}
+        <details><summary>Review missing titles</summary><ul>${hold.items.map(item => `<li>${escapeHtml(item.title)}</li>`).join("")}</ul></details>
+        <button type="button" class="button-ghost" data-rating-hold="approve" data-provider="${escapeAttribute(provider)}" data-run-id="${escapeAttribute(entry.run.run_id)}">Approve these removals</button>
+        <button type="button" class="button-ghost" data-rating-hold="dismiss" data-provider="${escapeAttribute(provider)}" data-run-id="${escapeAttribute(entry.run.run_id)}">Dismiss and keep ratings</button>
+        <small>Approval rechecks this removal set. Dismissal keeps ratings; a later scan may ask again.</small></div>`
+    : "";
+  return `${issuesHtml}${retryHtml}${holdHtml}`;
+}
+
+function renderProviderEntryRow(entry, config) {
+  const provider = entry.provider;
+  const connection = entry.configured ? (entry.connectionStatus || "configured") : "Not connected";
+  const pending = Number(entry.queue?.pending || 0) + Number(entry.queue?.processing || 0);
+  const queueDetails = [
+    pending ? `${pending} queued` : "",
+    ...queueIssueDetails(entry.queue),
+    entry.issues?.some(item => item.status === "conflict") ? "Readback needs review" : "",
+  ].filter(Boolean);
+  const stateLabel = !entry.configured ? "Not connected" : queueDetails.length ? queueDetails.join(" · ") : config.enabled ? "Syncing" : "Available";
+  const hasIssues = Boolean(queueIssueCount(entry.queue) || entry.issues?.length || entry.run?.cursor?.ratingHold);
+  const tone = statusDotClass(entry.configured, hasIssues, config.enabled);
+  return `<div class="personal-rating-sync-provider" data-rating-provider="${escapeAttribute(provider)}">
+    <div class="personal-rating-sync-provider-head">
+      <strong>${escapeHtml(PROVIDER_LABELS[provider] || provider)}</strong>
+    </div>
+    <small class="status-dot ${tone}">${escapeHtml(entry.configured ? `${connection} · ${stateLabel}` : stateLabel)}</small>
+    ${renderHoldAndIssuesHtml(provider, entry)}
+  </div>`;
+}
+
+function renderConnectionEntryRow(savedConfig, conn, providerEntry, config) {
+  const label = formatServerLabel(savedConfig, conn) || PROVIDER_LABELS[conn.provider] || conn.provider;
+  const tooltip = formatServerTooltip(savedConfig, conn);
+  const ownership = connectionOwnershipTag(conn);
+  const mode = connectionRatingMode(savedConfig, conn, config.enabled);
+  const active = Boolean(config.enabled && mode !== "off" && conn.connected);
+  const entry = providerEntry || { provider: conn.provider, configured: conn.connected, connectionStatus: conn.connected ? "connected" : "disconnected", queue: {} };
+  const pending = Number(entry.queue?.pending || 0) + Number(entry.queue?.processing || 0);
+  const queueDetails = [
+    pending ? `${pending} queued` : "",
+    ...queueIssueDetails(entry.queue),
+    entry.issues?.some(item => item.status === "conflict") ? "Readback needs review" : "",
+  ].filter(Boolean);
+  const stateLabel = !conn.connected
+    ? "Disconnected"
+    : !config.enabled
+      ? "Global sync off"
+      : mode === "off"
+        ? "Off for this server"
+        : queueDetails.length
+          ? queueDetails.join(" · ")
+          : "Syncing";
+  const hasIssues = Boolean(queueIssueCount(entry.queue) || entry.issues?.length || entry.run?.cursor?.ratingHold);
+  const tone = statusDotClass(conn.connected, hasIssues, active);
+  return `<div class="personal-rating-sync-provider" data-rating-connection-id="${escapeAttribute(conn.connectionId)}">
+    <div class="personal-rating-sync-provider-head">
+      <strong title="${escapeAttribute(tooltip)}">${escapeHtml(label)}</strong>
+      <span class="personal-rating-sync-tag">${escapeHtml(ownership)}</span>
+    </div>
+    <small class="status-dot ${tone}">${escapeHtml(stateLabel)}</small>
+    <select class="field personal-rating-sync-select" data-rating-conn="${escapeAttribute(conn.connectionId)}" aria-label="Rating sync mode for ${escapeAttribute(label)}">
+      ${CONNECTION_RATING_MODES.map((opt) => `<option value="${escapeAttribute(opt.value)}"${mode === opt.value ? " selected" : ""}>${escapeHtml(opt.label)}</option>`).join("")}
+    </select>
+    ${renderHoldAndIssuesHtml(conn.provider, entry)}
+  </div>`;
+}
+
 function renderProviderRows(config = currentConfig()) {
   const ui = elements();
   if (!ui.providerRows) return;
-  const entries = status?.providers || PROVIDERS.map((provider) => ({ provider, configured: false, connectionStatus: "not_connected", queue: {} }));
-  ui.providerRows.innerHTML = entries.map((entry) => {
-    const provider = entry.provider;
-    const connection = entry.configured ? (entry.connectionStatus || "configured") : "Not connected";
-    const pending = Number(entry.queue?.pending || 0) + Number(entry.queue?.processing || 0);
-    const queueDetails = [
-      pending ? `${pending} queued` : "",
-      ...queueIssueDetails(entry.queue),
-      entry.issues?.some(item => item.status === "conflict") ? "Readback needs review" : "",
-    ].filter(Boolean);
-    const stateLabel = !entry.configured ? "Not connected" : queueDetails.length ? queueDetails.join(" · ") : config.enabled ? "Syncing" : "Available";
-    const hold = entry.run?.cursor?.ratingHold;
-    return `<div class="personal-rating-sync-provider">
-      <strong>${escapeHtml(PROVIDER_LABELS[provider] || provider)}</strong>
-      <small>${escapeHtml(entry.configured ? `${connection} · ${stateLabel}` : stateLabel)}</small>
-      ${entry.issues?.length ? `<details open><summary>Ratings need attention (${entry.issues.length})</summary><ul>${entry.issues.map(item => `<li><strong>${escapeHtml(item.title)}</strong>: ${escapeHtml(item.reason || item.status)}</li>`).join("")}</ul><small>Check the title on the provider before retrying a held write.</small></details>` : ""}
-      ${entry.queue?.held ? `<button type="button" class="button-ghost" data-rating-retry="${escapeHtml(provider)}">Retry held ratings</button>` : ""}
-      ${hold ? `<div role="alert"><strong>Rating scan held for review</strong>
-        <p>${Number(hold.missingCount)} of ${Number(hold.baselineCount)} ratings are missing on ${escapeHtml(PROVIDER_LABELS[provider])}. No ratings were cleared.</p>
-        ${entry.run.last_error ? `<p>${escapeHtml(entry.run.last_error)}</p>` : ""}
-        <details><summary>Review missing titles</summary><ul>${hold.items.map(item => `<li>${escapeHtml(item.title)}</li>`).join("")}</ul></details>
-        <button type="button" class="button-ghost" data-rating-hold="approve" data-provider="${escapeHtml(provider)}" data-run-id="${escapeHtml(entry.run.run_id)}">Approve these removals</button>
-        <button type="button" class="button-ghost" data-rating-hold="dismiss" data-provider="${escapeHtml(provider)}" data-run-id="${escapeHtml(entry.run.run_id)}">Dismiss and keep ratings</button>
-        <small>Approval rechecks this removal set. Dismissal keeps ratings; a later scan may ask again.</small></div>` : ""}
-    </div>`;
-  }).join("");
+  const savedConfig = state.savedConfig || {};
+  const connections = listConfiguredConnections(savedConfig);
+  const statusEntries = Array.isArray(status?.providers) ? status.providers : [];
+  const byProvider = new Map(statusEntries.map((entry) => [entry.provider, entry]));
+  const byConnectionId = new Map(
+    (Array.isArray(status?.connections) ? status.connections : statusEntries)
+      .filter((entry) => entry?.connectionId)
+      .map((entry) => [entry.connectionId, entry]),
+  );
+
+  if (!connections.length) {
+    const entries = statusEntries.length
+      ? statusEntries
+      : PROVIDERS.map((provider) => ({ provider, configured: false, connectionStatus: "not_connected", queue: {} }));
+    ui.providerRows.innerHTML = entries.map((entry) => renderProviderEntryRow(entry, config)).join("");
+    return;
+  }
+
+  const seenProviderNotices = new Set();
+  const serverRows = connections.map((conn) => {
+    let providerEntry = byConnectionId.get(conn.connectionId) || null;
+    if (!providerEntry && !seenProviderNotices.has(conn.provider)) {
+      providerEntry = byProvider.get(conn.provider) || null;
+      if (providerEntry) seenProviderNotices.add(conn.provider);
+    }
+    return renderConnectionEntryRow(savedConfig, conn, providerEntry, config);
+  });
+  const trackerRows = TRACKER_PROVIDERS.map((provider) => {
+    const entry = byProvider.get(provider) || { provider, configured: false, connectionStatus: "not_connected", queue: {} };
+    return renderProviderEntryRow(entry, config);
+  });
+  ui.providerRows.innerHTML = [...serverRows, ...trackerRows].join("");
 }
 
 function applyControls(config = currentConfig()) {
@@ -113,6 +223,7 @@ function setBusy(busy) {
   const ui = elements();
   if (ui.enabled) ui.enabled.disabled = Boolean(busy);
   if (ui.syncNow) ui.syncNow.disabled = Boolean(busy) || !currentConfig().enabled;
+  ui.providerRows?.querySelectorAll?.("[data-rating-conn]")?.forEach?.((select) => { select.disabled = Boolean(busy); });
   ui.panel?.toggleAttribute("aria-busy", Boolean(busy));
 }
 
@@ -131,7 +242,13 @@ function renderStatus(nextStatus = status) {
       ? `${issues} sync issue${issues === 1 ? "" : "s"}`
       : pending ? `${pending} queued` : "Two-way Active";
   }
-  const configured = (nextStatus.providers || []).filter((entry) => entry.configured && entry.direction !== "off").length;
+  const savedConfig = state.savedConfig || {};
+  const connections = listConfiguredConnections(savedConfig);
+  const configuredConnections = connections.filter((conn) => conn.connected && connectionRatingMode(savedConfig, conn, config.enabled) !== "off").length;
+  const configuredTrackers = (nextStatus.providers || []).filter((entry) => TRACKER_PROVIDERS.includes(entry.provider) && entry.configured && entry.direction !== "off").length;
+  const configured = connections.length
+    ? configuredConnections + configuredTrackers
+    : (nextStatus.providers || []).filter((entry) => entry.configured && entry.direction !== "off").length;
   const issues = queueIssueCount(nextStatus.queue) + providerIssueCount(nextStatus.providers);
   if (ui.help) {
     ui.help.textContent = !config.enabled
@@ -145,8 +262,10 @@ function renderStatus(nextStatus = status) {
 }
 
 export function applyRatingSyncConfig(config = {}) {
-  if (config?.ratingSync) {
-    state.savedConfig = { ...state.savedConfig, ratingSync: config.ratingSync };
+  if (config && typeof config === "object") {
+    if (config.ratingSync || config.connections || config.plex || config.emby || config.jellyfin) {
+      state.savedConfig = { ...state.savedConfig, ...config };
+    }
   }
   applyControls(currentConfig());
   renderStatus(status);
@@ -177,6 +296,38 @@ async function fetchRatingSyncStatus() {
   }
   renderStatus(body);
   return body;
+}
+
+async function saveConnectionRatingSync(connectionId, mode) {
+  const conn = findConnection(state.savedConfig, connectionId);
+  const label = conn ? formatServerLabel(state.savedConfig, conn) : connectionId;
+  setBusy(true);
+  try {
+    const response = await fetch("/api/config", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        connections: {
+          [connectionId]: {
+            ...(conn?.provider ? { provider: conn.provider } : {}),
+            ratingSync: mode,
+          },
+        },
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || (body.details || []).join("; ") || `Rating sync save failed with ${response.status}`);
+    if (body.config) {
+      state.savedConfig = body.config;
+      callbacks.onConfig?.(body.config);
+    }
+    applyControls(currentConfig());
+    renderStatus(status);
+    callbacks.setMessage?.(`Updated rating sync for ${label}.`, "success");
+    document.dispatchEvent(new CustomEvent("plembfin:config-changed"));
+  } finally {
+    setBusy(false);
+  }
 }
 
 async function saveSettings() {
@@ -278,6 +429,17 @@ export function initRatingSyncSettings(nextCallbacks = {}) {
       callbacks.setMessage?.(body.status === "dismissed" ? "Scan dismissed. Ratings kept." : body.providers?.some(entry => entry.status === "held") ? "Removal set changed. Review the updated warning." : body.status === "partial" ? "Scan could not be fully applied. Review provider status and retry." : "Approved scan applied.", "muted");
     } catch (error) { callbacks.setMessage?.(error.message, "error"); }
     finally { await refreshRatingSyncStatus().catch(() => null); setBusy(false); }
+  });
+  ui.providerRows?.addEventListener("change", (event) => {
+    const select = event.target?.closest?.("[data-rating-conn]");
+    if (!select || ui.panel.hasAttribute("aria-busy")) return;
+    const connectionId = select.dataset.ratingConn || "";
+    const mode = select.value || "bidirectional";
+    if (!connectionId) return;
+    saveConnectionRatingSync(connectionId, mode).catch((error) => {
+      applyControls(currentConfig());
+      callbacks.setMessage?.(error.message || "Could not save rating sync setting.", "error");
+    });
   });
   ui.enabled?.addEventListener("change", () => {
     if (ui.status) ui.status.textContent = "Saving…";

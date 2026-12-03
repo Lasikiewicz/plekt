@@ -6,12 +6,15 @@ changes reach Plekt and how you sign in. Each provider has its own section, so a
 
 ## How Plekt differs
 
-- **One record.** Plekt keeps your watch history once, locally. Every connected service is
-  brought in line with that record.
+- **One record.** Plekt keeps your watch history once, locally. Every connected server and
+  tracker is brought in line with that record.
+- **Multiple servers per user.** Connect multiple owned and/or friend-shared Plex, Emby, and
+  Jellyfin servers under one canonical history, each with its own sync role (`Bidirectional` by
+  default, or `Source only`, `Destination only`, or `Monitor only`) and monitored libraries.
 - **No pairs.** You do not set up "Plex to Trakt" or "Emby to Jellyfin" links. Connect each
-  service once and a change on any of them reaches all the others.
+  server or tracker once and a change on any of them reaches all the others.
 - **Every connected service in sync.** A watch, unwatch, rating or resume position made on one
-  service is applied to every other service that supports it.
+  service is applied to every other writable service that supports it.
 
 "Not yet" means Plekt does not do this today. It is not a promise of a date.
 
@@ -33,11 +36,13 @@ test fails when they drift from the code.
 
 ## Plex
 
+Supports multiple owned and/or friend-shared Plex servers per user.
+
 | | |
 | --- | --- |
-| Direction | Both ways |
-| Sign-in | Plex authorization with a PIN tied to a device key Plekt generates, or a manual server URL, token and account name |
-| Changes arrive by | Plex webhooks (needs Plex Pass), the Plex notification WebSocket, and scheduled catch-up sync |
+| Direction | Both ways (configurable per server: Bidirectional default, Source only, Destination only, or Monitor only) |
+| Sign-in | Plex authorization with a PIN tied to a device key Plekt generates (select one or more owned or shared servers), or a manual server URL, token and account name |
+| Changes arrive by | Owned: Plex webhooks (needs Plex Pass), Plex notification WebSocket, `/status/sessions` polling, and scheduled catch-up/unwatched polling. Friend-shared: Plex notification WebSocket (live Now Playing & playback) and scheduled library/unwatched polling |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
@@ -48,49 +53,69 @@ test fails when they drift from the code.
 | Playlists | Yes, both ways | movies, episodes |
 | Collections | Not yet | - |
 
+**Friend-shared Plex server capabilities and limits:**
+
+- **Same Plex login:** Sign in with your own Plex account and pick shared servers alongside owned servers; no separate server owner token is required.
+- **Inbound:** The Plex notification WebSocket delivers live Now Playing and playback activity; scheduled library and unwatched polling catches manual watched/unwatched toggles.
+- **Outbound:** Watched/unwatched writes, resume progress, ratings, and playlists work normally.
+- **Limits:** No owner webhooks (and `/status/sessions` owner polling requires an owner account), no Tautulli history import from a friend's server, and Plex's API does not accept historical watch dates (watches are stamped at the Plex server's current clock time).
+
 Details: [plex.md](plex.md), [personal-ratings.md](personal-ratings.md),
 [personal-watchlist.md](personal-watchlist.md).
 
 ## Emby
 
+Supports multiple owned and/or friend-shared Emby servers per user.
+
 | | |
 | --- | --- |
-| Direction | Both ways |
-| Sign-in | Emby username and password (Plekt keeps only the token), or a manual server URL, API key and user ID |
-| Changes arrive by | The Plekt Emby plugin or Emby's built-in webhook, and scheduled catch-up sync |
+| Direction | Both ways (configurable per server: Bidirectional default, Source only, Destination only, or Monitor only) |
+| Sign-in | Emby server URL, username and password (separate login per server; Plekt keeps only the token), or a manual server URL, API key and user ID |
+| Changes arrive by | Owned (or granted): the Plekt Emby plugin or Emby's built-in webhook (`?server=<connectionId>` when multiple Emby servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: `/Sessions` polling and scheduled library/unwatched polling |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
-| Watched and unwatched state | Yes, both ways | movies, episodes |
+| Watched and unwatched state | Yes, both ways (with original watch dates via `DatePlayed`) | movies, episodes |
 | Resume position and Up Next | Yes, both ways | movies, episodes |
 | Ratings | Yes, both ways (see the note below) | movies, shows, episodes |
 | Watchlist | No: Emby has no account watchlist, so the watchlist stays on Plex | - |
 | Playlists | Yes, both ways | movies, episodes |
 | Collections | Not yet | - |
 
-Emby 4.9.5.0 and 4.10.1.0 accept a rating write without storing it, so ratings do not stick on
-those versions. Plekt reads the item back after writing and flags the failure instead of reporting
-success. This is a known Emby defect, described in [emby.md](emby.md).
+**Non-admin / friend-shared Emby server capabilities and limits:**
+
+- **Separate login & identity fallback:** Sign in with your account on that Emby server; when `/System/Info` returns `403`, Plekt falls back to `/System/Info/Public` to verify server identity.
+- **Inbound:** Uses `/Sessions` polling for live Now Playing and scheduled library/unwatched polling for watched/unwatched changes. Plugin-version checks that return `403` are ignored cleanly; owner webhooks are unavailable unless the server owner grants or configures webhook delivery for you.
+- **Outbound:** Watched/unwatched writes (including historical watch dates via `DatePlayed`), resume positions, and playlists work normally.
+- **Known rating limitation:** Emby 4.9.5.0, 4.10.1.0 and 4.10.2.0 return HTTP `204` while leaving the numeric personal rating unset. Plekt reads the item back, flags the failed delivery and retains the rating locally. [Emby integration](emby.md)
 
 Details: [emby.md](emby.md), [personal-ratings.md](personal-ratings.md),
 [personal-watchlist.md](personal-watchlist.md).
 
 ## Jellyfin
 
+Supports multiple owned and/or friend-shared Jellyfin servers per user.
+
 | | |
 | --- | --- |
-| Direction | Both ways |
-| Sign-in | Quick Connect, or Jellyfin username and password (Plekt keeps only the token), or a manual server URL, API key and user ID |
-| Changes arrive by | The Plekt Jellyfin plugin or the Jellyfin Webhook plugin, and scheduled catch-up sync |
+| Direction | Both ways (configurable per server: Bidirectional default, Source only, Destination only, or Monitor only) |
+| Sign-in | Quick Connect, or Jellyfin server URL, username and password (separate login per server; Plekt keeps only the token), or a manual server URL, API key and user ID |
+| Changes arrive by | Owned (or granted): the Plekt Jellyfin plugin or the Jellyfin Webhook plugin (`?server=<connectionId>` when multiple Jellyfin servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: `/Sessions` polling and scheduled library/unwatched polling |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
-| Watched and unwatched state | Yes, both ways | movies, episodes |
+| Watched and unwatched state | Yes, both ways (with original watch dates via `datePlayed`) | movies, episodes |
 | Resume position and Next Up | Yes, both ways | movies, episodes |
 | Ratings | Yes, both ways | movies, shows, episodes |
 | Watchlist | No: Jellyfin has no account watchlist, so the watchlist stays on Plex | - |
 | Playlists | Yes, both ways | movies, episodes |
 | Collections | Not yet | - |
+
+**Non-admin / friend-shared Jellyfin server capabilities and limits:**
+
+- **Separate login & identity fallback:** Sign in with Quick Connect or your account on that Jellyfin server; when `/System/Info` returns `403`, Plekt falls back to `/System/Info/Public` to verify server identity.
+- **Inbound:** Uses `/Sessions` polling for live Now Playing and scheduled library/unwatched polling for watched/unwatched changes. Plugin-version checks that return `403` are ignored cleanly; owner webhooks are unavailable unless the server owner grants or configures webhook delivery for you.
+- **Outbound:** Watched/unwatched writes (including historical watch dates via `datePlayed`), resume positions, ratings, and playlists work normally.
 
 Details: [jellyfin.md](jellyfin.md), [personal-ratings.md](personal-ratings.md),
 [personal-watchlist.md](personal-watchlist.md).

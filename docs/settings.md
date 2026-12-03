@@ -109,7 +109,7 @@ and mobile use the **Settings section** select control for the full settings cat
 | Group (parent) | Parent route | Child sections | Child routes |
 | --- | --- | --- | --- |
 | General | `/settings/general` | Account, System Integrity Check, Storage & Cache | `/settings/general#account`, `/settings/general#system-integrity`, `/settings/general#storage` |
-| Media servers | `/settings/media-servers` | Plex, Emby, Jellyfin | `/settings/media-servers#plex`, `/settings/media-servers#emby`, `/settings/media-servers#jellyfin` |
+| Media servers | `/settings/media-servers` | Dynamic server cards + `+ Add Media Server` (Plex, Emby, Jellyfin) | - |
 | Webhooks | `/settings/webhooks` | Setup Guides, Webhook Secret | `/settings/webhooks#setup-guides`, `/settings/webhooks#webhook-secret` |
 | Connections | `/settings/connections` | External trackers (Trakt and Simkl), One Time Imports (Tautulli and Netflix), Seerr | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
@@ -184,7 +184,7 @@ wiped), so it stops claiming that Plex account and another Plekt user can link i
 kept, and a later Link Plex saves a fresh connection for the same or a different account.
 
 A user signed in with their own login (`role: "user"`) gets minimal Settings: Account (password
-and sessions), Plex, Emby and Jellyfin, External trackers (Trakt and Simkl), **Netflix import**
+and sessions), Media servers (`/settings/media-servers`), External trackers (Trakt and Simkl), **Netflix import**
 (`/settings/netflix-import`, the Netflix importer from One Time Imports on its own) and
 Changelog. Everything else (One Time Imports with Tautulli, Webhooks, Seerr, Metadata, Sync
 Tuning/Tools/History, Backup, Restore, Tools, Users and Logs) is left out of the sidebar, the
@@ -195,11 +195,14 @@ that isn't the administrator's also keeps Webhooks (Setup Guides and Webhook Sec
 their plays arrive on their own webhook. The server works this out and reports only
 `needsOwnWebhook: true|false` in `GET /api/auth/status`.
 
-When the administrator linked the user's Emby or Jellyfin account (Settings → Users → Add from
-server), that panel shows **Linked by your administrator** with the linked account name and no
-server address, key, Save or Test controls. The user can optionally sign in with their own account,
-which replaces the link. In the administrator's Open view of that user, the same panel reads
-**Linked by you** with the linked account name, read-only (no address, key or sign-in fields).
+When the administrator linked the user's Emby, Jellyfin, or Plex account (Settings → Users → Add from
+server), that server appears on **Settings → Media servers** as a read-only **Admin-linked** card
+showing **Linked by your administrator** with the linked account name and no server address, key,
+Save, or Test controls (only **Libraries** to inspect/adjust library monitoring). The user can still
+add their own personal or friend-shared servers on other servers of the same platform side-by-side
+using **+ Add Media Server**, or sign in on the administrator's server directly to replace the link.
+In the administrator's Open view of that user, the same linked card reads **Linked by you** with the
+linked account name, read-only (no address, key, sign-in, or add-server controls).
 
 When the administrator opens a user's account from Settings → Users, the Settings list is
 unchanged from before: the General parent route contains only that user's Account section; the
@@ -429,13 +432,13 @@ Plekt creates a local watch-history backup, inserts only selected plays not alre
 then queues outbound sync to connected Plex, Emby, Jellyfin, Trakt, and Simkl destinations.
 A later re-upload of the Viewing Activity CSV skips title+date rows already imported from
 Netflix before TMDB matching, so only new watches need scanning.
-The existing **Sync historical watched items to Plex** setting still controls Plex writes.
+The per-server **Sync historical watched items to Plex** setting on each Plex server card still controls Plex writes.
 Tracker writes use their normal configured queue spacing.
 
 The importer does not ask which servers to project to: Plekt's scheduled sync reconciles
 Emby and Jellyfin with imported watches regardless, and both receive the original playback
 date. It shows a notice before importing only when **Sync historical watched items to Plex**
-is off, because that is the one case where a server will not receive the import at all. The
+is off on a Plex server, because that is the one case where a server will not receive the import at all. The
 preview still reports the per-target outcome as `will receive this import` or `skipped by
 the historical sync policy`. A play matching more than one existing
 record, or sitting within 31 days of a single existing record, is held in a review list with
@@ -447,14 +450,41 @@ already represented, incomplete, reviewed-and-merged, reviewed-and-imported,
 reviewed-and-skipped, still undecided, unresolved, and rejected.
 See [backups.md](backups.md) for the full importer behaviour.
 
-Media Servers uses account setup by default and keeps manual credentials as an optional
-fallback. Plex signs in through Plex, verifies the selected server, and maintains an
-encrypted account/server token pair. Emby exchanges a server URL, username, and password
-for an encrypted user-scoped token without storing the password. Jellyfin prefers Quick
-Connect and also supports a one-time username/password exchange when Quick Connect is
-disabled. Manual mode accepts the traditional token/API-key fields. Each provider has
-exactly one active mode: completing account setup removes its stored manual secret, and
-saving manual setup changes that provider back to manual mode.
+**Media servers** (`/settings/media-servers`) replaces the fixed three-provider layout with a
+unified card grid supporting multiple owned and friend-shared Plex, Emby, and Jellyfin servers
+per user, plus a **+ Add Media Server** picker:
+
+- **Adding servers:** Use **+ Add Media Server** to pick Plex, Emby, or Jellyfin. Account setup
+  is the default, with manual credentials as an optional fallback. Plex signs in through Plex,
+  lets you pick one or more owned or shared servers, and stores an encrypted account/server
+  token pair. Emby exchanges a server URL, username, and password for an encrypted user-scoped
+  token without storing the password. Jellyfin prefers Quick Connect and also supports a
+  one-time username/password exchange when Quick Connect is disabled. Manual mode accepts the
+  traditional token/API-key fields, and only one auth mode is active per connection.
+- **Per-server configuration:** Each server card offers **Configure**, **Test**, and
+  **Disconnect** (plus **Re-authenticate** inside the editor). All per-server sync options live
+  inside each server's editor modal rather than in global Sync Tuning:
+  - **Display name** (used when 2+ servers share the same platform)
+  - **Sync role** (`Bidirectional` by default — including for friend-shared servers — or
+    `Source only`, `Destination only`, or `Monitor only`)
+  - **Fast Local-Network Sync** (removes most outbound pacing delays for that server during bulk sync)
+  - **Sync historical watched items to Plex** (Plex servers only)
+  - **Mirror Continue Watching / Next Up** (`Mirror Plex Continue Watching`,
+    `Mirror Emby Continue Watching`, or `Mirror Jellyfin Next Up (order only)`)
+  - **Include in Seerr "Available" checks** (on by default for owned servers; off by default
+    for non-owned/shared servers)
+  - **Sync Watchlist with Plekt** (Plex servers)
+  - **Webhook URL** (Emby/Jellyfin; includes `?server=<connectionId>` when 2+ servers share
+    the platform)
+  - **Monitored libraries** (`/api/library-monitoring/:connectionId`)
+- **Server display disambiguation:** When only one server of a platform is connected, Plekt
+  displays the plain platform label (`Plex`, `Emby`, or `Jellyfin`) across Settings, detail
+  pages, and sync views. When two or more servers of the same platform are connected, Plekt
+  shows each server's display name alongside its platform icon and a tooltip with platform,
+  server name, and ownership tag (`Owned`, `Shared`, or `Admin-linked`).
+- **Admin-linked coexistence:** On non-admin accounts, read-only **Admin-linked** server cards
+  coexist side-by-side with the user's own personal or friend-shared servers on other servers of
+  the same platform.
 
 After its initial baseline or full-history import, the Trakt connection reads the complete
 watched snapshot every minute. Added watches, timestamp changes (rewatches), and removed
@@ -492,8 +522,8 @@ supported decision in bulk. Any rows that cannot be processed remain pending.
 
 ### Media servers: monitored libraries
 
-In **Settings → Media servers**, each connected Plex, Emby, or Jellyfin server has its own
-**Monitored libraries** disclosure under the server's own disclosure. Its summary row shows the
+In **Settings → Media servers**, each connected Plex, Emby, or Jellyfin server card has its own
+**Monitored libraries** disclosure inside its server editor (`/api/library-monitoring/:connectionId`). Its summary row shows the
 title and the monitoring status; the description, the library checklist and, bottom-right below
 it, the **Refresh libraries** / **Save libraries** buttons are in its body. It starts collapsed and opens
 on its own when no library is selected (monitoring paused), the connected server changed, there
@@ -531,11 +561,13 @@ Plekt should monitor, then save. The setup wizard's Media servers step keeps the
 Plex Personal Media watches with only a local identifier are kept in Plekt history
 without catalogue matching or outbound watch sync.
 
-### Sync Tuning: historical watched items and Plex
+### Per-server setting: historical watched items and Plex
 
-The **Sync historical watched items to Plex** setting controls whether an import, a
-restore, a backdated manual mark, or a library-wide push projects an already-known watch
-onto Plex. It is **on by default** and is the recommended setting.
+The **Sync historical watched items to Plex** setting lives inside each Plex server's card editor
+under **Settings → Media servers** (it was moved out of global Sync Tuning so multi-server
+Plex setups can control it per server). It controls whether an import, a restore, a backdated
+manual mark, or a library-wide push projects an already-known watch onto that Plex server. It
+is **on by default** and is the recommended setting.
 
 The setting exists because the providers are not equivalent. Plekt and Trakt keep the
 canonical play date and rewatch history, Emby receives the original date through its
@@ -581,7 +613,9 @@ options, because it changes what an import will do.
 Full Sync Watchstates replays Plekt's canonical watched and resume rows in two phases. It takes a fixed snapshot for each phase, temporarily suppresses inbound media-server callbacks and scheduled catch-up work, and shows rows processed, throughput, and an estimated remaining time. The shared sync-operation lock prevents it from overlapping Force Sync or a backup restore. The Stop Restore control cancels future batches; already completed batches remain applied. Reset Restore Lock is an administrator-confirmed recovery action for a run abandoned by a browser or server restart; it stops any in-flight restore before allowing another run to start.
 
 Force Sync contains the same two controls and live activity terminal used by media detail
-pages. The controls stay inline in the Force Sync box. Each action asks for confirmation
+pages. When two or more servers are connected, Force Sync also renders per-server targeting
+checkboxes (`connectionIds[]`) so previews, **Set Plekt as Source of Truth**, and **Import
+Watched Status** can target a subset of servers rather than every connection. The controls stay inline in the Force Sync box. Each action asks for confirmation
 before it starts, and the activity header exposes **Cancel operation** while a run is in
 progress. A confirmed plan's actions run with bounded concurrency (independent library
 items in flight together, capped per destination server by the outbound pacing profile so
@@ -611,7 +645,7 @@ wraps into a one-item `views` array automatically):
 | Group | Views |
 | --- | --- |
 | General | `general` panel's Account, System Integrity (`tools-diagnostics`), Privacy (`install-check`), and Image Cache (`cache`) rows |
-| Media servers | `apps` panel's Plex, Emby, and Jellyfin rows |
+| Media servers | `apps` panel's unified `media-servers-unified` view |
 | Webhooks | `general` panel's Setup Guides (`general-endpoints-guides`) and Webhook Secret (`general-endpoints`) rows |
 | Connections | `tools` panel's Trakt (`tools-migration`), One Time Imports (`tools-one-time-imports`, containing Tautulli and Netflix), and Seerr rows |
 
@@ -650,25 +684,27 @@ itself never scrolls.
 
 ## Card and modal workflows
 
-Media servers and metadata providers use card grids. Configured services appear as cards
-with status badges; the trailing **+** card opens a provider
-picker. Selecting a card opens an edit dialog with aligned label/control rows, inline
-help, and Save/Cancel actions. Media-server dialogs also provide **Test** and an Enable
-switch. Fixed services can be disabled but not deleted because the config API has no
-credential-clear operation.
+**Media servers** uses a dynamic card grid with a **+ Add Media Server** picker button. Each
+configured server renders as a card with status badges, ownership/sync-role summary, and
+**Configure**, **Test**, and **Disconnect** actions (or a read-only **Admin-linked** card with
+**Libraries**). Selecting **+ Add Media Server** opens a platform picker (Plex, Emby, Jellyfin)
+and sign-in/manual setup dialog; selecting **Configure** opens that server's editor modal with
+per-server settings, monitored libraries (`/api/library-monitoring/:connectionId`),
+**Re-authenticate**, **Test Connection** (plus **Test Plex Notifications** for Plex), and
+**Disconnect**.
 
-**Sync Tuning is the one exception**: its watched-flag policy, the Plex historical
-watched-sync checkbox, five numeric fields
-(watched threshold, minimum resume position, active-session TTL, outbound timeout, watch audit retention) plus the Fast
-Local-Network Sync and Up Next sync checkboxes render directly inline on the Sync page in a plain form
-with its own Save button - not behind a card + edit modal - since there's only ever
-one instance to edit and no add/remove/test workflow.
+**Sync Tuning is the exception**: its watched-flag policy, five numeric fields
+(watched threshold, minimum resume position, active-session TTL, outbound request timeout, watch
+audit retention), and the global **Sync Up Next to media apps** toggle (plus Up Next queue
+ordering) render directly inline on the Sync page in a plain form with its own Save button - not
+behind a card + edit modal. The redundant global toggles for **Fast Local-Network Sync**,
+**Sync historical watched items to Plex**, and per-platform Continue Watching / Next Up
+mirroring were removed from Sync Tuning and now live inside each server's editor on
+**Settings → Media servers**.
 
-Media Servers is rendered as a boxed settings section with a separate boxed Seerr
-subsection and its own left-menu link; its edit modal keeps provider setup help visible
-beside the fields on wider screens.
-Webhooks shows the current secret, complete webhook URL, and separate Plex, Emby, and
-Jellyfin setup guides.
+Webhooks shows the current secret, complete webhook URL (with `?server=<connectionId>` hints per
+Emby/Jellyfin server inside each server's editor when multiple servers share a platform), and
+separate Plex, Emby, and Jellyfin setup guides.
 
 Backup and Restore each render their Local and Remote children as their own top-level
 boxed card (`#backup-local`/`#backup-remote` and `#restore-local`/`#restore-remote` in
@@ -695,8 +731,10 @@ footer visible while the body scrolls, and collapse to stacked fields on mobile.
 | --- | --- |
 | `public/modules/settings-shell.js` | Hierarchical section/group registry, multi-view aggregation, legacy aliases, landing list, sidebar, mobile selector, panel visibility, section-scoped scrolling, and tools disclosures |
 | `public/modules/settings-ui.js` | Shared edit modal, picker modal, service-card grid, and the `renderFieldRow`/`collectFieldValues` primitives reused by both modal and inline forms |
-| `public/modules/settings-services.js` | Media-server and metadata definitions, config saves, connection tests, cards/dialogs, and the inline Sync Tuning form |
-| `public/modules/rating-sync-settings.js` | Personal Rating Sync on/off control, connection summary, Sync now, and status polling |
+| `public/modules/settings-servers.js` | Unified Media servers card grid, `+ Add Media Server` picker, multi-server Plex OAuth picker, and per-server editor modal |
+| `public/modules/server-disambiguation.js` | Multi-server normalization, ownership tags, and platform/server-name label disambiguation |
+| `public/modules/settings-services.js` | Metadata provider definitions, config saves, connection tests, cards/dialogs, and the inline Sync Tuning form |
+| `public/modules/rating-sync-settings.js` | Personal Rating Sync on/off control, per-server/tracker rows, Sync now, and status polling |
 | `public/modules/watchlist-sync-settings.js` | Plex Watchlist Sync on/off control, Plex connection summary, Sync now, and status polling |
 | `public/modules/settings.js` | Shared connection-label formatting |
 | `public/modules/tools.js` | Trakt import and compatibility exports for backup and maintenance behavior |
@@ -715,7 +753,7 @@ Old bookmarks are normalized with `history.replaceState`:
 | Previous route | Canonical route |
 | --- | --- |
 | `/settings/account/login` | `/settings/account` (UI: `/settings/general#account`) |
-| `/settings/apps`, `/settings/connections/:provider` (plex/emby/jellyfin) | `/settings/media-servers` |
+| `/settings/apps`, `/settings/plex`, `/settings/emby`, `/settings/jellyfin`, `/settings/connections/:provider` (plex/emby/jellyfin), and `#plex`/`#emby`/`#jellyfin` hashes on `/settings` or `/settings/media-servers` | `/settings/media-servers` |
 | `/settings/api-keys`, `/settings/metadata/:provider` | `/settings/metadata` |
 | `/settings/connections/webhooks` | `/settings/webhooks` |
 | `/settings/connections/seerr` | `/settings/seerr` (UI: `/settings/connections#seerr`) |
@@ -787,48 +825,50 @@ form, and the AWS ECS, Alibaba, Oracle and Azure metadata addresses are blocked 
 loopback and LAN addresses stay allowed), and saved values take precedence over environment defaults. Connection tests
 fall back to stored credentials when the modal secret field is blank.
 
-The **Sync Tuning** form (on the Sync page) exposes the **Sync historical watched items
-to Plex** checkbox (on by default, stored as `tuning.plexHistoricalWatchedSync`, also
-settable via the `PLEX_HISTORICAL_WATCHED_SYNC` environment variable) and five optional
+The **Sync Tuning** form (on the Sync page) exposes the watched-flag policy and five optional
 numeric settings: watched threshold, minimum resume position, active-session TTL,
 outbound request timeout, and watch audit retention (`tuning.auditRetentionDays` /
 `AUDIT_RETENTION_DAYS`, where `0` retains diagnostic audit rows indefinitely without affecting
 watch history). Blank fields inherit the matching environment variable or built-in default;
 saved values take precedence. The defaults are 90%, 60 seconds, 5 minutes, 10 seconds, and
-90 days respectively. It also includes a **Sync Up Next to media apps** toggle, enabled by
-default. When enabled, Plekt keeps its Up Next queue in sync with Plex and Emby's Continue
-Watching and Jellyfin's Next Up. Turning the toggle off leaves those app lists unchanged while
-Plekt's local Up Next view remains available.
+90 days respectively. It also includes the global **Sync Up Next to media apps** toggle, enabled
+by default, plus Up Next queue ordering. When enabled, Plekt keeps its Up Next queue in sync with
+Plex and Emby's Continue Watching and Jellyfin's Next Up (respecting each server's **Mirror
+Continue Watching / Next Up** toggle). Turning the global toggle off leaves those app lists
+unchanged while Plekt's local Up Next view remains available.
 
 **Personal Rating Sync** is disabled by default and has a single on/off control, plus a
-**Sync now** button in the bottom right of the panel that runs an immediate sync. When
-enabled, every connected Plex, Emby, Jellyfin, and Trakt account participates in
-two-way sync every five minutes. Local rating changes are saved to Plekt first and
-delivered through a durable queue; provider failures do not alter watched state, play
-history, resume positions, or lists. See
+**Sync now** button in the bottom right of the panel that runs an immediate sync. It lists every
+connected media server individually (using each server's disambiguated label and ownership tag,
+with its own Two-way, Receive only, Send only, or Off selector) alongside Trakt and Simkl. When
+enabled, every active media server and tracker participates in two-way sync every five minutes.
+Local rating changes are saved to Plekt first and delivered through a durable queue; provider
+failures do not alter watched state, play history, resume positions, or lists. See
 [personal-ratings.md](personal-ratings.md).
 
 **Plex Watchlist Sync** is disabled by default and has a single on/off control, plus a
 **Sync now** button that runs an immediate reconcile. Plekt is the canonical local
 present-set and Plex uses its account Universal Watchlist. Enabling sync takes a safe union
 on the first run, imports Plex-only additions, and sends each newer local change to Plex.
-A Plex failure never deletes the local list. The same checkbox appears on the Plex card
-under Media Servers and on the Plex row of guided setup, where it is checked by default.
+A Plex failure never deletes the local list. The same checkbox appears inside each Plex server
+card's editor under **Settings → Media servers** and on the Plex row of guided setup, where it
+is checked by default.
 
 The panel explains anything it cannot deliver instead of only reporting that attention is
 needed: a refused sign-in links to the Plex connection settings, and a rejected change
 shows the error Plex returned and when the next attempt is due. A **Retry queued changes**
 button reruns stuck work immediately. See [personal-watchlist.md](personal-watchlist.md).
 
-The same form's **Fast Local-Network Sync** checkbox controls the outbound pacing
-governor's profile (`server/src/utils/outboundGovernor.js`), stored as `pacing.profile`
-("standard" or "fast"; also settable via the `OUTBOUND_PACING_PROFILE` environment
-variable). It is unchecked by default. Checking it raises the per-destination-server
-concurrency limit and removes the delay between requests for Force Sync, Full Sync
-Watchstates, and other bulk sync operations, which finishes them much faster - but it
-is only safe when Plex, Emby, and Jellyfin are all self-hosted on the same trusted
-local network as Plekt, since it removes most of the throttling that protects a
-server reached over the public internet from being overwhelmed by a large sync.
+**Fast Local-Network Sync** is configured per server inside each server card's editor on
+**Settings → Media servers** (backed by the outbound pacing governor in
+`server/src/utils/outboundGovernor.js`, with `OUTBOUND_PACING_PROFILE` as the fallback default).
+It is unchecked by default. Checking it raises the per-destination-server concurrency limit and
+removes the delay between requests for Force Sync, Full Sync Watchstates, and other bulk sync
+operations to that server, which finishes them much faster - but it is only safe when that
+server is self-hosted on the same trusted local network as Plekt, since it removes most of the
+throttling that protects a server reached over the public internet from being overwhelmed by a
+large sync. **Sync historical watched items to Plex** (`PLEX_HISTORICAL_WATCHED_SYNC` as the
+fallback default) likewise lives per Plex server inside each Plex card's editor.
 
 ## Maintenance disposition
 

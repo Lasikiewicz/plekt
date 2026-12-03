@@ -1,21 +1,21 @@
-// Per-user, per-server library monitoring checklist under Settings > Media
-// Servers and the persistent app-wide warning banner when a connected server
-// has zero selected libraries.
-import { state } from "./state.js?v=2.4.0.0.15";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.0.15";
+// Per-user, per-server library monitoring checklist (keyed by connectionId or
+// legacy provider key) and the persistent app-wide warning banner when any
+// connected server has zero selected libraries.
+import { state } from "./state.js?v=2.4.0.2.1";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.1";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.1";
+import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 const PROVIDERS = ["plex", "emby", "jellyfin"];
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 
 const discoveryCache = new Map();
 const draftSelection = new Map();
-const busyProviders = new Set();
+const busyTargets = new Set();
 // Onboarding hosts save on every tick; a tick made while a save is running is
 // saved once that save finishes.
 const autosavePending = new Set();
-// Settings > Media Servers shows the checklist as a collapsed disclosure; the
-// administrator's open/closed choice per provider survives re-renders.
+// Open/closed choice per target survives re-renders.
 const disclosureOpen = new Map();
 
 function authHeaders() {
@@ -60,10 +60,34 @@ export function formatUnselectedBannerCopy(unselected = []) {
     : `Library monitoring is paused for ${joined} because no libraries are selected yet. Select which libraries Plekt monitors before activity can sync.`;
 }
 
+function collectUnselectedTargets(config = {}) {
+  const connMap = config?.libraryMonitoring?.connections;
+  if (connMap && typeof connMap === "object" && Object.keys(connMap).length > 0) {
+    const items = [];
+    for (const [connectionId, entry] of Object.entries(connMap)) {
+      if (!entry?.connected || entry.hasSelectedLibraries) continue;
+      const label = formatServerLabel(config, {
+        connectionId,
+        provider: entry.provider,
+        serverId: entry.connectionServerId || entry.serverId,
+        serverName: entry.serverName,
+      }) || providerDisplayName(entry.provider) || connectionId;
+      items.push({
+        connectionId,
+        provider: entry.provider,
+        label,
+        reason: entry.reason || "not_configured",
+      });
+    }
+    return items;
+  }
+  return config?.libraryMonitoring?.unselectedConnectedProviders || [];
+}
+
 export function renderLibrarySelectionBanner(config = state.savedConfig) {
   const banner = document.querySelector("#librarySelectionBanner");
   if (!banner) return;
-  const unselected = config?.libraryMonitoring?.unselectedConnectedProviders || [];
+  const unselected = collectUnselectedTargets(config);
   if (!state.token || !unselected.length) {
     banner.classList.add("hidden");
     banner.innerHTML = "";
@@ -90,34 +114,75 @@ export function renderLibrarySelectionBanner(config = state.savedConfig) {
   }
 }
 
-function monitoringStateFor(provider) {
-  return state.savedConfig?.libraryMonitoring?.providers?.[provider] || {
-    connected: false,
-    hasSelectedLibraries: false,
-    selectedIds: [],
-    storedSelectedIds: [],
-    selectedLibraries: [],
-    serverId: "",
-    serverName: "",
-    serverMismatch: false,
-    revision: 0,
-    reason: "not_configured",
-  };
-}
+const EMPTY_MONITORING = Object.freeze({
+  connected: false,
+  hasSelectedLibraries: false,
+  selectedIds: [],
+  storedSelectedIds: [],
+  selectedLibraries: [],
+  serverId: "",
+  serverName: "",
+  serverMismatch: false,
+  revision: 0,
+  reason: "not_configured",
+});
 
-function getDraftSet(provider, monitoring) {
-  if (!draftSelection.has(provider)) {
-    const initial = monitoring.serverMismatch ? [] : (monitoring.selectedIds || []);
-    draftSelection.set(provider, new Set(initial.map(String)));
+export function monitoringStateForTarget(targetKey, config = state.savedConfig) {
+  const key = String(targetKey || "").trim();
+  if (!key) return { ...EMPTY_MONITORING };
+  const connEntry = config?.libraryMonitoring?.connections?.[key];
+  if (connEntry) return connEntry;
+  if (PROVIDERS.includes(key)) {
+    return config?.libraryMonitoring?.providers?.[key] || { ...EMPTY_MONITORING };
   }
-  return draftSelection.get(provider);
+  const conn = findConnection(config, key);
+  if (conn) {
+    const byId = config?.libraryMonitoring?.connections?.[conn.connectionId];
+    if (byId) return byId;
+    if (conn.isPrimary || conn.connectionId.startsWith("legacy:")) {
+      return config?.libraryMonitoring?.providers?.[conn.provider] || { ...EMPTY_MONITORING, connected: Boolean(conn.connected), provider: conn.provider };
+    }
+    return {
+      ...EMPTY_MONITORING,
+      provider: conn.provider,
+      connectionId: conn.connectionId,
+      connected: Boolean(conn.connected),
+      serverId: conn.serverId,
+      serverName: conn.serverName,
+    };
+  }
+  return { ...EMPTY_MONITORING };
 }
 
-// Settings > Media Servers owns #<provider>LibraryMonitoringPanel; the onboarding
-// Media Servers step adds its own [data-library-monitoring-panel] host. Both show
-// the same draft, so a change in one is reflected in the other.
-function monitoringPanelContainers(provider) {
-  return [...document.querySelectorAll(`#${provider}LibraryMonitoringPanel, [data-library-monitoring-panel="${provider}"]`)];
+function targetDisplayLabel(targetKey, monitoring = {}, config = state.savedConfig) {
+  if (PROVIDERS.includes(targetKey)) return PROVIDER_LABELS[targetKey] || targetKey;
+  const conn = findConnection(config, targetKey);
+  if (conn) return formatServerLabel(config, conn) || providerDisplayName(conn.provider);
+  return formatServerLabel(config, {
+    connectionId: targetKey,
+    provider: monitoring.provider,
+    serverId: monitoring.connectionServerId || monitoring.serverId,
+    serverName: monitoring.serverName,
+  }) || PROVIDER_LABELS[monitoring.provider] || targetKey;
+}
+
+function getDraftSet(targetKey, monitoring) {
+  if (!draftSelection.has(targetKey)) {
+    const initial = monitoring.serverMismatch ? [] : (monitoring.selectedIds || []);
+    draftSelection.set(targetKey, new Set(initial.map(String)));
+  }
+  return draftSelection.get(targetKey);
+}
+
+function monitoringPanelContainers(targetKey) {
+  const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(targetKey)
+    : targetKey.replace(/["\\]/g, "\\$&");
+  const selectors = [`[data-library-monitoring-connection="${escaped}"]`];
+  if (PROVIDERS.includes(targetKey)) {
+    selectors.push(`#${targetKey}LibraryMonitoringPanel`, `[data-library-monitoring-panel="${targetKey}"]`);
+  }
+  return [...document.querySelectorAll(selectors.join(", "))];
 }
 
 // Whether the Settings disclosure opens on its own: monitoring paused or the
@@ -126,20 +191,22 @@ export function libraryMonitoringNeedsAttention({ hasSelectedLibraries = false, 
   return !hasSelectedLibraries || serverMismatch || userChanged || error;
 }
 
-function isSettingsContainer(container, provider) {
-  return container.id === `${provider}LibraryMonitoringPanel`;
+function usesDisclosureLayout(container, targetKey) {
+  if (container.dataset.libraryMonitoringMode === "inline") return false;
+  if (container.dataset.libraryMonitoringMode === "disclosure") return true;
+  return container.id === `${targetKey}LibraryMonitoringPanel`;
 }
 
-function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTone = "muted" } = {}) {
-  const containers = monitoringPanelContainers(provider);
+function renderTargetMonitoringPanel(targetKey, { statusMessage = "", statusTone = "muted", config = state.savedConfig, hosts = null } = {}) {
+  const containers = hosts ? (Array.isArray(hosts) ? hosts : [hosts]) : monitoringPanelContainers(targetKey);
   if (!containers.length) return;
 
-  const monitoring = monitoringStateFor(provider);
-  const label = PROVIDER_LABELS[provider] || provider;
+  const monitoring = monitoringStateForTarget(targetKey, config);
+  const label = targetDisplayLabel(targetKey, monitoring, config);
 
   if (!monitoring.connected) {
-    discoveryCache.delete(provider);
-    draftSelection.delete(provider);
+    discoveryCache.delete(targetKey);
+    draftSelection.delete(targetKey);
     for (const container of containers) {
       container.innerHTML = "";
       container.classList.add("hidden");
@@ -147,11 +214,11 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     return;
   }
 
-  const discovered = discoveryCache.get(provider);
-  const isBusy = busyProviders.has(provider);
+  const discovered = discoveryCache.get(targetKey);
+  const isBusy = busyTargets.has(targetKey);
   const selectedCount = monitoring.selectedIds?.length || 0;
-  const pillClass = monitoring.hasSelectedLibraries ? "status-ready" : "status-warning";
-  const pillText = monitoring.serverMismatch
+  const dotClass = monitoring.hasSelectedLibraries ? "status-ready" : "status-warning";
+  const dotText = monitoring.serverMismatch
     ? "Re-selection required"
     : monitoring.hasSelectedLibraries
       ? `${selectedCount} ${selectedCount === 1 ? "library" : "libraries"} monitored`
@@ -171,7 +238,7 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
   } else if (discovered?.error) {
     listHtml = `<p class="library-monitoring-notice library-monitoring-notice-error" role="alert">${escapeHtml(discovered.error)} Existing saved choices were kept unchanged.</p>`;
   } else if (discovered) {
-    const draft = getDraftSet(provider, monitoring);
+    const draft = getDraftSet(targetKey, monitoring);
     const liveLibraries = discovered.libraries || [];
     const unavailable = discovered.unavailableLibraries || [];
 
@@ -184,7 +251,7 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
         return `
           <label class="library-monitoring-item">
             <input type="checkbox"
-              data-library-monitoring-check="${escapeAttribute(provider)}"
+              data-library-monitoring-check="${escapeAttribute(targetKey)}"
               value="${escapeAttribute(lib.id)}"
               ${checked ? "checked" : ""}
               ${isBusy ? "disabled" : ""} />
@@ -198,7 +265,7 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
 
       const unavailableRows = unavailable.map((lib) => `
         <div class="library-monitoring-item library-monitoring-item-unavailable" role="note">
-          <span class="status-pill status-warning">Unavailable</span>
+          <span class="status-dot status-warning">Unavailable</span>
           <span class="library-monitoring-item-copy">
             <span class="library-monitoring-item-name">${escapeHtml(lib.name || lib.id)}</span>
             <span class="library-monitoring-item-meta">Previously selected, but no longer accessible on ${escapeHtml(label)}. Saving removes it from active monitoring.</span>
@@ -215,7 +282,7 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
       : `<p class="muted-copy">Load libraries from ${escapeHtml(label)} to choose what Plekt monitors.</p>`;
   }
 
-  const draftSet = discovered && !discovered.error ? getDraftSet(provider, monitoring) : null;
+  const draftSet = discovered && !discovered.error ? getDraftSet(targetKey, monitoring) : null;
   const savedSet = new Set((monitoring.serverMismatch ? [] : (monitoring.selectedIds || [])).map(String));
   const hasChanges = Boolean(
     draftSet && (
@@ -223,7 +290,6 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
       || [...draftSet].some((id) => !savedSet.has(id))
       || (discovered?.unavailableLibraries?.length > 0)
       || monitoring.serverMismatch
-      // Saving the administrator's choice unchanged makes it the user's own.
       || monitoring.inheritedFromAdmin
     ),
   );
@@ -234,22 +300,21 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
 
   const actionsHtml = `
       <div class="library-monitoring-actions">
-        <button type="button" class="button-ghost library-monitoring-refresh" data-library-monitoring-refresh="${escapeAttribute(provider)}" ${isBusy ? "disabled" : ""}>
+        <button type="button" class="button-ghost library-monitoring-refresh" data-library-monitoring-refresh="${escapeAttribute(targetKey)}" ${isBusy ? "disabled" : ""}>
           ${isBusy ? "Loading…" : discovered ? "Refresh libraries" : "Load libraries"}
         </button>
         ${discovered && !discovered.error ? `
-          <button type="button" class="button-primary library-monitoring-save" data-library-monitoring-save="${escapeAttribute(provider)}" ${isBusy || !hasChanges ? "disabled" : ""}>
+          <button type="button" class="button-primary library-monitoring-save" data-library-monitoring-save="${escapeAttribute(targetKey)}" ${isBusy || !hasChanges ? "disabled" : ""}>
             Save libraries
           </button>
         ` : ""}
       </div>`;
 
-  // Onboarding hosts keep the open box with its heading row.
-  const html = `
+  const inlineHtml = `
     <div class="library-monitoring-header">
       <div class="library-monitoring-heading">
         <strong>Monitored libraries</strong>
-        <span class="status-pill ${pillClass}">${escapeHtml(pillText)}</span>
+        <span class="status-dot ${dotClass}">${escapeHtml(dotText)}</span>
       </div>
       ${actionsHtml}
     </div>
@@ -258,11 +323,6 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     ${statusHtml}
   `;
 
-  // Settings > Media Servers: a disclosure like the server one above it,
-  // collapsed unless it needs attention or the administrator left it open. The
-  // summary has only the title and status; Refresh / Save sit bottom-right of
-  // the body, so they are hidden while it is collapsed.
-  // Unsaved changes the user made (an inherited administrator choice alone is not one).
   const userChanged = Boolean(draftSet && (
     draftSet.size !== savedSet.size
     || [...draftSet].some((id) => !savedSet.has(id))
@@ -274,15 +334,15 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
     serverMismatch: monitoring.serverMismatch,
     userChanged,
     error: Boolean(discovered?.error) || statusTone === "error",
-  }) || disclosureOpen.get(provider) === true;
+  }) || disclosureOpen.get(targetKey) === true;
   const disclosureHtml = `
-    <details class="sync-tool-details library-monitoring-details" data-library-monitoring-details="${escapeAttribute(provider)}"${open ? " open" : ""}>
+    <details class="sync-tool-details library-monitoring-details" data-library-monitoring-details="${escapeAttribute(targetKey)}"${open ? " open" : ""}>
       <summary class="accordion-header">
         <div class="sync-tool-summary-title">
           <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
           <b>Monitored libraries</b>
         </div>
-        <span class="status-pill ${pillClass}">${escapeHtml(pillText)}</span>
+        <span class="status-dot ${dotClass}">${escapeHtml(dotText)}</span>
       </summary>
       <div class="tool-item-row library-monitoring-body">
         ${warningHtml}
@@ -295,87 +355,96 @@ function renderProviderMonitoringPanel(provider, { statusMessage = "", statusTon
 
   for (const container of containers) {
     container.classList.remove("hidden");
-    container.innerHTML = isSettingsContainer(container, provider) ? disclosureHtml : html;
-    bindMonitoringPanel(container, provider, monitoring);
+    container.innerHTML = usesDisclosureLayout(container, targetKey) ? disclosureHtml : inlineHtml;
+    bindMonitoringPanel(container, targetKey, monitoring);
   }
 }
 
-function bindMonitoringPanel(container, provider, monitoring) {
-  container.querySelectorAll(`[data-library-monitoring-check="${provider}"]`).forEach((input) => {
+function bindMonitoringPanel(container, targetKey, monitoring) {
+  container.querySelectorAll("[data-library-monitoring-check]").forEach((input) => {
     input.addEventListener("change", () => {
-      const draft = getDraftSet(provider, monitoring);
+      const draft = getDraftSet(targetKey, monitoring);
       if (input.checked) draft.add(String(input.value));
       else draft.delete(String(input.value));
       if (container.hasAttribute("data-library-monitoring-autosave")) {
-        if (busyProviders.has(provider)) autosavePending.add(provider);
-        else void saveProviderLibraries(provider);
+        if (busyTargets.has(targetKey)) autosavePending.add(targetKey);
+        else void saveTargetLibraries(targetKey);
         return;
       }
-      renderProviderMonitoringPanel(provider);
+      renderTargetMonitoringPanel(targetKey);
     });
   });
 
-  container.querySelector(`[data-library-monitoring-refresh="${provider}"]`)?.addEventListener("click", () => {
-    void loadProviderLibraries(provider, { force: true });
+  container.querySelector("[data-library-monitoring-refresh]")?.addEventListener("click", () => {
+    void loadConnectionLibraries(targetKey, { force: true });
   });
 
-  container.querySelector(`[data-library-monitoring-save="${provider}"]`)?.addEventListener("click", () => {
-    void saveProviderLibraries(provider);
+  container.querySelector("[data-library-monitoring-save]")?.addEventListener("click", () => {
+    void saveTargetLibraries(targetKey);
   });
 
-  const details = container.querySelector(`[data-library-monitoring-details="${provider}"]`);
+  const details = container.querySelector("[data-library-monitoring-details]");
   details?.addEventListener("toggle", () => {
-    disclosureOpen.set(provider, details.open);
+    disclosureOpen.set(targetKey, details.open);
   });
 }
 
-export async function loadProviderLibraries(provider, { force = false } = {}) {
-  if (!PROVIDERS.includes(provider) || !state.token) return;
-  const monitoring = monitoringStateFor(provider);
+export async function loadConnectionLibraries(targetKey, { force = false } = {}) {
+  const key = String(targetKey || "").trim();
+  if (!key || !state.token) return;
+  const monitoring = monitoringStateForTarget(key);
   if (!monitoring.connected) return;
-  if (!force && discoveryCache.has(provider)) {
-    renderProviderMonitoringPanel(provider);
+  if (!force && discoveryCache.has(key)) {
+    renderTargetMonitoringPanel(key);
     return;
   }
-  if (busyProviders.has(provider)) return;
+  if (busyTargets.has(key)) return;
 
-  busyProviders.add(provider);
-  renderProviderMonitoringPanel(provider);
+  const label = targetDisplayLabel(key, monitoring);
+  busyTargets.add(key);
+  renderTargetMonitoringPanel(key);
   try {
-    const response = await fetch(`/api/library-monitoring/${encodeURIComponent(provider)}/libraries`, {
+    const response = await fetch(`/api/library-monitoring/${encodeURIComponent(key)}/libraries`, {
       headers: authHeaders(),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      discoveryCache.set(provider, { error: body.error || `Could not load ${PROVIDER_LABELS[provider]} libraries.` });
+      discoveryCache.set(key, { error: body.error || `Could not load ${label} libraries.` });
     } else {
-      discoveryCache.set(provider, body);
+      discoveryCache.set(key, body);
       const liveIds = new Set((body.libraries || []).map((lib) => String(lib.id)));
       const initial = body.serverMismatch
         ? []
         : (body.selection?.selectedIds || monitoring.selectedIds || []).map(String).filter((id) => liveIds.has(id));
-      draftSelection.set(provider, new Set(initial));
+      draftSelection.set(key, new Set(initial));
     }
   } catch (error) {
-    discoveryCache.set(provider, { error: error?.message || `Could not load ${PROVIDER_LABELS[provider]} libraries.` });
+    discoveryCache.set(key, { error: error?.message || `Could not load ${label} libraries.` });
   } finally {
-    busyProviders.delete(provider);
-    renderProviderMonitoringPanel(provider);
+    busyTargets.delete(key);
+    renderTargetMonitoringPanel(key);
   }
 }
 
-async function saveProviderLibraries(provider) {
-  if (!PROVIDERS.includes(provider) || busyProviders.has(provider)) return;
-  const monitoring = monitoringStateFor(provider);
-  const discovered = discoveryCache.get(provider);
-  if (!discovered || discovered.error) return;
-  const draft = getDraftSet(provider, monitoring);
-  const selectedIds = [...draft];
+export async function loadProviderLibraries(provider, options = {}) {
+  if (!PROVIDERS.includes(provider)) return;
+  return loadConnectionLibraries(provider, options);
+}
 
-  busyProviders.add(provider);
-  renderProviderMonitoringPanel(provider, { statusMessage: "Saving library selection…", statusTone: "muted" });
+async function saveTargetLibraries(targetKey) {
+  const key = String(targetKey || "").trim();
+  if (!key || busyTargets.has(key)) return;
+  const monitoring = monitoringStateForTarget(key);
+  const discovered = discoveryCache.get(key);
+  if (!discovered || discovered.error) return;
+  const draft = getDraftSet(key, monitoring);
+  const selectedIds = [...draft];
+  const label = targetDisplayLabel(key, monitoring);
+
+  busyTargets.add(key);
+  renderTargetMonitoringPanel(key, { statusMessage: "Saving library selection…", statusTone: "muted" });
   try {
-    const response = await fetch(`/api/library-monitoring/${encodeURIComponent(provider)}`, {
+    const response = await fetch(`/api/library-monitoring/${encodeURIComponent(key)}`, {
       method: "PUT",
       headers: {
         ...authHeaders(),
@@ -389,7 +458,7 @@ async function saveProviderLibraries(provider) {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || !body.ok) {
-      throw new Error(body.error || `Could not save ${PROVIDER_LABELS[provider]} libraries.`);
+      throw new Error(body.error || `Could not save ${label} libraries.`);
     }
     if (body.libraryMonitoring) {
       state.savedConfig = {
@@ -397,41 +466,66 @@ async function saveProviderLibraries(provider) {
         libraryMonitoring: body.libraryMonitoring,
       };
     }
-    draftSelection.set(provider, new Set((body.saved?.selectedIds || []).map(String)));
-    if (discovered) {
-      discoveryCache.set(provider, {
-        ...discovered,
-        serverMismatch: false,
-        unavailableLibraries: [],
-        selection: body.libraryMonitoring?.providers?.[provider] || discovered.selection,
-      });
-    }
+    draftSelection.set(key, new Set((body.saved?.selectedIds || []).map(String)));
+    const nextSelection = body.libraryMonitoring?.connections?.[key]
+      || body.libraryMonitoring?.providers?.[key]
+      || discovered.selection;
+    discoveryCache.set(key, {
+      ...discovered,
+      serverMismatch: false,
+      unavailableLibraries: [],
+      selection: nextSelection,
+    });
     renderLibrarySelectionBanner(state.savedConfig);
-    renderProviderMonitoringPanel(provider, {
+    renderTargetMonitoringPanel(key, {
       statusMessage: selectedIds.length
-        ? `Saved ${selectedIds.length} monitored ${selectedIds.length === 1 ? "library" : "libraries"} for ${PROVIDER_LABELS[provider]}.`
-        : `Saved empty selection. Monitoring is paused for ${PROVIDER_LABELS[provider]}.`,
+        ? `Saved ${selectedIds.length} monitored ${selectedIds.length === 1 ? "library" : "libraries"} for ${label}.`
+        : `Saved empty selection. Monitoring is paused for ${label}.`,
       statusTone: "success",
     });
     document.dispatchEvent(new CustomEvent("plembfin:config-changed"));
   } catch (error) {
-    renderProviderMonitoringPanel(provider, {
-      statusMessage: error?.message || `Could not save ${PROVIDER_LABELS[provider]} libraries.`,
+    renderTargetMonitoringPanel(key, {
+      statusMessage: error?.message || `Could not save ${label} libraries.`,
       statusTone: "error",
     });
   } finally {
-    busyProviders.delete(provider);
-    if (autosavePending.delete(provider)) void saveProviderLibraries(provider);
+    busyTargets.delete(key);
+    if (autosavePending.delete(key)) void saveTargetLibraries(key);
+  }
+}
+
+export function renderLibraryMonitoringForConnection(container, connectionId, config = state.savedConfig, { autoLoad = true, mode = "disclosure" } = {}) {
+  const key = String(connectionId || "").trim();
+  if (!container || !key) return;
+  container.dataset.libraryMonitoringConnection = key;
+  container.dataset.libraryMonitoringMode = mode;
+  const monitoring = monitoringStateForTarget(key, config);
+  renderTargetMonitoringPanel(key, { config, hosts: container });
+  if (autoLoad && monitoring.connected && !discoveryCache.has(key) && !busyTargets.has(key)) {
+    void loadConnectionLibraries(key);
   }
 }
 
 export function renderLibraryMonitoringPanels({ autoLoad = true } = {}) {
   renderLibrarySelectionBanner(state.savedConfig);
+  const seen = new Set();
+  for (const host of document.querySelectorAll("[data-library-monitoring-connection]")) {
+    const key = String(host.dataset.libraryMonitoringConnection || "").trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const monitoring = monitoringStateForTarget(key);
+    renderTargetMonitoringPanel(key);
+    if (autoLoad && monitoring.connected && !discoveryCache.has(key) && !busyTargets.has(key)) {
+      void loadConnectionLibraries(key);
+    }
+  }
   for (const provider of PROVIDERS) {
-    const monitoring = monitoringStateFor(provider);
-    renderProviderMonitoringPanel(provider);
-    if (autoLoad && monitoring.connected && !discoveryCache.has(provider) && !busyProviders.has(provider)) {
-      void loadProviderLibraries(provider);
+    if (seen.has(provider)) continue;
+    const monitoring = monitoringStateForTarget(provider);
+    renderTargetMonitoringPanel(provider);
+    if (autoLoad && monitoring.connected && !discoveryCache.has(provider) && !busyTargets.has(provider)) {
+      void loadConnectionLibraries(provider);
     }
   }
 }
@@ -439,7 +533,7 @@ export function renderLibraryMonitoringPanels({ autoLoad = true } = {}) {
 export function resetLibraryMonitoringCache() {
   discoveryCache.clear();
   draftSelection.clear();
-  busyProviders.clear();
+  busyTargets.clear();
   autosavePending.clear();
   disclosureOpen.clear();
 }

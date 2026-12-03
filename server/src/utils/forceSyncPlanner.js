@@ -35,6 +35,8 @@ import {
   listJellyfinLibraries,
 } from "./jellyfinClient.js";
 import { canReceiveState, syncRolesRevision } from "./syncRoles.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { getProviderLibrarySelection } from "./librarySelection.js";
 
 export const SYNC_SERVERS = ["plex", "emby", "jellyfin"];
 export const PLAN_TTL_MS = 15 * 60 * 1000;
@@ -55,25 +57,44 @@ function isoOrEmpty(value) {
 }
 
 export function normalizeScope(scope = {}) {
-  const servers = Array.isArray(scope.servers)
-    ? scope.servers.map((s) => String(s).toLowerCase()).filter((s) => SYNC_SERVERS.includes(s))
-    : [];
+  const rawServers = Array.isArray(scope.servers)
+    ? scope.servers
+    : (Array.isArray(scope.providers) ? scope.providers : []);
+  const servers = [...new Set(
+    rawServers.map((s) => String(s).toLowerCase()).filter((s) => SYNC_SERVERS.includes(s)),
+  )];
+  const connectionIds = [...new Set(
+    (Array.isArray(scope.connectionIds) ? scope.connectionIds : [])
+      .map((id) => String(id || "").trim())
+      .filter(Boolean),
+  )];
   const mediaTypes = Array.isArray(scope.mediaTypes)
     ? scope.mediaTypes.map((t) => String(t).toLowerCase()).filter((t) => ["movie", "episode"].includes(t))
     : [];
   const libraries = Array.isArray(scope.libraries)
     ? scope.libraries
-        .filter((lib) => lib && SYNC_SERVERS.includes(String(lib.server || "").toLowerCase()) && String(lib.id || "").trim())
-        .map((lib) => ({
-          server: String(lib.server).toLowerCase(),
-          id: String(lib.id).trim(),
-          name: String(lib.name || "").trim(),
-        }))
+        .filter((lib) => {
+          if (!lib || !String(lib.id || "").trim()) return false;
+          const server = String(lib.server || "").toLowerCase();
+          const connId = String(lib.connectionId || "").trim();
+          return SYNC_SERVERS.includes(server) || Boolean(connId);
+        })
+        .map((lib) => {
+          const server = String(lib.server || "").toLowerCase();
+          const connectionId = String(lib.connectionId || "").trim();
+          return {
+            server: SYNC_SERVERS.includes(server) ? server : "",
+            id: String(lib.id).trim(),
+            name: String(lib.name || "").trim(),
+            ...(connectionId ? { connectionId } : {}),
+          };
+        })
     : [];
   const maxChangesRaw = Number(scope.maxChanges);
   const maxChanges = Number.isFinite(maxChangesRaw) && maxChangesRaw > 0 ? Math.round(maxChangesRaw) : 0;
   return {
     servers,
+    connectionIds,
     mediaTypes,
     libraries,
     watchedAfter: isoOrEmpty(scope.watchedAfter),
@@ -94,6 +115,7 @@ export function scopeIsDefault(scope = {}) {
   const normalized = normalizeScope(scope);
   return (
     !normalized.servers.length &&
+    !normalized.connectionIds.length &&
     !normalized.mediaTypes.length &&
     !normalized.libraries.length &&
     !normalized.watchedAfter &&
@@ -108,9 +130,13 @@ export function describeScope(scope = {}) {
   const normalized = normalizeScope(scope);
   if (scopeIsDefault(normalized)) return "all servers, all libraries, all media types, full history";
   const parts = [];
-  parts.push(normalized.servers.length ? `servers: ${normalized.servers.join(", ")}` : "all servers");
+  if (normalized.connectionIds.length) {
+    parts.push(`connections: ${normalized.connectionIds.join(", ")}`);
+  } else {
+    parts.push(normalized.servers.length ? `servers: ${normalized.servers.join(", ")}` : "all servers");
+  }
   if (normalized.libraries.length) {
-    parts.push(`libraries: ${normalized.libraries.map((lib) => lib.name || `${lib.server}/${lib.id}`).join(", ")}`);
+    parts.push(`libraries: ${normalized.libraries.map((lib) => lib.name || `${lib.connectionId || lib.server}/${lib.id}`).join(", ")}`);
   }
   parts.push(normalized.mediaTypes.length ? `types: ${normalized.mediaTypes.join(", ")}` : "all media types");
   if (normalized.watchedAfter) parts.push(`watched after ${normalized.watchedAfter.slice(0, 10)}`);
@@ -121,17 +147,41 @@ export function describeScope(scope = {}) {
   return parts.join("; ");
 }
 
-function serverInScope(scope, server) {
-  return !scope.servers.length || scope.servers.includes(server);
+function connectionInScope(scope, conn) {
+  const provider = typeof conn === "string" ? conn : conn.provider;
+  const connectionId = typeof conn === "string" ? "" : String(conn.connectionId || "");
+  if (scope.connectionIds.length) {
+    const matchesConn = Boolean(connectionId && scope.connectionIds.includes(connectionId))
+      || Boolean(conn?.isLegacy && scope.connectionIds.includes(`legacy:${provider}`));
+    if (!matchesConn) return false;
+  }
+  if (scope.servers.length && !scope.servers.includes(provider)) return false;
+  return true;
 }
 
-import { getProviderLibrarySelection } from "./librarySelection.js";
-
-function scopedLibraryIds(scope, server, config = null) {
-  const explicit = scope.libraries.filter((lib) => lib.server === server).map((lib) => String(lib.id));
-  const enforced = Boolean(config?.libraryMonitoring || config?.[server]?.libraryMonitoringEnforced || Array.isArray(config?.[server]?.monitoredLibraryIds));
+function scopedLibraryIds(scope, serverOrConn, config = null) {
+  const isConn = Boolean(serverOrConn && typeof serverOrConn === "object");
+  const server = isConn ? serverOrConn.provider : serverOrConn;
+  const connectionId = isConn ? String(serverOrConn.connectionId || "") : "";
+  const isLegacy = isConn ? Boolean(serverOrConn.isLegacy) : true;
+  const explicit = scope.libraries
+    .filter((lib) => (
+      lib.connectionId
+        ? (connectionId && lib.connectionId === connectionId) || (isLegacy && lib.connectionId === `legacy:${server}`)
+        : lib.server === server
+    ))
+    .map((lib) => String(lib.id));
+  const lookupKey = !isLegacy && connectionId && config?.connections?.[connectionId] ? connectionId : server;
+  const section = isConn ? serverOrConn.config || config?.[server] : config?.[server];
+  const enforced = Boolean(
+    config?.libraryMonitoring
+    || section?.libraryMonitoringEnforced
+    || Array.isArray(section?.monitoredLibraryIds)
+    || config?.[server]?.libraryMonitoringEnforced
+    || Array.isArray(config?.[server]?.monitoredLibraryIds),
+  );
   if (enforced) {
-    const monitored = getProviderLibrarySelection(config, server).selectedIds;
+    const monitored = getProviderLibrarySelection(config, lookupKey).selectedIds;
     if (!monitored.length) return [];
     if (explicit.length) {
       const allowed = new Set(monitored.map(String));
@@ -232,12 +282,29 @@ export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
 // Server enablement
 // ---------------------------------------------------------------------------
 
+export function configuredSyncConnections(config = {}) {
+  return listEffectiveServerConnections(config, { includeDisabled: false })
+    .filter((conn) => conn.forceSyncEnabled !== false)
+    .map((conn) => {
+      const isLegacy = Boolean(conn.isLegacy || String(conn.connectionId || "").startsWith("legacy:"));
+      const connectionId = isLegacy ? "" : String(conn.connectionId || "");
+      return {
+        targetKey: connectionId || conn.provider,
+        connectionId,
+        provider: conn.provider,
+        server: conn.provider,
+        serverId: String(conn.serverId || ""),
+        serverName: String(conn.serverName || ""),
+        serverOwned: typeof conn.serverOwned === "boolean" ? conn.serverOwned : null,
+        isLegacy,
+        config: conn,
+      };
+    });
+}
+
 export function configuredSyncServers(config = {}) {
-  const servers = [];
-  if (!config.plex?.disabled && Boolean(config.plex?.baseUrl && config.plex?.token)) servers.push("plex");
-  if (!config.emby?.disabled && Boolean(config.emby?.baseUrl && config.emby?.apiKey && config.emby?.userId)) servers.push("emby");
-  if (!config.jellyfin?.disabled && Boolean(config.jellyfin?.baseUrl && config.jellyfin?.apiKey && config.jellyfin?.userId)) servers.push("jellyfin");
-  return servers;
+  const providers = new Set(configuredSyncConnections(config).map((entry) => entry.provider));
+  return SYNC_SERVERS.filter((server) => providers.has(server));
 }
 
 // ---------------------------------------------------------------------------
@@ -256,21 +323,31 @@ const DEFAULT_CLIENTS = {
   countJellyfinWatchedItems,
 };
 
-async function verifyScopedLibraries(server, config, scope, clients, logger) {
-  const requested = scope.libraries.filter((lib) => lib.server === server);
+function connectionDisplayLabel(conn) {
+  const base = conn.provider.charAt(0).toUpperCase() + conn.provider.slice(1);
+  return conn.connectionId && conn.serverName ? `${base} (${conn.serverName})` : base;
+}
+
+async function verifyScopedLibraries(conn, config, scope, clients, logger) {
+  const requested = scope.libraries.filter((lib) => (
+    lib.connectionId
+      ? (conn.connectionId && lib.connectionId === conn.connectionId) || (conn.isLegacy && lib.connectionId === `legacy:${conn.provider}`)
+      : lib.server === conn.provider
+  ));
   if (!requested.length) return { ok: true, missing: [] };
   const listFn = {
     plex: clients.listPlexLibraries,
     emby: clients.listEmbyLibraries,
     jellyfin: clients.listJellyfinLibraries,
-  }[server];
-  const available = await listFn(config[server]);
+  }[conn.provider];
+  const available = await listFn(conn.config || config[conn.provider]);
   const availableIds = new Set(available.map((lib) => String(lib.id)));
   const missing = requested.filter((lib) => !availableIds.has(lib.id));
   if (missing.length) {
+    const label = connectionDisplayLabel(conn);
     logger(
-      `Force Sync scope ERROR: ${server} is missing scoped librar${missing.length === 1 ? "y" : "ies"} ` +
-        `${missing.map((lib) => lib.name || lib.id).join(", ")}. Skipping ${server} (scope fails closed).`,
+      `Force Sync scope ERROR: ${label} is missing scoped librar${missing.length === 1 ? "y" : "ies"} ` +
+        `${missing.map((lib) => lib.name || lib.id).join(", ")}. Skipping ${label} (scope fails closed).`,
     );
     return { ok: false, missing: missing.map((lib) => lib.id) };
   }
@@ -286,96 +363,182 @@ function fingerprintFor(items = []) {
   return { maxWatchedAt };
 }
 
-// Inspects each configured, in-scope server and returns the mapped watched
-// items plus per-server fingerprints for later staleness checks. Read-only.
+// Inspects each configured, in-scope server connection and returns the mapped
+// watched items plus per-connection fingerprints for staleness checks. Read-only.
 export async function collectServerWatchedItems(config, { scope: rawScope, logger = () => {}, clients: clientOverrides, isCancelled = async () => false } = {}) {
   const scope = normalizeScope(rawScope);
   const clients = { ...DEFAULT_CLIENTS, ...(clientOverrides || {}) };
-  const configuredServers = configuredSyncServers(config);
+  const configuredConnections = configuredSyncConnections(config);
+  const configuredServers = [...new Set(configuredConnections.map((entry) => entry.provider))]
+    .sort((a, b) => SYNC_SERVERS.indexOf(a) - SYNC_SERVERS.indexOf(b));
   const itemsByServer = { plex: [], emby: [], jellyfin: [] };
+  const itemsByConnection = {};
   const fingerprints = {};
   const scopeErrors = [];
-  const scannedServers = [];
+  const scannedConnections = [];
 
-  const tasks = configuredServers
-    .filter((server) => serverInScope(scope, server))
-    .map(async (server) => {
+  const tasks = configuredConnections
+    .filter((conn) => connectionInScope(scope, conn))
+    .map(async (conn) => {
+      const server = conn.provider;
+      const targetKey = conn.targetKey;
+      const label = connectionDisplayLabel(conn);
       if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
-      const verified = await verifyScopedLibraries(server, config, scope, clients, logger).catch((error) => {
-        logger(`Force Sync scope ERROR: could not verify ${server} libraries: ${error.message}. Skipping ${server} (scope fails closed).`);
+      const verified = await verifyScopedLibraries(conn, config, scope, clients, logger).catch((error) => {
+        logger(`Force Sync scope ERROR: could not verify ${label} libraries: ${error.message}. Skipping ${label} (scope fails closed).`);
         return { ok: false, missing: [], error: error.message };
       });
       if (!verified.ok) {
-        scopeErrors.push({ server, missing: verified.missing, error: verified.error || "" });
+        scopeErrors.push({
+          server,
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          missing: verified.missing,
+          error: verified.error || "",
+        });
         return;
       }
 
-      const libraryIds = scopedLibraryIds(scope, server, config);
+      const libraryIds = scopedLibraryIds(scope, conn, config);
       if (Array.isArray(libraryIds) && libraryIds.length === 0) {
-        logger(`${server}: skipped Force Sync scan (no monitored libraries selected).`);
-        itemsByServer[server] = [];
-        fingerprints[server] = { rawCount: 0, itemCount: 0, maxWatchedAt: 0 };
-        scopeErrors.push({ server, missing: [], error: `No monitored ${server} libraries are selected in Settings > Media Servers.` });
+        logger(`${label}: skipped Force Sync scan (no monitored libraries selected).`);
+        itemsByConnection[targetKey] = [];
+        fingerprints[targetKey] = {
+          rawCount: 0,
+          itemCount: 0,
+          maxWatchedAt: 0,
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          ...(conn.serverId ? { serverId: conn.serverId } : {}),
+          ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          provider: server,
+        };
+        scopeErrors.push({
+          server,
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          missing: [],
+          error: `No monitored ${label} libraries are selected in Settings > Media Servers.`,
+        });
         return;
       }
       try {
         let rawItems = [];
         let mapped = [];
+        const connConfig = conn.config || config[server];
         if (server === "plex") {
-          logger("Plex: scanning library sections...");
-          rawItems = await clients.fetchPlexWatchedItems(config.plex, { libraryIds, isCancelled });
-          logger(`Plex: fetched ${rawItems.length} watched library items.`);
-          mapped = rawItems.filter((item) => !isPlexLocalOnly(item)).map((item) => mapPlexWatchedItem(item));
+          logger(`${label}: scanning library sections...`);
+          rawItems = await clients.fetchPlexWatchedItems(connConfig, { libraryIds, isCancelled });
+          logger(`${label}: fetched ${rawItems.length} watched library items.`);
+          mapped = rawItems.filter((item) => !isPlexLocalOnly(item)).map((item) => ({
+            ...mapPlexWatchedItem(item),
+            targetKey,
+            ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+            ...(conn.serverId ? { serverId: conn.serverId } : {}),
+            ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          }));
         } else {
-          const label = server === "emby" ? "Emby" : "Jellyfin";
           logger(`${label}: querying played items...`);
           const fetchFn = server === "emby" ? clients.fetchEmbyWatchedItems : clients.fetchJellyfinWatchedItems;
-          rawItems = await fetchFn(config[server], { libraryIds, isCancelled });
+          rawItems = await fetchFn(connConfig, { libraryIds, isCancelled });
           logger(`${label}: fetched ${rawItems.length} played library items.`);
-          mapped = rawItems.map((item) => mapEmbyLikeWatchedItem(item, server));
+          mapped = rawItems.map((item) => ({
+            ...mapEmbyLikeWatchedItem(item, server),
+            targetKey,
+            ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+            ...(conn.serverId ? { serverId: conn.serverId } : {}),
+            ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          }));
         }
 
         const scoped = mapped.filter((media) => {
           const rejection = remoteEpisodeImportError(media, { context: "library_scan" });
           if (rejection) {
-            logger(`${server}: skipped malformed watched item ${media.title || "unknown"}: ${rejection.message}.`);
+            logger(`${label}: skipped malformed watched item ${media.title || "unknown"}: ${rejection.message}.`);
             return false;
           }
           return itemInScope(scope, media);
         });
-        itemsByServer[server] = scoped;
-        fingerprints[server] = { rawCount: rawItems.length, itemCount: scoped.length, ...fingerprintFor(mapped) };
-        scannedServers.push(server);
+        itemsByConnection[targetKey] = scoped;
+        itemsByServer[server].push(...scoped);
+        fingerprints[targetKey] = {
+          rawCount: rawItems.length,
+          itemCount: scoped.length,
+          ...fingerprintFor(mapped),
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          ...(conn.serverId ? { serverId: conn.serverId } : {}),
+          ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          provider: server,
+        };
+        scannedConnections.push({
+          targetKey,
+          connectionId: conn.connectionId,
+          provider: server,
+          serverId: conn.serverId,
+          serverName: conn.serverName,
+          serverOwned: conn.serverOwned,
+        });
       } catch (error) {
-        const label = server.charAt(0).toUpperCase() + server.slice(1);
         logger(`${label} ERROR: failed to fetch watched items: ${error.message}`);
-        itemsByServer[server] = [];
-        fingerprints[server] = { rawCount: 0, itemCount: 0, maxWatchedAt: 0, fetchError: error.message };
+        itemsByConnection[targetKey] = [];
+        fingerprints[targetKey] = {
+          rawCount: 0,
+          itemCount: 0,
+          maxWatchedAt: 0,
+          fetchError: error.message,
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          ...(conn.serverId ? { serverId: conn.serverId } : {}),
+          ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          provider: server,
+        };
         // An unavailable server must never be treated as an empty library.
         // Keep it out of the executable target set and surface the failure in
         // the plan so confirmation can fail closed.
-        scopeErrors.push({ server, missing: [], error: error.message });
+        scopeErrors.push({
+          server,
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          missing: [],
+          error: error.message,
+        });
       }
     });
 
   await Promise.all(tasks);
   if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
-  scannedServers.sort((a, b) => SYNC_SERVERS.indexOf(a) - SYNC_SERVERS.indexOf(b));
-  return { scope, itemsByServer, fingerprints, scopeErrors, scannedServers, configuredServers };
+  scannedConnections.sort((a, b) => (
+    SYNC_SERVERS.indexOf(a.provider) - SYNC_SERVERS.indexOf(b.provider)
+    || a.serverName.localeCompare(b.serverName)
+    || a.connectionId.localeCompare(b.connectionId)
+  ));
+  const scannedServers = [...new Set(scannedConnections.map((entry) => entry.provider))]
+    .sort((a, b) => SYNC_SERVERS.indexOf(a) - SYNC_SERVERS.indexOf(b));
+  return {
+    scope,
+    itemsByServer,
+    itemsByConnection,
+    fingerprints,
+    scopeErrors,
+    scannedServers,
+    scannedConnections,
+    configuredServers,
+    configuredConnections: configuredConnections.map(({ config: _cfg, ...meta }) => meta),
+  };
 }
 
-// Cheap per-server watched-item counts, used to detect a stale plan before
+// Cheap per-connection watched-item counts, used to detect a stale plan before
 // execution without repeating the full library scan.
 export async function collectServerFingerprintCounts(config, { scope: rawScope, clients: clientOverrides, onError = () => {} } = {}) {
   const scope = normalizeScope(rawScope);
   const clients = { ...DEFAULT_CLIENTS, ...(clientOverrides || {}) };
   const counts = {};
-  const servers = configuredSyncServers(config).filter((server) => serverInScope(scope, server));
+  const connections = configuredSyncConnections(config).filter((conn) => connectionInScope(scope, conn));
   await Promise.all(
-    servers.map(async (server) => {
-      const libraryIds = scopedLibraryIds(scope, server, config);
+    connections.map(async (conn) => {
+      const server = conn.provider;
+      const targetKey = conn.targetKey;
+      const libraryIds = scopedLibraryIds(scope, conn, config);
       if (Array.isArray(libraryIds) && libraryIds.length === 0) {
-        counts[server] = 0;
+        counts[targetKey] = 0;
         return;
       }
       const countFn = {
@@ -384,12 +547,12 @@ export async function collectServerFingerprintCounts(config, { scope: rawScope, 
         jellyfin: clients.countJellyfinWatchedItems,
       }[server];
       try {
-        const count = await countFn(config[server], { libraryIds });
+        const count = await countFn(conn.config || config[server], { libraryIds });
         if (!Number.isFinite(Number(count)) || Number(count) < 0) throw new Error("server returned an invalid watched-item count");
-        counts[server] = Number(count);
+        counts[targetKey] = Number(count);
       } catch (error) {
-        counts[server] = null; // unknown - execution treats this as a failed verification
-        onError(server, error);
+        counts[targetKey] = null; // unknown - execution treats this as a failed verification
+        onError(targetKey, error, conn);
       }
     }),
   );
@@ -433,9 +596,11 @@ export function findLooseMatch(media, groups) {
 export function groupWatchedItems(allWatchedItems = []) {
   const groups = [];
   for (const media of allWatchedItems) {
+    const targetKey = media.targetKey || media.connectionId || media.source;
     const group = findLooseMatch(media, groups);
     if (group) {
       group.watchedOn.add(media.source);
+      if (targetKey) group.watchedOnTargets.add(targetKey);
       if (media.timestamp && (!group.timestamp || media.timestamp > group.timestamp)) {
         group.timestamp = media.timestamp;
       }
@@ -455,6 +620,7 @@ export function groupWatchedItems(allWatchedItems = []) {
         timestamp: media.timestamp,
         episodeTitle: media.episodeTitle || null,
         watchedOn: new Set([media.source]),
+        watchedOnTargets: new Set(targetKey ? [targetKey] : []),
       });
     }
   }
@@ -472,19 +638,21 @@ function matchBasisFor(media = {}) {
 
 // Builds the full action list from collected server items + history rows.
 // Pure: no I/O, no writes. `historyRows` are raw rows from getCachedHistory().
-// The server item a write lands on: the target plus the title and, for an
-// episode, its season and episode. Provider ids are left out on purpose, since
-// the clash below comes from one item held under two different id sets.
+// The server item a write lands on: the target (plus connectionId when scoped)
+// plus the title and, for an episode, its season and episode. Provider ids are
+// left out on purpose, since the clash below comes from one item held under two
+// different id sets.
 function writeCoordinate(action = {}) {
   const media = action.media || {};
   if (!action.target) return "";
+  const targetKey = action.connectionId ? `${action.target}:${action.connectionId}` : action.target;
   if (media.type === "episode") {
     const title = canonicalTitleKey(showTitleFrom(media.title));
     if (!title || media.season == null || media.episode == null) return "";
-    return `${action.target}|episode|${title}|${media.season}|${media.episode}`;
+    return `${targetKey}|episode|${title}|${media.season}|${media.episode}`;
   }
   const title = canonicalTitleKey(media.title);
-  return title ? `${action.target}|${media.type || "movie"}|${title}` : "";
+  return title ? `${targetKey}|${media.type || "movie"}|${title}` : "";
 }
 
 // Two Plekt identities for one server item (an episode stored under its own ids
@@ -542,12 +710,49 @@ export function dropOpposingWrites(actions = [], skipped = []) {
   });
 }
 
+function resolvePlanTargetDescriptors({ scannedConnections = null, scannedServers = [], itemsByConnection = null, config = {} } = {}) {
+  if (Array.isArray(scannedConnections)) {
+    return scannedConnections.map((entry) => ({
+      targetKey: entry.targetKey || entry.connectionId || entry.provider,
+      connectionId: String(entry.connectionId || ""),
+      provider: entry.provider || entry.server,
+      serverId: String(entry.serverId || ""),
+      serverName: String(entry.serverName || ""),
+      serverOwned: typeof entry.serverOwned === "boolean" ? entry.serverOwned : null,
+    }));
+  }
+  if (itemsByConnection && typeof itemsByConnection === "object" && Object.keys(itemsByConnection).length > 0 && !scannedServers.length) {
+    return Object.keys(itemsByConnection).map((key) => {
+      const conn = config?.connections?.[key];
+      const provider = conn?.provider || (SYNC_SERVERS.includes(key) ? key : "");
+      return {
+        targetKey: key,
+        connectionId: conn ? key : "",
+        provider,
+        serverId: String(conn?.serverId || config?.[provider]?.serverId || ""),
+        serverName: String(conn?.serverName || config?.[provider]?.serverName || ""),
+        serverOwned: typeof conn?.serverOwned === "boolean" ? conn.serverOwned : (config?.[provider]?.serverOwned ?? null),
+      };
+    }).filter((entry) => SYNC_SERVERS.includes(entry.provider));
+  }
+  return scannedServers.map((server) => ({
+    targetKey: server,
+    connectionId: "",
+    provider: server,
+    serverId: String(config?.[server]?.serverId || ""),
+    serverName: String(config?.[server]?.serverName || ""),
+    serverOwned: typeof config?.[server]?.serverOwned === "boolean" ? config[server].serverOwned : null,
+  }));
+}
+
 export function buildForceSyncPlan({
   itemsByServer = {},
+  itemsByConnection = null,
   historyRows = [],
   scope: rawScope,
   config = {},
   scannedServers = [],
+  scannedConnections = null,
   fingerprints = {},
   scopeErrors = [],
   now = Date.now(),
@@ -558,10 +763,20 @@ export function buildForceSyncPlan({
   // a conflict or create/delete Plembfin history here.
   const authority = { conflictPolicy: "plembfin", server: "" };
 
-  // Which servers may receive each state type (per-server direction, M4).
-  const writeTargetsFor = (stateType) => scannedServers.filter((server) => canReceiveState(config, server, stateType));
+  const targetDescriptors = resolvePlanTargetDescriptors({ scannedConnections, scannedServers, itemsByConnection, config });
+  const effectiveScannedServers = scannedServers.length
+    ? scannedServers
+    : [...new Set(targetDescriptors.map((entry) => entry.provider))].sort((a, b) => SYNC_SERVERS.indexOf(a) - SYNC_SERVERS.indexOf(b));
 
-  const allWatchedItems = SYNC_SERVERS.flatMap((server) => itemsByServer[server] || []);
+  // Which server connections may receive each state type (per-connection direction).
+  const writeTargetsFor = (stateType) => targetDescriptors.filter((desc) => {
+    const roleKey = desc.connectionId && config?.connections?.[desc.connectionId] ? desc.connectionId : desc.provider;
+    return canReceiveState(config, roleKey, stateType);
+  });
+
+  const allWatchedItems = itemsByConnection && typeof itemsByConnection === "object" && Object.keys(itemsByConnection).length > 0
+    ? Object.values(itemsByConnection).flat()
+    : SYNC_SERVERS.flatMap((server) => itemsByServer[server] || []);
   const groups = groupWatchedItems(allWatchedItems);
 
   const watchedMap = new Map();
@@ -625,12 +840,6 @@ export function buildForceSyncPlan({
     const historyRecords = historyMap.get(key) || [];
     const lastHistoryRecord = historyRecords[0];
 
-    // No local history row at all means Plembfin never recorded a decision
-    // for this item - not that it was explicitly marked unwatched. Treating
-    // an absent row as canonical-unwatched would generate a destructive
-    // mark_unplayed action against a server that genuinely has it watched
-    // (e.g. after a history row is deleted by the phantom-watch repair
-    // tool). Only an explicit unwatched record is canonical.
     let newestState = null;
     let newestTime = 0;
     let decidedBy = { policy: "plembfin", evidence: "no history" };
@@ -643,10 +852,12 @@ export function buildForceSyncPlan({
     }
 
     let serverWatchedOn = new Set();
+    let serverWatchedOnTargets = new Set();
     let mediaObj = serverWatchedEntry ? { ...serverWatchedEntry.media } : null;
 
     if (serverWatchedEntry) {
       serverWatchedOn = serverWatchedEntry.group.watchedOn;
+      serverWatchedOnTargets = serverWatchedEntry.group.watchedOnTargets || serverWatchedOn;
     }
 
     if (!mediaObj && lastHistoryRecord) {
@@ -674,31 +885,42 @@ export function buildForceSyncPlan({
 
     const matchBasis = matchBasisFor(mediaObj);
     const base = { mediaKey: key, media: mediaObj, matchBasis, decidedBy };
+    const isWatchedOnDesc = (desc) => (
+      desc.connectionId
+        ? serverWatchedOnTargets.has(desc.targetKey) || serverWatchedOnTargets.has(desc.connectionId)
+        : serverWatchedOn.has(desc.provider)
+    );
+    const descFields = (desc) => ({
+      target: desc.provider,
+      ...(desc.connectionId ? { connectionId: desc.connectionId } : {}),
+      ...(desc.serverId ? { serverId: desc.serverId } : {}),
+      ...(desc.serverName ? { serverName: desc.serverName } : {}),
+      ...(typeof desc.serverOwned === "boolean" ? { serverOwned: desc.serverOwned } : {}),
+    });
 
     if (newestState === "watched") {
-      for (const target of writeTargetsFor("watched")) {
-        if (!serverWatchedOn.has(target)) {
+      for (const desc of writeTargetsFor("watched")) {
+        if (!isWatchedOnDesc(desc)) {
+          const targetLabel = desc.connectionId && desc.serverName ? `${desc.provider} (${desc.serverName})` : desc.provider;
           pushAction({
             ...base,
+            ...descFields(desc),
             kind: "mark_played",
-            target,
             risk: "additive",
-            reason: `Watched in Plekt;${target} does not have it marked played.`,
+            reason: `Watched in Plekt;${targetLabel} does not have it marked played.`,
           });
         }
       }
     } else if (newestState === "unwatched") {
-      // Plembfin's unwatched marker is already canonical. Never delete or
-      // recreate local history because a remote server reports played.
-
-      for (const target of writeTargetsFor("unwatched")) {
-        if (serverWatchedOn.has(target)) {
+      for (const desc of writeTargetsFor("unwatched")) {
+        if (isWatchedOnDesc(desc)) {
+          const targetLabel = desc.connectionId && desc.serverName ? `${desc.provider} (${desc.serverName})` : desc.provider;
           pushAction({
             ...base,
+            ...descFields(desc),
             kind: "mark_unplayed",
-            target,
             risk: "destructive",
-            reason: `Unwatched in Plekt;${target} still has it marked played.`,
+            reason: `Unwatched in Plekt;${targetLabel} still has it marked played.`,
           });
         }
       }
@@ -716,7 +938,8 @@ export function buildForceSyncPlan({
     actions: conflictFreeActions,
     skipped,
     scope,
-    scannedServers,
+    scannedServers: effectiveScannedServers,
+    scannedConnections: targetDescriptors,
     scopeErrors,
     totalWatchedFoundAcrossServers: watchedMap.size,
     consideredKeys: allConsideredKeys.size,
@@ -727,7 +950,8 @@ export function buildForceSyncPlan({
   return {
     createdAt: now,
     scope,
-    scannedServers,
+    scannedServers: effectiveScannedServers,
+    scannedConnections: targetDescriptors,
     fingerprints,
     scopeErrors,
     configRevision: syncRolesRevision(config),
@@ -743,6 +967,7 @@ export function summarizePlan(input = {}) {
     skipped = [],
     scope: rawScope,
     scannedServers = [],
+    scannedConnections = [],
     scopeErrors = [],
     totalWatchedFoundAcrossServers = 0,
     consideredKeys = 0,
@@ -752,6 +977,7 @@ export function summarizePlan(input = {}) {
   const scope = normalizeScope(rawScope);
   const byKind = {};
   const byTarget = {};
+  const byConnection = {};
   let destructive = 0;
   let additive = 0;
   let uncertainMatches = 0;
@@ -763,6 +989,17 @@ export function summarizePlan(input = {}) {
     if (action.target) {
       byTarget[action.target] = byTarget[action.target] || { additive: 0, destructive: 0 };
       byTarget[action.target][action.risk] += 1;
+      const connKey = action.connectionId || action.target;
+      byConnection[connKey] = byConnection[connKey] || {
+        connectionId: action.connectionId || "",
+        provider: action.target,
+        serverId: action.serverId || "",
+        serverName: action.serverName || "",
+        serverOwned: typeof action.serverOwned === "boolean" ? action.serverOwned : null,
+        additive: 0,
+        destructive: 0,
+      };
+      byConnection[connKey][action.risk] += 1;
       outboundWrites += 1;
     }
     if (action.risk === "destructive") destructive += 1;
@@ -782,6 +1019,7 @@ export function summarizePlan(input = {}) {
     totalActions: actions.length,
     byKind,
     byTarget,
+    byConnection,
     additive,
     destructive,
     uncertainMatches,
@@ -791,6 +1029,7 @@ export function summarizePlan(input = {}) {
     consideredKeys,
     historyRowCount,
     scannedServers,
+    scannedConnections,
     scopeErrors,
     scopeDescription: describeScope(scope),
     scopeIsDefault: scopeIsDefault(scope),

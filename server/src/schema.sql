@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS watch_history (
   youtube_url TEXT,
   sync_action TEXT,
   sync_dispatch_telemetry TEXT,
+  sync_dispatch_json TEXT,
+  source_connection_id TEXT NOT NULL DEFAULT '',
+  source_server_id TEXT NOT NULL DEFAULT '',
   sync_match_ignored_at INTEGER,
   watch_provenance TEXT,
   sync_retry_count INTEGER DEFAULT 0,
@@ -135,6 +138,8 @@ CREATE TABLE IF NOT EXISTS manual_watch_reviews (
   id TEXT PRIMARY KEY,
   media_key TEXT NOT NULL,
   source TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
+  server_id TEXT NOT NULL DEFAULT '',
   source_item_id TEXT,
   title TEXT NOT NULL,
   media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'episode')),
@@ -169,7 +174,10 @@ CREATE TABLE IF NOT EXISTS playback_progress (
   duration_ms INTEGER,
   progress REAL,
   updated_at INTEGER,
-  sync_dispatch_telemetry TEXT
+  sync_dispatch_telemetry TEXT,
+  sync_dispatch_json TEXT,
+  source_connection_id TEXT NOT NULL DEFAULT '',
+  source_server_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_playback_progress_updated ON playback_progress(updated_at DESC);
 
@@ -198,6 +206,7 @@ CREATE INDEX IF NOT EXISTS idx_live_change_events_created ON live_change_events(
 -- playstate/playback_progress tables remain authoritative.
 CREATE TABLE IF NOT EXISTS up_next_provider_items (
   provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+  connection_id TEXT NOT NULL DEFAULT '',
   feed_kind TEXT NOT NULL CHECK (feed_kind IN ('resume', 'next_up')),
   provider_item_id TEXT NOT NULL,
   media_key TEXT,
@@ -229,10 +238,9 @@ CREATE TABLE IF NOT EXISTS up_next_provider_items (
   last_seen_at INTEGER NOT NULL,
   resolution_status TEXT NOT NULL DEFAULT 'resolved',
   last_error TEXT,
-  PRIMARY KEY (provider, feed_kind, provider_item_id)
+  PRIMARY KEY (provider, connection_id, feed_kind, provider_item_id)
 );
-CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_feed
-  ON up_next_provider_items(provider, feed_kind, feed_generation);
+-- idx_up_next_provider_items_feed (with connection_id) is created by migration 67.
 CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_media_key
   ON up_next_provider_items(media_key);
 CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_coordinate
@@ -243,6 +251,7 @@ CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_coordinate
 -- usable observations.
 CREATE TABLE IF NOT EXISTS up_next_provider_feed_state (
   provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+  connection_id TEXT NOT NULL DEFAULT '',
   feed_kind TEXT NOT NULL CHECK (feed_kind IN ('resume', 'next_up')),
   current_generation INTEGER NOT NULL DEFAULT 0,
   active_generation INTEGER NOT NULL DEFAULT 0,
@@ -256,7 +265,7 @@ CREATE TABLE IF NOT EXISTS up_next_provider_feed_state (
   last_error TEXT,
   retry_after INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
-  PRIMARY KEY (provider, feed_kind)
+  PRIMARY KEY (provider, connection_id, feed_kind)
 );
 
 CREATE TABLE IF NOT EXISTS up_next_manual_shows (
@@ -279,6 +288,7 @@ CREATE INDEX IF NOT EXISTS idx_up_next_manual_shows_added_at
 CREATE TABLE IF NOT EXISTS up_next_library_items (
   lookup_key TEXT PRIMARY KEY,
   provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
   provider_item_id TEXT NOT NULL,
   resolved_at INTEGER NOT NULL
 );
@@ -352,6 +362,8 @@ CREATE TABLE IF NOT EXISTS active_sessions (
   title TEXT,
   media_type TEXT,
   source TEXT,
+  connection_id TEXT NOT NULL DEFAULT '',
+  server_id TEXT NOT NULL DEFAULT '',
   progress REAL,
   offset_ms INTEGER,
   duration_ms INTEGER,
@@ -370,6 +382,8 @@ CREATE TABLE IF NOT EXISTS live_tracking_cache (
   session_id TEXT PRIMARY KEY,
   title TEXT,
   source_platform TEXT,
+  connection_id TEXT NOT NULL DEFAULT '',
+  server_id TEXT NOT NULL DEFAULT '',
   last_progress REAL,
   updated_at INTEGER,
   completed_at INTEGER,
@@ -936,6 +950,7 @@ CREATE INDEX IF NOT EXISTS idx_personal_ratings_updated ON personal_ratings(upda
 -- observation, not a missing watched event.
 CREATE TABLE IF NOT EXISTS personal_rating_sources (
   provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
   media_key TEXT NOT NULL,
   media_json TEXT NOT NULL,
   provider_item_id TEXT,
@@ -953,16 +968,16 @@ CREATE TABLE IF NOT EXISTS personal_rating_sources (
   last_outbound_at INTEGER,
   sync_status TEXT NOT NULL DEFAULT 'unknown' CHECK (sync_status IN ('unknown', 'synced', 'pending', 'conflict', 'not_found', 'reauth_required', 'failed', 'held')),
   last_error TEXT,
-  PRIMARY KEY (provider, media_key)
+  PRIMARY KEY (provider, connection_id, media_key)
 );
-CREATE INDEX IF NOT EXISTS idx_personal_rating_sources_snapshot
-  ON personal_rating_sources(provider, last_snapshot_generation, remote_state);
+-- idx_personal_rating_sources_snapshot (with connection_id) is created by migration 67.
 
 -- Durable, deduplicated outbound rating mutations. desired_state remains
 -- explicit for clears, so an unrated tombstone can never be confused with a
 -- missing queue value.
 CREATE TABLE IF NOT EXISTS personal_rating_sync_queue (
   provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
   media_key TEXT NOT NULL,
   media_json TEXT NOT NULL,
   desired_state TEXT NOT NULL CHECK (desired_state IN ('rated', 'unrated')),
@@ -979,16 +994,17 @@ CREATE TABLE IF NOT EXISTS personal_rating_sync_queue (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   succeeded_at INTEGER,
-  PRIMARY KEY (provider, media_key)
+  PRIMARY KEY (provider, connection_id, media_key)
 );
 CREATE INDEX IF NOT EXISTS idx_personal_rating_sync_queue_due
   ON personal_rating_sync_queue(status, next_attempt_at, updated_at);
 
--- One current run/cursor per provider is enough for restart-safe status. The
+-- One current run/cursor per provider (and connection) is enough for restart-safe status. The
 -- generation is the complete-snapshot gate: missing remote rows only mean
 -- "unrated" after a full provider scan has completed successfully.
 CREATE TABLE IF NOT EXISTS personal_rating_sync_runs (
-  provider TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
   run_id TEXT,
   generation INTEGER NOT NULL DEFAULT 0,
   mode TEXT NOT NULL DEFAULT 'baseline' CHECK (mode IN ('baseline', 'import')),
@@ -1003,7 +1019,8 @@ CREATE TABLE IF NOT EXISTS personal_rating_sync_runs (
   queued_count INTEGER NOT NULL DEFAULT 0,
   cursor_json TEXT,
   last_error TEXT,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, connection_id)
 );
 
 CREATE TABLE IF NOT EXISTS personal_watchlist (
@@ -1244,6 +1261,7 @@ CREATE TABLE IF NOT EXISTS personal_list_item_exclusions (
 CREATE TABLE IF NOT EXISTS personal_list_targets (
   list_id TEXT NOT NULL REFERENCES personal_lists(id) ON DELETE CASCADE,
   provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+  connection_id TEXT NOT NULL DEFAULT '',
   desired_state TEXT NOT NULL DEFAULT 'present' CHECK (desired_state IN ('present', 'absent')),
   remote_playlist_id TEXT,
   remote_name TEXT,
@@ -1255,7 +1273,7 @@ CREATE TABLE IF NOT EXISTS personal_list_targets (
   unidentified_count INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  PRIMARY KEY (list_id, provider)
+  PRIMARY KEY (list_id, provider, connection_id)
 );
 
 -- What Plembfin last wrote or saw per remote playlist entry. App-side changes
@@ -1263,6 +1281,7 @@ CREATE TABLE IF NOT EXISTS personal_list_targets (
 CREATE TABLE IF NOT EXISTS personal_list_entry_ledger (
   list_id TEXT NOT NULL,
   provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
   remote_entry_id TEXT NOT NULL,
   provider_item_id TEXT NOT NULL,
   media_key TEXT,
@@ -1273,11 +1292,10 @@ CREATE TABLE IF NOT EXISTS personal_list_entry_ledger (
   first_seen_at INTEGER NOT NULL,
   last_seen_at INTEGER NOT NULL,
   absent_reads INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (list_id, provider, remote_entry_id),
-  FOREIGN KEY (list_id, provider) REFERENCES personal_list_targets(list_id, provider) ON DELETE CASCADE
+  PRIMARY KEY (list_id, provider, connection_id, remote_entry_id),
+  FOREIGN KEY (list_id, provider, connection_id) REFERENCES personal_list_targets(list_id, provider, connection_id) ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS idx_personal_list_entry_ledger_item
-  ON personal_list_entry_ledger(list_id, provider, provider_item_id);
+-- idx_personal_list_entry_ledger_item (with connection_id) is created by migration 67.
 
 -- Whether each playlist item resolved in each targeted app's library on the
 -- last push. A series counts as available when any episode resolved. A lookup
@@ -1286,11 +1304,12 @@ CREATE TABLE IF NOT EXISTS personal_list_item_availability (
   list_id TEXT NOT NULL,
   media_key TEXT NOT NULL,
   provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+  connection_id TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK (status IN ('available', 'missing')),
   episode_count INTEGER,
   reason TEXT,
   checked_at INTEGER NOT NULL,
-  PRIMARY KEY (list_id, media_key, provider),
+  PRIMARY KEY (list_id, media_key, provider, connection_id),
   FOREIGN KEY (list_id, media_key) REFERENCES personal_list_items(list_id, media_key) ON DELETE CASCADE
 );
 
@@ -1334,14 +1353,15 @@ CREATE TABLE IF NOT EXISTS anidb_provider_state (
 CREATE TABLE IF NOT EXISTS personal_list_held_changes (
   list_id TEXT NOT NULL,
   provider TEXT NOT NULL,
+  connection_id TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL CHECK (kind IN ('removals', 'delete')),
   entry_ids TEXT,
   change_count INTEGER NOT NULL DEFAULT 0,
   reason TEXT,
   held_at INTEGER NOT NULL,
   confirmed_at INTEGER,
-  PRIMARY KEY (list_id, provider, kind),
-  FOREIGN KEY (list_id, provider) REFERENCES personal_list_targets(list_id, provider) ON DELETE CASCADE
+  PRIMARY KEY (list_id, provider, connection_id, kind),
+  FOREIGN KEY (list_id, provider, connection_id) REFERENCES personal_list_targets(list_id, provider, connection_id) ON DELETE CASCADE
 );
 
 -- Durable, resumable selected/full initial Simkl watched-state sync.

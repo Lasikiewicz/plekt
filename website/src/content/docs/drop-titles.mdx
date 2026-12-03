@@ -13,9 +13,11 @@ sourcePaths:
   - docs/dashboard.md
 ---
 
-Drop is for a show or movie you have stopped watching. A dropped title leaves
+Drop is for a TV show you have stopped watching. A dropped show leaves
 [Up Next](/docs/up-next/) and is left out of what Plekt pushes to your media apps, while its watch
-dates, play counts, and resume progress stay exactly as they were.
+dates, play counts, and resume progress stay exactly as they were. In the current UI, **Drop**,
+**Un-drop**, and the **Dropped only** filter apply to TV shows only (there is no Drop button on
+movie pages or cards, and no **Dropped only** filter in **Movies**).
 
 ## Works on
 
@@ -33,8 +35,10 @@ Trakt for shows only, and Simkl's list rules limit what Un-drop can safely put b
 
 ## Drop a title
 
-- On an Up Next card, open **More options** and choose **Drop**.
-- On a movie or show page, use **Drop** in the page actions.
+- On an episode Up Next card or a TV library card, open **More options** and choose **Drop**.
+- On a TV show detail page, use **Drop** in the page actions.
+
+Movie pages and movie cards do not have a **Drop** button.
 
 Plekt saves the drop first. It then asks Plex and Emby to hide the matching rail entry. If an app
 refuses, the drop still stands and Plekt reports the failure instead of reversing it.
@@ -46,22 +50,24 @@ change at once.
 
 ## Bring a title back
 
-Choose **Un-drop** from the same menus, or from the **Dropped only** view below. Un-drop makes the
-title eligible for Up Next again but does not force an app's rail entry back into view; the next
+Choose **Un-drop** from the same show menus, or from the **Dropped only** view below. Un-drop makes the
+show eligible for Up Next again but does not force an app's rail entry back into view; the next
 normal playback or app refresh does that.
 
-A completed live play dated after the drop also restores the title on its own. Played flags,
+A completed live play dated after the drop also restores the show on its own. Played flags,
 imports, history backfills, and tracker pulls do not.
 
 ## Find dropped titles
 
-- **History**, **Movies**, and **TV Shows** each have a **Dropped only** control. It lists dropped
-  titles, including ones with no watch history, and follows the page's search and media type.
+- **TV Shows** and **History** (**All** and **TV Shows** filters) have a **Dropped only** control.
+  It lists dropped shows, including ones with no watch history, and follows the page's search
+  filter. **Movies** has no **Dropped only** filter.
 - [Stats](/docs/stats/) shows a separate **Dropped** count, labelled all time regardless of the
   period you pick.
 
 ## Drop or remove?
 
-**Remove from Up Next** is a "not now" choice that can undo itself when newer playback arrives, and
-it is tracked in the Dismissed Up Next list. **Drop** is for a title you are done with. See
+**Remove from up next** (in card menus) or **Remove from Up Next** (on show detail pages) is a
+"not now" choice that can undo itself when newer playback arrives, and it is tracked in the
+Dismissed Up Next list. **Drop** is for a show you are done with. See
 [Remove and restore](/docs/up-next/#remove-and-restore).

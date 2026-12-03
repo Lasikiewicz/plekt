@@ -3,7 +3,8 @@ import { isDemoMode } from "../utils/demoMode.js";
 import { writeAuditLog } from "../db.js";
 import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
-import { loadMediaConfig, saveProviderLibraryMonitoring } from "../utils/configStore.js";
+import { loadMediaConfig, saveConnectionLibraryMonitoring, saveProviderLibraryMonitoring } from "../utils/configStore.js";
+import { getConnectionConfig, listEffectiveServerConnections } from "../utils/connectionConfig.js";
 import {
   LIBRARY_MONITORING_PROVIDERS,
   PROVIDER_LABELS,
@@ -13,10 +14,61 @@ import {
   validateLibrarySelectionSave,
 } from "../utils/librarySelection.js";
 
-function providerFromPath(path = "") {
-  const match = String(path || "").match(/^library-monitoring\/(plex|emby|jellyfin)(?:\/(libraries))?$/i);
-  if (!match) return { provider: "", action: "" };
-  return { provider: match[1].toLowerCase(), action: (match[2] || "").toLowerCase() };
+function targetFromPath(path = "") {
+  const match = String(path || "").match(/^library-monitoring\/([^/]+?)(?:\/(libraries))?$/i);
+  if (!match) return { target: "", action: "" };
+  let decoded = match[1];
+  try { decoded = decodeURIComponent(match[1]); } catch { /* keep raw */ }
+  return { target: decoded.trim(), action: (match[2] || "").toLowerCase() };
+}
+
+function resolveMonitoringTarget(config, rawTarget) {
+  const target = String(rawTarget || "").trim();
+  if (!target) return null;
+
+  const lower = target.toLowerCase();
+  const publicAll = publicLibraryMonitoringConfig(config);
+
+  if (LIBRARY_MONITORING_PROVIDERS.includes(lower)) {
+    const provider = lower;
+    const conn = getConnectionConfig(config, provider);
+    const connectionId = String(conn?.connectionId || config?.[provider]?.connectionId || "");
+    const providerConfig = config?.[provider]?.baseUrl ? config[provider] : (conn || config?.[provider] || {});
+    const selection = getProviderLibrarySelection(config, provider);
+    const publicSelection = publicAll.providers[provider];
+    return {
+      isLegacyProviderTarget: true,
+      provider,
+      connectionId,
+      conn,
+      providerConfig,
+      selection,
+      publicSelection,
+    };
+  }
+
+  const conn = getConnectionConfig(config, target)
+    || listEffectiveServerConnections(config, { includeDisabled: true }).find((entry) => entry.connectionId === target)
+    || null;
+  if (!conn || !LIBRARY_MONITORING_PROVIDERS.includes(conn.provider)) return null;
+
+  const provider = conn.provider;
+  const connectionId = String(conn.connectionId || target);
+  const hasStoredConn = Boolean(config?.connections?.[connectionId]);
+  const selection = hasStoredConn
+    ? getProviderLibrarySelection(config, connectionId)
+    : getProviderLibrarySelection(config, provider);
+  const publicSelection = publicAll.connections?.[connectionId] || publicAll.providers[provider];
+
+  return {
+    isLegacyProviderTarget: false,
+    provider,
+    connectionId,
+    conn,
+    providerConfig: conn,
+    selection,
+    publicSelection,
+  };
 }
 
 export async function handleLibraryMonitoring(req, res, path = "library-monitoring") {
@@ -29,27 +81,39 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
     return sendJson(res, publicLibraryMonitoringConfig(config), 200, { "Cache-Control": "no-store" });
   }
 
-  const { provider, action } = providerFromPath(path);
-  if (!provider || !LIBRARY_MONITORING_PROVIDERS.includes(provider)) {
+  const { target, action } = targetFromPath(path);
+  if (!target) {
     return sendJson(res, { error: "Unsupported media provider" }, 404);
   }
 
   if (action === "libraries") {
     if (req.method !== "GET") return methodNotAllowed(res);
     const config = await loadMediaConfig();
-    const selection = getProviderLibrarySelection(config, provider);
+    const resolved = resolveMonitoringTarget(config, target);
+    if (!resolved) {
+      return sendJson(res, { error: "Unsupported media provider or connection" }, 404);
+    }
+    const { provider, connectionId, conn, providerConfig, selection, publicSelection } = resolved;
+    const baseMeta = {
+      connectionId,
+      provider,
+      serverId: String(conn?.serverId || selection.connectionServerId || selection.serverId || ""),
+      serverName: String(conn?.serverName || selection.serverName || ""),
+      serverOwned: conn?.serverOwned ?? null,
+      linkedViaAdmin: Boolean(conn?.linkedViaAdmin),
+    };
     if (!selection.connected) {
       return sendJson(res, {
-        provider,
+        ...baseMeta,
         connected: false,
         libraries: [],
         unavailableLibraries: [],
-        selection: publicLibraryMonitoringConfig(config).providers[provider],
+        selection: publicSelection,
         error: `${PROVIDER_LABELS[provider]} is not configured or is disabled.`,
       }, 200, { "Cache-Control": "no-store" });
     }
     try {
-      const discovered = await discoverProviderLibraries(provider, config[provider], { lane: "interactive" });
+      const discovered = await discoverProviderLibraries(provider, providerConfig, { lane: "interactive" });
       const liveIds = new Set(discovered.libraries.map((lib) => lib.id));
       const serverMismatch = Boolean(selection.serverId && discovered.serverId && selection.serverId !== discovered.serverId);
       const unavailableLibraries = serverMismatch
@@ -59,24 +123,24 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
           .map((entry) => ({ ...entry, unavailable: true }));
 
       return sendJson(res, {
-        provider,
+        ...baseMeta,
         connected: true,
         serverId: discovered.serverId,
-        serverName: discovered.serverName,
+        serverName: conn?.serverName || discovered.serverName,
         serverMismatch,
         libraries: discovered.libraries,
         unavailableLibraries,
-        selection: publicLibraryMonitoringConfig(config).providers[provider],
+        selection: publicSelection,
       }, 200, { "Cache-Control": "no-store" });
     } catch (error) {
       // Discovery failure must never erase saved selections or select all.
       return sendJson(res, {
         error: `Could not load ${PROVIDER_LABELS[provider]} libraries: ${error.message}`,
-        provider,
+        ...baseMeta,
         connected: true,
         libraries: [],
         unavailableLibraries: [],
-        selection: publicLibraryMonitoringConfig(config).providers[provider],
+        selection: publicSelection,
       }, 502, { "Cache-Control": "no-store" });
     }
   }
@@ -93,7 +157,12 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
   }
 
   const config = await loadMediaConfig();
-  const current = getProviderLibrarySelection(config, provider);
+  const resolved = resolveMonitoringTarget(config, target);
+  if (!resolved) {
+    return sendJson(res, { error: "Unsupported media provider or connection" }, 404);
+  }
+  const { isLegacyProviderTarget, provider, connectionId, conn, providerConfig, selection: current } = resolved;
+
   if (!current.connected) {
     return sendJson(res, { error: `${PROVIDER_LABELS[provider]} is not configured or is disabled.` }, 400);
   }
@@ -113,17 +182,25 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
   }
 
   try {
+    const currentMonitoring = current.inheritedFromAdmin
+      ? { revision: ownRevision }
+      : (isLegacyProviderTarget
+        ? config.libraryMonitoring?.[provider]
+        : (conn?.libraryMonitoring || (conn?.isPrimary ? config.libraryMonitoring?.[provider] : {})));
     const { selection } = await validateLibrarySelectionSave({
       provider,
-      providerConfig: config[provider],
+      providerConfig,
       requestedIds: Array.isArray(body?.selectedIds) ? body.selectedIds : null,
-      currentMonitoring: current.inheritedFromAdmin ? { revision: ownRevision } : config.libraryMonitoring?.[provider],
+      currentMonitoring,
       expectedServerId: body?.serverId || "",
     });
-    const saved = saveProviderLibraryMonitoring(provider, selection, { expectedRevision: ownRevision });
+    const saved = isLegacyProviderTarget
+      ? saveProviderLibraryMonitoring(provider, selection, { expectedRevision: ownRevision })
+      : saveConnectionLibraryMonitoring(connectionId, selection, { expectedRevision: ownRevision, provider });
     writeAuditLog("library-monitoring.updated", {
       ip: req.ip || req.socket?.remoteAddress,
       detail: {
+        connectionId,
         provider,
         serverId: saved.serverId,
         revision: saved.revision,
@@ -133,7 +210,12 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
     const updatedConfig = await loadMediaConfig();
     return sendJson(res, {
       ok: true,
+      connectionId,
       provider,
+      serverId: saved.serverId || String(conn?.serverId || ""),
+      serverName: conn?.serverName || saved.serverName || "",
+      serverOwned: conn?.serverOwned ?? null,
+      linkedViaAdmin: Boolean(conn?.linkedViaAdmin),
       saved,
       libraryMonitoring: publicLibraryMonitoringConfig(updatedConfig),
     }, 200, { "Cache-Control": "no-store" });

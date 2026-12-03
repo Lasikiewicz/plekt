@@ -37,16 +37,29 @@ excluded from Now Playing as well.
 ### Live-session poller cadence
 
 The elected worker refreshes the admin and every active added user in that user's
-database context. For account-connected Plex servers, a positively recorded owner
-connection reads `/status/sessions` once per server per poll. Sessions are assigned
-by Plex user ID to connections on that same server; missing IDs and unmatched users
-are ignored. Non-owner connections do not call the owner-only session endpoint.
-If the owner connection is absent or its request fails, the recipient's Plex source
-is treated as unavailable, preserving cached playback rather than inferring a stop.
-Only session data is handed over: history, progress and completion writes use the
-recipient's settings and credentials. Disabled or stopped Plekt accounts are excluded. Existing
-duplicate account connections receive a session only once (admin first).
-Missing-session confirmation and outage retry state are separate per user.
+database context, polling and tracking live sessions **per `connectionId`**
+(`liveSessions.js`). Each connection maintains isolated error backoff (`30s` -> `60s` ->
+`120s` -> `300s`) and a 5-minute `403` cooldown, so one unreachable or `403` server never
+stalls polling or clears active sessions on other servers.
+
+For Plex connections:
+
+- **Owned / admin Plex servers** read `/status/sessions` once per server per poll. When
+  multiple Plekt users share an owned Plex server, sessions are assigned by Plex user ID
+  to connections on that same server; missing IDs and unmatched users are ignored.
+  Non-owner connections on that server do not call the owner-only session endpoint (if the
+  owner connection is absent or fails, those recipients preserve cached playback rather
+  than inferring a stop; only session data is handed over while history, progress, and
+  completion writes use the recipient's own settings and credentials).
+- **Friend-shared Plex servers** return `403` on `/status/sessions` and are skipped by
+  the session HTTP poll. Instead, `plexWsSessions.js` consumes user-scoped
+  `WS /:/websockets/notifications` (`PlaySessionStateNotification`) frames and resolves
+  item metadata with a 5-minute cache (`METADATA_CACHE_TTL_MS`) to feed live Now Playing,
+  progress tracking, and completion.
+
+Disabled or stopped Plekt accounts are excluded. Existing duplicate account connections
+receive a session only once (admin first). Missing-session confirmation and outage retry
+state are separate per user and per connection.
 
 An empty Plex User element with only Player userID 1 is ambiguous: unauthenticated
 playback can be reported that way even when a person intended to use a shared account.
@@ -76,11 +89,13 @@ current interval. Pokes keep at least one second between poll starts, so a
 burst of notifications cannot produce a continuous request loop:
 
 - Plex's notification WebSocket (`server/src/utils/plexNotificationListener.js`,
-  see [plex.md](plex.md)) also carries a `playing` frame the instant a Plex
-  session starts, pauses, resumes, or stops. That frame carries no more than a
-  ratingKey and playback state - not enough to build a session row from - so it
-  is used purely as a "something changed, refresh now" signal rather than being
-  parsed into session data itself.
+  see [plex.md](plex.md)) also carries a `playing` frame (`PlaySessionStateNotification`)
+  the instant a Plex session starts, pauses, resumes, or stops. On owned servers, that
+  frame carries no more than a ratingKey and playback state - not enough to build a full
+  session row on its own - so it is used as a "something changed, refresh now" poke for
+  the `/status/sessions` poller. On friend-shared servers (where `/status/sessions` is
+  unavailable), `plexWsSessions.js` combines those frames with a 5-minute cached
+  `/library/metadata/{ratingKey}` lookup to build the live session directly.
 - `handleNowPlaying` pokes the poller whenever a request arrives more than 20s
   after the last one - i.e. a browser tab was just opened or just became
   visible again - so the first view after a gap doesn't wait out the poller's
@@ -103,11 +118,12 @@ either recorded as a completed watch (progress past the watched threshold) or
 a resume/progress update (below it). Two safeguards keep a poll problem from
 being misread as the session actually stopping:
 
-- **A failed fetch to a platform is not treated as "nothing is playing" on
+- **A failed fetch to a server is not treated as "nothing is playing" on
   it.** `fetchLiveSessions()` (`server/src/utils/liveSessions.js`) reports
-  which of Plex/Emby/Jellyfin it could not reach this call; a cached row from
-  a platform that just failed is left untouched and re-checked next poll,
-  instead of every session on that platform looking like it stopped because
+  both `failedConnections` (per `connectionId`, including connections currently in
+  per-server backoff) and `failedSources` (when all configured connections of a platform
+  fail); a cached row from a server that just failed is left untouched and re-checked next
+  poll, instead of every session on that server or platform looking like it stopped because
   of one bad request.
 - **A session has to be missing across two consecutive successful polls of
   its platform before it's treated as stopped**, not just one
@@ -165,6 +181,11 @@ liveSessionPoller.js -> live_tracking_cache   active_sessions <- handleWebhook (
   change. When it changes, `loadActiveSessions` triggers `loadHistory()` and, if
   the user is currently on the Explorer or History view, also clears derived UI
   caches and re-renders that view so the change shows up immediately.
+- **Server disambiguation (`server-disambiguation.js`):** when only 1 server of a
+  platform is connected, the Now Playing card badge shows the plain platform name
+  (`Plex`, `Emby`, or `Jellyfin`). When 2 or more servers of the same platform are
+  connected, the badge switches to that server's display name (`serverName`) alongside the
+  platform icon, with a tooltip showing `Platform · Server Name (Owned|Shared|Admin-linked)`.
 
 ## Posters
 

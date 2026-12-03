@@ -28,6 +28,8 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `settings.js` | Shared connection-label formatting. |
 | `settings-ui.js` | Reusable settings edit dialog, provider picker, and status-card grid primitives. |
 | `settings-services.js` | Media-server and metadata-provider card grids, edit dialogs, config saves, connection tests, and the inline Sync Tuning form, including the app-marked watched-flag policy. |
+| `settings-servers.js` | Unified multi-server Settings UI (imported by `settings-services.js`): dynamic server cards, `+ Add Media Server` picker, multi-select Plex OAuth server picker, and per-server editor modal (rename, sync role, local pacing, historical watched sync, Up Next mirroring, Seerr check, monitored libraries, connection/notification tests, disconnect). |
+| `server-disambiguation.js` | Core graph leaf helper (zero module imports, preloaded in `index.html`): multi-server config normalization, Decision A4 server labels/tooltips, `/api/media-app-links` normalization, and per-target dispatch state parsing. |
 | `netflix-import.js` | Settings Netflix CSV preview, grouped title review, and one-time watch-history commit. |
 | `manual-watch-review.js` | Manual Watch review page and policy actions. The compact sidebar count and summary polling live in `status-indicators.js`. |
 | `episode-order-conflict.js` | Manual Watch review card and confirmation dialog for earlier episode-order history conflicts. |

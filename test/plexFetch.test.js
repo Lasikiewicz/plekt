@@ -101,7 +101,7 @@ test("managed Plex requests force one refresh and retry once after HTTP 401", as
       return { status: calls.length === 1 ? 401 : 200 };
     },
     refreshToken: async (options) => {
-      assert.deepEqual(options, { force: true });
+      assert.deepEqual(options, { connectionId: "connection-1", force: true });
       return "fresh-jwt";
     },
   });

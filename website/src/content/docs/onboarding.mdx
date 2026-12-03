@@ -26,9 +26,9 @@ can also be added after the core connection is healthy.
 
 On a fresh install with no administrator password, Plekt shows:
 
-**Claim this Plekt instance**
+**Claim account**
 
-Create the administrator username and password there.
+Create the administrator username and password there and select **Create administrator account**.
 
 Claiming is a one-time action and should only be done by the person who controls the server.
 
@@ -60,27 +60,34 @@ settings pages.
 Follow the stages in order when possible. Each step explains what it configures and can be
 skipped if you are not ready to set it up yet:
 
-1. **Overview** — confirm the instance is running and see which optional services are available.
-2. **Trakt** — optionally connect Trakt or import an existing history archive.
-3. **Metadata** — add a TMDB key first; add TheTVDB, Fanart.tv, OMDb, or YouTube when you
-   need their additional data.
-4. **Media servers** — optionally connect and test Plex, Emby, Jellyfin, or more than one server.
-5. **Webhooks** — configure Emby or Jellyfin event delivery. The in-app guide recommends the
-   Plekt Jellyfin plugin and also explains the webhook alternative; use only one sender.
-   Plex's built-in WebSocket channel does
-   not need a manual webhook.
-6. **Backup** — schedule local backups and optionally configure a Backblaze B2 mirror.
-7. **Import & sync** — watch the import and delivery status rather than starting another
-   full sync immediately.
-8. **Options** — choose watched-flag handling in Sync Tuning. **Require review** sends provider
-   Mark Played events without a reliable completion time to [Manual Watch review](/docs/manual-watch-review/);
-   Fast Local-Network Sync is available only for trusted local networks. **Sync Up Next to media
-   apps** is enabled by default and coalesces queue additions, removals, reorderings, and
-   progress changes into a background push to Plex, Emby, and Jellyfin, including when the
-   Dashboard is closed.
-9. **Review** — confirm each step and open the dashboard.
+1. **Overview**: confirm the instance is running and see which optional services are available.
+2. **Trackers**: optionally connect Trakt or Simkl, or import an existing history archive.
+3. **Metadata**: add a TMDB key first; add optional personal keys for TheTVDB, Fanart.tv,
+   OMDb, or YouTube when you need their additional data or higher quotas.
+4. **Media Servers**: optionally connect and test Plex, Emby, Jellyfin, or more than one server.
+5. **Webhooks**: configure Emby or Jellyfin event delivery. The in-app guide recommends the
+   Plekt Jellyfin plugin (or the beta Plekt Emby plugin) and also explains the webhook
+   alternative; use only one sender. Plex's built-in WebSocket channel does not need a manual
+   webhook.
+6. **Seerr**: optionally connect Seerr (Overseerr or Jellyseerr) for media requests from
+   Discover and detail pages.
+7. **Backup**: schedule local backups and optionally configure a remote backup target
+   (Backblaze B2, S3-compatible / Cloudflare R2, WebDAV, Dropbox, or an external mounted
+   folder).
+8. **Import & sync**: run optional **One Time Imports** (such as Tautulli or a Netflix CSV
+   export) and monitor import progress. Selecting **Continue** queues the initial outward sync
+   after selected imports finish.
+9. **Options**: configure **When you manually mark an item as watched in Plex / Emby /
+   Jellyfin** (**Require review** sends provider Mark Played events without a reliable
+   completion time to [Manual Watch review](/docs/manual-watch-review/); Fast Local-Network
+   Sync is available only for trusted local networks). When Plex is connected, choose whether
+   to enable **Sync historical watched items to Plex**. **Sync Up Next to media apps** is
+   enabled by default and coalesces queue additions, removals, reorderings, and progress
+   changes into a background push to Plex, Emby, and Jellyfin, including when the Dashboard is
+   closed.
+10. **Review**: confirm each step and open the dashboard.
 
-The **Media servers** stage is part of Guided Setup. If you skip it, return later through
+The **Media Servers** stage is part of Guided Setup. If you skip it, return later through
 [Settings → Media servers](/docs/settings/media-servers/) rather than repeating an
 onboarding step here.
 

@@ -83,7 +83,7 @@ check is still pending. Existing Unraid installs keep their current appdata path
 None of these talk to each other - they all talk to Plekt.
 
 - **Remembers** every watch, once, locally in SQLite
-- **Syncs** watched/unwatched state across Plex, Emby, Jellyfin, and Trakt, and preserves resume progress when a watched-state notification repeats during a rewatch
+- **Syncs** watched/unwatched state across multiple owned and friend-shared Plex, Emby, and Jellyfin servers plus Trakt and Simkl under one canonical history, and preserves resume progress when a watched-state notification repeats during a rewatch
 - **Monitored libraries** - Choose which Plex, Emby, and Jellyfin libraries take part in watch sync in each server's **Monitored libraries** box under **Settings → Media servers**. Fresh installs and upgrades start with no libraries selected (showing a banner until configured), and newly added libraries remain unselected until opted in. The setup wizard asks for them on its **Media servers** step before you continue.
 - **Multiple episode copies** - Watch sync looks for matching copies across selected Emby and Jellyfin libraries, including separate HD and 4K libraries. Scheduled catch-up can mark a missed copy when Plekt already has a matching watch.
 - **Enriches** with posters, cast, episodes, and ratings from TMDB, TheTVDB, Fanart.tv, and OMDb
@@ -93,8 +93,9 @@ None of these talk to each other - they all talk to Plekt.
 
 ## Key Features
 
+- **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from the unified **Settings → Media servers** page (`+ Add Media Server`). Each server has its own sync role (`Bidirectional` default, `Source only`, `Destination only`, or `Monitor only`), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync
 - **Canonical sync** - Seamless two-way sync keeps watched state aligned across every connected app with intelligent auto-reconciliation
-- **Force Sync** - Flexible on-demand sync per-title (with season scoping) or library-wide with comprehensive live progress logging; Plex watched scans page every section and report failures in the preview. Confirmed plans report partially applied results with missing titles instead of counting unmatched items as done. Library replay uses four workers while keeping each item's order; cancellation also stops preview scans between pages. Title pushes finish local media servers before draining a paced, retrying Trakt queue
+- **Force Sync** - Flexible on-demand sync per-title (with season scoping) or library-wide with per-server targeting checkboxes and comprehensive live progress logging; Plex watched scans page every section and report failures in the preview. Confirmed plans report partially applied results with missing titles instead of counting unmatched items as done. Library replay uses four workers while keeping each item's order; cancellation also stops preview scans between pages. Title pushes finish local media servers before draining a paced, retrying Trakt queue
 - **Instant state restoration** - Automatically synchronizes watch history to newly added media and rebuilt server libraries
 - **Cross-platform resume** - Pause playback on one server and pick up right where you left off on another
 - **Up Next quick settings** - The dashboard cog includes **Sync Up Next to media apps**, five queue orders, and a separate **Part watched first** toggle. **Closest to finishing** counts released, unwatched episodes in the current season. **Custom** order is saved per account.
@@ -485,13 +486,14 @@ with built-in shared access; personal keys can be added for higher limits. OMDb 
 YouTube remain optional and disabled until you add their keys.
 
 **4. Media servers.** Set up and test at least one supported server. You can connect
-more than one:
+multiple owned or friend-shared servers across Plex, Emby, and Jellyfin (and manage them
+later on **Settings → Media servers**):
 
-- **Plex** - connect your Plex account and select a server, or enter its URL, token,
-  and username manually. This step also flags disabling Plex's "Refresh library
-  metadata periodically" scheduled task (Plex → Settings → Scheduled Tasks) - it can
-  occasionally re-match library items during its own maintenance window and reset
-  their watched state.
+- **Plex** - connect your Plex account and select one or more owned or shared servers, or
+  enter a server URL, token, and username manually. This step also flags disabling Plex's
+  "Refresh library metadata periodically" scheduled task (Plex → Settings → Scheduled
+  Tasks) - it can occasionally re-match library items during its own maintenance window and
+  reset their watched state.
 - **Emby** - sign in with the server URL, username, and password to obtain a token, or
   enter an API key and user ID manually. The password is not stored.
 - **Jellyfin** - use Quick Connect, sign in with a username and password, or enter an
@@ -581,7 +583,8 @@ playing, backing off to every 5 minutes while idle.
 [beta releases](https://github.com/Lasikiewicz/emby-plugin-plekt/releases): download
 `Emby.Plugin.Plekt.dll`, copy it into Emby's `plugins` folder (`/config/plugins` inside the
 linuxserver.io Docker container), then restart Emby Server. Open **Settings → Plugins → Plekt**,
-paste the complete webhook address from **Plekt → Settings → Media Servers → Webhooks**, and save.
+paste the complete webhook address from **Plekt → Settings → Webhooks** (or the server's
+card editor when multiple Emby servers are connected, which appends `?server=<connectionId>`), and save.
 Use a reachable LAN address or hostname in Docker, not `localhost`, and disable any built-in
 Emby webhook posting to the same Plekt server. The plugin needs no Premiere and is tested on
 Emby Server 4.10.1.0; other versions are unverified. It is not in Emby's plugin catalog.
@@ -592,11 +595,17 @@ unticked, and enable **Send All Properties**. Use only one sender.
 **Jellyfin** - Recommended: install the **Plekt** plugin from the Plekt repository (add
 `https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifest.json` under
 Plugins → Repositories, then install it from Plugins → Catalog) → open Dashboard → Plugins →
-Plekt → paste the complete webhook address from Plekt's Settings → Media Servers → Webhooks.
+Plekt → paste the complete webhook address from **Plekt → Settings → Webhooks** (or the
+server's card editor when multiple Jellyfin servers are connected, which appends `?server=<connectionId>`).
 The plugin needs no Webhooks plugin. Alternatively, install the **Webhooks** plugin → add a
 **Generic Webhook** named `plekt` (a display label; existing webhook names can stay unchanged)
 → paste the URL → enable `Playback Start/Progress/Stop` and `User Data Saved` under
 Notification Type, `Movies`/`Episodes` under Item Type → check **Send All Properties**.
+
+**Plugin updates.** **Settings → Webhooks** shows the installed Plekt plugin version for
+connected Emby and Jellyfin servers and links to available releases. After installing
+an update and restarting the media server, select **Recheck** in the update notice to
+confirm which version the server loaded. See the [Plugin Update Guide](https://plekt.net/docs/update-emby-jellyfin-plugin/).
 
 ---
 
@@ -738,8 +747,8 @@ is in [`.env.example`](.env.example).
 | `WATCHED_PLAYED_SYNC_ENABLED` | `true` | Set `false` to disable watched/played propagation (recording still happens). |
 | `CATCHUP_SYNC_INTERVAL_MS` | `900000` (15m) | Frequency of catch-up library scans. |
 | `PLEX_UNWATCHED_POLL_INTERVAL_MS` | `60000` (1m) | Cadence of the Plex unwatched-reconciliation backstop poll. |
-| `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED` | `true` | Enables Emby's unwatched backstop poll and permits Jellyfin's fallback poll; Jellyfin also requires `JELLYFIN_UNWATCHED_POLL_ENABLED=true`. |
-| `JELLYFIN_UNWATCHED_POLL_ENABLED` | `false` | Jellyfin's ambiguous `Played=false` fallback is off by default; explicit Jellyfin unplayed webhooks remain authoritative. If enabled, the false state must repeat within the confirmation window. |
+| `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED` | `true` | Enables Emby's unwatched backstop poll and permits Jellyfin's per-connection fallback poll. |
+| `JELLYFIN_UNWATCHED_POLL_ENABLED` | Unset (automatic) | Polls Jellyfin connections without a recent Plekt plugin webhook. Set `true` to poll every eligible Jellyfin connection or `false` to disable the Jellyfin fallback. The poll requires two `Played=false` observations within the confirmation window. |
 | `EMBY_UNWATCHED_POLL_INTERVAL_MS` / `JELLYFIN_UNWATCHED_POLL_INTERVAL_MS` | `300000` (5m) each | Cadence of each fallback poll when enabled. |
 | `JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS` | `1200000` (20m) | Window in which Jellyfin must report the same false state twice before the fallback propagates it. |
 | `WATCHED_THRESHOLD_PERCENT` | `90` | Playback % counted as watched (50-100). Settings takes precedence. |
@@ -774,8 +783,9 @@ Tautulli history can be imported, but new plays need a separate Plex account tha
 Unlinking Plex also disables that user's Plex sign-in, so the Plex account is free for another user.
 An Emby or Jellyfin account that another Plekt user has connected as their own cannot be linked
 to someone else, so one user's writes never come back as another user's plays.
-Added users land on their Dashboard and see Account, Plex, Emby, Jellyfin, External trackers,
-Netflix import and Changelog in Settings.
+Added users land on their Dashboard and see Account, Media servers (where read-only
+admin-linked cards coexist side-by-side with their own personal or friend-shared servers),
+External trackers, Netflix import and Changelog in Settings.
 Non-owner Plex Now Playing uses a connected owner's session list on the same server,
 matched by user ID; each user's history and writes keep using their own connection.
 

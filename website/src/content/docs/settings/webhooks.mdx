@@ -51,9 +51,10 @@ It works for either sender. Plex has no button because it does not use a webhook
 3. Read the result in the same window. It updates without a refresh and gives the likely cause
    if nothing usable arrives, such as a rejected token or a missing mark-played event.
 
-After a pass, choose **Yes, remove it** to unmark the item on the server, or **No, leave it
-marked** to keep the mark. Plekt's next scan then treats a kept mark as a normal manual mark.
-The test itself adds nothing to your watch history and sends nothing to other apps or trackers.
+After a pass, choose **Yes, remove it from Emby** or **Yes, remove it from Jellyfin** to unmark
+the item on the server, or **No, leave it marked** to keep the mark. Plekt's next scan then
+treats a kept mark as a normal manual mark. The test itself adds nothing to your watch history
+and sends nothing to other apps or trackers.
 
 ## Webhook secret
 
@@ -72,7 +73,7 @@ When the sender supports headers, use `X-Plekt-Webhook-Secret` (the older `X-Ple
 
 To rotate the secret:
 
-1. Choose **Rotate** and confirm it.
+1. Choose **Rotate Secret** and confirm both steps (**Proceed to Final Step**, then **Yes, Rotate Secret Now**).
 2. Update every configured sender with the new URL or header value.
 3. Send one test event.
 4. Confirm a new Sync Activity row.

@@ -1,8 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
-import { state, elements } from "./state.js?v=2.4.0.0.15";
-import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.4.0.0.15";
-import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.4.0.0.15";
-import { renderDroppedStats } from "./dropped-title-views.js?v=2.4.0.0.15";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.1";
+import { state, elements } from "./state.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, platformName, formatNumber, formatDate, formatListDate, shortMonthLabel, movieHref, tvShowBaseHrefFromEpisode } from "./utils.js?v=2.4.0.2.1";
+import { posterMarkup, hydratePosterFallbacks } from "./images.js?v=2.4.0.2.1";
+import { renderDroppedStats } from "./dropped-title-views.js?v=2.4.0.2.1";
+import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 let _cb = {};
 
@@ -400,6 +401,35 @@ export function renderStatsMoviesTvSplit(container, report = selectedStatsReport
   `;
 }
 
+function hasMultiServerBreakdown(rows = [], config = state.savedConfig) {
+  if (!Array.isArray(rows) || !rows.length) return false;
+  const counts = {};
+  for (const row of rows) {
+    const provider = String(row?.provider || row?.source || "").toLowerCase();
+    if (!MEDIA_SERVER_PROVIDERS.includes(provider)) continue;
+    counts[provider] = (counts[provider] || 0) + 1;
+    if (counts[provider] >= 2) return true;
+  }
+  return MEDIA_SERVER_PROVIDERS.some((provider) => hasMultipleConnectionsForProvider(config, provider, rows));
+}
+
+function statsRowPlatformDisplay(row = {}, rows = [], config = state.savedConfig) {
+  const sourceKey = row.provider || row.source || "";
+  const provider = String(sourceKey).toLowerCase();
+  const isMedia = MEDIA_SERVER_PROVIDERS.includes(provider);
+  const multi = isMedia && (hasMultiServerBreakdown(rows, config) || Boolean(row.connectionId || row.serverId));
+  if (!multi) {
+    return { label: platformName(sourceKey), tooltip: "" };
+  }
+  const ref = { ...row, provider };
+  const label = formatServerLabel(config, ref, { peerTargets: rows }) || platformName(sourceKey);
+  const baseTip = formatServerTooltip(config, ref);
+  const runtime = Number(row.runtimeMinutes || 0);
+  const runtimeNote = runtime > 0 ? `${Math.round(runtime)} min` : "";
+  const tooltip = baseTip && runtimeNote ? `${baseTip} · ${runtimeNote}` : (baseTip || runtimeNote);
+  return { label, tooltip: tooltip && tooltip !== label ? tooltip : "" };
+}
+
 export function renderStatsPlatformRows(container, rows = []) {
   if (!container) return;
   if (!rows.length) {
@@ -412,10 +442,11 @@ export function renderStatsPlatformRows(container, rows = []) {
     const count = Number(row.count || 0);
     const share = ((count / total) * 100).toFixed(count / total < 0.01 ? 1 : 0) + "%";
     const wpct = Math.round((count / max) * 100);
+    const { label, tooltip } = statsRowPlatformDisplay(row, rows, state.savedConfig);
     return `
       <div class="stats-platform-row">
         <div class="stats-platform-row-head">
-          <b>${escapeHtml(platformName(row.source))}</b>
+          <b${tooltip ? ` title="${escapeAttribute(tooltip)}"` : ""}>${escapeHtml(label)}</b>
           <em><b>${escapeHtml(formatNumber(count))}</b> - ${share}</em>
         </div>
         <div class="stats-media-meter" aria-hidden="true"><span style="width:${wpct}%;background:var(--blue)"></span></div>
@@ -495,7 +526,12 @@ export function renderStats() {
   renderDroppedStats();
   renderStatsLeaderboard(elements.statsLeaderboard, statsFilteredRows(report), { report, periodLabel });
   renderStatsMoviesTvSplit(elements.statsMoviesTvSplit, report);
-  renderStatsPlatformRows(elements.sourceRanking, report?.sourceBreakdown || state.stats.sourceBreakdown || []);
+  const sourceRows = report?.sourceBreakdown || state.stats.sourceBreakdown || [];
+  const serverRows = report?.serverBreakdown || state.stats.serverBreakdown || [];
+  const platformRows = serverRows.length && (hasMultiServerBreakdown(serverRows, state.savedConfig) || !sourceRows.length)
+    ? serverRows
+    : sourceRows;
+  renderStatsPlatformRows(elements.sourceRanking, platformRows);
   renderStatsBookends(elements.statsBookends, report);
   if (elements.statsLeaderboardSubtitle) elements.statsLeaderboardSubtitle.textContent = `${periodLabel} - ${statsSelectedMediaLabel()} by plays`;
   if (elements.statsActivityTitle) elements.statsActivityTitle.textContent = state.statsPeriodType === "all" ? "Watch Activity" : "Range Activity";
@@ -549,14 +585,17 @@ export function renderRankingTable(container, rows = [], labelKey) {
       </div>
       ${rows
       .map(
-        (row, index) => `
+        (row, index) => {
+          const display = labelKey === "platform" ? statsRowPlatformDisplay(row, rows, state.savedConfig) : { label: row.title, tooltip: "" };
+          return `
             <article class="ranking-row">
               <span>${index + 1}</span>
-              <b>${escapeHtml(labelKey === "platform" ? platformName(row.source) : row.title)}</b>
+              <b${display.tooltip ? ` title="${escapeAttribute(display.tooltip)}"` : ""}>${escapeHtml(display.label)}</b>
               <div class="mini-bar"><span style="width: ${(Number(row.count || 0) / max) * 100}%"></span></div>
               <em>${formatNumber(row.count)}</em>
             </article>
-          `,
+          `;
+        },
       )
       .join("")}
     </div>

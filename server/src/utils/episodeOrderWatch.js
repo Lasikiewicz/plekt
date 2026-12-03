@@ -7,10 +7,35 @@ import { readShowNumbering } from "./seasonSource.js";
 import { resolveEpisodeOrderTargets, resolveSourceOrderEpisode } from "./episodeOrderTargets.js";
 import { loadMediaConfig } from "./configStore.js";
 import { enqueueEpisodeOrderConflict } from "./manualWatchReview.js";
+import { getConnectionConfig, listEffectiveServerConnections } from "./connectionConfig.js";
+import { providerItemScopeKey } from "./providerItemIds.js";
 
 const verifiedOrder = Symbol("verified episode-order dispatch");
 // Compared in memory only, within seconds of being made; deliberately not hashed or stored.
-const binding = section => JSON.stringify([section?.baseUrl,section?.token,section?.apiKey,section?.userId,section?.disabled,section?.sync]);
+const binding = section => JSON.stringify([section?.connectionId,section?.serverId,section?.baseUrl,section?.token,section?.apiKey,section?.userId,section?.disabled,section?.sync]);
+
+function configWithConnectionOverlay(config = {}, provider = "", section = null, connectionId = "") {
+  const conn = section || (connectionId ? getConnectionConfig(config, connectionId) : null);
+  if (!provider || !conn) return config || {};
+  const connId = String(connectionId || conn.connectionId || "").trim();
+  return {
+    ...(config || {}),
+    [provider]: conn,
+    ...(connId && connId !== `legacy:${provider}`
+      ? { connections: { ...(config?.connections || {}), [connId]: conn } }
+      : {}),
+  };
+}
+
+function sourceConfigForOrder(record = {}, config = {}) {
+  const source = String(record?.source || "").trim().toLowerCase();
+  const provider = ["plex", "emby", "jellyfin"].find((p) => source.startsWith(p)) || "";
+  const connId = String(record?.sourceConnectionId || record?.source_connection_id || record?.connectionId || record?.connection_id || "").trim();
+  if (!provider || !connId) return config;
+  const conn = getConnectionConfig(config, connId);
+  if (!conn || (conn.provider && conn.provider !== provider)) return config;
+  return { ...(config || {}), [provider]: conn };
+}
 
 function provenanceOf(record) {
   const value = record.watch_provenance || record.watchProvenance || {};
@@ -20,7 +45,13 @@ const idOf = record => String(record.tvdb_id || record.tvdbId || record.tvdb || 
 const isEpisode = record => String(record.media_type || record.mediaType || record.type || "").toLowerCase() === "episode";
 const code = (s,e) => `S${String(s).padStart(2,"0")}E${String(e).padStart(2,"0")}`;
 
-export async function resolveOrderWatch(record, config, { display = false, stateType = /unwatch|unplayed/.test(record.sync_action || record.syncAction || record.phase || "") ? "unwatched" : "watched" } = {}) {
+export async function resolveOrderWatch(record, config, {
+  display = false,
+  stateType = /unwatch|unplayed/.test(record.sync_action || record.syncAction || record.phase || "") ? "unwatched" : "watched",
+  connectionId = "",
+  targetProvider = "",
+  targetConfig = null,
+} = {}) {
   assertNoDvdContainer(record);
   if (!isEpisode(record)) return record;
   const provenance = provenanceOf(record);
@@ -38,14 +69,20 @@ export async function resolveOrderWatch(record, config, { display = false, state
     const catalogue = await getTvdbOrderCatalogue(tvdbId);
     const links = orderLinks(catalogue, readEpisodeOrder(tvdbId), order);
     if (!identity && (record.id || record.watchRecordId || record.watch_record_id)) throw episodeOrderError("This stored episode has no verified aired identity. No watched state was changed.");
-    const sourceAired = !identity ? await resolveSourceOrderEpisode({media:record,config,catalogue}) : null;
+    const sourceAired = !identity ? await resolveSourceOrderEpisode({media:record,config:sourceConfigForOrder(record, config),catalogue}) : null;
     if (identity && String(identity.tvdbId) !== tvdbId) throw episodeOrderError();
     const link = sourceAired ? links.find(m=>m.airedId === sourceAired.id) : links.find(m => m.dvdId === Number(identity.dvdId) && m.airedId === Number(identity.airedId));
     dvd = link && catalogue.orders[order]?.find(e=>e.id === link.dvdId);
     aired = link && catalogue.orders[AIRED_ORDER].find(e=>e.id === link.airedId);
     if (!aired || (identity && (Number(record.season) !== aired.season || Number(record.episode) !== aired.episode))) throw episodeOrderError();
   }
-  const resolved = await resolveEpisodeOrderTargets({ aired, media:record, config, stateType });
+  const cleanConnId = String(connectionId || targetConfig?.connectionId || "").trim();
+  const resolvedTargetSection = targetConfig || (cleanConnId ? getConnectionConfig(config, cleanConnId) : null);
+  const resolvedTargetProvider = String(targetProvider || resolvedTargetSection?.provider || "").trim().toLowerCase();
+  const effectiveConfig = resolvedTargetProvider && resolvedTargetSection
+    ? configWithConnectionOverlay(config, resolvedTargetProvider, resolvedTargetSection, cleanConnId)
+    : config;
+  const resolved = await resolveEpisodeOrderTargets({ aired, media:record, config:effectiveConfig, stateType });
   // Existing unproven rows at the storage coordinate may mean a different
   // episode under a media server's own order. Never merge or replace those.
   const collisions = db.prepare("SELECT * FROM watch_history WHERE media_type='episode' AND tvdb_id=? AND season=? AND episode=?").all(tvdbId, aired.season, aired.episode);
@@ -55,14 +92,34 @@ export async function resolveOrderWatch(record, config, { display = false, state
     for (const row of conflicts.filter(row => !provenanceOf(row).episode_order)) enqueueEpisodeOrderConflict(row, { season: aired.season, episode: aired.episode, name: aired.name, id: aired.id }, episodeOrderRevision(catalogue, readEpisodeOrder(tvdbId)));
     throw episodeOrderError("Existing history at this coordinate needs episode identity review. No watched state was changed.");
   }
+  const finalProviderItems = { ...(resolved.providerItems || {}) };
+  const bindings = Object.fromEntries(["plex","emby","jellyfin"].map(p=>[p,binding(effectiveConfig?.[p])]));
+  for (const p of ["plex", "emby", "jellyfin"]) {
+    const section = effectiveConfig?.[p];
+    const sectionConnId = String(section?.connectionId || "").trim();
+    if (sectionConnId && sectionConnId !== `legacy:${p}`) {
+      bindings[sectionConnId] = binding(section);
+      if (finalProviderItems[p]) {
+        const scopedKey = providerItemScopeKey(p, { connectionId: sectionConnId });
+        if (scopedKey) finalProviderItems[scopedKey] = [...finalProviderItems[p]];
+      }
+    }
+  }
+  if (resolvedTargetProvider && resolvedTargetSection && cleanConnId && cleanConnId !== `legacy:${resolvedTargetProvider}`) {
+    bindings[cleanConnId] = binding(resolvedTargetSection);
+    if (finalProviderItems[resolvedTargetProvider]) {
+      const scopedKey = providerItemScopeKey(resolvedTargetProvider, { connectionId: cleanConnId });
+      if (scopedKey) finalProviderItems[scopedKey] = [...finalProviderItems[resolvedTargetProvider]];
+    }
+  }
   return { ...record, tvdb_id:tvdbId, ...(record.ids ? {ids:{...record.ids,tvdb:tvdbId}} : {}), season:aired.season, episode:aired.episode, numbering_source:undefined,
     title:String(record.title || "").replace(/\bS\d+E\d+\b/i, code(aired.season,aired.episode)),
-    provider_items:resolved.providerItems, providerItems:resolved.providerItems, provider_item_id:undefined, providerItemId:undefined,
+    provider_items:finalProviderItems, providerItems:finalProviderItems, provider_item_id:undefined, providerItemId:undefined,
     provider_overrides:resolved.targets.traktOverride ? {trakt:resolved.targets.traktOverride} : undefined,
     traktOverride:resolved.targets.traktOverride,
     watch_provenance:{...provenance, episode_order:{tvdbId,dvdId:dvd.id,airedId:aired.id,order}, ...(resolved.targets.traktOverride ? {provider_overrides:{trakt:resolved.targets.traktOverride}} : {})},
     watchProvenance:{...provenance,episode_order:{tvdbId,dvdId:dvd.id,airedId:aired.id,order}},
-    [verifiedOrder]:{at:Date.now(),stateType,revision:episodeOrderRevision(catalogue,readEpisodeOrder(tvdbId)),season:aired.season,episode:aired.episode,items:resolved.providerItems,bindings:Object.fromEntries(["plex","emby","jellyfin"].map(p=>[p,binding(config[p])]))},
+    [verifiedOrder]:{at:Date.now(),stateType,revision:episodeOrderRevision(catalogue,readEpisodeOrder(tvdbId)),season:aired.season,episode:aired.episode,items:finalProviderItems,bindings},
   };
 }
 
@@ -89,12 +146,23 @@ export async function resolveOrderUpNextAction(media, config) {
   if (!isEpisode(media) || readEpisodeOrder(idOf(media)).order === AIRED_ORDER
     ) return media;
   const items = media.providerItems || media.provider_items || {};
-  const provider = ["plex", "emby", "jellyfin"].find(p => {
+  let provider = ["plex", "emby", "jellyfin"].find(p => {
     const ids = items[p];
     return config?.[p]?.baseUrl && (Array.isArray(ids) ? ids.length : ids);
   });
+  let sourceConnectionId = String(media.sourceConnectionId || media.connectionId || "").trim();
+  if (!provider) {
+    const matchedConn = listEffectiveServerConnections(config).find((conn) => {
+      const scoped = items[providerItemScopeKey(conn.provider, { connectionId: conn.connectionId })] || items[conn.provider];
+      return conn.baseUrl && (Array.isArray(scoped) ? scoped.length : scoped);
+    });
+    if (matchedConn) {
+      provider = matchedConn.provider;
+      sourceConnectionId = matchedConn.isLegacy ? "" : matchedConn.connectionId;
+    }
+  }
   if (!provider) throw episodeOrderError("This Up Next episode needs a verified media-server item before it can be removed. No watched state was changed.");
-  const resolved = await resolveOrderWatch({ ...media, source: provider }, config, { stateType: "unwatched" });
+  const resolved = await resolveOrderWatch({ ...media, source: provider, ...(sourceConnectionId ? { sourceConnectionId } : {}) }, config, { stateType: "unwatched" });
   // A request-side key still names the displayed/native coordinates. Let local
   // state lookups derive their key from the verified aired identity instead.
   return { ...resolved, source: media.source, media_key: undefined };
@@ -138,12 +206,28 @@ export function keepOrderProvenance(previous, next) {
 
 // Also protects Force Sync and Up Next callers of the low-level adapters.
 // This short-lived in-process proof is never serialized into a queue or row.
-export async function prepareEpisodeOrderTarget(media, provider, section, stateType) {
+export async function prepareEpisodeOrderTarget(media, provider, section, stateType, options = {}) {
   assertNoDvdContainer(media);
+  const connId = String(options?.connectionId || section?.connectionId || "").trim();
   const proof = media[verifiedOrder];
-  if (proof && proof.stateType === stateType && Date.now()-proof.at < 10000 && media.season === proof.season && media.episode === proof.episode && media.providerItems === proof.items && media.provider_items === proof.items && proof.bindings[provider] === binding(section) && proof.revision === episodeOrderRevision(getCachedTvdbOrderCatalogue(idOf(media)),readEpisodeOrder(idOf(media)))) return media;
+  const expectedBinding = binding(section);
+  const bindingMatched = Boolean(
+    proof && (
+      (connId && proof.bindings?.[connId] === expectedBinding)
+      || proof.bindings?.[provider] === expectedBinding
+    ),
+  );
+  if (proof && proof.stateType === stateType && Date.now()-proof.at < 10000 && media.season === proof.season && media.episode === proof.episode && media.providerItems === proof.items && media.provider_items === proof.items && bindingMatched && proof.revision === episodeOrderRevision(getCachedTvdbOrderCatalogue(idOf(media)),readEpisodeOrder(idOf(media)))) return media;
   if (!isEpisode(media) || (!provenanceOf(media).episode_order && readEpisodeOrder(idOf(media)).order === AIRED_ORDER)) return media;
-  return resolveOrderWatch(media,{...await loadMediaConfig(),[provider]:section},{stateType});
+  const baseConfig = options?.config || await loadMediaConfig();
+  const resolvedSection = section || (connId ? getConnectionConfig(baseConfig, connId) : baseConfig?.[provider]);
+  const nextConfig = configWithConnectionOverlay(baseConfig, provider, resolvedSection, connId);
+  return resolveOrderWatch(media, nextConfig, {
+    stateType,
+    connectionId: connId,
+    targetProvider: provider,
+    targetConfig: resolvedSection,
+  });
 }
 
 // All mapping checks complete before a batch can enter its mutation loop.

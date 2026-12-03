@@ -16,11 +16,14 @@
 //
 // Identity is by ID only: Emby/Jellyfin `UserId`, Plex `Account.id`. A Plex
 // username is used only to keep the owner's own plays with the administrator.
-import { getMediaConnection } from "./mediaConnectionRepo.js";
+import { getMediaConnection, listMediaConnections } from "./mediaConnectionRepo.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { sameServerUrl } from "./outbound.js";
 import { otherPlektUserOwningServerAccount } from "./serverAccountClaims.js";
 import { resolveActiveTenant } from "./tenancy.js";
 import { isNonAdminTenantContext, runWithUserContext } from "./userContext.js";
 import { findLinkByRemote } from "./userLinks.js";
+import { resolveWebhookConnection } from "./webhookConnectionScope.js";
 
 // Set on the request (a symbol, so no client can send it) for a routed play.
 // handleWebhook skips its token check for it: the administrator's token was
@@ -56,12 +59,18 @@ export function shouldIgnoreWebhookUser(mediaUser = "", configuredUser = "", { s
 // the play is someone else's and must be dropped, or "" to continue. A routed
 // play was already matched to this user by ID, so it is not checked again by
 // name (a renamed Plex account still routes).
-export function webhookUserMismatch(media = {}, config = {}, req = null) {
+export function webhookUserMismatch(media = {}, config = {}, req = null, resolvedConnection = null) {
   const routed = req?.[ROUTED_WEBHOOK];
   if (routed && routed.provider === media.source && routed.remoteUserId === remoteUserIdOf(media)) return "";
-  if (media.source === "plex") return shouldIgnoreWebhookUser(media.user, config.plex?.username, { strictName: true }) ? "Plex" : "";
+  const resolved = resolvedConnection || resolveWebhookConnection(media, config, req);
+  const conn = resolved?.connection || resolved?.providerConfig || config?.[media.source] || {};
+  if (media.source === "plex") {
+    const expectedUsername = conn.remoteUsername || conn.username || (!resolved?.connection ? config?.plex?.username : "");
+    return shouldIgnoreWebhookUser(media.user, expectedUsername, { strictName: true }) ? "Plex" : "";
+  }
   if (media.source === "emby" || media.source === "jellyfin") {
-    return shouldIgnoreWebhookUser(media.user, config[media.source]?.userId) ? PROVIDER_LABELS[media.source] : "";
+    const expectedUserId = conn.userId || conn.remoteUserId || (!resolved?.connection ? config?.[media.source]?.userId : "");
+    return shouldIgnoreWebhookUser(media.user, expectedUserId) ? PROVIDER_LABELS[media.source] : "";
   }
   return "";
 }
@@ -73,24 +82,53 @@ function remoteUserIdOf(media = {}) {
 
 // True when the play belongs to the administrator (their configured user), so
 // it keeps today's behavior and is never routed.
-function isAdministratorsPlay(media, config) {
+function isAdministratorsPlay(media, config, req = null, resolvedConnection = null) {
+  const resolved = resolvedConnection || resolveWebhookConnection(media, config, req);
+  const matched = resolved?.connection && !resolved?.disabled && !resolved?.mismatch ? resolved.connection : null;
   const section = config?.[media.source] || {};
   if (media.source === "plex") {
     const accountId = remoteUserIdOf(media);
     if (!accountId || accountId === PLEX_OWNER_LOCAL_ID) return true;
-    if (String(getMediaConnection("plex")?.remoteUserId ?? "") === accountId) return true;
+    if (matched?.remoteUserId && String(matched.remoteUserId) === accountId) return true;
+    const incomingServer = String(media.serverId || "").trim().toLowerCase();
+    const plexDbMatch = listMediaConnections({ provider: "plex" }).some((c) => (
+      (!incomingServer || !c.serverId || c.serverId.toLowerCase() === incomingServer)
+      && String(c.remoteUserId ?? "") === accountId
+    ));
+    if (plexDbMatch || String(getMediaConnection("plex")?.remoteUserId ?? "") === accountId) return true;
+    const configuredUsername = String(matched?.remoteUsername || matched?.username || (!matched ? section.username : "") || "").trim();
+    if (configuredUsername) return !shouldIgnoreWebhookUser(media.user, configuredUsername, { strictName: true });
+    if (matched?.remoteUserId || getMediaConnection("plex")?.remoteUserId) return false;
     return !shouldIgnoreWebhookUser(media.user, section.username, { strictName: true });
   }
-  return !shouldIgnoreWebhookUser(media.user, section.userId);
+  const enabledConns = listEffectiveServerConnections(config, { provider: media.source, includeDisabled: false });
+  const targetConn = matched || enabledConns.find((c) => c.isPrimary) || enabledConns[0] || null;
+  const configuredUserId = String(targetConn?.userId || targetConn?.remoteUserId || (!targetConn ? section.userId : "") || "").trim();
+  if (configuredUserId) return !shouldIgnoreWebhookUser(media.user, configuredUserId);
+  const configuredUsername = String(targetConn?.remoteUsername || targetConn?.username || (!targetConn ? section.username : "") || "").trim();
+  if (configuredUsername) return !shouldIgnoreWebhookUser(media.user, configuredUsername, { strictName: true });
+  return true;
 }
 
 function adminServerId(media, config) {
-  const configured = String(config?.[media.source]?.serverId || "").trim();
+  const effective = listEffectiveServerConnections(config, { provider: media.source, includeDisabled: false });
+  const dbConns = listMediaConnections({ provider: media.source });
+  const legacyServerId = !config?.[media.source]?.disabled ? String(config?.[media.source]?.serverId || "").trim() : "";
+  const knownServerIds = [...new Set([
+    ...effective.map((c) => String(c.serverId || "").trim()),
+    ...dbConns.map((c) => String(c.serverId || "").trim()),
+    legacyServerId,
+  ].filter(Boolean))];
   const incoming = String(media.serverId || "").trim();
-  // A play from a different server than the administrator's connected one is
-  // never routed: link IDs belong to that one server.
-  if (configured && incoming && configured !== incoming) return "";
-  return configured || incoming;
+  if (incoming) {
+    const matched = knownServerIds.find((id) => id.toLowerCase() === incoming.toLowerCase());
+    if (matched) return matched;
+    return knownServerIds.length > 0 ? "" : incoming;
+  }
+  const primary = effective.find((c) => c.isPrimary && String(c.serverId || "").trim())
+    || effective.find((c) => String(c.serverId || "").trim())
+    || dbConns.find((c) => String(c.serverId || "").trim());
+  return String(primary?.serverId || legacyServerId || "").trim();
 }
 
 function findLink(media, serverId) {
@@ -119,16 +157,45 @@ function findLink(media, serverId) {
 // account or another server means the person has their own Plex setup, and
 // with no connection there is nothing to process the play against; both are
 // dropped as today.
-async function linkedUserAccepts(media, link, loadConfig) {
+async function linkedUserAccepts(media, link, loadConfig, adminBaseUrl = "") {
+  const tenantConfig = (await loadConfig()) || {};
+  const effective = listEffectiveServerConnections(tenantConfig, { provider: media.source, includeDisabled: false });
+  const dbConns = listMediaConnections({ provider: media.source })
+    .filter((conn) => !tenantConfig?.connections?.[conn.id]?.disabled);
+
   if (media.source === "plex") {
-    const connection = getMediaConnection("plex");
-    return Boolean(connection
-      && String(connection.remoteUserId ?? "") === link.remoteUserId
-      && String(connection.serverId ?? "") === link.serverId);
+    const matchesLink = (conn) => Boolean(
+      conn
+      && String(conn.remoteUserId ?? "") === link.remoteUserId
+      && String(conn.serverId ?? "") === link.serverId,
+    );
+    return effective.some(matchesLink) || dbConns.some(matchesLink);
   }
-  const section = (await loadConfig())?.[media.source] || {};
+
+  const wantedUser = normalizedIdentity(link.remoteUserId);
+  const hasSameServerPersonalConn = effective.some((conn) => {
+    if (conn.linkedViaAdmin) return false;
+    const connUser = normalizedIdentity(conn.userId || conn.remoteUserId);
+    if (!connUser || connUser !== wantedUser) return false;
+    const connServerId = String(conn.serverId || "").trim();
+    if (connServerId) return connServerId === link.serverId;
+    return Boolean(adminBaseUrl && conn.baseUrl && sameServerUrl(conn.baseUrl, adminBaseUrl));
+  });
+  if (hasSameServerPersonalConn) return false;
+
+  const matchesLinkedConn = effective.some((conn) => (
+    Boolean(conn.linkedViaAdmin)
+    && !conn.disabled
+    && conn.status !== "disabled"
+    && normalizedIdentity(conn.userId || conn.remoteUserId) === wantedUser
+    && (!String(conn.serverId || "").trim() || String(conn.serverId).trim() === link.serverId)
+  ));
+  if (matchesLinkedConn) return true;
+
+  const section = tenantConfig?.[media.source] || {};
   return Boolean(section.linkedViaAdmin && !section.disabled
-    && normalizedIdentity(section.userId) === normalizedIdentity(link.remoteUserId));
+    && normalizedIdentity(section.userId) === wantedUser
+    && (!String(section.serverId || "").trim() || String(section.serverId).trim() === link.serverId));
 }
 
 // The hook in handleWebhook, right after the administrator's config loads.
@@ -137,16 +204,21 @@ async function linkedUserAccepts(media, link, loadConfig) {
 // the administrator's play).
 export async function routeLinkedWebhook(req, res, media, config, handleWebhook, loadConfig) {
   if (!req || req[ROUTED_WEBHOOK] || isNonAdminTenantContext()) return false;
-  if (!media?.isValid || !ROUTED_PROVIDERS.includes(media.source) || !config || config[media.source]?.disabled) return false;
-  if (isAdministratorsPlay(media, config)) return false;
+  if (!media?.isValid || !ROUTED_PROVIDERS.includes(media.source) || !config) return false;
+  const resolved = resolveWebhookConnection(media, config, req);
+  if (resolved.mismatch || resolved.disabled) return false;
+  const enabledConns = listEffectiveServerConnections(config, { provider: media.source, includeDisabled: false });
+  if (!resolved.connection && !enabledConns.length && config[media.source]?.disabled) return false;
+  if (isAdministratorsPlay(media, config, req, resolved)) return false;
   const serverId = adminServerId(media, config);
   if (!serverId) return false;
   const link = findLink(media, serverId);
   if (!link) return false;
+  const adminBaseUrl = resolved?.providerConfig?.baseUrl || config[media.source]?.baseUrl;
   // The account is another Plekt user's own connection (a link made before
   // that check existed). That user gets the play on their own route, and a
   // routed copy would turn their Plekt writes into plays for the linked user.
-  const owner = otherPlektUserOwningServerAccount(media.source, { serverId, remoteUserId: link.remoteUserId, baseUrl: config[media.source]?.baseUrl }, { exceptUser: link.username });
+  const owner = otherPlektUserOwningServerAccount(media.source, { serverId, remoteUserId: link.remoteUserId, baseUrl: adminBaseUrl }, { exceptUser: link.username });
   if (owner) {
     console.warn("Webhook not routed: the account is another Plekt user's own connection", { source: media.source, title: media.title, linkedUser: link.username, owner });
     return false;
@@ -154,8 +226,8 @@ export async function routeLinkedWebhook(req, res, media, config, handleWebhook,
   const tenant = resolveActiveTenant(link.username);
   if (!tenant) return false;
   return runWithUserContext(tenant, async () => {
-    if (!(await linkedUserAccepts(media, link, loadConfig))) return false;
-    req[ROUTED_WEBHOOK] = { provider: media.source, remoteUserId: remoteUserIdOf(media), username: tenant.name };
+    if (!(await linkedUserAccepts(media, link, loadConfig, adminBaseUrl))) return false;
+    req[ROUTED_WEBHOOK] = { provider: media.source, remoteUserId: remoteUserIdOf(media), username: tenant.name, serverId };
     console.log("Webhook routed to linked user", { source: media.source, title: media.title, phase: media.phase, user: tenant.name });
     await handleWebhook(req, res);
     return true;

@@ -24,9 +24,13 @@ the same procedures in several places.
 - [Getting started](/docs/getting-started/) covers prerequisites and installation choices.
 - [Onboarding](/docs/onboarding/) covers claiming the instance, Guided Setup, and confirming the first sync.
 - [Install with Portainer](/docs/portainer/) walks through deploying the Docker Compose quickstart as a Portainer stack.
+- [Install on Unraid](/docs/install-unraid/) covers deploying from Community Applications, mapping external backup folders, and updating cleanly.
 - [Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) preserves an existing instance through the rename, image update, and port choice.
+- [Move to port 5056](/docs/moving-to-port-5056/) walks through changing an existing install from port 5055 and updating webhooks.
+- [First-time sync and large libraries](/docs/first-time-sync-and-large-libraries/) explains metadata keys, monitored libraries, large-library paging and timeouts, and safe first-sync checks.
 - [Navigation and global controls](/docs/navigation/) explains the sidebar, status indicator, theme control, and shared page controls.
 - [The sync model](/docs/concepts/) explains canonical watch state, resume progress, rewatches, and delivery evidence.
+- [FAQ, supported topologies, and limits](/docs/faq-and-limits/) answers common questions on per-platform limits, offline safety, reverse proxies, Docker Desktop volumes, and Trakt exports.
 
 ## Use the media pages
 
@@ -34,7 +38,7 @@ the same procedures in several places.
 - [Movies](/docs/movies/) covers the movie library and its quick actions.
 - [TV Shows](/docs/tv-shows/) covers show progress, seasons, episodes, and show actions.
 - [Upcoming](/docs/upcoming/) covers the episode calendar.
-- [Media details and actions](/docs/media-details/) covers watch dates, matching, artwork, Tools, and related content.
+- [Media details and actions](/docs/media-details/) covers watch dates, matching, artwork, Options, and related content.
 - [Discover](/docs/discover/) covers current TMDB-backed feeds and title actions.
 
 ## Keep personal lists
@@ -46,13 +50,22 @@ the same procedures in several places.
 ## Connect and maintain
 
 - [Integrations](/docs/integrations/) explains media-server, tracker, request, metadata, and artwork connections.
+- [Set up multi-user household sync](/docs/multi-user-setup/) walks through adding household members, linking Plex, Emby, and Jellyfin accounts, and routing webhooks without exposing admin plugins.
+- [Run Plex alongside Emby or Jellyfin](/docs/run-plex-with-emby-or-jellyfin/) keeps watch history, resume progress, and rewatches aligned while running two servers side-by-side or migrating off Plex.
+- [Move from CrossWatch, WatchState, or PlexTraktSync](/docs/move-from-other-sync-tools/) switches from pairwise sync tools or Trakt plugins to Plekt without duplicate plays or competing writers.
 - [Sync Plex with Trakt](/docs/sync-plex-with-trakt/) walks through the two-way watch-history connection and common recovery steps.
 - [Import your Netflix viewing history](/docs/import-netflix-viewing-history/) explains the CSV preview and import.
 - [Move friends' Plex history to Emby or Jellyfin](/docs/move-friends-from-plex-to-emby-or-jellyfin/) imports each Tautulli user's history into a separate Plekt user and matching media-server account.
+- [Fix episode ordering and show matches](/docs/fix-episode-ordering-and-matches/) aligns DVD, absolute, or TVDB alternate episode orders, fixes matches in place, and handles bulk manual watch reviews.
+- [Understand Up Next sync, activity logs, and dropped shows](/docs/up-next-and-activity-logs/) explains how Continue Watching and Next Up refresh across servers, why `Plekt Up Next` appears in Emby logs, and when to drop vs. remove a title.
 - [Update the Emby or Jellyfin plugin](/docs/update-emby-jellyfin-plugin/) installs the newest Plekt plugin when Plekt shows an update notice.
+- [Protect watch history before a rebuild](/docs/watch-history-before-library-rebuild/) backs up and validates watched state before replacing a server or rescanning a library.
+- [Safe daily workflows](/docs/safe-daily-workflows/) maps everyday goals to the smallest safe UI surface and delivery checks.
 - [Settings](/docs/settings/) is the map for the instance configuration pages.
 - [Sync Activity and tools](/docs/sync-tools/) is the evidence and recovery guide for delivery results, retries, and Force Sync.
 - [Backups and operations](/docs/operations/) covers backups, restores, imports, security, and routine maintenance.
+- [Watch progress not syncing](/docs/watch-progress-not-syncing/) traces a single watch event from source server through Plekt to each destination.
+- [Collect redacted logs and test fixes](/docs/collect-logs-and-test-builds/) covers webhook testing, exporting and redacting logs for bug reports, and testing `:alpha` or `:develop` builds safely.
 - [Troubleshooting](/docs/troubleshooting/) starts from a symptom and leads to the smallest safe correction.
 
 ## Keep the paths clear

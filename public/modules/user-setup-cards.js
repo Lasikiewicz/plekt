@@ -8,9 +8,9 @@
 // Link Plex flow uses /api/users/:name/plex/link. settings-users.js renders an
 // empty [data-user-setup-card] slot in each card and calls refreshUserSetupCards().
 
-import { escapeAttribute, escapeHtml, platformIconMarkup } from "./utils.js?v=2.4.0.0.15";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.4.0.0.15";
-import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.15";
+import { escapeAttribute, escapeHtml, platformIconMarkup } from "./utils.js?v=2.4.0.2.1";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.4.0.2.1";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.2.1";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;
@@ -19,6 +19,7 @@ let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _status = new Map();
 let _servers = {};
 let _serverAddresses = {};
+let _adminServerList = [];
 let _adminServers = [];
 const _useConfirm = new Set();
 const _pickers = new Map();
@@ -45,29 +46,34 @@ async function requestJson(url, options = {}) {
 function linkRow(name, provider, link, personal = "none") {
   const label = PROVIDER_LABELS[provider];
   const remote = link ? escapeHtml(link.remoteUsername || link.remoteUserId) : "";
+  const serverIdAttr = link?.serverId ? ` data-setup-server-id="${escapeAttribute(link.serverId)}"` : "";
   const overridden = personal === "same_server" || personal === "other_server";
   const state = overridden ? ` <span class="status-dot is-warning">${personal === "other_server" ? "Overridden by their own connection to another server" : "Overridden by their own connection"}</span>` : "";
-  const confirming = _useConfirm.has(`${name}:${provider}`);
-  const useLink = personal === "same_server" ? `<button class="button-ghost button-small sync-action-btn" type="button" data-setup-use-link="${provider}">${confirming ? "Replace their connection" : "Use link"}</button>` : "";
+  const confirmKey = link?.serverId ? `${name}:${provider}:${link.serverId}` : `${name}:${provider}`;
+  const confirming = _useConfirm.has(confirmKey) || _useConfirm.has(`${name}:${provider}`);
+  const useLink = personal === "same_server" ? `<button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-use-link="${provider}">${confirming ? "Replace their connection" : "Use link"}</button>` : "";
   return `
     <div class="link-row">
       <span class="link-provider">${label}</span>
       <span class="link-remote">${remote}${state}</span>
-      <span class="link-actions">${useLink}<button class="link-button" type="button" data-setup-unlink="${provider}">Unlink</button></span>
+      <span class="link-actions">${useLink}<button class="link-button" type="button" data-setup-unlink="${provider}"${serverIdAttr}>Unlink</button></span>
     </div>`;
 }
 
 // A connected Emby/Jellyfin server the user has no link for: "Not linked" with
 // Link <server>, or the open picker of that server's linkable people.
-function unlinkedRow(name, provider, personal = "none") {
+function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
   const label = PROVIDER_LABELS[provider];
   const picker = _pickers.get(name);
+  const serverId = String(serverInfo?.serverId || "");
+  const serverIdAttr = serverId ? ` data-setup-server-id="${escapeAttribute(serverId)}"` : "";
   const otherServer = personal === "other_server";
   const warning = personal === "same_server"
     ? `<span class="message" data-tone="warning" role="alert">${escapeHtml(name)} has their own ${label} connection; linking replaces it.</span>`
-    : otherServer ? `<span class="message" data-tone="warning" role="alert">${escapeHtml(name)} has their own ${label} connection to another server, so it can't be replaced from here.</span>` : "";
-  if (picker?.provider !== provider) {
-    return `<div class="link-row"><span class="link-provider">${label}</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-link="${provider}">Link ${label}</button></div>`;
+    : otherServer ? `<span class="message" data-tone="muted" role="status">${escapeHtml(name)} also has their own ${label} connection to another server; both stay active side-by-side.</span>` : "";
+  const pickerMatches = picker?.provider === provider && (!serverId || !picker.serverId || picker.serverId === serverId);
+  if (!pickerMatches) {
+    return `<div class="link-row"><span class="link-provider">${label}</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-link="${provider}">Link ${label}</button></div>`;
   }
   let body;
   if (picker.status === "loading") body = `<span class="message" role="status">Looking for people on your ${label} server...</span>`;
@@ -80,7 +86,7 @@ function unlinkedRow(name, provider, personal = "none") {
           ${warning}
           <div class="link-picker-controls">
             <select class="field" data-setup-link-person aria-label="${label} account for ${escapeAttribute(name)}" ${picker.status === "saving" ? "disabled" : ""}>${options}</select>
-            <button class="button-primary is-ready button-small sync-action-btn" type="button" data-setup-link-confirm ${picker.status === "saving" || otherServer ? "disabled" : ""}>${picker.status === "saving" ? "Linking..." : `Link ${label}`}</button>
+            <button class="button-primary is-ready button-small sync-action-btn" type="button" data-setup-link-confirm ${picker.status === "saving" ? "disabled" : ""}>${picker.status === "saving" ? "Linking..." : `Link ${label}`}</button>
           </div>
           ${picker.status === "error" ? `<span class="message" data-tone="error" role="alert">${escapeHtml(picker.message)}</span>` : ""}`;
   }
@@ -157,6 +163,64 @@ function withRowNote(html, message) {
   return `${html.slice(0, at)}${note}${html.slice(at)}`;
 }
 
+function renderPlexMultiServerBreakdown(plexLinks = [], plexSetup = {}, adminPlexServers = []) {
+  if (adminPlexServers.length <= 1 && plexLinks.length <= 1) return "";
+  const statusByServerId = new Map((Array.isArray(plexSetup?.links) ? plexSetup.links : []).map((entry) => [entry.serverId, entry]));
+  const linkByServerId = new Map(plexLinks.map((entry) => [entry.serverId, entry]));
+  const entries = [];
+  const seen = new Set();
+  for (const srv of adminPlexServers) {
+    if (srv.serverId) seen.add(srv.serverId);
+    const link = linkByServerId.get(srv.serverId) || null;
+    const st = statusByServerId.get(srv.serverId);
+    entries.push({ serverId: srv.serverId, name: srv.serverName || srv.address || "Plex", link, linked: st?.state === "linked" });
+  }
+  for (const link of plexLinks) {
+    if (link.serverId && seen.has(link.serverId)) continue;
+    const st = statusByServerId.get(link.serverId);
+    entries.push({ serverId: link.serverId, name: "Unknown Plex server", link, linked: st?.state === "linked" });
+  }
+  if (!entries.length) return "";
+  return `<div class="plex-multi-server-list">${entries.map((entry) => {
+    const dot = entry.link
+      ? (entry.linked ? `<span class="status-dot is-ok">Signed in</span>` : `<span class="status-dot is-warning">Needs Link Plex</span>`)
+      : `<span class="status-dot">Not linked</span>`;
+    const unlinkBtn = entry.link
+      ? `<button class="link-button" type="button" data-setup-unlink="plex" data-setup-server-id="${escapeAttribute(entry.serverId)}">Unlink</button>`
+      : "";
+    return `<div class="plex-multi-server-item"><span>${escapeHtml(entry.name)}</span><span class="plex-multi-server-item-status">${dot}${unlinkBtn}</span></div>`;
+  }).join("")}</div>`;
+}
+
+function renderPersonalConnectionsGroup(name, connections = []) {
+  const personal = (Array.isArray(connections) ? connections : []).filter((entry) => entry && !entry.linkedViaAdmin);
+  if (!personal.length) return "";
+  const providerCounts = new Map();
+  for (const entry of personal) {
+    providerCounts.set(entry.provider, (providerCounts.get(entry.provider) || 0) + 1);
+  }
+  return `
+    <div class="user-setup-links">
+      <div class="setup-group">
+        <div class="setup-group-head"><b>Personal &amp; friend servers</b><span>Added by ${escapeHtml(name)} alongside your linked servers.</span></div>
+        <div class="link-list">
+          ${personal.map((entry) => {
+            const providerLabel = PROVIDER_LABELS[entry.provider] || entry.provider;
+            const serverLabel = entry.serverName || entry.address || providerLabel;
+            const ownership = entry.serverOwned === false ? "Shared server" : "Personal server";
+            const account = entry.account ? `${entry.account} (${ownership})` : ownership;
+            const hostLine = entry.address && entry.address !== serverLabel ? `${serverLabel} (${entry.address})` : serverLabel;
+            return `<div class="link-row">
+              <span class="link-provider">${escapeHtml(providerLabel)}</span>
+              <span class="link-remote">${escapeHtml(account)}<span class="link-server">${escapeHtml(hostLine)}</span></span>
+              <span class="status-dot is-ok">Active</span>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>`;
+}
+
 function renderSlot(slot, status) {
   const name = status.username;
   const links = Array.isArray(status.links) ? status.links : [];
@@ -164,29 +228,71 @@ function renderSlot(slot, status) {
   const overridden = ["emby", "jellyfin"].filter((provider) => byProvider(provider) && ["same_server", "other_server"].includes(status.personal?.[provider]));
   const importLine = describeImport(status.historyImport, { running: status.importRunning, overridden });
   const message = _messages.get(name);
+  const embyLikeRows = ["emby", "jellyfin"].flatMap((provider) => {
+    const adminList = _adminServerList.filter((srv) => srv.provider === provider);
+    const providerLinks = links.filter((link) => link.provider === provider);
+    if (adminList.length <= 1 && providerLinks.length <= 1) {
+      const link = byProvider(provider);
+      const html = link ? linkRow(name, provider, link, status.personal?.[provider]) : _servers[provider] ? unlinkedRow(name, provider, status.personal?.[provider]) : "";
+      return html ? [[provider, html, null]] : [];
+    }
+    const items = [];
+    const seenIds = new Set();
+    for (const srv of adminList) {
+      const matched = providerLinks.find((entry) => !srv.serverId || entry.serverId === srv.serverId) || null;
+      if (matched?.serverId) seenIds.add(matched.serverId);
+      const html = matched
+        ? linkRow(name, provider, matched, status.personal?.[provider])
+        : unlinkedRow(name, provider, status.personal?.[provider], srv);
+      items.push([provider, html, matched || { serverId: srv.serverId }]);
+    }
+    for (const link of providerLinks) {
+      if (link.serverId && seenIds.has(link.serverId)) continue;
+      items.push([provider, linkRow(name, provider, link, status.personal?.[provider]), link]);
+    }
+    return items;
+  });
+  const plexSetup = status.plexSetupDetails || status.plexSetup;
+  const adminPlexServers = _adminServerList.filter((srv) => srv.provider === "plex");
+  const plexLinks = links.filter((link) => link.provider === "plex");
+  const plexBreakdown = renderPlexMultiServerBreakdown(plexLinks, plexSetup, adminPlexServers);
+  const plexBaseHtml = plexRow(name, byProvider("plex"), plexSetup);
+  const plexHtml = plexBreakdown
+    ? plexBaseHtml.replace(/<\/div>\s*$/, `${plexBreakdown}</div>`)
+    : plexBaseHtml;
   const rows = [
-    ...["emby", "jellyfin"].map((provider) => [provider, byProvider(provider) ? linkRow(name, provider, byProvider(provider), status.personal?.[provider]) : _servers[provider] ? unlinkedRow(name, provider, status.personal?.[provider]) : ""]),
-    ["plex", plexRow(name, byProvider("plex"), status.plexSetup)],
+    ...embyLikeRows,
+    ["plex", plexHtml, null],
   ].filter(([, html]) => html);
   // A notice about one link goes under that row; anything else (or a row that
   // is no longer shown) goes at the end of the Links box.
   const rowMessage = message?.provider && rows.some(([provider]) => provider === message.provider) ? message : null;
   const cardMessage = rowMessage ? null : message;
   const captured = captureSlotInputs(slot);
+  let rowMessagePlaced = false;
   slot.innerHTML = `
     <div class="user-setup-links">
       ${importLine ? `<div class="import-line"><span class="message" data-tone="${importLine.tone}">${escapeHtml(importLine.text)}</span>${importLine.running ? `<span class="progress is-running" aria-hidden="true"><i></i></span>` : ""}${importLine.note ? `<span class="message" data-tone="${importLine.note.tone}">${escapeHtml(importLine.note.text)}</span>` : ""}</div>` : ""}
       <div class="setup-group">
         <div class="setup-group-head"><b>Links</b><span>Plays on these accounts go to ${escapeHtml(name)}.</span></div>
         <div class="link-list">
-          ${rows.map(([provider, html]) => {
-            const row = withServerLine(html, linkServerLabel(provider, byProvider(provider), _serverAddresses));
-            return rowMessage?.provider === provider ? withRowNote(row, rowMessage) : row;
+          ${rows.map(([provider, html, targetLink]) => {
+            if (!targetLink) {
+              const row = withServerLine(html, linkServerLabel(provider, byProvider(provider), _serverAddresses));
+              return rowMessage?.provider === provider ? withRowNote(row, rowMessage) : row;
+            }
+            const row = withServerLine(html, linkServerLabel(provider, targetLink, _serverAddresses, _adminServerList));
+            const matchesMsg = rowMessage?.provider === provider
+              && !rowMessagePlaced
+              && (!rowMessage.serverId || !targetLink?.serverId || rowMessage.serverId === targetLink.serverId);
+            if (matchesMsg) rowMessagePlaced = true;
+            return matchesMsg ? withRowNote(row, rowMessage) : row;
           }).join("")}
         </div>
       </div>
       <p class="message" role="status" aria-live="polite" data-tone="${cardMessage?.tone || "muted"}" data-setup-card-status>${escapeHtml(cardMessage?.text || "")}</p>
     </div>
+    ${renderPersonalConnectionsGroup(name, status.connections)}
     ${status.hasPassword ? "" : `
     <div class="user-options-grid">
       <form class="user-option user-option-card" data-setup-password-form autocomplete="off" data-lpignore="true" data-1p-ignore="true">
@@ -222,7 +328,8 @@ function renderHeaderServers() {
   for (const card of document.querySelectorAll("#usersList [data-user-card]")) {
     const cell = card.querySelector("[data-user-card-servers]");
     if (!cell) continue;
-    const servers = card.hasAttribute("data-install-admin") ? _adminServers : _status.get(card.getAttribute("data-user-card") || "")?.mediaServers;
+    const userStatus = _status.get(card.getAttribute("data-user-card") || "");
+    const servers = card.hasAttribute("data-install-admin") ? _adminServers : (userStatus?.connections?.length ? userStatus.connections : userStatus?.mediaServers);
     // Three fixed slots (Plex, Emby, Jellyfin), empty ones kept, so a server
     // sits at the same place on every card.
     const icons = serverIcons(servers);
@@ -271,7 +378,10 @@ export async function refreshUserSetupCards() {
     _status = new Map((Array.isArray(body.users) ? body.users : []).map((status) => [status.username, status]));
     _servers = body.servers && typeof body.servers === "object" ? body.servers : {};
     _serverAddresses = body.serverAddresses && typeof body.serverAddresses === "object" ? body.serverAddresses : {};
-    _adminServers = Array.isArray(body.admin?.mediaServers) ? body.admin.mediaServers : [];
+    _adminServerList = Array.isArray(body.adminServers) ? body.adminServers : [];
+    _adminServers = Array.isArray(body.admin?.connections) && body.admin.connections.length
+      ? body.admin.connections
+      : (Array.isArray(body.admin?.mediaServers) ? body.admin.mediaServers : []);
     clearFinishedImportNotices();
     renderAll();
     scheduleImportPoll();
@@ -281,8 +391,8 @@ export async function refreshUserSetupCards() {
 }
 
 // provider: the link row the notice belongs to ("" for the card).
-function setMessage(name, text, tone = "muted", provider = "") {
-  if (text) _messages.set(name, { text, tone, provider });
+function setMessage(name, text, tone = "muted", provider = "", serverId = "") {
+  if (text) _messages.set(name, { text, tone, provider, serverId });
   else _messages.delete(name);
   const status = _status.get(name);
   const slot = slotFor(name);
@@ -294,7 +404,7 @@ function updateLinks(name, links) {
   if (status && Array.isArray(links)) _status.set(name, { ...status, links });
 }
 
-async function unlink(name, provider, button) {
+async function unlink(name, provider, button, serverId = "") {
   if (button.dataset.confirm !== "1") {
     button.dataset.confirm = "1";
     button.textContent = "Confirm unlink";
@@ -305,32 +415,38 @@ async function unlink(name, provider, button) {
     }, 5000);
     return;
   }
-  const link = (_status.get(name)?.links || []).find((entry) => entry.provider === provider);
+  const link = (_status.get(name)?.links || []).find((entry) => entry.provider === provider && (!serverId || entry.serverId === serverId));
   if (!link) return;
-  setMessage(name, `Unlinking ${PROVIDER_LABELS[provider]}...`, "muted", provider);
+  setMessage(name, `Unlinking ${PROVIDER_LABELS[provider]}...`, "muted", provider, link.serverId);
   const { response, body } = await requestJson(`/api/users/${encodeURIComponent(name)}/links`, {
     method: "POST",
     body: JSON.stringify({ action: "remove", provider, serverId: link.serverId, remoteUserId: link.remoteUserId }),
   }).catch((error) => ({ response: { ok: false }, body: { error: error.message } }));
-  if (!response.ok) return setMessage(name, setupErrorMessage(body, "Could not unlink."), "error", provider);
+  if (!response.ok) return setMessage(name, setupErrorMessage(body, "Could not unlink."), "error", provider, link.serverId);
   updateLinks(name, body.links);
   const plexNote = provider === "plex" ? " Their Plex sign-in is disabled so another user can link that account." : "";
   setMessage(name, `${PROVIDER_LABELS[provider]} unlinked.${plexNote} ${name}'s watch history is kept.`, "success", provider);
+  if (link.serverId && _messages.has(name)) _messages.get(name).serverId = link.serverId;
+  refreshUserSetupCards();
 }
 
-async function openLinkPicker(name, provider) {
-  _pickers.set(name, { provider, status: "loading" });
+async function openLinkPicker(name, provider, serverId = "") {
+  _pickers.set(name, { provider, serverId, status: "loading" });
   setMessage(name, "");
   const { response, body } = await requestJson("/api/users/server-people")
     .catch((error) => ({ response: { ok: false }, body: { error: error.message } }));
-  if (_pickers.get(name)?.provider !== provider) return;
-  const section = body?.[provider];
+  const active = _pickers.get(name);
+  if (active?.provider !== provider || (serverId && active?.serverId !== serverId)) return;
+  const serverList = Array.isArray(body?.servers)
+    ? body.servers.filter((entry) => entry?.provider === provider)
+    : (Array.isArray(body?.[provider]?.servers) ? body[provider].servers : []);
+  const section = (serverId && serverList.find((entry) => entry.serverId === serverId)) || body?.[provider];
   let picker;
-  if (!response.ok) picker = { provider, status: "error", message: setupErrorMessage(body, "Could not list the people on your server.") };
-  else if (section?.error) picker = { provider, status: "error", message: section.error.message || "Plekt could not list these users." };
+  if (!response.ok) picker = { provider, serverId, status: "error", message: setupErrorMessage(body, "Could not list the people on your server.") };
+  else if (section?.error) picker = { provider, serverId, status: "error", message: section.error.message || "Plekt could not list these users." };
   else {
     const people = linkablePeople(section);
-    picker = { provider, status: "ready", people, selected: people[0]?.remoteUserId || "" };
+    picker = { provider, serverId, status: "ready", people, selected: people[0]?.remoteUserId || "" };
   }
   _pickers.set(name, picker);
   setMessage(name, "");
@@ -352,15 +468,16 @@ async function confirmLink(name) {
     return setMessage(name, "");
   }
   _pickers.delete(name);
-  linked(name, picker.provider, body);
+  linked(name, picker.provider, body, person.serverId);
 }
 
-function linked(name, provider, body) {
+function linked(name, provider, body, serverId = "") {
   const label = PROVIDER_LABELS[provider];
   updateLinks(name, body.links);
   const replaced = body.replacedPersonal ? ` Their own ${label} connection was disconnected.` : "";
   const imported = body.historyImport?.queued ? ` Their past ${label} history is being imported.` : "";
   setMessage(name, `${label} linked.${replaced}${imported} New ${label} plays go to ${name}.`, "success", provider);
+  if (serverId && _messages.has(name)) _messages.get(name).serverId = serverId;
   // "...is being imported" is cleared once the import finishes; the import line then has the result.
   if (body.historyImport?.queued && _messages.has(name)) _messages.get(name).untilImportDone = true;
   refreshUserSetupCards();
@@ -368,24 +485,25 @@ function linked(name, provider, body) {
 
 // "Use link" on a link their own connection overrides: asks once, then replaces
 // the connection with the link and imports, the same request as Link.
-async function useLink(name, provider) {
+async function useLink(name, provider, serverId = "") {
   const label = PROVIDER_LABELS[provider];
-  const key = `${name}:${provider}`;
+  const key = serverId ? `${name}:${provider}:${serverId}` : `${name}:${provider}`;
   if (!_useConfirm.has(key)) {
     _useConfirm.add(key);
     setMessage(name, `${name} has their own ${label} connection; using the link replaces it and imports their ${label} history. Click Replace their connection to confirm.`, "warning", provider);
+    if (serverId && _messages.has(name)) _messages.get(name).serverId = serverId;
     return;
   }
   _useConfirm.delete(key);
-  const link = (_status.get(name)?.links || []).find((entry) => entry.provider === provider);
+  const link = (_status.get(name)?.links || []).find((entry) => entry.provider === provider && (!serverId || entry.serverId === serverId));
   if (!link) return;
-  setMessage(name, `Replacing ${name}'s own ${label} connection...`, "muted", provider);
+  setMessage(name, `Replacing ${name}'s own ${label} connection...`, "muted", provider, link.serverId);
   const { response, body } = await requestJson(`/api/users/${encodeURIComponent(name)}/links`, {
     method: "POST",
     body: JSON.stringify({ action: "add", provider, serverId: link.serverId, remoteUserId: link.remoteUserId, remoteUsername: link.remoteUsername || "", replacePersonal: true }),
   }).catch((error) => ({ response: { ok: false }, body: { error: error.message } }));
-  if (!response.ok) return setMessage(name, setupErrorMessage(body, `Could not use the ${label} link.`), "error", provider);
-  linked(name, provider, body);
+  if (!response.ok) return setMessage(name, setupErrorMessage(body, `Could not use the ${label} link.`), "error", provider, link.serverId);
+  linked(name, provider, body, link.serverId);
 }
 
 function stopPlexFlow(name) {
@@ -481,13 +599,16 @@ function cancelUseConfirm(event) {
   if (!_useConfirm.size) return;
   const target = event.target instanceof Element ? event.target : null;
   const button = target?.closest("[data-setup-use-link]");
-  const keep = button ? `${button.closest("[data-user-setup-card]")?.getAttribute("data-user-setup-card") || ""}:${button.getAttribute("data-setup-use-link")}` : "";
+  const slotName = button?.closest("[data-user-setup-card]")?.getAttribute("data-user-setup-card") || "";
+  const provider = button?.getAttribute("data-setup-use-link") || "";
+  const serverId = button?.getAttribute("data-setup-server-id") || "";
+  const keep = button ? (serverId ? `${slotName}:${provider}:${serverId}` : `${slotName}:${provider}`) : "";
   for (const key of [..._useConfirm]) {
     if (key === keep) continue;
     _useConfirm.delete(key);
-    const name = key.slice(0, key.lastIndexOf(":"));
+    const name = key.split(":")[0] || "";
     if (_messages.get(name)?.tone === "warning") setMessage(name, "");
-    else setMessage(name, _messages.get(name)?.text || "", _messages.get(name)?.tone, _messages.get(name)?.provider);
+    else setMessage(name, _messages.get(name)?.text || "", _messages.get(name)?.tone, _messages.get(name)?.provider, _messages.get(name)?.serverId);
   }
 }
 
@@ -500,16 +621,16 @@ export function bindUserSetupCards(list, { authHeaders } = {}) {
     if (!slot) return;
     const name = slot.getAttribute("data-user-setup-card") || "";
     const linkButton = target.closest("[data-setup-link]");
-    if (linkButton) return void openLinkPicker(name, linkButton.getAttribute("data-setup-link"));
+    if (linkButton) return void openLinkPicker(name, linkButton.getAttribute("data-setup-link"), linkButton.getAttribute("data-setup-server-id") || "");
     if (target.closest("[data-setup-link-confirm]")) return void confirmLink(name);
     if (target.closest("[data-setup-link-cancel]")) {
       _pickers.delete(name);
       return void setMessage(name, "");
     }
     const useButton = target.closest("[data-setup-use-link]");
-    if (useButton) return void useLink(name, useButton.getAttribute("data-setup-use-link"));
+    if (useButton) return void useLink(name, useButton.getAttribute("data-setup-use-link"), useButton.getAttribute("data-setup-server-id") || "");
     const unlinkButton = target.closest("[data-setup-unlink]");
-    if (unlinkButton) return void unlink(name, unlinkButton.getAttribute("data-setup-unlink"), unlinkButton);
+    if (unlinkButton) return void unlink(name, unlinkButton.getAttribute("data-setup-unlink"), unlinkButton, unlinkButton.getAttribute("data-setup-server-id") || "");
     const plexButton = target.closest("[data-setup-plex]");
     if (plexButton) {
       const action = plexButton.getAttribute("data-setup-plex");

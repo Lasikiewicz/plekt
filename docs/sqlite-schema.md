@@ -25,19 +25,19 @@ identity. Mirror uses it to protect newly seen items.
 | --- | --- | --- | --- |
 | `revoked_sessions` | Install-wide SHA-256 hashes of logged-out cookies with their original expiry; shared across tenant contexts and processes | logout (also prunes expired rows) | session verification |
 | `user_server_links` | Admin database only: links from a Plekt user to a person on the admin's Emby/Jellyfin/Plex server (unique per provider + server ID + remote user ID); no secrets; in the admin's backups (`userServerLinks`) | `utils/userLinks.js` via `routes/userSetup.js` | `routes/userSetup.js` |
-| `watch_history` | Canonical watch records (one row per unique watched item) | webhook `completed`/`unplayed`, scheduled catch-up, import | history endpoints, dashboard |
-| `live_tracking_cache` | Snapshot of currently-playing sessions from the scheduler | elected worker only | `handleNowPlaying` |
-| `active_sessions` | Live sessions from webhook `active` events (5-min TTL) | webhook `active` phase | `handleNowPlaying`, `active-sessions` |
-| `playback_progress` | Resume position records | webhook `ended`, sync orchestrator | resume propagation |
+| `watch_history` | Canonical watch records (one row per unique watched item), plus `source_connection_id`, `source_server_id`, and `sync_dispatch_json` | webhook `completed`/`unplayed`, scheduled catch-up, import | history endpoints, dashboard |
+| `live_tracking_cache` | Snapshot of currently-playing sessions from the scheduler, scoped with `connection_id` and `server_id` (`idx_live_tracking_connection`) | elected worker only | `handleNowPlaying` |
+| `active_sessions` | Live sessions from webhook `active` events (5-min TTL), scoped with `connection_id` and `server_id` (`idx_active_sessions_connection`) | webhook `active` phase | `handleNowPlaying`, `active-sessions` |
+| `playback_progress` | Resume position records, plus `source_connection_id`, `source_server_id`, and `sync_dispatch_json` | webhook `ended`, sync orchestrator | resume propagation |
 | `split_episode_repair_log` | Undo log of Repair Split Episode Shows: one row per rekeyed `watch_history` row (`row_key` = row id) or `playback_progress` row (`row_key` = old `media_key`), with old and new ids and keys, the run's backup name, and `reverted_at` once undone | `applySplitEpisodeRepair` | `undoSplitEpisodeRepair`, `listSplitEpisodeRepairRuns` (`utils/splitEpisodeRepair.js`) |
-| `up_next_provider_items` | Latest generation of provider Resume/Continue Watching/Next Up observations, keyed by provider feed and native item ID | scheduled provider feed sync | unified Up Next builder, source-ledger mutation lookup |
-| `up_next_provider_feed_state` | Per-provider/feed generation, completion, freshness, count, cursor, retry, and redacted error state | scheduled provider feed sync | Up Next cache/status response |
-| `up_next_library_items` | Last library answer per Up Next library lookup (30-day window): the native item id, or an empty id for "not in this library", with `resolved_at` | Up Next library lookup and its background top-up | the same lookup in every process and after a restart; an answer past its 6-hour (found) or 2-hour (missing) TTL is still used while the top-up asks again, and while a provider cannot answer only a found id is kept |
+| `up_next_provider_items` | Latest generation of provider Resume/Continue Watching/Next Up observations, keyed by `(provider, connection_id, feed_kind, provider_item_id)` | scheduled provider feed sync | unified Up Next builder, source-ledger mutation lookup |
+| `up_next_provider_feed_state` | Per-connection `(provider, connection_id, feed_kind)` generation, completion, freshness, count, cursor, retry, and redacted error state | scheduled provider feed sync | Up Next cache/status response |
+| `up_next_library_items` | Last library answer per Up Next library lookup (30-day window), indexed by `(provider, connection_id)` (`idx_up_next_library_items_provider_connection`): the native item id, or an empty id for "not in this library", with `resolved_at` | Up Next library lookup and its background top-up | the same lookup in every process and after a restart; an answer past its 6-hour (found) or 2-hour (missing) TTL is still used while the top-up asks again, and while a provider cannot answer only a found id is kept |
 | `dropped_titles` | Shows and movies dropped on purpose: one row per title with show/movie id and title aliases, title snapshot and `dropped_at`. Permanent and uncapped (unlike Up Next dismissals); never changes watch history. Included in full and portable backups; cleared by the Watch History and factory wipes | `droppedTitles.js` | Up Next projection filter |
 | `dropped_title_tracker_state` | Per-provider dropped-title intents, un-drop tombstones, previous Simkl status and identity aliases; `sending` rows use `updated_at` as a heartbeated claim fenced by account/connection/action/state. Pending failures retain their one-hour retry clock across metadata refreshes and restarts | dropped-title tracker sync | conflict resolution and outbound retries |
 | `dropped_title_tracker_cursors` | Last validated dropped-list activity and account-bound snapshot cursor | dropped-title tracker sync | complete-snapshot change detection |
 | `playstate` | Per-item watched/unwatched state for sync targets | sync orchestrator | sync orchestrator |
-| `manual_watch_reviews` | Provider watched flags awaiting an administrator date decision, plus source mismatch notices with separate dismiss handling | scheduled library sync, incoming episode mismatch checks, Manual Watch review page | Manual Watch review page |
+| `manual_watch_reviews` | Provider watched flags awaiting an administrator date decision, plus source mismatch notices with separate dismiss handling; carries `connection_id` and `server_id` (`idx_manual_watch_reviews_connection`) | scheduled library sync, incoming episode mismatch checks, Manual Watch review page | Manual Watch review page |
 | `sync_history` | Permanent log of sync dispatch results, with `activity_group_key` for grouped movie/show activity and `activity_item_key` for latest-result selection per movie/episode | sync outcome changes | sync-history and sync-activity endpoints |
 
 | `runtime_state` | Single-row JSON blob - last cron time, force-sync state/log, `nowPlayingRefresh` signal | scheduler, force-sync, webhooks | dashboard polling |
@@ -53,7 +53,7 @@ identity. Mirror uses it to protect newly seen items.
 | `anidb_provider_state` | Singleton persistent next request time, cooldown and fenced request lease shared by web/worker processes | AniDB gateway | AniDB gateway |
 | `media_auth_devices` | Stable per-provider client identities used by managed account connections | media auth routes | Plex/Emby/Jellyfin authentication clients |
 | `media_auth_flows` | Expiring, browser-bound account authorization attempts | media auth routes | media auth polling/completion |
-| `media_connections` | Active encrypted provider token and verified remote identity; nullable `server_owned` records Plex server ownership from plex.tv (`1` owner, `0` non-owner, `NULL` unknown; migration 62) | media auth routes, Plex ownership backfill | runtime media-server config adapter |
+| `media_connections` | Active encrypted provider token and verified remote identity; nullable `server_owned` records Plex server ownership from plex.tv (`1` owner, `0` non-owner, `NULL` unknown; migration 62); migration 67 replaced the single-provider unique index with `media_connections_one_enabled_server(provider, server_id)` and `media_connections_provider_status` | media auth routes, Plex ownership backfill | runtime media-server config adapter |
 | `tracker_connections` | Encrypted Trakt OAuth connection plus initial-sync policy/cursor state. The row `id` is the connection generation: token refresh and same-account re-auth keep it; a different account or a reconnect after disconnect gets a new one and clears that provider's item state, play ledger, write intents and rating source/queue/run rows. `connected_at` is when the current generation was connected (older backlog rows are not sent to it); `initial_sync_json` and `full_sync_json` hold durable first-import and optional full-sync progress, reset with the generation (migration 59) | tracker auth routes | scheduled tracker sync and outbound dispatcher (fenced to the generation they started on) |
 | `tracker_auth_flows` | Expiring Trakt/Simkl device-code authorization attempts; `expected_connection_id` (migration 57) binds completion to the generation present at start (`''` for none), and legacy pending flows without it are expired. Simkl polling claims and increased intervals are persisted; terminal failures retire the flow as expired | tracker auth routes | tracker auth polling/completion |
 | `tracker_item_state` | Last observed Trakt state/timestamp and echo-suppression markers per canonical item | tracker sync/dispatcher | Trakt change detection |
@@ -62,9 +62,9 @@ identity. Mirror uses it to protect newly seen items.
 | `tracker_write_intents` | Durable outbound tracker writes (per watch record, action and date) with destination account, attempts, status, remote acknowledgement and 30-day lazy cleanup after settling; `tracker_item_state.last_outbound_intent_id` points at the latest | Trakt client send wrapper, upgrade migration 56 | pending dispatch queue, history correlation, Sync Attention |
 | `tracker_observation_cursors` | Simkl activity cursor and activity envelope, scoped to connection generation/account; committed atomically with observations | gated Simkl observation repository | delta reads, restart recovery |
 | `tracker_observations` | Durable Simkl watched/rating/review inbox; pending, observed, applied, review or dismissed; deltas merge and never delete omissions; `attention_required` separates actionable delta reviews from retained baseline evidence | gated Simkl observation repository | shared watched transitions, Sync Attention; account replacement/disconnect clears the account's rows |
-| `personal_rating_sources` | Last per-provider personal-rating observation, snapshot generation, conflict status, and outbound echo markers | rating snapshot/queue worker | rating reconciliation and status |
-| `personal_rating_sync_queue` | Durable latest-intent personal-rating writes with leases, retries, and outcomes | local rating actions, rating push/reconcile | rating queue worker and status |
-| `personal_rating_sync_runs` | Per-provider baseline/import generation and scan counters | rating snapshot worker | rating status and missing-row safety |
+| `personal_rating_sources` | Last per-connection `(provider, connection_id, media_key)` personal-rating observation, snapshot generation (`idx_personal_rating_sources_snapshot`), conflict status, and outbound echo markers | rating snapshot/queue worker | rating reconciliation and status |
+| `personal_rating_sync_queue` | Durable latest-intent personal-rating writes per `(provider, connection_id, media_key)` with leases, retries, and outcomes | local rating actions, rating push/reconcile | rating queue worker and status |
+| `personal_rating_sync_runs` | Per-connection `(provider, connection_id)` baseline/import generation and scan counters | rating snapshot worker | rating status and missing-row safety |
 | `personal_watchlist` | Canonical present-set of local movie/TV watchlist rows | personal-media actions, watched completion hook | Watchlist page, watchlist sync |
 | `personal_watchlist_meta` | Singleton monotone canonical watchlist revision | watchlist repository | mutation ordering and queue intent |
 | `personal_watchlist_mutations` | Append-only present/absent mutations, including removal tombstones and origin/reason | local/provider/watched/restore paths | latest desired state, reconciliation |
@@ -75,10 +75,10 @@ identity. Mirror uses it to protect newly seen items.
 | `personal_lists` / `personal_list_items` | Playlists (formerly Custom Lists), each Movies, TV, or Mixed, and their ordered movie and episode items, with soft delete for Recently deleted | personal-media list actions | Playlists page, playlist sync |
 | `personal_list_handoffs` | Titles an automatic playlist removed as watched and never adds back | `playlistWatched.js` | playlist rule engine |
 | `personal_list_item_exclusions` | Episodes of a pre-conversion show item removed in an app (no new rows) | playlist pull engine (before migration 44) | show-to-episodes conversion |
-| `personal_list_targets` | Which apps each playlist targets, remote playlist id, and sync/not-found state | playlist routes and sync engine | playlist sync, status |
-| `personal_list_entry_ledger` | Per-remote-entry record of what Plekt last wrote or saw | playlist sync engine | app-side change detection |
-| `personal_list_item_availability` | Per-item, per-app library availability from the last push | playlist push engine | "Missing from <app>" notes |
-| `personal_list_held_changes` | App-side mass removals or deletions held for confirmation | playlist pull engine | confirm/discard of held changes |
+| `personal_list_targets` | Which server connections `(list_id, provider, connection_id)` each playlist targets, remote playlist id, and sync/not-found state | playlist routes and sync engine | playlist sync, status |
+| `personal_list_entry_ledger` | Per-remote-entry record `(list_id, provider, connection_id, remote_entry_id)` of what Plekt last wrote or saw (`idx_personal_list_entry_ledger_item`) | playlist sync engine | app-side change detection |
+| `personal_list_item_availability` | Per-item, per-connection `(list_id, media_key, provider, connection_id)` library availability from the last push | playlist push engine | "Missing from <app>" notes |
+| `personal_list_held_changes` | App-side mass removals or deletions held for confirmation per `(list_id, provider, connection_id, kind)` | playlist pull engine | confirm/discard of held changes |
 | `loop_keys` | Loop-detection KV with TTL; expired rows deleted each tick by `pruneExpiredLoopKeys` | sync orchestrator | sync orchestrator |
 | `watch_audit_events` | Audit trail of source events and watch changes; source-event payloads older than 90 days are cleared each tick (summary columns kept), and routine source-event payloads are trimmed at write | webhook ingest (`routes/sync.js`) and watch transitions | audit views, debug details |
 | `poster_cache` | Cached artwork metadata (binaries in `data/media/`). Indexed on `(media_key, variant, updated_at_ms)` and `(storage_path)` by migration 64, because every poster read looks a row up by one of them | poster handler | poster resolution |
@@ -175,11 +175,91 @@ each applied id in `schema_migrations`. Existing databases that already have a m
 column still record the migration id after the idempotent check succeeds, so every
 database converges on the same ledger.
 
+## Multi-server schema scoping (Migration 67)
+
+Migration 67 (`server/src/db.js`) transitions the database from one active connection per
+provider to per-connection isolation identified by `connection_id`:
+
+- **`media_connections` indexes:** drops `media_connections_one_enabled_provider`, adds
+  the partial unique index `media_connections_one_enabled_server(provider, server_id)`
+  (`WHERE status IN ('connected', 'reauth_required', 'legacy')`), and adds
+  `media_connections_provider_status(provider, status, updated_at DESC)`.
+- **Per-connection primary/foreign keys (`connection_id`):** backfills existing rows from
+  each provider's primary active connection and rebuilds/updates:
+  - `up_next_provider_items` — PK `(provider, connection_id, feed_kind, provider_item_id)`,
+    rebuilt index `idx_up_next_provider_items_feed(provider, connection_id, feed_kind, feed_generation)`
+  - `up_next_provider_feed_state` — PK `(provider, connection_id, feed_kind)`
+  - `up_next_library_items` — `connection_id` column + `idx_up_next_library_items_provider_connection(provider, connection_id)`
+  - `up_next_rail_seeds` — PK `(provider, connection_id, provider_item_id)`
+  - `personal_rating_sources` — PK `(provider, connection_id, media_key)`, rebuilt index
+    `idx_personal_rating_sources_snapshot(provider, connection_id, last_snapshot_generation, remote_state)`
+  - `personal_rating_sync_queue` — PK `(provider, connection_id, media_key)`
+  - `personal_rating_sync_runs` — PK `(provider, connection_id)`
+  - `personal_list_targets` — PK `(list_id, provider, connection_id)`
+  - `personal_list_entry_ledger` — PK `(list_id, provider, connection_id, remote_entry_id)`,
+    composite FK `(list_id, provider, connection_id)` → `personal_list_targets(list_id, provider, connection_id) ON DELETE CASCADE`,
+    rebuilt index `idx_personal_list_entry_ledger_item(list_id, provider, connection_id, provider_item_id)`
+  - `personal_list_item_availability` — PK `(list_id, media_key, provider, connection_id)`
+  - `personal_list_held_changes` — PK `(list_id, provider, connection_id, kind)`,
+    composite FK `(list_id, provider, connection_id)` → `personal_list_targets(list_id, provider, connection_id) ON DELETE CASCADE`
+- **Source-scoped operational tables:** adds `connection_id`, `server_id`, and
+  `idx_*_connection(connection_id)` to `manual_watch_reviews`
+  (`idx_manual_watch_reviews_connection`), `active_sessions`
+  (`idx_active_sessions_connection`), and `live_tracking_cache`
+  (`idx_live_tracking_connection`).
+- **Source and dispatch telemetry columns:** adds `sync_dispatch_json`,
+  `source_connection_id`, and `source_server_id` to `watch_history` and
+  `playback_progress`.
+
+## `watch_history` and `playback_progress` dispatch telemetry (`sync_dispatch_json`)
+
+`server/src/utils/syncHistoryTelemetry.js` writes structured v1 dispatch telemetry into
+`sync_dispatch_json` alongside the legacy `sync_dispatch_telemetry` text column via
+`serializeDispatchTelemetry()`, and records the originating `source_connection_id` and
+`source_server_id` on `watch_history` and `playback_progress`.
+
+`createDispatchTelemetry()` normalizes `sync_dispatch_json` to:
+
+```json
+{
+  "v": 1,
+  "origin": "plex",
+  "originConnectionId": "<connection_id>",
+  "originServerId": "<server_id>",
+  "action": "watched",
+  "media": "<title>",
+  "loopCheck": "...",
+  "status": "success",
+  "details": "...",
+  "ingestPath": "...",
+  "sourceEvent": "...",
+  "settled": true,
+  "forceSyncResolved": false,
+  "retry": { "count": 0, "exhausted": false, "note": "" },
+  "targets": [
+    {
+      "target": "emby",
+      "connectionId": "<connection_id>",
+      "serverId": "<server_id>",
+      "serverName": "<label>",
+      "kind": "watched",
+      "status": "success",
+      "detail": "..."
+    }
+  ]
+}
+```
+
+`parseDispatchTelemetry()` reads `sync_dispatch_json` (`v === 1`) first (backfilling empty
+`originConnectionId` / `originServerId` from the row's `source_connection_id` /
+`source_server_id`) and falls back to parsing `sync_dispatch_telemetry` for legacy rows.
+`retry` is `null` when absent, and `targets[].kind` is `"watched"` or `"progress"`.
+
 ## `up_next_provider_items` and `up_next_provider_feed_state`
 
 The provider tables are a rebuildable source ledger, not a second watch-history store.
-`up_next_provider_items` keeps one row per `(provider, feed_kind, provider_item_id)` in
-the currently active feed generation. It retains canonical identity hints (IMDb/TMDB/
+`up_next_provider_items` keeps one row per `(provider, connection_id, feed_kind, provider_item_id)` in
+the currently active feed generation (indexed by `idx_up_next_provider_items_feed`). It retains canonical identity hints (IMDb/TMDB/
 TVDB IDs and series IDs), episode coordinates, source timestamps, progress, poster
 metadata, and the native IDs needed for later provider writes. `provider_ids_json` is
 normalized metadata rather than a raw provider response.
@@ -201,13 +281,15 @@ local queue, while the next scheduled provider catch-up repopulates source obser
 Written by `upsertLiveTrackingCache` in `server/src/utils/dataRepo.js` (the data repository):
 
 ```
-session_id     TEXT PRIMARY KEY  -- e.g. "plex:<id>:<season>:<episode>"
-title          TEXT
-source_platform TEXT             -- "plex" | "emby" | "jellyfin"
-last_progress  REAL              -- 0..100
-updated_at     INTEGER           -- epoch ms
-completed_at   INTEGER           -- NULL while playing; set when progress ≥ 90 then session disappears
-payload_json   TEXT              -- full session object (offset, duration, IDs, raw)
+session_id      TEXT PRIMARY KEY  -- e.g. "plex:<id>:<season>:<episode>"
+title           TEXT
+source_platform TEXT              -- "plex" | "emby" | "jellyfin"
+connection_id   TEXT              -- media_connections.id ('' for legacy/unscoped)
+server_id       TEXT              -- remote server identifier
+last_progress   REAL              -- 0..100
+updated_at      INTEGER           -- epoch ms
+completed_at    INTEGER           -- NULL while playing; set when progress ≥ 90 then session disappears
+payload         TEXT              -- JSON session object (offset, duration, IDs, raw)
 ```
 
 `handleNowPlaying` filters `WHERE completed_at IS NULL`. Rows with `completed_at`
@@ -345,18 +427,19 @@ write against the media servers plus the registry's rating-capable trackers, and
 other provider (from a restore or a downgrade) are kept but never claimed, retried, listed or
 counted.
 
-`personal_rating_sources` stores the latest observation for each provider/media key,
-including the provider item ID, remote rated/unrated state, snapshot generation,
-last inbound timestamp, last outbound intent marker, and a bounded error/status.
+`personal_rating_sources` stores the latest observation for each `(provider, connection_id, media_key)`,
+including the provider item ID, remote rated/unrated state, snapshot generation
+(`idx_personal_rating_sources_snapshot`), last inbound timestamp, last outbound intent marker,
+and a bounded error/status.
 
-`personal_rating_sync_queue` has one row per provider/media key. A newer local or
+`personal_rating_sync_queue` has one row per `(provider, connection_id, media_key)`. A newer local or
 reconcile intent replaces the older pending intent, which prevents stale ratings
 from being delivered after a quick edit/remove sequence. `processing` rows have a
 lease owner and expiry so a crashed worker can be reclaimed; transient failures use
 `failed` plus `next_attempt_at`, while `not_found` and `reauth_required` await an
 explicit retry.
 
-`personal_rating_sync_runs` records one current snapshot generation per provider,
+`personal_rating_sync_runs` records one current snapshot generation per `(provider, connection_id)`,
 its baseline/import mode, completion marker, counts, cursor, and last error. Missing
 remote ratings are only treated as clears after a previous complete generation, so
 an incomplete provider response cannot bulk-clear local ratings.
@@ -445,31 +528,32 @@ old newest-first order; they have no target rows, so they stay Plekt-only.
 - `personal_list_item_exclusions`: episodes of a pre-conversion show item removed in an app.
   Only the show conversion reads it now; nothing writes new rows. Cascades when the show
   item is removed.
-- `personal_list_targets`: one row per app a playlist targets, with the remote playlist id
-  and last seen name. `desired_state = 'absent'` keeps a deselected app's row (and its
-  remote id) until that app's playlist is deleted. `not_found_passes` / `missing_since`
+- `personal_list_targets`: one row per `(list_id, provider, connection_id)` a playlist targets, with the remote playlist id
+  and last seen name. `desired_state = 'absent'` keeps a deselected connection's row (and its
+  remote id) until that connection's playlist is deleted. `not_found_passes` / `missing_since`
   count definite not-found reads, since one not-found is never a deletion.
-  `unidentified_count` is how many entries of that app's playlist the last pull could not
-  identify (left in the app untouched; the Playlists page shows a note per app).
+  `unidentified_count` is how many entries of that connection's playlist the last pull could not
+  identify (left in the app untouched; the Playlists page shows a note per server).
 - `personal_list_entry_ledger`: what Plekt last wrote or saw per remote entry
-  (`remote_entry_id` is Plex `playlistItemID` or Emby/Jellyfin `PlaylistItemId`). App-side
+  (`(list_id, provider, connection_id, remote_entry_id)`, indexed by `idx_personal_list_entry_ledger_item`;
+  `remote_entry_id` is Plex `playlistItemID` or Emby/Jellyfin `PlaylistItemId`). App-side
   changes are diffed against this ledger, never against the other side's live state, so
   Plekt's own writes are not re-imported. `absent_reads` counts consecutive reads missing
-  the entry, since one short read never drives a removal. Cascades from its target row.
-- `personal_list_item_availability`: whether each item resolved in each targeted app's
-  library on the last push (`available` / `missing`, with a `reason`; `episode_count` was for
+  the entry, since one short read never drives a removal. Cascades from its target row
+  via `(list_id, provider, connection_id)`.
+- `personal_list_item_availability`: whether each item resolved in each targeted connection's
+  library on the last push (`(list_id, media_key, provider, connection_id)`; `available` / `missing`, with a `reason`; `episode_count` was for
   the retired series items). A lookup that failed leaves the previous row; an item the app playlist still
   holds counts as available even when the lookup missed it. Written by
-  `server/src/utils/playlistPushEngine.js`; cascades when the item is removed. A new table in
-  `schema.sql`, so no migration.
+  `server/src/utils/playlistPushEngine.js`; cascades when the item is removed.
 - `personal_list_held_changes`: app-side changes the pull pass held for confirmation instead
-  of applying (`kind` `removals`: at least 3 user removals that are more than half the
+  of applying (`(list_id, provider, connection_id, kind)`; `kind` `removals`: at least 3 user removals that are more than half the
   ledger in one pass, with the remote `entry_ids` as JSON; `kind` `delete`: a concluded app
-  deletion while more than one playlist of the same app reads as not found). Setting
+  deletion while more than one playlist of the same connection reads as not found). Setting
   `confirmed_at` makes the next pull apply it; discarding forgets the held ledger rows (the
   push re-adds them) or clears the remote id (the push recreates the playlist). Written by
-  `server/src/utils/playlistPullEngine.js`; cascades from its target row. New table, no
-  migration.
+  `server/src/utils/playlistPullEngine.js`; cascades from its target row
+  via `(list_id, provider, connection_id)`.
 
 The indexes on columns added by migration 43 are created by that migration, not
 `schema.sql`, because `schema.sql` runs before migrations on older databases.

@@ -65,9 +65,20 @@ The built-in Emby webhook remains a supported alternative requiring no Plekt plu
 
 ## Configuration
 
-Settings → Media Servers → Emby uses account setup by default. Plekt sends the server
-URL, username, and password directly to that Emby server, verifies the returned user, and
-stores only the encrypted user-scoped token. The password is never persisted.
+Settings → Media Servers → Emby uses account setup by default and supports connecting
+multiple owned and/or friend-shared Emby servers. Each server requires its own login
+(`baseUrl`, username, and password, verified directly against that Emby server) and is
+stored as an independent `connectionId` with its own `serverId`, `userId`, encrypted
+user-scoped token, and per-server settings (sync role, `Fast Local-Network Sync`,
+`Mirror Continue Watching / Next Up`, `Include in Seerr`, and Monitored Libraries). The
+password is never persisted.
+
+When connecting or refreshing a non-admin (friend) account:
+
+- `embyLikeAuth.js` automatically falls back to `GET /System/Info/Public` if
+  `GET /System/Info` returns `403`.
+- `GET /Plugins` returning `403` is handled quietly as an expected permission boundary for
+  non-admins (the plugin version check is skipped without treating it as an outage).
 
 Manual setup remains optional; its values are stored in the `settings` SQLite row and env
 vars `EMBY_SERVER_URL` / `EMBY_API_KEY` / `EMBY_USER_ID` act as defaults:
@@ -97,9 +108,14 @@ watched-state and personal-rating integrations remain independent of that featur
 Use the [Plekt Emby plugin](#emby-plugin) or the built-in Emby webhook
 (Settings → Notifications → Webhooks, events playback start/pause/unpause/stop, mark played
 and mark unplayed). Both post JSON to
-`/api/webhook?token=<webhookSecret>`; do not run both against the same Plekt server. The
-in-app guide (`embyWebhookSetup()` in `help-content.js`) documents both senders and links to
-the public plugin releases.
+`/api/webhook?token=<webhookSecret>` (and include `?server=<connectionId>` when multiple
+Emby servers are configured; Plekt also routes by `Server.Id` — see
+[webhooks.md](webhooks.md)); do not run both against the same Plekt server. Friend-shared
+Emby servers lack owner webhooks and the Plekt plugin unless the server owner explicitly
+configures them for your user (for example, via the plugin's **Additional user** field);
+otherwise Plekt relies on `/Sessions` and library/unwatched polling for those servers. The
+in-app guide (`embyWebhookSetup()` in `help-content.js`) documents both senders and links
+to the public plugin releases.
 
 **Enable "Send All
 Properties" on the built-in Emby webhook** - without the full item payload, events can arrive
@@ -126,14 +142,17 @@ To check that a manual mark reaches Plekt, use the Test button next to "Plugin c
 
 ## Inbound: scheduler polling
 
-The independent live-session poller calls `/Sessions` every 10 seconds while active,
-5 minutes while idle, or 30 seconds after a failed poll. Set up the plugin or playback
+The independent live-session poller calls `/Sessions` per `connectionId` every 10 seconds
+while active, 5 minutes while idle, or 30 seconds after a failed poll, with isolated
+per-server backoff and a 5-minute `403` cooldown so restricted or unreachable servers never
+stall other connections. Set up the plugin or playback
 webhooks for prompt detection; idle polling is a fallback for missed activity, whether
-or not a plugin/webhook is configured. The dashboard refreshes its
-cached view every 10 seconds. Plugins and playback webhooks can report activity sooner;
-polling remains enabled to recover missed events and reconcile session state. See
+or not a plugin/webhook is configured (and is the primary live path for friend-shared
+servers without webhooks). The dashboard refreshes its cached view every 10 seconds.
+Plugins and playback webhooks can report activity sooner; polling remains enabled to
+recover missed events and reconcile session state. See
 [Now Playing](now-playing.md). The separate catch-up sync
-(every 15 minutes by default) pulls:
+(every 15 minutes by default) pulls per `connectionId`:
 
 - **Recently watched** - `fetchEmbyWatchedItems` (user's items filtered to
   `IsPlayed`, ordered by play date for bounded recent reads) → `syncRecentlyWatchedFromEmby` records watches
@@ -205,7 +224,7 @@ platform that reported them.
 | `fetchEmbySeriesEpisodes` / `fetchEmbyEpisodes` | Episode lists for season-level operations |
 | `fetchEmbyWatchedItems` / `fetchEmbyResumableItems` / `fetchEmbyNextUpItems` | Watched, resume, and Next Up feeds for catch-up sync |
 | `fetchEmbyPersonalRatingSnapshot` | Reads rated movies, series, and episodes for the isolated personal-rating snapshot worker |
-| `setEmbyPersonalRating` / `clearEmbyPersonalRating` | Writes or clears a personal rating without changing played state or resume progress. **Known defect:** Emby 4.9.5.0 and 4.10.1.0 accept the write without storing the numeric `Rating`, so Plekt reads the item back and fails the write instead of reporting success, and the snapshot reads no ratings (see `plan/archive/personal-rating-sync/step4-emby-readback.md`) |
+| `setEmbyPersonalRating` / `clearEmbyPersonalRating` | Writes or clears a personal rating without changing played state or resume progress. **Known Emby limitation:** Verified on 4.9.5.0, 4.10.1.0 and 4.10.2.0. Emby returns `204` while leaving the numeric `Rating` unset. Plekt reads the item back and reports a failed delivery. Emby's separate `/Rating` endpoint accepts a boolean `Likes` value. [Emby Rating API](https://dev.emby.media/reference/RestAPI/UserLibraryService/postUsersByUseridItemsByIdRating.html) |
 
 ## Artwork
 

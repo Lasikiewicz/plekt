@@ -37,6 +37,7 @@ import {
 } from "../utils/manualWatchReview.js";
 import { recordWatchAuditEvent } from "../utils/watchAudit.js";
 import { resolveEpisodeSeriesItemId, withSeriesIdentity } from "../utils/seriesIdentity.js";
+import { providerItemScopeKey } from "../utils/providerItemIds.js";
 import { keepOrderProvenance, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
 import { readEpisodeOrder, episodeOrderError } from "../utils/episodeOrder.js";
 
@@ -127,7 +128,8 @@ function reviewPath(req) {
 }
 
 function reviewTelemetry(summary = {}, media = {}, mode = "now") {
-  return [
+  const provenance = media.watchProvenance || media.watch_provenance || {};
+  const text = [
     `Origin: ${media.source || "unknown"}`,
     "Action: Marked Watched",
     `Media: ${media.title || "unknown"}`,
@@ -135,11 +137,29 @@ function reviewTelemetry(summary = {}, media = {}, mode = "now") {
     `Loop-check: ${summary.skipped ? "Skipped propagation" : "Passed"}`,
     `Dispatch status: ${summary.status || "unknown"}`,
     `Details: ${summary.details || "No details"}`,
-    ...provenanceTelemetryLines(media.watchProvenance || media.watch_provenance),
-    ...(summary.targetStates || []).map((target) => (
-      `${String(target.target || "unknown").replace(/^./, (value) => value.toUpperCase())} status: ${target.status}${target.detail ? ` - ${target.detail}` : ""}`
-    )),
+    ...provenanceTelemetryLines(provenance),
+    ...(summary.targetStates || []).map((target) => {
+      const label = String(target.serverName || target.connectionId || "").trim();
+      const suffix = label ? ` [${label}]` : "";
+      return `${String(target.target || "unknown").replace(/^./, (value) => value.toUpperCase())}${suffix} status: ${target.status}${target.detail ? ` - ${target.detail}` : ""}`;
+    }),
   ].join("\n");
+  return {
+    text,
+    structured: {
+      origin: media.source || "unknown",
+      originConnectionId: media.sourceConnectionId || media.connectionId || "",
+      originServerId: media.sourceServerId || media.serverId || "",
+      action: "watched",
+      media: media.title || "unknown",
+      loopCheck: summary.skipped ? "Skipped propagation" : "Passed",
+      status: summary.status || "unknown",
+      details: summary.details || "No details",
+      ingestPath: provenance.ingest_path || provenance.ingestPath || "",
+      sourceEvent: provenance.event || "",
+      targets: Array.isArray(summary.targetStates) ? summary.targetStates : [],
+    },
+  };
 }
 
 function reviewMediaSummary(media = {}) {
@@ -155,11 +175,51 @@ function reviewMediaSummary(media = {}) {
   };
 }
 
-function reviewSourceConfigured(config = {}, source = "") {
-  const section = config?.[source] || {};
-  if (section.disabled) return false;
+function isConnectionConfigured(source = "", section = {}) {
+  if (!section || section.disabled || section.status === "disabled") return false;
   if (source === "plex") return Boolean(section.baseUrl && section.token);
   return Boolean(section.baseUrl && section.apiKey && section.userId);
+}
+
+function reviewSourceConfigured(config = {}, source = "") {
+  const connections = config?.connections && typeof config.connections === "object"
+    ? Object.values(config.connections).filter((entry) => entry && String(entry.provider || "").trim().toLowerCase() === source)
+    : [];
+  if (connections.length > 0) {
+    return connections.some((entry) => isConnectionConfigured(source, entry));
+  }
+  return isConnectionConfigured(source, config?.[source] || {});
+}
+
+function reviewConnectionId(review = {}, media = {}) {
+  return String(
+    review.connectionId
+    || review.connection_id
+    || media.sourceConnectionId
+    || media.source_connection_id
+    || media.connectionId
+    || media.connection_id
+    || "",
+  ).trim();
+}
+
+function reviewServerId(review = {}, media = {}) {
+  return String(
+    review.serverId
+    || review.server_id
+    || media.sourceServerId
+    || media.source_server_id
+    || media.serverId
+    || media.server_id
+    || "",
+  ).trim();
+}
+
+function reviewProviderConfig(config = {}, source = "", connectionId = "") {
+  if (connectionId && config?.connections?.[connectionId]) {
+    return config.connections[connectionId];
+  }
+  return config?.[source] || null;
 }
 
 function reviewProviderLabel(value = "") {
@@ -217,12 +277,19 @@ async function reviewMediaWithIdentity(review, config) {
   const media = manualWatchReviewMedia(review);
   if (media.type !== "episode" || reviewHasProviderIds(media)) return media;
   const source = String(review.source || media.source || "").trim().toLowerCase();
+  const connId = reviewConnectionId(review, media);
+  const srvId = reviewServerId(review, media);
+  const providerConfig = reviewProviderConfig(config, source, connId);
   const itemId = reviewSourceItemId(review, media);
   const seriesItemId = itemId && REVIEW_SOURCES.has(source)
-    ? await resolveEpisodeSeriesItemId(source, itemId, config?.[source])
+    ? await resolveEpisodeSeriesItemId(source, itemId, providerConfig)
     : "";
   const resolved = seriesItemId
-    ? await withSeriesIdentity({ ...media, source, itemId: media.itemId || itemId, seriesItemId }, config)
+    ? await withSeriesIdentity(
+      { ...media, source, itemId: media.itemId || itemId, seriesItemId },
+      config,
+      { connectionId: connId, serverId: srvId, providerConfig },
+    )
     : null;
   if (resolved && reviewHasProviderIds(resolved)) return { ...resolved, source: media.source };
   if (showTitleNamesSeveralShows(media.showTitle || media.show_title || "")) {
@@ -242,11 +309,13 @@ async function dismissReview(review) {
   const config = await loadMediaConfig();
   const media = await reviewMediaWithIdentity(review, config);
   const reviewSource = String(review.source || "").trim().toLowerCase();
+  const connId = reviewConnectionId(review, media);
+  const srvId = reviewServerId(review, media);
   if (LIBRARY_MONITORING_PROVIDERS.includes(reviewSource)) {
     const decision = await resolveItemLibraryMembership(reviewSource, config, {
       ...media,
       source_item_id: review.source_item_id || media.itemId || media.providerItemId || undefined,
-    }, { lane: "interactive" });
+    }, { lane: "interactive", ...(connId ? { connectionId: connId } : {}) });
     if (!decision.allowed) {
       throw Object.assign(
         new Error(`${buildLibrarySkipDiagnostic(reviewSource, decision, media.title)} The review remains pending.`),
@@ -267,12 +336,13 @@ async function dismissReview(review) {
   const providerItems = {
     ...(media.providerItems || media.provider_items || {}),
   };
-  const sourceProviderItems = Array.isArray(providerItems[source])
-    ? providerItems[source].map((value) => String(value || "").trim()).filter(Boolean)
-    : providerItems[source]
-      ? [String(providerItems[source]).trim()]
+  const providerItemKey = providerItemScopeKey(source, { connectionId: connId, serverId: srvId }) || source;
+  const sourceProviderItems = Array.isArray(providerItems[providerItemKey])
+    ? providerItems[providerItemKey].map((value) => String(value || "").trim()).filter(Boolean)
+    : providerItems[providerItemKey]
+      ? [String(providerItems[providerItemKey]).trim()]
       : [];
-  if (sourceItemId && !sourceProviderItems.length) providerItems[source] = [sourceItemId];
+  if (sourceItemId && !sourceProviderItems.length) providerItems[providerItemKey] = [sourceItemId];
   const dispatchMedia = {
     ...media,
     // This is an explicit Plembfin action, so keep it out of the automatic
@@ -454,11 +524,12 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
   const reviewSource = String(review.source || "").trim().toLowerCase();
   if (LIBRARY_MONITORING_PROVIDERS.includes(reviewSource)) {
     const rawMedia = manualWatchReviewMedia(review);
+    const connId = reviewConnectionId(review, rawMedia);
     const decision = await resolveItemLibraryMembership(reviewSource, config, {
       ...rawMedia,
       // An empty string masks the fallback to the stored provider provenance.
       source_item_id: review.source_item_id || rawMedia.itemId || rawMedia.providerItemId || undefined,
-    }, { lane: "interactive" });
+    }, { lane: "interactive", ...(connId ? { connectionId: connId } : {}) });
     if (!decision.allowed) {
       throw Object.assign(
         new Error(`${buildLibrarySkipDiagnostic(reviewSource, decision, rawMedia.title)} The review remains pending.`),

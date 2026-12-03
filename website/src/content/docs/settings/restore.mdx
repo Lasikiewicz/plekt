@@ -21,8 +21,9 @@ screenshots:
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
-Restore recovers Watch History or a full Plekt backup from a local file or configured remote
-storage. Always inspect the source, preview, and scope before confirming.
+Restore is split into four sections: **Local Watch History Restore**, **Local Plekt Restore**,
+**Remote Watch History Restore**, and **Remote Plekt Restore**. Always inspect the source,
+preview, and scope before confirming.
 
 
 ## Local restore
@@ -34,13 +35,24 @@ storage. Always inspect the source, preview, and scope before confirming.
   caption="The Restore page puts local watch-history and full-instance sources before the restore preview."
 />
 
-Choose the local source, select **Watch History** or **Plekt**, review the preview, and choose
-the merge or replacement behavior offered by the dialog.
+### Local Watch History Restore
 
-For a Watch History restore, both choices replace Plekt's local watch history, playstate and
-resume progress with the backup. **Merge into existing state** adds its watched items to
-connected apps without touching their other watched items. **Replace existing state** clears
-current watched items on each connected app, then reapplies only the backup set.
+An inline radio selector above the backup rows lets you choose **Merge into existing state** or
+**Replace existing state** (the default). Both choices replace Plekt's local watch history,
+playstate, and resume progress with the backup:
+
+- **Merge into existing state** adds the backup's watched items to connected apps without
+  touching their other watched items (confirm with **Restore and Push**).
+- **Replace existing state** clears current watched items on each connected app, then reapplies
+  only the backup set (confirm with **Wipe Apps and Restore**).
+
+Each listed backup row provides **Download**, **Validate**, and **Restore Watch History**. You
+can also bring in a local `.json.gz` file using **Add Watch-History File**.
+
+When a Watch History backup includes **Ratings**, **Watchlist**, **Playlists**, or **Up Next
+choices**, restoring also replaces Plekt's local copies of those sections without pushing them
+to connected apps (playlists return unlinked, and a restored watchlist waits for **Publish
+restored watchlist**).
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-restore-merge-replace-dark.png"
@@ -48,6 +60,12 @@ current watched items on each connected app, then reapplies only the backup set.
   alt="Plekt Restore settings showing merge and replace restore choices"
   caption="Local Watch History Restore lets you choose merge or replace before restoring a stored backup."
 />
+
+### Local Plekt Restore
+
+Full Plekt restore has no merge/replace toggle. Enter the encryption passphrase and select
+**Restore** on a listed backup, or select **Upload Backup File** and then **Restore Plekt
+Backup**.
 
 Restoring a full Plekt backup, and uploading a backup file to restore from, are for the install
 administrator only; a household user added under [Users](/docs/settings/users/) cannot do
@@ -66,10 +84,12 @@ services missing on the destination before resuming sync. See
 
 ## Remote restore
 
-Remote backups are grouped by enabled destination (Dropbox, Backblaze B2, S3-compatible,
-WebDAV, or external folders), with connection errors shown alongside each location. Use
-**Refresh** to reload either remote backup list, select the backup family, and review the file
-and scope before confirming. A full Plekt restore requires its encryption passphrase.
+**Remote Watch History Restore** and **Remote Plekt Restore** group remote backups by enabled
+destination (Dropbox, Backblaze B2, S3-compatible, WebDAV, or external folders), with
+connection errors shown alongside each location. Use **Refresh** to reload either remote backup
+list. Remote Watch History backups use the same **Merge into existing state** / **Replace
+existing state** flow and confirmation steps; **Remote Plekt Restore** requires the encryption
+passphrase and **Restore** (with no merge/replace toggle).
 
 Safe restore sequence (the recovery copy Plekt saves does not replace step 2):
 
@@ -83,4 +103,5 @@ Safe restore sequence (the recovery copy Plekt saves does not replace step 2):
 Do not start Force Sync or a full watch-state replay while a restore is active. If a restore is
 interrupted, Plekt automatically recovers its stale operation lock so live playback tracking
 and watch-history updates can resume. Preserve the logs and inspect the restore result before
-retrying. Use **Settings > Backups > Clear Status** only after confirming no restore is still running.
+retrying. Use **Settings → Backup → Clear Status** only after confirming no restore is still
+running.

@@ -49,7 +49,7 @@ After saving:
 3. Play a short portion of a known title.
 4. Confirm a History row and a Sync Activity result.
 
-The Plex card also exposes **Sync watchlist with Plex**. This optional toggle is saved
+The Plex card also exposes **Sync Watchlist with Plekt**. This optional toggle is saved
 independently from the connection fields and uses Plex's account-level Universal Watchlist.
 See [Plex Watchlist Sync](/docs/watchlist/#sync-with-plex) for the safe-union and recovery
 rules.
@@ -79,7 +79,7 @@ After saving, test the server from Plekt's host and configure the webhook events
 />
 
 Jellyfin prefers Quick Connect and also supports a one-time username and password exchange when
-Quick Connect is disabled. Jellyfin 12 uses its modern `MediaBrowser` authorization header;
+Quick Connect is disabled. Jellyfin uses its modern `Authorization: MediaBrowser` header;
 manual API-key credentials remain supported as a fallback, and Quick Connect still exchanges
 account credentials for an access token.
 
@@ -93,14 +93,17 @@ when provider state is rematched; scheduled polling is a conservative backstop f
 ## Monitored libraries
 
 Each connected Plex, Emby, and Jellyfin card includes an explicit library checklist so you can
-choose which movie and TV libraries Plekt tracks. Use **Refresh libraries** on a card to reload
-available sections after adding or renaming libraries on your media server.
+choose which movie and TV libraries Plekt tracks. Use **Load libraries** (or **Refresh
+libraries** after libraries are already loaded) on a card to fetch available sections after
+adding or renaming libraries on your media server, then select **Save libraries** to apply your
+selection.
 
 Library selections take effect immediately across live playback, resume sync, Up Next, personal
 rating scans and writes, unwatched fallback polls, scoped Force Sync, and manual retries.
 Deselecting a library does not trigger synthetic rating removals, and portable backups strip
 server-specific library selections on restore. If a connected server has no monitored libraries
-selected, Plekt displays a warning banner across non-Settings pages until you pick at least one.
+selected, Plekt displays a warning banner across the app (outside Guided Setup) until you pick
+at least one.
 
 ## Connection mode rules
 

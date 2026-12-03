@@ -47,7 +47,10 @@ valuable operational data.
 
 Plekt supports two local backup families:
 
-- **Watch-history backups** include history, playstate, and resume markers.
+- **Watch-history backups** include history, playstate, and resume markers, plus **Ratings**,
+  **Watchlist**, **Playlists**, and **Up Next choices** by default (configurable via
+  **Settings → Backup → What to include**), while excluding instance settings, credentials, and
+  server connections.
 - **Full Plekt backups** are compressed, encrypted snapshots (~19x smaller on typical libraries)
   that include settings, keys, credentials, history, Watchlist, Ratings, Playlists, and other
   instance state. Older uncompressed backups restore cleanly, while compressed backups require a
@@ -80,7 +83,8 @@ cleaned up.
 />
 
 For scheduled encrypted backups, provide a passphrase of at least 12 characters and enable
-**Remember the passphrase for scheduled backups**.
+**Remember passphrase for scheduled backups** (local) or **Remember passphrase for scheduled
+remote backups** (remote).
 
 A scheduled job cannot stop to ask a human for a passphrase.
 
@@ -88,8 +92,11 @@ Store the passphrase separately from the backup file.
 
 Full Plekt backup/export includes the canonical Watchlist and its non-secret Plex sync
 state. Restoring it invalidates remote observations and requires another safe-union snapshot
-before delivery resumes. Watch-history-only backups do not include Watchlist or personal
-rating data.
+before delivery resumes. Watch-history backups also include **Ratings**, **Watchlist**,
+**Playlists**, and **Up Next choices** by default (configurable via **Settings → Backup → What
+to include**), while excluding instance settings, credentials, and server connections. Restoring
+those sections replaces Plekt's local copies without pushing them out: restored playlists
+return unlinked, and a restored watchlist waits for **Publish restored watchlist**.
 
 
 The Watch History backup status reports running or failed restores. Automated sync waits

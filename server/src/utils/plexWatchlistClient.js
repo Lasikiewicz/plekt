@@ -25,7 +25,8 @@ async function accountToken(config = {}) {
   // config. Never use that token for Universal Watchlist calls: ask the token
   // manager for the account JWT instead.
   if ((config.connectionId && config.connectionId !== "legacy") || config.authKind === "plex_jwt" || config.authKind === "plex_managed_jwt" || looksLikeJwt(config.token)) {
-    return getValidPlexToken();
+    const connectionId = config?.connectionId && config.connectionId !== "legacy" ? config.connectionId : undefined;
+    return getValidPlexToken({ connectionId });
   }
   return String(config.token || "");
 }

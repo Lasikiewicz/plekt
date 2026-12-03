@@ -67,3 +67,64 @@ test("held scan stays visible on refresh, escapes titles, and sends the reviewed
     window.clearInterval = originalClear;
   }
 });
+
+test("rating sync renders one row per connected media server alongside trackers and saves per-connection mode", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalQuery = document.querySelector;
+  const originalInterval = window.setInterval;
+  const originalClear = window.clearInterval;
+  const widgets = new Map();
+  for (const name of ["Panel", "Enabled", "ProviderRows", "Status", "Help", "Now"]) {
+    widgets.set(`#ratingSync${name}`, {
+      dataset: {}, innerHTML: "", textContent: "", listeners: {}, busy: false,
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      toggleAttribute(_name, on) { this.busy = on; },
+      hasAttribute() { return this.busy; },
+      querySelectorAll() { return []; },
+    });
+  }
+  document.querySelector = selector => widgets.get(selector);
+  window.setInterval = () => 1;
+  window.clearInterval = () => {};
+  state.token = "test-token";
+  state.savedConfig = {
+    ratingSync: { enabled: true },
+    connections: {
+      "plex-1": { connectionId: "plex-1", provider: "plex", serverName: "Home Plex", serverOwned: true, connected: true, configured: true, ratingSync: "bidirectional" },
+      "plex-2": { connectionId: "plex-2", provider: "plex", serverName: "Friend Plex", serverOwned: false, connected: true, configured: true, ratingSync: "off" },
+    },
+  };
+  const savedBodies = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === "/api/config" && options.method === "POST") {
+      const body = JSON.parse(options.body);
+      savedBodies.push(body);
+      state.savedConfig.connections["plex-2"].ratingSync = body.connections["plex-2"].ratingSync;
+      return new Response(JSON.stringify({ ok: true, config: state.savedConfig }), { headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ config: state.savedConfig.ratingSync, providers: [{ provider: "plex", configured: true }, { provider: "trakt", configured: true }, { provider: "simkl", configured: false }], queue: {} }), { headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    ui.initRatingSyncSettings({ authHeaders: () => ({ Authorization: "Bearer test-token" }) });
+    ui.applyRatingSyncConfig(state.savedConfig);
+    const rows = widgets.get("#ratingSyncProviderRows");
+    assert.match(rows.innerHTML, /Home Plex/);
+    assert.match(rows.innerHTML, /Friend Plex/);
+    assert.match(rows.innerHTML, /Owned/);
+    assert.match(rows.innerHTML, /Shared/);
+    assert.match(rows.innerHTML, /Trakt/);
+    assert.match(rows.innerHTML, /Simkl/);
+    assert.match(rows.innerHTML, /data-rating-conn="plex-1"/);
+    assert.match(rows.innerHTML, /data-rating-conn="plex-2"/);
+
+    await rows.listeners.change({ target: { closest: (sel) => sel === "[data-rating-conn]" ? { dataset: { ratingConn: "plex-2" }, value: "receive" } : null } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(savedBodies, [{ connections: { "plex-2": { provider: "plex", ratingSync: "receive" } } }]);
+  } finally {
+    ui.stopRatingSyncSettings();
+    globalThis.fetch = originalFetch;
+    document.querySelector = originalQuery;
+    window.setInterval = originalInterval;
+    window.clearInterval = originalClear;
+  }
+});

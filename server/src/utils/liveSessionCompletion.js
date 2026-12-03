@@ -16,18 +16,34 @@ import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrder
 import { undropTitleForLivePlay } from "./droppedTitles.js";
 import { buildTelemetry, buildProgressTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "./librarySelection.js";
+import { attachNativeProviderItemId } from "./providerItemIds.js";
+
+function isRealConnectionId(provider = "", connectionId = "") {
+  const clean = String(connectionId || "").trim();
+  return Boolean(clean && clean.toLowerCase() !== `legacy:${String(provider || "").trim().toLowerCase()}`);
+}
 
 async function liveSessionLibraryAllowed(media, config) {
   const provider = String(media?.source || "").trim().toLowerCase();
   if (!LIBRARY_MONITORING_PROVIDERS.includes(provider)) return true;
+  const connId = String(media?.sourceConnectionId || media?.connectionId || "").trim();
+  const realConnId = isRealConnectionId(provider, connId) ? connId : "";
+  const conn = realConnId ? config?.connections?.[realConnId] : null;
   const section = config?.[provider];
-  if (!config?.libraryMonitoring && !section?.libraryMonitoringEnforced && !Array.isArray(section?.monitoredLibraryIds)) return true;
+  if (
+    !config?.libraryMonitoring
+    && !conn?.libraryMonitoringEnforced
+    && !Array.isArray(conn?.monitoredLibraryIds)
+    && !section?.libraryMonitoringEnforced
+    && !Array.isArray(section?.monitoredLibraryIds)
+  ) return true;
   const decision = await resolveItemLibraryMembership(provider, config, {
-    itemId: media.itemId || "",
-    ratingKey: media.itemId || "",
+    itemId: media.itemId || media.mediaId || "",
+    ratingKey: media.itemId || media.mediaId || "",
     librarySectionID: media.librarySectionId || undefined,
     Type: media.type === "episode" ? "Episode" : "Movie",
-  }, { lane: "sync" });
+    serverId: media.sourceServerId || media.serverId || "",
+  }, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" });
   return Boolean(decision.allowed);
 }
 
@@ -80,17 +96,31 @@ function probeUpNextFeedsAfterSessionFailure(failedSources, config, logger) {
 function cachedRowToMedia(row) {
   const session = hydrateCachedSession(row);
   const client = session.client && typeof session.client === "object" ? session.client : {};
-  return {
+  const source = session.source || row.source_platform;
+  const rawConnId = String(session.sourceConnectionId || session.connectionId || row.connectionId || row.connection_id || "").trim();
+  const realConnId = isRealConnectionId(source, rawConnId) ? rawConnId : "";
+  const serverId = String(session.sourceServerId || session.serverId || row.serverId || row.server_id || "").trim();
+  const itemId = String(session.itemId || session.mediaId || "").trim();
+  let media = {
     ...session,
     type: session.mediaType,
-    source: session.source || row.source_platform,
+    source,
+    connectionId: rawConnId,
+    sourceConnectionId: realConnId,
+    serverId,
+    sourceServerId: serverId,
+    ...(itemId ? { itemId } : {}),
     device: session.device || session.deviceName || client.deviceName || "",
     deviceId: session.deviceId || client.deviceId || "",
     clientName: session.clientName || client.client || client.product || client.platform || "",
     clientVersion: session.clientVersion || client.version || "",
     user: session.user || client.userName || "",
-    isValid: Boolean(session.title && (session.mediaType === "movie" || session.mediaType === "episode") && session.source),
+    isValid: Boolean(session.title && (session.mediaType === "movie" || session.mediaType === "episode") && source),
   };
+  if (itemId && source) {
+    media = attachNativeProviderItemId(media, source, itemId, { connectionId: realConnId, serverId });
+  }
+  return media;
 }
 
 // Test seam: lets a test land an unwatch between the first playstate read and the write.
@@ -157,7 +187,10 @@ async function processCompletedSession(row, config, loopStore) {
   if (!(await liveSessionLibraryAllowed(media, config))) return null;
   // Same series resolution as webhooks and Continue Watching; without it an id-less
   // live session folds onto whichever show profile history already holds for the title.
-  media = await withSeriesIdentity(media, config);
+  media = await withSeriesIdentity(media, config, {
+    connectionId: media.sourceConnectionId || "",
+    serverId: media.sourceServerId || "",
+  });
   // Non-Aired order: translate before any dedupe or playstate lookup. A refusal
   // is logged with its reason, writes nothing, and drops the cached session.
   if (media.type === "episode") {
@@ -283,7 +316,10 @@ async function processStoppedSessionProgress(row, config, loopStore) {
   let media = cachedRowToMedia(row);
   if (!shouldSyncResumeProgress(media)) return null;
   if (!(await liveSessionLibraryAllowed(media, config))) return null;
-  media = await withSeriesIdentity(media, config);
+  media = await withSeriesIdentity(media, config, {
+    connectionId: media.sourceConnectionId || "",
+    serverId: media.sourceServerId || "",
+  });
 
   const [existingPlaystate, existingProgress] = await Promise.all([
     getPlaystateForMedia(media).catch(() => null),
@@ -398,7 +434,13 @@ const MISSING_LIVE_SESSION_CONFIRMATION_POLLS = 2;
 export async function refreshLiveSessions(config, loopStore, { logger = () => {}, trace = () => {}, plexSessions } = {}) {
   const missingLiveSessionStreaks = completionState();
   if (isAuthoritativeRestoreActive()) return { currentRows: [], completions: [], progressUpdates: [], staleIds: [], cachedCount: 0, pendingConfirmations: 0, skipped: true };
-  const { sessions: currentSessions, failedSources } = await fetchLiveSessions(config, { plexSessions });
+  const {
+    sessions: currentSessions,
+    failedSources,
+    failedConnections = new Set(),
+    totalConfiguredConnections = 0,
+    allConfiguredFailed = false,
+  } = await fetchLiveSessions(config, { plexSessions });
   probeUpNextFeedsAfterSessionFailure(failedSources, config, logger);
   const currentRows = currentSessions.map(buildCacheRow);
   const currentIds = new Set(currentRows.map((row) => row.session_id));
@@ -423,10 +465,26 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     }
     if (row.completed_at) continue;
 
-    // This platform's poll just failed, so an empty result is not evidence anything
-    // stopped - it's evidence we couldn't ask. Leave the cached row untouched and try
-    // again next tick rather than counting this as a missed appearance.
-    if (failedSources.has(String(row.source_platform || "").toLowerCase())) continue;
+    // Connection-scoped failure guard: if the specific server connection failed
+    // or is in backoff, leave its cached rows untouched so it is never falsely
+    // completed, while healthy sibling servers of the same provider still
+    // reconcile normally.
+    const rowSource = String(row.source_platform || "").toLowerCase();
+    let rowConnId = String(row.connectionId || row.connection_id || "").trim();
+    if (!rowConnId && row.payload_json) {
+      try {
+        const parsed = JSON.parse(row.payload_json);
+        rowConnId = String(parsed?.connectionId || parsed?.sourceConnectionId || "").trim();
+      } catch {
+        rowConnId = "";
+      }
+    }
+    const rowHasRealConn = isRealConnectionId(rowSource, rowConnId);
+    if (rowHasRealConn) {
+      if (failedConnections.has(rowConnId)) continue;
+    } else if (failedSources.has(rowSource) || failedConnections.has(`legacy:${rowSource}`)) {
+      continue;
+    }
 
     if (isStaleLiveSessionRow(row, now)) {
       missingLiveSessionStreaks.delete(row.session_id);
@@ -489,5 +547,7 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     staleIds,
     cachedCount: cachedRows.length,
     pendingConfirmations: missingLiveSessionStreaks.size,
+    totalConfiguredConnections,
+    allConfiguredFailed,
   };
 }

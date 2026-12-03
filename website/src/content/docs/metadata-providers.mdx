@@ -23,14 +23,29 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 />
 
 - **TMDB** supplies posters, backdrops, cast, summaries, search, trailers, reviews, and
-  recommendations. Add a TMDB API key first for the richest details.
+  recommendations. A personal TMDB v3 API key is **required** for artwork, search, and detail
+  pages.
 - **TheTVDB** supplies show identity, season/episode numbering, air dates, and fallback art.
-  It also lists the alternate episode orders (DVD, absolute, and others) a show offers in its
-  [Episode order](/docs/tv-shows/media-page/#episode-order) dialog, under TheTVDB's own names.
-- **Fanart.tv** supplies community-curated poster, backdrop, and logo fallbacks.
+  It works out of the box with a built-in project key; adding an optional personal key raises
+  rate limits and quota. It also lists the alternate episode orders (DVD, absolute, and others)
+  a show offers in its [Episode order](/docs/tv-shows/media-page/#episode-order) dialog, under
+  TheTVDB's own names.
+- **Fanart.tv** supplies community-curated poster, backdrop, and logo fallbacks. It works out
+  of the box with a built-in project key; adding an optional personal key raises rate limits
+  and quota.
 - **OMDb** is optional and can provide IMDb rating badges.
-- **YouTube** is optional and can supply trailer metadata and fallback matching.
+- **YouTube** is optional and supplies trailer metadata (descriptions, durations, and
+  thumbnails) when a YouTube Data API key is configured.
 - **AniDB** is optional for anime metadata enrichment.
+
+## Season and episode structure
+
+The **Season and episode structure** option lets you choose the default metadata source for TV
+season and episode numbering (**TVDB**, the default, or **TMDB**). Select **Save Season
+Source** to apply the setting; it applies to future items only and does not retroactively
+renumber existing shows.
+
+## Caching and resilience
 
 Plekt caches metadata and artwork locally. A cached poster whose file has gone missing is
 downloaded again the next time it is needed, so the artwork is restored without a manual reset.
@@ -43,7 +58,7 @@ A provider outage can affect new enrichment without erasing the local watch arch
 Plekt keeps cached artwork and details available during temporary outages and retries
 incomplete metadata and failed artwork downloads.
 
-Use [Settings → Metadata](/docs/settings/#metadata) to refresh after correcting a key.
+Use [Settings → Metadata](/docs/settings/metadata/) to refresh after correcting a key.
 
 ## Verify a connection without guessing
 

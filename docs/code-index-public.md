@@ -38,7 +38,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `initial-sync.js`: initialSyncDialogMarkup, loadInitialSyncSummary, openInitialSyncDialog, renderInitialSync, startInitialSyncUi and 1 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
-- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention, loadProviderLibraries and 3 more
+- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention, loadConnectionLibraries and 6 more
 - `live-updates.js`: startLiveUpdates, stopLiveUpdates
 - `logs-viewer.js`: createLogsViewer, filterLogLines
 - `logs.js`: DEBUG_LOGS_KEY, MAX_DEBUG_LOGS, appendDebugLog, clearDebugLogs, clearDiagnosticLogs and 7 more
@@ -76,8 +76,10 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES and 14 more
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-posters-panel.js`: createSeasonPostersPanel
+- `server-disambiguation.js`: MEDIA_SERVER_PROVIDERS, PROVIDER_LABELS, connectionOwnershipTag, connectionSyncRoleLabel, countConnectionsByProvider and 8 more
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
-- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, openServiceEditModal and 8 more
+- `settings-servers.js`: connectJellyfinAccount, connectPlexAccount, disconnectServerConnection, initSettingsServers, loginEmbyLikeAccount and 5 more
+- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, openAddServerPicker and 11 more
 - `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareHelpReadMore and 4 more
 - `settings-ui.js`: collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow, renderInlineServicePanel and 1 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
@@ -90,13 +92,13 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `supervisor-switch.js`: initSupervisorSwitch, refreshSwitchUsers, setupSwitchMarkup
 - `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, canonicalShowKey, clearClientAttention and 48 more
 - `sync-attention-cards.js`: bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview and 2 more
-- `sync-preview.js`: initSyncPreview
+- `sync-preview.js`: initSyncPreview, renderSyncPreviewMarkup, renderSyncPreviewSummaryByConnection, renderSyncScopePicker
 - `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus, getSyncStatusTone and 46 more
 - `tautulli-import.js`: initTautulliImport, refreshTautulliImport
 - `tmdb.js`: anidbAttributionHtml, anidbDisplayTitle, fetchTmdbDetails, fetchTmdbSeasonDetails, normalizeTmdbLookupIds and 1 more
 - `tools-backups.js`: createPlektBackupNow, createPlektBackupRemoteNow, createRemoteWatchBackupNow, createWatchBackupNow, deletePlektBackupFile and 29 more
 - `tools-duplicates.js`: initDuplicateWatchTools, runDuplicateWatchCleanup
-- `tools-health.js`: initHealthTools, loadSyncHealth
+- `tools-health.js`: initHealthTools, loadSyncHealth, renderSyncHealthMarkup
 - `tools-maintenance.js`: cancelFullSyncWatchstates, fetchSyncMatchReport, initMaintenanceTools, loadCacheStats, renderCachePanel and 15 more
 - `tools-playstate-aliases.js`: initPlaystateAliasTools, loadPlaystateAliases
 - `tools-split-episode-repair.js`: initSplitEpisodeRepairTools, loadSplitEpisodeAudit
@@ -109,9 +111,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `up-next.js`: UP_NEXT_DISMISSED_KEY, addShowToUpNext, chooseUpNextRemovalScope, initUpNext, loadUpNext and 19 more
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, renderUpcoming
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
-- `user-role-settings.js`: OWN_WEBHOOK_SECTIONS, USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedServiceNoteText, linkedServicePanelOptions and 3 more
+- `user-role-settings.js`: OWN_WEBHOOK_SECTIONS, USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedConnectionCardNote, linkedServiceNoteText and 4 more
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
-- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, addButtonLabel and 16 more
+- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, addButtonLabel and 17 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
 - `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 63 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more

@@ -1,6 +1,7 @@
 import crypto from "node:crypto"; import { captureTrackerDestinations } from "./trackerWriteIntents.js";
 import { trackerImportSource, trackerProviderIds } from "./trackers/registry.js";
-import { settledDestinationLines } from "./trackers/telemetry.js";
+import { settledDestinationLines, settledDispatchTelemetry } from "./trackers/telemetry.js";
+import { createDispatchTelemetry, parseDispatchTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 import { db, getDataVersion, getProgressVersion, bumpDataVersion, bumpUpNextVersion, dataVersionTrigger, parseJson, toJson, transaction } from "../db.js";
 import { recordCacheRebuild, timeCacheRebuild, timeCacheRebuildAsync } from "./cacheTelemetry.js";
 import { isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js";
@@ -86,7 +87,8 @@ export function signalHistoryDataChanged() {
 const WATCH_COLUMNS = [
   "id", "title", "title_lower", "media_type", "watched_at", "source",
   "imdb_id", "tmdb_id", "tvdb_id", "season", "episode", "poster_url", "logo_url",
-  "backdrop_url", "youtube_url", "sync_action", "sync_dispatch_telemetry", "media_key",
+  "backdrop_url", "youtube_url", "sync_action", "sync_dispatch_telemetry", "sync_dispatch_json",
+  "source_connection_id", "source_server_id", "media_key",
   "watch_provenance", "sync_match_ignored_at", "show_title", "show_title_lower", "episode_title", "episode_title_status",
   "episode_title_checked_at", "episode_title_resolution_error", "created_at", "updated_at",
 ];
@@ -154,7 +156,7 @@ const rematchShowEpisodeStmt = db.prepare(`
   UPDATE watch_history
   SET tvdb_id = ?, tmdb_id = '', imdb_id = '', poster_url = NULL, logo_url = NULL,
       backdrop_url = NULL, sync_dispatch_telemetry = 'Identity updated via Fix Match. Pending outbound sync.',
-      sync_retry_count = 0, sync_next_retry_at = 0, updated_at = ?
+      sync_dispatch_json = ?, sync_retry_count = 0, sync_next_retry_at = 0, updated_at = ?
   WHERE id = ?
 `);
 const updateWatchMediaKeyStmt = db.prepare("UPDATE watch_history SET media_key = ?, updated_at = ? WHERE id = ?");
@@ -484,6 +486,46 @@ function normalizeImportedTitle(record = {}, mediaType = "") {
   ));
 }
 
+function resolveTelemetryFields(telemetryInput, jsonInput = null, fallbackContext = {}) {
+  const connId = cleanString(fallbackContext.source_connection_id ?? fallbackContext.sourceConnectionId ?? "");
+  const serverId = cleanString(fallbackContext.source_server_id ?? fallbackContext.sourceServerId ?? "");
+
+  const attachOrigin = (parsed) => {
+    if (!parsed.origin && fallbackContext.source) parsed.origin = cleanString(fallbackContext.source);
+    if (!parsed.originConnectionId && connId) parsed.originConnectionId = connId;
+    if (!parsed.originServerId && serverId) parsed.originServerId = serverId;
+    return parsed;
+  };
+
+  if (telemetryInput && typeof telemetryInput === "object" && !Array.isArray(telemetryInput)) {
+    if ("text" in telemetryInput || "json" in telemetryInput || "structured" in telemetryInput) {
+      const parsed = telemetryInput.structured
+        ? attachOrigin(createDispatchTelemetry(telemetryInput.structured))
+        : attachOrigin(parseDispatchTelemetry(telemetryInput.json || telemetryInput.text || ""));
+      const text = telemetryInput.text != null ? emptyToNull(telemetryInput.text) : emptyToNull(serializeDispatchTelemetry(parsed).text);
+      const json = telemetryInput.json != null && (!connId && !serverId)
+        ? (typeof telemetryInput.json === "string" ? telemetryInput.json : JSON.stringify(parsed))
+        : JSON.stringify(parsed);
+      return { text, json: text || telemetryInput.json != null ? json : null };
+    }
+    const structured = attachOrigin(createDispatchTelemetry(telemetryInput));
+    const { text, json } = serializeDispatchTelemetry(structured);
+    return { text: emptyToNull(text), json: emptyToNull(text) ? json : null };
+  }
+
+  const text = emptyToNull(telemetryInput);
+  if (jsonInput != null) {
+    const parsed = attachOrigin(parseDispatchTelemetry(jsonInput));
+    return {
+      text: text || emptyToNull(serializeDispatchTelemetry(parsed).text),
+      json: JSON.stringify(parsed),
+    };
+  }
+  if (!text) return { text: null, json: null };
+  const parsed = attachOrigin(parseDispatchTelemetry(text));
+  return { text, json: JSON.stringify(parsed) };
+}
+
 export function normalizeWatchRecord(record = {}, fallbackSource = "trakt_import") {
   const mediaType = normalizeWatchMediaType(record.media_type || record.mediaType || record.type);
   const ids = record.ids || record.movie?.ids || record.show?.ids || record.episode?.ids || {};
@@ -516,7 +558,23 @@ export function normalizeWatchRecord(record = {}, fallbackSource = "trakt_import
     )),
     poster_url: emptyToNull(record.poster_url || record.posterUrl),
     sync_action: cleanString(record.sync_action || record.syncAction || record.action) || "watched",
-    sync_dispatch_telemetry: emptyToNull(record.sync_dispatch_telemetry || record.syncDispatchTelemetry),
+    ...(() => {
+      const telemetryInput = record.sync_dispatch_telemetry ?? record.syncDispatchTelemetry;
+      const jsonInput = record.sync_dispatch_json ?? record.syncDispatchJson ?? null;
+      const sourceConnectionId = cleanString(record.source_connection_id ?? record.sourceConnectionId ?? record.connection_id ?? record.connectionId);
+      const sourceServerId = cleanString(record.source_server_id ?? record.sourceServerId ?? record.server_id ?? record.serverId);
+      const resolved = resolveTelemetryFields(telemetryInput, jsonInput, {
+        source: cleanString(record.source || fallbackSource) || fallbackSource,
+        source_connection_id: sourceConnectionId,
+        source_server_id: sourceServerId,
+      });
+      return {
+        sync_dispatch_telemetry: resolved.text,
+        sync_dispatch_json: resolved.json,
+        source_connection_id: sourceConnectionId,
+        source_server_id: sourceServerId,
+      };
+    })(),
     watch_provenance: normalizeWatchProvenance(
       record.watch_provenance || record.watchProvenance || record.provenance,
     ) || buildWatchProvenance({
@@ -574,7 +632,10 @@ export function mediaToWatchRecord(media, source = media?.source || "webhook") {
       episode: media?.episode,
       poster_url: media?.posterUrl || media?.poster_url,
       sync_action: media?.syncAction || media?.sync_action || "watched",
-      sync_dispatch_telemetry: media?.syncDispatchTelemetry,
+      sync_dispatch_telemetry: media?.syncDispatchTelemetry ?? media?.sync_dispatch_telemetry,
+      sync_dispatch_json: media?.syncDispatchJson ?? media?.sync_dispatch_json,
+      source_connection_id: media?.sourceConnectionId ?? media?.source_connection_id ?? media?.connectionId ?? media?.connection_id,
+      source_server_id: media?.sourceServerId ?? media?.source_server_id ?? media?.serverId ?? media?.server_id,
       watch_provenance: media?.watchProvenance || media?.watch_provenance || media?.provenance,
       event: media?.event,
       phase: media?.phase,
@@ -656,6 +717,9 @@ function watchRowParams(record) {
     youtube_url: null,
     sync_action: record.sync_action || "watched",
     sync_dispatch_telemetry: record.sync_dispatch_telemetry || null,
+    sync_dispatch_json: record.sync_dispatch_json || null,
+    source_connection_id: cleanString(record.source_connection_id),
+    source_server_id: cleanString(record.source_server_id),
     sync_match_ignored_at: record.sync_match_ignored_at || null,
     watch_provenance: toJson(record.watch_provenance || buildWatchProvenance({ source: record.source })),
     media_key: mediaKeyFor(record),
@@ -719,6 +783,9 @@ function rowToWatch(row) {
     youtube_url: row.youtube_url || null,
     sync_action: row.sync_action || "watched",
     sync_dispatch_telemetry: row.sync_dispatch_telemetry || null,
+    sync_dispatch_json: row.sync_dispatch_json || null,
+    source_connection_id: row.source_connection_id || "",
+    source_server_id: row.source_server_id || "",
     sync_match_ignored_at: Number(row.sync_match_ignored_at || 0) || null,
     watch_provenance: normalizeWatchProvenance(row.watch_provenance),
     provider_overrides: normalizeWatchProvenance(row.watch_provenance)?.provider_overrides || null,
@@ -777,6 +844,7 @@ function createStatsPeriod(period, label) {
     movieKeys: new Set(),
     showKeys: new Set(),
     sourceMap: new Map(),
+    serverMap: new Map(),
     movieMap: new Map(),
     showMap: new Map(),
     mediaMap: new Map(),
@@ -835,7 +903,72 @@ function bumpStatsMedia(map, key, item) {
   if (!existing.show_tvdb_id && item.show_tvdb_id) existing.show_tvdb_id = item.show_tvdb_id;
 }
 
-function addRowToStatsPeriod(period, row = {}) {
+function resolveServerLabelMap() {
+  const byConnId = new Map();
+  const byServerKey = new Map();
+  const runtimeByTmdb = new Map();
+  try {
+    const rows = db.prepare("SELECT id, provider, server_id, server_name FROM media_connections").all();
+    for (const row of rows) {
+      const name = cleanString(row.server_name);
+      if (row.id && name) byConnId.set(String(row.id), name);
+      if (row.provider && row.server_id && name) byServerKey.set(`${row.provider}:${row.server_id}`, name);
+    }
+  } catch { /* table may not exist in isolated unit stubs */ }
+  try {
+    const metaRows = db.prepare(`
+      SELECT media_type, tmdb_id,
+             CAST(COALESCE(json_extract(details, '$.runtime'), json_extract(details, '$.episode_run_time[0]'), 0) AS INTEGER) AS runtime
+      FROM tmdb_metadata_cache
+      WHERE trim(COALESCE(tmdb_id, '')) <> ''
+    `).all();
+    for (const row of metaRows) {
+      const minutes = Number(row.runtime || 0);
+      if (Number.isFinite(minutes) && minutes > 0) {
+        runtimeByTmdb.set(`${row.media_type}:${String(row.tmdb_id).trim()}`, Math.round(minutes));
+      }
+    }
+  } catch { /* table or json_extract unavailable in isolated stubs */ }
+  return { byConnId, byServerKey, runtimeByTmdb };
+}
+
+function rowRuntimeMinutes(row = {}, labels = {}) {
+  const direct = Number(row.runtime_minutes ?? row.runtimeMinutes ?? row.watch_provenance?.runtime_minutes ?? row.watch_provenance?.runtimeMinutes ?? 0);
+  if (Number.isFinite(direct) && direct > 0) return Math.round(direct);
+  const tmdbId = cleanString(row.media_type === "episode" ? (row.show_tmdb_id || row.tmdb_id) : row.tmdb_id);
+  if (tmdbId && labels.runtimeByTmdb) {
+    const key = `${row.media_type === "episode" ? "tv" : "movie"}:${tmdbId}`;
+    return labels.runtimeByTmdb.get(key) || 0;
+  }
+  return 0;
+}
+
+function bumpServerBreakdown(map, row = {}, labels = {}) {
+  const provider = normalizePlatformSource(row.source);
+  const connectionId = cleanString(row.source_connection_id);
+  const serverId = cleanString(row.source_server_id);
+  const key = connectionId ? `conn:${connectionId}` : serverId ? `server:${provider}:${serverId}` : `provider:${provider}`;
+  const providerLabel = provider.charAt(0).toUpperCase() + provider.slice(1);
+  const serverName = (connectionId && labels.byConnId?.get(connectionId))
+    || (serverId && labels.byServerKey?.get(`${provider}:${serverId}`))
+    || providerLabel;
+  const runtime = rowRuntimeMinutes(row, labels);
+  const existing = map.get(key);
+  if (existing) {
+    existing.count += 1;
+    existing.runtimeMinutes += runtime;
+    if (!existing.serverId && serverId) existing.serverId = serverId;
+    if ((!existing.serverName || existing.serverName === providerLabel) && serverName !== providerLabel) existing.serverName = serverName;
+  } else {
+    map.set(key, { connectionId, serverId, serverName, provider, count: 1, runtimeMinutes: runtime });
+  }
+}
+
+function finalizeServerBreakdown(map) {
+  return [...map.values()].sort((a, b) => b.count - a.count || a.serverName.localeCompare(b.serverName));
+}
+
+function addRowToStatsPeriod(period, row = {}, serverLabels = {}) {
   period.total += 1;
   if (!period.firstPlay || (row.watched_at && row.watched_at < period.firstPlay.latestWatch)) {
     period.firstPlay = compactStatsMedia(row, {
@@ -853,6 +986,7 @@ function addRowToStatsPeriod(period, row = {}) {
   }
   const source = normalizePlatformSource(row.source);
   period.sourceMap.set(source, (period.sourceMap.get(source) || 0) + 1);
+  bumpServerBreakdown(period.serverMap, row, serverLabels);
   if (row.media_type === "movie") {
     const key = `movie:${statsMovieKey(row)}`;
     const item = compactStatsMedia(row, { key, type: "movie", title: row.title || "Unknown movie" });
@@ -952,6 +1086,7 @@ function finalizeStatsPeriod(period) {
     sourceBreakdown: [...period.sourceMap.entries()]
       .map(([source, count]) => ({ source, count }))
       .sort((a, b) => b.count - a.count),
+    serverBreakdown: finalizeServerBreakdown(period.serverMap),
     topSource: [...period.sourceMap.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "none",
     topMovies: rankStatsItems(period.movieMap),
     topShows: rankStatsItems(period.showMap),
@@ -1715,9 +1850,12 @@ export async function batchInsertWatchRecords(records, {
         // Queue show progress update
         queueProgressUpdateForRecord(normalized);
         const id = crypto.randomUUID();
+        const telemetryVal = normalized.sync_dispatch_telemetry || telemetryForRecord?.(normalized) || defaultTelemetry(normalized);
+        const resolvedTelemetry = resolveTelemetryFields(telemetryVal, normalized.sync_dispatch_json, normalized);
         const params = watchRowParams({
           ...normalized,
-          sync_dispatch_telemetry: normalized.sync_dispatch_telemetry || telemetryForRecord?.(normalized) || defaultTelemetry(normalized),
+          sync_dispatch_telemetry: resolvedTelemetry.text,
+          sync_dispatch_json: resolvedTelemetry.json,
         });
         const storedAt = Date.now();
         insertWatchStmt.run({ id, ...params, created_at: storedAt, updated_at: storedAt });
@@ -1800,12 +1938,12 @@ export async function batchInsertWatchRecords(records, {
   return { inserted, updated: 0, skipped, rejected };
 }
 
-const updateTelemetryStmt = db.prepare("UPDATE watch_history SET sync_dispatch_telemetry = ?, updated_at = ? WHERE id = ?");
+const updateTelemetryStmt = db.prepare("UPDATE watch_history SET sync_dispatch_telemetry = ?, sync_dispatch_json = ?, updated_at = ? WHERE id = ?");
 const updatePlaystateWatchedAtStmt = db.prepare("UPDATE playstate SET watched_at = ?, updated_at = ? WHERE media_key = ?");
 const updateWatchRowWatchedAtStmt = db.prepare("UPDATE watch_history SET watched_at = ?, updated_at = ? WHERE id = ?");
 const promoteRowToWatchedStmt = db.prepare(
   `UPDATE watch_history
-   SET sync_action = 'watched', sync_dispatch_telemetry = ?, sync_retry_count = 0, sync_next_retry_at = 0,
+   SET sync_action = 'watched', sync_dispatch_telemetry = ?, sync_dispatch_json = ?, sync_retry_count = 0, sync_next_retry_at = 0,
        created_at = ?, updated_at = ?
    WHERE id = ?`,
 );
@@ -2048,11 +2186,19 @@ export async function addWatchDate(id, watchedAtInput) {
   const newId = crypto.randomUUID();
   const params = {};
   for (const column of WATCH_COLUMNS) {
-    if (column === "id" || column === "watched_at" || column === "sync_dispatch_telemetry") continue;
+    if (column === "id" || column === "watched_at" || column === "sync_dispatch_telemetry" || column === "sync_dispatch_json") continue;
     params[column] = existing[column];
   }
   params.watched_at = watchedAt;
-  params.sync_dispatch_telemetry = ["Origin: manual\nLoop-check: Skipped propagation\nDispatch status: skipped\nDetails: Additional watch date added manually.", ...settledDestinationLines("Additional watch date; not re-propagated")].join("\n");
+  const settled = settledDispatchTelemetry("manual", "Additional watch date added manually.", {
+    targetDetail: "Additional watch date; not re-propagated",
+    ingestPath: "manual",
+    originConnectionId: existing.source_connection_id || "",
+    originServerId: existing.source_server_id || "",
+    action: "watched",
+  });
+  params.sync_dispatch_telemetry = settled.text;
+  params.sync_dispatch_json = settled.json;
   const storedAt = Date.now();
   insertWatchStmt.run({ id: newId, ...params, created_at: storedAt, updated_at: storedAt });
   recordWatchAuditEvent({
@@ -2125,18 +2271,23 @@ function remainingWatchRowFor(deletedRow) {
   const newest = pool.reduce((best, row) => (String(row.watched_at || "") > String(best.watched_at || "") ? row : best));
   if (!watched.length) {
     const now = Date.now();
-    const telemetry = [
-      "Origin: manual",
-      "Loop-check: Passed",
-      "Dispatch status: pending",
-      "Details: Promoted to watched - the last recorded watch left standing after a duplicate-watch removal.",
-    ].join("\n");
+    const { text, json } = serializeDispatchTelemetry({
+      origin: "manual",
+      originConnectionId: newest.source_connection_id || "",
+      originServerId: newest.source_server_id || "",
+      action: "watched",
+      loopCheck: "Passed",
+      status: "pending",
+      details: "Promoted to watched - the last recorded watch left standing after a duplicate-watch removal.",
+    });
     // This is a real canonical state transition performed in place. Advance
     // created_at as the transition clock as well as updated_at; ordinary
     // metadata/telemetry writes only advance updated_at and must not reorder
     // watched versus unwatched intent in dedupeHistory.
-    promoteRowToWatchedStmt.run(telemetry, now, now, newest.id);
+    promoteRowToWatchedStmt.run(text, json, now, now, newest.id);
     newest.sync_action = "watched";
+    newest.sync_dispatch_telemetry = text;
+    newest.sync_dispatch_json = json;
     newest.created_at = now;
     newest.updated_at = now;
   }
@@ -2550,7 +2701,8 @@ export async function deleteWatchDates(ids = []) {
 export async function updateWatchTelemetry(id, telemetry, { skipInvalidate = false } = {}) {
   if (!id) return;
   const oldRow = selectByIdStmt.get(String(id));
-  updateTelemetryStmt.run(String(telemetry || ""), Date.now(), String(id));
+  const resolved = resolveTelemetryFields(telemetry, null, oldRow || {});
+  updateTelemetryStmt.run(resolved.text ?? "", resolved.json, Date.now(), String(id));
   if (!skipInvalidate) await invalidateAfterRowMetaWrite(id, oldRow, "telemetry");
 }
 
@@ -2567,15 +2719,16 @@ export async function updateWatchSyncRetry(id, retryCount, nextRetryAt, { skipIn
 
 // --- Playback progress -----------------------------------------------------
 const upsertProgressStmt = db.prepare(
-  `INSERT INTO playback_progress (media_key, title, media_type, source, imdb_id, tmdb_id, tvdb_id, season, episode, position_ms, duration_ms, progress, updated_at, sync_dispatch_telemetry)
-   VALUES (@media_key, @title, @media_type, @source, @imdb_id, @tmdb_id, @tvdb_id, @season, @episode, @position_ms, @duration_ms, @progress, @updated_at, @sync_dispatch_telemetry)
+  `INSERT INTO playback_progress (media_key, title, media_type, source, imdb_id, tmdb_id, tvdb_id, season, episode, position_ms, duration_ms, progress, updated_at, sync_dispatch_telemetry, sync_dispatch_json, source_connection_id, source_server_id)
+   VALUES (@media_key, @title, @media_type, @source, @imdb_id, @tmdb_id, @tvdb_id, @season, @episode, @position_ms, @duration_ms, @progress, @updated_at, @sync_dispatch_telemetry, @sync_dispatch_json, @source_connection_id, @source_server_id)
    ON CONFLICT(media_key) DO UPDATE SET title=excluded.title, media_type=excluded.media_type, source=excluded.source,
      imdb_id=excluded.imdb_id, tmdb_id=excluded.tmdb_id, tvdb_id=excluded.tvdb_id, season=excluded.season, episode=excluded.episode,
      position_ms=excluded.position_ms, duration_ms=excluded.duration_ms, progress=excluded.progress, updated_at=excluded.updated_at,
-     sync_dispatch_telemetry=excluded.sync_dispatch_telemetry`,
+     sync_dispatch_telemetry=excluded.sync_dispatch_telemetry, sync_dispatch_json=excluded.sync_dispatch_json,
+     source_connection_id=excluded.source_connection_id, source_server_id=excluded.source_server_id`,
 );
 const updateProgressTelemetryStmt = db.prepare(
-  "UPDATE playback_progress SET sync_dispatch_telemetry = ? WHERE media_key = ?",
+  "UPDATE playback_progress SET sync_dispatch_telemetry = ?, sync_dispatch_json = ? WHERE media_key = ?",
 );
 const deleteProgressStmt = db.prepare("DELETE FROM playback_progress WHERE media_key = ?");
 const selectProgressStmt = db.prepare("SELECT * FROM playback_progress WHERE media_key = ?");
@@ -2614,6 +2767,9 @@ function playbackProgressFromRow(row) {
     progress: playbackProgressPercent(positionMs, durationMs, row.progress),
     updated_at: Number(row.updated_at || 0),
     sync_dispatch_telemetry: row.sync_dispatch_telemetry || null,
+    sync_dispatch_json: row.sync_dispatch_json || null,
+    source_connection_id: row.source_connection_id || "",
+    source_server_id: row.source_server_id || "",
   };
 }
 
@@ -2635,6 +2791,13 @@ export function normalizePlaybackProgressRecord(record = {}, fallbackSource = "w
   const durationMsValue = Number(record.duration_ms ?? record.durationMs ?? 0);
   const durationMs = Number.isFinite(durationMsValue) && durationMsValue > 0 ? Math.round(durationMsValue) : null;
   const progressValue = playbackProgressPercent(positionMs, durationMs, record.progress);
+  const sourceConnectionId = cleanString(record.source_connection_id ?? record.sourceConnectionId ?? record.connection_id ?? record.connectionId);
+  const sourceServerId = cleanString(record.source_server_id ?? record.sourceServerId ?? record.server_id ?? record.serverId);
+  const resolvedTelemetry = resolveTelemetryFields(
+    record.sync_dispatch_telemetry ?? record.syncDispatchTelemetry,
+    record.sync_dispatch_json ?? record.syncDispatchJson ?? null,
+    { source, source_connection_id: sourceConnectionId, source_server_id: sourceServerId },
+  );
   const normalized = {
     title,
     media_type: mediaType,
@@ -2648,7 +2811,10 @@ export function normalizePlaybackProgressRecord(record = {}, fallbackSource = "w
     duration_ms: durationMs,
     progress: progressValue,
     updated_at: Number(record.updated_at || record.updatedAt || Date.now()),
-    sync_dispatch_telemetry: emptyToNull(record.sync_dispatch_telemetry || record.syncDispatchTelemetry),
+    sync_dispatch_telemetry: resolvedTelemetry.text,
+    sync_dispatch_json: resolvedTelemetry.json,
+    source_connection_id: sourceConnectionId,
+    source_server_id: sourceServerId,
   };
   return { ...normalized, media_key: record.media_key || record.mediaKey || playbackProgressKey(normalized) };
 }
@@ -2767,7 +2933,10 @@ export function mediaToPlaybackProgressRecord(media, source = media?.source || "
       duration_ms: media?.durationMs,
       progress: media?.progress,
       updated_at: media?.updatedAt,
-      sync_dispatch_telemetry: media?.syncDispatchTelemetry,
+      sync_dispatch_telemetry: media?.syncDispatchTelemetry ?? media?.sync_dispatch_telemetry,
+      sync_dispatch_json: media?.syncDispatchJson ?? media?.sync_dispatch_json,
+      source_connection_id: media?.sourceConnectionId ?? media?.source_connection_id ?? media?.connectionId ?? media?.connection_id,
+      source_server_id: media?.sourceServerId ?? media?.source_server_id ?? media?.serverId ?? media?.server_id,
     },
     source,
   );
@@ -2805,6 +2974,9 @@ export async function upsertPlaybackProgress(record) {
     progress: normalized.progress,
     updated_at: normalized.updated_at,
     sync_dispatch_telemetry: normalized.sync_dispatch_telemetry,
+    sync_dispatch_json: normalized.sync_dispatch_json,
+    source_connection_id: normalized.source_connection_id,
+    source_server_id: normalized.source_server_id,
   });
   // A provider can arrive with a different leaf id before its series lookup
   // completes. Once this write has a canonical key, remove any aliases that
@@ -2864,12 +3036,14 @@ function progressRowsForIdentity(record = {}) {
 
 export async function updatePlaybackProgressTelemetry(mediaOrRecord, telemetry) {
   const normalized = normalizePlaybackProgressRecord(mediaOrRecord, mediaOrRecord?.source);
-  const mediaKey = progressRowsForIdentity(normalized)[0]?.media_key || normalized.media_key;
+  const existingRow = progressRowsForIdentity(normalized)[0];
+  const mediaKey = existingRow?.media_key || normalized.media_key;
+  const resolved = resolveTelemetryFields(telemetry, null, existingRow || normalized);
   // `updated_at` is the source playback-progress timestamp. Replay ordering,
   // authority comparisons, backups, and Emby's LastPlayedDate all depend on
   // it remaining stable until the position itself changes. Dispatch telemetry
   // is metadata only and must not make old resume state look newly played.
-  updateProgressTelemetryStmt.run(String(telemetry || ""), mediaKey);
+  updateProgressTelemetryStmt.run(resolved.text ?? "", resolved.json, mediaKey);
 }
 
 export async function getPlaybackProgressForMedia(mediaOrRecord) {
@@ -3137,9 +3311,10 @@ export function watchHistoryQualityCounts() {
 // --- Live tracking cache ---------------------------------------------------
 const selectLiveStmt = db.prepare("SELECT * FROM live_tracking_cache ORDER BY updated_at DESC");
 const upsertLiveStmt = db.prepare(
-  `INSERT INTO live_tracking_cache (session_id, title, source_platform, last_progress, updated_at, completed_at, payload, expire_at)
-   VALUES (@session_id, @title, @source_platform, @last_progress, @updated_at, @completed_at, @payload, @expire_at)
+  `INSERT INTO live_tracking_cache (session_id, title, source_platform, connection_id, server_id, last_progress, updated_at, completed_at, payload, expire_at)
+   VALUES (@session_id, @title, @source_platform, @connection_id, @server_id, @last_progress, @updated_at, @completed_at, @payload, @expire_at)
    ON CONFLICT(session_id) DO UPDATE SET title=excluded.title, source_platform=excluded.source_platform,
+     connection_id=excluded.connection_id, server_id=excluded.server_id,
      last_progress=excluded.last_progress, updated_at=excluded.updated_at, completed_at=excluded.completed_at,
      payload=excluded.payload, expire_at=excluded.expire_at`,
 );
@@ -3157,6 +3332,8 @@ export async function loadLiveTrackingCache({ includeCompleted = false } = {}) {
       session_id: row.session_id,
       title: row.title || "",
       source_platform: row.source_platform || "",
+      connectionId: row.connection_id || "",
+      serverId: row.server_id || "",
       last_progress: Number(row.last_progress || 0),
       updated_at: Number(row.updated_at || 0),
       completed_at: row.completed_at ?? null,
@@ -3173,6 +3350,8 @@ export async function upsertLiveTrackingCache(rows = []) {
         session_id: String(row.session_id),
         title: row.title,
         source_platform: row.source_platform,
+        connection_id: cleanString(row.connectionId ?? row.connection_id),
+        server_id: cleanString(row.serverId ?? row.server_id),
         last_progress: Number(row.last_progress || 0),
         updated_at: Number(row.updated_at || Date.now()),
         completed_at: row.completed_at == null ? null : Number(row.completed_at),
@@ -3735,40 +3914,30 @@ function withSeasonPosterArtwork(rows = []) {
 }
 
 function dispatchStatusFromTelemetry(value = "") {
-  const text = String(value || "");
-  if (text.includes("Force Sync resolved status to")) return "success";
-  const line = text.split(/\r?\n/).find((item) => item.toLowerCase().startsWith("dispatch status:"));
-  return line ? line.slice("dispatch status:".length).trim().toLowerCase() : "";
-}
-
-function telemetryLineValue(value = "", label = "") {
-  const prefix = `${label}:`;
-  const line = String(value || "").split(/\r?\n/).find((item) => item.toLowerCase().startsWith(prefix.toLowerCase()));
-  return line ? line.slice(prefix.length).trim() : "";
+  const parsed = parseDispatchTelemetry(value);
+  if (parsed.forceSyncResolved) return "success";
+  return parsed.status || "";
 }
 
 function telemetryHasTargetStatus(value = "") {
-  return String(value || "")
-    .split(/\r?\n/)
-    .some((line) => /^(plex|emby|jellyfin)\s+(?:progress\s+)?status:/i.test(line.trim()));
+  const parsed = parseDispatchTelemetry(value);
+  return parsed.targets.some((entry) => ["plex", "emby", "jellyfin"].includes(entry.target));
 }
 
 function isLegacyInitialSyncPlaceholder(row = {}) {
-  const telemetry = row.sync_dispatch_telemetry || "";
-  const origin = telemetryLineValue(telemetry, "Origin").toLowerCase();
-  const details = telemetryLineValue(telemetry, "Details").toLowerCase();
-  return origin.endsWith("_initial_sync") && !telemetryHasTargetStatus(telemetry) && details.includes("awaiting outbound sync telemetry");
+  const parsed = parseDispatchTelemetry(row);
+  return parsed.origin.toLowerCase().endsWith("_initial_sync")
+    && !telemetryHasTargetStatus(parsed)
+    && parsed.details.toLowerCase().includes("awaiting outbound sync telemetry");
 }
 
-// Returns true when every non-successful target says "No matching item found" â€” meaning
-// the content simply isn't in those libraries, not a fixable sync error.
 function allNonSuccessTargetsNotFound(telemetry) {
-  const lines = String(telemetry || "").split(/\r?\n/);
-  const targetLines = lines.filter((l) => /^(plex|emby|jellyfin)\s+(?:progress\s+)?status:/i.test(l.trim()));
-  if (!targetLines.length) return false;
-  const nonSuccessLines = targetLines.filter((l) => !l.toLowerCase().includes("success"));
-  if (!nonSuccessLines.length) return false;
-  return nonSuccessLines.every((l) => l.toLowerCase().includes("no matching item found"));
+  const parsed = parseDispatchTelemetry(telemetry);
+  const targetEntries = parsed.targets.filter((entry) => ["plex", "emby", "jellyfin"].includes(entry.target));
+  if (!targetEntries.length) return false;
+  const nonSuccess = targetEntries.filter((entry) => !["success", "fulfilled"].includes(entry.status));
+  if (!nonSuccess.length) return false;
+  return nonSuccess.every((entry) => entry.status === "not_found" || entry.detail.toLowerCase().includes("no matching item found"));
 }
 
 export async function querySyncJobs({ limit = 100, offset = 0, status = "outstanding", fresh = false } = {}) {
@@ -3777,14 +3946,16 @@ export async function querySyncJobs({ limit = 100, offset = 0, status = "outstan
   const rows = fresh ? selectAllHistoryStmt.all().map(rowToWatch) : await getCachedHistory();
 
   const filtered = rows.filter((row) => {
-    const dispatchStatus = dispatchStatusFromTelemetry(row.sync_dispatch_telemetry);
+    const parsed = parseDispatchTelemetry(row);
+    const dispatchStatus = parsed.forceSyncResolved ? "success" : (parsed.status || "");
     if (status === "all") return true;
     if (status === "success") return dispatchStatus === "success";
+    if (parsed.settled) return false;
     if (isLegacyInitialSyncPlaceholder(row)) return false;
-    if (allNonSuccessTargetsNotFound(row.sync_dispatch_telemetry)) return false;
+    if (allNonSuccessTargetsNotFound(parsed)) return false;
     if (dispatchStatus === "skipped") {
       const telemetry = row.sync_dispatch_telemetry || "";
-      const hasTargetStatus = telemetryHasTargetStatus(telemetry);
+      const hasTargetStatus = telemetryHasTargetStatus(parsed);
       const isLoopOrImport = telemetry.includes("Echo loop caught") || telemetry.includes("Historical import");
       if (hasTargetStatus && !isLoopOrImport) return true;
       return false;
@@ -3813,6 +3984,8 @@ export async function getWatchStats() {
   const movieKeys = new Set();
   let episodes = 0;
   const bySource = new Map();
+  const byServer = new Map();
+  const serverLabels = resolveServerLabelMap();
   const byShow = new Map();
   const byMonth = new Map();
   const byYear = new Map();
@@ -3825,12 +3998,13 @@ export async function getWatchStats() {
       : { ...sourceRow, _statsShowKey: statsShowKeys.get(sourceRow) };
     const source = normalizePlatformSource(row.source);
     bySource.set(source, (bySource.get(source) || 0) + 1);
+    bumpServerBreakdown(byServer, row, serverLabels);
     const month = String(row.watched_at || "").slice(0, 7) || "unknown";
     const year = month.slice(0, 4) || "unknown";
     byMonth.set(month, (byMonth.get(month) || 0) + 1);
-    addRowToStatsPeriod(allPeriod, row);
+    addRowToStatsPeriod(allPeriod, row, serverLabels);
     if (!byYear.has(year)) byYear.set(year, createStatsPeriod(year, year));
-    addRowToStatsPeriod(byYear.get(year), row);
+    addRowToStatsPeriod(byYear.get(year), row, serverLabels);
     if (row.media_type === "movie") {
       movieKeys.add(row.imdb_id || row.tmdb_id || row.tvdb_id || row.title);
     } else if (row.media_type === "episode") {
@@ -3839,11 +4013,12 @@ export async function getWatchStats() {
       byShow.set(show, { title: row.show_title || showTitleFrom(row.title), count: (byShow.get(show)?.count || 0) + 1 });
     }
     const monthPeriod = statsMonthPeriods.get(month) || createStatsPeriod(month, month);
-    addRowToStatsPeriod(monthPeriod, row);
+    addRowToStatsPeriod(monthPeriod, row, serverLabels);
     statsMonthPeriods.set(month, monthPeriod);
   }
 
   const sourceBreakdown = [...bySource.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count);
+  const serverBreakdown = finalizeServerBreakdown(byServer);
   const monthlyActivity = [...byMonth.entries()].map(([month, count]) => ({ month, count })).sort((a, b) => a.month.localeCompare(b.month));
   const topShows = [...byShow.values()].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title)).slice(0, 5);
   const yearlyReports = [...byYear.values()].map(finalizeStatsPeriod).sort((a, b) => b.period.localeCompare(a.period));
@@ -3862,6 +4037,7 @@ export async function getWatchStats() {
     firstWatch: rows.at(-1)?.watched_at || null,
     lastWatch: rows[0]?.watched_at || null,
     sourceBreakdown,
+    serverBreakdown,
     topShows,
     monthlyActivity,
     reports: {
@@ -4084,8 +4260,10 @@ export async function updateWatchRecord(id, fields = {}, { preserveDispatchState
     sets.push("sync_match_ignored_at = NULL");
   }
   if ((identityChanged || providerOverridesChanged) && !preserveDispatchState) {
-    sets.push("sync_dispatch_telemetry = ?", "sync_retry_count = ?", "sync_next_retry_at = ?");
-    params.push("Identity updated via Fix Match. Pending outbound sync.", 0, 0);
+    const fixText = "Identity updated via Fix Match. Pending outbound sync.";
+    const resolved = resolveTelemetryFields(fixText, null, existing);
+    sets.push("sync_dispatch_telemetry = ?", "sync_dispatch_json = ?", "sync_retry_count = ?", "sync_next_retry_at = ?");
+    params.push(resolved.text, resolved.json, 0, 0);
   }
   if (fields.title != null) {
     const derivedTitle = persistedWatchDerivedFields({
@@ -4419,7 +4597,13 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
 
   transaction(() => {
     for (const row of rows) {
-      rematchShowEpisodeStmt.run(cleanTvdbId, updatedAt, row.id);
+      const rematchJson = JSON.stringify(parseDispatchTelemetry({
+        sync_dispatch_telemetry: "Identity updated via Fix Match. Pending outbound sync.",
+        source_connection_id: row.source_connection_id || "",
+        source_server_id: row.source_server_id || "",
+        source: row.source || "",
+      }));
+      rematchShowEpisodeStmt.run(cleanTvdbId, rematchJson, updatedAt, row.id);
 
       const renameAliasRow = aliasRows.includes(row) && cleanNewShowTitle && canonicalTitleKey(row.show_title || row.title) !== canonicalTitleKey(cleanNewShowTitle);
       const nextShowTitle = renameTo || (renameAliasRow ? cleanNewShowTitle : "");
@@ -4628,12 +4812,15 @@ export async function clearTraktProviderOverrides(rows = []) {
         ...current,
         provider_overrides: Object.keys(remainingOverrides).length ? remainingOverrides : undefined,
       });
+      const reconText = "Trakt provider mapping reconciled. Pending outbound sync.";
+      const reconResolved = resolveTelemetryFields(reconText, null, existing);
       db.prepare(`UPDATE watch_history
-        SET watch_provenance = ?, sync_dispatch_telemetry = ?, sync_retry_count = 0,
+        SET watch_provenance = ?, sync_dispatch_telemetry = ?, sync_dispatch_json = ?, sync_retry_count = 0,
             sync_next_retry_at = 0, updated_at = ?
         WHERE id = ?`).run(
         toJson(nextProvenance),
-        "Trakt provider mapping reconciled. Pending outbound sync.",
+        reconResolved.text,
+        reconResolved.json,
         updatedAt,
         id,
       );
@@ -5171,7 +5358,7 @@ const selectStaleTraktImportRowsStmt = db.prepare(
   "SELECT id, title, watched_at, created_at FROM watch_history WHERE source = 'trakt_import' AND sync_action = 'watched' AND sync_dispatch_telemetry IS NULL ORDER BY created_at ASC",
 );
 const repairStaleTraktImportRowsStmt = db.prepare(
-  "UPDATE watch_history SET sync_dispatch_telemetry = ?, sync_retry_count = 0, sync_next_retry_at = 0, updated_at = ? WHERE source = 'trakt_import' AND sync_action = 'watched' AND sync_dispatch_telemetry IS NULL",
+  "UPDATE watch_history SET sync_dispatch_telemetry = ?, sync_dispatch_json = ?, sync_retry_count = 0, sync_next_retry_at = 0, updated_at = ? WHERE source = 'trakt_import' AND sync_action = 'watched' AND sync_dispatch_telemetry IS NULL",
 );
 
 export function auditStaleTraktImportRows({ sampleSize = 25 } = {}) {
@@ -5183,7 +5370,12 @@ export function auditStaleTraktImportRows({ sampleSize = 25 } = {}) {
 }
 
 export function repairStaleTraktImportRows() {
-  const result = repairStaleTraktImportRowsStmt.run(STALE_TRAKT_IMPORT_TELEMETRY, Date.now());
+  const { json } = serializeDispatchTelemetry({
+    ...parseDispatchTelemetry(STALE_TRAKT_IMPORT_TELEMETRY),
+    settled: true,
+    ingestPath: "historical_import",
+  });
+  const result = repairStaleTraktImportRowsStmt.run(STALE_TRAKT_IMPORT_TELEMETRY, json, Date.now());
   return { repaired: result.changes };
 }
 

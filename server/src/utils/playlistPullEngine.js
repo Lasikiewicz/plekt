@@ -1,9 +1,10 @@
 import { bumpDataVersion, db, transaction } from "../db.js";
 import { loadMediaConfig } from "./configStore.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
 import { normalizeProviderIds, parsePlexGuids } from "./parsers.js";
 import { personalMediaKey } from "./personalMediaKey.js";
-import { playlistAwaitsShowConversion, playlistLibraryDeps, relinkLedger, runPlaylistPush, withPlaylistLock } from "./playlistPushEngine.js";
+import { playlistAwaitsShowConversion, playlistLibraryDeps, relinkLedger, runPlaylistPush, scopedTargetConfig, withPlaylistLock } from "./playlistPushEngine.js";
 import { providerPlaylistClient } from "./providerPlaylists.js";
 import { configuredProvider } from "./upNextLibraryLookup.js";
 
@@ -88,9 +89,15 @@ export const playlistPullDeps = Object.freeze({
 
 const selectListStmt = db.prepare("SELECT * FROM personal_lists WHERE id = ?");
 const selectItemsStmt = db.prepare("SELECT * FROM personal_list_items WHERE list_id = ? ORDER BY position ASC, media_key ASC");
-const selectTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC");
-const selectLedgerStmt = db.prepare("SELECT * FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ?");
-const selectHoldStmt = db.prepare("SELECT * FROM personal_list_held_changes WHERE list_id = ? AND provider = ? AND kind = ?");
+const selectTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC, connection_id ASC");
+const selectLedgerStmt = db.prepare("SELECT * FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ?");
+const selectHoldStmt = db.prepare("SELECT * FROM personal_list_held_changes WHERE list_id = ? AND provider = ? AND connection_id = ? AND kind = ?");
+const selectAnyHoldStmt = db.prepare(`
+  SELECT * FROM personal_list_held_changes
+  WHERE list_id = ? AND provider = ? AND kind = ?
+  ORDER BY CASE WHEN connection_id = ? THEN 0 ELSE 1 END, held_at ASC
+  LIMIT 1
+`);
 // A deleted playlist stays in the pass while an app still holds its copy, so a
 // failed app delete is retried.
 const selectTargetedListsStmt = db.prepare(`
@@ -99,11 +106,11 @@ const selectTargetedListsStmt = db.prepare(`
   WHERE l.deleted_at IS NULL OR t.remote_playlist_id IS NOT NULL
   ORDER BY t.list_id ASC
 `);
-// Playlists of one app currently reading as not found, this one included.
+// Playlists of one app connection currently reading as not found, this one included.
 const countNotFoundTargetsStmt = db.prepare(`
   SELECT COUNT(*) AS count FROM personal_list_targets t
   JOIN personal_lists l ON l.id = t.list_id
-  WHERE t.provider = ? AND t.desired_state = 'present' AND t.remote_playlist_id IS NOT NULL
+  WHERE t.provider = ? AND t.connection_id = ? AND t.desired_state = 'present' AND t.remote_playlist_id IS NOT NULL
     AND t.not_found_passes > 0 AND l.deleted_at IS NULL
 `);
 const selectNameClashStmt = db.prepare("SELECT id FROM personal_lists WHERE name = ? COLLATE NOCASE AND id <> ? AND deleted_at IS NULL");
@@ -112,21 +119,21 @@ const selectPositionStmt = db.prepare("SELECT position FROM personal_list_items 
 const markNotFoundStmt = db.prepare(`
   UPDATE personal_list_targets
   SET not_found_passes = ?, missing_since = COALESCE(missing_since, ?), updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
 const clearNotFoundStmt = db.prepare(`
   UPDATE personal_list_targets SET not_found_passes = 0, missing_since = NULL, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
 const markPulledStmt = db.prepare(`
   UPDATE personal_list_targets SET last_error = NULL, last_error_at = NULL, unidentified_count = ?, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
 const markErrorStmt = db.prepare(`
   UPDATE personal_list_targets SET last_error = ?, last_error_at = ?, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
-const saveRemoteNameStmt = db.prepare("UPDATE personal_list_targets SET remote_name = ?, updated_at = ? WHERE list_id = ? AND provider = ?");
+const saveRemoteNameStmt = db.prepare("UPDATE personal_list_targets SET remote_name = ?, updated_at = ? WHERE list_id = ? AND provider = ? AND connection_id = ?");
 const renameListStmt = db.prepare("UPDATE personal_lists SET name = ?, updated_at = ? WHERE id = ? AND name = ?");
 const orderListStmt = db.prepare("UPDATE personal_lists SET order_updated_at = ?, updated_at = ? WHERE id = ?");
 const setPositionStmt = db.prepare("UPDATE personal_list_items SET position = ? WHERE list_id = ? AND media_key = ?");
@@ -135,24 +142,24 @@ const softDeleteListStmt = db.prepare("UPDATE personal_lists SET deleted_at = ?,
 const resetTargetStmt = db.prepare(`
   UPDATE personal_list_targets
   SET remote_playlist_id = NULL, remote_name = NULL, not_found_passes = 0, missing_since = NULL, unidentified_count = 0, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
 
 const seenLedgerStmt = db.prepare(`
   UPDATE personal_list_entry_ledger SET remote_position = ?, last_seen_at = ?, absent_reads = 0
-  WHERE list_id = ? AND provider = ? AND remote_entry_id = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ? AND remote_entry_id = ?
 `);
 const absentLedgerStmt = db.prepare(`
   UPDATE personal_list_entry_ledger SET absent_reads = ?
-  WHERE list_id = ? AND provider = ? AND remote_entry_id = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ? AND remote_entry_id = ?
 `);
-const deleteLedgerEntryStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND remote_entry_id = ?");
-const deleteLedgerStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ?");
+const deleteLedgerEntryStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ? AND remote_entry_id = ?");
+const deleteLedgerStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ?");
 const insertLedgerStmt = db.prepare(`
   INSERT INTO personal_list_entry_ledger
-    (list_id, provider, remote_entry_id, provider_item_id, media_key, season, episode, remote_position, origin, first_seen_at, last_seen_at, absent_reads)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'provider', ?, ?, 0)
-  ON CONFLICT(list_id, provider, remote_entry_id) DO NOTHING
+    (list_id, provider, connection_id, remote_entry_id, provider_item_id, media_key, season, episode, remote_position, origin, first_seen_at, last_seen_at, absent_reads)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'provider', ?, ?, 0)
+  ON CONFLICT(list_id, provider, connection_id, remote_entry_id) DO NOTHING
 `);
 
 const deleteItemStmt = db.prepare("DELETE FROM personal_list_items WHERE list_id = ? AND media_key = ?");
@@ -170,13 +177,13 @@ const insertItemStmt = db.prepare(`
 `);
 
 const upsertHoldStmt = db.prepare(`
-  INSERT INTO personal_list_held_changes (list_id, provider, kind, entry_ids, change_count, reason, held_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(list_id, provider, kind) DO UPDATE SET
+  INSERT INTO personal_list_held_changes (list_id, provider, connection_id, kind, entry_ids, change_count, reason, held_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(list_id, provider, connection_id, kind) DO UPDATE SET
     entry_ids = excluded.entry_ids, change_count = excluded.change_count, reason = excluded.reason
 `);
-const deleteHoldStmt = db.prepare("DELETE FROM personal_list_held_changes WHERE list_id = ? AND provider = ? AND kind = ?");
-const confirmHoldStmt = db.prepare("UPDATE personal_list_held_changes SET confirmed_at = ? WHERE list_id = ? AND provider = ? AND kind = ?");
+const deleteHoldStmt = db.prepare("DELETE FROM personal_list_held_changes WHERE list_id = ? AND provider = ? AND connection_id = ? AND kind = ?");
+const confirmHoldStmt = db.prepare("UPDATE personal_list_held_changes SET confirmed_at = ? WHERE list_id = ? AND provider = ? AND connection_id = ? AND kind = ?");
 
 // Finds the Plembfin item an app entry stands for.
 function sameId(left, right) {
@@ -288,32 +295,34 @@ async function identifyAdditions(provider, config, entries, deps) {
 
 async function pullTarget(list, target, config, deps, { countNotFound }) {
   const { provider } = target;
+  const connectionId = target.connection_id ?? target.connectionId ?? "";
+  const targetConfig = scopedTargetConfig(config, provider, connectionId);
   const client = deps.client(provider);
-  const providerConfig = config[provider];
+  const providerConfig = targetConfig[provider];
   const playlistId = text(target.remote_playlist_id);
-  if (!playlistId) return { provider, status: "skipped", reason: "No app playlist yet." };
+  if (!playlistId) return { provider, connectionId, status: "skipped", reason: "No app playlist yet." };
 
   const playlist = await client.fetchPlaylist(providerConfig, playlistId);
   if (!playlist) {
     // Only scheduled passes count toward a deletion, so quick successive
     // syncs after Plembfin edits cannot reach the threshold in seconds.
-    if (!countNotFound) return { provider, status: "skipped", reason: "The app playlist was not found." };
+    if (!countNotFound) return { provider, connectionId, status: "skipped", reason: "The app playlist was not found." };
     const now = deps.now();
     const passes = Number(target.not_found_passes || 0) + 1;
-    markNotFoundStmt.run(passes, now, now, list.id, provider);
-    if (passes < DELETE_CONFIRM_PASSES) return { provider, status: "not_found", passes };
-    const hold = selectHoldStmt.get(list.id, provider, "delete");
-    const alsoMissing = countNotFoundTargetsStmt.get(provider).count;
+    markNotFoundStmt.run(passes, now, now, list.id, provider, connectionId);
+    if (passes < DELETE_CONFIRM_PASSES) return { provider, connectionId, status: "not_found", passes };
+    const hold = selectHoldStmt.get(list.id, provider, connectionId, "delete");
+    const alsoMissing = countNotFoundTargetsStmt.get(provider, connectionId).count;
     if (alsoMissing > 1 && !hold?.confirmed_at) {
-      upsertHoldStmt.run(list.id, provider, "delete", null, 1, `${alsoMissing} ${provider} playlists read as not found in the same pass.`, now);
-      return { provider, status: "held", kind: "delete", passes };
+      upsertHoldStmt.run(list.id, provider, connectionId, "delete", null, 1, `${alsoMissing} ${provider} playlists read as not found in the same pass.`, now);
+      return { provider, connectionId, status: "held", kind: "delete", passes };
     }
-    return { provider, status: "deleted_in_app", passes };
+    return { provider, connectionId, status: "deleted_in_app", passes };
   }
 
   const now = deps.now();
-  if (Number(target.not_found_passes || 0) > 0) clearNotFoundStmt.run(now, list.id, provider);
-  deleteHoldStmt.run(list.id, provider, "delete");
+  if (Number(target.not_found_passes || 0) > 0) clearNotFoundStmt.run(now, list.id, provider, connectionId);
+  deleteHoldStmt.run(list.id, provider, connectionId, "delete");
 
   // Rename: the most recent rename wins. The apps report no rename time, so an
   // app rename counts from when Plembfin first sees it, which is always after
@@ -331,7 +340,7 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
         list.name = remoteTitle;
         renamed = true;
       }
-      saveRemoteNameStmt.run(remoteTitle, now, list.id, provider);
+      saveRemoteNameStmt.run(remoteTitle, now, list.id, provider, connectionId);
     });
   }
 
@@ -339,12 +348,12 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
   // removals, and reorders are not imported; the push overwrites them. The
   // rename above (decision 44) and deletion detection (decision 10) still apply.
   if (list.rule_json) {
-    markPulledStmt.run(0, now, list.id, provider);
-    return { provider, status: "pulled", oneWay: true, renamed, changed: renamed };
+    markPulledStmt.run(0, now, list.id, provider, connectionId);
+    return { provider, connectionId, status: "pulled", oneWay: true, renamed, changed: renamed };
   }
 
   const entries = await client.fetchPlaylistItems(providerConfig, playlistId);
-  const ledger = relinkLedger(list.id, provider, selectLedgerStmt.all(list.id, provider), entries);
+  const ledger = relinkLedger(list.id, provider, selectLedgerStmt.all(list.id, provider, connectionId), entries, connectionId);
   const ledgerByEntry = new Map(ledger.map((row) => [row.remote_entry_id, row]));
   const positions = new Map(entries.map((entry, index) => [entry.entryId, index]));
   const items = selectItemsStmt.all(list.id);
@@ -357,16 +366,17 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
   // App order as the ledger last recorded it, read before this pass updates it.
   const reorder = appReorder(ledger, entries, positions);
   const candidates = absent.filter((row) => Number(row.absent_reads || 0) + 1 >= REMOVAL_CONFIRM_READS);
-  const decisions = await decideRemovals(provider, config, candidates, itemsByKey, deps);
-  const additions = await identifyAdditions(provider, config, entries.filter((entry) => !ledgerByEntry.has(entry.entryId)), deps);
+  const decisions = await decideRemovals(provider, targetConfig, candidates, itemsByKey, deps);
+  const additions = await identifyAdditions(provider, targetConfig, entries.filter((entry) => !ledgerByEntry.has(entry.entryId)), deps);
 
   const userRemovals = decisions.filter((decision) => decision.action === "remove");
-  const removalHold = selectHoldStmt.get(list.id, provider, "removals");
+  const removalHold = selectHoldStmt.get(list.id, provider, connectionId, "removals");
   const mass = userRemovals.length >= MASS_REMOVAL_MIN && userRemovals.length * 2 > ledger.length;
   const holdRemovals = mass && !removalHold?.confirmed_at;
 
   const result = {
     provider,
+    connectionId,
     status: "pulled",
     renamed,
     reordered: false,
@@ -385,26 +395,26 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
   transaction(() => {
     const at = deps.now();
     for (const entry of entries) {
-      if (ledgerByEntry.has(entry.entryId)) seenLedgerStmt.run(positions.get(entry.entryId), at, list.id, provider, entry.entryId);
+      if (ledgerByEntry.has(entry.entryId)) seenLedgerStmt.run(positions.get(entry.entryId), at, list.id, provider, connectionId, entry.entryId);
     }
     const heldIds = new Set(holdRemovals ? userRemovals.map((decision) => decision.ledgerRow.remote_entry_id) : []);
     const decided = new Set(decisions.filter((decision) => decision.action !== "unknown" && !heldIds.has(decision.ledgerRow.remote_entry_id))
       .map((decision) => decision.ledgerRow.remote_entry_id));
     for (const row of absent) {
-      if (!decided.has(row.remote_entry_id)) absentLedgerStmt.run(Number(row.absent_reads || 0) + 1, list.id, provider, row.remote_entry_id);
+      if (!decided.has(row.remote_entry_id)) absentLedgerStmt.run(Number(row.absent_reads || 0) + 1, list.id, provider, connectionId, row.remote_entry_id);
     }
 
     if (holdRemovals) {
-      upsertHoldStmt.run(list.id, provider, "removals", JSON.stringify([...heldIds]), heldIds.size,
+      upsertHoldStmt.run(list.id, provider, connectionId, "removals", JSON.stringify([...heldIds]), heldIds.size,
         `${heldIds.size} of ${ledger.length} entries were removed from the ${provider} playlist in one pass.`, at);
     } else if (removalHold) {
-      deleteHoldStmt.run(list.id, provider, "removals");
+      deleteHoldStmt.run(list.id, provider, connectionId, "removals");
     }
 
     for (const decision of decisions) {
       const { ledgerRow, action } = decision;
       if (action === "unknown" || heldIds.has(ledgerRow.remote_entry_id)) continue;
-      deleteLedgerEntryStmt.run(list.id, provider, ledgerRow.remote_entry_id);
+      deleteLedgerEntryStmt.run(list.id, provider, connectionId, ledgerRow.remote_entry_id);
       if (action === "left") result.leftLibrary += 1;
       if (action === "remove" && itemsByKey.has(decision.item.media_key)) {
         deleteItemStmt.run(list.id, decision.item.media_key);
@@ -449,7 +459,7 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
           result.added += 1;
           changed = true;
         }
-        insertLedgerStmt.run(list.id, provider, entry.entryId, entry.itemId, key, season, episode, positions.get(entry.entryId), at, at);
+        insertLedgerStmt.run(list.id, provider, connectionId, entry.entryId, entry.itemId, key, season, episode, positions.get(entry.entryId), at, at);
         keyByEntry.set(entry.entryId, key);
       }
       const key = keyByEntry.get(entry.entryId);
@@ -469,7 +479,7 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
     }
 
     if (changed) touchListStmt.run(at, list.id);
-    markPulledStmt.run(result.unidentified, at, list.id, provider);
+    markPulledStmt.run(result.unidentified, at, list.id, provider, connectionId);
   });
   if (result.held) result.status = "held";
   result.changed = changed;
@@ -485,13 +495,15 @@ export async function runPlaylistPull(listId, { config, deps, countNotFound = fa
   let changed = false;
   for (const target of selectTargetsStmt.all(listId)) {
     const { provider } = target;
+    const connectionId = target.connection_id ?? target.connectionId ?? "";
+    const targetConfig = scopedTargetConfig(config, provider, connectionId);
     if (target.desired_state !== "present") continue;
-    if (!configuredProvider(config, provider)) {
-      providers.push({ provider, status: "skipped", reason: "not configured" });
+    if (!configuredProvider(targetConfig, provider)) {
+      providers.push({ provider, connectionId, status: "skipped", reason: "not configured" });
       continue;
     }
     try {
-      const result = await pullTarget(list, target, config, deps, { countNotFound });
+      const result = await pullTarget(list, target, targetConfig, deps, { countNotFound });
       providers.push(result);
       if (result.changed) changed = true;
       if (result.status === "deleted_in_app") {
@@ -506,9 +518,9 @@ export async function runPlaylistPull(listId, { config, deps, countNotFound = fa
       }
     } catch (error) {
       const message = errorText(error);
-      markErrorStmt.run(message, deps.now(), deps.now(), listId, provider);
+      markErrorStmt.run(message, deps.now(), deps.now(), listId, provider, connectionId);
       console.error(`[playlists] Pull of playlist ${listId} from ${provider} failed: ${message}`);
-      providers.push({ provider, status: "error", error: message });
+      providers.push({ provider, connectionId, status: "error", error: message });
     }
   }
   if (changed) bumpDataVersion();
@@ -551,31 +563,43 @@ export async function syncAllPlaylists({ config = null, deps = {} } = {}) {
 // Applies a held change on the next pull. For a deletion, that pull counts
 // as a scheduled pass so the confirmation can conclude it. `sync: false`
 // leaves the work to the worker's next scheduled pass (web-only processes).
-export async function confirmHeldPlaylistChange(listId, provider, kind, { sync = true, ...options } = {}) {
-  const result = confirmHoldStmt.run(Date.now(), text(listId), text(provider), text(kind));
-  if (!result.changes) return { listId, status: "not_found" };
-  if (!sync) return { listId, status: "confirmed" };
-  return syncPlaylist(listId, { ...options, countNotFound: kind === "delete" });
+export async function confirmHeldPlaylistChange(listId, provider, kind, { sync = true, connectionId = null, ...options } = {}) {
+  const id = text(listId);
+  const prov = text(provider);
+  const holdKind = text(kind);
+  const resolvedConnId = connectionId != null
+    ? text(connectionId)
+    : selectAnyHoldStmt.get(id, prov, holdKind, resolveDefaultConnectionId(prov))?.connection_id ?? null;
+  if (resolvedConnId == null) return { listId: id, status: "not_found" };
+  const result = confirmHoldStmt.run(Date.now(), id, prov, resolvedConnId, holdKind);
+  if (!result.changes) return { listId: id, status: "not_found" };
+  if (!sync) return { listId: id, status: "confirmed" };
+  return syncPlaylist(id, { ...options, countNotFound: holdKind === "delete" });
 }
 
 // Keeps Plembfin's state instead. Held removals are forgotten from the ledger
 // so the push adds them back; a held deletion clears the remote id so the push
 // recreates the app playlist.
-export async function discardHeldPlaylistChange(listId, provider, kind, { sync = true, ...options } = {}) {
+export async function discardHeldPlaylistChange(listId, provider, kind, { sync = true, connectionId = null, ...options } = {}) {
   const id = text(listId);
-  const hold = selectHoldStmt.get(id, text(provider), text(kind));
+  const prov = text(provider);
+  const holdKind = text(kind);
+  const hold = connectionId != null
+    ? selectHoldStmt.get(id, prov, text(connectionId), holdKind)
+    : selectAnyHoldStmt.get(id, prov, holdKind, resolveDefaultConnectionId(prov));
   if (!hold) return { listId: id, status: "not_found" };
+  const connId = hold.connection_id ?? "";
   const now = Date.now();
   transaction(() => {
     if (hold.kind === "removals") {
       let entryIds = [];
       try { entryIds = JSON.parse(hold.entry_ids || "[]"); } catch { entryIds = []; }
-      for (const entryId of entryIds) deleteLedgerEntryStmt.run(id, hold.provider, entryId);
+      for (const entryId of entryIds) deleteLedgerEntryStmt.run(id, hold.provider, connId, entryId);
     } else {
-      deleteLedgerStmt.run(id, hold.provider);
-      resetTargetStmt.run(now, id, hold.provider);
+      deleteLedgerStmt.run(id, hold.provider, connId);
+      resetTargetStmt.run(now, id, hold.provider, connId);
     }
-    deleteHoldStmt.run(id, hold.provider, hold.kind);
+    deleteHoldStmt.run(id, hold.provider, connId, hold.kind);
   });
   if (!sync) return { listId: id, status: "discarded" };
   return syncPlaylist(id, options);

@@ -1,14 +1,36 @@
 import crypto from "node:crypto";
 import { isSameOriginBrowserRequest, requireAdmin } from "../utils/auth.js";
-import { db, writeAuditLog } from "../db.js";
+import { db, parseJson, toJson, writeAuditLog } from "../db.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig, mediaAccountAuthEnabled } from "../utils/configStore.js";
 import { assertSafeOutboundUrl, fetchWithTimeout } from "../utils/outbound.js";
-import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnection, getActiveAuthDevice, getAuthFlow, getMediaConnection, getOrCreateAuthDevice, getOrCreatePlexAuthDevice, getPlexLegacyAuthDevice, getPlexPrivateKey, getReusableAuthorisedAuthFlow, saveMediaConnection } from "../utils/mediaConnectionRepo.js";
+import {
+  authoriseAuthFlow,
+  completeAuthFlow,
+  createAuthFlow,
+  disableMediaConnection,
+  getActiveAuthDevice,
+  getAuthFlow,
+  getMediaConnection,
+  getMediaConnectionById,
+  getOrCreateAuthDevice,
+  getOrCreatePlexAuthDevice,
+  getPlexLegacyAuthDevice,
+  getPlexPrivateKey,
+  getReusableAuthorisedAuthFlow,
+  listMediaConnections,
+  resolveDefaultConnectionId,
+  saveMediaConnection,
+} from "../utils/mediaConnectionRepo.js";
 import { createPlexPin, plexAuthUrl, plexClientHeaders, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
 import { authenticateEmbyLike, initiateJellyfinQuickConnect, jellyfinQuickConnectEnabled, logoutEmbyLike, pollJellyfinQuickConnect } from "../utils/embyLikeAuth.js";
+import { clearEmptyAppLinksCache } from "./admin.js";
+import { clearSeerrMediaStatusCache } from "../utils/mediaAppLinks.js";
+
+const BARE_PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
+const SETTINGS_ID = "mediaConfig";
 
 export function requestFingerprint(req) {
   return crypto.createHash("sha256").update(String(req.cookies?.plembfin_session || "")).digest("base64url");
@@ -38,8 +60,27 @@ export async function plexResources(device, token) {
   return resources.filter((item) => item.product === "Plex Media Server" || String(item.provides || "").split(",").includes("server"));
 }
 
-function publicServers(resources) {
-  return resources.map((server) => ({ machineIdentifier: String(server.clientIdentifier || server.machineIdentifier || ""), name: String(server.name || "Plex Media Server"), owned: Boolean(server.owned) })).filter((server) => server.machineIdentifier);
+function connectedPlexServerIds() {
+  return [...new Set(
+    listMediaConnections({ provider: "plex" })
+      .map((conn) => String(conn.serverId || "").trim())
+      .filter(Boolean),
+  )];
+}
+
+function publicServers(resources, connectedIds = []) {
+  const connectedSet = new Set(connectedIds);
+  return resources
+    .map((server) => {
+      const machineIdentifier = String(server.clientIdentifier || server.machineIdentifier || "");
+      return {
+        machineIdentifier,
+        name: String(server.name || "Plex Media Server"),
+        owned: Boolean(server.owned),
+        alreadyConnected: connectedSet.has(machineIdentifier),
+      };
+    })
+    .filter((server) => server.machineIdentifier);
 }
 
 function connectionUris(server) {
@@ -67,6 +108,124 @@ export async function verifyPlexServer(server, token) {
   throw lastError;
 }
 
+function readRawProviderSection(provider) {
+  const row = db.prepare("SELECT data FROM settings WHERE id = ?").get(SETTINGS_ID);
+  const stored = parseJson(row?.data, {}) || {};
+  return stored[provider] && typeof stored[provider] === "object" ? stored[provider] : {};
+}
+
+function captureExistingPrimary(provider, legacySection = {}) {
+  const existingActive = listMediaConnections({ provider });
+  const rawSection = readRawProviderSection(provider);
+  const existingPrimaryId = String(rawSection.connectionId || legacySection?.connectionId || "").trim();
+  const existingPrimaryRow = existingPrimaryId
+    ? existingActive.find((conn) => conn.id === existingPrimaryId) || null
+    : existingActive[0] || null;
+  return {
+    existingPrimaryId,
+    existingPrimaryServerId: String(existingPrimaryRow?.serverId || ""),
+    existingActiveIds: existingActive.map((conn) => conn.id),
+  };
+}
+
+function finalizePrimaryAfterSave(provider, { legacySection, prior, savedConnections }) {
+  const primaryStillActive = Boolean(prior.existingPrimaryId && getMediaConnectionById(prior.existingPrimaryId));
+  let primaryId = "";
+  if (primaryStillActive) {
+    primaryId = prior.existingPrimaryId;
+  } else if (prior.existingPrimaryServerId) {
+    const replacement = savedConnections.find((conn) => conn.serverId === prior.existingPrimaryServerId);
+    if (replacement) primaryId = replacement.id;
+  }
+  if (!primaryId) {
+    for (const id of prior.existingActiveIds) {
+      if (getMediaConnectionById(id)) {
+        primaryId = id;
+        break;
+      }
+    }
+  }
+  if (!primaryId) {
+    primaryId = resolveDefaultConnectionId(provider) || savedConnections[0]?.id || "";
+  }
+  const hasLegacySecret = provider === "plex"
+    ? Boolean(legacySection?.token)
+    : Boolean(legacySection?.apiKey);
+  if (!primaryStillActive || hasLegacySecret || legacySection?.authMode !== "account") {
+    disableStoredLegacyCredential(provider, primaryId, { authMode: "account", activate: !primaryStillActive });
+  }
+}
+
+function cleanupDeletedConnectionSettings(conn) {
+  if (!conn?.id || !conn?.provider) return "";
+  let promotedConnectionId = "";
+  db.transaction(() => {
+    const row = db.prepare("SELECT data FROM settings WHERE id = ?").get(SETTINGS_ID);
+    const stored = parseJson(row?.data, {}) || {};
+    let changed = false;
+    if (stored.connections && typeof stored.connections === "object" && Object.prototype.hasOwnProperty.call(stored.connections, conn.id)) {
+      delete stored.connections[conn.id];
+      changed = true;
+    }
+    if (stored.ratingSync?.connections && Object.prototype.hasOwnProperty.call(stored.ratingSync.connections, conn.id)) {
+      delete stored.ratingSync.connections[conn.id];
+      changed = true;
+    }
+    if (stored.upNextSync?.mirrorByConnection && Object.prototype.hasOwnProperty.call(stored.upNextSync.mirrorByConnection, conn.id)) {
+      delete stored.upNextSync.mirrorByConnection[conn.id];
+      changed = true;
+    }
+    promotedConnectionId = resolveDefaultConnectionId(conn.provider) || "";
+    if (stored[conn.provider]?.connectionId === conn.id) {
+      stored[conn.provider] = {
+        ...stored[conn.provider],
+        connectionId: promotedConnectionId,
+      };
+      if (promotedConnectionId && stored.connections?.[promotedConnectionId]?.libraryMonitoring) {
+        stored.libraryMonitoring = {
+          ...(stored.libraryMonitoring || {}),
+          [conn.provider]: stored.connections[promotedConnectionId].libraryMonitoring,
+        };
+      }
+      changed = true;
+    }
+    if (changed) {
+      db.prepare(
+        `INSERT INTO settings (id, data, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`
+      ).run(SETTINGS_ID, toJson(stored), Date.now());
+    }
+  }).immediate();
+  return promotedConnectionId;
+}
+
+function syncConnectionRenameSettings(connectionId, serverName) {
+  db.transaction(() => {
+    const row = db.prepare("SELECT data FROM settings WHERE id = ?").get(SETTINGS_ID);
+    const stored = parseJson(row?.data, {}) || {};
+    if (stored.connections && typeof stored.connections === "object" && stored.connections[connectionId]) {
+      stored.connections[connectionId] = {
+        ...stored.connections[connectionId],
+        serverName,
+      };
+      db.prepare(
+        `INSERT INTO settings (id, data, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`
+      ).run(SETTINGS_ID, toJson(stored), Date.now());
+    }
+  }).immediate();
+}
+
+function disconnectGuidance(provider, revoked = false) {
+  if (provider === "plex") {
+    return "If Plekt (or Plembfin, its earlier name) still appears in Plex Authorized Devices, remove it there to revoke the remote device registration.";
+  }
+  const label = provider === "emby" ? "Emby" : "Jellyfin";
+  return revoked
+    ? `${label} account disconnected and its session was revoked.`
+    : `${label} account disconnected locally. Remove the Plekt (or Plembfin) device in the media server if it remains listed.`;
+}
+
 export async function handlePlexAuth(req, res, path) {
   if (req.method === "OPTIONS") return sendOptions(res);
   const principal = await requireAdmin(req, res);
@@ -77,14 +236,12 @@ export async function handlePlexAuth(req, res, path) {
     const reusable = getReusableAuthorisedAuthFlow("plex", fingerprint);
     if (reusable) {
       writeAuditLog("media-auth.plex.resumed", { ip: req.ip || req.socket?.remoteAddress, detail: { flowId: reusable.id } });
-      return sendJson(res, { flowId: reusable.id, status: "authorised", resumed: true, expiresAt: reusable.expiresAt });
+      return sendJson(res, { flowId: reusable.id, status: "authorised", resumed: true, expiresAt: reusable.expiresAt, connectedServerIds: connectedPlexServerIds() });
     }
     const config = await loadMediaConfig({ resolveConnections: false });
     // app.plex.tv/auth requires a strong, long-form PIN. Omitting the JWK keeps
     // the returned account credential in Plex's opaque-token format, which is
-    // accepted by both older and newer Plex Media Server releases. A weak
-    // four-character PIN is only valid for the manual plex.tv/link page and is
-    // rejected by the hosted auth app after the user clicks Sign In.
+    // accepted by both older and newer Plex Media Server releases.
     const device = getPlexLegacyAuthDevice();
     const pin = await createPlexPin(device, { strong: true, includeJwk: false, originUrl: config.publicBaseUrl });
     const flow = createAuthFlow({ provider: "plex", authDeviceId: device.id, remoteFlowId: pin.id, secret: pin.code, flowKind: "plex_legacy_pin", adminSessionFingerprint: fingerprint, expiresAt: pin.expiresAt });
@@ -92,56 +249,129 @@ export async function handlePlexAuth(req, res, path) {
     return sendJson(res, { flowId: flow.id, authUrl: plexAuthUrl({ device, code: pin.code, publicBaseUrl: config.publicBaseUrl }), expiresAt: pin.expiresAt });
   }
 
-  const match = path.match(/^media-auth\/plex\/([a-f\d-]+)\/(status|server)$/i);
+  const match = path.match(/^media-auth\/plex\/([a-f\d-]+)(?:\/(status|server))?$/i);
   if (!match) return sendJson(res, { error: "Not found" }, 404);
-  const [, flowId, action] = match;
+  const [, flowId, rawAction = ""] = match;
+  const action = rawAction.toLowerCase();
   const flow = getAuthFlow(flowId, fingerprint);
   if (!flow) return sendJson(res, { error: "Authentication flow not found" }, 404);
   if (flow.status === "expired") return sendJson(res, { status: "expired" }, 410);
 
-  if (action === "status") {
+  if (action === "" || action === "status") {
     if (req.method !== "GET") return methodNotAllowed(res);
+    const connectedServerIds = connectedPlexServerIds();
+    if (flow.status === "completed") {
+      return sendJson(res, { status: "completed", connectedServerIds });
+    }
     const strong = flow.flowKind !== "plex_legacy_pin";
     const device = strong ? getOrCreatePlexAuthDevice() : getPlexLegacyAuthDevice();
     let token = flow.status === "authorised" ? flow.secret : "";
     if (!token) {
       const result = await pollPlexPin({ device, privateKey: strong ? getPlexPrivateKey() : null, pinId: flow.remoteFlowId, strong });
-      if (!result.authorised) return sendJson(res, { status: "pending", expiresAt: flow.expiresAt });
+      if (!result.authorised) return sendJson(res, { status: "pending", expiresAt: flow.expiresAt, connectedServerIds });
       token = result.token;
       if (!authoriseAuthFlow(flow.id, fingerprint, token)) return sendJson(res, { error: "Authentication flow could not be authorised" }, 409);
     }
     const [account, resources] = await Promise.all([plexAccount(device, token), plexResources(device, token)]);
-    return sendJson(res, { status: "authorised", account: { id: account.id, username: account.username }, servers: publicServers(resources) });
+    return sendJson(res, {
+      status: "authorised",
+      account: { id: account.id, username: account.username },
+      servers: publicServers(resources, connectedServerIds),
+      connectedServerIds,
+    });
   }
 
   if (req.method !== "POST") return methodNotAllowed(res);
   if (flow.status !== "authorised") return sendJson(res, { error: "Plex authentication is not complete" }, 409);
   const body = await readJson(req);
-  const machineIdentifier = String(body.machineIdentifier || "");
+  const requestedIds = Array.isArray(body.machineIdentifiers)
+    ? [...new Set(body.machineIdentifiers.map((id) => String(id || "").trim()).filter(Boolean))]
+    : (String(body.machineIdentifier || "").trim() ? [String(body.machineIdentifier).trim()] : []);
+  if (!requestedIds.length) {
+    return sendJson(res, { error: "At least one Plex server machineIdentifier is required" }, 400);
+  }
+
   const device = flow.flowKind === "plex_legacy_pin" ? getPlexLegacyAuthDevice() : getOrCreatePlexAuthDevice();
   const [account, resources] = await Promise.all([plexAccount(device, flow.secret), plexResources(device, flow.secret)]);
-  const selected = resources.find((server) => String(server.clientIdentifier || server.machineIdentifier || "") === machineIdentifier);
-  if (!selected) return sendJson(res, { error: "Selected Plex server is not accessible to this account" }, 400);
-  const serverCredential = String(selected.accessToken || selected.access_token || flow.secret);
-  const verified = await verifyPlexServer(selected, serverCredential);
+  const selectedServers = [];
+  for (const machineIdentifier of requestedIds) {
+    const selected = resources.find((server) => String(server.clientIdentifier || server.machineIdentifier || "") === machineIdentifier);
+    if (!selected) return sendJson(res, { error: "Selected Plex server is not accessible to this account" }, 400);
+    selectedServers.push(selected);
+  }
+
+  const verifiedServers = [];
+  for (const selected of selectedServers) {
+    const serverCredential = String(selected.accessToken || selected.access_token || flow.secret);
+    const verified = await verifyPlexServer(selected, serverCredential);
+    verifiedServers.push({
+      selected,
+      serverCredential,
+      verified,
+    });
+  }
+
   const legacyConfig = await loadMediaConfig({ resolveConnections: false });
   // Check after network work, with no await between the claim check and save.
   if (otherPlektUserOnPlexAccount(account.id)) {
     writeAuditLog("media-auth.plex.shared-account-blocked", { ip: req.ip || req.socket?.remoteAddress, detail: { flowId: flow.id } });
     return sendJson(res, { error: "This Plex account is already connected to another Plekt user. Each Plekt user needs their own Plex account, otherwise their watch history would mix." }, 409);
   }
-  let connection;
+
+  const keepFlowOpen = body.keepFlowOpen === true;
+  const connections = [];
   db.transaction(() => {
-    if (legacyConfig.plex?.token) {
-      saveMediaConnection({ provider: "plex", baseUrl: legacyConfig.plex.baseUrl || verified.baseUrl, serverId: verified.serverId, serverName: verified.serverName, authDeviceId: flow.authDeviceId, remoteUserId: `unverified:${legacyConfig.plex.username || "legacy"}`, remoteUsername: legacyConfig.plex.username || "Legacy account", authKind: "legacy", credential: legacyConfig.plex.token, status: "disabled", lastValidatedAt: null });
+    const prior = captureExistingPrimary("plex", legacyConfig.plex);
+    if (legacyConfig.plex?.token && verifiedServers[0]) {
+      const firstVerified = verifiedServers[0].verified;
+      saveMediaConnection({
+        provider: "plex",
+        baseUrl: legacyConfig.plex.baseUrl || firstVerified.baseUrl,
+        serverId: firstVerified.serverId,
+        serverName: firstVerified.serverName,
+        authDeviceId: flow.authDeviceId,
+        remoteUserId: `unverified:${legacyConfig.plex.username || "legacy"}`,
+        remoteUsername: legacyConfig.plex.username || "Legacy account",
+        authKind: "legacy",
+        credential: legacyConfig.plex.token,
+        status: "disabled",
+        lastValidatedAt: null,
+      });
     }
     const managedJwt = flow.secret.split(".").length === 3;
-    connection = saveMediaConnection({ provider: "plex", ...verified, authDeviceId: flow.authDeviceId, remoteUserId: account.id, remoteUsername: account.username, authKind: managedJwt ? "plex_jwt" : "plex_legacy", credential: flow.secret, serverCredential, accessTokenExpiresAt: managedJwt ? plexTokenExpiresAt(flow.secret) : null, serverOwned: typeof selected.owned === "boolean" ? selected.owned : null, lastValidatedAt: Date.now() });
-    disableStoredLegacyCredential("plex", connection.id, { authMode: "account", activate: true });
-    completeAuthFlow(flow.id, fingerprint);
-    writeAuditLog("media-auth.plex.connected", { ip: req.ip || req.socket?.remoteAddress, detail: { connectionId: connection.id, serverId: connection.serverId } });
+    const expiresAt = managedJwt ? plexTokenExpiresAt(flow.secret) : null;
+    for (const { selected, serverCredential, verified } of verifiedServers) {
+      const connection = saveMediaConnection({
+        provider: "plex",
+        ...verified,
+        authDeviceId: flow.authDeviceId,
+        remoteUserId: account.id,
+        remoteUsername: account.username,
+        authKind: managedJwt ? "plex_jwt" : "plex_legacy",
+        credential: flow.secret,
+        serverCredential,
+        accessTokenExpiresAt: expiresAt,
+        serverOwned: typeof selected.owned === "boolean" ? selected.owned : null,
+        lastValidatedAt: Date.now(),
+      });
+      connections.push(connection);
+      writeAuditLog("media-auth.plex.connected", {
+        ip: req.ip || req.socket?.remoteAddress,
+        detail: { connectionId: connection.id, serverId: connection.serverId },
+      });
+    }
+    finalizePrimaryAfterSave("plex", { legacySection: legacyConfig.plex, prior, savedConnections: connections });
+    if (!keepFlowOpen) completeAuthFlow(flow.id, fingerprint);
   }).immediate();
-  return sendJson(res, { ok: true, connection });
+
+  clearEmptyAppLinksCache();
+  clearSeerrMediaStatusCache();
+  return sendJson(res, {
+    ok: true,
+    connections,
+    connection: connections[0] || null,
+    flowOpen: keepFlowOpen,
+  });
 }
 
 export async function handlePlexConnection(req, res) {
@@ -150,17 +380,20 @@ export async function handlePlexConnection(req, res) {
   if (!principal || !(await requireMediaAuthAdmin(req, res, principal))) return;
   if (req.method !== "DELETE") return methodNotAllowed(res);
   const removed = disableMediaConnection("plex");
+  clearEmptyAppLinksCache();
+  clearSeerrMediaStatusCache();
   writeAuditLog("media-auth.plex.disconnected", { ip: req.ip || req.socket?.remoteAddress, detail: { removed } });
   return sendJson(res, {
     ok: true,
     removed,
-    guidance: "If Plekt (or Plembfin, its earlier name) still appears in Plex Authorized Devices, remove it there to revoke the remote device registration.",
+    guidance: disconnectGuidance("plex"),
   });
 }
 
 function saveEmbyLikeAccount({ provider, authKind, verified, device, legacyConfig, req }) {
   let connection;
   db.transaction(() => {
+    const prior = captureExistingPrimary(provider, legacyConfig);
     if (legacyConfig?.apiKey) {
       saveMediaConnection({
         provider,
@@ -188,9 +421,11 @@ function saveEmbyLikeAccount({ provider, authKind, verified, device, legacyConfi
       credential: verified.token,
       lastValidatedAt: Date.now(),
     });
-    disableStoredLegacyCredential(provider, connection.id, { authMode: "account", activate: true });
+    finalizePrimaryAfterSave(provider, { legacySection: legacyConfig, prior, savedConnections: [connection] });
     writeAuditLog(`media-auth.${provider}.connected`, { ip: req.ip || req.socket?.remoteAddress, detail: { connectionId: connection.id, serverId: connection.serverId } });
   }).immediate();
+  clearEmptyAppLinksCache();
+  clearSeerrMediaStatusCache();
   return connection;
 }
 
@@ -250,6 +485,93 @@ export async function handleEmbyLikeConnection(req, res, provider) {
   const connection = getMediaConnection(provider, { includeCredential: true });
   const revoked = await logoutEmbyLike(connection, getActiveAuthDevice(provider));
   const removed = disableMediaConnection(provider);
+  clearEmptyAppLinksCache();
+  clearSeerrMediaStatusCache();
   writeAuditLog(`media-auth.${provider}.disconnected`, { ip: req.ip || req.socket?.remoteAddress, detail: { removed, remoteLogout: revoked } });
-  return sendJson(res, { ok: true, removed, remoteLogout: revoked, guidance: revoked ? `${provider === "emby" ? "Emby" : "Jellyfin"} account disconnected and its session was revoked.` : `${provider === "emby" ? "Emby" : "Jellyfin"} account disconnected locally. Remove the Plekt (or Plembfin) device in the media server if it remains listed.` });
+  return sendJson(res, { ok: true, removed, remoteLogout: revoked, guidance: disconnectGuidance(provider, revoked) });
+}
+
+export async function handleMediaConnections(req, res, path = "media-connections") {
+  if (req.method === "OPTIONS") return sendOptions(res);
+
+  if (path === "media-connections") {
+    if (req.method !== "GET") return methodNotAllowed(res);
+    if (!(await requireAdmin(req, res))) return;
+    return sendJson(res, { connections: listMediaConnections() }, 200, { "Cache-Control": "no-store" });
+  }
+
+  const rawTarget = path.slice("media-connections/".length);
+  let target = rawTarget;
+  try { target = decodeURIComponent(rawTarget); } catch { /* keep raw */ }
+  target = target.trim();
+  if (!target || target.includes("/")) return sendJson(res, { error: "Not found" }, 404);
+
+  const normalizedLower = target.toLowerCase();
+  const isBareProvider = BARE_PROVIDERS.has(normalizedLower);
+
+  if (req.method === "GET") {
+    if (!(await requireAdmin(req, res))) return;
+    const connection = isBareProvider ? getMediaConnection(normalizedLower) : getMediaConnectionById(target);
+    if (!connection) return sendJson(res, { error: "Media connection not found" }, 404);
+    return sendJson(res, { connection }, 200, { "Cache-Control": "no-store" });
+  }
+
+  const principal = await requireAdmin(req, res);
+  if (!principal || !(await requireMediaAuthAdmin(req, res, principal))) return;
+
+  if (req.method === "PATCH") {
+    const existing = isBareProvider ? getMediaConnection(normalizedLower) : getMediaConnectionById(target);
+    if (!existing) return sendJson(res, { error: "Media connection not found" }, 404);
+    const body = await readJson(req);
+    if (body.serverName !== undefined) {
+      const nextName = String(body.serverName ?? "").trim().slice(0, 200);
+      if (!nextName) return sendJson(res, { error: "serverName must be a non-empty string" }, 400);
+      db.prepare("UPDATE media_connections SET server_name = ?, updated_at = ? WHERE id = ?").run(nextName, Date.now(), existing.id);
+      syncConnectionRenameSettings(existing.id, nextName);
+      writeAuditLog(`media-auth.${existing.provider}.updated`, {
+        ip: req.ip || req.socket?.remoteAddress,
+        detail: { connectionId: existing.id, serverName: nextName },
+      });
+    }
+    const updated = getMediaConnectionById(existing.id);
+    return sendJson(res, { ok: true, connection: updated });
+  }
+
+  if (req.method === "DELETE") {
+    if (isBareProvider) {
+      if (normalizedLower === "plex") return handlePlexConnection(req, res);
+      return handleEmbyLikeConnection(req, res, normalizedLower);
+    }
+    const conn = getMediaConnectionById(target, { includeCredential: true });
+    if (!conn) return sendJson(res, { error: "Media connection not found" }, 404);
+    let revoked = false;
+    if (conn.provider === "emby" || conn.provider === "jellyfin") {
+      revoked = await logoutEmbyLike(conn, getActiveAuthDevice(conn.provider));
+    }
+    const removed = disableMediaConnection(conn.id);
+    const promotedConnectionId = cleanupDeletedConnectionSettings(conn);
+    clearEmptyAppLinksCache();
+    clearSeerrMediaStatusCache();
+    writeAuditLog(`media-auth.${conn.provider}.disconnected`, {
+      ip: req.ip || req.socket?.remoteAddress,
+      detail: {
+        connectionId: conn.id,
+        serverId: conn.serverId,
+        removed,
+        ...(promotedConnectionId ? { promotedConnectionId } : {}),
+        ...(conn.provider !== "plex" ? { remoteLogout: revoked } : {}),
+      },
+    });
+    return sendJson(res, {
+      ok: true,
+      removed,
+      connectionId: conn.id,
+      provider: conn.provider,
+      promotedConnectionId,
+      ...(conn.provider !== "plex" ? { remoteLogout: revoked } : {}),
+      guidance: disconnectGuidance(conn.provider, revoked),
+    });
+  }
+
+  return methodNotAllowed(res);
 }

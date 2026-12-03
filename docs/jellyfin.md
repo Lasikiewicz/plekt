@@ -38,10 +38,21 @@ fields.
 
 ## Configuration
 
-Settings → Media Servers → Jellyfin uses Quick Connect by default: enter the server URL,
-start the flow, and approve the displayed code from a signed-in Jellyfin client. A direct
-username/password exchange is available when Quick Connect is disabled. Both flows verify
-the user and store only the encrypted user-scoped token; passwords are never persisted.
+Settings → Media Servers → Jellyfin uses Quick Connect by default and supports connecting
+multiple owned and/or friend-shared Jellyfin servers. Each server requires its own login
+(enter the server URL and approve Quick Connect from a signed-in Jellyfin client, or use a
+direct username/password exchange when Quick Connect is disabled) and is stored as an
+independent `connectionId` with its own `serverId`, `userId`, encrypted user-scoped
+token, and per-server settings (sync role, `Fast Local-Network Sync`,
+`Mirror Continue Watching / Next Up`, `Include in Seerr`, and Monitored Libraries).
+Passwords are never persisted.
+
+When connecting or refreshing a non-admin (friend) account:
+
+- `embyLikeAuth.js` automatically falls back to `GET /System/Info/Public` if
+  `GET /System/Info` returns `403`.
+- `GET /Plugins` returning `403` is handled quietly as an expected permission boundary for
+  non-admins (the plugin version check is skipped without treating it as an outage).
 
 Manual setup remains optional; its values are stored in the `settings` SQLite row and env
 vars `JELLYFIN_SERVER_URL` / `JELLYFIN_API_KEY` / `JELLYFIN_USER_ID` act as defaults:
@@ -79,8 +90,14 @@ For someone using their own Plekt webhook, select **Add user** under **Additiona
 
 The recommended sender is the **Plekt Jellyfin plugin** (see
 [Related project](#related-project-jellyfin-plugin)); it posts JSON to the complete webhook
-address from Plekt's Settings → Media Servers → Webhooks. The Jellyfin **Webhook plugin** still
+address from Plekt's Settings → Media Servers → Webhooks (including `?server=<connectionId>`
+when multiple Jellyfin servers are configured; Plekt also routes by `ServerId` — see
+[webhooks.md](webhooks.md)). The Jellyfin **Webhook plugin** still
 works as an alternative and posts JSON to the same `/api/webhook?token=<webhookSecret>`.
+Friend-shared Jellyfin servers lack owner webhooks and the Plekt plugin unless the server
+owner explicitly configures them for your user (for example, under **Additional users** in
+the plugin); otherwise Plekt relies on `/Sessions` and library/unwatched polling for those
+servers.
 `parseJellyfinWebhook` (`parsers.js`) derives the phase:
 
 - `PlaybackStart` / `PlaybackProgress` / `PlaybackPause` → `active`
@@ -105,14 +122,17 @@ sender, and the test mark is held out of history, review and the scheduled scan.
 
 ## Inbound: scheduler polling
 
-The independent live-session poller calls `/Sessions` every 10 seconds while active,
-5 minutes while idle, or 30 seconds after a failed poll. Set up the plugin or playback
+The independent live-session poller calls `/Sessions` per `connectionId` every 10 seconds
+while active, 5 minutes while idle, or 30 seconds after a failed poll, with isolated
+per-server backoff and a 5-minute `403` cooldown so restricted or unreachable servers never
+stall other connections. Set up the plugin or playback
 webhooks for prompt detection; idle polling is a fallback for missed activity, whether
-or not a plugin/webhook is configured. The dashboard refreshes its
-cached view every 10 seconds. Plugin/webhook playback events can arrive sooner; polling
-remains a fallback for missed events and reconciles session state. See
+or not a plugin/webhook is configured (and is the primary live path for friend-shared
+servers without webhooks). The dashboard refreshes its cached view every 10 seconds.
+Plugin/webhook playback events can arrive sooner; polling remains a fallback for missed
+events and reconciles session state. See
 [Now Playing](now-playing.md). The separate catch-up sync
-(every 15 minutes by default) pulls:
+(every 15 minutes by default) pulls per `connectionId`:
 
 - **Recently watched** - `fetchJellyfinWatchedItems` → `syncRecentlyWatchedFromJellyfin`
   records watches whose webhooks were missed. Full-history reads fetch this feed in pages
@@ -130,8 +150,11 @@ remains a fallback for missed events and reconciles session state. See
 
 **Enabled by default** - set `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED=false` to disable it. Every
 5 minutes (`JELLYFIN_UNWATCHED_POLL_INTERVAL_MS`), **unwatched
-reconciliation** (`checkJellyfinUnwatchedStatus`) re-checks up to 5 items Plekt thinks
-are watched via Jellyfin against Jellyfin's current played flag. Jellyfin's webhook
+reconciliation** (`checkJellyfinUnwatchedStatus`) is evaluated **per connection**
+(`isJellyfinConnectionUnwatchedPollEnabled`): any Jellyfin connection without a recent
+active Plekt plugin webhook (such as a friend-shared server or webhookless setup) runs
+unwatched polling, re-checking up to 5 items Plekt thinks are watched on that connection
+against Jellyfin's current played flag. Jellyfin's webhook
 natively reports unwatch via `User Data Saved`, so this is a backstop for a missed or
 misconfigured webhook, not the primary detection path - mirrors `checkPlexUnwatchedStatus`
 in [plex.md](plex.md), but Plex needs that poll as its *only* unwatch signal since its

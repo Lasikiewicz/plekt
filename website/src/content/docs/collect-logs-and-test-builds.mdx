@@ -1,0 +1,85 @@
+---
+title: Collect redacted logs and test fixes
+description: Verify webhooks, export time-bounded logs, redact sensitive browser entries before sharing, and safely test alpha or develop builds.
+category: Guides
+order: 4.92
+sourceVersion: "2.4.0"
+sourcePaths:
+  - public/modules/logs.js
+  - public/modules/logs-viewer.js
+  - public/modules/webhook-test.js
+  - server/src/utils/diagnosticLogger.js
+  - server/src/utils/plektBackups.js
+  - README.md
+screenshots: []
+---
+
+Use this checklist before filing a bug report or testing a pre-release fix so you capture the
+right evidence without leaking secrets or risking your watch history.
+
+## 1. Check Sync Activity and test webhooks first
+
+- Open [Sync Activity](/docs/sync-tools/) (`/sync-activity`) and note the exact title,
+  destination (Plex, Emby, Jellyfin, Trakt, or Simkl), and plain-text failure reason.
+- On **Emby** or **Jellyfin**, open [Settings → Webhooks](/docs/settings/webhooks/) →
+  **Setup Guides → Test** and select **Start test** (opens a 5-minute capture window).
+  Mark one unwatched movie or episode played as the connected user. Plekt captures and
+  swallows that test event without writing history or syncing to other services, then offers
+  **Yes, remove it from Emby/Jellyfin** or **No, leave it marked**.
+- **Plex** uses WebSockets rather than webhooks, so it does not have a webhook **Test** button.
+
+## 2. Export time-bounded logs
+
+1. Note your Plekt version in [Settings → About](/docs/settings/about/), your media server
+   version, and the exact timestamp (with timezone) when the issue happened.
+2. Open [Settings → Logs](/docs/settings/logs/).
+3. Choose a **Download range** (`Last hour`, `Last 6 hours`, `Last 24 hours` default,
+   `Last 3 days`, or `All kept logs`) and select **Download Logs**.
+
+The downloaded file includes all server log categories (up to **21,000** kept rows from
+Plekt's ring buffer, regardless of which category tab or text filter is active) plus up to
+**500** browser debug lines appended under `=== FRONTEND DEBUG LOGS ===`.
+
+When watching logs live, use **Pause updates** and **Filter text** if entries scroll too fast.
+If an already-open browser tab keeps logging `Failed to fetch` after you stop the Plekt
+container, that is only the tab retrying until you close or refresh it.
+
+## 3. Redact logs before posting publicly
+
+Plekt's server logger automatically replaces common secret fields (`token`, `api_key`, `secret`,
+`password`, `passphrase`, `Bearer`/`Basic` auth headers, `x-plex-token`, and `x-api-key`) with
+`[redacted]` and omits stack traces.
+
+Browser debug entries under `=== FRONTEND DEBUG LOGS ===` are **not** auto-redacted. Before
+uploading a log file to GitHub or a community forum, scan the file (especially the frontend
+section) and remove any webhook URLs, tokens, API keys, private domains or IP addresses, and
+personal usernames you do not want public.
+
+## 4. Test an `:alpha` or `:develop` fix and roll back safely
+
+Plekt publishes three Docker image channels:
+
+| Image tag | Registry | Purpose |
+| --- | --- | --- |
+| `ghcr.io/lasikiewicz/plekt:latest` | GHCR (also `plembfin/plekt:latest` on Docker Hub) | Tested stable releases (recommended). |
+| `ghcr.io/lasikiewicz/plekt:alpha` | GHCR only | Pre-release builds containing queued fixes. |
+| `ghcr.io/lasikiewicz/plekt:develop` | GHCR only | Latest commits; least tested. |
+
+Follow these steps whenever you test a pre-release build:
+
+1. **Back up on your current stable build first.** Open
+   [Settings → Backup](/docs/settings/backup/) and download a full backup **before** changing
+   image tags.
+   - Newer Plekt builds write gzip-compressed **v2** encrypted full backups
+     (`plekt-backup-*.encrypted.json`) that older Plekt releases prior to backup compression
+     cannot restore, and pre-rename Plembfin builds cannot restore `plekt-*` backups. Keeping a
+     backup taken on your older version guarantees a clean rollback via
+     [Settings → Restore](/docs/settings/restore/).
+2. Switch to `:alpha` or `:develop`, pull the image, and confirm the running build in
+   [Settings → About](/docs/settings/about/).
+3. Reproduce only the failing step (for example one-server **Test** or `Pull state`) rather than
+   running a broad overwrite.
+4. Switch back to `:latest` once the fix ships in a stable release.
+
+For common sync symptoms and fixes, see [Watch progress not syncing](/docs/watch-progress-not-syncing/)
+and [Troubleshooting](/docs/troubleshooting/).

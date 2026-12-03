@@ -31,15 +31,20 @@ const HIDDEN_FOR_USERS = [
 
 test("a signed-in user sees only the minimal Settings sections", () => {
   withClasses(USER, () => {
-    for (const section of ["account", "plex", "emby", "jellyfin", "trakt", "netflix-import", "changelog"]) {
+    for (const section of ["account", "media-servers", "trakt", "netflix-import", "changelog"]) {
       const route = parseSettingsRoute(`/settings/${section}`);
       assert.equal(route.kind, "task", section);
       assert.equal(route.path, `/settings/${section}`);
     }
+    for (const legacy of ["plex", "emby", "jellyfin"]) {
+      const route = parseSettingsRoute(`/settings/${legacy}`);
+      assert.equal(route.kind, "task", legacy);
+      assert.equal(route.path, "/settings/media-servers");
+    }
     assert.deepEqual(parseSettingsRoute("/settings/general").subPanels, ["general-login"]);
     assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports"]);
     assert.deepEqual(parseSettingsRoute("/settings/netflix-import").subPanels, ["tools-one-time-imports"]);
-    assert.deepEqual(parseSettingsRoute("/settings/media-servers").subPanels, ["media-servers-plex", "media-servers-emby", "media-servers-jellyfin"]);
+    assert.deepEqual(parseSettingsRoute("/settings/media-servers").subPanels, ["media-servers-unified"]);
   });
 });
 

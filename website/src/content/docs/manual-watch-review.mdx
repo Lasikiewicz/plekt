@@ -54,22 +54,24 @@ or season group when you want to process its episodes together.
 
 ## Choose a watch date
 
-For a movie or a single episode, inline date-option buttons let you pick the policy that matches
-what happened (with nearby-episode options showing which neighbouring episode each suggestion is
+For a movie or a single episode, inline date-option pills let you pick the policy that matches
+what happened (with nearby-episode suggestions showing which neighbouring episode each option is
 based on):
 
-- **Mark watched now** records the current date and time.
-- **Use release day** uses the movie or episode release date.
-- **Use episode timing** uses nearby episode dates when that context is available.
-- **Choose date & time** records a specific custom date.
+- **Same as other episodes** (episodes only) uses nearby episode dates when that context is available.
+- **Air date** (episodes) or **Release date** (movies) uses the episode air date or movie release date.
+- **Detection time** uses the time Plekt detected the provider watched flag.
+- **Now** records the current date and time.
+- **Pick date & time…** records a specific custom date and time.
 
-Each season and show group has one watched and one unwatched button, such as **Mark all
-reviewed episodes watched** and **Mark all reviewed episodes unwatched**. The watched button
-opens the same date popup as the [media page's season and show actions](/docs/tv-shows/media-page/#watch-state-actions),
-and the unwatched button uses the same unwatch confirmation. Only the episodes waiting for
-review change; other episodes of the season or show keep their state. Bulk confirmations and
-dismissals run as a single background request that continues even if you leave or refresh the
-page. Review the resulting date before confirming it.
+To process several items at once, use the selection checkboxes on shows, seasons, and individual
+episodes together with the top bulk bar. The bulk bar provides **Select all (N)** (or **Select
+first 50 visible** when more than 50 items are shown), **Confirm selected (N)**, **Dismiss
+selected (N)**, **Clear**, and **Set selected dates** pills to apply one date policy across the
+selection. Each bulk batch is capped at **50** items. Only the selected review items change;
+other episodes of the season or show keep their state. Bulk confirmations and dismissals run as
+a single background request that continues even if you leave or refresh the page. Review the
+resulting dates before confirming.
 
 Each review names the show its provider ids prove, and shows no poster rather than the wrong
 show's. A review without provider ids is looked up through the reporting app and stays pending
@@ -92,13 +94,15 @@ or progress state may move with that watch. If no candidate can be verified, lea
 Choose **Confirm watched** (bottom-right) to record the watch in Plekt and send the normal
 watched-state correction to the connected providers directly, without a second confirmation
 popup. Until that decision, Plekt does not propagate the provider's watched flag. Choose
-**Dismiss** (top-right) when the provider event was wrong; Plekt clears the local review and
-corrects the provider state before closing the item.
+**Dismiss (mark unwatched)** (top-right) on a regular review card when the provider event was
+wrong; Plekt clears the local review and corrects the provider state before closing the item.
+(**Fix Match Issue** cards show **Dismiss** instead, which closes the match issue without
+changing watch state.)
 
-Use the show-level buttons when every pending episode in a group should receive the same
-decision. If a provider correction fails, the review remains pending so it can be retried. An
-explicit unwatch clears an existing review, while a later deliberate provider event can create
-a new one.
+Use the show, season, or episode checkboxes and the top bulk bar when multiple pending items
+should receive the same decision. If a provider correction fails, the review remains pending so
+it can be retried. An explicit unwatch clears an existing review, while a later deliberate
+provider event can create a new one.
 
 ## Recheck status
 

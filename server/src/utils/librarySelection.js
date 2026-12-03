@@ -60,9 +60,28 @@ const MEMBERSHIP_CACHE_MAX_ENTRIES = 2000;
 const membershipCacheByUser = createPerUserState(() => new Map());
 const serverIdentityCache = new Map();
 const selectionInvalidators = new Set();
+let persistenceHandlers = null;
 
 export function registerLibrarySelectionInvalidator(fn) {
   if (typeof fn === "function") selectionInvalidators.add(fn);
+}
+
+export function registerLibrarySelectionPersistence(handlers = null) {
+  if (handlers && typeof handlers === "object") persistenceHandlers = handlers;
+}
+
+export function saveConnectionLibraryMonitoring(connectionId, selection = {}, options = {}) {
+  if (typeof persistenceHandlers?.saveConnectionLibraryMonitoring === "function") {
+    return persistenceHandlers.saveConnectionLibraryMonitoring(connectionId, selection, options);
+  }
+  return import("./configStore.js").then((mod) => mod.saveConnectionLibraryMonitoring(connectionId, selection, options));
+}
+
+export function saveProviderLibraryMonitoring(providerOrConnectionId, selection = {}, options = {}) {
+  if (typeof persistenceHandlers?.saveProviderLibraryMonitoring === "function") {
+    return persistenceHandlers.saveProviderLibraryMonitoring(providerOrConnectionId, selection, options);
+  }
+  return import("./configStore.js").then((mod) => mod.saveProviderLibraryMonitoring(providerOrConnectionId, selection, options));
 }
 
 function trimTrailingSlash(value = "") {
@@ -170,22 +189,81 @@ export function normalizeLibraryMonitoringSection(section = {}) {
 
 export const DEFAULT_LIBRARY_MONITORING = Object.freeze(normalizeLibraryMonitoringSection({}));
 
+function isSectionConnectedForMonitoring(provider, section = {}) {
+  const normalized = normalizeProvider(provider);
+  if (!normalized || !section || section.disabled) return false;
+  if (normalized === "plex") {
+    return Boolean(trimTrailingSlash(section.baseUrl) && String(section.token || section.serverCredential || section.credential || "").trim());
+  }
+  const cred = normalized === "jellyfin" ? jellyfinCredential(section) : String(section.apiKey || section.credential || "").trim();
+  const userId = String(section.userId || section.remoteUserId || "").trim();
+  return Boolean(trimTrailingSlash(section.baseUrl) && cred && userId);
+}
+
 export function isProviderConnectedForMonitoring(config = {}, provider = "") {
   const normalized = normalizeProvider(provider);
   if (!normalized) return false;
-  const section = config?.[normalized];
-  if (!section || section.disabled) return false;
-  if (normalized === "plex") {
-    return Boolean(trimTrailingSlash(section.baseUrl) && String(section.token || "").trim());
+  return isSectionConnectedForMonitoring(normalized, config?.[normalized]);
+}
+
+function connectionSelectionForId(config = {}, connectionId = "") {
+  const conn = config?.connections?.[connectionId];
+  const normalized = normalizeProvider(conn?.provider);
+  if (!conn || !normalized) return null;
+
+  const connected = isSectionConnectedForMonitoring(normalized, conn);
+  const hasOwnStored = Boolean(conn.libraryMonitoring && typeof conn.libraryMonitoring === "object");
+  let stored;
+  let inherited = null;
+  if (hasOwnStored) {
+    stored = normalizeLibraryMonitoringProvider(conn.libraryMonitoring);
+  } else if (conn.linkedViaAdmin && conn.adminLibraryMonitoring) {
+    stored = normalizeLibraryMonitoringProvider(conn.adminLibraryMonitoring);
+    inherited = { ownRevision: 0 };
+  } else if (conn.isPrimary) {
+    stored = normalizeLibraryMonitoringProvider(config?.libraryMonitoring?.[normalized]);
+    inherited = config?.libraryMonitoringInherited?.[normalized] || null;
+  } else {
+    stored = normalizeLibraryMonitoringProvider({});
   }
-  if (normalized === "emby") {
-    return Boolean(trimTrailingSlash(section.baseUrl) && String(section.apiKey || "").trim() && String(section.userId || "").trim());
-  }
-  return Boolean(trimTrailingSlash(section.baseUrl) && String(jellyfinCredential(section) || "").trim() && String(section.userId || "").trim());
+
+  const connectionServerId = cleanId(conn.serverId);
+  const serverMismatch = Boolean(stored.serverId && connectionServerId && stored.serverId !== connectionServerId);
+  const effectiveSelectedIds = serverMismatch ? [] : stored.selectedIds;
+  const hasSelectedLibraries = effectiveSelectedIds.length > 0;
+  let reason = "";
+  if (conn.disabled) reason = "provider_disabled";
+  else if (serverMismatch) reason = "server_mismatch";
+  else if (!hasSelectedLibraries) reason = "not_configured";
+
+  return {
+    provider: normalized,
+    connectionId,
+    connected,
+    hasSelectedLibraries,
+    selectedIds: effectiveSelectedIds,
+    selectedIdSet: new Set(effectiveSelectedIds),
+    storedSelectedIds: stored.selectedIds,
+    selectedLibraries: stored.selectedLibraries,
+    serverId: stored.serverId,
+    serverName: stored.serverName,
+    connectionServerId,
+    serverMismatch,
+    revision: stored.revision,
+    inheritedFromAdmin: Boolean(inherited),
+    ownRevision: inherited ? Math.max(0, Math.round(Number(inherited.ownRevision) || 0)) : stored.revision,
+    updatedAt: stored.updatedAt,
+    reason,
+  };
 }
 
 export function getProviderLibrarySelection(config = {}, provider = "") {
-  const normalized = normalizeProvider(provider);
+  const targetKey = cleanId(provider);
+  const normalized = normalizeProvider(targetKey);
+  if (!normalized && targetKey && config?.connections?.[targetKey]) {
+    const byConn = connectionSelectionForId(config, targetKey);
+    if (byConn) return byConn;
+  }
   if (!normalized) {
     return {
       provider: "",
@@ -205,11 +283,14 @@ export function getProviderLibrarySelection(config = {}, provider = "") {
 
   // Support both full root config ({ plex, libraryMonitoring }) and a
   // provider-scoped config object carrying attached monitoring metadata.
-  const isRootConfig = Boolean(config && (config.libraryMonitoring || config.plex || config.emby || config.jellyfin));
+  const isRootConfig = Boolean(config && (
+    config.plex || config.emby || config.jellyfin || config.connections
+    || (config.libraryMonitoring && (config.libraryMonitoring.plex || config.libraryMonitoring.emby || config.libraryMonitoring.jellyfin))
+  ));
   const section = isRootConfig ? (config[normalized] || {}) : (config || {});
   const connected = isRootConfig
     ? isProviderConnectedForMonitoring(config, normalized)
-    : isProviderConnectedForMonitoring({ [normalized]: section }, normalized);
+    : isSectionConnectedForMonitoring(normalized, section);
 
   const stored = isRootConfig
     ? normalizeLibraryMonitoringProvider(config?.libraryMonitoring?.[normalized])
@@ -297,8 +378,31 @@ export function publicLibraryMonitoringConfig(config = {}) {
       reason: selection.reason,
     };
   }
+  const connections = {};
+  for (const connId of Object.keys(config?.connections || {})) {
+    const selection = getProviderLibrarySelection(config, connId);
+    if (!selection.provider) continue;
+    connections[connId] = {
+      provider: selection.provider,
+      connectionId: connId,
+      connected: selection.connected,
+      hasSelectedLibraries: selection.hasSelectedLibraries,
+      selectedIds: selection.selectedIds,
+      storedSelectedIds: selection.storedSelectedIds,
+      selectedLibraries: selection.selectedLibraries,
+      serverId: selection.serverId,
+      serverName: selection.serverName,
+      connectionServerId: selection.connectionServerId,
+      serverMismatch: selection.serverMismatch,
+      revision: selection.ownRevision,
+      inheritedFromAdmin: selection.inheritedFromAdmin,
+      updatedAt: selection.updatedAt,
+      reason: selection.reason,
+    };
+  }
   return {
     providers,
+    ...(Object.keys(connections).length ? { connections } : {}),
     unselectedConnectedProviders: getUnselectedConnectedProviders(config),
   };
 }
@@ -319,6 +423,23 @@ export function attachProviderLibraryMonitoring(config = {}) {
       monitoredLibraryReason: selection.reason,
       libraryMonitoringEnforced: true,
     };
+  }
+  if (next.connections && typeof next.connections === "object") {
+    const updatedConnections = {};
+    for (const [connId, conn] of Object.entries(next.connections)) {
+      if (!conn || typeof conn !== "object") continue;
+      const selection = getProviderLibrarySelection(next, connId);
+      updatedConnections[connId] = {
+        ...conn,
+        monitoredLibraryIds: [...selection.selectedIds],
+        monitoredLibraryRevision: selection.revision,
+        monitoredLibraryServerId: selection.serverId,
+        monitoredLibraryServerName: selection.serverName,
+        monitoredLibraryReason: selection.reason,
+        libraryMonitoringEnforced: true,
+      };
+    }
+    next.connections = updatedConnections;
   }
   return next;
 }
@@ -760,7 +881,9 @@ function evaluateEmbyLikeAncestors(ancestors = [], selection) {
 }
 
 export async function resolveItemLibraryMembership(provider, config, itemOrMedia = {}, options = {}) {
-  const normalized = normalizeProvider(provider);
+  const targetKey = cleanId(options.connectionId || provider);
+  const connEntry = targetKey && config?.connections?.[targetKey] ? config.connections[targetKey] : null;
+  const normalized = normalizeProvider(connEntry?.provider || provider);
   const rawType = extractRawMediaType(itemOrMedia);
 
   // Step 0: drop non-video media types BEFORE making any external API call.
@@ -776,7 +899,7 @@ export async function resolveItemLibraryMembership(provider, config, itemOrMedia
     };
   }
 
-  const selection = getProviderLibrarySelection(config, normalized);
+  const selection = getProviderLibrarySelection(config, connEntry ? targetKey : normalized);
   if (!selection.hasSelectedLibraries) {
     return {
       allowed: false,
@@ -791,9 +914,8 @@ export async function resolveItemLibraryMembership(provider, config, itemOrMedia
     };
   }
 
-  const providerConfig = config?.[normalized] && typeof config[normalized] === "object"
-    ? config[normalized]
-    : (config || {});
+  const providerConfig = connEntry
+    || (config?.[normalized] && typeof config[normalized] === "object" ? config[normalized] : (config || {}));
   const itemId = extractNativeItemId(normalized, itemOrMedia);
   const payloadServerId = extractPayloadServerId(itemOrMedia);
   const pluginContext = normalizePluginLibraryContext(itemOrMedia.libraryContext || itemOrMedia.library_context);
@@ -1009,8 +1131,10 @@ export async function resolveItemLibraryMembership(provider, config, itemOrMedia
 export async function filterAuthorizedTargetItems(provider, config, items = [], options = {}) {
   const list = Array.isArray(items) ? items : [];
   if (!list.length) return { allowed: [], blocked: [] };
-  const normalized = normalizeProvider(provider);
-  const selection = getProviderLibrarySelection(config, normalized);
+  const targetKey = cleanId(options.connectionId || provider);
+  const connEntry = targetKey && config?.connections?.[targetKey] ? config.connections[targetKey] : null;
+  const normalized = normalizeProvider(connEntry?.provider || provider);
+  const selection = getProviderLibrarySelection(config, connEntry ? targetKey : normalized);
   if (!selection.hasSelectedLibraries) {
     return {
       allowed: [],

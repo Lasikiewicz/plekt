@@ -53,7 +53,10 @@ async function jsonResponse(response, label) {
 }
 
 async function fetchServerIdentity(baseUrl, device, token, userId, provider) {
-  const response = await fetchWithTimeout(`${baseUrl}/System/Info`, { headers: headers(device, { token, userId, provider }) });
+  let response = await fetchWithTimeout(`${baseUrl}/System/Info`, { headers: headers(device, { token, userId, provider }) });
+  if (response.status === 403) {
+    response = await fetchWithTimeout(`${baseUrl}/System/Info/Public`, { headers: headers(device, { token, userId, provider }) });
+  }
   const body = await jsonResponse(response, "Media server identity check");
   const serverId = String(body.Id || body.ServerId || "").trim();
   if (!serverId) throw new Error("Media server identity response did not contain a server ID");

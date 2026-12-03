@@ -62,7 +62,7 @@ import {
 } from "../utils/manualWatchReview.js";
 import { applyUnwatchedTransition } from "../utils/watchStateTransitions.js";
 import { auditSourceEventPayload, recordWatchAuditEvent, recordWatchAuditEvents } from "../utils/watchAudit.js";
-import { captureWebhookTestMark, discountEchoForWebhookTest, isHeldWebhookTestEvent, noteRejectedWebhookForTest, observeWebhookForTest } from "../utils/webhookTest.js"; import { ROUTED_WEBHOOK, routeLinkedWebhook, webhookUserMismatch } from "../utils/webhookUserRouting.js";
+import { captureWebhookTestMark, discountEchoForWebhookTest, isHeldWebhookTestEvent, noteRejectedWebhookForTest, observeWebhookForTest } from "../utils/webhookTest.js"; import { ROUTED_WEBHOOK, routeLinkedWebhook, webhookUserMismatch } from "../utils/webhookUserRouting.js"; import { annotateWebhookMediaConnection, checkWebhookOutboundEcho, clearWebhookOutboundMarks, configForWebhookConnection, resolveWebhookConnection } from "../utils/webhookConnectionScope.js"; import { listAllSyncLibraries } from "../utils/syncConnectionRouting.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
 import { cacheBackdropFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
 import { getTmdbDetails, getTmdbImages, getTmdbPerson, getTmdbSeason, searchTmdb, getCachedTvdbId, queueTmdbMetadataWarmup } from "../utils/tmdbGateway.js";
@@ -72,6 +72,7 @@ import { getOmdbRating } from "../utils/omdbGateway.js";
 import { getCanonicalPosterUrl } from "../utils/mediaArtwork.js";
 import { mediaIsUpNextRailSeed } from "../utils/upNextSeedLedger.js";
 import { DISMISSED_TRAKT_NOT_FOUND_DETAIL } from "../utils/traktDismissals.js";
+import { extractTargetStates, parseDispatchTelemetry, rewriteTargetTelemetry } from "../utils/syncHistoryTelemetry.js";
 import { traceLog } from "../utils/logVerbose.js";
 import { buildSyncMatchReport, unresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
 import { inRowNumbering } from "../utils/showSeasonTranslation.js"; import { keepOrderProvenance, preflightOrderRecords, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
@@ -327,7 +328,8 @@ export function formatDispatchTelemetry(summary, media, action = "watched") {
     ...provenanceTelemetryLines(media.watchProvenance || media.watch_provenance),
   ];
   for (const state of summary.targetStates || []) {
-    lines.push(`${platformLabel(state.target)} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`);
+    const label = state.serverName || state.connectionId;
+    lines.push(`${platformLabel(state.target)}${label ? ` [${label}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`);
   }
   return lines.join("\n");
 }
@@ -344,7 +346,8 @@ function formatProgressTelemetry(summary, media) {
     `Details: ${summary.details || "No details"}`,
   ];
   for (const state of summary.targetStates || []) {
-    lines.push(`${platformLabel(state.target)} progress status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`);
+    const label = state.serverName || state.connectionId;
+    lines.push(`${platformLabel(state.target)}${label ? ` [${label}]` : ""} progress status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`);
   }
   return lines.join("\n");
 }
@@ -755,6 +758,7 @@ async function applyWatchedStateToNewContainer(media, config, target) {
       providerItems: { [target]: itemId ? [String(itemId)] : [] },
       isValid: true,
     };
+    annotateWebhookMediaConnection(episodeMedia, { connectionId: media.sourceConnectionId || "", serverId: media.sourceServerId || "" });
     const result = await applyWatchedStateToNewItem(episodeMedia, config).catch(() => ({ applied: false }));
     if (result.applied) applied += 1;
   }
@@ -778,7 +782,7 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
   }
 
   const config = loadedConfig || await loadMediaConfig();
-  if (!canReceiveState(config, target, "watched")) {
+  if (!canReceiveState(config, media.sourceConnectionId || target, "watched")) {
     return { applied: false, reason: `${platformLabel(target)} is not configured to receive watched state` };
   }
 
@@ -810,13 +814,14 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
   }
 
   const loopStore = createLoopStore();
+  const markTargets = [media.sourceConnectionId ? { provider: target, connectionId: media.sourceConnectionId } : target];
   let summary;
   try {
     // Prime the durable echo ledger before the media-server request. Jellyfin
     // can deliver UserDataSaved synchronously while the mark-played request is
     // still in flight; writing only after the request leaves a race where the
     // callback is recorded as a fresh watch.
-    await recordOutboundPlayedMarks(media, [target], loopStore).catch(() => null);
+    await recordOutboundPlayedMarks(media, markTargets, loopStore).catch(() => null);
     // This projects a watch Plembfin already recorded onto a library item that
     // has only just appeared - a historical backfill, not a new event. Naming
     // the intent lets the provider matrix apply the Plex historical policy, and
@@ -827,7 +832,7 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
     if (target === "plex") targetResult = await markPlexPlayed(config.plex, outboundMedia);
     if (target === "emby") targetResult = await markEmbyPlayed(config.emby, outboundMedia);
     if (target === "jellyfin") targetResult = await markJellyfinPlayed(config.jellyfin, outboundMedia);
-    await recordOutboundPlayedMarks(media, [target], loopStore).catch(() => null);
+    await recordOutboundPlayedMarks(media, markTargets, loopStore).catch(() => null);
     if (targetResult?.status === "skipped_by_policy") {
       return { applied: false, reason: targetResult.detail || "Skipped by the historical sync policy" };
     }
@@ -874,41 +879,14 @@ export async function handleSyncLibraries(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
   if (!(await requireAdmin(req, res))) return;
-  const config = await loadMediaConfig();
-  const libraries = [];
-  const failures = [];
-  const jobs = [["plex", config.plex, listPlexLibraries], ["emby", config.emby, listEmbyLibraries], ["jellyfin", config.jellyfin, listJellyfinLibraries]].filter(([, section]) => section && !section.disabled);
-  await Promise.all(jobs.map(async ([server, section, list]) => {
-    try { libraries.push(...(await list(section)).map((library) => ({ ...library, server }))); }
-    catch (error) { failures.push({ server, error: error.message }); }
-  }));
-  return sendJson(res, { libraries, errors: failures }, 200, { "Cache-Control": "no-store" });
-}
-
-function syncTelemetryLineValue(telemetry = "", label = "") {
-  const prefix = `${label}:`;
-  const line = String(telemetry || "").split(/\r?\n/).find((item) => item.toLowerCase().startsWith(prefix.toLowerCase()));
-  return line ? line.slice(prefix.length).trim() : "";
-}
-
-function syncTelemetryTargetStates(telemetry = "") {
-  return String(telemetry || "")
-    .split(/\r?\n/)
-    .map((line) => line.trim().match(/^(?:target\s+)?(plex|emby|jellyfin|trakt)\s+(?:progress\s+)?status:\s*(.+)$/i))
-    .filter(Boolean)
-    .map(([, target, result]) => {
-      const separator = result.indexOf(" - ");
-      const status = (separator < 0 ? result : result.slice(0, separator)).trim().toLowerCase() || "unknown";
-      const detail = separator < 0 ? "" : result.slice(separator + 3).trim();
-      return { target: target.toLowerCase(), status, ...(detail ? { detail } : {}) };
-    });
+  return sendJson(res, await listAllSyncLibraries(await loadMediaConfig(), { listPlexLibraries, listEmbyLibraries, listJellyfinLibraries }), 200, { "Cache-Control": "no-store" });
 }
 
 export function queuedWatchRecordToSyncActivity(row = {}) {
-  const telemetry = String(row.sync_dispatch_telemetry || "");
+  const parsed = parseDispatchTelemetry(row);
   const timestamp = Number(row.updated_at || row.created_at) || Date.parse(String(row.watched_at || "")) || Date.now();
-  const status = syncTelemetryLineValue(telemetry, "Dispatch status").toLowerCase() || "queued";
-  const details = syncTelemetryLineValue(telemetry, "Details") || "Outbound synchronization queued after the Plekt history write.";
+  const status = parsed.status || "queued";
+  const details = parsed.details || "Outbound synchronization queued after the Plekt history write.";
   const ids = {
     imdb: row.imdb_id || "",
     tmdb: row.tmdb_id || "",
@@ -935,7 +913,14 @@ export function queuedWatchRecordToSyncActivity(row = {}) {
         mediaKey: row.media_key || "",
       },
     }),
-    targetStates: syncTelemetryTargetStates(telemetry),
+    targetStates: extractTargetStates(parsed).map((entry) => ({
+      target: entry.target,
+      status: entry.status || "unknown",
+      ...(entry.connectionId ? { connectionId: entry.connectionId } : {}),
+      ...(entry.serverId ? { serverId: entry.serverId } : {}),
+      ...(entry.serverName ? { serverName: entry.serverName } : {}),
+      ...(entry.detail ? { detail: entry.detail } : {}),
+    })),
     rawPayloadDebug: {
       event: row.watch_provenance?.event || "",
       phase: row.watch_provenance?.phase || "",
@@ -1279,38 +1264,13 @@ function statusFromTargetStates(targetStates = []) {
   return successCount ? "partial" : "skipped";
 }
 
-function rewriteDismissedTraktTelemetry(telemetry = "") {
-  const lines = String(telemetry || "").split(/\r?\n/);
-  let replaced = false;
-  const nextLines = lines.map((line) => {
-    const match = line.match(/^(Target\s+)?Trakt(?:\s+progress)?\s+status:\s*([^-]+)(?:\s+-\s*(.*))?$/i);
-    if (!match || !["error", "failed"].includes(String(match[2] || "").trim().toLowerCase())) return line;
-    const detail = `${match[3] || ""} ${line}`;
-    if (!/not[_ -]?found/i.test(detail)) return line;
-    replaced = true;
-    const targetPrefix = match[1] ? "Target " : "";
-    const progressSuffix = /\bprogress\s+status:/i.test(line) ? " progress" : "";
-    return `${targetPrefix}Trakt${progressSuffix} status: skipped - ${DISMISSED_TRAKT_NOT_FOUND_DETAIL} (retry still returned not_found)`;
-  });
-  if (!replaced) return "";
-
-  const targetStatuses = nextLines
-    .map((line) => line.match(/^(?:Target\s+)?(Plex|Emby|Jellyfin|Trakt)(?:\s+progress)?\s+status:\s*([^-]+)/i))
-    .filter(Boolean)
-    .map((match) => String(match[2] || "").trim().toLowerCase());
-  const failures = targetStatuses.filter((status) => ["error", "failed"].includes(status));
-  const pending = targetStatuses.filter((status) => ["pending", "queued", "in_progress", "in progress"].includes(status));
-  const successes = targetStatuses.filter((status) => status === "success");
-  const nextStatus = failures.length
-    ? (successes.length ? "partial" : "error")
-    : pending.length ? "pending" : successes.length ? "success" : "skipped";
-  const dispatchIndex = nextLines.findIndex((line) => /^Dispatch status:/i.test(line));
-  if (dispatchIndex >= 0) nextLines[dispatchIndex] = `Dispatch status: ${nextStatus}`;
-  const detailLine = `Details: ${DISMISSED_TRAKT_NOT_FOUND_DETAIL}; a later retry still returned not_found.`;
-  const detailsIndex = nextLines.findIndex((line) => /^Details:/i.test(line));
-  if (detailsIndex >= 0) nextLines[detailsIndex] = detailLine;
-  else nextLines.push(detailLine);
-  return nextLines.join("\n");
+function rewriteDismissedTraktTelemetry(rowOrTelemetry = "") {
+  return rewriteTargetTelemetry(
+    rowOrTelemetry,
+    (t) => t.target === "trakt" && ["error", "failed"].includes(t.status) && /not[_ -]?found/i.test(t.detail),
+    (t) => ({ ...t, status: "skipped", detail: `${DISMISSED_TRAKT_NOT_FOUND_DETAIL} (retry still returned not_found)` }),
+    { details: `${DISMISSED_TRAKT_NOT_FOUND_DETAIL}; a later retry still returned not_found.` },
+  );
 }
 
 async function persistDismissedTraktTelemetry(entry = {}) {
@@ -1322,9 +1282,9 @@ async function persistDismissedTraktTelemetry(entry = {}) {
     if (mediaKey) record = await getWatchRecordByMediaKey(mediaKey);
   }
   if (!record) record = currentWatchRecordForSyncActivity(entry, debug);
-  if (!record?.id || !record.sync_dispatch_telemetry) return;
-  const rewritten = rewriteDismissedTraktTelemetry(record.sync_dispatch_telemetry);
-  if (!rewritten || rewritten === record.sync_dispatch_telemetry) return;
+  if (!record?.id || (!record.sync_dispatch_telemetry && !record.sync_dispatch_json)) return;
+  const rewritten = rewriteDismissedTraktTelemetry(record);
+  if (!rewritten || rewritten.text === record.sync_dispatch_telemetry) return;
   await updateWatchTelemetry(record.id, rewritten);
 }
 
@@ -1481,7 +1441,7 @@ async function retryQueuedWatchRecord(watchRecordId) {
     throw Object.assign(new Error("This watch is local-only or its source library is no longer verified as monitored."), { status: 409 });
   }
 
-  const originalTargetStates = syncTelemetryTargetStates(record.sync_dispatch_telemetry);
+  const originalTargetStates = extractTargetStates(record);
   const retriedTargets = retryableSyncActivityTargets({ targetStates: originalTargetStates });
   const action = String(record.sync_action || "watched").toLowerCase();
   const loopStore = createLoopStore();
@@ -3124,9 +3084,6 @@ export async function handleStopForceSync(req, res) {
   }
 }
 
-
-
-
 export async function handleWebhook(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "POST") return methodNotAllowed(res);
@@ -3168,6 +3125,11 @@ export async function handleWebhook(req, res) {
   const config = await loadMediaConfig();
   // A linked person's play on the administrator's webhook runs in that user's context (utils/webhookUserRouting.js).
   if (await routeLinkedWebhook(req, res, media, config, handleWebhook, loadMediaConfig)) return;
+  const resolvedConn = resolveWebhookConnection(media, config, req);
+  annotateWebhookMediaConnection(media, resolvedConn);
+  if (resolvedConn.disabled) return sendJson(res, { ok: true, ignored: true, reason: resolvedConn.connectionId ? "Source server connection is disabled" : "Source platform is disabled" });
+  const connOpts = resolvedConn.connectionId ? { connectionId: resolvedConn.connectionId, serverId: resolvedConn.serverId } : {};
+  const scopedConfig = configForWebhookConnection(config, media.source, resolvedConn);
 
   if (isSyntheticUpNextWebhook(media)) {
     discountEchoForWebhookTest(media);
@@ -3195,7 +3157,7 @@ export async function handleWebhook(req, res) {
   // outbound dispatch. Non-video events and empty selections stop with zero
   // external API calls.
   if (LIBRARY_MONITORING_PROVIDERS.includes(String(media.source || "").toLowerCase())) {
-    const libraryDecision = await resolveItemLibraryMembership(media.source, config, media, { lane: "sync" });
+    const libraryDecision = await resolveItemLibraryMembership(media.source, config, media, { lane: "sync", connectionId: resolvedConn.connectionId });
     if (!libraryDecision.allowed) {
       const diagnostic = buildLibrarySkipDiagnostic(media.source, libraryDecision, media.title);
       console.log("Webhook skipped: library monitoring", {
@@ -3239,7 +3201,7 @@ export async function handleWebhook(req, res) {
   }
 
   // Resolve series identity before deriving keys or interpreting episode order.
-  media = await withSeriesIdentity(media, config);
+  media = await withSeriesIdentity(media, scopedConfig, connOpts);
   if (["completed", "unplayed"].includes(media.phase)) { try { media = await resolveOrderWatch(media, config); } catch (error) { await recordSyncHistory(media, {status:"error",details:error.message,targetStates:[]}, "mapping").catch(()=>null); return sendJson(res,{error:error.message,code:"EPISODE_MAPPING_REQUIRED",inserted:false},409); } }
 
   recordWatchAuditEvent({
@@ -3330,24 +3292,14 @@ export async function handleWebhook(req, res) {
   const loopStore = createLoopStore();
   media.posterUrl = posterPathFromMedia(media);
 
-  if (config) {
-    if (config[media.source]?.disabled) {
-      await recordSyncHistory(media, {
-        status: "skipped",
-        details: "Webhook ignored because source platform is disabled",
-        targetStates: [],
-      }, media.phase || "webhook").catch(() => null);
-      return sendJson(res, { ok: true, ignored: true, reason: "Source platform is disabled" });
-    }
-    const mismatchedUser = webhookUserMismatch(media, config, req);
-    if (mismatchedUser) {
-      await recordSyncHistory(media, {
-        status: "skipped",
-        details: `Webhook ignored because ${mismatchedUser} user did not match configured user`,
-        targetStates: [],
-      }, media.phase || "webhook").catch(() => null);
-      return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
-    }
+  const mismatchedUser = config ? webhookUserMismatch(media, config, req, resolvedConn) : "";
+  if (mismatchedUser) {
+    await recordSyncHistory(media, {
+      status: "skipped",
+      details: `Webhook ignored because ${mismatchedUser} user did not match configured user`,
+      targetStates: [],
+    }, media.phase || "webhook").catch(() => null);
+    return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
   }
 
   // After a webhook delivery test (Settings > Webhooks) captured an item, a duplicate
@@ -3394,7 +3346,7 @@ export async function handleWebhook(req, res) {
   if (
     media.source === "jellyfin"
     && media.playedFlagOnly === true
-    && await isRecentOutboundJellyfinNextUpNudge(media, loopStore).catch(() => false)
+    && await checkWebhookOutboundEcho(isRecentOutboundJellyfinNextUpNudge, [media, loopStore], connOpts, config, "jellyfin")
   ) {
     discountEchoForWebhookTest(media);
     console.log("Webhook: ignored Jellyfin Next Up ordering nudge", {
@@ -3421,7 +3373,7 @@ export async function handleWebhook(req, res) {
   if (
     ["emby", "jellyfin"].includes(String(media.source || "").toLowerCase())
     && (media.phase === "unplayed" || media.playedFlagOnly === true)
-    && await isRecentOutboundRailRefresh(media, media.source, loopStore).catch(() => false)
+    && await checkWebhookOutboundEcho(isRecentOutboundRailRefresh, [media, media.source, loopStore], connOpts, config, media.source)
   ) {
     discountEchoForWebhookTest(media);
     console.log("Webhook: ignored native Up Next rail refresh callback", {
@@ -3453,7 +3405,7 @@ export async function handleWebhook(req, res) {
     // webhook has already made the item watched. Suppress that known echo
     // before consulting the newer canonical state, or the stale Played=false
     // payload would be reinterpreted as a fresh watched -> unwatched action.
-    const ownProgressEcho = await isRecentOutboundProgressEcho(media, media.source, loopStore).catch(() => false);
+    const ownProgressEcho = await checkWebhookOutboundEcho(isRecentOutboundProgressEcho, [media, media.source, loopStore], connOpts, config, media.source);
     if (ownProgressEcho) {
       discountEchoForWebhookTest(media);
       console.log("Webhook: skipped callback caused by outbound resume update", {
@@ -3479,7 +3431,7 @@ export async function handleWebhook(req, res) {
   }
 
   if (media.phase === "unplayed") {
-    let ownUnplayedEcho = await isRecentOutboundUnplayedFlagEcho(media, media.source, loopStore).catch(() => false);
+    let ownUnplayedEcho = await checkWebhookOutboundEcho(isRecentOutboundUnplayedFlagEcho, [media, media.source, loopStore], connOpts, config, media.source);
     if (ownUnplayedEcho) {
       // If Plembfin still considers the item watched, this is our outbound
       // unwatch acknowledgement and can be ignored. Once the local state is
@@ -3506,7 +3458,7 @@ export async function handleWebhook(req, res) {
       });
     }
     if (!ownUnplayedEcho) {
-      await clearOutboundPlayedMarks(media, media.source, loopStore).catch(() => null);
+      await clearWebhookOutboundMarks(clearOutboundPlayedMarks, media, media.source, loopStore, connOpts, config);
     }
   }
 
@@ -3556,7 +3508,7 @@ export async function handleWebhook(req, res) {
         console.warn(`Library-added metadata warm-up queue failed: ${error?.message || error}`);
       }
     }
-    const applied = await applyWatchedStateToNewItem(media, config).catch((error) => {
+    const applied = await applyWatchedStateToNewItem(media, scopedConfig).catch((error) => {
       console.error("New-item watched-state apply failed", error);
       return { applied: false, reason: error.message || "apply failed" };
     });
@@ -3575,11 +3527,11 @@ export async function handleWebhook(req, res) {
       if (media.source === "jellyfin") {
         const { fetchJellyfinEpisodes, fetchJellyfinEpisodesForSeries } = await import("../utils/jellyfinClient.js");
         episodes = media.type === "series"
-          ? await fetchJellyfinEpisodesForSeries(config.jellyfin, media.itemId)
-          : await fetchJellyfinEpisodes(config.jellyfin, media.itemId);
+          ? await fetchJellyfinEpisodesForSeries(scopedConfig.jellyfin, media.itemId)
+          : await fetchJellyfinEpisodes(scopedConfig.jellyfin, media.itemId);
       } else if (media.source === "emby") {
         const { fetchEmbyEpisodes } = await import("../utils/embyClient.js");
-        episodes = await fetchEmbyEpisodes(config.emby, media.itemId);
+        episodes = await fetchEmbyEpisodes(scopedConfig.emby, media.itemId);
       }
     } catch (error) {
       console.error("Failed to fetch child episodes for %s %s", media.type, media.itemId, error);
@@ -3609,6 +3561,7 @@ export async function handleWebhook(req, res) {
             title: `${ep.SeriesName || media.title || "Unknown Show"} - S${String(ep.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(ep.IndexNumber ?? "?").padStart(2, "0")}`,
             type: "episode",
             source: media.source,
+            itemId: ep.Id || "",
             ids: normalizeProviderIds(ep.ProviderIds),
             season: ep.ParentIndexNumber,
             episode: ep.IndexNumber,
@@ -3623,8 +3576,9 @@ export async function handleWebhook(req, res) {
             runtimeMinutes: runtimeMinutesForSourceItem(ep, media.source),
             isValid: true,
           };
+          annotateWebhookMediaConnection(episodeMedia, resolvedConn);
           if (episodeMedia.phase === "completed") {
-            episodeMedia = await withSeriesIdentity(episodeMedia, config);
+            episodeMedia = await withSeriesIdentity(episodeMedia, scopedConfig, connOpts);
             await checkIncomingEpisodeSourceMismatch(episodeMedia, { runKey: `webhook:${media.source}:${media.itemId || Date.now()}` }).catch(() => null);
           }
           episodeMedia.posterUrl = posterPathFromMedia(episodeMedia);
@@ -3893,7 +3847,7 @@ export async function handleWebhook(req, res) {
           watchedRecord: priorWatched,
           progress: priorProgress,
           pendingReview: hasPendingManualWatchReviewForMedia(media),
-        });
+        }, connOpts);
         if (partWatchedClear) {
           console.log("Webhook: part watched item cleared, unwatching so the resume position is not pushed back", {
             source: media.source,
@@ -3943,7 +3897,7 @@ export async function handleWebhook(req, res) {
       // then. Emby/Jellyfin retain the stricter flag-only check so genuine
       // completed playback remains a rewatch.
       const echoCheck = source === "plex" ? isRecentOutboundPlayedEcho : isRecentOutboundPlayedFlagEcho;
-      const ownPlayedEcho = await echoCheck(media, media.source, loopStore).catch(() => false);
+      const ownPlayedEcho = await checkWebhookOutboundEcho(echoCheck, [media, media.source, loopStore], connOpts, config, source);
       if (ownPlayedEcho) {
         // A provider callback caused by Plembfin's own watched write is an
         // acknowledgement, even when the local item is still watched. Do not

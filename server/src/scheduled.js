@@ -19,6 +19,8 @@ import { UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS } from "./utils/liveSessionComple
 import { buildProgressTelemetry, recordSyncHistory } from "./utils/syncHistoryTelemetry.js";
 import { syncRecentlyWatchedFromPlex, syncRecentlyWatchedFromEmby, syncRecentlyWatchedFromJellyfin } from "./utils/recentWatchImport.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./utils/librarySelection.js";
+import { listEffectiveServerConnections } from "./utils/connectionConfig.js";
+import { attachNativeProviderItemId } from "./utils/providerItemIds.js";
 import { syncPendingManualDispatches } from "./utils/syncDispatchQueue.js";
 import {
   playstateBlocksStoredResumeProgress,
@@ -54,13 +56,33 @@ function failedUpNextProvidersDue(now = Date.now()) {
   return [...providers];
 }
 
+function isRealConnectionId(provider = "", connectionId = "") {
+  const clean = String(connectionId || "").trim();
+  return Boolean(clean && clean.toLowerCase() !== `legacy:${String(provider || "").trim().toLowerCase()}`);
+}
+
+function effectiveScheduledConnections(config = {}, provider = "") {
+  const listed = listEffectiveServerConnections(config, { provider });
+  if (listed.length) return listed;
+  const section = config?.[provider];
+  if (!section || section.disabled || !section.baseUrl) return [];
+  if (provider === "plex") {
+    if (!section.token) return [];
+  } else if (!((section.apiKey || section.api_key || section.token) && section.userId)) {
+    return [];
+  }
+  const connId = String(section.connectionId || `legacy:${provider}`).trim();
+  return [{
+    ...section,
+    connectionId: connId,
+    provider,
+    isPrimary: true,
+    isLegacy: !isRealConnectionId(provider, connId),
+  }];
+}
+
 async function retryFailedUpNextProviderFeeds(config, logger = console.log) {
-  const providers = failedUpNextProvidersDue().filter((provider) => {
-    const section = config?.[provider] || {};
-    if (section.disabled || !section.baseUrl) return false;
-    if (provider === "plex") return Boolean(section.token);
-    return Boolean((section.apiKey || section.api_key || section.token) && section.userId);
-  });
+  const providers = failedUpNextProvidersDue().filter((provider) => effectiveScheduledConnections(config, provider).length > 0);
   if (!providers.length) return 0;
   logger(`Scheduled Sync: retrying failed Up Next connection(s): ${providers.join(", ")} (interval: ${UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS / 60000}m)...`);
   const results = await refreshUpNextProviderFeeds({ config, providers });
@@ -95,18 +117,22 @@ function progressPercent(positionMs = 0, durationMs = 0) {
   return Math.max(0, Math.min(100, (Number(positionMs || 0) / Number(durationMs || 1)) * 100));
 }
 
-export function mediaFromPlexResumableItem(item = {}) {
+export function mediaFromPlexResumableItem(item = {}, conn = null) {
   const type = item.type === "episode" ? "episode" : "movie";
   const positionMs = millisecondsFrom(item.viewOffset);
   const durationMs = millisecondsFrom(item.duration);
   const season = item.parentIndex != null ? Number(item.parentIndex) : null;
   const episode = item.index != null ? Number(item.index) : null;
-  return {
+  const realConnId = conn && isRealConnectionId("plex", conn.connectionId) ? String(conn.connectionId).trim() : "";
+  const serverId = String(conn?.serverId || "").trim();
+  const base = {
     title: type === "episode"
       ? `${item.grandparentTitle || item.title || "Unknown Show"} - S${String(season ?? "?").padStart(2, "0")}E${String(episode ?? "?").padStart(2, "0")}`
       : item.title || "Unknown Movie",
     type,
     source: "plex",
+    ...(realConnId ? { sourceConnectionId: realConnId } : {}),
+    ...(serverId ? { sourceServerId: serverId } : {}),
     season,
     episode,
     // Episodes carry their own tmdb/tvdb guid, distinct from the show's -
@@ -125,6 +151,9 @@ export function mediaFromPlexResumableItem(item = {}) {
     updatedAt: epochMsFromSeconds(item.lastViewedAt || item.viewedAt || item.updatedAt),
     isValid: true,
   };
+  return item.ratingKey && (realConnId || serverId)
+    ? attachNativeProviderItemId(base, "plex", String(item.ratingKey), { connectionId: realConnId, serverId })
+    : base;
 }
 
 function embyLikeResumeUpdatedAt(item = {}) {
@@ -138,7 +167,7 @@ function embyLikeResumeUpdatedAt(item = {}) {
   );
 }
 
-export function mediaFromEmbyLikeResumableItem(item = {}, source = "emby", normalizeProviderIds = (ids) => ids || {}) {
+export function mediaFromEmbyLikeResumableItem(item = {}, source = "emby", normalizeProviderIds = (ids) => ids || {}, conn = null) {
   // Episode provider IDs are often episode-scoped. Cross-server lookup first
   // resolves the series and then selects SxxExx, so retain the series IDs too.
   const ids = normalizeProviderIds(
@@ -151,12 +180,16 @@ export function mediaFromEmbyLikeResumableItem(item = {}, source = "emby", norma
   const episode = item.IndexNumber != null ? Number(item.IndexNumber) : null;
   const positionMs = ticksToMilliseconds(item.UserData?.PlaybackPositionTicks || item.PlaybackPositionTicks || item.PositionTicks);
   const durationMs = ticksToMilliseconds(item.RunTimeTicks || item.DurationTicks);
-  return {
+  const realConnId = conn && isRealConnectionId(source, conn.connectionId) ? String(conn.connectionId).trim() : "";
+  const serverId = String(conn?.serverId || "").trim();
+  const base = {
     title: type === "episode"
       ? `${item.SeriesName || item.ParentName || item.Name || "Unknown Show"} - S${String(season ?? "?").padStart(2, "0")}E${String(episode ?? "?").padStart(2, "0")}`
       : item.Name || item.Title || "Unknown Movie",
     type,
     source,
+    ...(realConnId ? { sourceConnectionId: realConnId } : {}),
+    ...(serverId ? { sourceServerId: serverId } : {}),
     season,
     episode,
     ids: {
@@ -176,6 +209,9 @@ export function mediaFromEmbyLikeResumableItem(item = {}, source = "emby", norma
     updatedAt: embyLikeResumeUpdatedAt(item),
     isValid: true,
   };
+  return item.Id && (realConnId || serverId)
+    ? attachNativeProviderItemId(base, source, String(item.Id), { connectionId: realConnId, serverId })
+    : base;
 }
 
 // Resume progress is re-evaluated on every tick, so an item that is correctly
@@ -212,12 +248,16 @@ async function fetchAndRecordUpNextFeed(provider, feedKind, fetchItems, logger =
   }
 }
 
-async function syncResumableMedia(media, config, loopStore, logger = console.log) {
+async function syncResumableMedia(media, config, loopStore, logger = console.log, conn = null) {
   // Resolve the media server's native series handle before checking or writing
   // progress. Without this, an episode-level IMDb/TVDB id can create a second
   // row for the same SxxExx item before the scheduled feed has a chance to
   // reconcile it.
-  media = await withSeriesIdentity(media, config);
+  media = await withSeriesIdentity(media, config, {
+    connectionId: media.sourceConnectionId || "",
+    serverId: media.sourceServerId || "",
+    ...(conn ? { providerConfig: conn } : {}),
+  });
   if (isAuthoritativeRestoreActive()) return false;
   // A position Plembfin itself wrote to put this item on the provider's
   // Continue Watching rail is not something the user watched. It is above the
@@ -304,20 +344,62 @@ async function syncResumableMedia(media, config, loopStore, logger = console.log
   return summary.status === "success" || summary.status === "partial";
 }
 
-function providerLibraryEnforced(config = {}, provider = "") {
+function providerLibraryEnforced(config = {}, provider = "", conn = null) {
   const section = config?.[provider];
-  return Boolean(config?.libraryMonitoring || section?.libraryMonitoringEnforced || Array.isArray(section?.monitoredLibraryIds));
+  return Boolean(
+    config?.libraryMonitoring
+      || conn?.libraryMonitoringEnforced
+      || Array.isArray(conn?.monitoredLibraryIds)
+      || section?.libraryMonitoringEnforced
+      || Array.isArray(section?.monitoredLibraryIds),
+  );
 }
 
-async function filterMonitoredFeedItems(provider, config, items = []) {
-  if (!providerLibraryEnforced(config, provider)) return items;
-  if (!getProviderLibrarySelection(config, provider).hasSelectedLibraries) return [];
+function providerLibrarySelectionForConn(config = {}, provider = "", conn = null) {
+  const connId = String(conn?.connectionId || "").trim();
+  const lookupKey = connId && config?.connections?.[connId] ? connId : provider;
+  return getProviderLibrarySelection(config, lookupKey);
+}
+
+async function filterMonitoredFeedItems(provider, config, items = [], conn = null) {
+  if (!providerLibraryEnforced(config, provider, conn)) return items;
+  if (!providerLibrarySelectionForConn(config, provider, conn).hasSelectedLibraries) return [];
+  const connId = String(conn?.connectionId || "").trim();
+  const realConnId = isRealConnectionId(provider, connId) ? connId : "";
   const allowed = [];
   for (const item of items) {
-    const decision = await resolveItemLibraryMembership(provider, config, item, { lane: "sync" });
+    const decision = await resolveItemLibraryMembership(provider, config, item, {
+      ...(realConnId ? { connectionId: realConnId } : {}),
+      lane: "sync",
+    });
     if (decision.allowed) allowed.push(item);
   }
   return allowed;
+}
+
+async function fetchCombinedProviderFeed(provider, feedKind, connections, config, fetchForConn, logger) {
+  const entries = [];
+  let anySucceeded = false;
+  let lastError = null;
+  let firstSuccessConn = null;
+  for (const conn of connections) {
+    if (providerLibraryEnforced(config, provider, conn) && !providerLibrarySelectionForConn(config, provider, conn).hasSelectedLibraries) {
+      logger(`${provider}${conn.serverName ? ` (${conn.serverName})` : ""}: skipped ${feedKind} sync (no monitored libraries selected).`);
+      continue;
+    }
+    try {
+      const items = await fetchForConn(conn);
+      const monitored = await filterMonitoredFeedItems(provider, config, items, conn);
+      anySucceeded = true;
+      if (!firstSuccessConn) firstSuccessConn = conn;
+      for (const item of monitored) entries.push({ item, conn });
+    } catch (error) {
+      lastError = error;
+      logger(`${provider}${conn.serverName ? ` (${conn.serverName})` : ""} ${feedKind} sync failed: ${error.message}`);
+    }
+  }
+  if (!anySucceeded && lastError) throw lastError;
+  return { entries, providerConfig: firstSuccessConn || connections[0] || config?.[provider] };
 }
 
 async function syncRecentlyResumableFromPlex(config, loopStore, logger = console.log) {
@@ -325,28 +407,36 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
     logger("Plex resume library sync is disabled.");
     return 0;
   }
-  if (!config.plex?.baseUrl || !config.plex?.token) return 0;
-  if (providerLibraryEnforced(config, "plex") && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {
-    logger("Plex: skipped continue watching sync (no monitored libraries selected).");
-    return 0;
-  }
+  const connections = effectiveScheduledConnections(config, "plex");
+  if (!connections.length) return 0;
 
   let syncedCount = 0;
   try {
     const { fetchPlexContinueWatchingItems } = await import("./utils/plexClient.js");
-    const raw = await fetchAndRecordUpNextFeed(
+    let combinedEntries = [];
+    await fetchAndRecordUpNextFeed(
       "plex",
       "resume",
-      async () => filterMonitoredFeedItems("plex", config, (await fetchPlexContinueWatchingItems(config.plex, { limit: 0 }))
-        .filter((item) => !isPlexLocalOnly(item))),
+      async () => {
+        const result = await fetchCombinedProviderFeed(
+          "plex",
+          "resume",
+          connections,
+          config,
+          async (conn) => (await fetchPlexContinueWatchingItems(conn, { limit: 0 })).filter((item) => !isPlexLocalOnly(item)),
+          logger,
+        );
+        combinedEntries = result.entries;
+        return combinedEntries.map((entry) => entry.item);
+      },
       logger,
-      config.plex,
+      connections[0],
     );
-    const propagationItems = raw.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
-    logger(`Plex: fetched ${raw.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
-    for (const item of propagationItems) {
+    const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
+    logger(`Plex: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
+    for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
-      if (await syncResumableMedia(mediaFromPlexResumableItem(item), config, loopStore, logger)) syncedCount++;
+      if (await syncResumableMedia(mediaFromPlexResumableItem(item, conn), config, loopStore, logger, conn)) syncedCount++;
     }
   } catch (error) {
     logger(`Plex resume sync failed: ${error.message}`);
@@ -359,28 +449,37 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
     logger("Emby resume library sync is disabled.");
     return 0;
   }
-  if (!config.emby?.baseUrl || !config.emby?.apiKey || !config.emby?.userId) return 0;
-  if (providerLibraryEnforced(config, "emby") && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
-    logger("Emby: skipped continue watching sync (no monitored libraries selected).");
-    return 0;
-  }
+  const connections = effectiveScheduledConnections(config, "emby");
+  if (!connections.length) return 0;
 
   let syncedCount = 0;
   try {
     const { fetchEmbyResumableItems } = await import("./utils/embyClient.js");
     const { normalizeProviderIds } = await import("./utils/parsers.js");
-    const raw = await fetchAndRecordUpNextFeed(
+    let combinedEntries = [];
+    await fetchAndRecordUpNextFeed(
       "emby",
       "resume",
-      async () => filterMonitoredFeedItems("emby", config, await fetchEmbyResumableItems(config.emby, { limit: 0 })),
+      async () => {
+        const result = await fetchCombinedProviderFeed(
+          "emby",
+          "resume",
+          connections,
+          config,
+          (conn) => fetchEmbyResumableItems(conn, { limit: 0 }),
+          logger,
+        );
+        combinedEntries = result.entries;
+        return combinedEntries.map((entry) => entry.item);
+      },
       logger,
-      config.emby,
+      connections[0],
     );
-    const propagationItems = raw.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
-    logger(`Emby: fetched ${raw.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
-    for (const item of propagationItems) {
+    const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
+    logger(`Emby: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
+    for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
-      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds), config, loopStore, logger)) syncedCount++;
+      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds, conn), config, loopStore, logger, conn)) syncedCount++;
     }
   } catch (error) {
     logger(`Emby resume sync failed: ${error.message}`);
@@ -393,31 +492,37 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
     logger("Jellyfin resume library sync is disabled.");
     return 0;
   }
-  if (!config.jellyfin?.baseUrl || !config.jellyfin?.apiKey || !config.jellyfin?.userId) return 0;
-  if (providerLibraryEnforced(config, "jellyfin") && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) {
-    logger("Jellyfin: skipped continue watching sync (no monitored libraries selected).");
-    return 0;
-  }
+  const connections = effectiveScheduledConnections(config, "jellyfin");
+  if (!connections.length) return 0;
 
   let syncedCount = 0;
   try {
     const { fetchJellyfinResumableItems } = await import("./utils/jellyfinClient.js");
     const { normalizeProviderIds } = await import("./utils/parsers.js");
-    // Jellyfin Continue Watching is not Plembfin's target rail, but the feed
-    // is still recorded so genuine part-watches can protect their positions
-    // while Jellyfin Next Up is reconciled separately.
-    const raw = await fetchAndRecordUpNextFeed(
+    let combinedEntries = [];
+    await fetchAndRecordUpNextFeed(
       "jellyfin",
       "resume",
-      async () => filterMonitoredFeedItems("jellyfin", config, await fetchJellyfinResumableItems(config.jellyfin, { limit: 0 })),
+      async () => {
+        const result = await fetchCombinedProviderFeed(
+          "jellyfin",
+          "resume",
+          connections,
+          config,
+          (conn) => fetchJellyfinResumableItems(conn, { limit: 0 }),
+          logger,
+        );
+        combinedEntries = result.entries;
+        return combinedEntries.map((entry) => entry.item);
+      },
       logger,
-      config.jellyfin,
+      connections[0],
     );
-    const propagationItems = raw.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
-    logger(`Jellyfin: fetched ${raw.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
-    for (const item of propagationItems) {
+    const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
+    logger(`Jellyfin: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
+    for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
-      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "jellyfin", normalizeProviderIds), config, loopStore, logger)) syncedCount++;
+      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "jellyfin", normalizeProviderIds, conn), config, loopStore, logger, conn)) syncedCount++;
     }
   } catch (error) {
     logger(`Jellyfin resume sync failed: ${error.message}`);
@@ -427,19 +532,27 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
 
 async function syncRecentlyNextUpFromEmby(config, logger = console.log) {
   if (!watchedPlayedSyncEnabled()) return 0;
-  if (!config.emby?.baseUrl || !config.emby?.apiKey || !config.emby?.userId) return 0;
-  if (providerLibraryEnforced(config, "emby") && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) return 0;
+  const connections = effectiveScheduledConnections(config, "emby");
+  if (!connections.length) return 0;
   try {
     const { fetchEmbyNextUpItems } = await import("./utils/embyClient.js");
     const raw = await fetchAndRecordUpNextFeed(
       "emby",
       "next_up",
-      async () => filterMonitoredFeedItems("emby", config, await fetchEmbyNextUpItems(config.emby, { limit: 0 })),
+      async () => {
+        const result = await fetchCombinedProviderFeed(
+          "emby",
+          "next_up",
+          connections,
+          config,
+          (conn) => fetchEmbyNextUpItems(conn, { limit: 0 }),
+          logger,
+        );
+        return result.entries.map((entry) => entry.item);
+      },
       logger,
-      config.emby,
+      connections[0],
     );
-    // This remains an observation for compatibility; Emby's target native
-    // rail is Continue Watching/Resume.
     logger(`Emby: fetched ${raw.length} next-up observation(s).`);
     return raw.length;
   } catch (error) {
@@ -450,16 +563,26 @@ async function syncRecentlyNextUpFromEmby(config, logger = console.log) {
 
 async function syncRecentlyNextUpFromJellyfin(config, logger = console.log) {
   if (!watchedPlayedSyncEnabled()) return 0;
-  if (!config.jellyfin?.baseUrl || !config.jellyfin?.apiKey || !config.jellyfin?.userId) return 0;
-  if (providerLibraryEnforced(config, "jellyfin") && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) return 0;
+  const connections = effectiveScheduledConnections(config, "jellyfin");
+  if (!connections.length) return 0;
   try {
     const { fetchJellyfinNextUpItems } = await import("./utils/jellyfinClient.js");
     const raw = await fetchAndRecordUpNextFeed(
       "jellyfin",
       "next_up",
-      async () => filterMonitoredFeedItems("jellyfin", config, await fetchJellyfinNextUpItems(config.jellyfin, { limit: 0 })),
+      async () => {
+        const result = await fetchCombinedProviderFeed(
+          "jellyfin",
+          "next_up",
+          connections,
+          config,
+          (conn) => fetchJellyfinNextUpItems(conn, { limit: 0 }),
+          logger,
+        );
+        return result.entries.map((entry) => entry.item);
+      },
       logger,
-      config.jellyfin,
+      connections[0],
     );
     logger(`Jellyfin: fetched ${raw.length} Next Up item(s).`);
     return raw.length;
@@ -503,9 +626,9 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   const config = await loadMediaConfig();
   const loopStore = createLoopStore();
 
-  const plexActive = !config?.plex?.disabled && Boolean(config?.plex?.baseUrl && config?.plex?.token);
-  const embyActive = !config?.emby?.disabled && Boolean(config?.emby?.baseUrl && config?.emby?.apiKey && config?.emby?.userId);
-  const jellyfinActive = !config?.jellyfin?.disabled && Boolean(config?.jellyfin?.baseUrl && config?.jellyfin?.apiKey && config?.jellyfin?.userId);
+  const plexActive = effectiveScheduledConnections(config, "plex").length > 0;
+  const embyActive = effectiveScheduledConnections(config, "emby").length > 0;
+  const jellyfinActive = effectiveScheduledConnections(config, "jellyfin").length > 0;
 
   const hasConfiguredSources = plexActive || embyActive || jellyfinActive;
 

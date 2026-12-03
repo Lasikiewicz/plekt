@@ -6,7 +6,7 @@ import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { provenanceTelemetryLines } from "./watchProvenance.js";
 import { dispatchGroupsForRows, getCachedHistory, invalidateHistoryDerivedCaches, updateWatchSyncRetry, updateWatchTelemetry, upsertPlaystateForMediaSync } from "./dataRepo.js";
 import { db, getDataVersion } from "../db.js";
-import { recordSyncHistory, isTargetSynced, targetTelemetryLine, traktTelemetryLine } from "./syncHistoryTelemetry.js";
+import { recordSyncHistory, isTargetSynced, parseDispatchTelemetry, mergeTargetTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 import { runWithConcurrency } from "./scheduledConcurrency.js";
 import { syncPendingTrackerWriteIntents } from "./trackerIntentWorker.js";
 import { trackerRetryRecordIds } from "./trackerWriteIntents.js";
@@ -41,6 +41,42 @@ export function getActiveTargetsForConfig(config) {
   return targets;
 }
 
+function isActiveProviderSection(target, section) {
+  if (!section || section.disabled) return false;
+  if (section.status && !["connected", "legacy", "reauth_required"].includes(String(section.status))) return false;
+  if (target === "plex") return Boolean(section.baseUrl && (section.token || section.hasCredential));
+  if (target === "emby" || target === "jellyfin") {
+    return Boolean(section.baseUrl && (section.apiKey || section.hasCredential) && section.userId);
+  }
+  return false;
+}
+
+export function getActiveTargetDescriptors(config) {
+  const byKey = new Map();
+  const add = (target, section = {}) => {
+    if (!isActiveProviderSection(target, section)) return;
+    const connectionId = String(section.connectionId || section.id || "").trim();
+    const key = `${target}|${connectionId}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        target,
+        connectionId,
+        serverId: String(section.serverId || "").trim(),
+        serverName: String(section.serverName || "").trim(),
+      });
+    }
+  };
+  for (const target of ["plex", "emby", "jellyfin"]) add(target, config?.[target]);
+  const rawConns = Array.isArray(config?.connections)
+    ? config.connections
+    : (config?.connections && typeof config.connections === "object" ? Object.values(config.connections) : []);
+  for (const conn of rawConns) {
+    const target = String(conn?.provider || conn?.target || "").trim().toLowerCase();
+    if (["plex", "emby", "jellyfin"].includes(target)) add(target, conn);
+  }
+  return [...byKey.values()];
+}
+
 // Trakt joins the automatic retry only for failures that prove nothing
 // permanent is wrong: a rate limit, a Trakt server error, a timeout or a
 // connection failure. "Could not match" and other errors stay terminal until
@@ -53,21 +89,44 @@ export function traktRetryActive() {
 }
 
 export function traktNeedsRetry(telemetry = "", source = "") {
-  if (String(source || "").toLowerCase().includes("trakt")) return false;
-  const line = traktTelemetryLine(telemetry).trim();
-  return /^(?:target\s+)?trakt status:\s*error\b/i.test(line) && TRAKT_TRANSIENT_FAILURE.test(line);
+  const parsed = parseDispatchTelemetry(telemetry);
+  const src = String(source || parsed.origin || "").toLowerCase();
+  if (src.includes("trakt")) return false;
+  return parsed.targets.some((entry) => (
+    entry.target === "trakt"
+    && ["error", "failed"].includes(entry.status)
+    && TRAKT_TRANSIENT_FAILURE.test(entry.detail)
+  ));
 }
 
 function dispatchSourceForPendingRow(row = {}, action = row.sync_action) {
   const normalizedAction = String(action || "").toLowerCase();
-  const telemetry = String(row.sync_dispatch_telemetry || "");
+  const parsed = parseDispatchTelemetry(row);
   // Manual unwatches are recorded with the original provider as their row
   // source so inbound history remains attributable, but their outbound replay
   // must fan out to every destination, including that original provider.
-  if (["unwatched", "unplayed"].includes(normalizedAction) && /^Origin:\s*manual\s*$/im.test(telemetry)) {
+  if (["unwatched", "unplayed"].includes(normalizedAction) && parsed.origin.toLowerCase() === "manual") {
     return "manual";
   }
   return row.source;
+}
+
+function descriptorNeedsSync(row, parsed, desc, source) {
+  const originConnectionId = String(row.source_connection_id || parsed.originConnectionId || "");
+  if (desc.connectionId) {
+    return !isTargetSynced(parsed, desc.target, {
+      source,
+      connectionId: desc.connectionId,
+      originConnectionId,
+    });
+  }
+  const scopedEntries = parsed.targets.filter(
+    (entry) => entry.target === desc.target && entry.kind === "watched" && Boolean(entry.connectionId),
+  );
+  if (scopedEntries.length > 0 && !parsed.settled && !parsed.forceSyncResolved) {
+    return scopedEntries.some((entry) => !["success", "fulfilled", "loop", "skipped"].includes(entry.status));
+  }
+  return !isTargetSynced(parsed, desc.target, { source, originConnectionId });
 }
 
 function samePendingDispatchSnapshot(snapshot, current) {
@@ -82,11 +141,11 @@ const pendingManualDispatchSweepState = createPerUserState(() => ({ inFlight: fa
 const retryCandidateCacheState = createPerUserState(() => ({ key: "", rows: [], historyRows: null }));
 const dispatchGroupCache = new WeakMap();
 
-function pendingRetryCandidates(rows, activeTargets, includeTrakt, intentRetryIds, traktConnection) {
+function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection) {
   const cache = retryCandidateCacheState();
   const key = [
     getDataVersion(),
-    activeTargets.join(","),
+    activeDescriptors.map((d) => `${d.target}:${d.connectionId}`).join(","),
     includeTrakt ? `${traktConnection?.id || ""}:${traktConnection?.remoteUserId || ""}` : "no-trakt",
     [...intentRetryIds].sort().join(","),
   ].join("|");
@@ -97,15 +156,14 @@ function pendingRetryCandidates(rows, activeTargets, includeTrakt, intentRetryId
       const action = String(row.sync_action || "watched").toLowerCase();
       if (!["watched", "unwatched", "unplayed"].includes(action)) continue;
       const source = dispatchSourceForPendingRow(row, action);
-      const telemetry = row.sync_dispatch_telemetry || "";
-      let needsSync = telemetry.includes("Dispatch status: pending");
-      if (!needsSync && activeTargets.length > 0) {
-        needsSync = !activeTargets.every((target) => isTargetSynced(telemetry, target, source));
+      const parsed = parseDispatchTelemetry(row);
+      if (parsed.settled || parsed.forceSyncResolved) continue;
+      let needsSync = parsed.status === "pending";
+      if (!needsSync && activeDescriptors.length > 0) {
+        needsSync = activeDescriptors.some((desc) => descriptorNeedsSync(row, parsed, desc, source));
       }
       if (!needsSync && includeTrakt) {
-        needsSync = intentRetryIds.has(String(row.id))
-          || (telemetry.includes("error") && traktNeedsRetry(telemetry, source))
-          || (telemetry.includes("Error") && traktNeedsRetry(telemetry, source));
+        needsSync = intentRetryIds.has(String(row.id)) || traktNeedsRetry(parsed, source);
       }
       if (needsSync) candidates.push(row);
     }
@@ -148,14 +206,14 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     // keeps each scheduler tick bounded.
     const rows = await getCachedHistory();
 
-    const activeTargets = getActiveTargetsForConfig(config);
+    const activeDescriptors = getActiveTargetDescriptors(config);
     const traktConnection = getTrackerConnection("trakt");
     const includeTrakt = traktConnection?.status === "connected";
     // Durable intents also schedule a retry when the telemetry line alone
     // would not (an interrupted send, or an intent-recorded transient failure).
     const intentRetryIds = includeTrakt ? trackerRetryRecordIds() : new Set();
     const now = Date.now();
-    const toRetry = pendingRetryCandidates(rows, activeTargets, includeTrakt, intentRetryIds, traktConnection)
+    const toRetry = pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection)
       .filter((row) => syncRetryEligible(row, now));
     if (!toRetry.length) return syncedCount;
 
@@ -164,10 +222,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     // capped at 15/tick - a fresh edit made directly on Trakt (or any other
     // non-bulk change) would otherwise land at the back of that queue and
     // wait behind the whole backlog before it ever reaches Plex/Emby/Jellyfin.
-    // Bulk-imported rows are the only ones tagged "Ingest path:
-    // historical_import" in their own telemetry, so sort them after
-    // everything else while keeping each group's original order stable.
-    const isBulkHistoricalImport = (row) => (row.sync_dispatch_telemetry || "").includes("Ingest path: historical_import");
+    const isBulkHistoricalImport = (row) => parseDispatchTelemetry(row).ingestPath === "historical_import";
     toRetry.sort((a, b) => Number(isBulkHistoricalImport(a)) - Number(isBulkHistoricalImport(b)));
 
     const maxRetries = 15;
@@ -212,16 +267,11 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         episode: row.episode == null ? undefined : Number(row.episode),
       };
 
-      // A row lands in this batch because at least one active target isn't
-      // confirmed synced yet, but that doesn't mean none of them are. Only
-      // dispatch to the targets still missing confirmation instead of
-      // re-sending mark-played to ones the telemetry already shows as
-      // successful - fewer redundant outbound calls, faster backlog drain.
-      const targetsStillNeeded = activeTargets.filter(
-        (target) => !isTargetSynced(row.sync_dispatch_telemetry || "", target, dispatchSource)
-      );
+      const rowParsed = parseDispatchTelemetry(row);
+      const descriptorsNeeded = activeDescriptors.filter((desc) => descriptorNeedsSync(row, rowParsed, desc, dispatchSource));
+      const targetsStillNeeded = [...new Set(descriptorsNeeded.map((desc) => desc.target))];
       const retryTrakt = includeTrakt && (
-        traktNeedsRetry(row.sync_dispatch_telemetry || "", dispatchSource)
+        traktNeedsRetry(rowParsed, dispatchSource)
         || intentRetryIds.has(String(row.id))
       );
       if (retryTrakt) {
@@ -231,6 +281,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         if (!isUnwatched) media.traktRetryHistoryCheck = true;
       }
       if (targetsStillNeeded.length) media.syncTargets = targetsStillNeeded;
+      if (descriptorsNeeded.some((desc) => desc.connectionId)) media.syncTargetConnections = descriptorsNeeded;
       const isLibraryCurrent = await authorizeQueuedLibraryWatch(media, config);
       if (!isLibraryCurrent) {
         if (stillCurrent()) {
@@ -263,52 +314,48 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
       }));
       if (!stillCurrent()) continue; // never overwrite a newer row's telemetry
 
-      // Targets skipped this round (already confirmed synced) had no dispatch
-      // this time, so summary.targetStates has no line for them - carry their
-      // prior confirmed line forward instead of letting it drop out of the
-      // telemetry, which would otherwise make allSyncedNow below regress to
-      // false and re-queue an already-finished target forever.
-      // Trackers are carried forward too whenever an explicit target list left
-      // them out, so a confirmed or terminal tracker result survives a local retry.
-      const carriedTargets = activeTargets.filter((target) => !targetsStillNeeded.includes(target));
-      if (media.syncTargets) carriedTargets.push(...trackerProviderIds().filter((provider) => !targetsStillNeeded.includes(provider)));
-      const carriedForwardLines = carriedTargets
-        .map((target) => targetTelemetryLine(row.sync_dispatch_telemetry, target))
-        .filter(Boolean);
-
-      const telemetryLines = [
-        `Origin: ${media.source}`,
-        `Loop-check: Passed`,
-        `Dispatch status: ${summary.status}`,
-        `Details: ${summary.details || (isUnwatched ? "Manual unwatch state propagated; sync completed." : "Manual watch state propagated; sync completed.")}`,
-        ...provenanceTelemetryLines(media.watchProvenance || media.watch_provenance),
-        ...carriedForwardLines,
-        ...(summary.targetStates || []).map(
-          (t) => `Target ${t.target} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-        ),
-      ];
+      // Merge new per-connection target outcomes into existing telemetry without
+      // overwriting sibling connections of the same platform.
+      const merged = mergeTargetTelemetry(row, {
+        origin: media.source,
+        originConnectionId: row.source_connection_id || rowParsed.originConnectionId || "",
+        originServerId: row.source_server_id || rowParsed.originServerId || "",
+        action,
+        media: media.title,
+        loopCheck: "Passed",
+        status: summary.status,
+        details: summary.details || (isUnwatched ? "Manual unwatch state propagated; sync completed." : "Manual watch state propagated; sync completed."),
+        ingestPath: rowParsed.ingestPath || row.watch_provenance?.ingest_path || "",
+        sourceEvent: rowParsed.sourceEvent || row.watch_provenance?.event || "",
+        targets: summary.targetStates || [],
+        retry: null,
+      });
 
       const previousRetryCount = Number(row.sync_retry_count || 0);
-      const telemetryNow = telemetryLines.join("\n");
-      const allSyncedNow = (activeTargets.length > 0 || includeTrakt)
-        && activeTargets.every((target) => isTargetSynced(telemetryNow, target, dispatchSource))
-        && !(includeTrakt && traktNeedsRetry(telemetryNow, dispatchSource));
+      const allSyncedNow = (activeDescriptors.length > 0 || includeTrakt)
+        && activeDescriptors.every((desc) => !descriptorNeedsSync(row, merged.structured, desc, dispatchSource))
+        && !(includeTrakt && traktNeedsRetry(merged.structured, dispatchSource));
       let terminal = false;
+      let finalTelemetry = { text: merged.text, json: merged.json };
       if (allSyncedNow) {
         await updateWatchSyncRetry(id, 0, 0, { skipInvalidate: true });
       } else {
         const nextCount = previousRetryCount + 1;
         terminal = nextCount >= SYNC_RETRY_MAX_ATTEMPTS;
         await updateWatchSyncRetry(id, nextCount, Date.now() + syncRetryDelayMs(nextCount), { skipInvalidate: true });
+        const note = terminal
+          ? `automatic retries exhausted after ${SYNC_RETRY_MAX_ATTEMPTS} attempts; use Retry Sync to try again.`
+          : `attempt ${nextCount} of ${SYNC_RETRY_MAX_ATTEMPTS}; next automatic retry in ${Math.round(syncRetryDelayMs(nextCount) / 60_000)}m.`;
         if (terminal) {
-          telemetryLines.push(`Retry: automatic retries exhausted after ${SYNC_RETRY_MAX_ATTEMPTS} attempts; use Retry Sync to try again.`);
           logger(`Background Queue: giving up on ${media.title} (${id}) after ${SYNC_RETRY_MAX_ATTEMPTS} attempts.`);
-        } else {
-          telemetryLines.push(`Retry: attempt ${nextCount} of ${SYNC_RETRY_MAX_ATTEMPTS}; next automatic retry in ${Math.round(syncRetryDelayMs(nextCount) / 60_000)}m.`);
         }
+        finalTelemetry = serializeDispatchTelemetry({
+          ...merged.structured,
+          retry: { count: nextCount, exhausted: terminal, note },
+        });
       }
 
-      await updateWatchTelemetry(id, telemetryLines.join("\n"), { skipInvalidate: true });
+      await updateWatchTelemetry(id, finalTelemetry, { skipInvalidate: true });
       // Only log a sync_history row when the outcome is new information: the
       // first failed attempt, a success, or giving up. Identical failures on
       // every backoff step would otherwise flood the table.

@@ -1,5 +1,6 @@
 import { WebSocket } from "undici";
 import { assertSafeOutboundUrl } from "./outbound.js";
+import { extractPlexPlayingNotifications } from "./plexWsSessions.js";
 
 // Plex Media Server pushes real-time notifications over a WebSocket at
 // `/:/websockets/notifications`. Unlike the webhook (which only fires for playback
@@ -199,7 +200,15 @@ export function parsePlexNotificationRatingKeys(raw) {
 // firing at the same moment.
 const MAX_CONCURRENT_HANDLERS = 2;
 
-export function createPlexNotificationListener({ getPlexConfig, onLibraryItemChange, onPlaySessionActivity, logger = console.log, socketFactory = (url) => new WebSocket(url) }) {
+export function createPlexNotificationListener({
+  getPlexConfig,
+  onLibraryItemChange,
+  onPlaySessionActivity,
+  onPlayingFrame,
+  onDisconnect,
+  logger = console.log,
+  socketFactory = (url) => new WebSocket(url),
+}) {
   let socket = null;
   let stopped = true;
   let reconnectTimer = null;
@@ -208,6 +217,7 @@ export function createPlexNotificationListener({ getPlexConfig, onLibraryItemCha
   let lastActivityAt = 0;
   let connecting = false;
   let connectionGeneration = 0;
+  let activeConfig = null;
   const pending = new Map(); // ratingKey -> debounce timeout
   const handlerQueue = [];
   let activeHandlers = 0;
@@ -218,9 +228,14 @@ export function createPlexNotificationListener({ getPlexConfig, onLibraryItemCha
   function drainHandlerQueue() {
     while (activeHandlers < MAX_CONCURRENT_HANDLERS && handlerQueue.length > 0) {
       const ratingKey = handlerQueue.shift();
+      const context = {
+        connectionId: String(activeConfig?.connectionId || ""),
+        serverId: String(activeConfig?.serverId || ""),
+        config: activeConfig,
+      };
       activeHandlers += 1;
       Promise.resolve()
-        .then(() => onLibraryItemChange(ratingKey))
+        .then(() => onLibraryItemChange(ratingKey, context))
         .catch((error) => logger(`Plex notifications: handler failed for ${ratingKey}: ${error?.message || error}`))
         .finally(() => {
           activeHandlers -= 1;
@@ -297,13 +312,23 @@ export function createPlexNotificationListener({ getPlexConfig, onLibraryItemCha
 
 
 
-function handleFrame(raw, onPlaySessionActivity) {
+function handleFrame(raw) {
   lastActivityAt = Date.now();
-  if (onPlaySessionActivity && isPlexPlayingNotification(raw)) {
-    try {
-      onPlaySessionActivity();
-    } catch (error) {
-      logger(`Plex notifications: onPlaySessionActivity handler failed: ${error?.message || error}`);
+  if (isPlexPlayingNotification(raw)) {
+    if (typeof onPlayingFrame === "function") {
+      const entries = extractPlexPlayingNotifications(raw);
+      if (entries.length) {
+        Promise.resolve()
+          .then(() => onPlayingFrame(entries, activeConfig))
+          .catch((error) => logger(`Plex notifications: onPlayingFrame handler failed: ${error?.message || error}`));
+      }
+    }
+    if (typeof onPlaySessionActivity === "function") {
+      try {
+        onPlaySessionActivity(activeConfig);
+      } catch (error) {
+        logger(`Plex notifications: onPlaySessionActivity handler failed: ${error?.message || error}`);
+      }
     }
   }
   const { timeline, activity } = extractPlexNotificationKeys(raw);
@@ -370,26 +395,32 @@ function activityKeyAllowed() {
     }
 
     socket = ws;
+    activeConfig = config;
     let openedAt = 0;
+    const label = config.serverName || config.connectionId || "";
+    const tag = label ? ` (${label})` : "";
     ws.onopen = () => {
       if (socket !== ws) return;
       openedAt = Date.now();
       lastActivityAt = Date.now();
-      logger("Plex notifications: connected");
+      logger(`Plex notifications${tag}: connected`);
     };
     ws.onmessage = (event) => {
-      if (socket === ws) handleFrame(event.data, onPlaySessionActivity);
+      if (socket === ws) handleFrame(event.data);
     };
     ws.onerror = (event) => {
       if (socket !== ws) return;
-      logger(`Plex notifications: socket error: ${event?.error?.message || event?.message || "unknown"}`);
+      logger(`Plex notifications${tag}: socket error: ${event?.error?.message || event?.message || "unknown"}`);
     };
     ws.onclose = () => {
       if (socket !== ws) return;
       if (openedAt && Date.now() - openedAt >= 30_000) attempt = 0;
       socket = null;
+      if (typeof onDisconnect === "function") {
+        try { onDisconnect(activeConfig); } catch { /* ignore */ }
+      }
       if (!stopped) {
-        logger("Plex notifications: socket closed, scheduling reconnect");
+        logger(`Plex notifications${tag}: socket closed, scheduling reconnect`);
         scheduleReconnect();
       }
     };
@@ -398,6 +429,17 @@ function activityKeyAllowed() {
   return {
     isConnected() {
       return !stopped && socket?.readyState === WebSocket.OPEN;
+    },
+    getStatus() {
+      return {
+        connected: !stopped && socket?.readyState === WebSocket.OPEN,
+        stopped,
+        attempt,
+        lastActivityAt,
+        connectionId: String(activeConfig?.connectionId || ""),
+        serverId: String(activeConfig?.serverId || ""),
+        baseUrl: String(activeConfig?.baseUrl || ""),
+      };
     },
     start() {
       if (!stopped) return;
@@ -415,6 +457,9 @@ function activityKeyAllowed() {
       clearWatchdog();
       flushPending();
       closeSocket();
+      if (activeConfig && typeof onDisconnect === "function") {
+        try { onDisconnect(activeConfig); } catch { /* ignore */ }
+      }
     },
     // Re-evaluate config and reconnect. Called after a settings save so a newly added
     // or changed Plex server/token is picked up without a process restart.
@@ -430,6 +475,187 @@ function activityKeyAllowed() {
       lastActivityAt = Date.now();
       closeSocket();
       connect();
+    },
+  };
+}
+
+function poolConnectionKey(cfg = {}) {
+  return String(cfg.key || cfg.connectionId || cfg.serverId || cfg.baseUrl || "").trim();
+}
+
+function poolConnectionSignature(cfg = {}) {
+  return [
+    String(cfg.baseUrl || "").replace(/\/+$/, ""),
+    String(cfg.token || ""),
+    String(cfg.clientIdentifier || ""),
+    Boolean(cfg.disabled) ? "1" : "0",
+  ].join("|");
+}
+
+export function createPlexNotificationListenerPool({
+  getPlexConfigs,
+  onLibraryItemChange,
+  onPlaySessionActivity,
+  onPlayingFrame,
+  onDisconnect,
+  runInContext = (_cfg, fn) => fn(),
+  logger = console.log,
+  socketFactory,
+} = {}) {
+  const listeners = new Map(); // poolKey -> { listener, config, signature }
+  let stopped = true;
+  let syncing = null;
+
+  function makeListener(poolKey) {
+    return createPlexNotificationListener({
+      getPlexConfig: async () => {
+        try {
+          const fresh = await getPlexConfigs();
+          const match = (Array.isArray(fresh) ? fresh : []).find((item) => poolConnectionKey(item) === poolKey);
+          if (match) {
+            const existing = listeners.get(poolKey);
+            if (existing) {
+              existing.config = match;
+              existing.signature = poolConnectionSignature(match);
+            }
+            return match;
+          }
+        } catch {
+          // Fall back to last known config if fresh discovery fails transiently.
+        }
+        return listeners.get(poolKey)?.config || null;
+      },
+      onLibraryItemChange: (ratingKey, context) => {
+        const current = listeners.get(poolKey)?.config || context?.config || null;
+        return runInContext(current, () => onLibraryItemChange(ratingKey, {
+          ...(context || {}),
+          connectionId: String(current?.connectionId || context?.connectionId || ""),
+          serverId: String(current?.serverId || context?.serverId || ""),
+          config: current || context?.config || null,
+        }));
+      },
+      onPlaySessionActivity: typeof onPlaySessionActivity === "function"
+        ? (cfg) => {
+            const current = listeners.get(poolKey)?.config || cfg || null;
+            return runInContext(current, () => onPlaySessionActivity(current));
+          }
+        : undefined,
+      onPlayingFrame: typeof onPlayingFrame === "function"
+        ? (entries, cfg) => {
+            const current = listeners.get(poolKey)?.config || cfg || null;
+            return runInContext(current, () => onPlayingFrame(entries, current));
+          }
+        : undefined,
+      onDisconnect: typeof onDisconnect === "function"
+        ? (cfg) => {
+            const current = listeners.get(poolKey)?.config || cfg || null;
+            return runInContext(current, () => onDisconnect(current));
+          }
+        : undefined,
+      logger,
+      ...(socketFactory ? { socketFactory } : {}),
+    });
+  }
+
+  async function syncConnections({ forceRestart = false } = {}) {
+    if (stopped) return;
+    if (syncing) return syncing;
+    syncing = (async () => {
+      let configs = [];
+      try {
+        configs = (await getPlexConfigs()) || [];
+      } catch (error) {
+        logger(`Plex notification pool: failed to load Plex connections: ${error?.message || error}`);
+        return;
+      }
+      if (stopped) return;
+
+      const activeConfigs = new Map();
+      for (const cfg of Array.isArray(configs) ? configs : []) {
+        if (!cfg?.baseUrl || !cfg?.token || cfg.disabled) continue;
+        const key = poolConnectionKey(cfg);
+        if (!key) continue;
+        activeConfigs.set(key, cfg);
+      }
+
+      // Stop and remove connections that were disabled or removed.
+      for (const [key, entry] of [...listeners.entries()]) {
+        if (activeConfigs.has(key)) continue;
+        entry.listener.stop();
+        listeners.delete(key);
+      }
+
+      // Add new connections and restart only those whose endpoint/credentials changed.
+      for (const [key, cfg] of activeConfigs.entries()) {
+        const signature = poolConnectionSignature(cfg);
+        const existing = listeners.get(key);
+        if (!existing) {
+          const listener = makeListener(key);
+          listeners.set(key, { listener, config: cfg, signature });
+          listener.start();
+          continue;
+        }
+        const changed = existing.signature !== signature;
+        existing.config = cfg;
+        existing.signature = signature;
+        if (changed || forceRestart) {
+          existing.listener.restart();
+        }
+      }
+    })();
+    try {
+      await syncing;
+    } finally {
+      syncing = null;
+    }
+  }
+
+  return {
+    start() {
+      if (!stopped) return;
+      stopped = false;
+      syncConnections().catch((error) => logger(`Plex notification pool start failed: ${error?.message || error}`));
+    },
+    stop() {
+      stopped = true;
+      for (const entry of listeners.values()) {
+        entry.listener.stop();
+      }
+      listeners.clear();
+    },
+    restart({ forceRestart = false } = {}) {
+      if (stopped) {
+        this.start();
+        return;
+      }
+      syncConnections({ forceRestart }).catch((error) => logger(`Plex notification pool restart failed: ${error?.message || error}`));
+    },
+    syncConnections,
+    isConnected(connectionId = "") {
+      const needle = String(connectionId || "").trim();
+      if (!needle) {
+        for (const entry of listeners.values()) {
+          if (entry.listener.isConnected()) return true;
+        }
+        return false;
+      }
+      if (listeners.has(needle)) return listeners.get(needle).listener.isConnected();
+      for (const entry of listeners.values()) {
+        if (String(entry.config?.connectionId || "") === needle && entry.listener.isConnected()) return true;
+      }
+      return false;
+    },
+    getStatus() {
+      const connections = [...listeners.entries()].map(([key, entry]) => ({
+        key,
+        ...entry.listener.getStatus(),
+      }));
+      return {
+        running: !stopped,
+        total: connections.length,
+        connectedCount: connections.filter((c) => c.connected).length,
+        connections,
+      };
     },
   };
 }

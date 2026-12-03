@@ -7,6 +7,7 @@ import { createLoopStore } from "./loopStore.js";
 import { collectServerFingerprintCounts, planStaleness } from "./forceSyncPlanner.js";
 import { finishSyncPlan, getSyncPlanFull, setSyncPlanSnapshot, setSyncPlanStatus } from "./syncPlans.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
+import { getConnectionConfig } from "./connectionConfig.js";
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
 import { runWithConcurrency } from "./concurrency.js";
 
@@ -21,24 +22,69 @@ const unplayed = { plex: markPlexUnplayed, emby: markEmbyUnplayed, jellyfin: mar
 // server than the governor's profile already allows.
 const FORCE_SYNC_CONCURRENCY = 6;
 
+function targetDisplayName(target, serverName = "") {
+  const labels = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
+  const base = labels[target] || target;
+  return serverName ? `${base} (${serverName})` : base;
+}
+
 function finishResult(result) {
   result.success = !result.error && result.failedActions === 0 && result.missingActions === 0;
   result.status = result.success ? "completed" : result.completedActions > 0 ? "partial" : "failed";
-  const labels = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
   const missing = Object.entries(result.missingItems.reduce((counts, item) => {
-    counts[item.target] = (counts[item.target] || 0) + 1;
+    const key = targetDisplayName(item.target, item.serverName);
+    counts[key] = (counts[key] || 0) + 1;
     return counts;
-  }, {})).map(([target, count]) => `${count} not found on ${labels[target] || target}`);
+  }, {})).map(([label, count]) => `${count} not found on ${label}`);
   result.message = `${result.success ? "Applied" : result.completedActions > 0 ? "Partially applied" : "Not applied"}: ${result.completedActions} of ${result.plannedActions} actions applied${missing.length ? `; ${missing.join("; ")}` : ""}${result.failedActions ? `; ${result.failedActions} failed` : ""}.`;
-  if (result.missingItems.length) result.message += ` Missing titles: ${result.missingItems.map(item => `${item.title} (${labels[item.target] || item.target})`).join(", ")}.`;
+  if (result.missingItems.length) result.message += ` Missing titles: ${result.missingItems.map((item) => `${item.title} (${targetDisplayName(item.target, item.serverName)})`).join(", ")}.`;
   if (result.error) result.message += ` ${result.error}`;
   return result;
+}
+
+function resolveActionConfig(action, config) {
+  if (action.connectionId) {
+    const conn = getConnectionConfig(config, action.connectionId);
+    if (conn) return conn;
+  }
+  return config?.[action.target];
+}
+
+function actionMarkerTarget(action) {
+  if (action.connectionId) {
+    return {
+      provider: action.target,
+      connectionId: action.connectionId,
+      serverId: action.serverId || "",
+      serverName: action.serverName || "",
+    };
+  }
+  return action.target;
+}
+
+function ensureConnectionBucket(result, action) {
+  if (!action.target) return null;
+  const key = action.connectionId || action.target;
+  if (!result.byConnection[key]) {
+    result.byConnection[key] = {
+      connectionId: action.connectionId || "",
+      provider: action.target,
+      serverId: action.serverId || "",
+      serverName: action.serverName || "",
+      serverOwned: typeof action.serverOwned === "boolean" ? action.serverOwned : null,
+      completed: 0,
+      failed: 0,
+      missing: 0,
+      skipped: 0,
+    };
+  }
+  return result.byConnection[key];
 }
 
 async function remoteWrite(action, config) {
   const fn = action.kind === "mark_played" ? played[action.target] : unplayed[action.target];
   if (!fn) throw new Error(`Unsupported Force Sync target ${action.target}`);
-  return fn(config[action.target], action.media);
+  return fn(resolveActionConfig(action, config), action.media);
 }
 
 export async function executeForceSyncPlan(id, config, logger = () => {}, { signal, shouldCancel = async () => false } = {}) {
@@ -80,7 +126,7 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
   setSyncPlanStatus(id, "executing");
   const loopStore = createLoopStore();
   let snapshot = null;
-  const result = { success: true, planId: id, snapshot, plannedActions: plan.actions.length, completedActions: 0, failedActions: 0, missingActions: 0, missingItems: [], scope: plan.scope };
+  const result = { success: true, planId: id, snapshot, plannedActions: plan.actions.length, completedActions: 0, failedActions: 0, missingActions: 0, missingItems: [], byConnection: {}, scope: plan.scope };
   try {
     if (plan.summary?.destructive > 0) {
       logger("Force Sync: creating verified pre-run recovery snapshot...");
@@ -97,10 +143,12 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
         cancelled = true;
         return;
       }
+      const bucket = ensureConnectionBucket(result, action);
       try {
         if (action.kind === "mark_played" || action.kind === "mark_unplayed") {
           const marker = action.kind === "mark_played" ? recordOutboundPlayedMarks : recordOutboundUnplayedMarks;
-          await marker(action.media, [action.target], loopStore).catch(() => null);
+          const markerTarget = actionMarkerTarget(action);
+          await marker(action.media, [markerTarget], loopStore).catch(() => null);
           if (isAuthoritativeRestoreActive() || await shouldCancel()) {
             cancelled = true;
             return;
@@ -108,11 +156,19 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
           const remoteResult = await remoteWrite(action, config);
           if (remoteResult?.status === "not_found") {
             result.missingActions += 1;
-            result.missingItems.push({ title: action.media?.title || "Unknown title", target: action.target });
+            if (bucket) bucket.missing += 1;
+            result.missingItems.push({
+              title: action.media?.title || "Unknown title",
+              target: action.target,
+              ...(action.connectionId ? { connectionId: action.connectionId } : {}),
+              ...(action.serverId ? { serverId: action.serverId } : {}),
+              ...(action.serverName ? { serverName: action.serverName } : {}),
+            });
             return;
           }
           if (remoteResult?.status === "skipped_by_policy") {
             result.skippedActions = (result.skippedActions || 0) + 1;
+            if (bucket) bucket.skipped += 1;
             return;
           }
           if (remoteResult?.status !== "not_found") {
@@ -122,9 +178,9 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
                 ? [remoteResult.itemId]
                 : [];
             if (itemIds.length) {
-              await Promise.all(itemIds.map((itemId) => marker({ ...action.media, itemId }, [action.target], loopStore).catch(() => null)));
+              await Promise.all(itemIds.map((itemId) => marker({ ...action.media, itemId }, [markerTarget], loopStore).catch(() => null)));
             } else {
-              await marker(action.media, [action.target], loopStore).catch(() => null);
+              await marker(action.media, [markerTarget], loopStore).catch(() => null);
             }
           }
         }
@@ -146,8 +202,10 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
           await upsertPlaystateForMedia({ ...action.media, source: "force_sync", isValid: true }, "unwatched", inserted.record.watched_at, { skipInvalidate: true });
         }
         result.completedActions += 1;
+        if (bucket) bucket.completed += 1;
       } catch (error) {
         result.failedActions += 1;
+        if (bucket) bucket.failed += 1;
         logger(`Force Sync action ${action.seq || ""} failed: ${error.message}`);
       }
     }, FORCE_SYNC_CONCURRENCY);

@@ -31,6 +31,7 @@ export function statsPayloadForPeriod(stats = {}, requestedPeriod = "all") {
     firstWatch: stats.firstWatch || null,
     lastWatch: stats.lastWatch || null,
     sourceBreakdown: Array.isArray(stats.sourceBreakdown) ? stats.sourceBreakdown : [],
+    serverBreakdown: Array.isArray(stats.serverBreakdown) ? stats.serverBreakdown : [],
     topShows: Array.isArray(stats.topShows) ? stats.topShows : [],
     monthlyActivity: Array.isArray(stats.monthlyActivity) ? stats.monthlyActivity : [],
     reports: {

@@ -3,9 +3,14 @@ import { activeSessionTtlMs } from "./tuning.js";
 import { recordWatchAuditEvent } from "./watchAudit.js";
 import { isDemoMode } from "./demoMode.js";
 import { isUpNextSeedDeviceId } from "./embyClient.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 
 function normalizePart(value) {
   return String(value ?? "none").trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, "-");
+}
+
+function explicitSessionConnectionId(media = {}) {
+  return String(media.connectionId || media.connection_id || "").trim();
 }
 
 function sessionIdentity(media = {}) {
@@ -15,9 +20,11 @@ function sessionIdentity(media = {}) {
     ids.tmdb ? `tmdb:${ids.tmdb}` : "",
     ids.tvdb ? `tvdb:${ids.tvdb}` : "",
   ].filter(Boolean);
+  const connectionId = explicitSessionConnectionId(media);
 
   return [
     normalizePart(media.source),
+    ...(connectionId ? [normalizePart(connectionId)] : []),
     normalizePart(media.type),
     normalizePart(media.season),
     normalizePart(media.episode),
@@ -31,6 +38,8 @@ function fromRow(row) {
     title: row.title || "Unknown media",
     mediaType: row.media_type || "unknown",
     source: row.source || "unknown",
+    connectionId: row.connection_id || "",
+    serverId: row.server_id || "",
     progress: Number(row.progress || 0),
     offsetMs: Number(row.offset_ms || 0),
     durationMs: Number(row.duration_ms || 0),
@@ -61,20 +70,22 @@ const selectDemoEpisodeStmt = db.prepare(`
 `);
 const upsertDemoSessionStmt = db.prepare(
   `INSERT INTO active_sessions
-     (id, title, media_type, source, progress, offset_ms, duration_ms, season, episode, poster_url, ids, event, client, updated_at, expire_at)
-   VALUES (@id, @title, @media_type, @source, @progress, @offset_ms, @duration_ms, @season, @episode, @poster_url, @ids, @event, @client, @updated_at, @expire_at)
+     (id, title, media_type, source, connection_id, server_id, progress, offset_ms, duration_ms, season, episode, poster_url, ids, event, client, updated_at, expire_at)
+   VALUES (@id, @title, @media_type, @source, @connection_id, @server_id, @progress, @offset_ms, @duration_ms, @season, @episode, @poster_url, @ids, @event, @client, @updated_at, @expire_at)
    ON CONFLICT(id) DO UPDATE SET
-     title=excluded.title, media_type=excluded.media_type, source=excluded.source, progress=excluded.progress,
+     title=excluded.title, media_type=excluded.media_type, source=excluded.source,
+     connection_id=excluded.connection_id, server_id=excluded.server_id, progress=excluded.progress,
      offset_ms=excluded.offset_ms, duration_ms=excluded.duration_ms, season=excluded.season, episode=excluded.episode,
      poster_url=excluded.poster_url, ids=excluded.ids, event=excluded.event, client=excluded.client,
      updated_at=excluded.updated_at, expire_at=excluded.expire_at`,
 );
 const upsertStmt = db.prepare(
   `INSERT INTO active_sessions
-     (id, title, media_type, source, progress, offset_ms, duration_ms, season, episode, poster_url, ids, event, client, updated_at, expire_at)
-   VALUES (@id, @title, @media_type, @source, @progress, @offset_ms, @duration_ms, @season, @episode, @poster_url, @ids, @event, @client, @updated_at, @expire_at)
+     (id, title, media_type, source, connection_id, server_id, progress, offset_ms, duration_ms, season, episode, poster_url, ids, event, client, updated_at, expire_at)
+   VALUES (@id, @title, @media_type, @source, @connection_id, @server_id, @progress, @offset_ms, @duration_ms, @season, @episode, @poster_url, @ids, @event, @client, @updated_at, @expire_at)
    ON CONFLICT(id) DO UPDATE SET
-     title=excluded.title, media_type=excluded.media_type, source=excluded.source, progress=excluded.progress,
+     title=excluded.title, media_type=excluded.media_type, source=excluded.source,
+     connection_id=excluded.connection_id, server_id=excluded.server_id, progress=excluded.progress,
      offset_ms=excluded.offset_ms, duration_ms=excluded.duration_ms, season=excluded.season, episode=excluded.episode,
      poster_url=excluded.poster_url, ids=excluded.ids, event=excluded.event, client=excluded.client,
      updated_at=excluded.updated_at, expire_at=excluded.expire_at`,
@@ -83,6 +94,15 @@ const deleteOneStmt = db.prepare("DELETE FROM active_sessions WHERE id = ?");
 const deleteEpisodeByCoordinatesStmt = db.prepare(
   `DELETE FROM active_sessions
    WHERE source = ?
+     AND media_type = ?
+     AND season = ?
+     AND episode = ?
+     AND lower(title) = lower(?)`,
+);
+const deleteEpisodeByCoordinatesConnectionStmt = db.prepare(
+  `DELETE FROM active_sessions
+   WHERE source = ?
+     AND connection_id = ?
      AND media_type = ?
      AND season = ?
      AND episode = ?
@@ -97,6 +117,8 @@ function refreshDemoSession(now) {
     title: episode.title || "Breaking Bad - S01E03 - ...And the Bag's in the River",
     media_type: episode.media_type || "episode",
     source: "demo",
+    connection_id: "",
+    server_id: "",
     progress: 38,
     offset_ms: 1368000,
     duration_ms: 3600000,
@@ -151,12 +173,16 @@ export async function upsertActiveSession(media) {
   }
   const now = Date.now();
   const id = sessionIdentity(media);
+  const connectionId = explicitSessionConnectionId(media) || resolveDefaultConnectionId(media.source);
+  const serverId = String(media.serverId || media.server_id || "").trim();
   const wasActive = Boolean(db.prepare("SELECT id FROM active_sessions WHERE id = ? LIMIT 1").get(id));
   upsertStmt.run({
     id,
     title: media.title || "Unknown media",
     media_type: media.type || "unknown",
     source: media.source || "unknown",
+    connection_id: connectionId,
+    server_id: serverId,
     progress: Number.isFinite(Number(media.progress)) ? Math.max(0, Math.min(100, Number(media.progress))) : 0,
     offset_ms: Number(media.offsetMs) || 0,
     duration_ms: Number(media.durationMs) || 0,
@@ -224,13 +250,25 @@ export async function deleteActiveSession(media) {
     media.episode != null &&
     String(media.title || "").trim()
   ) {
-    deleteEpisodeByCoordinatesStmt.run(
-      media.source || "unknown",
-      media.type || media.mediaType || "episode",
-      media.season,
-      media.episode,
-      String(media.title).trim(),
-    );
+    const connectionId = explicitSessionConnectionId(media);
+    if (connectionId) {
+      deleteEpisodeByCoordinatesConnectionStmt.run(
+        media.source || "unknown",
+        connectionId,
+        media.type || media.mediaType || "episode",
+        media.season,
+        media.episode,
+        String(media.title).trim(),
+      );
+    } else {
+      deleteEpisodeByCoordinatesStmt.run(
+        media.source || "unknown",
+        media.type || media.mediaType || "episode",
+        media.season,
+        media.episode,
+        String(media.title).trim(),
+      );
+    }
   }
   return listActiveSessions();
 }

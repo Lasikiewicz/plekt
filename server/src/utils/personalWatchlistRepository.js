@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { db, bumpDataVersion, parseJson, toJson, transaction } from "../db.js";
-import { getMediaConnection } from "./mediaConnectionRepo.js";
+import { getMediaConnection, listMediaConnections } from "./mediaConnectionRepo.js";
 import {
   normalizePersonalWatchlistMedia,
   personalWatchlistMediaAliases,
@@ -200,8 +200,11 @@ function watchlistProviderSettings(config = {}, provider) {
 export function watchlistProviderScope(provider, config = {}, setting = {}) {
   const normalizedProvider = normalizeProvider(provider);
   const providerConfig = config?.[normalizedProvider] || {};
-  const connection = normalizedProvider ? getMediaConnection(normalizedProvider) : null;
-  const connectionId = clean(providerConfig.connectionId || providerConfig.connection_id || setting.connectionId || connection?.id || "legacy", 200) || "legacy";
+  const explicitConnectionId = clean(providerConfig.connectionId || providerConfig.connection_id || setting.connectionId, 200);
+  const connection = normalizedProvider
+    ? getMediaConnection(normalizedProvider, explicitConnectionId && explicitConnectionId !== "legacy" ? { connectionId: explicitConnectionId } : {})
+    : null;
+  const connectionId = clean(explicitConnectionId || connection?.id || "legacy", 200) || "legacy";
   const remoteUser = clean(providerConfig.remoteUserId || providerConfig.userId || providerConfig.remote_user_id || providerConfig.username || setting.remoteUserId || connection?.remoteUserId || "default", 200) || "default";
   const server = clean(providerConfig.serverId || providerConfig.server_id || providerConfig.baseUrl || connection?.serverId || connection?.baseUrl || "default", 300) || "default";
   return { provider: normalizedProvider, connectionId, remoteScopeKey: clean(`${server}:${remoteUser}`, 500), representation: normalizeWatchlistRepresentation(normalizedProvider, setting.representation || providerConfig.watchlistRepresentation) };
@@ -216,15 +219,90 @@ function watchlistProviderConfigured(provider, config = {}) {
   const token = providerConfig.apiKey || providerConfig.api_key || providerConfig.token;
   return Boolean(providerConfig.baseUrl && token && (providerConfig.userId || providerConfig.remoteUserId));
 }
+function plexConnectionPriority(conn, primaryConnectionId = "") {
+  const ownedRank = conn.serverOwned === true ? 0 : conn.serverOwned == null ? 1 : 2;
+  const statusRank = conn.status === "connected" ? 0 : conn.status === "legacy" ? 1 : 2;
+  const primaryRank = (primaryConnectionId && conn.id === primaryConnectionId) || conn.isPrimary ? 0 : 1;
+  return [ownedRank, statusRank, primaryRank, Number(conn.createdAt || 0), -Number(conn.updatedAt || 0), String(conn.id || "")];
+}
+function compareConnectionPriority(a, b, primaryConnectionId = "") {
+  const left = plexConnectionPriority(a, primaryConnectionId);
+  const right = plexConnectionPriority(b, primaryConnectionId);
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] < right[index]) return -1;
+    if (left[index] > right[index]) return 1;
+  }
+  return 0;
+}
+function dedupedPlexConnections(config = {}) {
+  const byId = new Map();
+  for (const conn of listMediaConnections({ provider: "plex" })) {
+    if (conn?.id && conn.status !== "disabled") byId.set(conn.id, conn);
+  }
+  for (const [key, raw] of Object.entries(config?.connections || {})) {
+    if (!raw || typeof raw !== "object" || raw.provider !== "plex") continue;
+    if (raw.disabled || raw.status === "disabled") continue;
+    const id = clean(raw.connectionId || raw.id || key, 200);
+    if (!id || byId.has(id)) continue;
+    byId.set(id, {
+      id,
+      provider: "plex",
+      baseUrl: raw.baseUrl || "",
+      serverId: raw.serverId || "",
+      serverName: raw.serverName || "",
+      remoteUserId: raw.remoteUserId || "",
+      remoteUsername: raw.remoteUsername || raw.username || "",
+      serverOwned: raw.serverOwned ?? null,
+      status: raw.status || "connected",
+      isPrimary: Boolean(raw.isPrimary),
+      createdAt: Number(raw.createdAt || 0),
+      updatedAt: Number(raw.updatedAt || 0),
+    });
+  }
+  const primaryId = clean(config?.plex?.connectionId, 200);
+  const sorted = [...byId.values()].sort((a, b) => compareConnectionPriority(a, b, primaryId));
+  const seenAccounts = new Set();
+  const unique = [];
+  for (const conn of sorted) {
+    const accountKey = clean(
+      conn.remoteUserId || config?.plex?.remoteUserId || config?.plex?.userId || conn.remoteUsername || "default",
+      200,
+    ).toLowerCase() || "default";
+    if (seenAccounts.has(accountKey)) continue;
+    seenAccounts.add(accountKey);
+    unique.push(conn);
+  }
+  return unique;
+}
 export function watchlistProviderScopes(config = {}, { publishedOnly = false } = {}) {
   const section = config?.watchlistSync || {};
   if (section.enabled !== true) return [];
-  return WATCHLIST_PROVIDERS.map((provider) => {
+  void publishedOnly;
+  const scopes = [];
+  for (const provider of WATCHLIST_PROVIDERS) {
     const setting = watchlistProviderSettings(config, provider);
-    if (!watchlistProviderConfigured(provider, config)) return null;
-    void publishedOnly;
-    return { ...watchlistProviderScope(provider, config, setting), providerConfig: config?.[provider] || {}, setting };
-  }).filter(Boolean);
+    if (provider === "plex") {
+      const plexConnections = dedupedPlexConnections(config);
+      if (plexConnections.length) {
+        for (const conn of plexConnections) {
+          const scopedPlexConfig = {
+            ...(config?.plex || {}),
+            connectionId: conn.id,
+            ...(conn.serverId ? { serverId: conn.serverId } : {}),
+            ...(conn.baseUrl ? { baseUrl: conn.baseUrl } : {}),
+            ...(conn.remoteUserId ? { remoteUserId: conn.remoteUserId } : {}),
+            ...(conn.remoteUsername ? { remoteUsername: conn.remoteUsername } : {}),
+          };
+          const scopedConfig = { ...config, plex: scopedPlexConfig };
+          scopes.push({ ...watchlistProviderScope("plex", scopedConfig, setting), providerConfig: scopedPlexConfig, setting });
+        }
+        continue;
+      }
+    }
+    if (!watchlistProviderConfigured(provider, config)) continue;
+    scopes.push({ ...watchlistProviderScope(provider, config, setting), providerConfig: config?.[provider] || {}, setting });
+  }
+  return scopes;
 }
 export function enabledWatchlistProviderScopes(config = {}) { return watchlistProviderScopes(config); }
 

@@ -1,4 +1,5 @@
 import { db, getDataVersion, bumpUpNextVersion, parseJson, toJson } from "../db.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { normalizeUpNextCandidate } from "./upNextIdentity.js";
 import { queueTmdbMetadataWarmup } from "./tmdbGateway.js";
 import { resolveSeriesIds } from "./seriesIdentity.js";
@@ -30,18 +31,33 @@ export function isPlektPrimaryUpNextFeed(provider, feedKind) {
 }
 
 const selectFeedStateStmt = db.prepare(
-  "SELECT * FROM up_next_provider_feed_state WHERE provider = ? AND feed_kind = ?",
+  "SELECT * FROM up_next_provider_feed_state WHERE provider = ? AND connection_id = ? AND feed_kind = ?",
 );
 const selectFeedStatesStmt = db.prepare(
-  "SELECT * FROM up_next_provider_feed_state ORDER BY provider ASC, feed_kind ASC",
+  "SELECT * FROM up_next_provider_feed_state ORDER BY provider ASC, connection_id ASC, feed_kind ASC",
+);
+const selectFeedStatesForConnectionStmt = db.prepare(
+  "SELECT * FROM up_next_provider_feed_state WHERE connection_id = ? ORDER BY provider ASC, feed_kind ASC",
 );
 const selectActiveItemsStmt = db.prepare(`
   SELECT items.*
     FROM up_next_provider_items items
     JOIN up_next_provider_feed_state feeds
       ON feeds.provider = items.provider
+     AND feeds.connection_id = items.connection_id
      AND feeds.feed_kind = items.feed_kind
      AND feeds.active_generation = items.feed_generation
+   ORDER BY items.provider ASC, items.connection_id ASC, items.feed_kind ASC, items.provider_item_id ASC
+`);
+const selectActiveItemsForConnectionStmt = db.prepare(`
+  SELECT items.*
+    FROM up_next_provider_items items
+    JOIN up_next_provider_feed_state feeds
+      ON feeds.provider = items.provider
+     AND feeds.connection_id = items.connection_id
+     AND feeds.feed_kind = items.feed_kind
+     AND feeds.active_generation = items.feed_generation
+   WHERE items.connection_id = ?
    ORDER BY items.provider ASC, items.feed_kind ASC, items.provider_item_id ASC
 `);
 const selectActiveItemsForFeedStmt = db.prepare(`
@@ -49,9 +65,10 @@ const selectActiveItemsForFeedStmt = db.prepare(`
     FROM up_next_provider_items items
     JOIN up_next_provider_feed_state feeds
       ON feeds.provider = items.provider
+     AND feeds.connection_id = items.connection_id
      AND feeds.feed_kind = items.feed_kind
      AND feeds.active_generation = items.feed_generation
-   WHERE items.provider = ? AND items.feed_kind = ?
+   WHERE items.provider = ? AND items.connection_id = ? AND items.feed_kind = ?
    ORDER BY items.provider_item_id ASC
 `);
 const selectActiveItemByProviderIdStmt = db.prepare(`
@@ -59,20 +76,33 @@ const selectActiveItemByProviderIdStmt = db.prepare(`
     FROM up_next_provider_items items
     JOIN up_next_provider_feed_state feeds
       ON feeds.provider = items.provider
+     AND feeds.connection_id = items.connection_id
      AND feeds.feed_kind = items.feed_kind
      AND feeds.active_generation = items.feed_generation
    WHERE items.provider = ? AND items.provider_item_id = ?
+   ORDER BY CASE WHEN items.connection_id = ? THEN 0 ELSE 1 END, items.observed_at DESC
+   LIMIT 1
+`);
+const selectActiveItemByProviderIdConnStmt = db.prepare(`
+  SELECT items.*
+    FROM up_next_provider_items items
+    JOIN up_next_provider_feed_state feeds
+      ON feeds.provider = items.provider
+     AND feeds.connection_id = items.connection_id
+     AND feeds.feed_kind = items.feed_kind
+     AND feeds.active_generation = items.feed_generation
+   WHERE items.provider = ? AND items.connection_id = ? AND items.provider_item_id = ?
    LIMIT 1
 `);
 const insertFeedStateStmt = db.prepare(`
   INSERT INTO up_next_provider_feed_state
-    (provider, feed_kind, current_generation, active_generation, status, started_at,
+    (provider, connection_id, feed_kind, current_generation, active_generation, status, started_at,
      completed_at, last_success_at, item_count, last_run_complete, cursor_json,
      last_error, retry_after, updated_at)
-  VALUES (@provider, @feed_kind, @current_generation, @active_generation, @status, @started_at,
+  VALUES (@provider, @connection_id, @feed_kind, @current_generation, @active_generation, @status, @started_at,
      @completed_at, @last_success_at, @item_count, @last_run_complete, @cursor_json,
      @last_error, @retry_after, @updated_at)
-  ON CONFLICT(provider, feed_kind) DO UPDATE SET
+  ON CONFLICT(provider, connection_id, feed_kind) DO UPDATE SET
     current_generation = excluded.current_generation,
     active_generation = excluded.active_generation,
     status = excluded.status,
@@ -88,17 +118,17 @@ const insertFeedStateStmt = db.prepare(`
 `);
 const insertProviderItemStmt = db.prepare(`
   INSERT INTO up_next_provider_items
-    (provider, feed_kind, provider_item_id, media_key, media_type, title, show_title,
+    (provider, connection_id, feed_kind, provider_item_id, media_key, media_type, title, show_title,
      episode_title, season, episode, year, air_date, poster_url, show_poster_url, imdb_id, tmdb_id, tvdb_id, show_imdb_id,
      show_tmdb_id, show_tvdb_id, provider_ids_json, parent_provider_item_id,
      series_provider_item_id, position_ms, duration_ms, progress, source_updated_at,
      observed_at, feed_generation, last_seen_at, resolution_status, last_error)
-  VALUES (@provider, @feed_kind, @provider_item_id, @media_key, @media_type, @title, @show_title,
+  VALUES (@provider, @connection_id, @feed_kind, @provider_item_id, @media_key, @media_type, @title, @show_title,
      @episode_title, @season, @episode, @year, @air_date, @poster_url, @show_poster_url, @imdb_id, @tmdb_id, @tvdb_id, @show_imdb_id,
      @show_tmdb_id, @show_tvdb_id, @provider_ids_json, @parent_provider_item_id,
      @series_provider_item_id, @position_ms, @duration_ms, @progress, @source_updated_at,
      @observed_at, @feed_generation, @last_seen_at, @resolution_status, @last_error)
-  ON CONFLICT(provider, feed_kind, provider_item_id) DO UPDATE SET
+  ON CONFLICT(provider, connection_id, feed_kind, provider_item_id) DO UPDATE SET
     media_key = excluded.media_key,
     media_type = excluded.media_type,
     title = excluded.title,
@@ -130,11 +160,15 @@ const insertProviderItemStmt = db.prepare(`
     last_error = excluded.last_error
 `);
 const deleteFeedItemsStmt = db.prepare(
-  "DELETE FROM up_next_provider_items WHERE provider = ? AND feed_kind = ?",
+  "DELETE FROM up_next_provider_items WHERE provider = ? AND connection_id = ? AND feed_kind = ?",
 );
 const deleteInactiveFeedItemsStmt = db.prepare(
-  "DELETE FROM up_next_provider_items WHERE provider = ? AND feed_kind = ? AND feed_generation <> ?",
+  "DELETE FROM up_next_provider_items WHERE provider = ? AND connection_id = ? AND feed_kind = ? AND feed_generation <> ?",
 );
+
+function resolveFeedConnectionId(provider, connectionId) {
+  return connectionId == null ? resolveDefaultConnectionId(provider) : String(connectionId).trim();
+}
 
 function assertFeed(provider, feedKind) {
   const normalizedProvider = String(provider || "").trim().toLowerCase();
@@ -233,6 +267,7 @@ function rowToCandidate(row) {
   return {
     ...candidate,
     provider: row.provider,
+    connectionId: row.connection_id || "",
     feed_kind: row.feed_kind,
     observed_at: Number(row.observed_at),
     last_seen_at: Number(row.last_seen_at),
@@ -287,12 +322,14 @@ function metadataWarmupItems(candidates = []) {
   });
 }
 
-function allocateFeedGeneration(provider, feedKind, { now = Date.now(), cursor = null } = {}) {
+function allocateFeedGeneration(provider, feedKind, { now = Date.now(), cursor = null, connectionId = null } = {}) {
   const normalized = assertFeed(provider, feedKind);
-  const current = selectFeedStateStmt.get(normalized.provider, normalized.feedKind);
+  const resolvedConnectionId = resolveFeedConnectionId(normalized.provider, connectionId);
+  const current = selectFeedStateStmt.get(normalized.provider, resolvedConnectionId, normalized.feedKind);
   const generation = Math.max(Number(current?.current_generation || 0), Number(current?.active_generation || 0)) + 1;
   insertFeedStateStmt.run({
     provider: normalized.provider,
+    connection_id: resolvedConnectionId,
     feed_kind: normalized.feedKind,
     current_generation: generation,
     active_generation: Number(current?.active_generation || 0),
@@ -317,26 +354,29 @@ export const startUpNextProviderFeed = db.transaction(allocateFeedGeneration).im
 export function completeUpNextProviderFeed(provider, feedKind, generation, items = [], {
   now = Date.now(),
   cursor = null,
+  connectionId = null,
   triggerAutoSync = true,
   // A read outside a push that finds a provider back still needs the push the
   // outage skipped, even when feed changes must not queue one.
   triggerOnRecovery = triggerAutoSync,
 } = {}) {
   const normalized = assertFeed(provider, feedKind);
+  const resolvedConnectionId = resolveFeedConnectionId(normalized.provider, connectionId);
   const candidates = normalizedFeedItems(normalized.provider, normalized.feedKind, items, now);
   const completion = db.transaction(() => {
-    const state = selectFeedStateStmt.get(normalized.provider, normalized.feedKind);
+    const state = selectFeedStateStmt.get(normalized.provider, resolvedConnectionId, normalized.feedKind);
     if (!state || Number(state.current_generation) !== Number(generation)) return null;
-    const before = selectActiveItemsForFeedStmt.all(normalized.provider, normalized.feedKind).map(rowToCandidate);
+    const before = selectActiveItemsForFeedStmt.all(normalized.provider, resolvedConnectionId, normalized.feedKind).map(rowToCandidate);
     const firstSeen = new Map(before.map((item) => [item.provider_item_id, item]));
     const changed = contentSignature(before) !== contentSignature(candidates);
     const recovered = Boolean(state.last_error);
-    deleteFeedItemsStmt.run(normalized.provider, normalized.feedKind);
+    deleteFeedItemsStmt.run(normalized.provider, resolvedConnectionId, normalized.feedKind);
     for (const candidate of candidates) {
       const previous = firstSeen.get(candidate.provider_item_id);
       const observedAt = previous?.canonical_key === candidate.canonical_key ? previous.observed_at : now;
       insertProviderItemStmt.run({
         provider: normalized.provider,
+        connection_id: resolvedConnectionId,
         feed_kind: normalized.feedKind,
         provider_item_id: candidate.provider_item_id,
         media_key: candidate.media_key || candidate.canonical_key,
@@ -370,9 +410,10 @@ export function completeUpNextProviderFeed(provider, feedKind, generation, items
         last_error: candidate.last_error || null,
       });
     }
-    deleteInactiveFeedItemsStmt.run(normalized.provider, normalized.feedKind, generation);
+    deleteInactiveFeedItemsStmt.run(normalized.provider, resolvedConnectionId, normalized.feedKind, generation);
     insertFeedStateStmt.run({
       provider: normalized.provider,
+      connection_id: resolvedConnectionId,
       feed_kind: normalized.feedKind,
       current_generation: generation,
       active_generation: generation,
@@ -415,12 +456,14 @@ export function completeUpNextProviderFeed(provider, feedKind, generation, items
   return { changed, ignored: false, generation, itemCount: candidates.length };
 }
 
-function recordFeedFailure(provider, feedKind, generation, error, { now = Date.now(), retryAfter = 0, partial = false, cursor = null } = {}) {
+function recordFeedFailure(provider, feedKind, generation, error, { now = Date.now(), retryAfter = 0, partial = false, cursor = null, connectionId = null } = {}) {
   const normalized = assertFeed(provider, feedKind);
-  const state = selectFeedStateStmt.get(normalized.provider, normalized.feedKind);
+  const resolvedConnectionId = resolveFeedConnectionId(normalized.provider, connectionId);
+  const state = selectFeedStateStmt.get(normalized.provider, resolvedConnectionId, normalized.feedKind);
   if (!state || Number(state.current_generation) !== Number(generation)) return { ignored: true, generation };
   insertFeedStateStmt.run({
     provider: normalized.provider,
+    connection_id: resolvedConnectionId,
     feed_kind: normalized.feedKind,
     current_generation: generation,
     active_generation: Number(state.active_generation || 0),
@@ -468,7 +511,10 @@ export function recordUpNextProviderFeed(provider, feedKind, items = [], options
   }
 }
 
-export function listActiveUpNextProviderItems() {
+export function listActiveUpNextProviderItems({ connectionId = null } = {}) {
+  if (connectionId != null) {
+    return selectActiveItemsForConnectionStmt.all(String(connectionId).trim()).map(rowToCandidate);
+  }
   return selectActiveItemsStmt.all().map(rowToCandidate);
 }
 
@@ -476,17 +522,23 @@ export function listActiveUpNextProviderItems() {
 // against the active snapshot so artwork can be fetched with the server-side
 // Emby/Jellyfin/Plex credentials without exposing those credentials to the
 // browser.
-export function getActiveUpNextProviderItemById(provider, providerItemId) {
+export function getActiveUpNextProviderItemById(provider, providerItemId, { connectionId = null } = {}) {
   const normalizedProvider = String(provider || "").trim().toLowerCase();
   const normalizedId = String(providerItemId || "").trim();
   if (!normalizedProvider || !normalizedId) return null;
-  const row = selectActiveItemByProviderIdStmt.get(normalizedProvider, normalizedId);
+  const row = connectionId != null
+    ? selectActiveItemByProviderIdConnStmt.get(normalizedProvider, String(connectionId).trim(), normalizedId)
+    : selectActiveItemByProviderIdStmt.get(normalizedProvider, normalizedId, resolveDefaultConnectionId(normalizedProvider));
   return row ? rowToCandidate(row) : null;
 }
 
-export function listUpNextProviderFeedStates() {
-  return selectFeedStatesStmt.all().map((row) => ({
+export function listUpNextProviderFeedStates({ connectionId = null } = {}) {
+  const rows = connectionId != null
+    ? selectFeedStatesForConnectionStmt.all(String(connectionId).trim())
+    : selectFeedStatesStmt.all();
+  return rows.map((row) => ({
     provider: row.provider,
+    connectionId: row.connection_id || "",
     feed_kind: row.feed_kind,
     status: row.status,
     current_generation: Number(row.current_generation || 0),
@@ -508,6 +560,7 @@ export function getUpNextFeedSourceVersion() {
     .filter((feed) => UP_NEXT_PROVIDERS.has(String(feed?.provider || "").toLowerCase()))
     .map((feed) => ({
       provider: feed.provider,
+      connection_id: feed.connectionId || "",
       feed_kind: feed.feed_kind,
       status: feed.status,
       item_count: feed.item_count,
@@ -518,6 +571,7 @@ export function getUpNextFeedSourceVersion() {
     .filter((item) => UP_NEXT_PROVIDERS.has(String(item?.source || "").toLowerCase()))
     .map((item) => ({
       provider: item.source,
+      connection_id: item.connectionId || "",
       feed_kind: item.queue_kind,
       provider_item_id: item.provider_item_id,
       canonical_key: item.canonical_key,

@@ -14,31 +14,79 @@ What syncs with Plex, in which direction and how you sign in, is in the
 | File | Role |
 | --- | --- |
 | `server/src/utils/plexClient.js` | Outbound HTTP client - all Plex API calls |
-| `server/src/utils/plexNotificationListener.js` | Real-time WebSocket listener for library watch-state changes |
+| `server/src/utils/plexConnectionFailover.js` | Per-connection URI ranking, failover on network/TLS errors, and periodic URI refresh |
+| `server/src/utils/plexNotificationListener.js` | Real-time WebSocket listener for library watch-state changes and playback frames |
+| `server/src/utils/plexWsSessions.js` | WebSocket-backed `PlaySessionStateNotification` Now Playing and playback evidence for shared servers |
 | `server/src/utils/parsers.js` | `parsePlexWebhook` / `parsePlexGuids` / `buildPlexMediaFromMetadata` - webhook + metadata normalization |
 | `server/src/utils/recentWatchImport.js` | `syncRecentlyWatchedFromPlex` - catch-up watched import |
 | `server/src/scheduled.js` | `syncRecentlyResumableFromPlex` - catch-up polling and Up Next source-ledger refresh |
 | `server/src/utils/unwatchedStatusPoll.js` | `checkPlexUnwatchedStatus` - fallback unwatched poll |
-| `server/src/utils/liveSessions.js` | Polls `/status/sessions` for Now Playing |
+| `server/src/utils/liveSessions.js` | Polls `/status/sessions` per owned `connectionId` and merges WS sessions for Now Playing |
 | `public/modules/help-content.js` | `plexCredentialGuide()`, `plexWebhookSetup()` - in-app setup guides |
 
 ## Configuration
 
 Settings → Media Servers → Plex uses **Connect Plex account** by default. Plekt opens
 Plex authorization with a strong PIN bound to Plekt's locally generated device key,
-verifies the signed-in account, discovers its servers, and stores the selected server plus
-encrypted managed account/server tokens. The resulting short-lived Plex JWT is refreshed
-with that private device key before clients receive runtime configuration. Plekt never
-sends the private key to Plex. Legacy PIN flows that were already open before an upgrade
-can still complete, but every new connection uses strong PIN/JWT authorization.
+verifies the signed-in account, discovers all accessible owned and friend-shared servers
+via `plex.tv/api/v2/resources` (including each shared server's per-server `accessToken`),
+and lets you multi-select servers (`machineIdentifiers[]`) from a single sign-in. Each
+selected server is stored as an independent `media_connections` row (`connectionId`) with
+its own `serverId`, URLs, `ratingKey` space, and encrypted tokens. The resulting short-lived
+Plex JWT is refreshed with that private device key before clients receive runtime
+configuration. Plekt never sends the private key to Plex. Legacy PIN flows that were
+already open before an upgrade can still complete, but every new connection uses strong
+PIN/JWT authorization.
+
+Each `connectionId` has its own independent settings: sync role (defaults to
+`bidirectional` even for friend-shared servers, and can be switched to `source_only`),
+pacing (`Fast Local-Network Sync`), `Sync historical watched items to Plex`,
+`Mirror Continue Watching / Next Up` (Up Next Mirror), `Include in Seerr` (defaults off
+for non-owned/shared servers), and Monitored Libraries.
 
 Each Plekt user must connect a distinct Plex account; connecting an account already used
 by another Plekt user is blocked. Existing duplicate connections are not disconnected.
-Plekt saves the selected server's ownership flag from plex.tv and looks it up for older
-connections when needed. Only a positively recorded non-owner sign-in may import
-unlabelled library played flags as its own when `/accounts` cannot resolve the username.
-Unknown ownership and owner connections retain the strict user filter; a 403 alone
-never establishes ownership. Server-token refreshes are isolated per Plekt user.
+Plekt saves each selected server's ownership flag (`serverOwned`) from `plex.tv` and looks
+it up for older connections when needed. Only a positively recorded non-owner sign-in may
+import unlabelled library played flags as its own when `/accounts` cannot resolve the
+username. Unknown ownership and owner connections retain the strict user filter; a `403`
+alone never establishes ownership. Server-token refreshes are isolated per Plekt user.
+
+### Automatic URI ranking, failover, and refresh (`plexConnectionFailover.js`)
+
+Plekt caches and ranks every connection URI returned by `plex.tv/api/v2/resources` in
+this order:
+
+1. Direct local HTTPS
+2. Direct remote HTTPS
+3. Direct local HTTP
+4. Direct remote HTTP
+5. Plex Relay
+
+If a request hits a network or TLS failure, Plekt places the failing URI on a 5-minute
+cooldown, probes up to 5 ranked candidates via `/identity` (verifying `machineIdentifier`),
+and fails over to the first healthy URI. Candidate URIs are refreshed periodically via
+`plex.tv/api/v2/resources` every 30 minutes, or every 10 minutes when currently on a
+Relay URI so a direct connection can be promoted automatically as soon as it becomes
+reachable.
+
+### Friend-shared Plex servers & cloud Watch State Sync
+
+Friend-shared Plex servers enforce stricter permission boundaries than owned servers:
+
+- **No `/status/sessions`, `/accounts`, owner webhooks, or Tautulli:** `/status/sessions`
+  and `/accounts` return `403`, and owner webhooks/Tautulli are unavailable. Plekt skips
+  `/status/sessions` on shared connections and uses the user-scoped WebSocket
+  (`WS /:/websockets/notifications`, `PlaySessionStateNotification` via
+  `plexWsSessions.js`) for live Now Playing and playback evidence.
+- **Manual watch/unwatch toggles:** toggling watched/unwatched on a friend-shared server
+  does not emit WebSocket `timeline` events, so detection relies on Plekt's per-server
+  library and unwatched polling (`plexAdaptivePoller.js` and `unwatchedStatusPoll.js`).
+- **Clearing resume progress:** on shared Plex connections, `/:/progress?time=0&state=stopped`
+  can leave `viewOffset` set, so Plekt clears resume progress cleanly via `/:/unscrobble`.
+- **Plex cloud "Sync My Watch State":** Plekt has no special warning banner for Plex's
+  cloud sync; multi-server synchronization relies on Plekt's per-server `loopStore` and
+  duplicate-watch guards to keep repeated watches and echoes from multiplying.
 
 Non-owner Now Playing uses the active owner's session poll on the same Plex server,
 matched strictly by Plex user ID. It requires a connected owner account in Plekt;
@@ -91,9 +139,11 @@ It deliberately does not reuse a server token for account operations. Enabling P
 Watchlist Sync authorizes native reads and writes; Plekt no longer exposes separate
 representation or account-write controls.
 
-The whole account watchlist surface lives on `discover.provider.plex.tv`, not on the
-selected Plex Media Server and not on `metadata.provider.plex.tv`. The adapter uses these
-endpoints, each confirmed against the live account API:
+The account watchlist surface lives on `discover.provider.plex.tv`, not on any
+selected Plex Media Server and not on `metadata.provider.plex.tv`. Plex Watchlist Sync
+remains account-wide (one projection per `remoteUserId`), automatically deduplicated
+across multiple Plex servers connected under the same Plex account. The adapter uses
+these endpoints, each confirmed against the live account API:
 
 | Operation | Request |
 | --- | --- |
@@ -134,9 +184,11 @@ item can be treated as a provider removal.
 
 ## Inbound channel 1: webhooks
 
-Plex webhooks (a Plex Pass feature) POST **multipart form data** to
-`/api/webhook?token=<webhookSecret>`. `parsePlexWebhook` (`parsers.js`) reads the
-`payload` field and derives the phase:
+Plex webhooks (a Plex Pass feature, unavailable on friend-shared servers) POST
+**multipart form data** to `/api/webhook?token=<webhookSecret>`. When multiple Plex
+servers are configured, Plekt routes incoming webhooks to the matching `connectionId` by
+`Server.uuid` (or `?server=<connectionId>`, see [webhooks.md](webhooks.md)).
+`parsePlexWebhook` (`parsers.js`) reads the `payload` field and derives the phase:
 
 - `media.play` / `media.resume` / `media.progress` / `media.pause` → `active`
 - `media.scrobble` → `completed`
@@ -230,12 +282,16 @@ or a watched history row for the item (under any matching key). Either transitio
 any open Plekt browser tab to refresh - see
 [now-playing.md](now-playing.md) for how the frontend consumes that signal.
 
-The same socket also carries a `playing` notification type, separate from `timeline`,
-the instant a session starts, pauses, resumes, or stops (and periodically while it keeps
-playing). It carries only a ratingKey and playback state, not full item metadata, so it
-is not parsed into a session here - `onPlaySessionActivity` (wired in `scheduler.js`)
-just pokes the independent live-session poller to refresh immediately instead of waiting
-out its own interval. See [now-playing.md](now-playing.md) for that poller.
+The same socket also carries a `playing` notification type (`PlaySessionStateNotification`),
+separate from `timeline`, the instant a session starts, pauses, resumes, or stops (and
+periodically while it keeps playing). On owned servers where `/status/sessions` is
+available, `onPlaySessionActivity` (wired in `scheduler.js`) pokes the independent
+live-session poller to refresh immediately instead of waiting out its own interval. On
+friend-shared Plex servers (where `/status/sessions` returns `403` and is skipped),
+`plexWsSessions.js` parses those user-scoped `PlaySessionStateNotification` frames directly
+and caches `/library/metadata/{ratingKey}` (5-minute TTL) to provide live Now Playing,
+progress tracking, and completion evidence. See [now-playing.md](now-playing.md) for how
+both paths feed Now Playing.
 
 The listener is started by `server.js` at boot (`startPlexNotificationListener`) and
 stopped during graceful shutdown. `probePlexNotificationSocket` runs the same connection
@@ -267,12 +323,13 @@ Repeated or missing pages advertised by Plex also fail the scan.
 Resume section scans use `totalSize` as the total when supplied; a page's `size` is only
 its returned count. Without a total, full pages continue until a shorter page arrives.
 
-`/status/sessions` (via `fetchLiveSessions`) is polled for Now Playing and
-completed-session detection by the independent live-session poller
-(`server/src/utils/liveSessionPoller.js`), not the once-a-minute scheduler tick - see
-[now-playing.md](now-playing.md) for its adaptive interval and how the WebSocket above
-pokes it. Every 15 minutes (configurable via `CATCHUP_SYNC_INTERVAL_MS`) the scheduler's
-own catch-up sync separately pulls:
+`/status/sessions` (via `fetchLiveSessions`) is polled per owned Plex `connectionId` for
+Now Playing and completed-session detection by the independent live-session poller
+(`server/src/utils/liveSessionPoller.js`), not the once-a-minute scheduler tick - friend-shared
+connections skip `/status/sessions` and rely on WebSocket `PlaySessionStateNotification`
+instead (see [now-playing.md](now-playing.md) for its adaptive interval and how the
+WebSocket above pokes it). Every 15 minutes (configurable via `CATCHUP_SYNC_INTERVAL_MS`)
+the scheduler's own catch-up sync separately pulls per `connectionId`:
 
 - **Recently watched** (`fetchPlexWatchedItems` → `syncRecentlyWatchedFromPlex`) -
   records watches that never produced a scrobble webhook. History items are filtered to
@@ -348,7 +405,7 @@ Used by the sync orchestrator and manual watch actions:
 | --- | --- |
 | `findPlexItem` | Locates a library item by provider GUID (tmdb/tvdb/imdb), falling back to title/year search; episodes resolved through the series' leaves. When the show search returns several title matches (a year-less "Scrubs" matches both "Scrubs" and "Scrubs (2026)"), it reads each candidate's Guids and takes the first that shares an id with the request, else the first title match. A candidate whose TMDB or TVDB id differs from the request's explicit show id is skipped even when it is the only match, so a show that no library holds does not resolve to a same-title show (the Jellyfin and Emby series title searches apply the same rule). `/library/all?guid=` finds nothing on the tested server, so this search is the usual path |
 | `markPlexPlayed` / `markPlexUnplayed` | `/:/scrobble` and `/:/unscrobble` with the resolved account |
-| `setPlexProgress` | `/:/progress` to set a resume position |
+| `setPlexProgress` | `/:/progress` to set a resume position; clearing progress (position `0`) calls `/:/unscrobble` because `/:/progress?time=0&state=stopped` leaves `viewOffset` set on shared Plex connections |
 | `markPlexUnplayedByRatingKey` | Unscrobble by ratingKey (used by unwatch propagation) |
 | `fetchPlexMetadataItem` | `/library/metadata/<ratingKey>` lookup (used by the WebSocket callback) |
 | `hydratePlexEpisodeMetadata` | Follows an episode's native grandparent rating key and adds the exact series GUIDs needed for cross-platform matching |

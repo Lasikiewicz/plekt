@@ -1,4 +1,5 @@
 import { db } from "../db.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 
 // Providers round and re-report positions slightly differently from what was
 // written (ticks vs milliseconds, their own clamping), so an exact match is
@@ -11,46 +12,70 @@ const MATCH_TOLERANCE_MS = 2000;
 const SEED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const upsertStmt = db.prepare(`
-  INSERT INTO up_next_rail_seeds (provider, provider_item_id, position_ms, duration_ms, media_key, title, seeded_at)
-  VALUES (@provider, @provider_item_id, @position_ms, @duration_ms, @media_key, @title, @seeded_at)
-  ON CONFLICT(provider, provider_item_id) DO UPDATE SET
+  INSERT INTO up_next_rail_seeds (provider, connection_id, provider_item_id, position_ms, duration_ms, media_key, title, seeded_at)
+  VALUES (@provider, @connection_id, @provider_item_id, @position_ms, @duration_ms, @media_key, @title, @seeded_at)
+  ON CONFLICT(provider, connection_id, provider_item_id) DO UPDATE SET
     position_ms = excluded.position_ms,
     duration_ms = excluded.duration_ms,
     media_key = excluded.media_key,
     title = excluded.title,
     seeded_at = excluded.seeded_at
 `);
-const selectStmt = db.prepare(
-  "SELECT * FROM up_next_rail_seeds WHERE provider = ? AND provider_item_id = ?",
+const selectByConnectionStmt = db.prepare(
+  "SELECT * FROM up_next_rail_seeds WHERE provider = ? AND connection_id = ? AND provider_item_id = ?",
+);
+const selectDefaultOrLegacyStmt = db.prepare(`
+  SELECT * FROM up_next_rail_seeds
+  WHERE provider = ? AND connection_id IN (?, '') AND provider_item_id = ?
+  ORDER BY CASE WHEN connection_id = ? THEN 0 ELSE 1 END, seeded_at DESC
+  LIMIT 1
+`);
+const selectAnyConnectionStmt = db.prepare(
+  "SELECT * FROM up_next_rail_seeds WHERE provider = ? AND provider_item_id = ? ORDER BY seeded_at DESC LIMIT 1",
 );
 const deleteStmt = db.prepare(
-  "DELETE FROM up_next_rail_seeds WHERE provider = ? AND provider_item_id = ?",
+  "DELETE FROM up_next_rail_seeds WHERE provider = ? AND connection_id = ? AND provider_item_id = ?",
+);
+const deleteDefaultOrLegacyStmt = db.prepare(
+  "DELETE FROM up_next_rail_seeds WHERE provider = ? AND connection_id IN (?, '') AND provider_item_id = ?",
 );
 const expireStmt = db.prepare("DELETE FROM up_next_rail_seeds WHERE seeded_at < ?");
 const countStmt = db.prepare("SELECT COUNT(*) AS total FROM up_next_rail_seeds");
 const selectByProviderStmt = db.prepare(
-  "SELECT * FROM up_next_rail_seeds WHERE provider = ? ORDER BY seeded_at ASC",
+  "SELECT * FROM up_next_rail_seeds WHERE provider = ? ORDER BY connection_id ASC, seeded_at ASC",
+);
+const selectByProviderConnectionStmt = db.prepare(
+  "SELECT * FROM up_next_rail_seeds WHERE provider = ? AND connection_id = ? ORDER BY seeded_at ASC",
 );
 
 function text(value = "") {
   return String(value ?? "").trim();
 }
 
+function resolveSeedConnectionId(provider, connectionId) {
+  return connectionId == null ? resolveDefaultConnectionId(provider) : text(connectionId);
+}
+
 function providerOf(media = {}) {
   return text(media?.provider || media?.source).toLowerCase();
 }
 
-export function recordUpNextRailSeeds(entries = []) {
+export function recordUpNextRailSeeds(entries = [], { connectionId = null } = {}) {
   const rows = (Array.isArray(entries) ? entries : [entries])
-    .map((entry) => ({
-      provider: text(entry?.provider).toLowerCase(),
-      provider_item_id: text(entry?.providerItemId || entry?.provider_item_id),
-      position_ms: Math.max(0, Math.round(Number(entry?.positionMs ?? entry?.position_ms) || 0)),
-      duration_ms: Math.max(0, Math.round(Number(entry?.durationMs ?? entry?.duration_ms) || 0)),
-      media_key: text(entry?.mediaKey || entry?.media_key) || null,
-      title: text(entry?.title) || null,
-      seeded_at: Date.now(),
-    }))
+    .map((entry) => {
+      const provider = text(entry?.provider).toLowerCase();
+      const entryConnectionId = entry?.connectionId ?? entry?.connection_id ?? connectionId;
+      return {
+        provider,
+        connection_id: resolveSeedConnectionId(provider, entryConnectionId),
+        provider_item_id: text(entry?.providerItemId || entry?.provider_item_id),
+        position_ms: Math.max(0, Math.round(Number(entry?.positionMs ?? entry?.position_ms) || 0)),
+        duration_ms: Math.max(0, Math.round(Number(entry?.durationMs ?? entry?.duration_ms) || 0)),
+        media_key: text(entry?.mediaKey || entry?.media_key) || null,
+        title: text(entry?.title) || null,
+        seeded_at: Date.now(),
+      };
+    })
     .filter((row) => row.provider && row.provider_item_id && row.position_ms > 0);
   if (!rows.length) return 0;
   db.transaction(() => {
@@ -59,11 +84,15 @@ export function recordUpNextRailSeeds(entries = []) {
   return rows.length;
 }
 
-export function listUpNextRailSeeds(provider) {
+export function listUpNextRailSeeds(provider, { connectionId = null } = {}) {
   const name = text(provider).toLowerCase();
   if (!name) return [];
-  return selectByProviderStmt.all(name).map((row) => ({
+  const rows = connectionId == null
+    ? selectByProviderStmt.all(name)
+    : selectByProviderConnectionStmt.all(name, text(connectionId));
+  return rows.map((row) => ({
     provider: row.provider,
+    connectionId: row.connection_id || "",
     providerItemId: row.provider_item_id,
     positionMs: Number(row.position_ms || 0),
     durationMs: Number(row.duration_ms || 0),
@@ -73,11 +102,17 @@ export function listUpNextRailSeeds(provider) {
   }));
 }
 
-export function forgetUpNextRailSeed(provider, providerItemId) {
+export function forgetUpNextRailSeed(provider, providerItemId, { connectionId = null } = {}) {
   const key = text(providerItemId);
   const name = text(provider).toLowerCase();
   if (!name || !key) return false;
-  return deleteStmt.run(name, key).changes > 0;
+  if (connectionId != null) {
+    return deleteStmt.run(name, text(connectionId), key).changes > 0;
+  }
+  const resolved = resolveDefaultConnectionId(name);
+  return resolved
+    ? deleteDefaultOrLegacyStmt.run(name, resolved, key).changes > 0
+    : deleteStmt.run(name, "", key).changes > 0;
 }
 
 export function expireUpNextRailSeeds({ now = Date.now() } = {}) {
@@ -96,24 +131,31 @@ export function countUpNextRailSeeds() {
 // A position that has moved away from the seed is a genuine play: the seed is
 // forgotten so the item behaves normally from then on. This is what keeps the
 // suppression from swallowing the first real resume after a seed.
-export function isUpNextRailSeedPosition(provider, providerItemId, positionMs) {
+export function isUpNextRailSeedPosition(provider, providerItemId, positionMs, { connectionId = null } = {}) {
   const name = text(provider).toLowerCase();
   const key = text(providerItemId);
   const position = Math.round(Number(positionMs) || 0);
   if (!name || !key || position <= 0) return false;
   let row;
   try {
-    row = selectStmt.get(name, key);
+    if (connectionId != null) {
+      row = selectByConnectionStmt.get(name, text(connectionId), key);
+    } else {
+      const resolved = resolveDefaultConnectionId(name);
+      row = resolved
+        ? selectDefaultOrLegacyStmt.get(name, resolved, key, resolved)
+        : selectAnyConnectionStmt.get(name, key);
+    }
   } catch {
     return false;
   }
   if (!row) return false;
   if (Date.now() - Number(row.seeded_at || 0) > SEED_TTL_MS) {
-    forgetUpNextRailSeed(name, key);
+    forgetUpNextRailSeed(name, key, { connectionId: row.connection_id });
     return false;
   }
   if (Math.abs(position - Number(row.position_ms || 0)) <= MATCH_TOLERANCE_MS) return true;
-  forgetUpNextRailSeed(name, key);
+  forgetUpNextRailSeed(name, key, { connectionId: row.connection_id });
   return false;
 }
 
@@ -124,7 +166,8 @@ export function mediaIsUpNextRailSeed(media = {}) {
   if (!provider) return false;
   const providerItemId = text(media?.provider_item_id || media?.providerItemId || media?.itemId);
   const positionMs = Number(media?.positionMs ?? media?.position_ms ?? media?.offsetMs ?? media?.offset_ms ?? 0);
-  return isUpNextRailSeedPosition(provider, providerItemId, positionMs);
+  const connectionId = media?.connectionId ?? media?.connection_id ?? null;
+  return isUpNextRailSeedPosition(provider, providerItemId, positionMs, { connectionId });
 }
 
 export const UP_NEXT_SEED_MATCH_TOLERANCE_MS = MATCH_TOLERANCE_MS;

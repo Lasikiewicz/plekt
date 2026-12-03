@@ -1,10 +1,11 @@
-import { state } from "./state.js?v=2.4.0.0.15";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode } from "./utils.js?v=2.4.0.0.15";
-import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.4.0.0.15";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.4.0.0.15";
-import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.4.0.0.15";
-import { hydrateDeferredCastDisclosure, renderCastActor } from "./cast-disclosure.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.2.1";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode } from "./utils.js?v=2.4.0.2.1";
+import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.4.0.2.1";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.4.0.2.1";
+import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.4.0.2.1";
+import { hydrateDeferredCastDisclosure, renderCastActor } from "./cast-disclosure.js?v=2.4.0.2.1";
+import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 export { movieById, movieBySlugOrId, nowPlayingHref, hydrateDeferredCastDisclosure };
 
@@ -787,48 +788,76 @@ function appLinkTargetEntries(targets = null) {
     : APP_LINK_TARGETS;
 }
 
+function appLinkPlaceholders(targetList = APP_LINK_TARGETS) {
+  const allowed = new Set(targetList.map(([target]) => target));
+  const configured = listConfiguredConnections(state.savedConfig).filter((c) => allowed.has(c.provider));
+  const counts = {};
+  for (const c of configured) counts[c.provider] = (counts[c.provider] || 0) + 1;
+  if (Object.values(counts).some((n) => n >= 2)) {
+    const slots = configured.map((c) => ({ key: c.connectionId, target: c.provider, connectionId: c.connectionId, displayLabel: formatServerLabel(state.savedConfig, c), tooltip: formatServerTooltip(state.savedConfig, c) }));
+    for (const [target, label] of targetList) {
+      if (!slots.some((s) => s.target === target)) slots.push({ key: target, target, connectionId: "", displayLabel: label, tooltip: label });
+    }
+    return slots;
+  }
+  return targetList.map(([target, label]) => ({ key: target, target, connectionId: "", displayLabel: label, tooltip: label }));
+}
+
 function appLinkHtml(link, { disabled = false, checking = false, label = "", pillStyle = "" } = {}) {
-  const target = link?.target || "";
-  const displayLabel = link?.label || label || target;
+  const target = link?.target || link?.provider || "";
+  const displayLabel = link?.displayLabel || link?.label || label || target;
+  const tooltip = link?.tooltip || "";
   const useSourceBadgeStyle = pillStyle === "source-badge";
   const pillClasses = useSourceBadgeStyle
     ? ["source-badge", "source-badge--icon", disabled ? "source-badge--disabled" : "source-badge--link", checking ? "source-badge--checking" : ""]
     : ["media-app-link", disabled ? "media-app-link--disabled" : ""];
   pillClasses.push(`media-app-link--${target}`);
   const iconClass = useSourceBadgeStyle ? "source-badge-icon" : "media-app-link-logo";
+  const connAttr = link?.connectionId ? ` data-connection-id="${escapeAttribute(link.connectionId)}"` : "";
   if (disabled) {
     const availabilityLabel = checking ? `Checking ${displayLabel}...` : `${displayLabel} unavailable`;
-    return `
-      <span class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}" title="${escapeAttribute(availabilityLabel)}" aria-label="${escapeAttribute(availabilityLabel)}" aria-disabled="true">
-        <img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(platformIconUrl(target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" />
-        <span>${escapeHtml(displayLabel)}</span>
-      </span>
-    `;
+    const disabledTitle = tooltip && tooltip !== displayLabel ? `${tooltip} (${checking ? "checking" : "unavailable"})` : availabilityLabel;
+    return `<span class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} title="${escapeAttribute(disabledTitle)}" aria-label="${escapeAttribute(availabilityLabel)}" aria-disabled="true"><img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(platformIconUrl(target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" /><span>${escapeHtml(displayLabel)}</span></span>`;
   }
-  return `
-    <a class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}" href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttribute(`Open in ${displayLabel}`)}" aria-label="${escapeAttribute(`Open in ${displayLabel}`)}">
-      ${link.iconUrl ? `<img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(platformIconUrl(target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" />` : ""}
-      <span>${escapeHtml(displayLabel)}</span>
-    </a>
-  `;
+  const openTitle = tooltip || `Open in ${displayLabel}`;
+  return `<a class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttribute(openTitle)}" aria-label="${escapeAttribute(`Open in ${displayLabel}`)}">${link.iconUrl !== "" ? `<img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(platformIconUrl(target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" />` : ""}<span>${escapeHtml(displayLabel)}</span></a>`;
 }
 
 function appLinkRowHtml(links = [], { includeUnavailable = false, checking = false, pillStyle = "", targetList = APP_LINK_TARGETS } = {}) {
   const allowedTargets = new Set(targetList.map(([target]) => target));
-  const linkMap = new Map(links
-    .filter((link) => allowedTargets.has(String(link?.target || "").toLowerCase()))
-    .map((link) => [link.target, link]));
-  const activeLinkHtml = includeUnavailable
-    ? targetList.map(([target, label]) => linkMap.has(target)
-      ? appLinkHtml(linkMap.get(target), { pillStyle })
-      : appLinkHtml({ target, label }, { disabled: true, checking, pillStyle })).join("")
-    : [...linkMap.values()].map((link) => appLinkHtml(link, { pillStyle })).join("");
+  const normalized = normalizeAppLinksList(state.savedConfig, links)
+    .filter((link) => allowedTargets.has(link.target) || (link.connectionId && allowedTargets.has(link.connectionId)));
+  let activeLinkHtml = "";
+  if (includeUnavailable) {
+    const byConn = new Map(normalized.filter((l) => l.connectionId).map((l) => [l.connectionId, l]));
+    const byTarget = new Map();
+    for (const l of normalized) {
+      if (!byTarget.has(l.target)) byTarget.set(l.target, []);
+      byTarget.get(l.target).push(l);
+    }
+    const rendered = [];
+    const used = new Set();
+    for (const slot of appLinkPlaceholders(targetList)) {
+      const match = (slot.connectionId && byConn.get(slot.connectionId)) || (!slot.connectionId && byTarget.get(slot.target)?.[0]);
+      if (match && !used.has(match.key)) {
+        used.add(match.key);
+        rendered.push(appLinkHtml(match, { pillStyle }));
+        if (!slot.connectionId) {
+          for (const extra of (byTarget.get(slot.target) || []).slice(1)) {
+            if (!used.has(extra.key)) { used.add(extra.key); rendered.push(appLinkHtml(extra, { pillStyle })); }
+          }
+        }
+      } else {
+        rendered.push(appLinkHtml(slot, { disabled: true, checking, pillStyle }));
+      }
+    }
+    for (const l of normalized) { if (!used.has(l.key)) rendered.push(appLinkHtml(l, { pillStyle })); }
+    activeLinkHtml = rendered.join("");
+  } else {
+    activeLinkHtml = normalized.map((link) => appLinkHtml(link, { pillStyle })).join("");
+  }
   if (!activeLinkHtml) return "";
-  return `
-    <b class="media-app-link-row">
-      ${activeLinkHtml}
-    </b>
-  `;
+  return `<b class="media-app-link-row">${activeLinkHtml}</b>`;
 }
 
 export async function hydrateMediaAppLinks(root = document, { allowNetwork = true } = {}) {
@@ -852,23 +881,8 @@ export async function hydrateMediaAppLinks(root = document, { allowNetwork = tru
 
     const pillStyle = container.dataset.appLinkStyle === "source-badge" ? "source-badge" : "";
     const greyedOutHtml = pillStyle === "source-badge"
-      ? appLinkRowHtml([], { includeUnavailable: true, checking: true, pillStyle })
-      : `
-        <b class="media-app-link-row">
-          <a class="media-app-link media-app-link--plex media-app-link--disabled" title="Checking Plex..." aria-label="Checking Plex..." style="opacity: 0.4; cursor: not-allowed;">
-            <img class="media-app-link-logo" src="/icons/plex.svg?v=2.4.0.0.15" alt="" loading="eager" decoding="async" data-err="hide-show-next" />
-            <span>Plex</span>
-          </a>
-          <a class="media-app-link media-app-link--emby media-app-link--disabled" title="Checking Emby..." aria-label="Checking Emby..." style="opacity: 0.4; cursor: not-allowed;">
-            <img class="media-app-link-logo" src="/icons/emby.svg?v=2.4.0.0.15" alt="" loading="eager" decoding="async" data-err="hide-show-next" />
-            <span>Emby</span>
-          </a>
-          <a class="media-app-link media-app-link--jellyfin media-app-link--disabled" title="Checking Jellyfin..." aria-label="Checking Jellyfin..." style="opacity: 0.4; cursor: not-allowed;">
-            <img class="media-app-link-logo" src="/icons/jellyfin.svg?v=2.4.0.0.15" alt="" loading="eager" decoding="async" data-err="hide-show-next" />
-            <span>Jellyfin</span>
-          </a>
-        </b>
-      `;
+      ? appLinkRowHtml([], { includeUnavailable: true, checking: true, pillStyle, targetList })
+      : `<b class="media-app-link-row">${appLinkPlaceholders(targetList).map((slot) => `<a class="media-app-link media-app-link--${escapeAttribute(slot.target)} media-app-link--disabled" title="${escapeAttribute(`Checking ${slot.displayLabel}...`)}" aria-label="${escapeAttribute(`Checking ${slot.displayLabel}...`)}" style="opacity: 0.4; cursor: not-allowed;"><img class="media-app-link-logo" src="${escapeAttribute(platformIconUrl(slot.target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" /><span>${escapeHtml(slot.displayLabel)}</span></a>`).join("")}</b>`;
 
     // Render the last known links instantly; fall back to greyed placeholders
     // only when this lookup has never succeeded before.
@@ -946,7 +960,7 @@ export function tvdbSeriesUrl(tvdbId) {
   return `https://thetvdb.com/dereferrer/series/${encodeURIComponent(id)}`;
 }
 
-const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.4.0.0.15", TVDB: "/icons/tvdb.svg?v=2.4.0.0.15", IMDb: "/icons/imdb.svg?v=2.4.0.0.15" };
+const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.4.0.2.1", TVDB: "/icons/tvdb.svg?v=2.4.0.2.1", IMDb: "/icons/imdb.svg?v=2.4.0.2.1" };
 
 export function ratingPillHtml({ label, value = "View", href = "", title = "" } = {}) {
   if (!label || !href) return "";
@@ -1088,11 +1102,13 @@ export function renderSeerrRequestPill(
   const tvCompactSummary = isTv && compactTvSummary && Number(status.availableEpisodes || 0) > 0
     ? tvAvailabilityCompactSummary(status)
     : null;
+  const availableTitle = ((status.sources || []).filter((s) => s.available).map((s) => formatServerLabel(state.savedConfig, s, { peerTargets: status.sources }))).join(", ");
+  const ownedTitleAttr = availableTitle ? ` title="${escapeAttribute(`Available on ${availableTitle}`)}"` : "";
   return `
     <span id="seerrRequestContainer" style="display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;" data-media-type="${escapeAttribute(mediaType)}" data-tmdb-id="${escapeAttribute(String(tmdbId))}" data-local-available="${localAvailable}" data-compact-tv-summary="${compactTvSummary ? "true" : "false"}">
       ${tvCompactSummary
-        ? `<span class="rating-pill seerr-owned-pill tv-availability-summary" title="${escapeAttribute(tvCompactSummary.title)}">${escapeHtml(tvCompactSummary.label)}</span>`
-        : isAvailable ? `<span class="rating-pill seerr-owned-pill">${escapeHtml(isTv ? tvAvailableLabel || "Available" : movieAvailabilityLabel(status))}</span>` : tvAvailableLabel ? `<span class="rating-pill seerr-owned-pill seerr-owned-pill-partial">${escapeHtml(tvAvailableLabel)}</span>` : `
+        ? `<span class="rating-pill seerr-owned-pill tv-availability-summary" title="${escapeAttribute(availableTitle ? `${tvCompactSummary.title} (${availableTitle})` : tvCompactSummary.title)}">${escapeHtml(tvCompactSummary.label)}</span>`
+        : isAvailable ? `<span class="rating-pill seerr-owned-pill"${ownedTitleAttr}>${escapeHtml(isTv ? tvAvailableLabel || "Available" : movieAvailabilityLabel(status))}</span>` : tvAvailableLabel ? `<span class="rating-pill seerr-owned-pill seerr-owned-pill-partial"${ownedTitleAttr}>${escapeHtml(tvAvailableLabel)}</span>` : `
         <button class="rating-pill seerr-request-btn" type="button"
           data-seerr-media-type="${escapeAttribute(mediaType)}"
           data-seerr-media-id="${escapeAttribute(String(tmdbId))}">

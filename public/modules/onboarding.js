@@ -3,18 +3,19 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { createOnboardingSections } from "./onboarding-sections.js?v=2.4.0.0.15";
-import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.4.0.0.15";
-import { state, elements } from "./state.js?v=2.4.0.0.15";
-import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.4.0.0.15";
-import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.4.0.0.15";
-import { openServiceEditModal } from "./settings-services.js?v=2.4.0.0.15";
-import { claimAdminAccount } from "./auth.js?v=2.4.0.0.15";
-import { renderLibraryMonitoringPanels } from "./library-monitoring.js?v=2.4.0.0.15";
-import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.4.0.0.15";
+import { createOnboardingSections } from "./onboarding-sections.js?v=2.4.0.2.1";
+import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.4.0.2.1";
+import { state, elements } from "./state.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.4.0.2.1";
+import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.4.0.2.1";
+import { openServiceEditModal } from "./settings-services.js?v=2.4.0.2.1";
+import { claimAdminAccount } from "./auth.js?v=2.4.0.2.1";
+import { renderLibraryMonitoringPanels } from "./library-monitoring.js?v=2.4.0.2.1";
+import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.4.0.2.1";
 import {
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.4.0.0.15";
+} from "./plex-history-policy.js?v=2.4.0.2.1";
+import { formatServerLabel } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -147,6 +148,7 @@ function createPreClaimStatus() {
       ctaDismissedAt: null,
     },
     servers: [],
+    connections: [],
     trackers: [],
     metadata: { tmdbConfigured: false, builtInAvailable: { tvdb: false, fanart: false } },
     seerr: { configured: false },
@@ -305,7 +307,7 @@ const sections = createOnboardingSections({
     if (restoreView === "remote") await loadWatchBackups({ force: true }).catch(() => {});
   },
 });
-const { renderOverview, renderServers, renderMetadata, renderWebhooks, renderSeerr, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState } = sections;
+const { renderOverview, renderServers, renderMetadata, renderWebhooks, renderSeerr, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer } = sections;
 const trackers = createOnboardingTrackers({ getStatus: () => cachedStatus, api, renderSetupPage, loadSetupStatus, setMessage });
 
 function savedWatchImportMode() {
@@ -338,9 +340,10 @@ function setupPlexHistoricalSync() {
   return cachedStatus?.options?.plexHistoricalWatchedSync !== false;
 }
 
-function serverImportPending(provider) {
-  if (pendingServerImportChoice.has(provider)) return pendingServerImportChoice.get(provider);
-  const existing = importState(provider);
+function serverImportPending(key, provider = key) {
+  if (pendingServerImportChoice.has(key)) return pendingServerImportChoice.get(key);
+  if (provider && provider !== key && pendingServerImportChoice.has(provider)) return pendingServerImportChoice.get(provider);
+  const existing = importState(provider || key, key !== provider ? key : "");
   return existing ? existing.enabled !== false : true;
 }
 
@@ -351,8 +354,8 @@ function watchlistSyncPending() {
 // Applied on Continue rather than on click, for the same reason the import
 // toggles are: the choice should not take effect until the step is finished.
 async function savePendingWatchlistChoice() {
-  const plex = (cachedStatus?.servers || []).find((server) => server.provider === "plex");
-  if (!plex?.connected && !plex?.tested) return;
+  const plexConnected = setupConnections(cachedStatus).some((server) => server.provider === "plex" && (server.connected || server.tested));
+  if (!plexConnected) return;
   const enabled = watchlistSyncPending();
   if (state.savedConfig?.watchlistSync?.enabled === enabled) return;
   await api("/api/config", { method: "POST", body: JSON.stringify({ watchlistSync: { enabled } }) })
@@ -397,11 +400,16 @@ async function saveSetupOptions() {
 }
 
 async function startPendingServerImports() {
-  for (const server of cachedStatus?.servers || []) {
+  for (const server of setupConnections(cachedStatus)) {
     if (!server.tested) continue;
-    if (!serverImportPending(server.provider)) continue;
-    if (importState(server.provider)) continue; // already started/finished
-    await api("/api/setup/import", { method: "POST", body: JSON.stringify({ target: server.provider, action: "start" }) }).catch(() => {});
+    const choiceKey = serverChoiceKey(server);
+    if (!serverImportPending(choiceKey, server.provider)) continue;
+    if (importState(server.provider, server.connectionId)) continue; // already started/finished
+    const payload = { target: server.provider, action: "start" };
+    if (server.connectionId && !server.isFallback && !String(server.connectionId).startsWith("legacy:")) {
+      payload.connectionId = server.connectionId;
+    }
+    await api("/api/setup/import", { method: "POST", body: JSON.stringify(payload) }).catch(() => {});
   }
   pendingServerImportChoice.clear();
   await savePendingWatchlistChoice();
@@ -427,11 +435,12 @@ function currentStep() {
 
 function stepDone(id) {
   if (!cachedStatus) return false;
-  const { servers, trackers, metadata, seerr, onboarding } = cachedStatus;
+  const { trackers, metadata, seerr, onboarding } = cachedStatus;
+  const testedServers = setupConnections(cachedStatus).filter((s) => s.tested);
   if (id === "overview") return !isPreClaimSetup();
-  if (id === "servers") return servers.some((s) => s.tested) && !serversMissingLibraries().length;
+  if (id === "servers") return testedServers.length > 0 && !serversMissingLibraries().length;
   if (id === "metadata") return Boolean(metadata.tmdbConfigured);
-  if (id === "webhooks") return servers.filter((s) => s.tested && webhookSetupRequired(s.provider)).every((s) => onboarding.acknowledgements.webhooks?.[s.provider]);
+  if (id === "webhooks") return testedServers.filter((s) => webhookSetupRequired(s.provider)).every((s) => Boolean(webhookAckForServer(onboarding.acknowledgements.webhooks, s, testedServers)));
   if (id === "seerr") return Boolean(seerr?.configured || state.savedConfig?.seerr?.configured);
   if (id === "trackers") return trackers.some((tracker) => tracker.connected) || onboarding.acknowledgements.trackersSkipped;
   if (id === "imports") return true;
@@ -444,11 +453,18 @@ function stepDone(id) {
 // nothing, so the Media Servers step holds Continue until each has one.
 function serversMissingLibraries() {
   const unselected = new Set((state.savedConfig?.libraryMonitoring?.unselectedConnectedProviders || []).map((item) => item.provider));
-  return (cachedStatus?.servers || []).filter((server) => server.tested && unselected.has(server.provider));
+  const connMonitoring = state.savedConfig?.libraryMonitoring?.connections || null;
+  return setupConnections(cachedStatus).filter((server) => {
+    if (!server.tested) return false;
+    if (server.connectionId && !server.isFallback && !String(server.connectionId).startsWith("legacy:") && connMonitoring?.[server.connectionId]) {
+      return !connMonitoring[server.connectionId].hasSelectedLibraries;
+    }
+    return unselected.has(server.provider);
+  });
 }
 
 function missingLibrariesNote(missing) {
-  const names = missing.map((server) => server.serverName || server.provider);
+  const names = missing.map((server) => formatServerLabel(state.savedConfig, server, { peerTargets: missing }) || server.serverName || server.provider);
   const joined = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
   return `Save at least one monitored library for ${escapeHtml(joined)} to continue.`;
 }
@@ -471,7 +487,7 @@ export function renderSetupPage() {
     root.innerHTML = `<div class="settings-content"><p class="muted-copy">Loading setup...</p></div>`;
     return;
   }
-  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.4.0.0.15" : "/plekt_header_logo_dark.png?v=2.4.0.0.15";
+  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.4.0.2.1" : "/plekt_header_logo_dark.png?v=2.4.0.2.1";
   if (restoreView) {
     renderRestoreView(root, logoSrc);
     return;
@@ -482,7 +498,7 @@ export function renderSetupPage() {
   // (mark watched from a title's page, reached via search) works on its own.
   // This only drives the Review step's nudge styling now, not whether
   // setup can be completed.
-  const hasTestedServer = cachedStatus.servers.some((s) => s.tested);
+  const hasTestedServer = setupConnections(cachedStatus).some((s) => s.tested);
   const missingLibraries = step === "servers" ? serversMissingLibraries() : [];
   root.innerHTML = `
     <div class="setup-brand">
@@ -678,9 +694,11 @@ function stepNeighbor(direction) {
   return next || ids[index];
 }
 
-async function toggleImport(target, enabled) {
+async function toggleImport(target, enabled, connectionId = "") {
   try {
-    await api("/api/setup/import", { method: "POST", body: JSON.stringify({ target, action: enabled ? "start" : "cancel" }) });
+    const payload = { target, action: enabled ? "start" : "cancel" };
+    if (connectionId && !String(connectionId).startsWith("legacy:")) payload.connectionId = connectionId;
+    await api("/api/setup/import", { method: "POST", body: JSON.stringify(payload) });
   } catch (error) {
     setMessage(error.message, "error");
   }
@@ -722,7 +740,8 @@ function handleSetupChange(event) {
   const importToggle = event.target.closest("[data-setup-import-toggle]");
   if (importToggle) {
     const target = importToggle.dataset.setupImportToggle;
-    if (MEDIA_SERVERS.includes(target)) {
+    const provider = importToggle.dataset.setupImportProvider || target;
+    if (MEDIA_SERVERS.includes(provider)) {
       // Servers wait for Continue (startPendingServerImports); only record intent here.
       pendingServerImportChoice.set(target, importToggle.checked);
       renderSetupPage();
@@ -736,7 +755,10 @@ function handleSetupChange(event) {
   if (webhookAck) {
     const provider = webhookAck.dataset.setupWebhookAck;
     const method = webhookAck.dataset.webhookMethod || "";
-    api("/api/setup/step", { method: "POST", body: JSON.stringify({ webhookAck: { provider, method } }) })
+    const connId = webhookAck.closest("[data-setup-webhook-connection-id]")?.dataset.setupWebhookConnectionId || "";
+    const sameProviderTested = setupConnections(cachedStatus).filter((s) => s.tested && s.provider === provider).length;
+    const ackKey = sameProviderTested >= 2 && connId && !String(connId).startsWith("legacy:") ? connId : provider;
+    api("/api/setup/step", { method: "POST", body: JSON.stringify({ webhookAck: { provider: ackKey, method } }) })
       .then(() => loadSetupStatus())
       .catch((error) => setMessage(error.message, "error"));
   }
@@ -771,6 +793,13 @@ async function handleSetupClick(event) {
     setCurrentStep(stepButton.dataset.setupStep);
     return;
   }
+  const editConnButton = event.target.closest("[data-setup-edit-connection]");
+  if (editConnButton) {
+    const connId = editConnButton.dataset.setupEditConnection;
+    const provider = editConnButton.dataset.setupConnectProvider || "";
+    openServiceEditModal(state.savedConfig?.connections?.[connId] ? connId : (provider || connId));
+    return;
+  }
   const connectButton = event.target.closest("[data-setup-connect]");
   if (connectButton) {
     openServiceEditModal(connectButton.dataset.setupConnect);
@@ -781,7 +810,8 @@ async function handleSetupClick(event) {
     event.preventDefault();
     const card = retryButton.closest("[data-setup-server]");
     const provider = card?.dataset.setupServer;
-    if (provider) toggleImport(provider, true);
+    const connectionId = card?.dataset.setupConnectionId || "";
+    if (provider) toggleImport(provider, true, connectionId);
     return;
   }
   const restoreViewChoice = event.target.closest("[data-setup-restore-view]");

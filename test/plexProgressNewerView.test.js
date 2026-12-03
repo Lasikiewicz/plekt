@@ -74,5 +74,5 @@ test("progress clears without the protection still unscrobble a watched Plex ite
   const result = await setPlexProgress(plexConfig, { ...resumeMedia(0), positionMs: 0, progress: 0 });
 
   assert.equal(result.status, "fulfilled");
-  assert.deepEqual(writes, ["/:/unscrobble", "/:/progress"]);
+  assert.deepEqual(writes, ["/:/unscrobble"]);
 });

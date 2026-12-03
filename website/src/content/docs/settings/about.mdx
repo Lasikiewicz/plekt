@@ -18,10 +18,11 @@ screenshots:
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
-About shows the installed release and project links. The current Plekt release baseline is
-**v1.2.0**. Use the installed version when checking which build is running after an upgrade or
-restore. For behavior changes, use the in-app [Changelog guide](/docs/settings/changelog/) or
-the public [Changelog](/changelog/).
+About shows the installed release and project links. **About** opens from the top-level
+sidebar (`/about`) rather than inside Settings (`/settings/about` redirects there). The current
+Plekt release baseline is **v2.4.0**. Use the installed version when checking which build is
+running after an upgrade or restore. For behavior changes, use the in-app
+[Changelog guide](/docs/settings/changelog/) or the public [Changelog](/changelog/).
 
 
 ## Installed release
@@ -29,7 +30,7 @@ the public [Changelog](/changelog/).
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-about-dark.png"
   lightSrc="/assets/app-captures/settings-about-light.png"
-  alt="Plekt About page showing installed version v1.2.0 and project links"
+  alt="Plekt About page showing installed version v2.4.0 and project links"
   caption="About confirms the installed Plekt version and keeps project links together."
 />
 
@@ -39,7 +40,7 @@ self-hosted.
 
 ## Open the Changelog
 
-Click the version button in the bottom-left corner of the app (for example, **v1.2.0**).
+Click the version button in the bottom-left corner of the app (for example, **v2.4.0**).
 Plekt opens **Settings → Changelog**, where the installed release, newer published
 releases, and available Alpha channel builds are shown. The **Check for updates** action
 refreshes the release data; reading it never changes the installed version.

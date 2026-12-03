@@ -21,9 +21,11 @@ artwork in `data/media/` and provider metadata caches and API keys in
 `data/shared-metadata.db`. There is no external database, no cloud functions, and no
 separate production environment.
 
-What the app does: it receives play/stop/scrobble **webhooks** from Plex, Emby, and
-Jellyfin, records watch history, and **propagates watched/unwatched state and resume
-progress to the other platforms** so all three stay in sync. On top of that it provides
+What the app does: it receives play/stop/scrobble **webhooks** from one or more
+Plex, Emby, and Jellyfin servers, records watch history, and **propagates
+watched/unwatched state and resume progress across every other configured server
+connection** (including sibling servers on the same platform, such as Plex A →
+Plex B) so all connected libraries stay in sync. On top of that it provides
 a dashboard (Now Playing + recent history), Movies/TV Shows library browsers, a stats
 page, an upcoming-episodes calendar, rich media detail pages (TMDB/TVDB metadata,
 cast, trailers, artwork), Jellyseerr/Overseerr requesting, and a backup system.
@@ -34,6 +36,48 @@ outbound ratings against watched-state/list side effects.
 Personal watchlist membership is another isolated domain: `personal_watchlist` is the
 canonical present-set, while provider-specific observations, tombstones, queues, and
 complete-snapshot runs drive safe projections to Plex, Emby, and Jellyfin.
+
+### Multi-server `connectionId` identity model
+
+Each configured media server is addressed by a stable `connectionId` (`media_connections.id`,
+`linked:${provider}:${serverId}` for runtime admin-linked Emby/Jellyfin servers, or
+`legacy:${provider}` for manual/env single-server setups) rather than by bare provider
+name alone:
+
+- **Runtime config hydration** (`server/src/utils/configStore.js`, `connectionConfig.js`):
+  `loadMediaConfig()` hydrates `config.connections` via `hydrateRuntimeConnections()`,
+  merging encrypted `media_connections` rows, admin-linked servers, and legacy
+  `config.plex` / `config.emby` / `config.jellyfin` settings (`listEffectiveServerConnections`).
+- **Connection-aware sync routing & isolation** (`server/src/utils/syncConnectionRouting.js`):
+  `getTargetConnectionsForSource()` and `targetsForMedia()` resolve target connections
+  by `connectionId`/`serverId` so sibling servers on the same provider stay reachable.
+  `targetScopeKey()` builds `${provider}:${connectionId}` scope keys for `loop_keys`,
+  outbound marks, rail-refresh markers, and `outbound_state_leases` (keeping bare
+  `${provider}` for `legacy:${provider}`). `provider_items` (`providerItemIds.js`) is
+  scoped by `${provider}:conn:${connectionId}` / `${provider}:server:${serverId}` and
+  `seriesIdentity.js` caches episode-to-series lookups per `${source}:${scope}:${seriesItemId}`
+  so native IDs never cross server boundaries.
+- **Per-connection pollers, WS pools & failover**: `scheduler.js` runs per-connection
+  pools (`createPlexNotificationListenerPool` in `plexNotificationListener.js` and
+  `createPlexAdaptivePollerPool` in `plexAdaptivePoller.js`), while `recentWatchImport.js`,
+  `unwatchedStatusPoll.js`, and `liveSessions.js` poll each active connection independently.
+  `plexConnectionFailover.js` ranks Plex URI candidates (direct local HTTPS → direct
+  remote HTTPS → direct local HTTP → direct remote HTTP → Plex Relay), fails over on
+  transport/TLS errors via `plexFetch.js`, and refreshes `plex.tv/api/v2/resources` to
+  promote relay connections back to direct URLs (`refreshDuePlexConnectionUris`).
+  `plexWsSessions.js` captures `PlaySessionStateNotification` frames over Plex's
+  WebSocket for shared servers without `/status/sessions` access (`serverOwned === false`).
+- **Inbound webhook scoping** (`server/src/utils/webhookConnectionScope.js`):
+  `resolveWebhookConnection()` matches incoming webhooks by payload `serverId` and/or
+  `?server=<connectionId>`, `annotateWebhookMediaConnection()` stamps `sourceConnectionId` /
+  `sourceServerId` and scoped `provider_items`, `configForWebhookConnection()` projects the
+  originating connection into `config[provider]`, and `checkWebhookOutboundEcho()` /
+  `clearWebhookOutboundMarks()` check scoped (and single-server legacy) echo keys.
+- **Frontend multi-server UI** (`public/modules/settings-servers.js`,
+  `public/modules/server-disambiguation.js`): `settings-servers.js` renders dynamic
+  server cards, `+ Add Media Server`, the multi-select Plex OAuth picker, and per-server
+  modals, while `server-disambiguation.js` normalizes `config.connections` and formats
+  server labels, tooltips, and dispatch statuses across the SPA.
 
 ### Performance-sensitive page loading
 
@@ -51,14 +95,14 @@ new metadata requests.
 | Area | Files | Source |
 | --- | --- | --- |
 | API routing | `server/src/index.js` (`dispatch()` route table) plus the owning `server/src/routes/*.js` module | [architecture-flows.md](architecture-flows.md#request-flow), [code-index.md](code-index.md) |
-| Webhook parsing or phases | `server/src/utils/parsers.js`, `handleWebhook` in `server/src/routes/sync.js` | [webhooks.md](webhooks.md) |
-| Watched/unwatched propagation between platforms | `server/src/utils/syncOrchestrator.js`, platform clients | [webhooks.md](webhooks.md) |
-| Per-provider historical watched-sync policy and outcomes | `server/src/utils/watchSyncPolicy.js`, `public/modules/plex-history-policy.js` | [settings.md](settings.md), [decisions.md](decisions.md) |
-| Plex API calls, Plex WebSocket listener | `server/src/utils/plexClient.js`, `plexNotificationListener.js` | [plex.md](plex.md) |
+| Webhook parsing, connection scoping, or phases | `server/src/utils/parsers.js`, `webhookConnectionScope.js`, `handleWebhook` in `server/src/routes/sync.js` | [webhooks.md](webhooks.md) |
+| Watched/unwatched propagation between connections | `server/src/utils/syncOrchestrator.js`, `syncConnectionRouting.js`, `providerItemIds.js`, `seriesIdentity.js`, `syncHistoryTelemetry.js`, platform clients | [webhooks.md](webhooks.md) |
+| Per-connection historical watched-sync policy and outcomes | `server/src/utils/watchSyncPolicy.js`, `public/modules/plex-history-policy.js` | [settings.md](settings.md), [decisions.md](decisions.md) |
+| Plex API calls, URI failover, WebSocket listener & WS sessions | `server/src/utils/plexClient.js`, `plexFetch.js`, `plexConnectionFailover.js`, `plexNotificationListener.js`, `plexWsSessions.js` | [plex.md](plex.md) |
 | Emby API calls | `server/src/utils/embyClient.js` | [emby.md](emby.md) |
 | Jellyfin API calls | `server/src/utils/jellyfinClient.js` | [jellyfin.md](jellyfin.md) |
-| Background/scheduled sync, catch-up sync, provider Up Next feeds | `server/src/scheduler.js`, `server/src/scheduled.js`, `server/src/utils/upNextRepository.js` | [scheduled-sync.md](scheduled-sync.md) |
-| Now Playing (dashboard live sessions) | `handleNowPlaying` in `server/src/routes/sync.js`, `server/src/utils/liveSessions.js`, `liveSessionPoller.js`, `activeSessions.js`, `public/modules/sync.js` | [now-playing.md](now-playing.md) |
+| Background/scheduled sync, catch-up sync, per-connection pollers, provider Up Next feeds | `server/src/scheduler.js`, `server/src/scheduled.js`, `plexAdaptivePoller.js`, `recentWatchImport.js`, `unwatchedStatusPoll.js`, `server/src/utils/upNextRepository.js` | [scheduled-sync.md](scheduled-sync.md) |
+| Now Playing (dashboard live sessions) | `handleNowPlaying` in `server/src/routes/sync.js`, `server/src/utils/liveSessions.js`, `liveSessionPoller.js`, `activeSessions.js`, `plexWsSessions.js`, `public/modules/sync.js` | [now-playing.md](now-playing.md) |
 | Dashboard rendering | `public/modules/dashboard.js` | [dashboard.md](dashboard.md) |
 | Up Next queue, provider push, dismissals and dropped titles | `public/modules/up-next.js`, `dropped-titles.js`, `dropped-title-views.js`, `server/src/routes/droppedTitles.js`, `server/src/utils/droppedTitles.js`, `upNextService.js`, `upNextProviderSync.js`, `upNextRailSeed.js`, `upNextSeedLedger.js`, `upNextDismissals.js`, `upNextLibraryLookup.js` | [dashboard.md](dashboard.md) |
 | Settings changelog channels | `public/modules/changelog-channels.js`, `handleChangelog` in `routes/maintenance.js` | [development.md](development.md#changelog-and-update-check) |
@@ -76,7 +120,7 @@ new metadata requests.
 | TMDB/TVDB/Fanart/OMDb metadata | `server/src/routes/metadata.js`, `server/src/utils/tmdbGateway.js`, `tvdbGateway.js`, `fanartGateway.js`, `omdbGateway.js`, `sharedMetadataStore.js` | [metadata.md](metadata.md) |
 | Posters, backdrops, logos, artwork caching | `server/src/utils/posterCache.js`, `server/src/utils/mediaArtwork.js`, `routes/seasonArtwork.js`, `handlePoster` in `routes/metadata.js`, `public/modules/images.js`, `public/modules/season-posters-panel.js` | [posters-artwork.md](posters-artwork.md), [media-detail.md](media-detail.md) |
 | Backups (all three subsystems) | `server/src/routes/backups.js`, `server/src/utils/backup.js`, `watchHistoryBackups.js`, `plektBackups.js`, `plektRestore.js`, `server/src/routes/plektRestore.js`, `backupDestinations/`, `public/modules/tools-backups.js` | [backups.md](backups.md) |
-| Settings pages, connection config | `server/src/routes/admin.js`, `server/src/utils/configStore.js`, `public/modules/settings-shell.js`, `public/modules/settings-ui.js`, `public/modules/settings-services.js`, `public/modules/rating-sync-settings.js`, `public/modules/tools-backups.js` | [settings.md](settings.md) |
+| Settings pages, multi-server connection config, disambiguation | `server/src/routes/admin.js`, `server/src/utils/configStore.js`, `connectionConfig.js`, `public/modules/settings-shell.js`, `public/modules/settings-ui.js`, `public/modules/settings-servers.js`, `public/modules/server-disambiguation.js`, `public/modules/settings-services.js`, `public/modules/rating-sync-settings.js`, `public/modules/tools-backups.js` | [settings.md](settings.md) |
 | Login, sessions, API key, webhook secret, multi-user accounts | `server/src/utils/auth.js`, `server/src/appConfig.js`, `server/src/routes/users.js`, `server/src/utils/tenancy.js`, `userContext.js`, `tenantDatabase.js`, `tenantRouting.js`, `public/modules/auth.js`, `supervisor-switch.js`, `settings-users.js` | [auth.md](auth.md) |
 | Pristine-install account claim, guided `/setup` wizard, recommended setup tasks and Finish Setup reminder | `server/src/routes/onboarding.js`, `server/src/utils/onboardingStore.js`, `onboardingImportCoordinator.js`, `public/modules/onboarding.js` | [onboarding.md](onboarding.md) |
 | SPA routing, view switching, module layout | `public/app.js`, `public/modules/state.js`, `app-events.js` | [frontend.md](frontend.md) |
@@ -97,8 +141,8 @@ are in [code-index-server.md](code-index-server.md) and [code-index-public.md](c
 | Task | Owning files | Topic doc |
 | --- | --- | --- |
 | API routes | `server/src/index.js` (`dispatch()`), the owning `server/src/routes/*.js` module | [code-index.md](code-index.md), [architecture-flows.md](architecture-flows.md#request-flow) |
-| Webhooks in | `handleWebhook` in `server/src/routes/sync.js`, `server/src/utils/parsers.js` | [webhooks.md](webhooks.md) |
-| Sync and dispatch to media servers | `server/src/utils/syncOrchestrator.js`, `syncDispatchQueue.js`, `plexClient.js`, `embyClient.js`, `jellyfinClient.js` | [webhooks.md](webhooks.md), [scheduled-sync.md](scheduled-sync.md) |
+| Webhooks in | `handleWebhook` in `server/src/routes/sync.js`, `server/src/utils/parsers.js`, `webhookConnectionScope.js` | [webhooks.md](webhooks.md) |
+| Sync and dispatch to media servers | `server/src/utils/syncOrchestrator.js`, `syncConnectionRouting.js`, `syncDispatchQueue.js`, `syncHistoryTelemetry.js`, `plexClient.js`, `plexConnectionFailover.js`, `embyClient.js`, `jellyfinClient.js` | [webhooks.md](webhooks.md), [scheduled-sync.md](scheduled-sync.md) |
 | Trackers (Trakt, Simkl) | `server/src/utils/trackers/` (`trakt.js`, `traktClient.js`, `simkl*.js`), `trackerWriteIntents.js`, `trackerIntentWorker.js`, `trackerDispatcher.js`, `server/src/routes/trackerAuth.js`, `simklAuth.js`, `public/modules/tracker-settings.js` | [settings.md](settings.md), [scheduled-sync.md](scheduled-sync.md), [auth.md](auth.md) |
 | Scheduler | `server/src/scheduler.js`, `server/src/scheduled.js`, `server/src/workerCoordinator.js` | [scheduled-sync.md](scheduled-sync.md) |
 | Metadata providers | `server/src/routes/metadata.js`, `server/src/utils/tmdbGateway.js`, `tvdbGateway.js`, `fanartGateway.js`, `omdbGateway.js`, `sharedMetadataStore.js` | [metadata.md](metadata.md) |
@@ -106,7 +150,7 @@ are in [code-index-server.md](code-index-server.md) and [code-index-public.md](c
 | Database, migrations, derived caches | `server/src/schema.sql`, `server/src/db.js`, `server/src/utils/dataRepo.js`, `cacheWarmup.js` | [sqlite-schema.md](sqlite-schema.md) |
 | Auth and multi-user tenancy | `server/src/utils/auth.js`, `server/src/appConfig.js`, `server/src/routes/users.js`, `server/src/utils/tenancy.js`, `userContext.js`, `tenantDatabase.js`, `tenantRouting.js`, `public/modules/auth.js`, `supervisor-switch.js`, `settings-users.js` | [auth.md](auth.md) |
 | Frontend modules and routing | `public/app.js`, `public/modules/state.js`, `public/modules/route-modules.js` | [frontend.md](frontend.md), [agent-modules.md](agent-modules.md) |
-| Settings | `server/src/routes/admin.js`, `server/src/utils/configStore.js`, `public/modules/settings-shell.js`, `settings-services.js`, `settings-ui.js` | [settings.md](settings.md) |
+| Settings | `server/src/routes/admin.js`, `server/src/utils/configStore.js`, `connectionConfig.js`, `public/modules/settings-shell.js`, `settings-servers.js`, `server-disambiguation.js`, `settings-services.js`, `settings-ui.js` | [settings.md](settings.md) |
 | Backups and restore | `server/src/routes/backups.js`, `server/src/routes/plektRestore.js`, `server/src/utils/backup.js`, `plektBackups.js`, `plektRestore.js`, `watchHistoryBackups.js`, `public/modules/tools-backups.js`, `public/modules/backup-destinations.js` | [backups.md](backups.md) |
 | Releases, changelog, update check | `scripts/promote-develop-to-alpha.js`, `promote-alpha-to-main.js`, `rebuild-develop-changelog.js`, `.github/workflows/`, `handleChangelog` in `server/src/routes/maintenance.js` | [development.md](development.md#changelog-and-update-check) |
 | Server runtime (headers, rate limits, logging, shutdown, outbound HTTP) | `server/server.js`, `server/src/utils/httpPerformance.js`, `outbound.js` | [architecture-flows.md](architecture-flows.md) |

@@ -1,5 +1,6 @@
 import { db, transaction } from "../db.js";
 import { loadMediaConfig } from "./configStore.js";
+import { resolveConnectedConfigById, resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { providerPlaylistClient, reorderProviderPlaylist } from "./providerPlaylists.js";
 import { configuredProvider, resolveUpNextProviderItemId } from "./upNextLibraryLookup.js";
@@ -71,30 +72,30 @@ const hasShowItemStmt = db.prepare("SELECT 1 FROM personal_list_items WHERE list
 export function playlistAwaitsShowConversion(list) {
   return Boolean(list && !list.deleted_at && hasShowItemStmt.get(list.id));
 }
-const selectTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC");
-const selectLedgerStmt = db.prepare("SELECT * FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ?");
+const selectTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC, connection_id ASC");
+const selectLedgerStmt = db.prepare("SELECT * FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ?");
 const selectTargetedListsStmt = db.prepare("SELECT DISTINCT list_id FROM personal_list_targets ORDER BY list_id ASC");
 const saveRemoteIdStmt = db.prepare(`
   UPDATE personal_list_targets SET remote_playlist_id = ?, remote_name = ?, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
 const markSyncedStmt = db.prepare(`
   UPDATE personal_list_targets
   SET remote_playlist_id = ?, remote_name = ?, last_synced_at = ?, last_error = NULL, last_error_at = NULL, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
 const markErrorStmt = db.prepare(`
   UPDATE personal_list_targets SET last_error = ?, last_error_at = ?, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
-const deleteTargetStmt = db.prepare("DELETE FROM personal_list_targets WHERE list_id = ? AND provider = ?");
-const deleteLedgerEntryStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND remote_entry_id = ?");
-const deleteLedgerStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ?");
+const deleteTargetStmt = db.prepare("DELETE FROM personal_list_targets WHERE list_id = ? AND provider = ? AND connection_id = ?");
+const deleteLedgerEntryStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ? AND remote_entry_id = ?");
+const deleteLedgerStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ?");
 const upsertLedgerStmt = db.prepare(`
   INSERT INTO personal_list_entry_ledger
-    (list_id, provider, remote_entry_id, provider_item_id, media_key, season, episode, remote_position, origin, first_seen_at, last_seen_at, absent_reads)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-  ON CONFLICT(list_id, provider, remote_entry_id) DO UPDATE SET
+    (list_id, provider, connection_id, remote_entry_id, provider_item_id, media_key, season, episode, remote_position, origin, first_seen_at, last_seen_at, absent_reads)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+  ON CONFLICT(list_id, provider, connection_id, remote_entry_id) DO UPDATE SET
     provider_item_id = excluded.provider_item_id,
     media_key = excluded.media_key,
     season = excluded.season,
@@ -105,9 +106,17 @@ const upsertLedgerStmt = db.prepare(`
 `);
 const insertLedgerRowStmt = db.prepare(`
   INSERT INTO personal_list_entry_ledger
-    (list_id, provider, remote_entry_id, provider_item_id, media_key, season, episode, remote_position, origin, first_seen_at, last_seen_at, absent_reads)
-  VALUES (@list_id, @provider, @remote_entry_id, @provider_item_id, @media_key, @season, @episode, @remote_position, @origin, @first_seen_at, @last_seen_at, @absent_reads)
+    (list_id, provider, connection_id, remote_entry_id, provider_item_id, media_key, season, episode, remote_position, origin, first_seen_at, last_seen_at, absent_reads)
+  VALUES (@list_id, @provider, @connection_id, @remote_entry_id, @provider_item_id, @media_key, @season, @episode, @remote_position, @origin, @first_seen_at, @last_seen_at, @absent_reads)
 `);
+
+export function scopedTargetConfig(config, provider, connectionId) {
+  const base = config?.[provider];
+  const connId = text(connectionId);
+  if (!connId || base?.connectionId === connId) return config;
+  const resolved = resolveConnectedConfigById(connId, base || {});
+  return resolved ? { ...config, [provider]: resolved } : config;
+}
 
 // Emby renumbers playlist entry ids after some edits (phase 6, 2026-09-25: after
 // a remove, an add, and a move, four entries came back as ids 21 to 24 in
@@ -117,7 +126,8 @@ const insertLedgerRowStmt = db.prepare(`
 // its library item (the push keeps one entry per item). A row whose old id now
 // belongs to another item gets an id no entry can have, so it reads as absent
 // rather than as that other item. Returns the relinked ledger.
-export function relinkLedger(listId, provider, ledger, entries) {
+export function relinkLedger(listId, provider, ledger, entries, connectionId = null) {
+  const connId = connectionId == null ? (ledger[0]?.connection_id ?? resolveDefaultConnectionId(provider)) : text(connectionId);
   const byEntry = new Map(ledger.map((row) => [row.remote_entry_id, row]));
   const assigned = new Map();
   const unmatched = [];
@@ -142,23 +152,23 @@ export function relinkLedger(listId, provider, ledger, entries) {
   });
   if (changed.length) {
     transaction(() => {
-      for (const { from } of changed) deleteLedgerEntryStmt.run(listId, provider, from);
-      for (const { row } of changed) insertLedgerRowStmt.run({ ...row, list_id: listId, provider });
+      for (const { from } of changed) deleteLedgerEntryStmt.run(listId, provider, connId, from);
+      for (const { row } of changed) insertLedgerRowStmt.run({ ...row, list_id: listId, provider, connection_id: row.connection_id ?? connId });
     });
   }
   return relinked;
 }
 
 const upsertAvailabilityStmt = db.prepare(`
-  INSERT INTO personal_list_item_availability (list_id, media_key, provider, status, episode_count, reason, checked_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(list_id, media_key, provider) DO UPDATE SET
+  INSERT INTO personal_list_item_availability (list_id, media_key, provider, connection_id, status, episode_count, reason, checked_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(list_id, media_key, provider, connection_id) DO UPDATE SET
     status = excluded.status,
     episode_count = excluded.episode_count,
     reason = excluded.reason,
     checked_at = excluded.checked_at
 `);
-const deleteAvailabilityStmt = db.prepare("DELETE FROM personal_list_item_availability WHERE list_id = ? AND provider = ?");
+const deleteAvailabilityStmt = db.prepare("DELETE FROM personal_list_item_availability WHERE list_id = ? AND provider = ? AND connection_id = ?");
 
 // Resolves every item in one provider library. Each group is { row, state,
 // entries, reason } where state is "resolved", "missing" (a clean library
@@ -266,7 +276,7 @@ async function addItems(client, config, playlistId, itemIds) {
   return rejected;
 }
 
-function writeAvailability(listId, provider, groups, desired, now) {
+function writeAvailability(listId, provider, connectionId, groups, desired, now) {
   const inPlaylist = new Map();
   for (const item of desired || []) {
     if (!item.entryId) continue;
@@ -280,11 +290,11 @@ function writeAvailability(listId, provider, groups, desired, now) {
       // confirming re-read) is missing from that app for the user's purposes.
       // An entry awaiting the pull pass's removal decision is not "not kept".
       const notKept = desired && group.entries.length > 0 && held === 0 && !group.pendingPull;
-      upsertAvailabilityStmt.run(listId, key, provider, notKept ? "missing" : "available", null, notKept ? "The app did not keep the item." : null, now);
+      upsertAvailabilityStmt.run(listId, key, provider, connectionId, notKept ? "missing" : "available", null, notKept ? "The app did not keep the item." : null, now);
     } else if (held > 0) {
-      upsertAvailabilityStmt.run(listId, key, provider, "available", null, `Kept in the app playlist; library lookup: ${group.reason}`, now);
+      upsertAvailabilityStmt.run(listId, key, provider, connectionId, "available", null, `Kept in the app playlist; library lookup: ${group.reason}`, now);
     } else if (group.state === "missing") {
-      upsertAvailabilityStmt.run(listId, key, provider, "missing", null, group.reason, now);
+      upsertAvailabilityStmt.run(listId, key, provider, connectionId, "missing", null, group.reason, now);
     }
     // "unknown" with nothing in the playlist keeps the previous answer.
   }
@@ -292,12 +302,14 @@ function writeAvailability(listId, provider, groups, desired, now) {
 
 async function pushPresentTarget(list, target, items, config, deps) {
   const { provider } = target;
+  const connectionId = target.connection_id ?? target.connectionId ?? "";
+  const targetConfig = scopedTargetConfig(config, provider, connectionId);
   const client = deps.client(provider);
-  const providerConfig = config[provider];
-  const groups = await resolveGroups(provider, config, items, deps);
+  const providerConfig = targetConfig[provider];
+  const groups = await resolveGroups(provider, targetConfig, items, deps);
   let playlistId = text(target.remote_playlist_id);
   // Without an app playlist any ledger rows are stale, and must not hold back adds.
-  let ledger = playlistId ? selectLedgerStmt.all(list.id, provider) : [];
+  let ledger = playlistId ? selectLedgerStmt.all(list.id, provider, connectionId) : [];
   let remoteName = target.remote_name ?? null;
 
   let entries = [];
@@ -308,15 +320,15 @@ async function pushPresentTarget(list, target, items, config, deps) {
       if (!playlist) {
         // Deletion is only concluded by the pull pass, after two definite
         // not-found reads. The push never recreates or cascades on one.
-        writeAvailability(list.id, provider, groups, null, deps.now());
-        return { provider, status: "skipped", reason: "The app playlist was not found." };
+        writeAvailability(list.id, provider, connectionId, groups, null, deps.now());
+        return { provider, connectionId, status: "skipped", reason: "The app playlist was not found." };
       }
       remoteTitle = text(playlist.title);
       entries = await client.fetchPlaylistItems(providerConfig, playlistId);
-      ledger = relinkLedger(list.id, provider, ledger, entries);
+      ledger = relinkLedger(list.id, provider, ledger, entries, connectionId);
     }
   } catch (error) {
-    writeAvailability(list.id, provider, groups, null, deps.now());
+    writeAvailability(list.id, provider, connectionId, groups, null, deps.now());
     throw error;
   }
 
@@ -332,10 +344,10 @@ async function pushPresentTarget(list, target, items, config, deps) {
       // Every provider needs an initial item to create a playlist, so an
       // all-missing playlist has no app playlist yet.
       transaction(() => {
-        writeAvailability(list.id, provider, groups, desired, deps.now());
-        markSyncedStmt.run(null, null, deps.now(), deps.now(), list.id, provider);
+        writeAvailability(list.id, provider, connectionId, groups, desired, deps.now());
+        markSyncedStmt.run(null, null, deps.now(), deps.now(), list.id, provider, connectionId);
       });
-      return { provider, status: "synced", created: false, added: 0, removed: 0, moved: 0 };
+      return { provider, connectionId, status: "synced", created: false, added: 0, removed: 0, moved: 0 };
     }
     const created = await client.createPlaylist(providerConfig, { title: list.name, itemIds: [toAdd[0].providerItemId] });
     playlistId = text(created?.id);
@@ -343,8 +355,8 @@ async function pushPresentTarget(list, target, items, config, deps) {
     remoteName = list.name;
     // Saved before anything else can fail, so a retry never creates a second playlist.
     transaction(() => {
-      deleteLedgerStmt.run(list.id, provider);
-      saveRemoteIdStmt.run(playlistId, remoteName, deps.now(), list.id, provider);
+      deleteLedgerStmt.run(list.id, provider, connectionId);
+      saveRemoteIdStmt.run(playlistId, remoteName, deps.now(), list.id, provider, connectionId);
     });
     wrote = true;
     rejected = await addItems(client, providerConfig, playlistId, toAdd.slice(1).map((item) => item.providerItemId));
@@ -402,27 +414,28 @@ async function pushPresentTarget(list, target, items, config, deps) {
   const now = deps.now();
   const added = toAdd.filter((item) => item.entryId).length;
   transaction(() => {
-    for (const entryId of removeEntryIds) deleteLedgerEntryStmt.run(list.id, provider, entryId);
+    for (const entryId of removeEntryIds) deleteLedgerEntryStmt.run(list.id, provider, connectionId, entryId);
     // The pull pass does not decide removals for a one-way playlist, so rows
     // whose entries left the app are forgotten here.
     if (oneWay) {
-      for (const row of ledger) if (!present.has(row.remote_entry_id)) deleteLedgerEntryStmt.run(list.id, provider, row.remote_entry_id);
+      for (const row of ledger) if (!present.has(row.remote_entry_id)) deleteLedgerEntryStmt.run(list.id, provider, connectionId, row.remote_entry_id);
     }
     for (const item of desired) {
       if (!item.entryId || !positions.has(item.entryId)) continue;
       upsertLedgerStmt.run(
-        list.id, provider, item.entryId, item.providerItemId, item.group.row.media_key,
+        list.id, provider, connectionId, item.entryId, item.providerItemId, item.group.row.media_key,
         item.season ?? null, item.episode ?? null, positions.get(item.entryId), item.origin || "plembfin", now, now,
       );
     }
     for (const item of desired) {
       if (item.entryId && !present.has(item.entryId)) item.entryId = undefined;
     }
-    writeAvailability(list.id, provider, groups, desired, now);
-    markSyncedStmt.run(playlistId, remoteName, now, now, list.id, provider);
+    writeAvailability(list.id, provider, connectionId, groups, desired, now);
+    markSyncedStmt.run(playlistId, remoteName, now, now, list.id, provider, connectionId);
   });
   return {
     provider,
+    connectionId,
     status: "synced",
     created: !text(target.remote_playlist_id),
     renamed,
@@ -439,20 +452,22 @@ async function pushPresentTarget(list, target, items, config, deps) {
 // target rows, so a restore knows which apps to recreate it in.
 async function removeRemoteTarget(list, target, config, deps, { keepTarget }) {
   const { provider } = target;
+  const connectionId = target.connection_id ?? target.connectionId ?? "";
+  const targetConfig = scopedTargetConfig(config, provider, connectionId);
   const playlistId = text(target.remote_playlist_id);
   let status = "deleted";
   if (playlistId) {
-    const result = await deps.client(provider).deletePlaylist(config[provider], playlistId);
+    const result = await deps.client(provider).deletePlaylist(targetConfig[provider], playlistId);
     if (result?.status === "not_found") status = "already_gone";
   }
   const now = deps.now();
   transaction(() => {
-    deleteLedgerStmt.run(list.id, provider);
-    deleteAvailabilityStmt.run(list.id, provider);
-    if (keepTarget) markSyncedStmt.run(null, null, now, now, list.id, provider);
-    else deleteTargetStmt.run(list.id, provider);
+    deleteLedgerStmt.run(list.id, provider, connectionId);
+    deleteAvailabilityStmt.run(list.id, provider, connectionId);
+    if (keepTarget) markSyncedStmt.run(null, null, now, now, list.id, provider, connectionId);
+    else deleteTargetStmt.run(list.id, provider, connectionId);
   });
-  return { provider, status };
+  return { provider, connectionId, status };
 }
 
 // Unlocked: callers hold withPlaylistLock for the list.
@@ -468,20 +483,22 @@ export async function runPlaylistPush(listId, { config, deps }) {
   // Only the apps this playlist targets are ever touched.
   for (const target of targets) {
     const { provider } = target;
-    if (!configuredProvider(config, provider)) {
-      markErrorStmt.run(`${provider} is not configured.`, deps.now(), deps.now(), listId, provider);
-      providers.push({ provider, status: "skipped", reason: "not configured" });
+    const connectionId = target.connection_id ?? target.connectionId ?? "";
+    const targetConfig = scopedTargetConfig(config, provider, connectionId);
+    if (!configuredProvider(targetConfig, provider)) {
+      markErrorStmt.run(`${provider} is not configured.`, deps.now(), deps.now(), listId, provider, connectionId);
+      providers.push({ provider, connectionId, status: "skipped", reason: "not configured" });
       continue;
     }
     try {
-      if (list.deleted_at) providers.push(await removeRemoteTarget(list, target, config, deps, { keepTarget: true }));
-      else if (target.desired_state === "absent") providers.push(await removeRemoteTarget(list, target, config, deps, { keepTarget: false }));
-      else providers.push(await pushPresentTarget(list, target, items, config, deps));
+      if (list.deleted_at) providers.push(await removeRemoteTarget(list, target, targetConfig, deps, { keepTarget: true }));
+      else if (target.desired_state === "absent") providers.push(await removeRemoteTarget(list, target, targetConfig, deps, { keepTarget: false }));
+      else providers.push(await pushPresentTarget(list, target, items, targetConfig, deps));
     } catch (error) {
       const message = errorText(error);
-      markErrorStmt.run(message, deps.now(), deps.now(), listId, provider);
+      markErrorStmt.run(message, deps.now(), deps.now(), listId, provider, connectionId);
       console.error(`[playlists] Push of playlist ${listId} to ${provider} failed: ${message}`);
-      providers.push({ provider, status: "error", error: message });
+      providers.push({ provider, connectionId, status: "error", error: message });
     }
   }
   return { listId, providers };

@@ -17,7 +17,7 @@ import { handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMat
 import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calendarFeed.js";
 import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handleMaintenanceStub, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
 import { handleWipeDataPreview, handleWipeData } from "./routes/wipeData.js";
-import { handleEmbyLikeAuth, handleEmbyLikeConnection, handlePlexAuth, handlePlexConnection } from "./routes/mediaAuth.js";
+import { handleEmbyLikeAuth, handleMediaConnections, handlePlexAuth } from "./routes/mediaAuth.js";
 import { handleLibraryMonitoring } from "./routes/libraryMonitoring.js";
 import { handleTrackerAuth, handleTrackerConnections } from "./routes/trackerAuth.js";
 import { handleLiveUpdates } from "./routes/liveUpdates.js";
@@ -174,11 +174,9 @@ async function dispatch(req, res) {
     if (path === "auth/webhook-secret") return handleAuthWebhookSecret(req, res);
     if (path === "auth/sessions/revoke-all") return handleRevokeAllSessions(req, res);
     if (path === "auth/credentials") return handleAuthCredentials(req, res);
-    if (path === "media-auth/plex/start" || /^media-auth\/plex\/[a-f\d-]+\/(?:status|server)$/i.test(path)) return handlePlexAuth(req, res, path);
-    if (path === "media-connections/plex") return handlePlexConnection(req, res);
+    if (path === "media-auth/plex/start" || /^media-auth\/plex\/[a-f\d-]+(?:\/(?:status|server))?$/i.test(path)) return handlePlexAuth(req, res, path);
     if (path === "media-auth/emby/login" || path === "media-auth/jellyfin/login" || path === "media-auth/jellyfin/quick-connect/start" || /^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i.test(path)) return handleEmbyLikeAuth(req, res, path);
-    if (path === "media-connections/emby") return handleEmbyLikeConnection(req, res, "emby");
-    if (path === "media-connections/jellyfin") return handleEmbyLikeConnection(req, res, "jellyfin");
+    if (path === "media-connections" || /^media-connections\/[^/]+$/i.test(path)) return handleMediaConnections(req, res, path);
     if (/^tracker-auth\/[a-z0-9_-]+\/(?:start|[a-f\d-]+\/status)$/i.test(path)) return handleTrackerAuth(req, res, path);
     if (path === "tracker-connections" || /^tracker-connections\/[a-z0-9_-]+(?:\/full-sync(?:\/compare)?)?$/i.test(path)) return handleTrackerConnections(req, res, path);
     if (path === "config") return handleConfig(req, res);
@@ -201,7 +199,7 @@ async function dispatch(req, res) {
     if (path === "delete-history-record") return handleDeleteHistoryRecord(req, res);
     if (path === "sync-jobs") return handleSyncJobs(req, res);
     if (path === "sync/libraries") return handleSyncLibraries(req, res);
-    if (path === "library-monitoring" || /^library-monitoring\/(?:plex|emby|jellyfin)(?:\/libraries)?$/i.test(path)) return handleLibraryMonitoring(req, res, path);
+    if (path === "library-monitoring" || /^library-monitoring\/[^/]+(?:\/libraries)?$/i.test(path)) return handleLibraryMonitoring(req, res, path);
     if (path === "sync-match-report") return handleSyncMatchReport(req, res);
     if (path === "sync-match-report/dismiss") return handleDismissSyncMatch(req, res);
     if (path === "health/sync") return handleSyncHealth(req, res);

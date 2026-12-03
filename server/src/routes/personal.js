@@ -5,16 +5,16 @@ import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { bumpDataVersion, db, transaction, writeAuditLog } from "../db.js";
 import { getCanonicalPosterUrl } from "../utils/mediaArtwork.js";
 import { loadMediaConfig, publicMediaConfig } from "../utils/configStore.js";
+import { resolveDefaultConnectionId } from "../utils/mediaConnectionRepo.js";
 import { queuePersonalRatingMutation } from "../utils/personalRatingSync.js";
 import { recordWatchlistMutation } from "../utils/personalWatchlistRepository.js";
 import { normalizePersonalMediaType as normalizeMediaType, personalMediaKey } from "../utils/personalMediaKey.js";
 import { schedulePlaylistRuleCheck, schedulePlaylistSync } from "../utils/playlistSyncTriggers.js";
 import { handOffAutomaticPlaylistItem } from "../utils/playlistWatched.js";
-import { checkPlaylistRule,confirmPlaylistRuleHold, discardPlaylistRuleHold, isPlaylistRuleChecking, normalizePlaylistRule, parsePlaylistRule, stopPlaylistRule } from "../utils/playlistRuleEngine.js";
+import { checkPlaylistRule, confirmPlaylistRuleHold, discardPlaylistRuleHold, isPlaylistRuleChecking, normalizePlaylistRule, parsePlaylistRule, readPlaylistRuleGenres, stopPlaylistRule } from "../utils/playlistRuleEngine.js";
 import { confirmHeldPlaylistChange, discardHeldPlaylistChange, syncPlaylist } from "../utils/playlistPullEngine.js";
 import { fetchShowEpisodes } from "../utils/playlistShowConversion.js";
 import { importAppPlaylists, listPlaylistImportCandidates } from "../utils/playlistImport.js";
-import { playlistRuleGenres, readLibraryCatalogues } from "../utils/playlistRuleCatalogue.js";
 import { resolveProcessRole, roleHasWorker } from "../utils/processRole.js";
 
 export { personalMediaKey };
@@ -220,21 +220,61 @@ const selectDeletedListsStmt = db.prepare(`
   SELECT l.*, (SELECT COUNT(*) FROM personal_list_items i WHERE i.list_id = l.id) AS item_count
   FROM personal_lists l WHERE l.deleted_at IS NOT NULL ORDER BY l.deleted_at DESC, l.id ASC
 `);
-const selectListTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC");
+const selectListTargetsStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? ORDER BY provider ASC, connection_id ASC");
 const selectListAvailabilityStmt = db.prepare("SELECT * FROM personal_list_item_availability WHERE list_id = ?");
-const selectListHeldStmt = db.prepare("SELECT * FROM personal_list_held_changes WHERE list_id = ? ORDER BY provider ASC, kind ASC");
+const selectListHeldStmt = db.prepare("SELECT * FROM personal_list_held_changes WHERE list_id = ? ORDER BY provider ASC, connection_id ASC, kind ASC");
 
 const PLAYLIST_PROVIDERS = ["plex", "emby", "jellyfin"];
 const PLAYLIST_PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 
-// Which apps can receive playlists. Read without resolving connections, so
-// the page load never waits on a token refresh.
-async function playlistProviderAvailability() {
+// Which apps and individual server connections can receive playlists. Read
+// without resolving connections, so the page load never waits on a token refresh.
+export async function playlistProviderAvailability() {
   const config = publicMediaConfig(await loadMediaConfig({ resolveConnections: false }));
-  return PLAYLIST_PROVIDERS.map((provider) => ({
+  const providers = PLAYLIST_PROVIDERS.map((provider) => ({
     provider,
     configured: Boolean(config?.[provider]?.configured && !config?.[provider]?.disabled),
   }));
+  const connections = [];
+  const coveredProviders = new Set();
+  for (const [id, entry] of Object.entries(config?.connections || {})) {
+    if (!entry || !PLAYLIST_PROVIDERS.includes(entry.provider)) continue;
+    const connectionId = cleanText(entry.connectionId || id, 120);
+    if (!connectionId) continue;
+    const enabled = Boolean(!entry.disabled && entry.status !== "disabled");
+    const available = Boolean(entry.configured && enabled);
+    if (available) coveredProviders.add(entry.provider);
+    connections.push({
+      connectionId,
+      provider: entry.provider,
+      serverId: cleanText(entry.serverId, 200),
+      serverName: cleanText(entry.serverName, 200),
+      serverOwned: typeof entry.serverOwned === "boolean" ? entry.serverOwned : null,
+      available,
+      enabled,
+    });
+  }
+  for (const provider of PLAYLIST_PROVIDERS) {
+    const section = config?.[provider];
+    if (!section?.configured || coveredProviders.has(provider)) continue;
+    if (connections.some((entry) => entry.provider === provider && entry.available)) continue;
+    const enabled = Boolean(!section.disabled);
+    connections.push({
+      connectionId: `legacy:${provider}`,
+      provider,
+      serverId: cleanText(section.serverId, 200),
+      serverName: cleanText(section.serverName, 200),
+      serverOwned: typeof section.serverOwned === "boolean" ? section.serverOwned : null,
+      available: enabled,
+      enabled,
+    });
+  }
+  connections.sort((a, b) => (
+    PLAYLIST_PROVIDERS.indexOf(a.provider) - PLAYLIST_PROVIDERS.indexOf(b.provider)
+    || a.serverName.localeCompare(b.serverName)
+    || a.connectionId.localeCompare(b.connectionId)
+  ));
+  return { providers, connections };
 }
 
 function targetStatus(target) {
@@ -244,18 +284,29 @@ function targetStatus(target) {
   return "synced";
 }
 
-function playlistPayload(list) {
+export function playlistPayload(list, connectionsById = new Map()) {
   const targets = selectListTargetsStmt.all(list.id).filter((target) => target.desired_state === "present");
-  const selected = new Set(targets.map((target) => target.provider));
+  const selectedKeys = new Set(targets.map((target) => `${target.provider}:${target.connection_id || ""}`));
+  const selectedProviders = new Set(targets.map((target) => target.provider));
   const availability = new Map();
+  const availabilityByConnection = new Map();
   for (const row of selectListAvailabilityStmt.all(list.id)) {
-    if (!selected.has(row.provider)) continue;
+    const connId = row.connection_id || "";
+    const connKey = `${row.provider}:${connId}`;
+    if (!selectedKeys.has(connKey) && !(!connId && selectedProviders.has(row.provider))) continue;
     if (!availability.has(row.media_key)) availability.set(row.media_key, {});
-    availability.get(row.media_key)[row.provider] = {
+    if (!availabilityByConnection.has(row.media_key)) availabilityByConnection.set(row.media_key, {});
+    const entry = {
       status: row.status,
       reason: row.reason || "",
       episode_count: row.episode_count ?? null,
       checked_at: row.checked_at,
+    };
+    availability.get(row.media_key)[row.provider] = entry;
+    availabilityByConnection.get(row.media_key)[connId || row.provider] = {
+      ...entry,
+      provider: row.provider,
+      connectionId: connId,
     };
   }
   return {
@@ -273,15 +324,22 @@ function playlistPayload(list) {
     remove_watched: Boolean(list.remove_watched),
     created_at: list.created_at,
     updated_at: list.updated_at,
-    providers: targets.map((target) => ({
-      provider: target.provider,
-      status: targetStatus(target),
-      last_synced_at: target.last_synced_at || null,
-      last_error: target.last_error || "",
-      unidentified_count: Number(target.unidentified_count || 0),
-    })),
+    providers: targets.map((target) => {
+      const connId = target.connection_id || "";
+      const connMeta = connId ? connectionsById.get(connId) : null;
+      return {
+        provider: target.provider,
+        connectionId: connId,
+        ...(connMeta?.serverName ? { serverName: connMeta.serverName } : {}),
+        status: targetStatus(target),
+        last_synced_at: target.last_synced_at || null,
+        last_error: target.last_error || "",
+        unidentified_count: Number(target.unidentified_count || 0),
+      };
+    }),
     held_changes: selectListHeldStmt.all(list.id).map((hold) => ({
       provider: hold.provider,
+      connectionId: hold.connection_id || "",
       kind: hold.kind,
       change_count: hold.change_count,
       reason: hold.reason || "",
@@ -291,6 +349,7 @@ function playlistPayload(list) {
     items: selectListItemsStmt.all(list.id).map((item) => mediaRow(item, {
       position: item.position,
       availability: availability.get(item.media_key) || {},
+      availabilityByConnection: availabilityByConnection.get(item.media_key) || {},
     })),
   };
 }
@@ -315,12 +374,16 @@ function playlistsStamp(lists, deletedLists) {
   return crypto.createHash("sha1").update(JSON.stringify([lists, deletedLists])).digest("hex");
 }
 
-function currentPlaylistsStamp() {
-  return playlistsStamp(selectListsStmt.all().map(playlistPayload), selectDeletedListsStmt.all().map(deletedPlaylistPayload));
+async function currentPlaylistsStamp() {
+  const { connections } = await playlistProviderAvailability();
+  const byId = new Map(connections.map((entry) => [entry.connectionId, entry]));
+  return playlistsStamp(selectListsStmt.all().map((list) => playlistPayload(list, byId)), selectDeletedListsStmt.all().map(deletedPlaylistPayload));
 }
 
 async function personalPayload() {
-  const lists = selectListsStmt.all().map(playlistPayload);
+  const availability = await playlistProviderAvailability();
+  const byId = new Map(availability.connections.map((entry) => [entry.connectionId, entry]));
+  const lists = selectListsStmt.all().map((list) => playlistPayload(list, byId));
   const deletedLists = selectDeletedListsStmt.all().map(deletedPlaylistPayload);
   return {
     ratings: selectRatingsStmt.all().map((row) => mediaRow(row, { rating: row.rating })),
@@ -328,7 +391,8 @@ async function personalPayload() {
     lists,
     deleted_lists: deletedLists,
     playlists_stamp: playlistsStamp(lists, deletedLists),
-    playlist_providers: await playlistProviderAvailability(),
+    playlist_providers: availability.providers,
+    playlist_connections: availability.connections,
   };
 }
 
@@ -378,44 +442,114 @@ function nameTaken(name, exceptId = "") {
   return Boolean(db.prepare("SELECT id FROM personal_lists WHERE lower(name) = lower(?) AND deleted_at IS NULL AND id <> ?").get(name, exceptId));
 }
 
-// Undefined means "leave the apps unchanged". Newly selected apps must be
-// connected; an app already selected may stay while it is disconnected.
-async function providersFromBody(body, currentProviders = []) {
-  if (body.providers === undefined) return null;
-  if (!Array.isArray(body.providers)) throw httpError("providers must be a list", 400);
-  const providers = [...new Set(body.providers.map((value) => cleanText(value, 20).toLowerCase()))];
-  const unknown = providers.filter((provider) => !PLAYLIST_PROVIDERS.includes(provider));
-  if (unknown.length) throw httpError(`Unknown app: ${unknown.join(", ")}`, 400);
-  const configured = new Set((await playlistProviderAvailability()).filter((entry) => entry.configured).map((entry) => entry.provider));
-  const unavailable = providers.filter((provider) => !currentProviders.includes(provider) && !configured.has(provider));
-  if (unavailable.length) {
-    throw httpError(`${unavailable.map((provider) => PLAYLIST_PROVIDER_LABELS[provider]).join(", ")} is not connected`, 400);
+// Undefined means "leave the targets unchanged". Accepts either
+// `body.targetConnections` (array of connectionIds or { provider, connectionId })
+// or `body.providers` (array of legacy provider strings or known connectionIds).
+// Newly selected targets must be connected; an already selected target may stay
+// while it is disconnected.
+export async function providersFromBody(body = {}, currentTargets = []) {
+  const rawList = body.targetConnections !== undefined ? body.targetConnections : body.providers;
+  if (rawList === undefined) return null;
+  if (!Array.isArray(rawList)) throw httpError("providers must be a list", 400);
+  const { providers: providerAvail, connections } = await playlistProviderAvailability();
+  const configuredProviders = new Set(providerAvail.filter((entry) => entry.configured).map((entry) => entry.provider));
+  const connectionsById = new Map(connections.map((entry) => [entry.connectionId, entry]));
+  const currentList = (Array.isArray(currentTargets) ? currentTargets : []).map((entry) => (
+    typeof entry === "string"
+      ? { provider: entry, connectionId: "" }
+      : { provider: cleanText(entry.provider, 20).toLowerCase(), connectionId: cleanText(entry.connectionId || entry.connection_id, 120) }
+  ));
+  const currentConnIds = new Set(currentList.map((entry) => entry.connectionId).filter(Boolean));
+  const currentProviderSet = new Set(currentList.map((entry) => entry.provider).filter(Boolean));
+
+  const resolved = [];
+  const seen = new Set();
+  const addTarget = (provider, connectionId) => {
+    const key = `${provider}:${connectionId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    resolved.push({ provider, connectionId });
+  };
+
+  for (const item of rawList) {
+    const isObj = Boolean(item && typeof item === "object");
+    const rawConnId = isObj ? cleanText(item.connectionId || item.connection_id || item.id, 120) : cleanText(item, 120);
+    const rawProvider = isObj ? cleanText(item.provider, 20).toLowerCase() : rawConnId.toLowerCase();
+    const knownConn = rawConnId ? connectionsById.get(rawConnId) : null;
+    if (knownConn) {
+      const storedConnId = knownConn.connectionId.startsWith("legacy:") ? resolveDefaultConnectionId(knownConn.provider) : knownConn.connectionId;
+      if (!knownConn.available && !currentConnIds.has(storedConnId)) {
+        throw httpError(`${knownConn.serverName || PLAYLIST_PROVIDER_LABELS[knownConn.provider]} is not connected`, 400);
+      }
+      addTarget(knownConn.provider, storedConnId);
+      continue;
+    }
+    if (rawConnId && currentConnIds.has(rawConnId)) {
+      const existing = currentList.find((entry) => entry.connectionId === rawConnId);
+      if (existing) addTarget(existing.provider, existing.connectionId);
+      continue;
+    }
+    if (PLAYLIST_PROVIDERS.includes(rawProvider) && (!isObj || !rawConnId)) {
+      if (!currentProviderSet.has(rawProvider) && !configuredProviders.has(rawProvider)) {
+        throw httpError(`${PLAYLIST_PROVIDER_LABELS[rawProvider]} is not connected`, 400);
+      }
+      const existingForProvider = currentList.filter((entry) => entry.provider === rawProvider);
+      if (existingForProvider.length) {
+        for (const entry of existingForProvider) addTarget(entry.provider, entry.connectionId);
+      } else {
+        addTarget(rawProvider, resolveDefaultConnectionId(rawProvider));
+      }
+      continue;
+    }
+    throw httpError(`Unknown app: ${rawConnId || rawProvider}`, 400);
   }
-  return PLAYLIST_PROVIDERS.filter((provider) => providers.includes(provider));
+
+  return resolved.sort((a, b) => (
+    PLAYLIST_PROVIDERS.indexOf(a.provider) - PLAYLIST_PROVIDERS.indexOf(b.provider)
+    || a.connectionId.localeCompare(b.connectionId)
+  ));
 }
 
-function presentProviders(listId) {
-  return selectListTargetsStmt.all(listId).filter((target) => target.desired_state === "present").map((target) => target.provider);
+function presentTargets(listId) {
+  return selectListTargetsStmt.all(listId)
+    .filter((target) => target.desired_state === "present")
+    .map((target) => ({ provider: target.provider, connectionId: target.connection_id || "" }));
 }
 
-// A deselected app keeps its row as 'absent' until the sync deletes its
-// playlist; with no app playlist yet there is nothing to delete.
-function setListTargets(listId, providers, timestamp) {
-  const existing = new Map(selectListTargetsStmt.all(listId).map((target) => [target.provider, target]));
-  for (const provider of providers) {
-    if (existing.has(provider)) {
-      db.prepare("UPDATE personal_list_targets SET desired_state = 'present', updated_at = ? WHERE list_id = ? AND provider = ?").run(timestamp, listId, provider);
+// A deselected target keeps its row as 'absent' until the sync deletes its
+// playlist; with no app playlist yet there is nothing to delete. Supports both
+// `{ provider, connectionId }` entries and legacy bare provider strings.
+export function setListTargets(listId, targets, timestamp) {
+  const existingTargets = selectListTargetsStmt.all(listId);
+  const existingByKey = new Map(existingTargets.map((target) => [`${target.provider}:${target.connection_id || ""}`, target]));
+  const normalized = (Array.isArray(targets) ? targets : []).map((entry) => (
+    typeof entry === "string"
+      ? { provider: cleanText(entry, 20).toLowerCase(), connectionId: resolveDefaultConnectionId(entry) }
+      : { provider: cleanText(entry.provider, 20).toLowerCase(), connectionId: cleanText(entry.connectionId ?? entry.connection_id, 120) }
+  ));
+  const selectedKeys = new Set();
+  for (const target of normalized) {
+    const key = `${target.provider}:${target.connectionId}`;
+    selectedKeys.add(key);
+    if (existingByKey.has(key)) {
+      db.prepare("UPDATE personal_list_targets SET desired_state = 'present', updated_at = ? WHERE list_id = ? AND provider = ? AND connection_id = ?")
+        .run(timestamp, listId, target.provider, target.connectionId);
     } else {
-      db.prepare("INSERT INTO personal_list_targets (list_id, provider, desired_state, created_at, updated_at) VALUES (?, ?, 'present', ?, ?)").run(listId, provider, timestamp, timestamp);
+      db.prepare("INSERT INTO personal_list_targets (list_id, provider, connection_id, desired_state, created_at, updated_at) VALUES (?, ?, ?, 'present', ?, ?)")
+        .run(listId, target.provider, target.connectionId, timestamp, timestamp);
     }
   }
-  for (const [provider, target] of existing) {
-    if (providers.includes(provider) || target.desired_state === "absent") continue;
+  for (const target of existingTargets) {
+    const provider = target.provider;
+    const connectionId = target.connection_id || "";
+    const key = `${provider}:${connectionId}`;
+    if (selectedKeys.has(key) || target.desired_state === "absent") continue;
     if (target.remote_playlist_id) {
-      db.prepare("UPDATE personal_list_targets SET desired_state = 'absent', updated_at = ? WHERE list_id = ? AND provider = ?").run(timestamp, listId, provider);
+      db.prepare("UPDATE personal_list_targets SET desired_state = 'absent', updated_at = ? WHERE list_id = ? AND provider = ? AND connection_id = ?")
+        .run(timestamp, listId, provider, connectionId);
     } else {
-      db.prepare("DELETE FROM personal_list_targets WHERE list_id = ? AND provider = ?").run(listId, provider);
-      db.prepare("DELETE FROM personal_list_item_availability WHERE list_id = ? AND provider = ?").run(listId, provider);
+      db.prepare("DELETE FROM personal_list_targets WHERE list_id = ? AND provider = ? AND connection_id = ?").run(listId, provider, connectionId);
+      db.prepare("DELETE FROM personal_list_item_availability WHERE list_id = ? AND provider = ? AND connection_id = ?").run(listId, provider, connectionId);
     }
   }
 }
@@ -698,7 +832,7 @@ export async function handlePersonalMedia(req, res) {
         if (!current.rule_json) return sendJson(res, { error: "A playlist that picks its items by hand cannot be made automatic", code: "not_automatic" }, 400);
         rule = normalizePlaylistRule(body.rule, current.kind);
       }
-      const providers = await providersFromBody(body, presentProviders(listId));
+      const providers = await providersFromBody(body, presentTargets(listId));
       // Turning it on removes watched items on the next pass (or the rule
       // check below); turning it off keeps earlier hand-offs (decision 56).
       const removeWatched = body.remove_watched === undefined || body.remove_watched === null ? null : (body.remove_watched ? 1 : 0);
@@ -796,9 +930,11 @@ export async function handlePersonalMedia(req, res) {
     // can reach; an app that is no longer connected does not block it.
     if (action === "list-purge") {
       const listId = requireListId(body, { deleted: true });
-      const connected = new Set((await playlistProviderAvailability()).filter((entry) => entry.configured).map((entry) => entry.provider));
+      const availability = await playlistProviderAvailability();
+      const connectedProviders = new Set(availability.providers.filter((entry) => entry.configured).map((entry) => entry.provider));
+      const connectedConns = new Set(availability.connections.filter((entry) => entry.available).map((entry) => entry.connectionId));
       const pending = selectListTargetsStmt.all(listId)
-        .filter((target) => target.remote_playlist_id && connected.has(target.provider))
+        .filter((target) => target.remote_playlist_id && (target.connection_id ? connectedConns.has(target.connection_id) : connectedProviders.has(target.provider)))
         .map((target) => PLAYLIST_PROVIDER_LABELS[target.provider]);
       if (pending.length) {
         schedulePlaylistSync(listId);
@@ -815,6 +951,8 @@ export async function handlePersonalMedia(req, res) {
     if (action === "list-held") {
       const listId = requireListId(body);
       const provider = cleanText(body.provider, 20).toLowerCase();
+      const rawConnId = body.connection_id ?? body.connectionId;
+      const connectionId = rawConnId == null ? null : cleanText(rawConnId, 100);
       const kind = cleanText(body.kind, 20).toLowerCase();
       const decision = cleanText(body.decision, 20).toLowerCase();
       if (!PLAYLIST_PROVIDERS.includes(provider) || !["removals", "delete"].includes(kind) || !["confirm", "discard"].includes(decision)) {
@@ -822,8 +960,8 @@ export async function handlePersonalMedia(req, res) {
       }
       const sync = roleHasWorker(resolveProcessRole());
       const result = decision === "confirm"
-        ? await confirmHeldPlaylistChange(listId, provider, kind, { sync })
-        : await discardHeldPlaylistChange(listId, provider, kind, { sync });
+        ? await confirmHeldPlaylistChange(listId, provider, kind, { sync, connectionId })
+        : await discardHeldPlaylistChange(listId, provider, kind, { sync, connectionId });
       if (result?.status === "not_found") return sendJson(res, { error: "That held change is no longer pending" }, 404);
       bumpDataVersion();
       writeAuditLog("personal.list-held", { detail: { listId, provider, kind, decision } });
@@ -874,12 +1012,13 @@ export async function handlePersonalMedia(req, res) {
 
     // The open Playlists page polls this and reloads only when it changed.
     if (action === "list-stamp") {
-      return sendJson(res, { ok: true, stamp: currentPlaylistsStamp() }, 200);
+      return sendJson(res, { ok: true, stamp: await currentPlaylistsStamp() }, 200);
     }
 
     // App playlists that can be imported (step 7). Reads only.
     if (action === "list-import-candidates") {
-      return sendJson(res, { ok: true, ...(await listPlaylistImportCandidates({ config: await loadMediaConfig() })) }, 200);
+      const connectionId = cleanText(body.connectionId || body.connection_id, 120);
+      return sendJson(res, { ok: true, ...(await listPlaylistImportCandidates({ config: await loadMediaConfig(), connectionId })) }, 200);
     }
 
     // Genres offered by the automatic playlist rule editor (step 8a): TMDB's
@@ -887,9 +1026,8 @@ export async function handlePersonalMedia(req, res) {
     if (action === "list-rule-genres") {
       const kind = cleanText(body.kind, 10).toLowerCase();
       if (!["movie", "tv"].includes(kind)) return sendJson(res, { error: "kind must be movie or tv" }, 400);
-      const catalogues = await readLibraryCatalogues(PLAYLIST_PROVIDERS, await loadMediaConfig());
-      const apps = Object.fromEntries(Object.entries(catalogues).map(([provider, catalogue]) => [provider, { status: catalogue.status, error: catalogue.error || "" }]));
-      return sendJson(res, { ok: true, kind, genres: playlistRuleGenres(kind, catalogues), apps }, 200);
+      const connectionId = cleanText(body.connectionId || body.connection_id, 120);
+      return sendJson(res, { ok: true, ...(await readPlaylistRuleGenres({ kind, config: await loadMediaConfig(), connectionId })) }, 200);
     }
 
     // Links the picked app playlists and runs their first sync (step 7).

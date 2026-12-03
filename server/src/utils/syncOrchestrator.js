@@ -3,7 +3,6 @@ import { markEmbyPlayed, markEmbyUnplayed, setEmbyProgress } from "./embyClient.
 import { markJellyfinPlayed, markJellyfinUnplayed, setJellyfinProgress } from "./jellyfinClient.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { minResumePositionMs, watchedThresholdPercent } from "./tuning.js";
-import { canReceiveState, canSendState } from "./syncRoles.js";
 import { dispatchTrackerWatchState, primeTrackerWatchStateIntents } from "./trackerDispatcher.js";
 import {
   BACKGROUND_SYNC_PROGRESS_MAX_OWNER_MS,
@@ -25,7 +24,6 @@ import { createPerUserState } from "./perUserState.js";
 import { getUserContext, runWithUserContext } from "./userContext.js";
 import { resumeProgressBlockedByPlaystate } from "./resumeAuthority.js";
 import {
-  PLEX_ALREADY_MATCHING_DETAIL,
   TARGET_DECISIONS,
   normalizeWatchSyncIntent,
   resolveWatchSyncIntent,
@@ -35,7 +33,23 @@ import { compoundEpisodeForMedia } from "./compoundEpisode.js";
 import { brandEnv } from "./brandEnv.js";
 import { resolveOrderWatch } from "./episodeOrderWatch.js";
 import { isTrackerProvider, trackerProviderForSource } from "./trackers/registry.js";
-import { getProviderLibrarySelection } from "./librarySelection.js";
+import { providerItemScopeKey } from "./providerItemIds.js";
+import {
+  allSyncDestinationsDisabled,
+  canSourceSendState,
+  formatTargetList,
+  getTargetConnectionsForSource,
+  getTargetsForSource,
+  inboundTargetConnectionId,
+  railRefreshKey,
+  summarizeProgressResults,
+  summarizeResults,
+  targetCacheKeys,
+  targetScopeKey,
+  targetsForMedia,
+} from "./syncConnectionRouting.js";
+
+export { getTargetsForSource, getTargetConnectionsForSource, targetScopeKey };
 
 const LOOP_CACHE_TTL_SECONDS = 60;
 const LOOP_WINDOW_MS = 15_000;
@@ -354,72 +368,6 @@ export function finishDispatchTracking(tracking) {
   scheduleDispatchIdleIfComplete();
 }
 
-const TARGETS_BY_SOURCE = {
-  plex: ["emby", "jellyfin"],
-  plex_initial_sync: ["emby", "jellyfin"],
-  emby: ["plex", "jellyfin"],
-  emby_initial_sync: ["plex", "jellyfin"],
-  jellyfin: ["plex", "emby"],
-  jellyfin_initial_sync: ["plex", "emby"],
-  manual: ["plex", "emby", "jellyfin"],
-  force_sync: ["plex", "emby", "jellyfin"],
-  trakt_import: ["plex", "emby", "jellyfin"],
-  tautulli_import: ["plex", "emby", "jellyfin"],
-  netflix_import: ["plex", "emby", "jellyfin"],
-  trakt_current: ["plex", "emby", "jellyfin"],
-};
-
-export function getTargetsForSource(source = "manual", config = {}, stateType = "watched") {
-  const baseSource = String(source).trim().toLowerCase();
-  if (baseSource.startsWith("restore")) {
-    // A restore is an explicit authoritative projection. It must not inherit
-    // a normal server's source/destination role and silently omit the very
-    // app it is meant to repair.
-    return ["plex", "emby", "jellyfin"].filter((platform) => !config[platform]?.disabled);
-  }
-  let targets = TARGETS_BY_SOURCE[baseSource];
-  if (!targets) {
-    // Fallback: target all platforms except the source itself
-    targets = ["plex", "emby", "jellyfin"].filter((platform) => !baseSource.startsWith(platform));
-  }
-  return targets.filter((t) => !config[t]?.disabled && canReceiveState(config, t, stateType));
-}
-
-// A server that has never actually been connected shouldn't be dispatched to
-// at all - canReceiveState only governs sync *direction* for an
-// already-configured server, so without this check an unconfigured target
-// still got attempted and reported as an "error" (the low-level
-// plexClient/embyClient/jellyfinClient throws "Missing <server>
-// baseUrl/token") instead of being excluded the same way a disabled server
-// already is. Mirrors the equivalent presence checks already used by
-// media.js's target list and mediaForceSync.js's sourceConfigured(). This is
-// deliberately not folded into getTargetsForSource itself: that function is
-// pure routing (which platforms exist for this source, with sensible
-// defaults for a missing config) and is used standalone elsewhere; actual
-// dispatch readiness only matters for targetsForMedia's callers below.
-function isServerConfigured(config, server) {
-  const section = config?.[server] || {};
-  const hasCreds = server === "plex"
-    ? Boolean(section.baseUrl && section.token)
-    : Boolean(section.baseUrl && section.apiKey && section.userId);
-  if (!hasCreds) return false;
-  if (config?.libraryMonitoring || section.libraryMonitoringEnforced || Array.isArray(section.monitoredLibraryIds)) {
-    return getProviderLibrarySelection(config, server).hasSelectedLibraries;
-  }
-  return true;
-}
-
-function targetsForMedia(media, config, stateType) {
-  const targets = getTargetsForSource(media.source, config, stateType).filter((t) => isServerConfigured(config, t));
-  if (!Array.isArray(media.syncTargets)) return targets;
-  const requested = new Set(media.syncTargets.map((target) => String(target).trim().toLowerCase()).filter(Boolean));
-  return targets.filter((target) => requested.has(target));
-}
-
-function allSyncDestinationsDisabled(config = {}) {
-  return ["plex", "emby", "jellyfin"].every((platform) => config?.[platform]?.disabled === true);
-}
-
 function restoreSource(media = {}) {
   return String(media.source || "").trim().toLowerCase().startsWith("restore");
 }
@@ -441,8 +389,15 @@ function providerItemsForMedia(media = {}) {
   for (const observation of listActiveUpNextProviderItems()) {
     const normalized = normalizeUpNextCandidate(observation);
     if (!upNextIdentityAliases(normalized).some((alias) => aliases.has(alias))) continue;
+    const obsConnId = String(observation.connectionId || observation.connection_id || "").trim();
     for (const [provider, ids] of Object.entries(normalized.provider_items || {})) {
-      hints[provider] = [...new Set([...(hints[provider] || []), ...ids.map(String).filter(Boolean)])].sort();
+      const cleanIds = ids.map(String).filter(Boolean);
+      if (!cleanIds.length) continue;
+      const cleanProvider = String(provider || "").trim().toLowerCase();
+      const hintKey = obsConnId && obsConnId.toLowerCase() !== `legacy:${cleanProvider}`
+        ? providerItemScopeKey(cleanProvider, { connectionId: obsConnId })
+        : cleanProvider;
+      hints[hintKey] = [...new Set([...(hints[hintKey] || []), ...cleanIds])].sort();
     }
   }
   if (!Object.keys(hints).length) return media;
@@ -517,39 +472,58 @@ export function outboundStateLeaseIdentity(media = {}) {
   return titleKey ? `${type}:title:${titleKey}` : `${type}:unknown`;
 }
 
-export function outboundStateLeaseKey(media, target) {
-  return `played-state:${String(target || "unknown").toLowerCase()}:${outboundStateLeaseIdentity(media)}`;
+export function outboundStateLeaseKey(media, target, options = {}) {
+  return `played-state:${targetScopeKey(target, options)}:${outboundStateLeaseIdentity(media)}`;
+}
+
+function resolveTargetConfig(target, config) {
+  if (target && typeof target === "object") {
+    const provider = String(target.provider || target.target || "").trim().toLowerCase();
+    return { provider, section: target.config || config?.[provider] || {} };
+  }
+  const provider = String(target || "").trim().toLowerCase();
+  return { provider, section: config?.[provider] || {} };
 }
 
 // Pins the resolved intent onto the payload the provider adapters receive, so
 // an adapter's own policy guard can never disagree with the routing decision
 // this module already made for the same action.
-function mediaWithLane(media, lane = "sync") {
-  return { ...media, lane, syncIntent: resolveWatchSyncIntent(media) };
+function mediaWithLane(media, lane = "sync", provider = "", section = null) {
+  return {
+    ...media,
+    lane,
+    syncIntent: resolveWatchSyncIntent(media),
+    ...(provider === "plex" && typeof section?.historicalWatchedSync === "boolean"
+      ? { targetHistoricalWatchedSync: section.historicalWatchedSync }
+      : {}),
+  };
 }
 
 function clientFor(target, config, media, lane = "sync") {
-  const outboundMedia = mediaWithLane(media, lane);
-  if (target === "plex") return () => markPlexPlayed(config.plex, outboundMedia);
-  if (target === "emby") return () => markEmbyPlayed(config.emby, outboundMedia);
-  if (target === "jellyfin") return () => markJellyfinPlayed(config.jellyfin, outboundMedia);
-  throw new Error(`Unknown sync target: ${target}`);
+  const { provider, section } = resolveTargetConfig(target, config);
+  const outboundMedia = mediaWithLane(media, lane, provider, section);
+  if (provider === "plex") return () => markPlexPlayed(section, outboundMedia);
+  if (provider === "emby") return () => markEmbyPlayed(section, outboundMedia);
+  if (provider === "jellyfin") return () => markJellyfinPlayed(section, outboundMedia);
+  throw new Error(`Unknown sync target: ${provider}`);
 }
 
 function clientUnplayedFor(target, config, media, lane = "sync") {
-  const outboundMedia = mediaWithLane(media, lane);
-  if (target === "plex") return () => markPlexUnplayed(config.plex, outboundMedia);
-  if (target === "emby") return () => markEmbyUnplayed(config.emby, outboundMedia);
-  if (target === "jellyfin") return () => markJellyfinUnplayed(config.jellyfin, outboundMedia);
-  throw new Error(`Unknown sync target: ${target}`);
+  const { provider, section } = resolveTargetConfig(target, config);
+  const outboundMedia = mediaWithLane(media, lane, provider, section);
+  if (provider === "plex") return () => markPlexUnplayed(section, outboundMedia);
+  if (provider === "emby") return () => markEmbyUnplayed(section, outboundMedia);
+  if (provider === "jellyfin") return () => markJellyfinUnplayed(section, outboundMedia);
+  throw new Error(`Unknown sync target: ${provider}`);
 }
 
 function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false } = {}) {
-  const outboundMedia = mediaWithLane(media, lane);
-  if (target === "plex") return () => setPlexProgress(config.plex, outboundMedia, { protectNewerView });
-  if (target === "emby") return () => setEmbyProgress(config.emby, outboundMedia);
-  if (target === "jellyfin") return () => setJellyfinProgress(config.jellyfin, outboundMedia);
-  throw new Error(`Unknown sync target: ${target}`);
+  const { provider, section } = resolveTargetConfig(target, config);
+  const outboundMedia = mediaWithLane(media, lane, provider, section);
+  if (provider === "plex") return () => setPlexProgress(section, outboundMedia, { protectNewerView });
+  if (provider === "emby") return () => setEmbyProgress(section, outboundMedia);
+  if (provider === "jellyfin") return () => setJellyfinProgress(section, outboundMedia);
+  throw new Error(`Unknown sync target: ${provider}`);
 }
 
 export function shouldSyncResumeProgress(media = {}) {
@@ -564,71 +538,29 @@ export function shouldSyncResumeProgress(media = {}) {
   return true;
 }
 
-function normalizeCachePart(value) {
-  return String(value ?? "none").trim().toLowerCase().replace(/[^a-z0-9._:-]+/g, "-");
-}
-
-function mediaCacheParts(media) {
-  const coordinates = [
-    normalizeCachePart(media.type),
-    normalizeCachePart(media.season),
-    normalizeCachePart(media.episode),
-  ].join(":");
-
-  // Emby/Jellyfin can send a played callback without provider ids. Their
-  // native item id is still stable across the outbound mark and the callback,
-  // so keep it alongside the provider/title fallbacks for echo detection.
-  const itemKey = media.itemId ? `${coordinates}:item:${normalizeCachePart(media.itemId)}` : "";
-
-  const providerKeys = Object.entries(media.ids || {})
-    .filter(([, value]) => Boolean(value))
-    .map(([provider, value]) => `${coordinates}:${normalizeCachePart(provider)}:${normalizeCachePart(value)}`);
-
-  // The title key is always included, never only as a fallback. An outbound
-  // sync for a record Plembfin holds no provider ids for claims title keys,
-  // while the echo the target server sends back carries that server's own
-  // imdb/tmdb/tvdb ids and so checks provider keys. With no key the two forms
-  // share, the echo reads as a fresh event and the state bounces between
-  // platforms until something else stops it.
-  //
-  // Built from a canonicalized show/movie title, not the raw title string:
-  // one source can format the same episode as "Show (2025) - S01E02" while
-  // another reports it as "Show - S01E02" (a trailing year only one side
-  // carries). A raw-string key treats those as two different items, so an
-  // outbound mark claimed under one source's title is never recognized when
-  // the echo comes back formatted the other source's way - the echo then
-  // reads as a brand-new watch and gets inserted as a duplicate.
-  const rawTitleForKey = media.type === "episode"
-    ? (media.show_title || media.showTitle || showTitleFrom(media.title || ""))
-    : media.title;
-  const canonicalTitleForKey = rawTitleForKey
-    ? (media.type === "episode" ? canonicalShowTitleKey(rawTitleForKey) : canonicalTitleKey(rawTitleForKey))
-    : "";
-  const titleKey = canonicalTitleForKey ? `${coordinates}:title:${canonicalTitleForKey}` : "";
-  return [...new Set([itemKey, ...providerKeys, titleKey].filter(Boolean))];
-}
-
-function targetCacheKeys(media, target, prefix = "loop") {
-  return mediaCacheParts(media).map((part) => `${prefix}:${part}:target:${normalizeCachePart(target)}`);
-}
-
 // Atomically checks whether `media` was recently synced to the incoming
 // source (i.e. this webhook is an echo of our own outbound sync) and, if not,
 // claims cache keys for the outbound `targets` so a later echo from one of
 // them is recognized. Both steps run in a single DB transaction (see
 // loopStore.checkAndClaim) so two overlapping calls for the same media can't
 // both pass the check before either claim becomes visible.
-function checkAndClaimLoop(media, target, targets, kv, prefix = "loop") {
-  const checkKeys = targetCacheKeys(media, target, prefix);
+function checkAndClaimLoop(media, target, targets, kv, prefix = "loop", options = {}) {
+  const sourceConnId = inboundTargetConnectionId(media, target, options);
+  const checkKeys = targetCacheKeys(media, target, prefix, { connectionId: sourceConnId });
   if (!kv?.checkAndClaim || !checkKeys.length) return false;
 
   try {
     const claimKeys = targets.flatMap((t) => targetCacheKeys(media, t, prefix));
     const { loopDetected } = kv.checkAndClaim(checkKeys, claimKeys, LOOP_CACHE_TTL_SECONDS, LOOP_WINDOW_MS);
     if (loopDetected) {
-      console.log("(log) Echo loop caught, stopping propagation.", { source: media.source, prefix });
+      console.log("(log) Echo loop caught, stopping propagation.", { source: media.source, sourceConnectionId: sourceConnId || undefined, prefix });
     } else if (claimKeys.length) {
-      console.log("Loop cache primed for outbound targets", { keys: claimKeys.length, source: media.source, targets, prefix });
+      console.log("Loop cache primed for outbound targets", {
+        keys: claimKeys.length,
+        source: media.source,
+        targets: targets.map((t) => targetScopeKey(t)),
+        prefix,
+      });
     }
     return loopDetected;
   } catch (error) {
@@ -653,24 +585,24 @@ const OUTBOUND_MARK_PREFIX = "mark";
 const OUTBOUND_UP_NEXT_NUDGE_TTL_SECONDS = 15 * 60;
 const OUTBOUND_UP_NEXT_NUDGE_PREFIX = "up_next_nudge";
 
-export async function recordOutboundPlayedMarks(media, targets = [], kv) {
+export async function recordOutboundPlayedMarks(media, targets = [], kv, options = {}) {
   if (!kv || !targets.length) return;
   const now = Date.now();
   for (const target of targets) {
-    for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX)) {
+    for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX, options)) {
       try {
         await kv.put(key, now, { expirationTtl: OUTBOUND_MARK_TTL_SECONDS });
       } catch (error) {
-        console.error("Failed to record outbound played mark", { target, error });
+        console.error("Failed to record outbound played mark", { target: targetScopeKey(target, options), error });
       }
     }
   }
 }
 
-export async function recordOutboundJellyfinNextUpNudge(media, kv) {
+export async function recordOutboundJellyfinNextUpNudge(media, kv, options = {}) {
   if (!kv) return;
   const now = Date.now();
-  for (const key of targetCacheKeys(media, "jellyfin", OUTBOUND_UP_NEXT_NUDGE_PREFIX)) {
+  for (const key of targetCacheKeys(media, "jellyfin", OUTBOUND_UP_NEXT_NUDGE_PREFIX, options)) {
     try {
       await kv.put(key, now, { expirationTtl: OUTBOUND_UP_NEXT_NUDGE_TTL_SECONDS });
     } catch (error) {
@@ -682,10 +614,13 @@ export async function recordOutboundJellyfinNextUpNudge(media, kv) {
 export async function isRecentOutboundJellyfinNextUpNudge(media, kv, {
   now = Date.now(),
   windowMs = 10 * 60 * 1000,
+  connectionId,
+  serverId,
 } = {}) {
   if (!kv) return false;
+  const connId = inboundTargetConnectionId(media, "jellyfin", connectionId !== undefined ? { connectionId, serverId } : {});
   let newest = 0;
-  for (const key of targetCacheKeys(media, "jellyfin", OUTBOUND_UP_NEXT_NUDGE_PREFIX)) {
+  for (const key of targetCacheKeys(media, "jellyfin", OUTBOUND_UP_NEXT_NUDGE_PREFIX, { connectionId: connId })) {
     try {
       const value = Number(await kv.get(key));
       if (Number.isFinite(value) && value > newest) newest = value;
@@ -707,35 +642,31 @@ export async function isRecentOutboundJellyfinNextUpNudge(media, kv, {
 // AG). This marker is keyed by the provider item id only, so a same-title show
 // at the same coordinate is never covered, and it is short-lived.
 const OUTBOUND_RAIL_REFRESH_TTL_SECONDS = 15 * 60;
-const OUTBOUND_RAIL_REFRESH_PREFIX = "rail_refresh";
 
-function railRefreshKey(media, target) {
-  const itemId = String(media?.itemId || media?.provider_item_id || "").trim();
-  if (!itemId || !target) return "";
-  return `${OUTBOUND_RAIL_REFRESH_PREFIX}:item:${normalizeCachePart(itemId)}:target:${normalizeCachePart(target)}`;
-}
-
-export async function recordOutboundRailRefresh(media, target, kv) {
-  const key = railRefreshKey(media, target);
+export async function recordOutboundRailRefresh(media, target, kv, options = {}) {
+  const key = railRefreshKey(media, target, options);
   if (!kv || !key) return;
   try {
     await kv.put(key, Date.now(), { expirationTtl: OUTBOUND_RAIL_REFRESH_TTL_SECONDS });
   } catch (error) {
-    console.error("Failed to record outbound rail refresh", { target, error });
+    console.error("Failed to record outbound rail refresh", { target: targetScopeKey(target, options), error });
   }
 }
 
 export async function isRecentOutboundRailRefresh(media, target, kv, {
   now = Date.now(),
   windowMs = 2 * 60 * 1000,
+  connectionId,
+  serverId,
 } = {}) {
-  const key = railRefreshKey(media, target);
+  const connId = inboundTargetConnectionId(media, target, connectionId !== undefined ? { connectionId, serverId } : {});
+  const key = railRefreshKey(media, target, { connectionId: connId });
   if (!kv || !key) return false;
   let markedAt = 0;
   try {
     markedAt = Number(await kv.get(key));
   } catch (error) {
-    console.error("Failed to read outbound rail refresh", { target, error });
+    console.error("Failed to read outbound rail refresh", { target: targetScopeKey(target, { connectionId: connId }), error });
     return false;
   }
   const receivedAt = Number(now);
@@ -748,13 +679,14 @@ export async function isRecentOutboundRailRefresh(media, target, kv, {
 // re-mark is not mistaken for a delayed echo of the original outbound mark.
 // Keep the marker when the unwatch itself was identified as our own echo; the
 // old played callback may still be in flight in that case.
-export async function clearOutboundPlayedMarks(media, target, kv) {
+export async function clearOutboundPlayedMarks(media, target, kv, options = {}) {
   if (!kv?.delete || !target) return;
-  for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX)) {
+  const connId = inboundTargetConnectionId(media, target, options);
+  for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX, { connectionId: connId })) {
     try {
       await kv.delete(key);
     } catch (error) {
-      console.error("Failed to clear outbound played mark", { target, error });
+      console.error("Failed to clear outbound played mark", { target: targetScopeKey(target, { connectionId: connId }), error });
     }
   }
 }
@@ -766,15 +698,15 @@ export async function clearOutboundPlayedMarks(media, target, kv) {
 const OUTBOUND_UNPLAYED_MARK_PREFIX = "unmark";
 const OUTBOUND_PROGRESS_MARK_PREFIX = "progress_loop";
 
-export async function recordOutboundUnplayedMarks(media, targets = [], kv) {
+export async function recordOutboundUnplayedMarks(media, targets = [], kv, options = {}) {
   if (!kv || !targets.length) return;
   const now = Date.now();
   for (const target of targets) {
-    for (const key of targetCacheKeys(media, target, OUTBOUND_UNPLAYED_MARK_PREFIX)) {
+    for (const key of targetCacheKeys(media, target, OUTBOUND_UNPLAYED_MARK_PREFIX, options)) {
       try {
         await kv.put(key, now, { expirationTtl: OUTBOUND_MARK_TTL_SECONDS });
       } catch (error) {
-        console.error("Failed to record outbound unplayed mark", { target, error });
+        console.error("Failed to record outbound unplayed mark", { target: targetScopeKey(target, options), error });
       }
     }
   }
@@ -785,58 +717,61 @@ export async function recordOutboundUnplayedMarks(media, targets = [], kv) {
 // "unplayed" webhook even though the user did not clear the watched flag. Keep
 // a short-lived marker so the webhook path can distinguish that acknowledgement
 // from a genuine Mark Unplayed action.
-export async function recordOutboundProgressMarks(media, targets = [], kv) {
+export async function recordOutboundProgressMarks(media, targets = [], kv, options = {}) {
   if (!kv || !targets.length) return;
   const now = Date.now();
   for (const target of targets) {
-    for (const key of targetCacheKeys(media, target, OUTBOUND_PROGRESS_MARK_PREFIX)) {
+    for (const key of targetCacheKeys(media, target, OUTBOUND_PROGRESS_MARK_PREFIX, options)) {
       try {
         await kv.put(key, now, { expirationTtl: LOOP_CACHE_TTL_SECONDS });
       } catch (error) {
-        console.error("Failed to record outbound progress mark", { target, error });
+        console.error("Failed to record outbound progress mark", { target: targetScopeKey(target, options), error });
       }
     }
   }
 }
 
 // Newest time plembfin itself marked `media` played on `target`, or 0.
-export async function lastOutboundPlayedMarkAt(media, target, kv) {
+export async function lastOutboundPlayedMarkAt(media, target, kv, options = {}) {
   if (!kv) return 0;
+  const connId = inboundTargetConnectionId(media, target, options);
   let newest = 0;
-  for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX)) {
+  for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX, { connectionId: connId })) {
     try {
       const value = Number(await kv.get(key));
       if (Number.isFinite(value) && value > newest) newest = value;
     } catch (error) {
-      console.error("Failed to read outbound played mark", { target, error });
+      console.error("Failed to read outbound played mark", { target: targetScopeKey(target, { connectionId: connId }), error });
     }
   }
   return newest;
 }
 
-export async function lastOutboundUnplayedMarkAt(media, target, kv) {
+export async function lastOutboundUnplayedMarkAt(media, target, kv, options = {}) {
   if (!kv) return 0;
+  const connId = inboundTargetConnectionId(media, target, options);
   let newest = 0;
-  for (const key of targetCacheKeys(media, target, OUTBOUND_UNPLAYED_MARK_PREFIX)) {
+  for (const key of targetCacheKeys(media, target, OUTBOUND_UNPLAYED_MARK_PREFIX, { connectionId: connId })) {
     try {
       const value = Number(await kv.get(key));
       if (Number.isFinite(value) && value > newest) newest = value;
     } catch (error) {
-      console.error("Failed to read outbound unplayed mark", { target, error });
+      console.error("Failed to read outbound unplayed mark", { target: targetScopeKey(target, { connectionId: connId }), error });
     }
   }
   return newest;
 }
 
-export async function lastOutboundProgressMarkAt(media, target, kv) {
+export async function lastOutboundProgressMarkAt(media, target, kv, options = {}) {
   if (!kv) return 0;
+  const connId = inboundTargetConnectionId(media, target, options);
   let newest = 0;
-  for (const key of targetCacheKeys(media, target, OUTBOUND_PROGRESS_MARK_PREFIX)) {
+  for (const key of targetCacheKeys(media, target, OUTBOUND_PROGRESS_MARK_PREFIX, { connectionId: connId })) {
     try {
       const value = Number(await kv.get(key));
       if (Number.isFinite(value) && value > newest) newest = value;
     } catch (error) {
-      console.error("Failed to read outbound progress mark", { target, error });
+      console.error("Failed to read outbound progress mark", { target: targetScopeKey(target, { connectionId: connId }), error });
     }
   }
   return newest;
@@ -845,8 +780,11 @@ export async function lastOutboundProgressMarkAt(media, target, kv) {
 export async function isRecentOutboundUnplayedFlagEcho(media, target, kv, {
   now = Date.now(),
   windowMs = 10 * 60 * 1000,
+  connectionId,
+  serverId,
 } = {}) {
-  const ownMarkAt = await lastOutboundUnplayedMarkAt(media, target, kv);
+  const scopeOpts = connectionId !== undefined ? { connectionId, serverId } : {};
+  const ownMarkAt = await lastOutboundUnplayedMarkAt(media, target, kv, scopeOpts);
   if (!ownMarkAt) return false;
   const receivedAt = Number(now);
   return Number.isFinite(receivedAt) && receivedAt >= ownMarkAt && receivedAt - ownMarkAt <= windowMs;
@@ -855,8 +793,11 @@ export async function isRecentOutboundUnplayedFlagEcho(media, target, kv, {
 export async function isRecentOutboundProgressEcho(media, target, kv, {
   now = Date.now(),
   windowMs = LOOP_WINDOW_MS,
+  connectionId,
+  serverId,
 } = {}) {
-  const ownMarkAt = await lastOutboundProgressMarkAt(media, target, kv);
+  const scopeOpts = connectionId !== undefined ? { connectionId, serverId } : {};
+  const ownMarkAt = await lastOutboundProgressMarkAt(media, target, kv, scopeOpts);
   if (!ownMarkAt) return false;
   const receivedAt = Number(now);
   return Number.isFinite(receivedAt) && receivedAt >= ownMarkAt && receivedAt - ownMarkAt <= windowMs;
@@ -869,8 +810,11 @@ export async function isRecentOutboundProgressEcho(media, target, kv, {
 export async function isRecentOutboundPlayedEcho(media, target, kv, {
   now = Date.now(),
   windowMs = 10 * 60 * 1000,
+  connectionId,
+  serverId,
 } = {}) {
-  const ownMarkAt = await lastOutboundPlayedMarkAt(media, target, kv);
+  const scopeOpts = connectionId !== undefined ? { connectionId, serverId } : {};
+  const ownMarkAt = await lastOutboundPlayedMarkAt(media, target, kv, scopeOpts);
   if (!ownMarkAt) return false;
 
   const receivedAt = Number(now);
@@ -883,223 +827,6 @@ export async function isRecentOutboundPlayedEcho(media, target, kv, {
 export async function isRecentOutboundPlayedFlagEcho(media, target, kv, options = {}) {
   if (!media?.playedFlagOnly) return false;
   return isRecentOutboundPlayedEcho(media, target, kv, options);
-}
-
-// `policyStates` carries targets the provider matrix removed before dispatch
-// (see watchSyncPolicy.js). They are real, reported outcomes - not failures,
-// and never retryable - so they belong in targetStates and in the summary text,
-// but must not be counted as errors or as missing library items.
-function summarizeResults(targets, results, policyStates = []) {
-  const successfulTargets = [];
-  const alreadyMatchingTargets = [];
-  const failedTargets = [];
-  const missingTargets = [];
-  const deferredTargets = [];
-  const policySkippedTargets = policyStates.map((entry) => entry.target);
-  const targetStates = policyStates.map((entry) => ({
-    target: entry.target,
-    status: "skipped",
-    decision: entry.decision || TARGET_DECISIONS.SKIPPED_BY_POLICY,
-    detail: entry.detail || "Skipped by the configured sync policy",
-  }));
-
-  if (!targets.length && !policySkippedTargets.length) {
-    return {
-      status: "skipped",
-      details: "No enabled sync destinations.",
-      targetStates,
-    };
-  }
-
-  results.forEach((result, index) => {
-    const target = targets[index];
-    if (result.status === "rejected") {
-      failedTargets.push(target);
-      targetStates.push({ target, status: "error", decision: TARGET_DECISIONS.FAILED, detail: String(result.reason?.message || result.reason) });
-      return;
-    }
-
-    if (result.value?.status === "skipped_by_policy") {
-      policySkippedTargets.push(target);
-      targetStates.push({
-        target,
-        status: "skipped",
-        decision: TARGET_DECISIONS.SKIPPED_BY_POLICY,
-        detail: result.value?.detail || "Skipped by the configured sync policy",
-      });
-      return;
-    }
-
-    if (result.value?.status === "not_found") {
-      missingTargets.push(target);
-      targetStates.push({
-        target,
-        status: "skipped",
-        decision: TARGET_DECISIONS.UNSUPPORTED,
-        detail: result.value?.detail || "No matching item found",
-      });
-      return;
-    }
-
-    if (result.value?.deferred || result.value?.status === "deferred") {
-      deferredTargets.push(target);
-      targetStates.push({ target, status: "skipped", detail: result.value?.detail || "A newer state took precedence" });
-      return;
-    }
-
-    // The provider already agreed with Plembfin, so no write was made. That is
-    // the desired end state, not a skip to retry - and for Plex it is what
-    // keeps a reconcile pass from refreshing its activity timestamp forever.
-    if (result.value?.status === "already_matching") {
-      alreadyMatchingTargets.push(target);
-      successfulTargets.push(target);
-      targetStates.push({
-        target,
-        status: "success",
-        decision: TARGET_DECISIONS.ALREADY_MATCHING,
-        detail: result.value?.detail || PLEX_ALREADY_MATCHING_DETAIL,
-        itemId: result.value?.itemId || "",
-        itemIds: Array.isArray(result.value?.itemIds) ? result.value.itemIds : undefined,
-      });
-      return;
-    }
-
-    successfulTargets.push(target);
-    targetStates.push({
-      target,
-      status: "success",
-      decision: TARGET_DECISIONS.SENT,
-      detail: [result.value?.httpStatus ? `${result.value.httpStatus} OK` : "Marked played", result.value?.progressClearError && `resume progress not cleared (${result.value.progressClearError})`].filter(Boolean).join("; "),
-      itemId: result.value?.itemId || "",
-      itemIds: Array.isArray(result.value?.itemIds) ? result.value.itemIds : undefined,
-      httpStatus: result.value?.httpStatus || null,
-    });
-  });
-
-  const policyNote = policySkippedTargets.length
-    ? `${formatTargets(policySkippedTargets)} skipped by the historical sync policy`
-    : "";
-  const matchNote = alreadyMatchingTargets.length
-    ? `${formatTargets(alreadyMatchingTargets)} already matching`
-    : "";
-
-  if (failedTargets.length) {
-    return {
-      status: successfulTargets.length ? "partial" : "error",
-      details: [`Synced to ${formatTargets(successfulTargets)}; failed ${formatTargets(failedTargets)}`, matchNote, policyNote].filter(Boolean).join("; "),
-      targetStates,
-      deferred: deferredTargets.length > 0,
-    };
-  }
-
-  if (missingTargets.length || deferredTargets.length) {
-    const skippedTargets = [...missingTargets, ...deferredTargets];
-    return {
-      status: successfulTargets.length ? "partial" : "skipped",
-      details: [
-        deferredTargets.length
-          ? `Synced to ${formatTargets(successfulTargets)}; held ${formatTargets(skippedTargets)} for a newer state`
-          : `Synced to ${formatTargets(successfulTargets)}; no match on ${formatTargets(missingTargets)}`,
-        matchNote,
-        policyNote,
-      ].filter(Boolean).join("; "),
-      targetStates,
-      deferred: deferredTargets.length > 0,
-    };
-  }
-
-  if (policySkippedTargets.length) {
-    return {
-      status: successfulTargets.length ? "partial" : "skipped",
-      details: successfulTargets.length
-        ? [`Synced to ${formatTargets(successfulTargets)}`, matchNote, policyNote].filter(Boolean).join("; ")
-        : policyNote,
-      targetStates,
-    };
-  }
-
-  return {
-    status: "success",
-    details: [`Successfully synced to ${formatTargets(successfulTargets)}`, matchNote].filter(Boolean).join("; "),
-    targetStates,
-  };
-}
-
-function summarizeProgressResults(targets, results) {
-  const successfulTargets = [];
-  const failedTargets = [];
-  const missingTargets = [];
-  const skippedTargets = [];
-  const targetStates = [];
-
-  if (!targets.length) {
-    return {
-      status: "skipped",
-      details: "No enabled sync destinations for resume progress.",
-      targetStates,
-    };
-  }
-
-  results.forEach((result, index) => {
-    const target = targets[index];
-    if (result.status === "rejected") {
-      failedTargets.push(target);
-      targetStates.push({ target, status: "error", detail: String(result.reason?.message || result.reason) });
-      return;
-    }
-
-    if (result.value?.status === "not_found") {
-      missingTargets.push(target);
-      targetStates.push({ target, status: "skipped", detail: "No matching item found" });
-      return;
-    }
-
-    if (result.value?.status === "skipped") {
-      skippedTargets.push(target);
-      targetStates.push({ target, status: "skipped", detail: result.value?.detail || "Progress update skipped" });
-      return;
-    }
-
-    successfulTargets.push(target);
-    targetStates.push({
-      target,
-      status: "success",
-      detail: result.value?.positionMs ? `Resume set to ${Math.round(result.value.positionMs / 1000)}s` : "Resume position updated",
-      itemId: result.value?.itemId || "",
-      itemIds: Array.isArray(result.value?.itemIds) ? result.value.itemIds : undefined,
-      positionMs: result.value?.positionMs ?? null,
-      httpStatus: result.value?.httpStatus || null,
-    });
-  });
-
-  if (failedTargets.length) {
-    return {
-      status: successfulTargets.length ? "partial" : "error",
-      details: `Progress synced to ${formatTargets(successfulTargets)}; failed ${formatTargets(failedTargets)}`,
-      targetStates,
-    };
-  }
-
-  if (missingTargets.length || skippedTargets.length) {
-    return {
-      status: successfulTargets.length ? "partial" : "skipped",
-      details: `Progress synced to ${formatTargets(successfulTargets)}; no update on ${formatTargets([...missingTargets, ...skippedTargets])}`,
-      targetStates,
-    };
-  }
-
-  return {
-    status: "success",
-    details: `Successfully synced resume progress to ${formatTargets(successfulTargets)}`,
-    targetStates,
-  };
-}
-
-function formatTargets(targets) {
-  const labels = targets.map((target) => target.charAt(0).toUpperCase() + target.slice(1));
-  if (!labels.length) return "no targets";
-  if (labels.length === 1) return labels[0];
-  return `${labels.slice(0, -1).join(", ")} & ${labels.at(-1)}`;
 }
 
 function deferredDispatchSummary(details = "A newer local/outbound state took precedence") {
@@ -1176,23 +903,19 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
   if (!trackerStates.length) return summary;
   const normalized = trackerStates.map((entry) => ({ ...entry, status: entry.status === "failed" ? "error" : entry.status === "not_found" ? "skipped" : entry.status }));
   const targetStates = [...(summary.targetStates || []), ...normalized];
-  const successes = targetStates.filter((entry) => entry.status === "success").map((entry) => entry.target);
-  const failures = targetStates.filter((entry) => entry.status === "error").map((entry) => entry.target);
+  const successes = targetStates.filter((entry) => entry.status === "success");
+  const failures = targetStates.filter((entry) => entry.status === "error");
   const skippedStates = targetStates.filter((entry) => entry.status === "skipped");
-  const skipped = skippedStates.map((entry) => entry.target);
+  const skipped = skippedStates;
   // A deliberate policy skip must not be reported as "no match" - that reads as
   // a broken library match rather than the choice the user actually made.
-  const policySkipped = skippedStates
-    .filter((entry) => entry.decision === TARGET_DECISIONS.SKIPPED_BY_POLICY)
-    .map((entry) => entry.target);
-  const unmatched = skippedStates
-    .filter((entry) => entry.decision !== TARGET_DECISIONS.SKIPPED_BY_POLICY)
-    .map((entry) => entry.target);
-  const pending = targetStates.filter((entry) => entry.status === "pending").map((entry) => entry.target);
+  const policySkipped = skippedStates.filter((entry) => entry.decision === TARGET_DECISIONS.SKIPPED_BY_POLICY);
+  const unmatched = skippedStates.filter((entry) => entry.decision !== TARGET_DECISIONS.SKIPPED_BY_POLICY);
+  const pending = targetStates.filter((entry) => entry.status === "pending");
   const cancelled = targetStates.some((entry) => entry.status === "cancelled");
   const skipNotes = [
-    unmatched.length ? `no match on ${formatTargets(unmatched)}` : "",
-    policySkipped.length ? `${formatTargets(policySkipped)} skipped by the historical sync policy` : "",
+    unmatched.length ? `no match on ${formatTargetList(unmatched)}` : "",
+    policySkipped.length ? `${formatTargetList(policySkipped)} skipped by the historical sync policy` : "",
   ].filter(Boolean).join("; ");
   const onlyPending = !cancelled && !failures.length && !skipped.length && !successes.length && pending.length > 0;
   return {
@@ -1200,10 +923,10 @@ async function includeTrackerDispatch(summary, media, state, lane = "sync", isCa
     targetStates,
     status: cancelled ? "cancelled" : failures.length ? (successes.length ? "partial" : "error") : skipped.length ? (successes.length ? "partial" : "skipped") : onlyPending ? "pending" : "success",
     details: failures.length
-      ? `Synced to ${formatTargets(successes)}; failed ${formatTargets(failures)}`
-      : cancelled ? `Synced to ${formatTargets(successes)}; Trakt dispatch cancelled`
-        : skipped.length ? `Synced to ${formatTargets(successes)}; ${skipNotes}`
-          : onlyPending ? `Queued for ${formatTargets(pending)}` : `Successfully synced to ${formatTargets(successes)}`,
+      ? `Synced to ${formatTargetList(successes)}; failed ${formatTargetList(failures)}`
+      : cancelled ? `Synced to ${formatTargetList(successes)}; Trakt dispatch cancelled`
+        : skipped.length ? `Synced to ${formatTargetList(successes)}; ${skipNotes}`
+          : onlyPending ? `Queued for ${formatTargetList(pending)}` : `Successfully synced to ${formatTargetList(successes)}`,
   };
 }
 
@@ -1227,7 +950,7 @@ export async function syncMediaPlaystate(media, config, kv, {
     return { skipped: true, status: "skipped", details: "Invalid normalized media payload", results: [] };
   }
 
-  if (!trackerProviderForSource(media.source) && !["manual", "force_sync", "restore", "restore_replay", "trakt", "trakt_import", "tautulli_import", "netflix_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSendState(config, String(media.source || "").toLowerCase(), "watched")) {
+  if (!trackerProviderForSource(media.source) && !["manual", "force_sync", "restore", "restore_replay", "trakt", "trakt_import", "tautulli_import", "netflix_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSourceSendState(config, media, "watched")) {
     return { skipped: true, status: "skipped", details: "Source is not allowed to send watched state", targetStates: [], results: [] };
   }
 
@@ -1242,17 +965,30 @@ export async function syncMediaPlaystate(media, config, kv, {
   const policyStates = [];
   const targets = [];
   for (const target of targetsForMedia(media, config, "watched")) {
-    const policy = watchTargetPolicy({ target, intent, state: "watched" });
+    const policy = watchTargetPolicy({
+      target: target.provider,
+      connectionId: target.connectionId || target.targetKey,
+      config,
+      intent,
+      state: "watched",
+    });
     if (policy.decision === TARGET_DECISIONS.SEND) targets.push(target);
-    else policyStates.push({ target, decision: policy.decision, detail: policy.detail });
+    else policyStates.push({ ...target, decision: policy.decision, detail: policy.detail });
   }
   if (checkAndClaimLoop(media, media.source, targets, kv)) {
     console.log("Sync playstate skipped: echo loop detected", { source: media.source, title: media.title });
+    const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
       skipped: true,
       status: "skipped",
       details: "Echo loop caught, stopping propagation",
-      targetStates: [{ target: media.source, status: "skipped", detail: "Echo loop caught, stopping propagation" }],
+      targetStates: [{
+        target: media.source,
+        provider: media.source,
+        ...(sourceConnId ? { connectionId: sourceConnId } : {}),
+        status: "skipped",
+        detail: "Echo loop caught, stopping propagation",
+      }],
       results: [],
     };
   }
@@ -1270,8 +1006,8 @@ export async function syncMediaPlaystate(media, config, kv, {
     source: media.source,
     title: media.title,
     intent,
-    targets,
-    policySkipped: policyStates.map((entry) => entry.target),
+    targets: targets.map((t) => targetScopeKey(t)),
+    policySkipped: policyStates.map((entry) => targetScopeKey(entry)),
     type: media.type,
     ids: media.ids,
   });
@@ -1308,7 +1044,7 @@ export async function syncMediaPlaystate(media, config, kv, {
       title: media.title,
       status: summary.status,
       results: results.map((result, index) => ({
-        target: targets[index],
+        target: targetScopeKey(targets[index]),
         status: result.status,
         reason: result.status === "rejected" ? String(result.reason?.message || result.reason) : undefined,
       })),
@@ -1408,18 +1144,25 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
     return { skipped: true, status: "skipped", details: "Invalid normalized media payload", results: [] };
   }
 
-  if (!trackerProviderForSource(media.source) && !["manual", "force_sync", "restore", "restore_replay", "trakt", "trakt_import", "tautulli_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSendState(config, String(media.source || "").toLowerCase(), "unwatched")) {
+  if (!trackerProviderForSource(media.source) && !["manual", "force_sync", "restore", "restore_replay", "trakt", "trakt_import", "tautulli_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSourceSendState(config, media, "unwatched")) {
     return { skipped: true, status: "skipped", details: "Source is not allowed to send unwatched state", targetStates: [], results: [] };
   }
   media = await resolveOrderWatch(compoundEpisodeMediaForDispatch(providerItemsForMedia(media)), config, {stateType:"unwatched"});
   if (await shouldDefer?.()) return deferredDispatchSummary("A newer watched state took precedence before unplayed dispatch");
   const targets = targetsForMedia(media, config, "unwatched");
   if (checkAndClaimLoop(media, media.source, targets, kv, "unplayed_loop")) {
+    const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
       skipped: true,
       status: "skipped",
       details: "Echo loop caught, stopping propagation",
-      targetStates: [{ target: media.source, status: "skipped", detail: "Echo loop caught, stopping propagation" }],
+      targetStates: [{
+        target: media.source,
+        provider: media.source,
+        ...(sourceConnId ? { connectionId: sourceConnId } : {}),
+        status: "skipped",
+        detail: "Echo loop caught, stopping propagation",
+      }],
       results: [],
     };
   }
@@ -1431,7 +1174,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
 
   console.log("Sync unplayed dispatch started", {
     source: media.source,
-    targets,
+    targets: targets.map((t) => targetScopeKey(t)),
     type: media.type,
     ids: media.ids,
   });
@@ -1455,7 +1198,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
           return { status: "deferred", deferred: true, detail: "A newer watched state took precedence" };
         }
         const progressClearError = await clientProgressFor(target, config, { ...media, positionMs: 0 }, lane)().then(() => "", (error) => {
-          console.log(`Resume progress clear on ${target} during unwatch failed (non-fatal)`, error.message);
+          console.log(`Resume progress clear on ${targetScopeKey(target)} during unwatch failed (non-fatal)`, error.message);
           return error.message;
         });
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
@@ -1477,7 +1220,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
     console.log("Sync unplayed dispatch completed", {
       source: media.source,
       results: results.map((result, index) => ({
-        target: targets[index],
+        target: targetScopeKey(targets[index]),
         status: result.status,
         reason: result.status === "rejected" ? String(result.reason?.message || result.reason) : undefined,
       })),
@@ -1504,18 +1247,25 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync" } = {
     return { skipped: true, status: "skipped", details: "Resume progress is not actionable", results: [] };
   }
 
-  if (!["manual", "force_sync", "trakt_import", "tautulli_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSendState(config, String(media.source || "").toLowerCase(), "progress")) {
+  if (!["manual", "force_sync", "trakt_import", "tautulli_import", "trakt_current"].includes(String(media.source || "").toLowerCase()) && !canSourceSendState(config, media, "progress")) {
     return { skipped: true, status: "skipped", details: "Source is not allowed to send progress", targetStates: [], results: [] };
   }
   media = providerItemsForMedia(media);
   const targets = targetsForMedia(media, config, "progress");
   if (checkAndClaimLoop(media, media.source, targets, kv, "progress_loop")) {
     console.log("Sync progress skipped: echo loop detected", { source: media.source, title: media.title });
+    const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
       skipped: true,
       status: "skipped",
       details: "Echo loop caught, stopping propagation",
-      targetStates: [{ target: media.source, status: "skipped", detail: "Echo loop caught, stopping propagation" }],
+      targetStates: [{
+        target: media.source,
+        provider: media.source,
+        ...(sourceConnId ? { connectionId: sourceConnId } : {}),
+        status: "skipped",
+        detail: "Echo loop caught, stopping propagation",
+      }],
       results: [],
     };
   }
@@ -1528,7 +1278,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync" } = {
   console.log("Sync progress dispatch started", {
     source: media.source,
     title: media.title,
-    targets,
+    targets: targets.map((t) => targetScopeKey(t)),
     type: media.type,
     positionMs: media.positionMs ?? media.offsetMs,
     progress: media.progress,
@@ -1567,7 +1317,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync" } = {
     title: media.title,
     status: summary.status,
     results: results.map((result, index) => ({
-      target: targets[index],
+      target: targetScopeKey(targets[index]),
       status: result.status,
       reason: result.status === "rejected" ? String(result.reason?.message || result.reason) : undefined,
     })),

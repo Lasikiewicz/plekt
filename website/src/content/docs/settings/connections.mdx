@@ -1,6 +1,6 @@
 ---
 title: Connections
-description: Connect Trakt, Tautulli, and Seerr for watch-history imports, sync, and media requests.
+description: Connect Trakt, Simkl, Tautulli, Netflix, and Seerr for watch-history imports, sync, and media requests.
 category: Settings
 order: 5.4
 sourceVersion: "2.4.0"
@@ -23,10 +23,21 @@ screenshots:
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
-Connections contains optional services that extend the local archive without replacing a media
-server connection.
+Connections organizes optional services into three cards (**External trackers**, **One Time
+Imports**, and **Seerr - Live connection**) that extend the local archive without replacing a
+media server connection.
 
-## Trakt
+## External trackers
+
+### Simkl
+
+Connect Simkl through Plekt's sign-in flow; no personal Client ID is needed. Review the
+first full-sync preview before importing watches. After connection, **Check now** requests
+an on-demand check alongside event-driven and scheduled checks, and **Full sync** and
+**Compare with Plekt** let you reconcile or inspect differences against the local archive.
+Personal Rating Sync can also include Simkl ratings.
+
+### Trakt
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-trakt-dark.png"
@@ -35,34 +46,27 @@ server connection.
   caption="Trakt uses the device authorization flow and keeps import policy beside the bridge settings."
 />
 
-Trakt is an optional watch-history connection. The normal flow asks for an initial-sync policy,
-then displays a Trakt authorization code.
+Trakt offers three connection and import modes inside its card: **Live Trakt Connection** (the
+normal device-authorization flow), **Manual Connection** (for manual credentials), and **Trakt
+History Importer** (for one-time history imports).
+
+For **Live Trakt Connection**:
 
 1. Choose the initial import policy shown by the app.
 2. Complete the displayed authorization flow.
 3. Wait for the connection status to become healthy.
 4. Review the initial import in Sync Activity and History.
 
-Plekt checks the Trakt watched snapshot regularly. Added watches, changed watch dates, and
-removals enter the same synchronization pipeline as media-server events.
+Plekt checks the Trakt watched snapshot regularly, and provides **Full sync** and **Compare
+with Plekt** on the card for on-demand reconciliation and comparison. Added watches, changed
+watch dates, and removals enter the same synchronization pipeline as media-server events.
 
 Plekt should be the only Trakt bridge. Disable Emby and Jellyfin Trakt plugins and scheduled
 Trakt tasks so a second writer cannot reapply old state.
 
-## Simkl
-
-Connect Simkl through Plekt's sign-in flow; no personal Client ID is needed. Review the
-first full-sync preview before importing watches. After connection, **Check now** requests
-an on-demand check, alongside event-driven and scheduled checks. Personal Rating Sync can
-also include Simkl ratings.
-
 ## One Time Imports
 
-Use **Netflix** to upload the Viewing Activity CSV extracted from your personal-information ZIP. Choose a
-profile when needed, review matches and skipped items, then import selected watches with
-their original dates. Plekt creates a backup before importing. See [Import your Netflix viewing history](/docs/import-netflix-viewing-history/).
-
-## Tautulli
+### Tautulli
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-tautulli-dark.png"
@@ -74,11 +78,19 @@ their original dates. Plekt creates a backup before importing. See [Import your 
 Tautulli is an optional import source for completed Plex history. Configure the server URL,
 API key, and user, then preview the import before committing it.
 
-The import is deliberately safe: Plekt creates a watch-history backup first, matches rows by
-provider identity where possible, and keeps ambiguous rows in the preview for review. It does
-not silently overwrite existing watch history.
+The import is deliberately safe: Step 3 offers **Create backup (Recommended)** or **Skip
+backup** before importing, matches rows by provider identity where possible, and keeps
+ambiguous rows in the preview for review. It does not silently overwrite existing watch
+history.
 
-## Seerr
+### Netflix
+
+Use **Netflix** to upload the Viewing Activity CSV extracted from your personal-information
+ZIP. Choose a profile when needed, review matches and skipped items, then import selected
+watches with their original dates. Plekt creates a backup before importing. See
+[Import your Netflix viewing history](/docs/import-netflix-viewing-history/).
+
+## Seerr - Live connection
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-seerr-dark.png"

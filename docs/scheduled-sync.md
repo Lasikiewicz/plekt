@@ -542,10 +542,11 @@ already in flight is not cancelled; the guard only prevents new competing outbou
      aired numbers: a DVD-order watch was otherwise unwatched about 14 minutes later, because
      Emby's item at the aired numbers is a different, unplayed episode. The polls are only a backstop, since their
      webhooks natively report unwatch and these polls only ever backstop a missed or
-     misconfigured webhook. Emby is enabled by default with
-     `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED`; Jellyfin's ambiguous library `Played=false`
-     fallback is **disabled by default** and can be opted into with
-     `JELLYFIN_UNWATCHED_POLL_ENABLED=true`. Jellyfin's explicit mark-unplayed webhook
+     misconfigured webhook. `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED` is enabled by default
+     and permits both polls. With `JELLYFIN_UNWATCHED_POLL_ENABLED` unset, Jellyfin polls
+     each connection without a recent Plekt plugin webhook. Set it to `true` to poll
+     every eligible Jellyfin connection or `false` to disable the Jellyfin fallback.
+     Jellyfin's explicit mark-unplayed webhook
      remains authoritative. When the fallback is enabled, it requires the same false
      state twice within `JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS` and ignores a duplicate
      match if any matching Jellyfin item is still watched. Their per-item lookup

@@ -7,6 +7,7 @@ import path from "node:path";
 const {
   addButtonLabel,
   buildAddPayload,
+  buildServerColumns,
   describeImport,
   groupPeopleByName,
   isManagedProfile,
@@ -16,6 +17,7 @@ const {
   personBlockReason,
   plexRowState,
   selectionFromRows,
+  serverIcons,
   setupErrorMessage,
   suggestUsername,
 } = await import("../public/modules/user-setup-logic.js");
@@ -254,6 +256,49 @@ test("Link Emby / Link Jellyfin on a user card offers only people Add from serve
   assert.match(cards, /requestJson\("\/api\/users\/server-people"\)/);
   assert.match(cards, /action: "add", provider: person\.provider, serverId: person\.serverId, remoteUserId: person\.remoteUserId/);
   assert.match(cards, /<select class="field" data-setup-link-person/);
+});
+
+test("multi-server Add from server builds per-server columns and links accounts from two Emby servers onto one Plekt user", () => {
+  const homeMaya = { provider: "emby", serverId: "emby-home", serverName: "Home Emby", remoteUserId: "u-home", remoteUsername: "Maya" };
+  const cabinMaya = { provider: "emby", serverId: "emby-cabin", serverName: "Cabin Emby", remoteUserId: "u-cabin", remoteUsername: "Maya" };
+  const payload = {
+    emby: { configured: true, people: [homeMaya, cabinMaya] },
+    jellyfin: { configured: false, people: [] },
+    tautulli: { configured: false, people: [] },
+    servers: [
+      { provider: "emby", configured: true, serverId: "emby-home", serverName: "Home Emby", people: [homeMaya] },
+      { provider: "emby", configured: true, serverId: "emby-cabin", serverName: "Cabin Emby", people: [cabinMaya] },
+    ],
+  };
+  const cols = buildServerColumns(payload).filter((c) => (payload[c.key] || c.serverData)?.configured);
+  assert.equal(cols.length, 2);
+  assert.deepEqual(cols.map((c) => c.title), ["Emby: Home Emby", "Emby: Cabin Emby"]);
+
+  const rows = groupPeopleByName(payload, cols);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].username, "maya");
+
+  const plan = buildAddPayload([
+    { person: homeMaya, username: "maya" },
+    { person: cabinMaya, username: "maya" },
+  ]);
+  assert.deepEqual(plan.errors, []);
+  assert.equal(plan.users.length, 1);
+  assert.equal(plan.users[0].links.length, 2);
+  assert.deepEqual(plan.groups[0].sources, ["Emby (Home Emby): Maya", "Emby (Cabin Emby): Maya"]);
+
+  const adminServers = [
+    { provider: "emby", serverId: "emby-home", serverName: "Home Emby", address: "emby-home.lan" },
+    { provider: "emby", serverId: "emby-cabin", serverName: "Cabin Emby", address: "emby-cabin.lan" },
+  ];
+  assert.equal(linkServerLabel("emby", { serverId: "emby-cabin" }, {}, adminServers), "Cabin Emby (emby-cabin.lan)");
+
+  const icons = serverIcons([
+    { provider: "plex", account: "maya", address: "Home Plex" },
+    { provider: "plex", account: "maya", address: "Studio Plex" },
+  ]);
+  assert.equal(icons.length, 1);
+  assert.match(icons[0].label, /Plex \(2\): maya on Home Plex, maya on Studio Plex/);
 });
 
 test("a link overridden by the user's own connection is explained on the card and can be replaced", () => {

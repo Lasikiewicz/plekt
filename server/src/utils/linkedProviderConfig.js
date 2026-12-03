@@ -20,7 +20,7 @@
 // (publicMediaConfig) is built from the stored config, never from this one, so
 // the administrator's key or token is never returned to the linked user.
 import { normalizeLibraryMonitoringProvider } from "./librarySelection.js";
-import { getMediaConnection } from "./mediaConnectionRepo.js";
+import { getMediaConnection, listMediaConnections } from "./mediaConnectionRepo.js";
 import { sameServerUrl } from "./outbound.js";
 import { getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
 import { listLinksForUser } from "./userLinks.js";
@@ -28,23 +28,149 @@ import { listLinksForUser } from "./userLinks.js";
 export const LINKED_ADMIN_PROVIDERS = Object.freeze(["emby", "jellyfin"]);
 
 function credentialOf(section = {}) {
-  return String(section.apiKey || section.api_key || section.token || "").trim();
+  return String(section.apiKey || section.api_key || section.token || section.serverCredential || section.credential || "").trim();
 }
 
-// True when the current user has their own Emby/Jellyfin connection (a saved
-// sign-in, or a manual URL and key in their settings). A personal connection
-// wins over a link at run time; the install administrator can replace a
-// same-server one from Settings > Users (Link or Use link), which disconnects it.
-export function hasPersonalConnection(provider, section = {}) {
+function personalServerIdentities(provider, section = {}) {
+  const identities = listMediaConnections({ provider }).map((conn) => ({
+    configured: true,
+    connectionId: String(conn.id || ""),
+    serverId: String(conn.serverId || ""),
+    baseUrl: String(conn.baseUrl || ""),
+  }));
+  const manualBaseUrl = String(section?.baseUrl || "").trim();
+  const manualCred = credentialOf(section);
+  if (manualBaseUrl && manualCred && !section?.disabled && !section?.linkedViaAdmin) {
+    const manualServerId = String(section.serverId || "");
+    const alreadyCovered = identities.some((entry) => (
+      (manualServerId && entry.serverId === manualServerId) || sameServerUrl(entry.baseUrl, manualBaseUrl)
+    ));
+    if (!alreadyCovered) {
+      identities.push({
+        configured: true,
+        connectionId: `legacy:${provider}`,
+        serverId: manualServerId,
+        baseUrl: manualBaseUrl,
+      });
+    }
+  }
+  return identities;
+}
+
+// True when the current user has their own connection for `provider` (or for a
+// specific `serverId` when provided). When `serverId` is omitted, preserves
+// legacy provider-level semantics; when `serverId` is given, only a personal
+// connection to that specific server counts, so personal/friend servers on
+// other servers coexist side-by-side with admin-linked servers (Decision #5).
+export function hasPersonalConnection(provider, section = {}, { serverId = "" } = {}) {
+  const targetServerId = String(serverId || "").trim();
+  if (targetServerId) {
+    return personalServerIdentities(provider, section).some((entry) => (
+      entry.serverId && entry.serverId === targetServerId
+    ));
+  }
   if (getMediaConnection(provider)) return true;
-  return Boolean(String(section.baseUrl || "").trim() && credentialOf(section));
+  return Boolean(String(section?.baseUrl || "").trim() && credentialOf(section) && !section?.linkedViaAdmin);
 }
 
-// The current user's link for a provider, or null (always null for the
-// administrator and when no user context is active).
-export function currentUserLink(provider) {
+// All links for the active non-admin user (optionally filtered by provider).
+export function currentUserLinks(provider = null) {
+  if (!isNonAdminTenantContext()) return [];
+  const norm = provider ? String(provider).trim().toLowerCase() : "";
+  return listLinksForUser(getActiveUserName()).filter((link) => !norm || link.provider === norm);
+}
+
+// The current user's link for a provider (and optional serverId), or null
+// (always null for the administrator and when no user context is active).
+export function currentUserLink(provider, { serverId = "" } = {}) {
   if (!LINKED_ADMIN_PROVIDERS.includes(provider) || !isNonAdminTenantContext()) return null;
-  return listLinksForUser(getActiveUserName()).find((link) => link.provider === provider) || null;
+  const targetServerId = String(serverId || "").trim();
+  const links = listLinksForUser(getActiveUserName()).filter((link) => link.provider === provider);
+  if (targetServerId) return links.find((link) => link.serverId === targetServerId) || null;
+  return links[0] || null;
+}
+
+function findAdminSourceForLink(admin = {}, link = {}) {
+  const provider = link.provider;
+  const targetServerId = String(link.serverId || "").trim();
+  const adminConns = admin?.connections && typeof admin.connections === "object" ? Object.values(admin.connections) : [];
+  const matchingConn = adminConns.find((entry) => (
+    entry
+    && entry.provider === provider
+    && !entry.disabled
+    && entry.status !== "disabled"
+    && entry.serverOwned !== false
+    && (!targetServerId || String(entry.serverId || "") === targetServerId)
+    && String(entry.baseUrl || "").trim()
+    && credentialOf(entry)
+  ));
+  if (matchingConn) return matchingConn;
+
+  const fallback = admin?.[provider] || {};
+  if (fallback.disabled || fallback.serverOwned === false || !String(fallback.baseUrl || "").trim() || !credentialOf(fallback)) return null;
+  if (fallback.serverId && targetServerId && String(fallback.serverId) !== targetServerId) return null;
+  return fallback;
+}
+
+function findAdminLibraryChoice(admin = {}, provider = "", serverId = "") {
+  const targetServerId = String(serverId || "").trim();
+  const adminConns = admin?.connections && typeof admin.connections === "object" ? Object.values(admin.connections) : [];
+  const matchingConn = adminConns.find((entry) => (
+    entry
+    && entry.provider === provider
+    && (!targetServerId || String(entry.serverId || "") === targetServerId)
+    && entry.libraryMonitoring
+  ));
+  if (matchingConn?.libraryMonitoring) return matchingConn.libraryMonitoring;
+  const legacy = admin?.libraryMonitoring?.[provider];
+  if (!legacy) return null;
+  if (targetServerId && legacy.serverId && String(legacy.serverId) !== targetServerId) return null;
+  return legacy;
+}
+
+// Resolves ALL admin-linked connections (Emby/Jellyfin) for the current
+// non-admin tenant under deterministic IDs `linked:${provider}:${serverId}`,
+// even if the user also has a personal connection of the same provider.
+export async function resolveAdminLinkedConnections(config = {}, loadAdminConfig = null) {
+  if (!isNonAdminTenantContext()) return [];
+  const links = listLinksForUser(getActiveUserName()).filter((link) => LINKED_ADMIN_PROVIDERS.includes(link.provider));
+  if (!links.length) return [];
+  const loader = typeof loadAdminConfig === "function"
+    ? loadAdminConfig
+    : (await import("./configStore.js")).loadMediaConfig;
+  const admin = await runAsAdmin(() => loader());
+  const resolved = [];
+  for (const link of links) {
+    const source = findAdminSourceForLink(admin, link);
+    if (!source) continue;
+    const serverId = String(source.serverId || link.serverId || "").trim();
+    if (!serverId) continue;
+    const connectionId = `linked:${link.provider}:${serverId}`;
+    const cred = credentialOf(source);
+    const adminLib = source.libraryMonitoring || admin?.libraryMonitoring?.[link.provider] || null;
+    resolved.push({
+      id: connectionId,
+      connectionId,
+      provider: link.provider,
+      baseUrl: source.baseUrl,
+      apiKey: cred,
+      credential: cred,
+      userId: link.remoteUserId,
+      remoteUserId: link.remoteUserId,
+      remoteUsername: link.remoteUsername || "",
+      serverId,
+      serverName: source.serverName || "",
+      serverOwned: typeof source.serverOwned === "boolean" ? source.serverOwned : null,
+      authKind: source.authKind || "",
+      authMode: "account",
+      status: "connected",
+      disabled: false,
+      linkedViaAdmin: true,
+      linkedRemoteUsername: link.remoteUsername || "",
+      ...(adminLib ? { adminLibraryMonitoring: structuredClone(adminLib) } : {}),
+    });
+  }
+  return resolved;
 }
 
 // Rewrites `merged.emby` / `merged.jellyfin` (and their library choices) in
@@ -55,37 +181,55 @@ export async function applyAdminLinkedProviders(merged, loadAdminConfig) {
   const pending = [];
   for (const provider of LINKED_ADMIN_PROVIDERS) {
     if (hasPersonalConnection(provider, merged[provider])) continue;
-    const link = currentUserLink(provider);
-    if (link) pending.push({ provider, link });
+    const links = currentUserLinks(provider);
+    if (links.length) pending.push({ provider, links });
   }
-  const plexLink = linkedPlexLink();
-  if (!pending.length && !plexLink) return [];
+  const plexLinks = linkedPlexLinks();
+  if (!pending.length && !plexLinks.length) return [];
   const admin = await runAsAdmin(() => loadAdminConfig());
   const applied = [];
-  if (plexLink && String(admin?.plex?.serverId || "") === plexLink.serverId) {
-    inheritAdminLibraries(merged, admin, "plex", plexLink.serverId);
+  for (const { link, connection } of plexLinks) {
+    const adminSource = findAdminSourceForLink(admin, link);
+    if (!adminSource && String(admin?.plex?.serverId || "") !== link.serverId) continue;
+    const adminLib = findAdminLibraryChoice(admin, "plex", link.serverId);
+    if (connection?.id && merged.connections?.[connection.id] && adminLib && !hasOwnLibraryChoice(merged.connections[connection.id].libraryMonitoring, link.serverId)) {
+      merged.connections[connection.id] = {
+        ...merged.connections[connection.id],
+        adminLibraryMonitoring: structuredClone(adminLib),
+      };
+    }
+    if (!merged.plex?.serverId || String(merged.plex.serverId) === link.serverId) {
+      inheritAdminLibraries(merged, admin, "plex", link.serverId, adminLib);
+    }
   }
-  for (const { provider, link } of pending) {
-    const source = admin?.[provider] || {};
-    if (source.disabled || !String(source.baseUrl || "").trim() || !credentialOf(source)) continue;
-    // A link made for a previous server does not apply to a different one:
-    // its remote user ID belongs to the old server.
-    if (source.serverId && String(source.serverId) !== link.serverId) continue;
+  for (const { provider, links } of pending) {
+    let matchedLink = null;
+    let source = null;
+    for (const candidate of links) {
+      const found = findAdminSourceForLink(admin, candidate);
+      if (found) {
+        matchedLink = candidate;
+        source = found;
+        break;
+      }
+    }
+    if (!source || !matchedLink) continue;
     const own = merged[provider] || {};
+    const serverId = source.serverId || matchedLink.serverId;
     merged[provider] = {
       ...own,
       baseUrl: source.baseUrl,
       apiKey: credentialOf(source),
-      userId: link.remoteUserId,
-      serverId: source.serverId || link.serverId,
+      userId: matchedLink.remoteUserId,
+      serverId,
       serverName: source.serverName || "",
       authKind: source.authKind || "",
       authMode: "account",
       disabled: Boolean(own.disabled),
       linkedViaAdmin: true,
-      linkedRemoteUsername: link.remoteUsername,
+      linkedRemoteUsername: matchedLink.remoteUsername,
     };
-    inheritAdminLibraries(merged, admin, provider, merged[provider].serverId);
+    inheritAdminLibraries(merged, admin, provider, serverId, findAdminLibraryChoice(admin, provider, serverId));
     applied.push(provider);
   }
   return applied;
@@ -97,22 +241,76 @@ export async function applyAdminLinkedProviders(merged, loadAdminConfig) {
 // Returns a copy; the stored config passed in is never changed.
 export async function withInheritedLibraryMonitoring(storedConfig, loadAdminConfig) {
   if (!isNonAdminTenantContext() || !storedConfig) return storedConfig;
-  const plexLink = linkedPlexLink();
-  const links = LINKED_ADMIN_PROVIDERS
+  const plexLinks = linkedPlexLinks();
+  const allLinks = listLinksForUser(getActiveUserName());
+  const embyJellyLinks = allLinks.filter((entry) => LINKED_ADMIN_PROVIDERS.includes(entry.provider));
+  const legacyProviders = LINKED_ADMIN_PROVIDERS
     .filter((provider) => !hasPersonalConnection(provider, storedConfig[provider]))
-    .map((provider) => ({ provider, link: currentUserLink(provider) }))
-    .filter((entry) => entry.link);
-  if (!plexLink && !links.length) return storedConfig;
+    .map((provider) => ({ provider, links: embyJellyLinks.filter((entry) => entry.provider === provider) }))
+    .filter((entry) => entry.links.length > 0);
+  if (!plexLinks.length && !embyJellyLinks.length) return storedConfig;
   const admin = await runAsAdmin(() => loadAdminConfig());
   const next = { ...storedConfig };
-  if (plexLink && String(admin?.plex?.serverId || "") === plexLink.serverId) {
-    inheritAdminLibraries(next, admin, "plex", plexLink.serverId);
+  const nextConnections = { ...(storedConfig.connections || {}) };
+  let touchedConnections = false;
+
+  for (const { link, connection } of plexLinks) {
+    const adminSource = findAdminSourceForLink(admin, link);
+    if (!adminSource && String(admin?.plex?.serverId || "") !== link.serverId) continue;
+    const adminLib = findAdminLibraryChoice(admin, "plex", link.serverId);
+    if (connection?.id && adminLib) {
+      const ownEntry = nextConnections[connection.id] || {};
+      if (!hasOwnLibraryChoice(ownEntry.libraryMonitoring, link.serverId)) {
+        nextConnections[connection.id] = {
+          ...ownEntry,
+          connectionId: connection.id,
+          provider: "plex",
+          serverId: link.serverId,
+          serverName: ownEntry.serverName || connection.serverName || adminSource?.serverName || "",
+          adminLibraryMonitoring: structuredClone(adminLib),
+        };
+        touchedConnections = true;
+      }
+    }
+    if (!storedConfig?.plex?.serverId || String(storedConfig.plex.serverId) === link.serverId) {
+      inheritAdminLibraries(next, admin, "plex", link.serverId, adminLib);
+    }
   }
-  for (const { provider, link } of links) {
-    const serverId = String(admin?.[provider]?.serverId || "");
-    if (serverId && serverId !== link.serverId) continue;
-    inheritAdminLibraries(next, admin, provider, serverId || link.serverId);
+  for (const { provider, links } of legacyProviders) {
+    const matched = links.map((link) => ({ link, source: findAdminSourceForLink(admin, link) })).find((entry) => entry.source);
+    if (!matched) continue;
+    const serverId = String(matched.source.serverId || matched.link.serverId || "");
+    inheritAdminLibraries(next, admin, provider, serverId, findAdminLibraryChoice(admin, provider, serverId));
   }
+  if (embyJellyLinks.length) {
+    for (const link of embyJellyLinks) {
+      const source = findAdminSourceForLink(admin, link);
+      if (!source) continue;
+      const serverId = String(source.serverId || link.serverId || "").trim();
+      if (!serverId) continue;
+      // Do not duplicate if user already holds a personal connection to this exact server.
+      if (hasPersonalConnection(link.provider, storedConfig[link.provider], { serverId })) continue;
+      const linkedId = `linked:${link.provider}:${serverId}`;
+      const ownEntry = nextConnections[linkedId] || {};
+      const ownLib = ownEntry.libraryMonitoring;
+      const adminLib = findAdminLibraryChoice(admin, link.provider, serverId);
+      nextConnections[linkedId] = {
+        ...ownEntry,
+        connectionId: linkedId,
+        provider: link.provider,
+        serverId,
+        serverName: source.serverName || ownEntry.serverName || "",
+        serverOwned: typeof source.serverOwned === "boolean" ? source.serverOwned : (ownEntry.serverOwned ?? null),
+        configured: true,
+        status: "connected",
+        linkedViaAdmin: true,
+        linkedRemoteUsername: link.remoteUsername || "",
+        ...(!hasOwnLibraryChoice(ownLib, serverId) && adminLib ? { adminLibraryMonitoring: structuredClone(adminLib) } : {}),
+      };
+      touchedConnections = true;
+    }
+  }
+  if (touchedConnections) next.connections = nextConnections;
   return next;
 }
 
@@ -125,8 +323,8 @@ function hasOwnLibraryChoice(raw, serverId) {
   return own.selectedIds.length > 0 || Boolean(own.revision > 0 && own.serverId);
 }
 
-function inheritAdminLibraries(merged, admin, provider, serverId) {
-  const adminChoice = admin?.libraryMonitoring?.[provider];
+function inheritAdminLibraries(merged, admin, provider, serverId, explicitChoice = null) {
+  const adminChoice = explicitChoice || admin?.libraryMonitoring?.[provider];
   if (!adminChoice) return;
   const own = merged.libraryMonitoring?.[provider];
   if (hasOwnLibraryChoice(own, serverId)) return;
@@ -137,53 +335,78 @@ function inheritAdminLibraries(merged, admin, provider, serverId) {
   };
 }
 
-// The user's Plex link when their Plex connection is the one Link Plex made
-// (the linked account on the administrator's server). Their Plex library
-// choices then follow the administrator's at run time, like Emby/Jellyfin
-// links, until they choose their own. Never saved into the user's data.
-function linkedPlexLink() {
-  if (!isNonAdminTenantContext()) return null;
-  const link = listLinksForUser(getActiveUserName()).find((entry) => entry.provider === "plex");
-  const connection = link ? getMediaConnection("plex") : null;
-  if (!connection || String(connection.remoteUserId ?? "") !== link.remoteUserId || String(connection.serverId ?? "") !== link.serverId) return null;
-  return link;
+// All Plex links of the active non-admin user that match one of their own
+// saved Plex connections (on any administrator Plex server).
+function linkedPlexLinks() {
+  if (!isNonAdminTenantContext()) return [];
+  const plexLinks = listLinksForUser(getActiveUserName()).filter((entry) => entry.provider === "plex");
+  if (!plexLinks.length) return [];
+  const userConnections = listMediaConnections({ provider: "plex" });
+  const matched = [];
+  for (const link of plexLinks) {
+    const connection = userConnections.find((conn) => (
+      String(conn.remoteUserId ?? "") === link.remoteUserId && String(conn.serverId ?? "") === link.serverId
+    ));
+    if (connection) matched.push({ link, connection });
+  }
+  return matched;
 }
 
-// True when the current non-admin user has a personal Emby or Jellyfin
-// connection to a server that isn't the administrator's. Their plays then
-// arrive on their own webhook, so the minimal Settings still show Setup Guides
+function adminServerIdentities(admin = {}, provider = "") {
+  const list = [];
+  for (const conn of listMediaConnections({ provider })) {
+    list.push({ configured: true, serverId: String(conn.serverId || ""), baseUrl: String(conn.baseUrl || "") });
+  }
+  const section = admin?.[provider] || {};
+  if (String(section.baseUrl || "").trim() && credentialOf(section) && !section.disabled) {
+    const sid = String(section.serverId || "");
+    if (!list.some((entry) => (sid && entry.serverId === sid) || sameServerUrl(entry.baseUrl, section.baseUrl))) {
+      list.push({ configured: true, serverId: sid, baseUrl: String(section.baseUrl || "") });
+    }
+  }
+  return list;
+}
+
+// True when the current non-admin user has any personal Emby or Jellyfin
+// connection to a server that isn't one of the administrator's servers. Their
+// plays then arrive on their own webhook, so Settings still show Setup Guides
 // and Webhook Secret. Only the boolean leaves the server: no URL, key or ID.
 // `loadStoredConfig` is configStore's stored-config loader (no circular import).
 export async function needsOwnWebhook(loadStoredConfig) {
   if (!isNonAdminTenantContext()) return false;
   const own = await loadStoredConfig();
-  const personal = LINKED_ADMIN_PROVIDERS.filter((provider) => hasPersonalConnection(provider, own?.[provider]));
-  if (!personal.length) return false;
-  const ownServers = Object.fromEntries(personal.map((provider) => [provider, serverIdentity(provider, own?.[provider])]));
-  const adminServers = await runAsAdmin(async () => {
+  const ownByProvider = Object.fromEntries(
+    LINKED_ADMIN_PROVIDERS.map((provider) => [provider, personalServerIdentities(provider, own?.[provider])]),
+  );
+  const providersWithPersonal = LINKED_ADMIN_PROVIDERS.filter((provider) => ownByProvider[provider].length > 0);
+  if (!providersWithPersonal.length) return false;
+  const adminByProvider = await runAsAdmin(async () => {
     const admin = await loadStoredConfig();
-    return Object.fromEntries(personal.map((provider) => [provider, serverIdentity(provider, admin?.[provider])]));
+    return Object.fromEntries(providersWithPersonal.map((provider) => [provider, adminServerIdentities(admin, provider)]));
   });
-  return personal.some((provider) => !sameServer(ownServers[provider], adminServers[provider]));
+  return providersWithPersonal.some((provider) => (
+    ownByProvider[provider].some((ownServer) => (
+      !(adminByProvider[provider] || []).some((adminServer) => sameServer(ownServer, adminServer))
+    ))
+  ));
 }
 
 // The current user's personal Emby/Jellyfin connection compared with the
-// administrator's server `adminServer` ({ serverId, baseUrl }): "none",
-// "same_server" or "other_server". Linking from Settings > Users replaces a
-// same-server personal connection (routes/userSetup.js).
+// administrator's server(s) `adminServer` ({ serverId, baseUrl } or array):
+// "none", "same_server" or "other_server". Linking from Settings > Users
+// replaces only a same-server personal connection (routes/userSetup.js).
 export function personalConnectionServer(provider, storedSection = {}, adminServer = {}) {
-  if (!hasPersonalConnection(provider, storedSection)) return "none";
-  const admin = { configured: true, serverId: String(adminServer.serverId || ""), baseUrl: String(adminServer.baseUrl || "") };
-  return sameServer(serverIdentity(provider, storedSection), admin) ? "same_server" : "other_server";
-}
-
-function serverIdentity(provider, section = {}) {
-  const connection = getMediaConnection(provider);
-  return {
-    configured: Boolean(connection || (String(section.baseUrl || "").trim() && credentialOf(section))),
-    serverId: String(section.serverId || connection?.serverId || ""),
-    baseUrl: String(section.baseUrl || connection?.baseUrl || ""),
-  };
+  const ownServers = personalServerIdentities(provider, storedSection);
+  if (!ownServers.length) return "none";
+  const adminList = (Array.isArray(adminServer) ? adminServer : [adminServer])
+    .filter(Boolean)
+    .map((entry) => ({
+      configured: true,
+      serverId: String(entry.serverId || ""),
+      baseUrl: String(entry.baseUrl || ""),
+    }));
+  if (ownServers.some((own) => adminList.some((admin) => sameServer(own, admin)))) return "same_server";
+  return "other_server";
 }
 
 function sameServer(own, admin) {
@@ -193,9 +416,10 @@ function sameServer(own, admin) {
 }
 
 // Non-secret link state for the browser-facing config: no URL, key, token or
-// remote user ID, only that the provider is linked via the administrator.
-export function publicLinkedState(provider, storedSection = {}) {
-  const link = currentUserLink(provider);
-  if (!link || hasPersonalConnection(provider, storedSection)) return {};
-  return { linkedViaAdmin: true, linkedRemoteUsername: link.remoteUsername };
+// remote user ID, only that the provider (or specific serverId) is linked via
+// the administrator.
+export function publicLinkedState(provider, storedSection = {}, { serverId = "" } = {}) {
+  const link = currentUserLink(provider, { serverId });
+  if (!link || hasPersonalConnection(provider, storedSection, { serverId })) return {};
+  return { linkedViaAdmin: true, linkedRemoteUsername: link.remoteUsername, ...(serverId ? { serverId: link.serverId } : {}) };
 }

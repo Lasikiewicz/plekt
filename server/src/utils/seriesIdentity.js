@@ -2,6 +2,7 @@ import { fetchWithTimeout } from "./outbound.js";
 import { fetchPlexMetadataItem } from "./plexClient.js";
 import { parsePlexGuids, normalizeProviderIds } from "./parsers.js";
 import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
+import { getConnectionConfig, listEffectiveServerConnections } from "./connectionConfig.js";
 
 // Resolving the *series* identity for an episode.
 //
@@ -40,8 +41,13 @@ function hasAnyId(ids = {}) {
   return Boolean(ids && (ids.imdb || ids.tmdb || ids.tvdb));
 }
 
-function cacheKey(source, seriesItemId) {
-  return `${source}:${seriesItemId}`;
+function cacheKey(source, seriesItemId, providerConfig = null) {
+  const scope = String(
+    providerConfig?.connectionId
+      || providerConfig?.serverId
+      || trimTrailingSlash(providerConfig?.baseUrl || ""),
+  ).trim();
+  return scope ? `${source}:${scope}:${seriesItemId}` : `${source}:${seriesItemId}`;
 }
 
 function readCache(key) {
@@ -98,7 +104,7 @@ export async function resolveSeriesIds(source, seriesItemId, config) {
   const cleanId = String(seriesItemId || "").trim();
   if (!cleanId || !config) return null;
 
-  const key = cacheKey(source, cleanId);
+  const key = cacheKey(source, cleanId, config);
   const cached = readCache(key);
   if (cached !== undefined) return cached;
 
@@ -165,7 +171,37 @@ export function librarySeriesItemId(item = {}, source = "") {
   return item.Type === "Episode" ? (item.SeriesId || null) : null;
 }
 
-export async function withSeriesIdentity(media, config) {
+function resolveSeriesProviderConfig(source, media, config, options = {}) {
+  if (options?.providerConfig) return options.providerConfig;
+  const connId = String(
+    options?.connectionId
+      || media?.sourceConnectionId
+      || media?.source_connection_id
+      || media?.connectionId
+      || media?.connection_id
+      || "",
+  ).trim();
+  if (connId) {
+    const byConn = getConnectionConfig(config, connId);
+    if (byConn && (!byConn.provider || byConn.provider === source)) return byConn;
+  }
+  const serverId = String(
+    options?.serverId
+      || media?.sourceServerId
+      || media?.source_server_id
+      || media?.serverId
+      || media?.server_id
+      || "",
+  ).trim();
+  if (serverId) {
+    const byServer = listEffectiveServerConnections(config, { provider: source, includeDisabled: true })
+      .find((entry) => entry.serverId === serverId);
+    if (byServer) return byServer;
+  }
+  return config?.[source] || null;
+}
+
+export async function withSeriesIdentity(media, config, options = {}) {
   if (!media || media.type !== "episode") return media;
 
   // Different ingest paths use different names for the media server's native
@@ -176,7 +212,7 @@ export async function withSeriesIdentity(media, config) {
   if (!seriesItemId) return media;
 
   const source = String(media.source || "").toLowerCase();
-  const providerConfig = config?.[source];
+  const providerConfig = resolveSeriesProviderConfig(source, media, config, options);
   if (!providerConfig) return media;
 
   const seriesIds = await resolveSeriesIds(source, seriesItemId, providerConfig);

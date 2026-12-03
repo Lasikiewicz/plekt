@@ -5,7 +5,7 @@ import { claimSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, load
 import { createLoopStore } from "./loopStore.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { executeForceSyncPlan } from "./forceSyncExecutor.js";
-import { watchedAtForEmbyLikeItem, watchedAtForPlexItem } from "./watchDates.js";
+import { configuredSyncConnections, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
 import { canReceiveState } from "./syncRoles.js";
 import { deleteWatchRecordById, getCachedHistory, invalidateHistoryDerivedCaches, mediaKeyFor } from "./dataRepo.js";
 import { runWithConcurrency } from "./scheduledConcurrency.js";
@@ -67,157 +67,81 @@ export async function runForceSync(logger = console.log, {
     }
     const loopStore = createLoopStore();
 
-  const hasPlex = !config.plex?.disabled && Boolean(config.plex?.baseUrl && config.plex?.token);
-  const hasEmby = !config.emby?.disabled && Boolean(config.emby?.baseUrl && config.emby?.apiKey && config.emby?.userId);
-  const hasJellyfin = !config.jellyfin?.disabled && Boolean(config.jellyfin?.baseUrl && config.jellyfin?.apiKey && config.jellyfin?.userId);
+    const configuredConnections = configuredSyncConnections(config);
+    const roleKeyOf = (conn) => (conn.connectionId && config?.connections?.[conn.connectionId] ? conn.connectionId : conn.provider);
+    const watchedTargets = configuredConnections.filter((conn) => canReceiveState(config, roleKeyOf(conn), "watched"));
+    const unwatchedTargets = configuredConnections.filter((conn) => canReceiveState(config, roleKeyOf(conn), "unwatched"));
+    const activeConnectionMap = new Map();
+    for (const conn of [...watchedTargets, ...unwatchedTargets]) activeConnectionMap.set(conn.targetKey, conn);
+    const activeConnectionList = [...activeConnectionMap.values()];
+    const activeConnections = activeConnectionList.map((conn) => ({
+      connectionId: conn.connectionId,
+      provider: conn.provider,
+      serverId: conn.serverId,
+      serverName: conn.serverName,
+      serverOwned: conn.serverOwned,
+    }));
+    const activeTargets = [...new Set(activeConnectionList.map((conn) => conn.provider))];
 
-  const configuredServers = [
-    hasPlex ? "plex" : "",
-    hasEmby ? "emby" : "",
-    hasJellyfin ? "jellyfin" : "",
-  ].filter(Boolean);
-  const watchedTargets = configuredServers.filter((server) => canReceiveState(config, server, "watched"));
-  const unwatchedTargets = configuredServers.filter((server) => canReceiveState(config, server, "unwatched"));
-  const activeTargets = [...new Set([...watchedTargets, ...unwatchedTargets])];
+    if (configuredConnections.length === 0) {
+      logger("Force Sync: no active media servers are configured or enabled. Aborting.");
+      return { success: true, activeTargets, activeConnections, stats: { totalWatchedFoundAcrossServers: 0, addedToHistory: 0, deletedFromHistory: 0, propagatedUpdates: 0 } };
+    }
 
-  if (configuredServers.length === 0) {
-    logger("Force Sync: no active media servers are configured or enabled. Aborting.");
-    return { success: true, activeTargets, stats: { totalWatchedFoundAcrossServers: 0, addedToHistory: 0, deletedFromHistory: 0, propagatedUpdates: 0 } };
-  }
+    if (activeConnectionList.length === 0) {
+      logger("Force Sync: all configured servers are source-only or disabled for receiving state; no remote writes are permitted.");
+      return { success: true, activeTargets, activeConnections, stats: { totalWatchedFoundAcrossServers: 0, addedToHistory: 0, deletedFromHistory: 0, propagatedUpdates: 0 } };
+    }
 
-  if (activeTargets.length === 0) {
-    logger("Force Sync: all configured servers are source-only or disabled for receiving state; no remote writes are permitted.");
-    return { success: true, activeTargets, stats: { totalWatchedFoundAcrossServers: 0, addedToHistory: 0, deletedFromHistory: 0, propagatedUpdates: 0 } };
-  }
+    const connLabel = (conn) => {
+      const base = conn.provider.charAt(0).toUpperCase() + conn.provider.slice(1);
+      return conn.connectionId && conn.serverName ? `${base} (${conn.serverName})` : base;
+    };
+    logger(`Force Sync: receiving targets resolved: ${activeConnectionList.map(connLabel).join(", ")}`);
+    const scanFailures = new Map();
 
-  logger(`Force Sync: receiving targets resolved: ${activeTargets.join(", ")}`);
-  const scanFailures = new Map();
-
-  // 1. Fetch watched items in parallel
-  logger("Force Sync: querying watched libraries from servers...");
-  const fetchPromises = [];
-  if (hasPlex) {
-    fetchPromises.push(
-      (async () => {
-        logger("Plex: scanning library sections...");
-        const { fetchPlexWatchedItems } = await import("./plexClient.js");
-        const raw = await fetchPlexWatchedItems(config.plex);
-        logger(`Plex: fetched ${raw.length} watched library items.`);
-        return raw.map((item) => {
-          const { watchedAt } = watchedAtForPlexItem(item);
-          const media = {
-            title: item.title,
-            type: item.type,
-            season: item.parentIndex != null ? Number(item.parentIndex) : null,
-            episode: item.index != null ? Number(item.index) : null,
-            imdb: null,
-            tmdb: null,
-            tvdb: null,
-            source: "plex",
-            timestamp: watchedAt
-              ? new Date(watchedAt)
-              : null,
-          };
-          const guids = [item.guid, ...(item.Guid || []).map((g) => g.id || g)].filter(Boolean);
-          for (const guid of guids) {
-            const guidStr = String(guid);
-            const value = guidStr.split(/:\/\/|\//).pop();
-            if (guidStr.includes("imdb")) media.imdb = value;
-            if (guidStr.includes("tmdb") || guidStr.includes("themoviedb")) media.tmdb = value;
-            if (guidStr.includes("tvdb") || guidStr.includes("thetvdb")) media.tvdb = value;
-          }
-          if (item.type === "episode") {
-            media.title = `${item.grandparentTitle} - S${String(media.season ?? "?").padStart(2, "0")}E${String(media.episode ?? "?").padStart(2, "0")}`;
-            media.episodeTitle = item.title;
-          }
-          return media;
-        });
-      })().catch((err) => {
-        logger(`Plex ERROR: failed to fetch watched items: ${err.message}`);
-        scanFailures.set("plex", err.message || String(err));
+    // 1. Fetch watched items across all effective connections in parallel
+    logger("Force Sync: querying watched libraries from servers...");
+    const fetchPromises = configuredConnections.map(async (conn) => {
+      const label = connLabel(conn);
+      const connConfig = conn.config || config[conn.provider];
+      try {
+        if (conn.provider === "plex") {
+          logger(`${label}: scanning library sections...`);
+          const { fetchPlexWatchedItems } = await import("./plexClient.js");
+          const raw = await fetchPlexWatchedItems(connConfig);
+          logger(`${label}: fetched ${raw.length} watched library items.`);
+          return raw.map((item) => ({
+            ...mapPlexWatchedItem(item),
+            targetKey: conn.targetKey,
+            ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+          }));
+        }
+        logger(`${label}: querying played items...`);
+        const raw = conn.provider === "emby"
+          ? await (await import("./embyClient.js")).fetchEmbyWatchedItems(connConfig)
+          : await (await import("./jellyfinClient.js")).fetchJellyfinWatchedItems(connConfig);
+        logger(`${label}: fetched ${raw.length} played library items.`);
+        return raw.map((item) => ({
+          ...mapEmbyLikeWatchedItem(item, conn.provider),
+          targetKey: conn.targetKey,
+          ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+        }));
+      } catch (err) {
+        logger(`${label} ERROR: failed to fetch watched items: ${err.message}`);
+        scanFailures.set(conn.targetKey, err.message || String(err));
         return [];
-      })
-    );
-  } else {
-    fetchPromises.push(Promise.resolve([]));
-  }
+      }
+    });
 
-  if (hasEmby) {
-    fetchPromises.push(
-      (async () => {
-        logger("Emby: querying played items...");
-        const { fetchEmbyWatchedItems } = await import("./embyClient.js");
-        const { normalizeProviderIds } = await import("./parsers.js");
-        const raw = await fetchEmbyWatchedItems(config.emby);
-        logger(`Emby: fetched ${raw.length} played library items.`);
-        return raw.map((item) => {
-          const ids = normalizeProviderIds(item.ProviderIds);
-          const { watchedAt } = watchedAtForEmbyLikeItem(item);
-          return {
-            title: item.Type === "Episode" ? `${item.SeriesName} - S${String(item.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(item.IndexNumber ?? "?").padStart(2, "0")}` : item.Name,
-            type: item.Type === "Episode" ? "episode" : "movie",
-            season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
-            episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
-            imdb: ids.imdb || null,
-            tmdb: ids.tmdb || null,
-            tvdb: ids.tvdb || null,
-            episodeTitle: item.Type === "Episode" ? item.Name : null,
-            source: "emby",
-            timestamp: watchedAt ? new Date(watchedAt) : null,
-          };
-        });
-      })().catch((err) => {
-        logger(`Emby ERROR: failed to fetch watched items: ${err.message}`);
-        scanFailures.set("emby", err.message || String(err));
-        return [];
-      })
-    );
-  } else {
-    fetchPromises.push(Promise.resolve([]));
-  }
-
-  if (hasJellyfin) {
-    fetchPromises.push(
-      (async () => {
-        logger("Jellyfin: querying played items...");
-        const { fetchJellyfinWatchedItems } = await import("./jellyfinClient.js");
-        const { normalizeProviderIds } = await import("./parsers.js");
-        const raw = await fetchJellyfinWatchedItems(config.jellyfin);
-        logger(`Jellyfin: fetched ${raw.length} played library items.`);
-        return raw.map((item) => {
-          const ids = normalizeProviderIds(item.ProviderIds);
-          const { watchedAt } = watchedAtForEmbyLikeItem(item);
-          return {
-            title: item.Type === "Episode" ? `${item.SeriesName} - S${String(item.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(item.IndexNumber ?? "?").padStart(2, "0")}` : item.Name,
-            type: item.Type === "Episode" ? "episode" : "movie",
-            season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
-            episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
-            imdb: ids.imdb || null,
-            tmdb: ids.tmdb || null,
-            tvdb: ids.tvdb || null,
-            episodeTitle: item.Type === "Episode" ? item.Name : null,
-            source: "jellyfin",
-            timestamp: watchedAt ? new Date(watchedAt) : null,
-          };
-        });
-      })().catch((err) => {
-        logger(`Jellyfin ERROR: failed to fetch watched items: ${err.message}`);
-        scanFailures.set("jellyfin", err.message || String(err));
-        return [];
-      })
-    );
-  } else {
-    fetchPromises.push(Promise.resolve([]));
-  }
-
-  const [plexResults, embyResults, jellyfinResults] = await Promise.all(fetchPromises);
-  const allWatchedItems = [...plexResults, ...embyResults, ...jellyfinResults];
-  logger(`Force Sync: collected ${allWatchedItems.length} total watched items across all platforms.`);
-  const healthyWatchedTargets = watchedTargets.filter((target) => !scanFailures.has(target));
-  const healthyUnwatchedTargets = unwatchedTargets.filter((target) => !scanFailures.has(target));
-  if (scanFailures.size) {
-    logger(`Force Sync: ${scanFailures.size} server scan${scanFailures.size === 1 ? "" : "s"} failed; those servers are excluded from all remote writes.`);
-  }
+    const fetchedBatches = await Promise.all(fetchPromises);
+    const allWatchedItems = fetchedBatches.flat();
+    logger(`Force Sync: collected ${allWatchedItems.length} total watched items across all platforms.`);
+    const healthyWatchedTargets = watchedTargets.filter((conn) => !scanFailures.has(conn.targetKey));
+    const healthyUnwatchedTargets = unwatchedTargets.filter((conn) => !scanFailures.has(conn.targetKey));
+    if (scanFailures.size) {
+      logger(`Force Sync: ${scanFailures.size} server scan${scanFailures.size === 1 ? "" : "s"} failed; those servers are excluded from all remote writes.`);
+    }
 
   // 2. Fetch Plembfin watchHistory to resolve conflicts
   logger("Database: loading Plekt watchHistory records...");
@@ -273,9 +197,11 @@ export async function runForceSync(logger = console.log, {
   logger("Force Sync: grouping and matching items across servers...");
   const groups = [];
   for (const media of allWatchedItems) {
+    const targetKey = media.targetKey || media.connectionId || media.source;
     const group = findLooseMatch(media, groups);
     if (group) {
       group.watchedOn.add(media.source);
+      if (targetKey) group.watchedOnTargets.add(targetKey);
       if (media.timestamp && (!group.timestamp || media.timestamp > group.timestamp)) {
         group.timestamp = media.timestamp;
       }
@@ -294,7 +220,8 @@ export async function runForceSync(logger = console.log, {
         tvdb: media.tvdb,
         timestamp: media.timestamp,
         episodeTitle: media.episodeTitle || null,
-        watchedOn: new Set([media.source])
+        watchedOn: new Set([media.source]),
+        watchedOnTargets: new Set(targetKey ? [targetKey] : []),
       });
     }
   }
@@ -343,6 +270,7 @@ export async function runForceSync(logger = console.log, {
   const abortSummary = () => ({
     success: true,
     activeTargets,
+    activeConnections,
     aborted: true,
     cancelled: true,
     stats: {
@@ -381,33 +309,43 @@ export async function runForceSync(logger = console.log, {
     }
   }
 
-  async function markPlayedTarget(target, mediaObj) {
-    if (target === "plex") {
+  async function markPlayedTarget(targetConn, mediaObj) {
+    const provider = targetConn.provider;
+    const connConfig = targetConn.config || config[provider];
+    if (provider === "plex") {
       const { markPlexPlayed } = await import("./plexClient.js");
-      return markPlexPlayed(config.plex, mediaObj);
-    } else if (target === "emby") {
+      return markPlexPlayed(connConfig, mediaObj);
+    } else if (provider === "emby") {
       const { markEmbyPlayed } = await import("./embyClient.js");
-      return markEmbyPlayed(config.emby, mediaObj);
-    } else if (target === "jellyfin") {
+      return markEmbyPlayed(connConfig, mediaObj);
+    } else if (provider === "jellyfin") {
       const { markJellyfinPlayed } = await import("./jellyfinClient.js");
-      return markJellyfinPlayed(config.jellyfin, mediaObj);
+      return markJellyfinPlayed(connConfig, mediaObj);
     }
     return null;
   }
 
-  async function markUnplayedTarget(target, mediaObj) {
-    if (target === "plex") {
+  async function markUnplayedTarget(targetConn, mediaObj) {
+    const provider = targetConn.provider;
+    const connConfig = targetConn.config || config[provider];
+    if (provider === "plex") {
       const { markPlexUnplayed } = await import("./plexClient.js");
-      return markPlexUnplayed(config.plex, mediaObj);
-    } else if (target === "emby") {
+      return markPlexUnplayed(connConfig, mediaObj);
+    } else if (provider === "emby") {
       const { markEmbyUnplayed } = await import("./embyClient.js");
-      return markEmbyUnplayed(config.emby, mediaObj);
-    } else if (target === "jellyfin") {
+      return markEmbyUnplayed(connConfig, mediaObj);
+    } else if (provider === "jellyfin") {
       const { markJellyfinUnplayed } = await import("./jellyfinClient.js");
-      return markJellyfinUnplayed(config.jellyfin, mediaObj);
+      return markJellyfinUnplayed(connConfig, mediaObj);
     }
     return null;
   }
+
+  const markerTargetFor = (conn) => (
+    conn.connectionId
+      ? { provider: conn.provider, connectionId: conn.connectionId, serverId: conn.serverId, serverName: conn.serverName }
+      : conn.provider
+  );
 
   async function processConsideredKey(key) {
     if (await shouldAbort()) return false;
@@ -432,10 +370,12 @@ export async function runForceSync(logger = console.log, {
     }
 
     let serverWatchedOn = new Set();
+    let serverWatchedOnTargets = new Set();
     let mediaObj = serverWatchedEntry ? { ...serverWatchedEntry.media } : null;
 
     if (serverWatchedEntry) {
       serverWatchedOn = serverWatchedEntry.group.watchedOn;
+      serverWatchedOnTargets = serverWatchedEntry.group.watchedOnTargets || serverWatchedOn;
     }
 
     if (!mediaObj && lastHistoryRecord) {
@@ -474,13 +414,18 @@ export async function runForceSync(logger = console.log, {
         }
       }
 
-      for (const target of healthyWatchedTargets) {
+      for (const targetConn of healthyWatchedTargets) {
         if (await shouldAbort()) return false;
-        if (!serverWatchedOn.has(target)) {
-          logger(`Propagating: marking played "${mediaObj.title}" on ${target}`);
+        const alreadyWatched = targetConn.connectionId
+          ? serverWatchedOnTargets.has(targetConn.targetKey)
+          : serverWatchedOn.has(targetConn.provider);
+        if (!alreadyWatched) {
+          const label = connLabel(targetConn);
+          const markerTarget = markerTargetFor(targetConn);
+          logger(`Propagating: marking played "${mediaObj.title}" on ${label}`);
           try {
-            await recordOutboundPlayedMarks(mediaObj, [target], loopStore).catch(() => null);
-            const result = await markPlayedTarget(target, mediaObj);
+            await recordOutboundPlayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
+            const result = await markPlayedTarget(targetConn, mediaObj);
             if (result?.status !== "not_found" && result?.status !== "skipped_by_policy") {
               const itemIds = Array.isArray(result?.itemIds) && result.itemIds.length
                 ? result.itemIds
@@ -488,14 +433,14 @@ export async function runForceSync(logger = console.log, {
                   ? [result.itemId]
                   : [];
               if (itemIds.length) {
-                await Promise.all(itemIds.map((itemId) => recordOutboundPlayedMarks({ ...mediaObj, itemId }, [target], loopStore).catch(() => null)));
+                await Promise.all(itemIds.map((itemId) => recordOutboundPlayedMarks({ ...mediaObj, itemId }, [markerTarget], loopStore).catch(() => null)));
               } else {
-                await recordOutboundPlayedMarks(mediaObj, [target], loopStore).catch(() => null);
+                await recordOutboundPlayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
               }
             }
             if (result?.status !== "not_found" && result?.status !== "skipped_by_policy") propagatedCount++;
           } catch (err) {
-            logger(`Error: failed to mark played for "${mediaObj.title}" on ${target}: ${err.message}`);
+            logger(`Error: failed to mark played for "${mediaObj.title}" on ${label}: ${err.message}`);
           }
         }
       }
@@ -504,13 +449,18 @@ export async function runForceSync(logger = console.log, {
       // not delete or recreate local history based on a remote discrepancy.
       logger(`Plekt is canonical for "${mediaObj.title}"; only repairing remote played flags.`);
 
-      for (const target of healthyUnwatchedTargets) {
+      for (const targetConn of healthyUnwatchedTargets) {
         if (await shouldAbort()) return false;
-        if (serverWatchedOn.has(target)) {
-          logger(`Propagating: marking unplayed "${mediaObj.title}" on ${target}`);
+        const alreadyWatched = targetConn.connectionId
+          ? serverWatchedOnTargets.has(targetConn.targetKey)
+          : serverWatchedOn.has(targetConn.provider);
+        if (alreadyWatched) {
+          const label = connLabel(targetConn);
+          const markerTarget = markerTargetFor(targetConn);
+          logger(`Propagating: marking unplayed "${mediaObj.title}" on ${label}`);
           try {
-            await recordOutboundUnplayedMarks(mediaObj, [target], loopStore).catch(() => null);
-            const result = await markUnplayedTarget(target, mediaObj);
+            await recordOutboundUnplayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
+            const result = await markUnplayedTarget(targetConn, mediaObj);
             if (result?.status !== "not_found") {
               const itemIds = Array.isArray(result?.itemIds) && result.itemIds.length
                 ? result.itemIds
@@ -518,14 +468,14 @@ export async function runForceSync(logger = console.log, {
                   ? [result.itemId]
                   : [];
               if (itemIds.length) {
-                await Promise.all(itemIds.map((itemId) => recordOutboundUnplayedMarks({ ...mediaObj, itemId }, [target], loopStore).catch(() => null)));
+                await Promise.all(itemIds.map((itemId) => recordOutboundUnplayedMarks({ ...mediaObj, itemId }, [markerTarget], loopStore).catch(() => null)));
               } else {
-                await recordOutboundUnplayedMarks(mediaObj, [target], loopStore).catch(() => null);
+                await recordOutboundUnplayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
               }
             }
             if (result?.status !== "not_found") propagatedCount++;
           } catch (err) {
-            logger(`Error: failed to mark unwatched for "${mediaObj.title}" on ${target}: ${err.message}`);
+            logger(`Error: failed to mark unwatched for "${mediaObj.title}" on ${label}: ${err.message}`);
           }
         }
       }
@@ -560,6 +510,7 @@ export async function runForceSync(logger = console.log, {
   return {
     success: true,
     activeTargets,
+    activeConnections,
     stats: {
       totalWatchedFoundAcrossServers: watchedMap.size,
       addedToHistory: addedToHistoryCount,

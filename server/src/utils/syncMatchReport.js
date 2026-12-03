@@ -8,7 +8,7 @@
 // webhook path) and mirrors telemetryTargetStates() in public/modules/sync.js -
 // keep the two in step.
 
-const TARGET_LINE_RE = /^(?:Target\s+)?(Plex|Emby|Jellyfin)\s+(?:progress\s+)?status:\s*([^-]+?)(?:\s+-\s*(.*))?$/i;
+import { extractTargetStates, parseDispatchTelemetry } from "./syncHistoryTelemetry.js";
 
 const SAMPLE_LIMIT = 20;
 
@@ -22,36 +22,25 @@ export function isUnresolvedMatchSample(sample = {}) {
   return !/:(imdb|tmdb|tvdb):/.test(key);
 }
 
-function telemetryLineValue(value = "", label = "") {
-  const prefix = `${label}:`.toLowerCase();
-  const line = String(value || "").split(/\r?\n/).find((item) => item.toLowerCase().startsWith(prefix));
-  return line ? line.slice(prefix.length).trim() : "";
-}
-
-export function parseTelemetryTargetStates(telemetry = "") {
-  const states = [];
-  for (const line of String(telemetry || "").split(/\r?\n/)) {
-    const match = line.trim().match(TARGET_LINE_RE);
-    if (!match) continue;
-    states.push({
-      target: match[1].toLowerCase(),
-      status: match[2].trim().toLowerCase(),
-      detail: (match[3] || "").trim(),
-    });
-  }
-  return states;
-}
-
-function isForceSyncResolved(telemetry = "") {
-  return String(telemetry || "").includes("Force Sync resolved status to");
+export function parseTelemetryTargetStates(rowOrTelemetry = "") {
+  return extractTargetStates(rowOrTelemetry)
+    .filter((entry) => ["plex", "emby", "jellyfin"].includes(entry.target))
+    .map((entry) => ({
+      target: entry.target,
+      status: entry.status,
+      detail: entry.detail,
+      ...(entry.connectionId ? { connectionId: entry.connectionId } : {}),
+      ...(entry.serverId ? { serverId: entry.serverId } : {}),
+      ...(entry.serverName ? { serverName: entry.serverName } : {}),
+    }));
 }
 
 // Rows created by an initial history import that never had an outbound sync job
 // (same definition as isLegacyInitialSyncPlaceholder in dataRepo.js).
-function isLegacyInitialSyncPlaceholder(telemetry = "", states = []) {
-  const origin = telemetryLineValue(telemetry, "Origin").toLowerCase();
-  const details = telemetryLineValue(telemetry, "Details").toLowerCase();
-  return origin.endsWith("_initial_sync") && !states.length && details.includes("awaiting outbound sync telemetry");
+function isLegacyInitialSyncPlaceholder(parsed = {}, states = []) {
+  return parsed.origin.toLowerCase().endsWith("_initial_sync")
+    && !states.length
+    && parsed.details.toLowerCase().includes("awaiting outbound sync telemetry");
 }
 
 function targetStateNotFound(state = {}) {
@@ -73,52 +62,78 @@ function finalizePlatformAggregate(aggregate) {
   };
 }
 
+function addSampleToAggregate(aggregate, row, state) {
+  aggregate.rowCount += 1;
+  const mediaKey = row.media_key || row.id || `${row.title || ""}|${row.media_type || ""}`;
+  const existing = aggregate.media.get(mediaKey);
+  if (existing) {
+    existing.rowCount += 1;
+  } else {
+    aggregate.media.set(mediaKey, {
+      media_key: row.media_key || null,
+      id: row.id || null,
+      // The provider ids say whether this record knows what it is, which is
+      // what separates "we never identified this" from "the library has no
+      // copy". media_key is not a substitute: it is stamped at insert and
+      // is not rebuilt when a Fix Match resolves an id later.
+      imdb_id: row.imdb_id || null,
+      tmdb_id: row.tmdb_id || null,
+      tvdb_id: row.tvdb_id || null,
+      title: row.title || "",
+      show_title: row.show_title || null,
+      media_type: row.media_type || "",
+      season: row.season ?? null,
+      episode: row.episode ?? null,
+      watched_at: row.watched_at || "",
+      detail: state.detail || "No matching item found",
+      rowCount: 1,
+    });
+  }
+}
+
 export function buildSyncMatchReport(rows = []) {
   const platforms = {
     plex: createPlatformAggregate(),
     emby: createPlatformAggregate(),
     jellyfin: createPlatformAggregate(),
   };
+  const connectionMap = new Map();
   let scannedRows = 0;
 
   for (const row of rows) {
     if (row?.sync_match_ignored_at) continue;
     const telemetry = String(row?.sync_dispatch_telemetry || "");
-    if (!telemetry.trim()) continue;
+    if (!row?.sync_dispatch_json && !telemetry.trim()) continue;
     scannedRows += 1;
-    if (isForceSyncResolved(telemetry)) continue;
-    const states = parseTelemetryTargetStates(telemetry);
-    if (isLegacyInitialSyncPlaceholder(telemetry, states)) continue;
+    const parsed = parseDispatchTelemetry(row);
+    if (parsed.forceSyncResolved) continue;
+    const states = parseTelemetryTargetStates(parsed);
+    if (isLegacyInitialSyncPlaceholder(parsed, states)) continue;
 
     for (const state of states) {
       const aggregate = platforms[state.target];
       if (!aggregate || !targetStateNotFound(state)) continue;
-      aggregate.rowCount += 1;
-      const mediaKey = row.media_key || row.id || `${row.title || ""}|${row.media_type || ""}`;
-      const existing = aggregate.media.get(mediaKey);
-      if (existing) {
-        existing.rowCount += 1;
+      addSampleToAggregate(aggregate, row, state);
+
+      const connectionId = String(state.connectionId || "").trim();
+      const serverId = String(state.serverId || "").trim();
+      const serverName = String(state.serverName || "").trim();
+      const connKey = connectionId || `${state.target}:${serverId || "default"}`;
+      let connAgg = connectionMap.get(connKey);
+      if (!connAgg) {
+        connAgg = {
+          connectionId,
+          provider: state.target,
+          serverId,
+          serverName,
+          ...createPlatformAggregate(),
+        };
+        connectionMap.set(connKey, connAgg);
       } else {
-        aggregate.media.set(mediaKey, {
-          media_key: row.media_key || null,
-          id: row.id || null,
-          // The provider ids say whether this record knows what it is, which is
-          // what separates "we never identified this" from "the library has no
-          // copy". media_key is not a substitute: it is stamped at insert and
-          // is not rebuilt when a Fix Match resolves an id later.
-          imdb_id: row.imdb_id || null,
-          tmdb_id: row.tmdb_id || null,
-          tvdb_id: row.tvdb_id || null,
-          title: row.title || "",
-          show_title: row.show_title || null,
-          media_type: row.media_type || "",
-          season: row.season ?? null,
-          episode: row.episode ?? null,
-          watched_at: row.watched_at || "",
-          detail: state.detail || "No matching item found",
-          rowCount: 1,
-        });
+        if (!connAgg.serverId && serverId) connAgg.serverId = serverId;
+        if (!connAgg.serverName && serverName) connAgg.serverName = serverName;
       }
+      addSampleToAggregate(connAgg, row, state);
     }
   }
 
@@ -126,6 +141,15 @@ export function buildSyncMatchReport(rows = []) {
     scannedRows,
     totalUnmatchedRows: 0,
     platforms: {},
+    connections: [...connectionMap.values()]
+      .map((agg) => ({
+        connectionId: agg.connectionId,
+        provider: agg.provider,
+        serverId: agg.serverId,
+        serverName: agg.serverName,
+        ...finalizePlatformAggregate(agg),
+      }))
+      .sort((a, b) => b.rowCount - a.rowCount || a.provider.localeCompare(b.provider) || a.serverName.localeCompare(b.serverName)),
   };
   for (const [platform, aggregate] of Object.entries(platforms)) {
     const finalized = finalizePlatformAggregate(aggregate);
@@ -140,6 +164,7 @@ export function unresolvedSyncMatchReport(report = {}) {
     scannedRows: Number(report.scannedRows) || 0,
     totalUnmatchedRows: 0,
     platforms: {},
+    connections: [],
   };
   for (const [platform, stats] of Object.entries(report.platforms || {})) {
     const samples = (Array.isArray(stats?.samples) ? stats.samples : []).filter(isUnresolvedMatchSample);
@@ -153,6 +178,22 @@ export function unresolvedSyncMatchReport(report = {}) {
     };
     next.platforms[platform] = normalized;
     next.totalUnmatchedRows += rowCount;
+  }
+  for (const entry of Array.isArray(report.connections) ? report.connections : []) {
+    const samples = (Array.isArray(entry?.samples) ? entry.samples : []).filter(isUnresolvedMatchSample);
+    const rowCount = samples.reduce((sum, sample) => sum + (Number(sample.rowCount) || 1), 0);
+    if (!rowCount) continue;
+    next.connections.push({
+      connectionId: String(entry.connectionId || ""),
+      provider: String(entry.provider || ""),
+      serverId: String(entry.serverId || ""),
+      serverName: String(entry.serverName || ""),
+      rowCount,
+      uniqueMediaCount: samples.length,
+      movies: samples.filter((sample) => sample.media_type === "movie").length,
+      episodes: samples.filter((sample) => sample.media_type === "episode").length,
+      samples,
+    });
   }
   return next;
 }

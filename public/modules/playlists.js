@@ -3,11 +3,12 @@
 // "Missing from <app>" notes, held-change banners, and Recently deleted.
 // personal-media.js imports this module one way and injects its helpers
 // through initPlaylists(), so there is no import cycle.
-import { state } from "./state.js?v=2.4.0.0.15";
-import { episodeCode, escapeAttribute, escapeHtml, platformIconUrl } from "./utils.js?v=2.4.0.0.15";
-import { openEpisodePicker } from "./playlist-episode-picker.js?v=2.4.0.0.15";
-import { openPlaylistImportDialog } from "./playlist-import.js?v=2.4.0.0.15";
-import { bindRuleEditor, choiceCardHtml, handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml, playlistRuleHeadingHtml, playlistRuleMenuItemsHtml, playlistRulePanelHtml, readRuleFromForm, ruleEditorHtml } from "./playlist-rules.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.2.1";
+import { episodeCode, escapeAttribute, escapeHtml, platformIconUrl } from "./utils.js?v=2.4.0.2.1";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.1";
+import { openEpisodePicker } from "./playlist-episode-picker.js?v=2.4.0.2.1";
+import { openPlaylistImportDialog } from "./playlist-import.js?v=2.4.0.2.1";
+import { bindRuleEditor, choiceCardHtml, handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml, playlistRuleHeadingHtml, playlistRuleMenuItemsHtml, playlistRulePanelHtml, readRuleFromForm, ruleEditorHtml } from "./playlist-rules.js?v=2.4.0.2.1";
 
 export const PLAYLIST_PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const PLAYLIST_KIND_LABELS = { movie: "Movies", tv: "TV Shows", mixed: "Mixed" };
@@ -71,13 +72,19 @@ function providerLabel(provider) {
   return PLAYLIST_PROVIDER_LABELS[provider] || provider;
 }
 
+function entryLabel(entry, peers = null) {
+  if (!entry) return "";
+  if (typeof entry === "string") return formatServerLabel(state.savedConfig, entry, { peerTargets: peers }) || providerLabel(entry);
+  return formatServerLabel(state.savedConfig, entry, { peerTargets: peers }) || providerLabel(entry.provider);
+}
+
 function listById(listId) {
   return (state.personalLists || []).find((entry) => String(entry.id) === String(listId)) || null;
 }
 
 function selectedProviders(list = {}) {
   return (Array.isArray(list.providers) ? list.providers : [])
-    .map((entry) => (typeof entry === "string" ? { provider: entry, status: "pending" } : entry))
+    .map((entry) => (typeof entry === "string" ? { provider: entry, connectionId: "", status: "pending" } : { connectionId: "", ...entry }))
     .filter((entry) => PLAYLIST_PROVIDER_ORDER.includes(entry.provider));
 }
 
@@ -86,8 +93,8 @@ function joinNames(names) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-function providerStatusText(entry) {
-  const label = providerLabel(entry.provider);
+function providerStatusText(entry, peers = null) {
+  const label = entryLabel(entry, peers);
   if (entry.status === "error") return `${label}: the last sync failed${entry.last_error ? ` (${entry.last_error})` : ""}.`;
   if (entry.status === "missing") return `${label}: the playlist was not found in ${label}. Plekt checks again before treating it as deleted.`;
   if (entry.status === "pending") return `${label}: waiting for the first sync. The playlist appears in ${label} once one of its titles is in that library.`;
@@ -98,17 +105,25 @@ export function playlistProviderIconsHtml(list = {}) {
   const providers = selectedProviders(list);
   if (!providers.length) return `<span class="playlist-provider-only">Plekt only</span>`;
   return `<span class="playlist-provider-icons" role="list" aria-label="Synced apps">${providers.map((entry) => {
-    const text = providerStatusText(entry);
+    const label = entryLabel(entry, providers);
+    const text = providerStatusText(entry, providers);
     // Icon and app name, like the app badges elsewhere; a dot marks trouble.
-    return `<span class="source-badge source-badge--icon playlist-provider-icon playlist-provider-icon--${escapeAttribute(entry.status || "pending")}" role="listitem" title="${escapeAttribute(text)}" aria-label="${escapeAttribute(text)}"><img class="source-badge-icon" src="${escapeAttribute(platformIconUrl(entry.provider))}" alt="" loading="lazy" decoding="async" /><span>${escapeHtml(providerLabel(entry.provider))}</span></span>`;
+    return `<span class="source-badge source-badge--icon playlist-provider-icon playlist-provider-icon--${escapeAttribute(entry.status || "pending")}" role="listitem" title="${escapeAttribute(text)}" aria-label="${escapeAttribute(text)}"><img class="source-badge-icon" src="${escapeAttribute(platformIconUrl(entry.provider))}" alt="" loading="lazy" decoding="async" /><span>${escapeHtml(label)}</span></span>`;
   }).join("")}</span>`;
 }
 
+function itemAvailabilityForEntry(item, entry) {
+  const byConn = item?.availabilityByConnection || {};
+  const byProv = item?.availability || {};
+  if (entry.connectionId && byConn[entry.connectionId]) return byConn[entry.connectionId];
+  return byConn[entry.provider] || byProv[entry.provider] || null;
+}
+
 function missingProviders(list, item) {
-  const availability = item?.availability || {};
-  return selectedProviders(list)
-    .filter((entry) => availability[entry.provider]?.status === "missing")
-    .map((entry) => providerLabel(entry.provider));
+  const providers = selectedProviders(list);
+  return providers
+    .filter((entry) => itemAvailabilityForEntry(item, entry)?.status === "missing")
+    .map((entry) => entryLabel(entry, providers));
 }
 
 function itemNoteHtml(list, item) {
@@ -250,8 +265,8 @@ function reorderActionsHtml(list, item, index, count) {
   `;
 }
 
-function heldChangeText(hold) {
-  const label = providerLabel(hold.provider);
+function heldChangeText(hold, peers = null) {
+  const label = entryLabel(hold, peers);
   if (hold.confirmed) return `${label}: confirmed. It applies on the next sync.`;
   if (hold.kind === "delete") {
     return `${label} reports this playlist was deleted there. Confirm to delete it everywhere, or discard to recreate it in ${label}.`;
@@ -263,12 +278,13 @@ function heldChangeText(hold) {
 function heldChangesHtml(list) {
   const holds = Array.isArray(list.held_changes) ? list.held_changes : [];
   if (!holds.length) return "";
+  const peers = selectedProviders(list);
   return holds.map((hold) => `
     <div class="playlist-held-change" role="status">
-      <span>${escapeHtml(heldChangeText(hold))}</span>
+      <span>${escapeHtml(heldChangeText(hold, peers))}</span>
       ${hold.confirmed ? "" : `<div class="playlist-held-actions">
-        <button class="button-primary" type="button" data-playlist-held="confirm" data-playlist-id="${escapeAttribute(list.id)}" data-playlist-provider="${escapeAttribute(hold.provider)}" data-playlist-held-kind="${escapeAttribute(hold.kind)}">Confirm</button>
-        <button class="button-ghost" type="button" data-playlist-held="discard" data-playlist-id="${escapeAttribute(list.id)}" data-playlist-provider="${escapeAttribute(hold.provider)}" data-playlist-held-kind="${escapeAttribute(hold.kind)}">Discard</button>
+        <button class="button-primary" type="button" data-playlist-held="confirm" data-playlist-id="${escapeAttribute(list.id)}" data-playlist-provider="${escapeAttribute(hold.provider)}"${hold.connectionId ? ` data-playlist-connection-id="${escapeAttribute(hold.connectionId)}"` : ""} data-playlist-held-kind="${escapeAttribute(hold.kind)}">Confirm</button>
+        <button class="button-ghost" type="button" data-playlist-held="discard" data-playlist-id="${escapeAttribute(list.id)}" data-playlist-provider="${escapeAttribute(hold.provider)}"${hold.connectionId ? ` data-playlist-connection-id="${escapeAttribute(hold.connectionId)}"` : ""} data-playlist-held-kind="${escapeAttribute(hold.kind)}">Discard</button>
       </div>`}
     </div>
   `).join("");
@@ -277,11 +293,13 @@ function heldChangesHtml(list) {
 // App entries Plekt could not identify stay in the app untouched
 // (plan decision 24); the note says how many, per app.
 function unidentifiedNoteHtml(list) {
-  const notes = (list.providers || [])
+  const providers = selectedProviders(list);
+  const notes = providers
     .filter((entry) => Number(entry.unidentified_count) > 0)
     .map((entry) => {
       const count = Number(entry.unidentified_count);
-      return `${count} item${count === 1 ? "" : "s"} in ${providerLabel(entry.provider)} ${count === 1 ? "was" : "were"} not identified. ${count === 1 ? "It stays" : "They stay"} in ${providerLabel(entry.provider)} only.`;
+      const label = entryLabel(entry, providers);
+      return `${count} item${count === 1 ? "" : "s"} in ${label} ${count === 1 ? "was" : "were"} not identified. ${count === 1 ? "It stays" : "They stay"} in ${label} only.`;
     });
   if (!notes.length) return "";
   return `<p class="playlist-unidentified-note" role="note">${escapeHtml(notes.join(" "))}</p>`;
@@ -455,18 +473,59 @@ export function watchUncheckedPlaylistRules(panel) {
   }, waiting() ? RULE_CHECK_POLL_MS : PLAYLIST_CHANGE_POLL_MS);
 }
 
-function providerPickerHtml(current = []) {
-  const connected = new Map((state.playlistProviders || []).map((entry) => [entry.provider, Boolean(entry.configured)]));
-  const options = PLAYLIST_PROVIDER_ORDER.map((provider) => {
-    const checked = current.includes(provider);
-    // An app already selected stays selectable after it is disconnected.
-    const enabled = checked || connected.get(provider);
-    const label = providerLabel(provider);
+function playlistConnectionOptions(currentEntries = []) {
+  const fromApi = Array.isArray(state.playlistConnections) ? state.playlistConnections : [];
+  const fromConfig = listConfiguredConnections(state.savedConfig).filter((c) => !c.connectionId.startsWith("legacy:"));
+  const configured = fromApi.length ? fromApi : fromConfig;
+  const hasRealConnections = configured.length > 0 || currentEntries.some((e) => e.connectionId);
+  if (!hasRealConnections) {
+    const connected = new Map((state.playlistProviders || []).map((entry) => [entry.provider, Boolean(entry.configured)]));
+    const currentSet = new Set(currentEntries.map((e) => e.provider));
+    return PLAYLIST_PROVIDER_ORDER.map((provider) => {
+      const checked = currentSet.has(provider);
+      return { provider, connectionId: "", value: provider, isConnection: false, checked, enabled: checked || Boolean(connected.get(provider)) };
+    });
+  }
+  const byId = new Map();
+  const options = [];
+  const currentByConn = new Set(currentEntries.filter((e) => e.connectionId).map((e) => e.connectionId));
+  const currentBareProviders = new Set(currentEntries.filter((e) => !e.connectionId).map((e) => e.provider));
+  for (const conn of configured) {
+    if (!PLAYLIST_PROVIDER_ORDER.includes(conn.provider)) continue;
+    const connId = String(conn.connectionId || "").trim();
+    if (!connId || byId.has(connId)) continue;
+    const checked = currentByConn.has(connId) || currentBareProviders.has(conn.provider);
+    const available = conn.available !== false && conn.enabled !== false && conn.configured !== false && conn.connected !== false;
+    const item = { ...conn, connectionId: connId, value: connId, isConnection: true, checked, enabled: checked || available };
+    byId.set(connId, item);
+    options.push(item);
+  }
+  for (const entry of currentEntries) {
+    if (entry.connectionId && !byId.has(entry.connectionId)) {
+      const item = { ...entry, value: entry.connectionId, isConnection: true, checked: true, enabled: true };
+      byId.set(entry.connectionId, item);
+      options.push(item);
+    }
+  }
+  for (const provider of PLAYLIST_PROVIDER_ORDER) {
+    if (!options.some((o) => o.provider === provider)) {
+      const checked = currentBareProviders.has(provider);
+      options.push({ provider, connectionId: "", value: provider, isConnection: false, checked, enabled: checked });
+    }
+  }
+  return options;
+}
+
+function providerPickerHtml(currentEntries = []) {
+  const choices = playlistConnectionOptions(currentEntries);
+  const options = choices.map((opt) => {
+    const label = entryLabel(opt, choices);
+    const tip = opt.isConnection ? formatServerTooltip(state.savedConfig, opt) : "";
     return `
-      <label class="playlist-provider-choice${enabled ? "" : " is-disabled"}">
-        <input type="checkbox" name="providers" value="${provider}"${checked ? " checked" : ""}${enabled ? "" : " disabled"} />
-        <img src="${escapeAttribute(platformIconUrl(provider))}" alt="" loading="lazy" decoding="async" />
-        <span>${label}${enabled ? "" : " <small>Not connected</small>"}</span>
+      <label class="playlist-provider-choice${opt.enabled ? "" : " is-disabled"}"${tip ? ` title="${escapeAttribute(tip)}"` : ""}>
+        <input type="checkbox" name="providers" value="${escapeAttribute(opt.value)}"${opt.isConnection ? ` data-is-connection="1" data-provider="${escapeAttribute(opt.provider)}"` : ""}${opt.checked ? " checked" : ""}${opt.enabled ? "" : " disabled"} />
+        <img src="${escapeAttribute(platformIconUrl(opt.provider))}" alt="" loading="lazy" decoding="async" />
+        <span>${escapeHtml(label)}${opt.enabled ? "" : " <small>Not connected</small>"}</span>
       </label>
     `;
   }).join("");
@@ -494,7 +553,7 @@ export function openPlaylistDialog({ list = null, afterCreateItem = null } = {})
   // Automatic is offered when creating from the Playlists page; a playlist
   // created to hold a picked title picks its items by hand.
   const offerAutomatic = !editing && !afterCreateItem;
-  const current = editing ? selectedProviders(list).map((entry) => entry.provider) : [];
+  const current = editing ? selectedProviders(list) : [];
   const hasRuleStep = offerAutomatic || automatic;
   const steps = [
     { id: "details", label: "Name and type" },
@@ -649,7 +708,10 @@ export function openPlaylistDialog({ list = null, afterCreateItem = null } = {})
       return;
     }
     const name = String(input?.value || "").trim();
-    const providers = [...form.querySelectorAll("input[name=providers]:checked")].map((box) => box.value);
+    const checkedBoxes = [...form.querySelectorAll("input[name=providers]:checked")];
+    const usesConnections = Boolean(form.querySelector('input[name=providers][data-is-connection="1"]'));
+    const selectedValues = checkedBoxes.map((box) => box.value);
+    const targetPayload = usesConnections ? { targetConnections: selectedValues } : { providers: selectedValues };
     const rule = isAutomatic() ? readRuleFromForm(form) : null;
     const removeWatched = Boolean(form.querySelector("input[name=removeWatched]")?.checked);
     submitting = true;
@@ -657,7 +719,7 @@ export function openPlaylistDialog({ list = null, afterCreateItem = null } = {})
     showError("");
     try {
       if (editing) {
-        const payload = { action: "list-update", list_id: list.id, providers };
+        const payload = { action: "list-update", list_id: list.id, ...targetPayload };
         if (name !== list.name) payload.name = name;
         if (rule && JSON.stringify(rule) !== JSON.stringify(list.rule)) payload.rule = rule;
         if (removeWatched !== Boolean(list.remove_watched)) payload.remove_watched = removeWatched;
@@ -668,7 +730,7 @@ export function openPlaylistDialog({ list = null, afterCreateItem = null } = {})
         return;
       }
       const kind = form.querySelector("input[name=kind]:checked")?.value || "";
-      const body = await helpers.personalRequest({ action: "list-create", name, kind, providers, remove_watched: removeWatched, ...(rule ? { rule } : {}) });
+      const body = await helpers.personalRequest({ action: "list-create", name, kind, ...targetPayload, remove_watched: removeWatched, ...(rule ? { rule } : {}) });
       if (!body?.list?.id) throw new Error("The server did not return the created playlist.");
       await helpers.loadPersonalMedia({ force: true });
       if (afterCreateItem) {
@@ -729,7 +791,8 @@ export function openAddToListDialog(item) {
 async function deletePlaylist(listId) {
   const list = listById(listId);
   if (!list) return;
-  const apps = selectedProviders(list).map((entry) => providerLabel(entry.provider));
+  const providers = selectedProviders(list);
+  const apps = providers.map((entry) => entryLabel(entry, providers));
   const confirmed = await helpers.confirm({
     title: "Delete playlist?",
     body: `Move "${list.name}" to Recently deleted?${apps.length ? ` It is also deleted from ${joinNames(apps)}.` : ""} You can restore it from Recently deleted.`,
@@ -1012,11 +1075,12 @@ async function purgeAllPlaylists() {
 }
 
 async function decideHeldChange(button) {
-  const { playlistId, playlistProvider, playlistHeldKind, playlistHeld } = button.dataset;
+  const { playlistId, playlistProvider, playlistConnectionId, playlistHeldKind, playlistHeld } = button.dataset;
   await helpers.personalRequest({
     action: "list-held",
     list_id: playlistId,
     provider: playlistProvider,
+    ...(playlistConnectionId ? { connectionId: playlistConnectionId } : {}),
     kind: playlistHeldKind,
     decision: playlistHeld,
   });

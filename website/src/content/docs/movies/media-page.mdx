@@ -113,17 +113,17 @@ The **Watch Status** section shows the recorded watch date and completion state.
 pencil control to edit the watch date. Rewatches remain visible as additional watch
 history without creating another movie library card.
 
-When a movie is not yet watched, the page can offer **Mark watched**. A watched movie can
-be marked unwatched from the page. These actions update the archive and start the normal
-sync workflow.
+When a movie is not yet watched (including an unwatched TMDB movie), **Watch Status** offers
+**Mark watched**. A watched movie can be marked unwatched from **Options**. These actions update
+the archive and start the normal sync workflow.
 
 ## Movie actions
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/media-action-row-dark.png"
   lightSrc="/assets/app-captures/media-action-row-light.png"
-  alt="Plekt movie detail action row showing watchlist, custom-list, rating, watch-state, trailer, and Tools controls"
-  caption="Movie actions are split between personal choices, watch-state corrections, playback links, and maintenance tools."
+  alt="Plekt movie detail action row showing watchlist, custom-list, rating, watch-state, trailer, and Options controls"
+  caption="Movie actions are split between personal choices, watch-state corrections, playback links, and maintenance options."
 />
 
 ### Watchlist and custom-list actions
@@ -152,11 +152,11 @@ See [Ratings](/docs/ratings/#rate-from-a-detail-page) for the rating page and sy
 
 ### Watch-state action
 
-For a watched movie, **Mark Unwatched** clears the canonical watched state after confirmation
+For a watched movie, **Mark unwatched** clears the canonical watched state after confirmation
 and sends that correction to the configured destinations. Use the Watch Status date control
 when the movie was watched but the date is wrong.
 
-### Tools
+### Options
 
 <ScreenshotFigure
   compact={true}
@@ -166,8 +166,9 @@ when the movie was watched but the date is wrong.
   caption="Options contains the movie's watch-state, maintenance, and information actions."
 />
 
-The **Options** menu is always present on the movie detail page. It contains the following
-title-scoped workflows:
+The **Options** menu is always present on the movie detail page. For a tracked movie it contains
+the title-scoped workflows below; for an unwatched TMDB movie it shows only **Info** and
+**Force Sync** (with **Mark watched** in **Watch Status**).
 
 #### Force Sync
 
@@ -184,7 +185,7 @@ does not replace the broader tools under [Settings → Sync](/docs/settings/sync
 
 For one movie:
 
-1. Open **Tools → Force Sync** on the detail page.
+1. Open **Options → Force Sync** on the detail page.
 2. Choose the direction and destination shown by the dialog. Push sends Plekt's recorded
    watched or resume state out; pull imports the selected movie's state from a connected server.
 3. Review the preview before confirming, especially when pushing because remote state can be
@@ -239,9 +240,10 @@ a verified backup first. Deleting the record does not remove files from Plex, Em
 
 ### Trailer and provider actions
 
-When a stored trailer is available, **Trailer** opens it in the media lightbox. **Available
-on** providers and **Watch Now** links open the matching service or provider destination.
-Opening a link does not mark the movie watched.
+Tiles in **Trailers & Clips** play in the media lightbox, while an action-row **Trailer** link
+appears only for YouTube-matched entries and opens YouTube in a new tab. **Available on**
+providers and **Watch Now** links open the matching service or provider destination. Opening a
+link does not mark the movie watched.
 
 Some actions are conditional on the movie record, provider data, or connected services.
 
@@ -314,14 +316,14 @@ These sections belong to the selected movie. They are not additional library pag
   caption="The full Appearance panel shows the switches that control optional movie detail sections."
 />
 
-Open [Appearance](/docs/appearance/#media-detail-options) in the sidebar while this movie media page is active. The
-movie-specific switches control which optional sections are rendered:
+Open [Appearance](/docs/appearance/#media-detail-options) in the sidebar while this movie media page is active. Along with the detail-page controls (**Light** / **Dark**, **Background Art**, **Hide Links**, and **Text size**), the media-section toggles control which optional sections are rendered:
 
 - **Logo Art**
 - **Cast Members**
 - **Trailers & Clips**
 - **Reviews**
 - **Images**
+- **Related Shows** (applies to the **Related Shows** rail on TV detail pages)
 
 Each switch changes presentation only and is saved as an appearance preference. The
 Dashboard's history remains Card View by default; its layout is not controlled here.

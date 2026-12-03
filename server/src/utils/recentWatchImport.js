@@ -23,6 +23,8 @@ import { addTimingHistoryRow, recordSyncHistory } from "./syncHistoryTelemetry.j
 import { checkIncomingEpisodeSourceMismatch } from "./sourceMismatch.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { attachNativeProviderItemId } from "./providerItemIds.js";
 
 // A library-history endpoint exposes the server's current played snapshot; it
 // does not prove another viewing occurred. A canonical Plembfin playstate can
@@ -60,11 +62,81 @@ export function recentUnwatchBlocksLibraryImport(playstate = null, now = Date.no
 function scheduledMediaInScope(config, media) {
   const scope = config?.syncScope || {};
   if (Array.isArray(scope.servers) && scope.servers.length && !scope.servers.includes(String(media.source || "").replace(/_initial_sync$/, ""))) return false;
+  if (Array.isArray(scope.connectionIds) && scope.connectionIds.length && media.sourceConnectionId && !scope.connectionIds.includes(media.sourceConnectionId)) return false;
   if (Array.isArray(scope.mediaTypes) && scope.mediaTypes.length && !scope.mediaTypes.includes(media.type)) return false;
   const watchedAt = new Date(media.watched_at || media.timestamp || 0).getTime();
   if (scope.watchedAfter && (!watchedAt || watchedAt < new Date(scope.watchedAfter).getTime())) return false;
   if (scope.watchedBefore && (!watchedAt || watchedAt > new Date(scope.watchedBefore).getTime())) return false;
   return true;
+}
+
+function isRealConnectionId(provider, connectionId = "") {
+  const clean = String(connectionId || "").trim();
+  return Boolean(clean && clean.toLowerCase() !== `legacy:${String(provider || "").toLowerCase()}`);
+}
+
+function providerConnectionsForImport(config = {}, provider = "") {
+  const listed = listEffectiveServerConnections(config, { provider });
+  if (listed.length) return listed;
+  const section = config?.[provider];
+  if (!section || section.disabled || !section.baseUrl) return [];
+  if (provider === "plex") {
+    if (!section.token) return [];
+  } else if (!section.apiKey || !section.userId) {
+    return [];
+  }
+  return [{
+    ...section,
+    connectionId: section.connectionId || `legacy:${provider}`,
+    provider,
+    isPrimary: true,
+    isLegacy: !section.connectionId || String(section.connectionId).toLowerCase() === `legacy:${provider}`,
+  }];
+}
+
+function connectionLibraryEnforced(config = {}, conn = {}) {
+  const provider = String(conn.provider || "").toLowerCase();
+  const section = config?.[provider];
+  return Boolean(
+    config?.libraryMonitoring
+      || conn?.libraryMonitoringEnforced
+      || Array.isArray(conn?.monitoredLibraryIds)
+      || section?.libraryMonitoringEnforced
+      || Array.isArray(section?.monitoredLibraryIds),
+  );
+}
+
+function connectionLibrarySelection(config = {}, conn = {}) {
+  const connId = String(conn.connectionId || "").trim();
+  const lookupKey = connId && config?.connections?.[connId] ? connId : conn.provider;
+  return getProviderLibrarySelection(config, lookupKey);
+}
+
+function readPlexCatchupCursor(runtimeState = {}, connectionKey = "", cursorScope = "") {
+  const raw = runtimeState?.plexCatchupSectionCursor;
+  if (!raw || typeof raw !== "object") return null;
+  const scoped = raw.byConnection?.[connectionKey];
+  if (scoped && scoped.scope === cursorScope) return scoped;
+  if (raw.scope === cursorScope) return raw;
+  return null;
+}
+
+async function writePlexCatchupCursor(connectionKey, { scope, nextSectionId }) {
+  const runtime = await loadRuntimeState().catch(() => ({}));
+  const existing = runtime?.plexCatchupSectionCursor && typeof runtime.plexCatchupSectionCursor === "object"
+    ? runtime.plexCatchupSectionCursor
+    : {};
+  const byConnection = existing.byConnection && typeof existing.byConnection === "object"
+    ? { ...existing.byConnection }
+    : {};
+  byConnection[connectionKey] = { scope, nextSectionId };
+  await setRuntimeState({
+    plexCatchupSectionCursor: {
+      scope,
+      nextSectionId,
+      byConnection,
+    },
+  });
 }
 
 function currentWatchImportMode() {
@@ -177,347 +249,383 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
     logger("Plex watched library sync is disabled.");
     return 0;
   }
-  if (!config.plex?.baseUrl || !config.plex?.token) return 0;
-  const plexLibraryEnforced = Boolean(config.libraryMonitoring || config.plex?.libraryMonitoringEnforced || Array.isArray(config.plex?.monitoredLibraryIds));
-  const plexSelection = getProviderLibrarySelection(config, "plex");
-  if (plexLibraryEnforced && !plexSelection.hasSelectedLibraries) {
-    logger("Plex: skipped recently watched sync (no monitored libraries selected).");
-    return 0;
-  }
+  const plexConnections = providerConnectionsForImport(config, "plex");
+  if (!plexConnections.length) return 0;
 
-  const baseUrl = config.plex.baseUrl.replace(/\/+$/, "");
-  const username = configuredPlexUsername(config);
   const importMode = currentWatchImportMode();
   const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
   let syncedCount = 0;
   let historyChanged = false;
   const skippedMalformed = [];
 
-  const targetAccountId = await resolvePlexTargetAccountId(config.plex, username, logger);
-  const tokenScoped = Boolean(username && targetAccountId == null && config.plex.connectionId
-    && (config.plex.serverOwned === false || (config.plex.serverOwned == null && await ensurePlexServerOwnership() === false)));
-  if (username && targetAccountId == null && !tokenScoped) {
-    logger(`Plex: configured user "${config.plex.username}" was not resolved to an account id; rows without a matching username will be skipped.`);
-  }
-
   try {
-    const historyUrl = new URL(`${baseUrl}/status/sessions/history/all`);
-    historyUrl.searchParams.set("X-Plex-Container-Start", "0");
-    historyUrl.searchParams.set("X-Plex-Container-Size", "20");
-    if (targetAccountId != null) {
-      historyUrl.searchParams.set("accountID", String(targetAccountId));
-    }
-
-    const historyRes = await fetchPlexWithRefresh(config.plex, historyUrl);
-    let items = [];
-    if (historyRes.ok) {
-      const historyData = await historyRes.json();
-      items = historyData?.MediaContainer?.Metadata || [];
-    } else {
-      logger(`Plex history fetch failed: HTTP ${historyRes.status}`);
-    }
-
-    let recentlyViewedItems = [];
-    try {
-      const sectionsUrl = new URL(`${baseUrl}/library/sections`);
-      const sectionsRes = await fetchPlexWithRefresh(config.plex, sectionsUrl);
-      if (sectionsRes.ok) {
-        const sectionsData = await sectionsRes.json();
-        const directories = (sectionsData?.MediaContainer?.Directory || [])
-          .filter((dir) => (dir.type === "movie" || dir.type === "show") && dir.key != null)
-          .filter((dir) => !plexLibraryEnforced || plexSelection.selectedIdSet.has(String(dir.key)));
-        // Bound the per-tick sweep: this runs every minute inside a 50s budget,
-        // and each section costs a serial round trip to Plex. Very large installs
-        // still converge â€” the history endpoint above covers recent activity.
-        const MAX_SECTIONS_PER_TICK = 6;
-        const cursorScope = `${baseUrl}|${config.plex.connectionId || ""}|${username}`;
-        const cursor = (await loadRuntimeState()).plexCatchupSectionCursor;
-        const savedIndex = cursor?.scope === cursorScope ? directories.findIndex((dir) => String(dir.key) === cursor.nextSectionId) : -1;
-        const start = savedIndex < 0 ? 0 : savedIndex;
-        const sectionsToCheck = Math.min(directories.length, MAX_SECTIONS_PER_TICK);
-        if (directories.length > MAX_SECTIONS_PER_TICK) logger(`Plex sections check capped at ${MAX_SECTIONS_PER_TICK} sections this tick.`);
-        for (let offset = 0; offset < sectionsToCheck; offset++) {
-          const index = (start + offset) % directories.length;
-          const dir = directories[index];
-          const sectionId = dir.key;
-          const type = dir.type;
-
-          const sectionAllUrl = new URL(`${baseUrl}/library/sections/${sectionId}/all`);
-          sectionAllUrl.searchParams.set("unwatched", "0");
-          sectionAllUrl.searchParams.set("sort", "lastViewedAt:desc");
-          sectionAllUrl.searchParams.set("X-Plex-Container-Start", "0");
-          sectionAllUrl.searchParams.set("X-Plex-Container-Size", "50");
-          // Without it Plex lists no <Guid> children, and the import (or a
-          // manual watch review it queues) carries no ids at all.
-          sectionAllUrl.searchParams.set("includeGuids", "1");
-          if (targetAccountId != null) {
-            sectionAllUrl.searchParams.set("accountID", String(targetAccountId));
-          }
-          if (type === "movie") {
-            sectionAllUrl.searchParams.set("type", "1");
-          } else {
-            sectionAllUrl.searchParams.set("type", "4"); // Episode
-          }
-
-          try {
-            const sectionRes = await fetchPlexWithRefresh(config.plex, sectionAllUrl);
-            if (sectionRes.ok) {
-              const sectionData = await sectionRes.json();
-              const metadata = sectionData?.MediaContainer?.Metadata || [];
-              recentlyViewedItems.push(...metadata.map((item) => ({ item, accountScoped: targetAccountId != null, kind: "section" })));
-            }
-          } finally {
-            await setRuntimeState({ plexCatchupSectionCursor: { scope: cursorScope, nextSectionId: String(directories[(index + 1) % directories.length].key) } });
-          }
-        }
-      } else {
-        logger(`Plex sections fetch failed: HTTP ${sectionsRes.status}`);
-      }
-    } catch (err) {
-      logger(`Plex sections check failed: ${err.message}`);
-    }
-
-    // Combine and deduplicate
-    const allItems = [
-      ...items.map((item) => ({ item, accountScoped: targetAccountId != null, kind: "history" })),
-      ...recentlyViewedItems,
-    ];
-    const seenKeys = new Set();
-    const uniqueItems = [];
-
-    for (const candidate of allItems) {
-      const { item, accountScoped, kind } = candidate;
-      if (!item || typeof item !== "object") continue;
-      try {
-      if (plexLibraryEnforced) {
-        const decision = await resolveItemLibraryMembership("plex", config, item, { lane: "sync" });
-        if (!decision.allowed) continue;
-      }
-      if (!plexHistoryItemMatchesConfiguredUser(item, { username, accountId: targetAccountId, accountScoped, tokenScoped: tokenScoped && kind === "section" })) continue;
-      if (item.type !== "movie" && item.type !== "episode") continue;
-      if (kind === "section" && Number(item.viewCount || 0) <= 0) continue;
-
-      // The history endpoint represents an actual Plex viewing-history entry.
-      // Section listings only expose the watched flag/lastViewedAt, which can
-      // also be produced by a manual "Mark watched" click. Treat the latter
-      // as a manual flag unless the realtime notification path has already
-      // established playback evidence.
-      const watchDate = resolvePlexWatchDate(item, { hasPlaybackEvidence: kind === "history" });
-      const watchedAt = watchDate.watchedAt;
-
-      const dedupeKey = `${item.ratingKey || item.key}-${watchedAt}`;
-      if (seenKeys.has(dedupeKey)) continue;
-      seenKeys.add(dedupeKey);
-
-      uniqueItems.push({ item, watchedAt, watchDate });
-      } catch (error) {
-        logger(`Plex: failed to prepare watched item ${item?.title || "unknown"}: ${error.message || String(error)}`);
-      }
-    }
-
-    const orderedItems = importMode === "episode_timing"
-      ? uniqueItems.slice().sort((left, right) => {
-        const leftIsEpisode = left.item.type === "episode";
-        const rightIsEpisode = right.item.type === "episode";
-        if (leftIsEpisode !== rightIsEpisode) return leftIsEpisode ? -1 : 1;
-        if (!leftIsEpisode) return 0;
-        const leftShow = String(left.item.grandparentTitle || left.item.parentTitle || "").toLowerCase();
-        const rightShow = String(right.item.grandparentTitle || right.item.parentTitle || "").toLowerCase();
-        return leftShow.localeCompare(rightShow)
-          || Number(left.item.parentIndex || 0) - Number(right.item.parentIndex || 0)
-          || Number(left.item.index || 0) - Number(right.item.index || 0);
-      })
-      : uniqueItems;
-
-    for (const { item, watchedAt, watchDate } of orderedItems) {
+    for (const plexConn of plexConnections) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
+      const connId = String(plexConn.connectionId || "").trim();
+      const realConnId = isRealConnectionId("plex", connId) ? connId : "";
+      const serverId = String(plexConn.serverId || "").trim();
+      const connLabel = plexConn.serverName ? `Plex (${plexConn.serverName})` : "Plex";
+
       try {
-      if (isPlexLocalOnly(item)) {
-        if (await storePlexPersonalWatch(buildPlexMediaFromMetadata(item, { phase: "completed" }), watchedAt)) syncedCount++;
-        continue;
-      }
-      let media = {
-        title: item.title,
-        type: item.type,
-        source: "plex",
-        isValid: true,
-        // Episodes carry their own tmdb/tvdb guid, distinct from the show's -
-        // prefer the grandparent (series) guid so a library-history import
-        // keys on the same show identity every other ingestion path resolves.
-        ids: parsePlexMediaIds(item, item.type),
-      };
-
-      if (item.type === "episode") {
-        media.showTitle = item.grandparentTitle || item.parentTitle || "";
-        media.season = Number(item.parentIndex);
-        media.episode = Number(item.index);
-        media.title = `${media.showTitle || "Unknown Show"} - S${String(media.season ?? "?").padStart(2, "0")}E${String(media.episode ?? "?").padStart(2, "0")}`;
-        media.episodeTitle = item.title;
-        // The modern Plex agent's grandparentGuid is plex://, so the parse
-        // above can fall through to the episode's own ids.
-        media.seriesItemId = librarySeriesItemId(item, "plex");
-        media = await withSeriesIdentity(media, config);
-        await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
-        // Non-Aired order: translate before any dedupe or playstate lookup.
-        media = await resolveOrderMediaForPolling(media, config, (message) => logger(`Plex: ${message}`));
-        if (!media) continue;
-      }
-
-      media.runtimeMinutes = runtimeMinutesForSourceItem(item, "plex");
-      const releaseDate = releaseDateForSourceItem(item, "plex");
-      const dateChoice = resolveWatchImportDate({
-        mode: importMode,
-        manualMark: watchDate.manualMark,
-        sourceTimestamp: watchDate.sourceTimestamp,
-        releaseDate,
-        fallbackDate: watchedAt,
-        media,
-        historyRows: timingHistory,
-      });
-      media.watched_at = dateChoice.previewWatchedAt;
-      if (item.ratingKey && !media.itemId) media.itemId = String(item.ratingKey);
-      media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildWatchProvenance(
-        { source: "plex", event: "library_history", phase: "completed", itemId: item.ratingKey, user: username },
-        { ingestPath: "plex_scheduled_library_history", sourceTimestamp: watchDate.sourceTimestamp, note: [watchDate.note, `Import policy: ${dateChoice.reason}.`].filter(Boolean).join(" ") },
-      ));
-      if (skipMalformedLibraryHistoryItem(media, "Plex", logger, skippedMalformed)) continue;
-      if (!scheduledMediaInScope(config, media)) continue;
-
-      const playstate = await getPlaystateForMedia(media).catch(() => null);
-      const existing = await findWatchedByAnyMediaKey(media);
-      // A library-history poll is a snapshot of the server's current played
-      // flag, not evidence of another viewing. Plembfin may deliberately keep
-      // an older local watch date after the user removes newer duplicates;
-      // Plex cannot roll its lastViewedAt timestamp back when we reassert the
-      // watched flag. In that case an identity-rematched Plex row can evade
-      // the history lookup above, but the broader playstate lookup still says
-      // the episode is canonically watched. Never let that stale snapshot
-      // recreate the watch date the user just removed.
-      const libraryDecision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing, playstate });
-      if (libraryDecision === "skip_recent_unwatch") {
-        logger(`Plex: ignored stale watched row immediately after unwatch: ${media.title}`);
-        continue;
-      }
-      if (libraryDecision === "skip_already_watched") {
-        logger(`Plex: ignored library-history date for an item already watched in Plekt:${media.title}`);
-        continue;
-      }
-
-      if (libraryDecision === "review") {
-        const queued = enqueueManualWatchReview(media, {
-          releaseDate,
-          observedWatchedAt: watchDate.sourceTimestamp,
-          sourceFingerprint: providerWatchFingerprint(item, "plex", item.type === "episode" ? "section_or_history" : "item"),
-          reason: watchDate.note || "Plex reported a watched library flag without playback evidence.",
-          allowWhenUnwatched: true,
-        });
-        if (queued.queued) {
-          logger(`Plex: queued manual watch review: ${media.title}`);
-          // A completed Tautulli play of this exact item by this user is play
-          // evidence the flag alone is not; it resolves the review.
-          const evidence = await resolveNewPlexReviewFromTautulli(queued.review, { config, logger, invalidate: false });
-          if (evidence.status === "resolved" || evidence.status === "duplicate") historyChanged = true;
-        }
-        continue;
-      }
-
-      // Marking an item played on Plex bumps its lastViewedAt, so plembfin's own
-      // outbound sync makes an already-recorded watch look freshly viewed on the
-      // next poll. Only an item with no watch record at all counts as a new watch
-      // here; when the record exists but the playstate has drifted, repair the
-      // playstate rather than filing a second watch for the same play.
-      if (existing && playstate?.state !== "watched") {
-        logger(`Plex: repaired playstate for an already-recorded watch: ${media.title}`);
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        await upsertPlaystateForMedia(media, "watched", existing.watched_at, { skipInvalidate: true });
-        continue;
-      }
-
-      if (!existing) {
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-        if (lastRestoreAt && new Date(media.watched_at).getTime() <= lastRestoreAt) {
-          logger(`Plex: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+        const plexLibraryEnforced = connectionLibraryEnforced(config, plexConn);
+        const plexSelection = connectionLibrarySelection(config, plexConn);
+        if (plexLibraryEnforced && !plexSelection.hasSelectedLibraries) {
+          logger(`${connLabel}: skipped recently watched sync (no monitored libraries selected).`);
           continue;
         }
-        logger(`Plex: detected new watched item: ${media.title} (watched at ${media.watched_at}; ${dateChoice.reason})`);
-        const trackerWatchedAt = watchDate.manualMark ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
-        const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
-          ? new Date(trackerWatchedAt).toISOString()
-          : media.watched_at;
-        if (effectiveWatchedAt !== media.watched_at) {
-          logger(`Plex: ${media.title} reported ${media.watched_at}, but Trakt has an earlier watch - using Trakt's date instead.`);
+
+        const baseUrl = String(plexConn.baseUrl || "").replace(/\/+$/, "");
+        const username = normalizePlexIdentity(plexConn.username || plexConn.remoteUsername);
+        const targetAccountId = await resolvePlexTargetAccountId(plexConn, username, logger);
+        let serverOwned = plexConn.serverOwned;
+        if (serverOwned == null && realConnId) {
+          serverOwned = await ensurePlexServerOwnership(realConnId).catch(() => null);
         }
-        media.watched_at = effectiveWatchedAt;
-        const watchRecord = mediaToWatchRecord(media, "plex");
-        watchRecord.watched_at = effectiveWatchedAt;
-        watchRecord.sync_action = "watched";
-        watchRecord.sync_dispatch_telemetry = [
-          `Origin: plex`,
-          `Loop-check: Passed`,
-          `Dispatch status: pending`,
-          `Details: Watch event fetched from Plex library history; queueing sync.`,
-        ].join("\n");
-
-        const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
-          watchlistConfig: config,
-          shouldSkip: ({ existing: currentExisting, playstate: currentPlaystate }) => {
-            if (isAuthoritativeRestoreActive()) return "restore_active";
-            const decision = libraryHistoryDecision({ existing: currentExisting, playstate: currentPlaystate });
-            if (decision !== "import") return decision;
-            const currentRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-            return currentRestoreAt && new Date(media.watched_at).getTime() <= currentRestoreAt ? "pre_restore" : "";
-          },
-        });
-        if (!insertOutcome.inserted) {
-          if (insertOutcome.reason === "restore_active") return syncedCount;
-          if (insertOutcome.reason === "pre_restore") {
-            logger(`Plex: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
-            continue;
-          }
-          if (insertOutcome.reason === "skip_recent_unwatch") {
-            logger(`Plex: ignored stale watched row immediately after unwatch: ${media.title}`);
-            continue;
-          }
-          if (insertOutcome.existing && insertOutcome.playstate?.state !== "watched") {
-            logger(`Plex: repaired playstate for an already-recorded watch: ${media.title}`);
-            if (isAuthoritativeRestoreActive()) return syncedCount;
-            await upsertPlaystateForMedia(media, "watched", insertOutcome.existing.watched_at, { skipInvalidate: true });
-          }
-          continue;
+        const tokenScoped = Boolean(username && targetAccountId == null && realConnId && serverOwned === false);
+        if (username && targetAccountId == null && !tokenScoped) {
+          logger(`${connLabel}: configured user "${plexConn.username || plexConn.remoteUsername}" was not resolved to an account id; rows without a matching username will be skipped.`);
         }
-        const result = insertOutcome.result;
-        historyChanged = true;
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-        const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
-          skipped: false,
-          status: "error",
-          details: `Outbound sync failed: ${error.message || String(error)}`,
-          targetStates: [],
-        }));
 
-        const telemetry = [
-          `Origin: plex`,
-          `Loop-check: Passed`,
-          `Dispatch status: ${summary.status}`,
-          `Details: Watch event fetched from Plex library history; sync completed.`,
-          ...summary.targetStates.map(
-            (t) => `Target ${t.target} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-          ),
-        ].join("\n");
+        let items = [];
+        if (serverOwned !== false) {
+          const historyUrl = new URL(`${baseUrl}/status/sessions/history/all`);
+          historyUrl.searchParams.set("X-Plex-Container-Start", "0");
+          historyUrl.searchParams.set("X-Plex-Container-Size", "20");
+          if (targetAccountId != null) {
+            historyUrl.searchParams.set("accountID", String(targetAccountId));
+          }
 
-        await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
-        await recordSyncHistory(media, summary, "watched");
-        addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
-        syncedCount++;
-      }
+          const historyRes = await fetchPlexWithRefresh(plexConn, historyUrl);
+          if (historyRes.ok) {
+            const historyData = await historyRes.json();
+            items = historyData?.MediaContainer?.Metadata || [];
+          } else if (historyRes.status !== 403) {
+            logger(`${connLabel} history fetch failed: HTTP ${historyRes.status}`);
+          }
+        }
+
+        let recentlyViewedItems = [];
+        try {
+          const sectionsUrl = new URL(`${baseUrl}/library/sections`);
+          const sectionsRes = await fetchPlexWithRefresh(plexConn, sectionsUrl);
+          if (sectionsRes.ok) {
+            const sectionsData = await sectionsRes.json();
+            const directories = (sectionsData?.MediaContainer?.Directory || [])
+              .filter((dir) => (dir.type === "movie" || dir.type === "show") && dir.key != null)
+              .filter((dir) => !plexLibraryEnforced || plexSelection.selectedIdSet.has(String(dir.key)));
+            // Bound the per-tick sweep: this runs every minute inside a 50s budget,
+            // and each section costs a serial round trip to Plex. Very large installs
+            // still converge - the history endpoint above covers recent activity.
+            const MAX_SECTIONS_PER_TICK = 6;
+            const cursorKey = connId || baseUrl;
+            const cursorScope = `${baseUrl}|${realConnId}|${username}`;
+            const cursor = readPlexCatchupCursor(await loadRuntimeState(), cursorKey, cursorScope);
+            const savedIndex = cursor ? directories.findIndex((dir) => String(dir.key) === cursor.nextSectionId) : -1;
+            const start = savedIndex < 0 ? 0 : savedIndex;
+            const sectionsToCheck = Math.min(directories.length, MAX_SECTIONS_PER_TICK);
+            if (directories.length > MAX_SECTIONS_PER_TICK) logger(`${connLabel} sections check capped at ${MAX_SECTIONS_PER_TICK} sections this tick.`);
+            for (let offset = 0; offset < sectionsToCheck; offset++) {
+              const index = (start + offset) % directories.length;
+              const dir = directories[index];
+              const sectionId = dir.key;
+              const type = dir.type;
+
+              const sectionAllUrl = new URL(`${baseUrl}/library/sections/${sectionId}/all`);
+              sectionAllUrl.searchParams.set("unwatched", "0");
+              sectionAllUrl.searchParams.set("sort", "lastViewedAt:desc");
+              sectionAllUrl.searchParams.set("X-Plex-Container-Start", "0");
+              sectionAllUrl.searchParams.set("X-Plex-Container-Size", "50");
+              // Without it Plex lists no <Guid> children, and the import (or a
+              // manual watch review it queues) carries no ids at all.
+              sectionAllUrl.searchParams.set("includeGuids", "1");
+              if (targetAccountId != null) {
+                sectionAllUrl.searchParams.set("accountID", String(targetAccountId));
+              }
+              if (type === "movie") {
+                sectionAllUrl.searchParams.set("type", "1");
+              } else {
+                sectionAllUrl.searchParams.set("type", "4"); // Episode
+              }
+
+              try {
+                const sectionRes = await fetchPlexWithRefresh(plexConn, sectionAllUrl);
+                if (sectionRes.ok) {
+                  const sectionData = await sectionRes.json();
+                  const metadata = sectionData?.MediaContainer?.Metadata || [];
+                  recentlyViewedItems.push(...metadata.map((item) => ({ item, accountScoped: targetAccountId != null, kind: "section" })));
+                }
+              } finally {
+                await writePlexCatchupCursor(cursorKey, {
+                  scope: cursorScope,
+                  nextSectionId: String(directories[(index + 1) % directories.length].key),
+                });
+              }
+            }
+          } else {
+            logger(`${connLabel} sections fetch failed: HTTP ${sectionsRes.status}`);
+          }
+        } catch (err) {
+          logger(`${connLabel} sections check failed: ${err.message}`);
+        }
+
+        // Combine and deduplicate
+        const allItems = [
+          ...items.map((item) => ({ item, accountScoped: targetAccountId != null, kind: "history" })),
+          ...recentlyViewedItems,
+        ];
+        const seenKeys = new Set();
+        const uniqueItems = [];
+
+        for (const candidate of allItems) {
+          const { item, accountScoped, kind } = candidate;
+          if (!item || typeof item !== "object") continue;
+          try {
+            if (plexLibraryEnforced) {
+              const decision = await resolveItemLibraryMembership("plex", config, item, {
+                connectionId: realConnId || connId,
+                lane: "sync",
+              });
+              if (!decision.allowed) continue;
+            }
+            if (!plexHistoryItemMatchesConfiguredUser(item, { username, accountId: targetAccountId, accountScoped, tokenScoped: tokenScoped && kind === "section" })) continue;
+            if (item.type !== "movie" && item.type !== "episode") continue;
+            if (kind === "section" && Number(item.viewCount || 0) <= 0) continue;
+
+            // The history endpoint represents an actual Plex viewing-history entry.
+            // Section listings only expose the watched flag/lastViewedAt, which can
+            // also be produced by a manual "Mark watched" click. Treat the latter
+            // as a manual flag unless the realtime notification path has already
+            // established playback evidence.
+            const watchDate = resolvePlexWatchDate(item, { hasPlaybackEvidence: kind === "history" });
+            const watchedAt = watchDate.watchedAt;
+
+            const dedupeKey = `${item.ratingKey || item.key}-${watchedAt}`;
+            if (seenKeys.has(dedupeKey)) continue;
+            seenKeys.add(dedupeKey);
+
+            uniqueItems.push({ item, watchedAt, watchDate });
+          } catch (error) {
+            logger(`${connLabel}: failed to prepare watched item ${item?.title || "unknown"}: ${error.message || String(error)}`);
+          }
+        }
+
+        const orderedItems = importMode === "episode_timing"
+          ? uniqueItems.slice().sort((left, right) => {
+            const leftIsEpisode = left.item.type === "episode";
+            const rightIsEpisode = right.item.type === "episode";
+            if (leftIsEpisode !== rightIsEpisode) return leftIsEpisode ? -1 : 1;
+            if (!leftIsEpisode) return 0;
+            const leftShow = String(left.item.grandparentTitle || left.item.parentTitle || "").toLowerCase();
+            const rightShow = String(right.item.grandparentTitle || right.item.parentTitle || "").toLowerCase();
+            return leftShow.localeCompare(rightShow)
+              || Number(left.item.parentIndex || 0) - Number(right.item.parentIndex || 0)
+              || Number(left.item.index || 0) - Number(right.item.index || 0);
+          })
+          : uniqueItems;
+
+        for (const { item, watchedAt, watchDate } of orderedItems) {
+          if (isAuthoritativeRestoreActive()) return syncedCount;
+          try {
+            if (isPlexLocalOnly(item)) {
+              if (await storePlexPersonalWatch(buildPlexMediaFromMetadata(item, { phase: "completed" }), watchedAt)) syncedCount++;
+              continue;
+            }
+            let media = {
+              title: item.title,
+              type: item.type,
+              source: "plex",
+              sourceConnectionId: realConnId,
+              sourceServerId: serverId,
+              isValid: true,
+              // Episodes carry their own tmdb/tvdb guid, distinct from the show's -
+              // prefer the grandparent (series) guid so a library-history import
+              // keys on the same show identity every other ingestion path resolves.
+              ids: parsePlexMediaIds(item, item.type),
+            };
+            if (item.ratingKey) {
+              media = attachNativeProviderItemId(media, "plex", String(item.ratingKey), {
+                connectionId: realConnId,
+                serverId,
+              });
+            }
+
+            if (item.type === "episode") {
+              media.showTitle = item.grandparentTitle || item.parentTitle || "";
+              media.season = Number(item.parentIndex);
+              media.episode = Number(item.index);
+              media.title = `${media.showTitle || "Unknown Show"} - S${String(media.season ?? "?").padStart(2, "0")}E${String(media.episode ?? "?").padStart(2, "0")}`;
+              media.episodeTitle = item.title;
+              // The modern Plex agent's grandparentGuid is plex://, so the parse
+              // above can fall through to the episode's own ids.
+              media.seriesItemId = librarySeriesItemId(item, "plex");
+              media = await withSeriesIdentity(media, config, {
+                connectionId: realConnId,
+                serverId,
+                providerConfig: plexConn,
+              });
+              await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
+              // Non-Aired order: translate before any dedupe or playstate lookup.
+              media = await resolveOrderMediaForPolling(media, config, (message) => logger(`${connLabel}: ${message}`));
+              if (!media) continue;
+            }
+
+            media.runtimeMinutes = runtimeMinutesForSourceItem(item, "plex");
+            const releaseDate = releaseDateForSourceItem(item, "plex");
+            const dateChoice = resolveWatchImportDate({
+              mode: importMode,
+              manualMark: watchDate.manualMark,
+              sourceTimestamp: watchDate.sourceTimestamp,
+              releaseDate,
+              fallbackDate: watchedAt,
+              media,
+              historyRows: timingHistory,
+            });
+            media.watched_at = dateChoice.previewWatchedAt;
+            if (item.ratingKey && !media.itemId) media.itemId = String(item.ratingKey);
+            media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildWatchProvenance(
+              { source: "plex", event: "library_history", phase: "completed", itemId: item.ratingKey, user: username },
+              { ingestPath: "plex_scheduled_library_history", sourceTimestamp: watchDate.sourceTimestamp, note: [watchDate.note, `Import policy: ${dateChoice.reason}.`].filter(Boolean).join(" ") },
+            ));
+            if (skipMalformedLibraryHistoryItem(media, connLabel, logger, skippedMalformed)) continue;
+            if (!scheduledMediaInScope(config, media)) continue;
+
+            const playstate = await getPlaystateForMedia(media).catch(() => null);
+            const existing = await findWatchedByAnyMediaKey(media);
+            // A library-history poll is a snapshot of the server's current played
+            // flag, not evidence of another viewing. Plembfin may deliberately keep
+            // an older local watch date after the user removes newer duplicates;
+            // Plex cannot roll its lastViewedAt timestamp back when we reassert the
+            // watched flag. In that case an identity-rematched Plex row can evade
+            // the history lookup above, but the broader playstate lookup still says
+            // the episode is canonically watched. Never let that stale snapshot
+            // recreate the watch date the user just removed.
+            const libraryDecision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing, playstate });
+            if (libraryDecision === "skip_recent_unwatch") {
+              logger(`${connLabel}: ignored stale watched row immediately after unwatch: ${media.title}`);
+              continue;
+            }
+            if (libraryDecision === "skip_already_watched") {
+              logger(`${connLabel}: ignored library-history date for an item already watched in Plekt:${media.title}`);
+              continue;
+            }
+
+            if (libraryDecision === "review") {
+              const queued = enqueueManualWatchReview(media, {
+                releaseDate,
+                observedWatchedAt: watchDate.sourceTimestamp,
+                sourceFingerprint: providerWatchFingerprint(item, "plex", item.type === "episode" ? "section_or_history" : "item"),
+                reason: watchDate.note || "Plex reported a watched library flag without playback evidence.",
+                allowWhenUnwatched: true,
+              });
+              if (queued.queued) {
+                logger(`${connLabel}: queued manual watch review: ${media.title}`);
+                // A completed Tautulli play of this exact item by this user is play
+                // evidence the flag alone is not; it resolves the review.
+                const evidence = await resolveNewPlexReviewFromTautulli(queued.review, { config, logger, invalidate: false });
+                if (evidence.status === "resolved" || evidence.status === "duplicate") historyChanged = true;
+              }
+              continue;
+            }
+
+            // Marking an item played on Plex bumps its lastViewedAt, so plembfin's own
+            // outbound sync makes an already-recorded watch look freshly viewed on the
+            // next poll. Only an item with no watch record at all counts as a new watch
+            // here; when the record exists but the playstate has drifted, repair the
+            // playstate rather than filing a second watch for the same play.
+            if (existing && playstate?.state !== "watched") {
+              logger(`${connLabel}: repaired playstate for an already-recorded watch: ${media.title}`);
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              await upsertPlaystateForMedia(media, "watched", existing.watched_at, { skipInvalidate: true });
+              continue;
+            }
+
+            if (!existing) {
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+              if (lastRestoreAt && new Date(media.watched_at).getTime() <= lastRestoreAt) {
+                logger(`${connLabel}: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+                continue;
+              }
+              logger(`${connLabel}: detected new watched item: ${media.title} (watched at ${media.watched_at}; ${dateChoice.reason})`);
+              const trackerWatchedAt = watchDate.manualMark ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
+              const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
+                ? new Date(trackerWatchedAt).toISOString()
+                : media.watched_at;
+              if (effectiveWatchedAt !== media.watched_at) {
+                logger(`${connLabel}: ${media.title} reported ${media.watched_at}, but Trakt has an earlier watch - using Trakt's date instead.`);
+              }
+              media.watched_at = effectiveWatchedAt;
+              const watchRecord = mediaToWatchRecord(media, "plex");
+              watchRecord.watched_at = effectiveWatchedAt;
+              watchRecord.sync_action = "watched";
+              watchRecord.sync_dispatch_telemetry = [
+                `Origin: plex`,
+                `Loop-check: Passed`,
+                `Dispatch status: pending`,
+                `Details: Watch event fetched from Plex library history; queueing sync.`,
+              ].join("\n");
+
+              const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
+                watchlistConfig: config,
+                shouldSkip: ({ existing: currentExisting, playstate: currentPlaystate }) => {
+                  if (isAuthoritativeRestoreActive()) return "restore_active";
+                  const decision = libraryHistoryDecision({ existing: currentExisting, playstate: currentPlaystate });
+                  if (decision !== "import") return decision;
+                  const currentRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+                  return currentRestoreAt && new Date(media.watched_at).getTime() <= currentRestoreAt ? "pre_restore" : "";
+                },
+              });
+              if (!insertOutcome.inserted) {
+                if (insertOutcome.reason === "restore_active") return syncedCount;
+                if (insertOutcome.reason === "pre_restore") {
+                  logger(`${connLabel}: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+                  continue;
+                }
+                if (insertOutcome.reason === "skip_recent_unwatch") {
+                  logger(`${connLabel}: ignored stale watched row immediately after unwatch: ${media.title}`);
+                  continue;
+                }
+                if (insertOutcome.existing && insertOutcome.playstate?.state !== "watched") {
+                  logger(`${connLabel}: repaired playstate for an already-recorded watch: ${media.title}`);
+                  if (isAuthoritativeRestoreActive()) return syncedCount;
+                  await upsertPlaystateForMedia(media, "watched", insertOutcome.existing.watched_at, { skipInvalidate: true });
+                }
+                continue;
+              }
+              const result = insertOutcome.result;
+              historyChanged = true;
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
+              const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
+                skipped: false,
+                status: "error",
+                details: `Outbound sync failed: ${error.message || String(error)}`,
+                targetStates: [],
+              }));
+
+              const telemetry = [
+                `Origin: plex`,
+                `Loop-check: Passed`,
+                `Dispatch status: ${summary.status}`,
+                `Details: Watch event fetched from Plex library history; sync completed.`,
+                ...summary.targetStates.map(
+                  (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
+                ),
+              ].join("\n");
+
+              await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
+              await recordSyncHistory(media, summary, "watched");
+              addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
+              syncedCount++;
+            }
+          } catch (error) {
+            logger(`${connLabel}: failed to process watched item ${item?.title || "unknown"}: ${error.message || String(error)}`);
+          }
+        }
       } catch (error) {
-        logger(`Plex: failed to process watched item ${item?.title || "unknown"}: ${error.message || String(error)}`);
+        logger(`${connLabel} sync recently watched failed: ${error.message}`);
       }
     }
-  } catch (error) {
-    logger(`Plex sync recently watched failed: ${error.message}`);
   } finally {
     if (historyChanged) await invalidateHistoryDerivedCaches("syncRecentlyWatchedFromPlex").catch(() => null);
   }
@@ -540,13 +648,9 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
     logger("Emby watched library sync is disabled.");
     return 0;
   }
-  if (!config.emby?.baseUrl || !config.emby?.apiKey || !config.emby?.userId) return 0;
-  const embyLibraryEnforced = Boolean(config.libraryMonitoring || config.emby?.libraryMonitoringEnforced || Array.isArray(config.emby?.monitoredLibraryIds));
-  const embySelection = getProviderLibrarySelection(config, "emby");
-  if (embyLibraryEnforced && !embySelection.hasSelectedLibraries) {
-    logger("Emby: skipped recently watched sync (no monitored libraries selected).");
-    return 0;
-  }
+  const embyConnections = providerConnectionsForImport(config, "emby");
+  if (!embyConnections.length) return 0;
+
   let syncedCount = 0;
   let historyChanged = false;
   const skippedMalformed = [];
@@ -555,171 +659,195 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
   try {
     const { fetchEmbyWatchedItems } = await import("./embyClient.js");
     const { normalizeProviderIds } = await import("./parsers.js");
-    const raw = await fetchEmbyWatchedItems(config.emby, {
-      limit: SCHEDULED_RECENT_WATCH_LIMIT,
-      ...(embyLibraryEnforced ? { libraryIds: embySelection.selectedIds } : {}),
-    });
-    for (const item of raw) {
+    for (const embyConn of embyConnections) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
+      const connId = String(embyConn.connectionId || "").trim();
+      const realConnId = isRealConnectionId("emby", connId) ? connId : "";
+      const serverId = String(embyConn.serverId || "").trim();
+      const connLabel = embyConn.serverName ? `Emby (${embyConn.serverName})` : "Emby";
+
       try {
-      // The item a webhook delivery test captured stays out of the scan until the person unmarks it or leaves it marked.
-      if (isWebhookTestHeldItem("emby", item.Id)) continue;
-      // For episodes, prefer series-level provider IDs (SeriesProviderIds) so that Plex and
-      // other targets can match by series GUID rather than failing on episode-level IDs.
-      const rawIds = item.Type === "Episode"
-        ? { ...(item.ProviderIds || {}), ...(item.SeriesProviderIds || {}) }
-        : (item.ProviderIds || {});
-      const ids = normalizeProviderIds(rawIds);
-      let media = await withSeriesIdentity({
-        title: item.Type === "Episode" ? `${item.SeriesName} - S${String(item.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(item.IndexNumber ?? "?").padStart(2, "0")}` : item.Name,
-        showTitle: item.Type === "Episode" ? (item.SeriesName || "") : null,
-        type: item.Type === "Episode" ? "episode" : "movie",
-        season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
-        episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
-        ids: {
-          imdb: ids.imdb || undefined,
-          tmdb: ids.tmdb || undefined,
-          tvdb: ids.tvdb || undefined,
-        },
-        episodeTitle: item.Type === "Episode" ? item.Name : null,
-        source: "emby",
-        seriesItemId: librarySeriesItemId(item, "emby"),
-        isValid: true,
-      }, config);
-      await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
-      const { watchedAt, reason: watchedAtReason } = watchedAtForEmbyLikeItem(item);
-      const manualMark = !watchedAt && watchedAtReason === "marked without playback";
-      if (!watchedAt && !manualMark) {
-        logger(`Emby: skipped watched item without a reliable played date: ${media.title}`);
-        continue;
-      }
-      // Non-Aired order: translate before any dedupe or playstate lookup.
-      if (media.type === "episode") {
-        media = await resolveOrderMediaForPolling(media, config, (message) => logger(`Emby: ${message}`));
-        if (!media) continue;
-      }
-      const releaseDate = releaseDateForSourceItem(item, "emby");
-      media.runtimeMinutes = runtimeMinutesForSourceItem(item, "emby");
-      const dateChoice = resolveWatchImportDate({
-        mode: importMode,
-        manualMark,
-        sourceTimestamp: watchedAt,
-        releaseDate,
-        fallbackDate: watchedAt,
-        media,
-        historyRows: timingHistory,
-      });
-      media.watched_at = dateChoice.previewWatchedAt;
-      if (item.Id && !media.itemId) media.itemId = String(item.Id);
-
-      media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildWatchProvenance(
-        { source: "emby", event: "library_history", phase: "completed", itemId: item.Id, user: config.emby.userId },
-        { ingestPath: "emby_scheduled_library_history", sourceTimestamp: watchedAt, note: `Import policy: ${dateChoice.reason}.` },
-      ));
-      if (skipMalformedLibraryHistoryItem(media, "Emby", logger, skippedMalformed)) continue;
-      if (!scheduledMediaInScope(config, media)) continue;
-
-      const playstate = await getPlaystateForMedia(media).catch(() => null);
-      const existing = await findWatchedByAnyMediaKey(media);
-      const libraryDecision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing, playstate });
-      if (libraryDecision === "skip_recent_unwatch") {
-        logger(`Emby: ignored stale watched row immediately after unwatch: ${media.title}`);
-        continue;
-      }
-
-      if (libraryDecision === "skip_already_watched") {
-        logger(`Emby: ignored library-history date for an item already watched in Plekt:${media.title}`);
-        continue;
-      }
-
-      if (libraryDecision === "review") {
-        const queued = enqueueManualWatchReview(media, {
-          releaseDate,
-          observedWatchedAt: watchedAt,
-          sourceFingerprint: providerWatchFingerprint(item, "emby", "watched_library"),
-          reason: watchedAtReason === "marked without playback"
-            ? "Emby reported an API-marked watched flag without playback evidence."
-            : "Emby reported a watched flag without a usable playback timestamp.",
-          allowWhenUnwatched: true,
-        });
-        if (queued.queued) logger(`Emby: queued manual watch review: ${media.title}`);
-        continue;
-      }
-
-      if (!existing) {
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-        if (lastRestoreAt && new Date(media.watched_at).getTime() <= lastRestoreAt) {
-          logger(`Emby: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+        const embyLibraryEnforced = connectionLibraryEnforced(config, embyConn);
+        const embySelection = connectionLibrarySelection(config, embyConn);
+        if (embyLibraryEnforced && !embySelection.hasSelectedLibraries) {
+          logger(`${connLabel}: skipped recently watched sync (no monitored libraries selected).`);
           continue;
         }
-        logger(`Emby: detected new watched item: ${media.title} (${dateChoice.reason} ${media.watched_at})`);
-        const trackerWatchedAt = !watchedAt ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
-        const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
-          ? new Date(trackerWatchedAt).toISOString()
-          : media.watched_at;
-        if (effectiveWatchedAt !== media.watched_at) {
-          logger(`Emby: ${media.title} reported ${media.watched_at}, but Trakt has an earlier watch - using Trakt's date instead.`);
-        }
-        media.watched_at = effectiveWatchedAt;
-        const watchRecord = mediaToWatchRecord(media, "emby");
-        watchRecord.watched_at = effectiveWatchedAt;
-        watchRecord.sync_action = "watched";
-        watchRecord.sync_dispatch_telemetry = [
-          `Origin: emby`,
-          `Loop-check: Passed`,
-          `Dispatch status: pending`,
-          `Details: Watch event fetched from Emby library history; queueing sync.`,
-        ].join("\n");
-
-        const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
-          watchlistConfig: config,
-          shouldSkip: ({ existing: currentExisting, playstate: currentPlaystate }) => {
-            if (isAuthoritativeRestoreActive()) return "restore_active";
-            const decision = libraryHistoryDecision({ existing: currentExisting, playstate: currentPlaystate });
-            if (decision !== "import") return decision;
-            const currentRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-            return currentRestoreAt && new Date(media.watched_at).getTime() <= currentRestoreAt ? "pre_restore" : "";
-          },
+        const raw = await fetchEmbyWatchedItems(embyConn, {
+          limit: SCHEDULED_RECENT_WATCH_LIMIT,
+          ...(embyLibraryEnforced ? { libraryIds: embySelection.selectedIds } : {}),
         });
-        if (!insertOutcome.inserted) {
-          if (insertOutcome.reason === "restore_active") return syncedCount;
-          if (insertOutcome.reason === "pre_restore") logger(`Emby: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
-          else if (insertOutcome.reason === "skip_recent_unwatch") logger(`Emby: ignored stale watched row immediately after unwatch: ${media.title}`);
-          continue;
+        for (const item of raw) {
+          if (isAuthoritativeRestoreActive()) return syncedCount;
+          try {
+            // The item a webhook delivery test captured stays out of the scan until the person unmarks it or leaves it marked.
+            if (isWebhookTestHeldItem("emby", item.Id)) continue;
+            // For episodes, prefer series-level provider IDs (SeriesProviderIds) so that Plex and
+            // other targets can match by series GUID rather than failing on episode-level IDs.
+            const rawIds = item.Type === "Episode"
+              ? { ...(item.ProviderIds || {}), ...(item.SeriesProviderIds || {}) }
+              : (item.ProviderIds || {});
+            const ids = normalizeProviderIds(rawIds);
+            let media = await withSeriesIdentity({
+              title: item.Type === "Episode" ? `${item.SeriesName} - S${String(item.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(item.IndexNumber ?? "?").padStart(2, "0")}` : item.Name,
+              showTitle: item.Type === "Episode" ? (item.SeriesName || "") : null,
+              type: item.Type === "Episode" ? "episode" : "movie",
+              season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
+              episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
+              ids: {
+                imdb: ids.imdb || undefined,
+                tmdb: ids.tmdb || undefined,
+                tvdb: ids.tvdb || undefined,
+              },
+              episodeTitle: item.Type === "Episode" ? item.Name : null,
+              source: "emby",
+              sourceConnectionId: realConnId,
+              sourceServerId: serverId,
+              seriesItemId: librarySeriesItemId(item, "emby"),
+              isValid: true,
+            }, config, { connectionId: realConnId, serverId, providerConfig: embyConn });
+            if (item.Id) {
+              media = attachNativeProviderItemId(media, "emby", String(item.Id), {
+                connectionId: realConnId,
+                serverId,
+              });
+            }
+            await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
+            const { watchedAt, reason: watchedAtReason } = watchedAtForEmbyLikeItem(item);
+            const manualMark = !watchedAt && watchedAtReason === "marked without playback";
+            if (!watchedAt && !manualMark) {
+              logger(`${connLabel}: skipped watched item without a reliable played date: ${media.title}`);
+              continue;
+            }
+            // Non-Aired order: translate before any dedupe or playstate lookup.
+            if (media.type === "episode") {
+              media = await resolveOrderMediaForPolling(media, config, (message) => logger(`${connLabel}: ${message}`));
+              if (!media) continue;
+            }
+            const releaseDate = releaseDateForSourceItem(item, "emby");
+            media.runtimeMinutes = runtimeMinutesForSourceItem(item, "emby");
+            const dateChoice = resolveWatchImportDate({
+              mode: importMode,
+              manualMark,
+              sourceTimestamp: watchedAt,
+              releaseDate,
+              fallbackDate: watchedAt,
+              media,
+              historyRows: timingHistory,
+            });
+            media.watched_at = dateChoice.previewWatchedAt;
+            if (item.Id && !media.itemId) media.itemId = String(item.Id);
+
+            media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildWatchProvenance(
+              { source: "emby", event: "library_history", phase: "completed", itemId: item.Id, user: embyConn.userId },
+              { ingestPath: "emby_scheduled_library_history", sourceTimestamp: watchedAt, note: `Import policy: ${dateChoice.reason}.` },
+            ));
+            if (skipMalformedLibraryHistoryItem(media, connLabel, logger, skippedMalformed)) continue;
+            if (!scheduledMediaInScope(config, media)) continue;
+
+            const playstate = await getPlaystateForMedia(media).catch(() => null);
+            const existing = await findWatchedByAnyMediaKey(media);
+            const libraryDecision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing, playstate });
+            if (libraryDecision === "skip_recent_unwatch") {
+              logger(`${connLabel}: ignored stale watched row immediately after unwatch: ${media.title}`);
+              continue;
+            }
+
+            if (libraryDecision === "skip_already_watched") {
+              logger(`${connLabel}: ignored library-history date for an item already watched in Plekt:${media.title}`);
+              continue;
+            }
+
+            if (libraryDecision === "review") {
+              const queued = enqueueManualWatchReview(media, {
+                releaseDate,
+                observedWatchedAt: watchedAt,
+                sourceFingerprint: providerWatchFingerprint(item, "emby", "watched_library"),
+                reason: watchedAtReason === "marked without playback"
+                  ? "Emby reported an API-marked watched flag without playback evidence."
+                  : "Emby reported a watched flag without a usable playback timestamp.",
+                allowWhenUnwatched: true,
+              });
+              if (queued.queued) logger(`${connLabel}: queued manual watch review: ${media.title}`);
+              continue;
+            }
+
+            if (!existing) {
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+              if (lastRestoreAt && new Date(media.watched_at).getTime() <= lastRestoreAt) {
+                logger(`${connLabel}: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+                continue;
+              }
+              logger(`${connLabel}: detected new watched item: ${media.title} (${dateChoice.reason} ${media.watched_at})`);
+              const trackerWatchedAt = !watchedAt ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
+              const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
+                ? new Date(trackerWatchedAt).toISOString()
+                : media.watched_at;
+              if (effectiveWatchedAt !== media.watched_at) {
+                logger(`${connLabel}: ${media.title} reported ${media.watched_at}, but Trakt has an earlier watch - using Trakt's date instead.`);
+              }
+              media.watched_at = effectiveWatchedAt;
+              const watchRecord = mediaToWatchRecord(media, "emby");
+              watchRecord.watched_at = effectiveWatchedAt;
+              watchRecord.sync_action = "watched";
+              watchRecord.sync_dispatch_telemetry = [
+                `Origin: emby`,
+                `Loop-check: Passed`,
+                `Dispatch status: pending`,
+                `Details: Watch event fetched from Emby library history; queueing sync.`,
+              ].join("\n");
+
+              const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
+                watchlistConfig: config,
+                shouldSkip: ({ existing: currentExisting, playstate: currentPlaystate }) => {
+                  if (isAuthoritativeRestoreActive()) return "restore_active";
+                  const decision = libraryHistoryDecision({ existing: currentExisting, playstate: currentPlaystate });
+                  if (decision !== "import") return decision;
+                  const currentRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+                  return currentRestoreAt && new Date(media.watched_at).getTime() <= currentRestoreAt ? "pre_restore" : "";
+                },
+              });
+              if (!insertOutcome.inserted) {
+                if (insertOutcome.reason === "restore_active") return syncedCount;
+                if (insertOutcome.reason === "pre_restore") logger(`${connLabel}: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+                else if (insertOutcome.reason === "skip_recent_unwatch") logger(`${connLabel}: ignored stale watched row immediately after unwatch: ${media.title}`);
+                continue;
+              }
+              const result = insertOutcome.result;
+              historyChanged = true;
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
+              const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
+                skipped: false,
+                status: "error",
+                details: `Outbound sync failed: ${error.message || String(error)}`,
+                targetStates: [],
+              }));
+
+              const telemetry = [
+                `Origin: emby`,
+                `Loop-check: Passed`,
+                `Dispatch status: ${summary.status}`,
+                `Details: Watch event fetched from Emby library history; sync completed.`,
+                ...(summary.targetStates || []).map(
+                  (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
+                ),
+              ].join("\n");
+
+              await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
+              await recordSyncHistory(media, summary, "watched");
+              addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
+              syncedCount++;
+            }
+          } catch (error) {
+            logger(`${connLabel}: failed to process watched item ${item?.Name || "unknown"}: ${error.message || String(error)}`);
+          }
         }
-        const result = insertOutcome.result;
-        historyChanged = true;
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-        const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
-          skipped: false,
-          status: "error",
-          details: `Outbound sync failed: ${error.message || String(error)}`,
-          targetStates: [],
-        }));
-
-        const telemetry = [
-          `Origin: emby`,
-          `Loop-check: Passed`,
-          `Dispatch status: ${summary.status}`,
-          `Details: Watch event fetched from Emby library history; sync completed.`,
-          ...(summary.targetStates || []).map(
-            (t) => `Target ${t.target} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-          ),
-        ].join("\n");
-
-        await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
-        await recordSyncHistory(media, summary, "watched");
-        addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
-        syncedCount++;
-      }
       } catch (error) {
-        logger(`Emby: failed to process watched item ${item?.Name || "unknown"}: ${error.message || String(error)}`);
+        logger(`${connLabel} sync recently watched failed: ${error.message}`);
       }
     }
-  } catch (error) {
-    logger(`Emby sync recently watched failed: ${error.message}`);
   } finally {
     if (historyChanged) await invalidateHistoryDerivedCaches("syncRecentlyWatchedFromEmby").catch(() => null);
   }
@@ -736,13 +864,9 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
     logger("Jellyfin watched library sync is disabled.");
     return 0;
   }
-  if (!config.jellyfin?.baseUrl || !config.jellyfin?.apiKey || !config.jellyfin?.userId) return 0;
-  const jellyfinLibraryEnforced = Boolean(config.libraryMonitoring || config.jellyfin?.libraryMonitoringEnforced || Array.isArray(config.jellyfin?.monitoredLibraryIds));
-  const jellyfinSelection = getProviderLibrarySelection(config, "jellyfin");
-  if (jellyfinLibraryEnforced && !jellyfinSelection.hasSelectedLibraries) {
-    logger("Jellyfin: skipped recently watched sync (no monitored libraries selected).");
-    return 0;
-  }
+  const jellyfinConnections = providerConnectionsForImport(config, "jellyfin");
+  if (!jellyfinConnections.length) return 0;
+
   let syncedCount = 0;
   let historyChanged = false;
   const skippedMalformed = [];
@@ -751,175 +875,199 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
   try {
     const { fetchJellyfinWatchedItems } = await import("./jellyfinClient.js");
     const { normalizeProviderIds } = await import("./parsers.js");
-    const raw = await fetchJellyfinWatchedItems(config.jellyfin, {
-      limit: SCHEDULED_RECENT_WATCH_LIMIT,
-      ...(jellyfinLibraryEnforced ? { libraryIds: jellyfinSelection.selectedIds } : {}),
-    });
-    for (const item of raw) {
+    for (const jellyfinConn of jellyfinConnections) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
+      const connId = String(jellyfinConn.connectionId || "").trim();
+      const realConnId = isRealConnectionId("jellyfin", connId) ? connId : "";
+      const serverId = String(jellyfinConn.serverId || "").trim();
+      const connLabel = jellyfinConn.serverName ? `Jellyfin (${jellyfinConn.serverName})` : "Jellyfin";
+
       try {
-      // The item a webhook delivery test captured stays out of the scan until the person unmarks it or leaves it marked.
-      if (isWebhookTestHeldItem("jellyfin", item.Id)) continue;
-      // For episodes, prefer series-level provider IDs (SeriesProviderIds) so that Plex and
-      // other targets can match by series GUID rather than failing on episode-level IDs.
-      const rawIds = item.Type === "Episode"
-        ? { ...(item.ProviderIds || {}), ...(item.SeriesProviderIds || {}) }
-        : (item.ProviderIds || {});
-      const ids = normalizeProviderIds(rawIds);
-      let media = await withSeriesIdentity({
-        title: item.Type === "Episode" ? `${item.SeriesName} - S${String(item.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(item.IndexNumber ?? "?").padStart(2, "0")}` : item.Name,
-        showTitle: item.Type === "Episode" ? (item.SeriesName || "") : null,
-        type: item.Type === "Episode" ? "episode" : "movie",
-        season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
-        episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
-        ids: {
-          imdb: ids.imdb || undefined,
-          tmdb: ids.tmdb || undefined,
-          tvdb: ids.tvdb || undefined,
-        },
-        episodeTitle: item.Type === "Episode" ? item.Name : null,
-        source: "jellyfin",
-        seriesItemId: librarySeriesItemId(item, "jellyfin"),
-        isValid: true,
-      }, config);
-      await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
-      if (await isRecentOutboundJellyfinNextUpNudge({ ...media, itemId: item.Id }, loopStore).catch(() => false)) {
-        logger(`Jellyfin: ignored watched-library echo from a Next Up ordering nudge: ${media.title}`);
-        continue;
-      }
-      const { watchedAt, reason: watchedAtReason } = watchedAtForEmbyLikeItem(item);
-      const manualMark = !watchedAt && watchedAtReason === "marked without playback";
-      if (!watchedAt && !manualMark) {
-        logger(`Jellyfin: skipped watched item without a reliable played date: ${media.title}`);
-        continue;
-      }
-      // Non-Aired order: translate before any dedupe or playstate lookup.
-      if (media.type === "episode") {
-        media = await resolveOrderMediaForPolling(media, config, (message) => logger(`Jellyfin: ${message}`));
-        if (!media) continue;
-      }
-      const releaseDate = releaseDateForSourceItem(item, "jellyfin");
-      media.runtimeMinutes = runtimeMinutesForSourceItem(item, "jellyfin");
-      const dateChoice = resolveWatchImportDate({
-        mode: importMode,
-        manualMark,
-        sourceTimestamp: watchedAt,
-        releaseDate,
-        fallbackDate: watchedAt,
-        media,
-        historyRows: timingHistory,
-      });
-      media.watched_at = dateChoice.previewWatchedAt;
-      if (item.Id && !media.itemId) media.itemId = String(item.Id);
-
-      media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildWatchProvenance(
-        { source: "jellyfin", event: "library_history", phase: "completed", itemId: item.Id, user: config.jellyfin.userId },
-        { ingestPath: "jellyfin_scheduled_library_history", sourceTimestamp: watchedAt, note: `Import policy: ${dateChoice.reason}.` },
-      ));
-      if (skipMalformedLibraryHistoryItem(media, "Jellyfin", logger, skippedMalformed)) continue;
-      if (!scheduledMediaInScope(config, media)) continue;
-
-      const playstate = await getPlaystateForMedia(media).catch(() => null);
-      const existing = await findWatchedByAnyMediaKey(media);
-      const libraryDecision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing, playstate });
-      if (libraryDecision === "skip_recent_unwatch") {
-        logger(`Jellyfin: ignored stale watched row immediately after unwatch: ${media.title}`);
-        continue;
-      }
-
-      if (libraryDecision === "skip_already_watched") {
-        logger(`Jellyfin: ignored library-history date for an item already watched in Plekt:${media.title}`);
-        continue;
-      }
-
-      if (libraryDecision === "review") {
-        const queued = enqueueManualWatchReview(media, {
-          releaseDate,
-          observedWatchedAt: watchedAt,
-          sourceFingerprint: providerWatchFingerprint(item, "jellyfin", "watched_library"),
-          reason: watchedAtReason === "marked without playback"
-            ? "Jellyfin reported an API-marked watched flag without playback evidence."
-            : "Jellyfin reported a watched flag without a usable playback timestamp.",
-          allowWhenUnwatched: true,
-        });
-        if (queued.queued) logger(`Jellyfin: queued manual watch review: ${media.title}`);
-        continue;
-      }
-
-      if (!existing) {
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-        if (lastRestoreAt && new Date(media.watched_at).getTime() <= lastRestoreAt) {
-          logger(`Jellyfin: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+        const jellyfinLibraryEnforced = connectionLibraryEnforced(config, jellyfinConn);
+        const jellyfinSelection = connectionLibrarySelection(config, jellyfinConn);
+        if (jellyfinLibraryEnforced && !jellyfinSelection.hasSelectedLibraries) {
+          logger(`${connLabel}: skipped recently watched sync (no monitored libraries selected).`);
           continue;
         }
-        logger(`Jellyfin: detected new watched item: ${media.title} (${dateChoice.reason} ${media.watched_at})`);
-        const trackerWatchedAt = !watchedAt ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
-        const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
-          ? new Date(trackerWatchedAt).toISOString()
-          : media.watched_at;
-        if (effectiveWatchedAt !== media.watched_at) {
-          logger(`Jellyfin: ${media.title} reported ${media.watched_at}, but Trakt has an earlier watch - using Trakt's date instead.`);
-        }
-        media.watched_at = effectiveWatchedAt;
-        const watchRecord = mediaToWatchRecord(media, "jellyfin");
-        watchRecord.watched_at = effectiveWatchedAt;
-        watchRecord.sync_action = "watched";
-        watchRecord.sync_dispatch_telemetry = [
-          `Origin: jellyfin`,
-          `Loop-check: Passed`,
-          `Dispatch status: pending`,
-          `Details: Watch event fetched from Jellyfin library history; queueing sync.`,
-        ].join("\n");
-
-        const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
-          watchlistConfig: config,
-          shouldSkip: ({ existing: currentExisting, playstate: currentPlaystate }) => {
-            if (isAuthoritativeRestoreActive()) return "restore_active";
-            const decision = libraryHistoryDecision({ existing: currentExisting, playstate: currentPlaystate });
-            if (decision !== "import") return decision;
-            const currentRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-            return currentRestoreAt && new Date(media.watched_at).getTime() <= currentRestoreAt ? "pre_restore" : "";
-          },
+        const raw = await fetchJellyfinWatchedItems(jellyfinConn, {
+          limit: SCHEDULED_RECENT_WATCH_LIMIT,
+          ...(jellyfinLibraryEnforced ? { libraryIds: jellyfinSelection.selectedIds } : {}),
         });
-        if (!insertOutcome.inserted) {
-          if (insertOutcome.reason === "restore_active") return syncedCount;
-          if (insertOutcome.reason === "pre_restore") logger(`Jellyfin: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
-          else if (insertOutcome.reason === "skip_recent_unwatch") logger(`Jellyfin: ignored stale watched row immediately after unwatch: ${media.title}`);
-          continue;
+        for (const item of raw) {
+          if (isAuthoritativeRestoreActive()) return syncedCount;
+          try {
+            // The item a webhook delivery test captured stays out of the scan until the person unmarks it or leaves it marked.
+            if (isWebhookTestHeldItem("jellyfin", item.Id)) continue;
+            // For episodes, prefer series-level provider IDs (SeriesProviderIds) so that Plex and
+            // other targets can match by series GUID rather than failing on episode-level IDs.
+            const rawIds = item.Type === "Episode"
+              ? { ...(item.ProviderIds || {}), ...(item.SeriesProviderIds || {}) }
+              : (item.ProviderIds || {});
+            const ids = normalizeProviderIds(rawIds);
+            let media = await withSeriesIdentity({
+              title: item.Type === "Episode" ? `${item.SeriesName} - S${String(item.ParentIndexNumber ?? "?").padStart(2, "0")}E${String(item.IndexNumber ?? "?").padStart(2, "0")}` : item.Name,
+              showTitle: item.Type === "Episode" ? (item.SeriesName || "") : null,
+              type: item.Type === "Episode" ? "episode" : "movie",
+              season: item.ParentIndexNumber != null ? Number(item.ParentIndexNumber) : null,
+              episode: item.IndexNumber != null ? Number(item.IndexNumber) : null,
+              ids: {
+                imdb: ids.imdb || undefined,
+                tmdb: ids.tmdb || undefined,
+                tvdb: ids.tvdb || undefined,
+              },
+              episodeTitle: item.Type === "Episode" ? item.Name : null,
+              source: "jellyfin",
+              sourceConnectionId: realConnId,
+              sourceServerId: serverId,
+              seriesItemId: librarySeriesItemId(item, "jellyfin"),
+              isValid: true,
+            }, config, { connectionId: realConnId, serverId, providerConfig: jellyfinConn });
+            if (item.Id) {
+              media = attachNativeProviderItemId(media, "jellyfin", String(item.Id), {
+                connectionId: realConnId,
+                serverId,
+              });
+            }
+            await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
+            if (await isRecentOutboundJellyfinNextUpNudge({ ...media, itemId: item.Id }, loopStore, { connectionId: realConnId }).catch(() => false)) {
+              logger(`${connLabel}: ignored watched-library echo from a Next Up ordering nudge: ${media.title}`);
+              continue;
+            }
+            const { watchedAt, reason: watchedAtReason } = watchedAtForEmbyLikeItem(item);
+            const manualMark = !watchedAt && watchedAtReason === "marked without playback";
+            if (!watchedAt && !manualMark) {
+              logger(`${connLabel}: skipped watched item without a reliable played date: ${media.title}`);
+              continue;
+            }
+            // Non-Aired order: translate before any dedupe or playstate lookup.
+            if (media.type === "episode") {
+              media = await resolveOrderMediaForPolling(media, config, (message) => logger(`${connLabel}: ${message}`));
+              if (!media) continue;
+            }
+            const releaseDate = releaseDateForSourceItem(item, "jellyfin");
+            media.runtimeMinutes = runtimeMinutesForSourceItem(item, "jellyfin");
+            const dateChoice = resolveWatchImportDate({
+              mode: importMode,
+              manualMark,
+              sourceTimestamp: watchedAt,
+              releaseDate,
+              fallbackDate: watchedAt,
+              media,
+              historyRows: timingHistory,
+            });
+            media.watched_at = dateChoice.previewWatchedAt;
+            if (item.Id && !media.itemId) media.itemId = String(item.Id);
+
+            media.watchProvenance = keepOrderProvenance(media.watchProvenance, buildWatchProvenance(
+              { source: "jellyfin", event: "library_history", phase: "completed", itemId: item.Id, user: jellyfinConn.userId },
+              { ingestPath: "jellyfin_scheduled_library_history", sourceTimestamp: watchedAt, note: `Import policy: ${dateChoice.reason}.` },
+            ));
+            if (skipMalformedLibraryHistoryItem(media, connLabel, logger, skippedMalformed)) continue;
+            if (!scheduledMediaInScope(config, media)) continue;
+
+            const playstate = await getPlaystateForMedia(media).catch(() => null);
+            const existing = await findWatchedByAnyMediaKey(media);
+            const libraryDecision = libraryHistoryDecision({ requiresReview: dateChoice.requiresReview, existing, playstate });
+            if (libraryDecision === "skip_recent_unwatch") {
+              logger(`${connLabel}: ignored stale watched row immediately after unwatch: ${media.title}`);
+              continue;
+            }
+
+            if (libraryDecision === "skip_already_watched") {
+              logger(`${connLabel}: ignored library-history date for an item already watched in Plekt:${media.title}`);
+              continue;
+            }
+
+            if (libraryDecision === "review") {
+              const queued = enqueueManualWatchReview(media, {
+                releaseDate,
+                observedWatchedAt: watchedAt,
+                sourceFingerprint: providerWatchFingerprint(item, "jellyfin", "watched_library"),
+                reason: watchedAtReason === "marked without playback"
+                  ? "Jellyfin reported an API-marked watched flag without playback evidence."
+                  : "Jellyfin reported a watched flag without a usable playback timestamp.",
+                allowWhenUnwatched: true,
+              });
+              if (queued.queued) logger(`${connLabel}: queued manual watch review: ${media.title}`);
+              continue;
+            }
+
+            if (!existing) {
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+              if (lastRestoreAt && new Date(media.watched_at).getTime() <= lastRestoreAt) {
+                logger(`${connLabel}: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+                continue;
+              }
+              logger(`${connLabel}: detected new watched item: ${media.title} (${dateChoice.reason} ${media.watched_at})`);
+              const trackerWatchedAt = !watchedAt ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
+              const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
+                ? new Date(trackerWatchedAt).toISOString()
+                : media.watched_at;
+              if (effectiveWatchedAt !== media.watched_at) {
+                logger(`${connLabel}: ${media.title} reported ${media.watched_at}, but Trakt has an earlier watch - using Trakt's date instead.`);
+              }
+              media.watched_at = effectiveWatchedAt;
+              const watchRecord = mediaToWatchRecord(media, "jellyfin");
+              watchRecord.watched_at = effectiveWatchedAt;
+              watchRecord.sync_action = "watched";
+              watchRecord.sync_dispatch_telemetry = [
+                `Origin: jellyfin`,
+                `Loop-check: Passed`,
+                `Dispatch status: pending`,
+                `Details: Watch event fetched from Jellyfin library history; queueing sync.`,
+              ].join("\n");
+
+              const insertOutcome = insertRecentWatchIfMissing(media, watchRecord, {
+                watchlistConfig: config,
+                shouldSkip: ({ existing: currentExisting, playstate: currentPlaystate }) => {
+                  if (isAuthoritativeRestoreActive()) return "restore_active";
+                  const decision = libraryHistoryDecision({ existing: currentExisting, playstate: currentPlaystate });
+                  if (decision !== "import") return decision;
+                  const currentRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+                  return currentRestoreAt && new Date(media.watched_at).getTime() <= currentRestoreAt ? "pre_restore" : "";
+                },
+              });
+              if (!insertOutcome.inserted) {
+                if (insertOutcome.reason === "restore_active") return syncedCount;
+                if (insertOutcome.reason === "pre_restore") logger(`${connLabel}: skipped pre-restore item (played ${media.watched_at}): ${media.title}`);
+                else if (insertOutcome.reason === "skip_recent_unwatch") logger(`${connLabel}: ignored stale watched row immediately after unwatch: ${media.title}`);
+                continue;
+              }
+              const result = insertOutcome.result;
+              historyChanged = true;
+              if (isAuthoritativeRestoreActive()) return syncedCount;
+              await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
+              const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
+                skipped: false,
+                status: "error",
+                details: `Outbound sync failed: ${error.message || String(error)}`,
+                targetStates: [],
+              }));
+
+              const telemetry = [
+                `Origin: jellyfin`,
+                `Loop-check: Passed`,
+                `Dispatch status: ${summary.status}`,
+                `Details: Watch event fetched from Jellyfin library history; sync completed.`,
+                ...(summary.targetStates || []).map(
+                  (t) => `Target ${t.target}${t.serverName ? ` [${t.serverName}]` : ""} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
+                ),
+              ].join("\n");
+
+              await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
+              await recordSyncHistory(media, summary, "watched");
+              addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
+              syncedCount++;
+            }
+          } catch (error) {
+            logger(`${connLabel}: failed to process watched item ${item?.Name || "unknown"}: ${error.message || String(error)}`);
+          }
         }
-        const result = insertOutcome.result;
-        historyChanged = true;
-        if (isAuthoritativeRestoreActive()) return syncedCount;
-        await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-        const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
-          skipped: false,
-          status: "error",
-          details: `Outbound sync failed: ${error.message || String(error)}`,
-          targetStates: [],
-        }));
-
-        const telemetry = [
-          `Origin: jellyfin`,
-          `Loop-check: Passed`,
-          `Dispatch status: ${summary.status}`,
-          `Details: Watch event fetched from Jellyfin library history; sync completed.`,
-          ...(summary.targetStates || []).map(
-            (t) => `Target ${t.target} status: ${t.status}${t.detail ? ` - ${t.detail}` : ""}`
-          ),
-        ].join("\n");
-
-        await updateWatchTelemetry(result.id, telemetry, { skipInvalidate: true });
-        await recordSyncHistory(media, summary, "watched");
-        addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
-        syncedCount++;
-      }
       } catch (error) {
-        logger(`Jellyfin: failed to process watched item ${item?.Name || "unknown"}: ${error.message || String(error)}`);
+        logger(`${connLabel} sync recently watched failed: ${error.message}`);
       }
     }
-  } catch (error) {
-    logger(`Jellyfin sync recently watched failed: ${error.message}`);
   } finally {
     if (historyChanged) await invalidateHistoryDerivedCaches("syncRecentlyWatchedFromJellyfin").catch(() => null);
   }

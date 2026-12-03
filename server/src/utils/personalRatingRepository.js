@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { db, parseJson, toJson, transaction } from "../db.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { personalRatingMediaAliases, ratingMediaForStorage, showTitleKey } from "./personalRatingIdentity.js";
 import { trackerRatingProviderIds } from "./trackers/registry.js";
 
@@ -23,6 +24,10 @@ function providerOrThrow(provider) {
   return value;
 }
 
+function resolveRatingConnectionId(provider, connectionId) {
+  return connectionId == null ? resolveDefaultConnectionId(provider) : String(connectionId).trim();
+}
+
 function ratingStateOrThrow(state) {
   const value = String(state || "").trim().toLowerCase();
   if (!new Set(["rated", "unrated"]).has(value)) throw new Error("Rating desired state must be rated or unrated");
@@ -33,6 +38,7 @@ function mapSourceRow(row) {
   if (!row) return null;
   return {
     ...row,
+    connectionId: row.connection_id || "",
     media: parseJson(row.media_json, {}),
     provider_ids: parseJson(row.provider_ids_json, {}),
     remote_rating: row.remote_rating == null ? null : Number(row.remote_rating),
@@ -44,6 +50,7 @@ function mapQueueRow(row) {
   if (!row) return null;
   return {
     ...row,
+    connectionId: row.connection_id || "",
     media: parseJson(row.media_json, {}),
     desired_rating: row.desired_rating == null ? null : Number(row.desired_rating),
     canonical_version: Number(row.canonical_version || 0),
@@ -55,6 +62,7 @@ function mapRunRow(row) {
   if (!row) return null;
   return {
     ...row,
+    connectionId: row.connection_id || "",
     baseline_complete: Boolean(row.baseline_complete),
     status: row.status !== "running" && parseJson(row.cursor_json, null)?.ratingHold ? "held" : row.status,
     generation: Number(row.generation || 0),
@@ -151,20 +159,30 @@ export function deleteCanonicalPersonalRating(media = {}, { timestamp = Date.now
   return existing;
 }
 
-export function listRatingSourceRows(provider, { generation = null } = {}) {
-  const source = providerOrThrow(provider);
-  if (generation == null) {
-    return db.prepare("SELECT * FROM personal_rating_sources WHERE provider = ? ORDER BY media_key ASC").all(source).map(mapSourceRow);
+export function listRatingSourceRows(provider = "", { generation = null, connectionId = null } = {}) {
+  const source = provider ? providerOrThrow(provider) : "";
+  const clauses = [source ? "provider = ?" : KNOWN_PROVIDER_SQL];
+  const params = source ? [source] : [];
+  if (connectionId != null) {
+    clauses.push("connection_id = ?");
+    params.push(String(connectionId).trim());
   }
-  return db.prepare("SELECT * FROM personal_rating_sources WHERE provider = ? AND last_snapshot_generation = ? ORDER BY media_key ASC").all(source, Number(generation)).map(mapSourceRow);
+  if (generation != null) {
+    clauses.push("last_snapshot_generation = ?");
+    params.push(Number(generation));
+  }
+  return db.prepare(`SELECT * FROM personal_rating_sources WHERE ${clauses.join(" AND ")} ORDER BY provider ASC, connection_id ASC, media_key ASC`).all(...params).map(mapSourceRow);
 }
 
-export function getRatingSourceRow(provider, mediaKey) {
-  return mapSourceRow(db.prepare("SELECT * FROM personal_rating_sources WHERE provider = ? AND media_key = ?").get(providerOrThrow(provider), String(mediaKey || "")));
+export function getRatingSourceRow(provider, mediaKey, { connectionId = null } = {}) {
+  const source = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(source, connectionId);
+  return mapSourceRow(db.prepare("SELECT * FROM personal_rating_sources WHERE provider = ? AND connection_id = ? AND media_key = ?").get(source, connId, String(mediaKey || "")));
 }
 
 export function upsertRatingSourceObservation({
   provider,
+  connectionId = null,
   media,
   providerItemId = null,
   providerIds = {},
@@ -178,23 +196,24 @@ export function upsertRatingSourceObservation({
   lastError = null,
 } = {}) {
   const source = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(source, connectionId);
   const normalizedState = ["rated", "unrated", "unknown"].includes(remoteState) ? remoteState : "unknown";
   const value = remoteRating == null ? null : Number(remoteRating);
   if (value != null && (!Number.isInteger(value) || value < 1 || value > 10)) throw new Error("Remote rating must be a whole number from 1 to 10");
   if (!SOURCE_STATUSES.includes(syncStatus)) syncStatus = "unknown";
   const stored = ratingMediaForStorage(media);
-  const existing = getRatingSourceRow(source, stored.media_key);
+  const existing = getRatingSourceRow(source, stored.media_key, { connectionId: connId });
   db.prepare(`
     INSERT INTO personal_rating_sources
-      (provider, media_key, media_json, provider_item_id, provider_ids_json, remote_rating, remote_state,
+      (provider, connection_id, media_key, media_json, provider_item_id, provider_ids_json, remote_rating, remote_state,
        remote_rated_at, last_seen_at, last_snapshot_generation, last_complete_snapshot_at,
        last_inbound_at, last_outbound_rating, last_outbound_state, last_outbound_intent_id,
        last_outbound_at, sync_status, last_error)
-    VALUES (@provider, @media_key, @media_json, @provider_item_id, @provider_ids_json, @remote_rating, @remote_state,
+    VALUES (@provider, @connection_id, @media_key, @media_json, @provider_item_id, @provider_ids_json, @remote_rating, @remote_state,
        @remote_rated_at, @last_seen_at, @last_snapshot_generation, @last_complete_snapshot_at,
        @last_inbound_at, @last_outbound_rating, @last_outbound_state, @last_outbound_intent_id,
        @last_outbound_at, @sync_status, @last_error)
-    ON CONFLICT(provider, media_key) DO UPDATE SET
+    ON CONFLICT(provider, connection_id, media_key) DO UPDATE SET
       media_json=excluded.media_json, provider_item_id=COALESCE(excluded.provider_item_id, personal_rating_sources.provider_item_id),
       provider_ids_json=excluded.provider_ids_json, remote_rating=excluded.remote_rating,
       remote_state=excluded.remote_state, remote_rated_at=excluded.remote_rated_at,
@@ -204,6 +223,7 @@ export function upsertRatingSourceObservation({
       sync_status=excluded.sync_status, last_error=excluded.last_error
   `).run({
     provider: source,
+    connection_id: connId,
     media_key: stored.media_key,
     media_json: toJson(stored),
     provider_item_id: providerItemId == null ? null : String(providerItemId),
@@ -222,16 +242,18 @@ export function upsertRatingSourceObservation({
     sync_status: syncStatus,
     last_error: cleanError(lastError),
   });
-  return getRatingSourceRow(source, stored.media_key);
+  return getRatingSourceRow(source, stored.media_key, { connectionId: connId });
 }
 
-export function ensureRatingSourceRow(provider, media, { now = Date.now() } = {}) {
+export function ensureRatingSourceRow(provider, media, { now = Date.now(), connectionId = null } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const stored = ratingMediaForStorage(media);
-  const existing = getRatingSourceRow(target, stored.media_key);
+  const existing = getRatingSourceRow(target, stored.media_key, { connectionId: connId });
   if (existing) return existing;
   return upsertRatingSourceObservation({
     provider: target,
+    connectionId: connId,
     media: stored,
     providerIds: media?.provider_item_ids || {},
     remoteState: "unknown",
@@ -240,49 +262,55 @@ export function ensureRatingSourceRow(provider, media, { now = Date.now() } = {}
   });
 }
 
-export function markRatingSourceSnapshotComplete(provider, generation, completedAt = Date.now()) {
+export function markRatingSourceSnapshotComplete(provider, generation, completedAt = Date.now(), { connectionId = null } = {}) {
   const source = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(source, connectionId);
   return db.prepare(`
     UPDATE personal_rating_sources
     SET last_complete_snapshot_at = ?, sync_status = CASE WHEN sync_status = 'unknown' THEN 'synced' ELSE sync_status END
-    WHERE provider = ? AND last_snapshot_generation = ?
-  `).run(Number(completedAt) || Date.now(), source, Number(generation)).changes;
+    WHERE provider = ? AND connection_id = ? AND last_snapshot_generation = ?
+  `).run(Number(completedAt) || Date.now(), source, connId, Number(generation)).changes;
 }
 
-export function updateRatingSourceSyncStatus(provider, mediaKey, status, error = null) {
+export function updateRatingSourceSyncStatus(provider, mediaKey, status, error = null, { connectionId = null } = {}) {
   const source = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(source, connectionId);
   const safeStatus = SOURCE_STATUSES.includes(status) ? status : "failed";
   return db.prepare(`
-    UPDATE personal_rating_sources SET sync_status = ?, last_error = ? WHERE provider = ? AND media_key = ?
-  `).run(safeStatus, cleanError(error), source, String(mediaKey || "")).changes;
+    UPDATE personal_rating_sources SET sync_status = ?, last_error = ? WHERE provider = ? AND connection_id = ? AND media_key = ?
+  `).run(safeStatus, cleanError(error), source, connId, String(mediaKey || "")).changes;
 }
 
-export function markRatingSourceOutbound({ provider, mediaKey, desiredState, desiredRating = null, intentId, timestamp = Date.now() } = {}) {
+export function markRatingSourceOutbound({ provider, connectionId = null, mediaKey, desiredState, desiredRating = null, intentId, timestamp = Date.now() } = {}) {
   const source = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(source, connectionId);
   const state = ratingStateOrThrow(desiredState);
   return db.prepare(`
     UPDATE personal_rating_sources
     SET last_outbound_rating = ?, last_outbound_state = ?, last_outbound_intent_id = ?,
         last_outbound_at = ?, sync_status = 'synced', last_error = NULL
-    WHERE provider = ? AND media_key = ?
+    WHERE provider = ? AND connection_id = ? AND media_key = ?
   `).run(
     state === "rated" ? Number(desiredRating) : null,
     state,
     String(intentId || ""),
     Number(timestamp) || Date.now(),
     source,
+    connId,
     String(mediaKey || ""),
   ).changes;
 }
 
-export function updateRatingSourceOutboundFromQueue({ provider, mediaKey, media, ...options } = {}) {
+export function updateRatingSourceOutboundFromQueue({ provider, connectionId = null, mediaKey, media, ...options } = {}) {
   const target = providerOrThrow(provider);
-  ensureRatingSourceRow(target, media, options);
-  return markRatingSourceOutbound({ provider: target, mediaKey, ...options });
+  const connId = resolveRatingConnectionId(target, connectionId);
+  ensureRatingSourceRow(target, media, { ...options, connectionId: connId });
+  return markRatingSourceOutbound({ provider: target, connectionId: connId, mediaKey, ...options });
 }
 
 export function enqueuePersonalRatingMutation({
   provider,
+  connectionId = null,
   media,
   desiredState,
   desiredRating = null,
@@ -292,6 +320,7 @@ export function enqueuePersonalRatingMutation({
   timestamp = Date.now(),
 } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const state = ratingStateOrThrow(desiredState);
   const safeSource = ["manual", "import", "reconcile", "push"].includes(source) ? source : "manual";
   const rating = desiredRating == null ? null : Number(desiredRating);
@@ -300,18 +329,19 @@ export function enqueuePersonalRatingMutation({
   const now = Number(timestamp) || Date.now();
   db.prepare(`
     INSERT INTO personal_rating_sync_queue
-      (provider, media_key, media_json, desired_state, desired_rating, source, intent_id,
+      (provider, connection_id, media_key, media_json, desired_state, desired_rating, source, intent_id,
        canonical_version, status, attempt_count, next_attempt_at, lease_owner, lease_expires_at,
        last_error, created_at, updated_at, succeeded_at)
-    VALUES (@provider, @media_key, @media_json, @desired_state, @desired_rating, @source, @intent_id,
+    VALUES (@provider, @connection_id, @media_key, @media_json, @desired_state, @desired_rating, @source, @intent_id,
        @canonical_version, 'pending', 0, @next_attempt_at, NULL, NULL, NULL, @created_at, @updated_at, NULL)
-    ON CONFLICT(provider, media_key) DO UPDATE SET
+    ON CONFLICT(provider, connection_id, media_key) DO UPDATE SET
       media_json=excluded.media_json, desired_state=excluded.desired_state, desired_rating=excluded.desired_rating,
       source=excluded.source, intent_id=excluded.intent_id, canonical_version=excluded.canonical_version,
       status='pending', attempt_count=0, next_attempt_at=excluded.next_attempt_at,
       lease_owner=NULL, lease_expires_at=NULL, last_error=NULL, updated_at=excluded.updated_at, succeeded_at=NULL
   `).run({
     provider: target,
+    connection_id: connId,
     media_key: stored.media_key,
     media_json: toJson(stored),
     desired_state: state,
@@ -323,31 +353,36 @@ export function enqueuePersonalRatingMutation({
     created_at: now,
     updated_at: now,
   });
-  return mapQueueRow(db.prepare("SELECT * FROM personal_rating_sync_queue WHERE provider = ? AND media_key = ?").get(target, stored.media_key));
+  return mapQueueRow(db.prepare("SELECT * FROM personal_rating_sync_queue WHERE provider = ? AND connection_id = ? AND media_key = ?").get(target, connId, stored.media_key));
 }
 
-export function claimPersonalRatingQueue({ provider = "", limit = 20, owner = crypto.randomUUID(), now = Date.now(), leaseMs = 120_000 } = {}) {
+export function claimPersonalRatingQueue({ provider = "", connectionId = null, limit = 20, owner = crypto.randomUUID(), now = Date.now(), leaseMs = 120_000 } = {}) {
   const target = provider ? providerOrThrow(provider) : "";
+  const hasConnFilter = connectionId != null;
   const safeLimit = Math.max(1, Math.min(100, Math.round(Number(limit) || 20)));
   const current = Number(now) || Date.now();
   const rows = transaction(() => {
+    const clauses = [
+      target ? "provider = @provider" : KNOWN_PROVIDER_SQL,
+      ...(hasConnFilter ? ["connection_id = @connectionId"] : []),
+      `((status IN ('pending', 'failed') AND next_attempt_at <= @now)
+        OR (status = 'processing' AND lease_expires_at IS NOT NULL AND lease_expires_at <= @now))`,
+    ];
     const candidates = db.prepare(`
       SELECT *
       FROM personal_rating_sync_queue
-      WHERE ${target ? "provider = @provider" : KNOWN_PROVIDER_SQL} AND
-        ((status IN ('pending', 'failed') AND next_attempt_at <= @now)
-          OR (status = 'processing' AND lease_expires_at IS NOT NULL AND lease_expires_at <= @now))
-      ORDER BY updated_at ASC, provider ASC, media_key ASC
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY updated_at ASC, provider ASC, connection_id ASC, media_key ASC
       LIMIT @limit
-    `).all({ provider: target, now: current, limit: safeLimit });
+    `).all({ provider: target, ...(hasConnFilter ? { connectionId: String(connectionId).trim() } : {}), now: current, limit: safeLimit });
     const claimed = [];
     const update = db.prepare(`
       UPDATE personal_rating_sync_queue
       SET status='processing', attempt_count=attempt_count+1, lease_owner=?, lease_expires_at=?, updated_at=?
-      WHERE provider=? AND media_key=? AND intent_id=?
+      WHERE provider=? AND connection_id=? AND media_key=? AND intent_id=?
     `);
     for (const row of candidates) {
-      const result = update.run(String(owner), current + Math.max(10_000, Number(leaseMs) || 120_000), current, row.provider, row.media_key, row.intent_id);
+      const result = update.run(String(owner), current + Math.max(10_000, Number(leaseMs) || 120_000), current, row.provider, row.connection_id, row.media_key, row.intent_id);
       if (result.changes) claimed.push(mapQueueRow({ ...row, status: "processing", attempt_count: Number(row.attempt_count || 0) + 1, lease_owner: String(owner), lease_expires_at: current + Math.max(10_000, Number(leaseMs) || 120_000) }));
     }
     return claimed;
@@ -355,34 +390,36 @@ export function claimPersonalRatingQueue({ provider = "", limit = 20, owner = cr
   return { owner: String(owner), rows };
 }
 
-export function acknowledgePersonalRatingQueue({ provider, mediaKey, media = null, intentId, desiredState, desiredRating = null, timestamp = Date.now() } = {}) {
+export function acknowledgePersonalRatingQueue({ provider, connectionId = null, mediaKey, media = null, intentId, desiredState, desiredRating = null, timestamp = Date.now() } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const state = ratingStateOrThrow(desiredState);
   const result = transaction(() => {
     const updated = db.prepare(`
       UPDATE personal_rating_sync_queue
       SET status='succeeded', lease_owner=NULL, lease_expires_at=NULL, last_error=NULL,
           updated_at=?, succeeded_at=?
-      WHERE provider=? AND media_key=? AND intent_id=? AND status='processing'
-    `).run(Number(timestamp) || Date.now(), Number(timestamp) || Date.now(), target, String(mediaKey || ""), String(intentId || ""));
+      WHERE provider=? AND connection_id=? AND media_key=? AND intent_id=? AND status='processing'
+    `).run(Number(timestamp) || Date.now(), Number(timestamp) || Date.now(), target, connId, String(mediaKey || ""), String(intentId || ""));
     if (!updated.changes) return false;
-    if (media) ensureRatingSourceRow(target, media, { now: timestamp });
-    markRatingSourceOutbound({ provider: target, mediaKey, desiredState: state, desiredRating, intentId, timestamp });
+    if (media) ensureRatingSourceRow(target, media, { now: timestamp, connectionId: connId });
+    markRatingSourceOutbound({ provider: target, connectionId: connId, mediaKey, desiredState: state, desiredRating, intentId, timestamp });
     return true;
   });
   return result;
 }
 
-export function failPersonalRatingQueue({ provider, mediaKey, intentId, status = "failed", error = "", nextAttemptAt = Date.now() + 60_000, timestamp = Date.now() } = {}) {
+export function failPersonalRatingQueue({ provider, connectionId = null, mediaKey, intentId, status = "failed", error = "", nextAttemptAt = Date.now() + 60_000, timestamp = Date.now() } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const safeStatus = QUEUE_STATUSES.includes(status) && status !== "processing" && status !== "pending" ? status : "failed";
   const result = transaction(() => {
     const updated = db.prepare(`
       UPDATE personal_rating_sync_queue
       SET status=?, lease_owner=NULL, lease_expires_at=NULL, last_error=?, next_attempt_at=?, updated_at=?
-      WHERE provider=? AND media_key=? AND intent_id=? AND status='processing'
-    `).run(safeStatus, cleanError(error), Number(nextAttemptAt) || Date.now() + 60_000, Number(timestamp) || Date.now(), target, String(mediaKey || ""), String(intentId || ""));
-    if (updated.changes) updateRatingSourceSyncStatus(target, mediaKey, safeStatus === "failed" ? "failed" : safeStatus, error);
+      WHERE provider=? AND connection_id=? AND media_key=? AND intent_id=? AND status='processing'
+    `).run(safeStatus, cleanError(error), Number(nextAttemptAt) || Date.now() + 60_000, Number(timestamp) || Date.now(), target, connId, String(mediaKey || ""), String(intentId || ""));
+    if (updated.changes) updateRatingSourceSyncStatus(target, mediaKey, safeStatus === "failed" ? "failed" : safeStatus, error, { connectionId: connId });
     return updated.changes > 0;
   });
   return result;
@@ -393,39 +430,42 @@ export function failPersonalRatingQueue({ provider, mediaKey, intentId, status =
 // the only evidence that Plembfin's value is newer than what the provider holds.
 const OUTSTANDING_QUEUE_STATUSES = ["pending", "processing", "failed", "reauth_required"];
 
-export function getOutstandingPersonalRatingIntent(provider, mediaKeys = []) {
+export function getOutstandingPersonalRatingIntent(provider, mediaKeys = [], { connectionId = null } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const keys = [...new Set((Array.isArray(mediaKeys) ? mediaKeys : [mediaKeys]).map((key) => String(key || "")).filter(Boolean))];
   if (!keys.length) return null;
   const row = db.prepare(`
     SELECT * FROM personal_rating_sync_queue
-    WHERE provider = ? AND media_key IN (${keys.map(() => "?").join(",")})
+    WHERE provider = ? AND connection_id = ? AND media_key IN (${keys.map(() => "?").join(",")})
       AND status IN (${OUTSTANDING_QUEUE_STATUSES.map(() => "?").join(",")})
     ORDER BY updated_at DESC
     LIMIT 1
-  `).get(target, ...keys, ...OUTSTANDING_QUEUE_STATUSES);
+  `).get(target, connId, ...keys, ...OUTSTANDING_QUEUE_STATUSES);
   return row ? mapQueueRow(row) : null;
 }
 
 // Drops an undelivered local intent for one provider once a newer value from
 // that same provider has become canonical, so the stale local value is not
 // written back over it. In-flight (processing) rows are left to finish.
-export function supersedePersonalRatingIntent(provider, mediaKeys = []) {
+export function supersedePersonalRatingIntent(provider, mediaKeys = [], { connectionId = null } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const keys = [...new Set((Array.isArray(mediaKeys) ? mediaKeys : [mediaKeys]).map((key) => String(key || "")).filter(Boolean))];
   if (!keys.length) return 0;
   return db.prepare(`
     DELETE FROM personal_rating_sync_queue
-    WHERE provider = ? AND media_key IN (${keys.map(() => "?").join(",")})
+    WHERE provider = ? AND connection_id = ? AND media_key IN (${keys.map(() => "?").join(",")})
       AND status IN ('pending', 'failed', 'reauth_required', 'held')
-  `).run(target, ...keys).changes;
+  `).run(target, connId, ...keys).changes;
 }
 
-export function retryPersonalRatingQueue({ provider = "", mediaKey = "", now = Date.now() } = {}) {
+export function retryPersonalRatingQueue({ provider = "", connectionId = null, mediaKey = "", now = Date.now() } = {}) {
   const target = provider ? providerOrThrow(provider) : "";
   const clauses = ["status IN ('not_found','reauth_required','failed','held')", KNOWN_PROVIDER_SQL];
   const params = { now: Number(now) || Date.now() };
   if (target) { clauses.push("provider = @provider"); params.provider = target; }
+  if (connectionId != null) { clauses.push("connection_id = @connectionId"); params.connectionId = String(connectionId).trim(); }
   if (mediaKey) { clauses.push("media_key = @mediaKey"); params.mediaKey = String(mediaKey); }
   return db.prepare(`
     UPDATE personal_rating_sync_queue
@@ -434,79 +474,102 @@ export function retryPersonalRatingQueue({ provider = "", mediaKey = "", now = D
   `).run(params).changes;
 }
 
-export function listPersonalRatingQueue({ provider = "", statuses = QUEUE_STATUSES, limit = 100 } = {}) {
+export function listPersonalRatingQueue({ provider = "", connectionId = null, statuses = QUEUE_STATUSES, limit = 100 } = {}) {
   const target = provider ? providerOrThrow(provider) : "";
   const allowed = statuses.filter((value) => QUEUE_STATUSES.includes(value));
   if (!allowed.length) return [];
   const placeholders = allowed.map(() => "?").join(",");
-  const params = target ? [target, ...allowed, Math.max(1, Math.min(500, Number(limit) || 100))] : [...allowed, Math.max(1, Math.min(500, Number(limit) || 100))];
-  const providerClause = target ? "provider = ? AND " : `${KNOWN_PROVIDER_SQL} AND `;
-  return db.prepare(`SELECT * FROM personal_rating_sync_queue WHERE ${providerClause} status IN (${placeholders}) ORDER BY updated_at ASC LIMIT ?`).all(...params).map(mapQueueRow);
+  const clauses = [target ? "provider = ?" : KNOWN_PROVIDER_SQL];
+  const params = target ? [target] : [];
+  if (connectionId != null) {
+    clauses.push("connection_id = ?");
+    params.push(String(connectionId).trim());
+  }
+  clauses.push(`status IN (${placeholders})`);
+  params.push(...allowed, Math.max(1, Math.min(500, Number(limit) || 100)));
+  return db.prepare(`SELECT * FROM personal_rating_sync_queue WHERE ${clauses.join(" AND ")} ORDER BY updated_at ASC LIMIT ?`).all(...params).map(mapQueueRow);
 }
 
-export function ratingQueueCounts(provider = "") {
+export function ratingQueueCounts(provider = "", { connectionId = null } = {}) {
   const target = provider ? providerOrThrow(provider) : "";
-  const rows = target
-    ? db.prepare("SELECT status, COUNT(*) AS count FROM personal_rating_sync_queue WHERE provider = ? GROUP BY status").all(target)
-    : db.prepare(`SELECT status, COUNT(*) AS count FROM personal_rating_sync_queue WHERE ${KNOWN_PROVIDER_SQL} GROUP BY status`).all();
+  const clauses = [target ? "provider = ?" : KNOWN_PROVIDER_SQL];
+  const params = target ? [target] : [];
+  if (connectionId != null) {
+    clauses.push("connection_id = ?");
+    params.push(String(connectionId).trim());
+  }
+  const rows = db.prepare(`SELECT status, COUNT(*) AS count FROM personal_rating_sync_queue WHERE ${clauses.join(" AND ")} GROUP BY status`).all(...params);
   return Object.fromEntries(QUEUE_STATUSES.map((status) => [status, Number(rows.find((row) => row.status === status)?.count || 0)]));
 }
 
-export function getPersonalRatingSyncRun(provider) {
-  return mapRunRow(db.prepare("SELECT * FROM personal_rating_sync_runs WHERE provider = ?").get(providerOrThrow(provider)));
-}
-
-export function listPersonalRatingSyncRuns() {
-  return db.prepare(`SELECT * FROM personal_rating_sync_runs WHERE ${KNOWN_PROVIDER_SQL} ORDER BY provider ASC`).all().map(mapRunRow);
-}
-
-export function startPersonalRatingSyncRun(provider, mode = "baseline", timestamp = Date.now()) {
+export function getPersonalRatingSyncRun(provider, { connectionId = null } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
+  return mapRunRow(db.prepare("SELECT * FROM personal_rating_sync_runs WHERE provider = ? AND connection_id = ?").get(target, connId));
+}
+
+export function listPersonalRatingSyncRuns({ provider = "", connectionId = null } = {}) {
+  const target = provider ? providerOrThrow(provider) : "";
+  const clauses = [target ? "provider = ?" : KNOWN_PROVIDER_SQL];
+  const params = target ? [target] : [];
+  if (connectionId != null) {
+    clauses.push("connection_id = ?");
+    params.push(String(connectionId).trim());
+  }
+  return db.prepare(`SELECT * FROM personal_rating_sync_runs WHERE ${clauses.join(" AND ")} ORDER BY provider ASC, connection_id ASC`).all(...params).map(mapRunRow);
+}
+
+export function startPersonalRatingSyncRun(provider, mode = "baseline", timestamp = Date.now(), { connectionId = null } = {}) {
+  const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const safeMode = mode === "import" ? "import" : "baseline";
   const now = Number(timestamp) || Date.now();
-  const existing = getPersonalRatingSyncRun(target);
+  const existing = getPersonalRatingSyncRun(target, { connectionId: connId });
   const generation = Number(existing?.generation || 0) + 1;
   const runId = crypto.randomUUID();
   db.prepare(`
     INSERT INTO personal_rating_sync_runs
-      (provider, run_id, generation, mode, status, baseline_complete, started_at, completed_at,
+      (provider, connection_id, run_id, generation, mode, status, baseline_complete, started_at, completed_at,
        scanned_count, changed_count, imported_count, cleared_count, queued_count, cursor_json, last_error, updated_at)
-    VALUES (?, ?, ?, ?, 'running', ?, ?, NULL, 0, 0, 0, 0, 0, NULL, NULL, ?)
-    ON CONFLICT(provider) DO UPDATE SET
+    VALUES (?, ?, ?, ?, ?, 'running', ?, ?, NULL, 0, 0, 0, 0, 0, NULL, NULL, ?)
+    ON CONFLICT(provider, connection_id) DO UPDATE SET
       run_id=excluded.run_id, generation=excluded.generation, mode=excluded.mode, status='running',
       started_at=excluded.started_at, completed_at=NULL, scanned_count=0, changed_count=0,
       imported_count=0, cleared_count=0, queued_count=0, cursor_json=NULL, last_error=NULL, updated_at=excluded.updated_at
-  `).run(target, runId, generation, safeMode, existing?.baseline_complete ? 1 : 0, now, now);
-  return getPersonalRatingSyncRun(target);
+  `).run(target, connId, runId, generation, safeMode, existing?.baseline_complete ? 1 : 0, now, now);
+  return getPersonalRatingSyncRun(target, { connectionId: connId });
 }
 
-export function updatePersonalRatingSyncRun(provider, fields = {}) {
+export function updatePersonalRatingSyncRun(provider, fields = {}, { connectionId = null } = {}) {
   const target = providerOrThrow(provider);
+  const { connectionId: fieldConnId, ...restFields } = fields || {};
+  const connId = resolveRatingConnectionId(target, connectionId ?? fieldConnId);
   const allowed = ["scanned_count", "changed_count", "imported_count", "cleared_count", "queued_count", "cursor_json", "last_error", "status", "baseline_complete"];
-  const entries = Object.entries(fields).filter(([key]) => allowed.includes(key));
-  if (!entries.length) return getPersonalRatingSyncRun(target);
-  const values = { provider: target, updated_at: Date.now() };
+  const entries = Object.entries(restFields).filter(([key]) => allowed.includes(key));
+  if (!entries.length) return getPersonalRatingSyncRun(target, { connectionId: connId });
+  const values = { provider: target, connection_id: connId, updated_at: Date.now() };
   const setters = entries.map(([key, value]) => {
     values[key] = key === "cursor_json" ? (value == null ? null : toJson(value)) : key === "last_error" ? cleanError(value) : value;
     return `${key} = @${key}`;
   });
   setters.push("updated_at = @updated_at");
-  db.prepare(`UPDATE personal_rating_sync_runs SET ${setters.join(", ")} WHERE provider = @provider`).run(values);
-  return getPersonalRatingSyncRun(target);
+  db.prepare(`UPDATE personal_rating_sync_runs SET ${setters.join(", ")} WHERE provider = @provider AND connection_id = @connection_id`).run(values);
+  return getPersonalRatingSyncRun(target, { connectionId: connId });
 }
 
-export function finishPersonalRatingSyncRun(provider, { status = "succeeded", completedAt = Date.now(), ...fields } = {}) {
+export function finishPersonalRatingSyncRun(provider, { status = "succeeded", completedAt = Date.now(), connectionId = null, ...fields } = {}) {
   const target = providerOrThrow(provider);
+  const connId = resolveRatingConnectionId(target, connectionId);
   const safeStatus = ["succeeded", "partial", "failed"].includes(status) ? status : "failed";
-  const values = { provider: target, status: safeStatus, completed_at: Number(completedAt) || Date.now(), updated_at: Number(completedAt) || Date.now() };
+  const values = { provider: target, connection_id: connId, status: safeStatus, completed_at: Number(completedAt) || Date.now(), updated_at: Number(completedAt) || Date.now() };
   const setters = ["status=@status", "completed_at=@completed_at", "updated_at=@updated_at"];
   for (const key of ["scanned_count", "changed_count", "imported_count", "cleared_count", "queued_count", "baseline_complete", "last_error", "cursor_json"]) {
     if (!(key in fields)) continue;
     values[key] = key === "cursor_json" ? (fields[key] == null ? null : toJson(fields[key])) : key === "last_error" ? cleanError(fields[key]) : fields[key];
     setters.push(`${key}=@${key}`);
   }
-  db.prepare(`UPDATE personal_rating_sync_runs SET ${setters.join(", ")} WHERE provider=@provider`).run(values);
-  return getPersonalRatingSyncRun(target);
+  db.prepare(`UPDATE personal_rating_sync_runs SET ${setters.join(", ")} WHERE provider=@provider AND connection_id=@connection_id`).run(values);
+  return getPersonalRatingSyncRun(target, { connectionId: connId });
 }
 
 export function personalRatingRepositoryStatus() {

@@ -32,8 +32,15 @@ export function createLiveSessionPoller({ logger = console.log, refresh = refres
     try {
       const trace = isVerboseLogging() ? logger : () => {};
       const result = await refresh({ logger, trace });
-      hasActiveSession = result.hasActiveSession;
-      nextDelay = hasActiveSession ? DEFAULT_ACTIVE_INTERVAL_MS : result.failed ? DEFAULT_ERROR_INTERVAL_MS : DEFAULT_IDLE_INTERVAL_MS;
+      hasActiveSession = Boolean(result?.hasActiveSession);
+      // Only fall back to the global 30s error interval when the refresh itself
+      // failed (or every configured server failed). Individual offline servers
+      // use isolated per-connection backoff in liveSessions.js.
+      nextDelay = hasActiveSession
+        ? DEFAULT_ACTIVE_INTERVAL_MS
+        : result?.failed === true
+          ? DEFAULT_ERROR_INTERVAL_MS
+          : DEFAULT_IDLE_INTERVAL_MS;
     } catch (error) {
       logger(`Live session poller failed: ${error?.message || error}`);
       hasActiveSession = false;

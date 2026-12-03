@@ -1,7 +1,8 @@
-import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.4.0.0.15";
-import { state, elements } from "./state.js?v=2.4.0.0.15";
-import { escapeHtml, escapeAttribute, platformBadge, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.4.0.0.15";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.4.0.0.15";
+import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.4.0.2.1";
+import { state, elements } from "./state.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, platformBadge, platformIconUrl, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.4.0.2.1";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.4.0.2.1";
+import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 const NOW_PLAYING_POLL_MS = 10000;
 
@@ -112,21 +113,62 @@ export function mediaSyncNoticeHtml(entries = [], scopeLabel = "this item") {
 }
 
 export function historySyncPill(entry = {}) {
-  return `
-    <span class="history-sync-row">
-      <span class="history-action-pill ${sourceClass(entry.source)}">${escapeHtml(platformBadge(entry.source))} - ${escapeHtml(historyAction(entry))}</span>
-      ${renderSyncStatusDot(entry)}
-    </span>
-  `;
+  const ref = entrySourceRef(entry);
+  const label = entrySourceLabel(entry);
+  const tip = formatServerTooltip(state.savedConfig, ref);
+  return `<span class="history-sync-row"><span class="history-action-pill ${sourceClass(entry.source)}"${tip ? ` title="${escapeAttribute(tip)}"` : ""}>${escapeHtml(label)} - ${escapeHtml(historyAction(entry))}</span>${renderSyncStatusDot(entry)}</span>`;
+}
+
+function activeTargetConnections() {
+  return listConfiguredConnections(state.savedConfig).filter((c) => {
+    if (c.connectionId.startsWith("legacy:") && c.provider !== "plex") return Boolean(c.raw?.userId || c.remoteUsername);
+    return true;
+  });
+}
+
+function entrySourceRef(entry = {}) {
+  return {
+    provider: entry.source || "",
+    connectionId: entry.source_connection_id || entry.sourceConnectionId || entry.connectionId || entry.rawPayloadDebug?.originConnectionId || "",
+    serverId: entry.source_server_id || entry.sourceServerId || entry.serverId || entry.rawPayloadDebug?.originServerId || "",
+    serverName: entry.source_server_name || entry.serverName || "",
+  };
+}
+
+function entrySourceLabel(entry = {}) {
+  return formatServerLabel(state.savedConfig, entrySourceRef(entry)) || platformBadge(entry.source);
+}
+
+function isOriginConnection(entry, conn) {
+  const connId = entry.source_connection_id || entry.sourceConnectionId || entry.rawPayloadDebug?.originConnectionId || "";
+  if (connId) return connId === conn.connectionId;
+  const source = String(entry.source || "").toLowerCase();
+  return source === conn.provider || source.startsWith(`${conn.provider}_`);
+}
+
+function entryTargetStates(entry = {}) {
+  const structured = normalizeTargetDispatchStates(state.savedConfig, entry);
+  if (structured.length) {
+    return structured.map((s) => ({ ...s, target: s.provider, detail: s.reason || "" }));
+  }
+  const parsed = telemetryTargetStates(entry.sync_dispatch_telemetry || entry.syncDispatchTelemetry || "");
+  return parsed.map((s) => ({
+    ...s,
+    provider: s.target,
+    connectionId: "",
+    displayLabel: formatServerLabel(state.savedConfig, s.target) || platformBadge(s.target),
+    tooltip: formatServerTooltip(state.savedConfig, s.target),
+  }));
+}
+
+function matchTargetState(states, conn) {
+  return states.find((s) => s.connectionId && s.connectionId === conn.connectionId)
+    || states.find((s) => (s.provider || s.target) === conn.provider && !s.connectionId)
+    || null;
 }
 
 export function getActiveTargets() {
-  const targets = [];
-  // /api/config exposes a `configured` flag per section instead of raw credentials.
-  if (state.savedConfig.plex?.baseUrl && state.savedConfig.plex?.configured && !state.savedConfig.plex?.disabled) targets.push("plex");
-  if (state.savedConfig.emby?.baseUrl && state.savedConfig.emby?.configured && state.savedConfig.emby?.userId && !state.savedConfig.emby?.disabled) targets.push("emby");
-  if (state.savedConfig.jellyfin?.baseUrl && state.savedConfig.jellyfin?.configured && state.savedConfig.jellyfin?.userId && !state.savedConfig.jellyfin?.disabled) targets.push("jellyfin");
-  return targets;
+  return [...new Set(activeTargetConnections().map((c) => c.provider))];
 }
 
 export function sourcePlatform(value = "") {
@@ -169,71 +211,53 @@ export function sharedLibraryAvailability(entry = {}, states = telemetryTargetSt
 }
 
 export function getMediaTargetSyncStatus(entry = {}) {
-  const activeTargets = getActiveTargets();
+  const connections = activeTargetConnections();
   const telemetry = String(entry.sync_dispatch_telemetry || entry.syncDispatchTelemetry || "");
-
+  const make = (conn, status, extra = {}) => ({
+    target: conn.provider,
+    connectionId: conn.connectionId,
+    displayLabel: formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider),
+    tooltip: formatServerTooltip(state.savedConfig, conn),
+    status,
+    ...extra,
+  });
   if (telemetry.includes("Force Sync resolved status to success")) {
-    return activeTargets.map(target => ({ target, status: "success" }));
+    return connections.map((conn) => make(conn, "success"));
   }
-
-  const states = telemetryTargetStates(telemetry);
-  const source = String(entry.source || "").toLowerCase();
+  const states = entryTargetStates(entry);
   const available = hasConfirmedMediaAvailability(entry, states);
-
-  return activeTargets.map((target) => {
-    if (source === target || source.startsWith(`${target}_`)) {
-      return { target, status: "success" };
-    }
-    const match = states.find((s) => s.target === target);
+  return connections.map((conn) => {
+    if (isOriginConnection(entry, conn)) return make(conn, "success");
+    const match = matchTargetState(states, conn);
     if (match) {
       const status = normalizeTargetStatus(match.status);
-      if (status === "success" || status === "pending" || status === "error") {
-        return { target, status };
-      }
-      if ((targetStateUnavailable(match) || targetStateNoop(match)) && !available) {
-        return { target, status: "skipped", hidden: true, detail: match.detail };
-      }
-      if (targetStateUnavailable(match) && available) {
-        return { target, status: "error", detail: match.detail };
-      }
-      if (targetStateNoop(match) && available) {
-        return { target, status: "pending", detail: match.detail };
-      }
-      return { target, status: "skipped", detail: match.detail };
+      if (status === "success" || status === "pending" || status === "error") return make(conn, status);
+      if ((targetStateUnavailable(match) || targetStateNoop(match)) && !available) return make(conn, "skipped", { hidden: true, detail: match.detail });
+      if (targetStateUnavailable(match) && available) return make(conn, "error", { detail: match.detail });
+      if (targetStateNoop(match) && available) return make(conn, "pending", { detail: match.detail });
+      return make(conn, "skipped", { detail: match.detail });
     }
-
-    if (telemetry.includes("Details: Historical import stored locally") || telemetry.includes("Origin: import")) {
-      return { target, status: "skipped", hidden: true };
+    if (telemetry.includes("Details: Historical import stored locally") || telemetry.includes("Origin: import") || !available) {
+      return make(conn, "skipped", { hidden: true });
     }
-
-    if (!available) {
-      return { target, status: "skipped", hidden: true };
-    }
-
-    return { target, status: "pending" };
+    return make(conn, "pending");
   });
 }
 
 export function getSyncStatusTone(entry = {}) {
-  const activeTargets = getActiveTargets();
-  if (!activeTargets.length) return "success";
+  if (!activeTargetConnections().length) return "success";
   const statuses = getMediaTargetSyncStatus(entry).filter((s) => !s.hidden);
   if (!statuses.length) return "";
-  if (statuses.some((s) => s.status === "error")) {
-    return "error";
-  }
-  if (statuses.some((s) => s.status === "pending")) {
-    return "pending";
-  }
+  if (statuses.some((s) => s.status === "error")) return "error";
+  if (statuses.some((s) => s.status === "pending")) return "pending";
   return "success";
 }
 
 export function getSyncStatusTooltip(entry = {}) {
-  const activeTargets = getActiveTargets();
-  if (!activeTargets.length) return "No targets configured";
+  if (!activeTargetConnections().length) return "No targets configured";
   const statuses = getMediaTargetSyncStatus(entry).filter((s) => !s.hidden);
   if (!statuses.length) return "No sync status needed";
-  return `Watched sync: ${statuses.map(s => `${platformBadge(s.target)} ${s.status}`).join(", ")}`;
+  return `Watched sync: ${statuses.map((s) => `${s.displayLabel || platformBadge(s.target)} ${s.status}`).join(", ")}`;
 }
 
 export function renderSyncStatusDot(entry = {}, style = "") {
@@ -316,148 +340,94 @@ export function showAvailIssuePopup(anchorEl) {
   }, 0);
 }
 
+function availIssueText(label, kind, detail = "") {
+  if (kind === "not_found") return `${label} could not find this title in your library. Steps to fix:\n1. Confirm the title exists in your ${label} library.\n2. Run a library scan in ${label}.\n3. Check that your ${label} server URL and credentials are correct in Settings.\n4. Use Force Sync to re-check all platforms.`;
+  if (kind === "show_not_found") return `${label} could not find this show in your library. Steps to fix:\n1. Confirm the show exists in your ${label} library.\n2. Run a library scan in ${label}.\n3. Check that your server URL and credentials are correct in Settings.\n4. Use Force Sync to re-check.`;
+  if (kind === "error_not_found") return `${label} returned a 'not found' error for this title. Steps to fix:\n1. Confirm the title exists in your ${label} library.\n2. Run a library scan in ${label}.\n3. Check your server URL and API credentials in Settings.`;
+  if (kind === "error") return `${label} reported an error: ${detail || "unknown error"}. Steps to fix:\n1. Check your ${label} server is running and reachable.\n2. Verify your API key / token in Settings.\n3. Use Force Sync to retry.`;
+  if (kind === "in_progress") return `${label} sync is still in progress. Steps to fix:\n1. Wait a moment and refresh.\n2. If it stays pending, use Force Sync.\n3. Check the Sync Jobs panel for details.`;
+  if (kind === "imported") return `${label} sync has not run yet for this imported item. Steps to fix:\n1. Use Force Sync to push this watched-state to all platforms.\n2. Check the Sync Jobs panel for progress.`;
+  if (kind === "show_pending") return `${label} availability is still being determined. Steps to fix:\n1. Use Force Sync to push watched-state to all platforms.\n2. Check the Sync Jobs panel for details.\n3. Verify ${label} credentials in Settings.`;
+  return `${label} availability is unknown. Steps to fix:\n1. Use Force Sync to check all platforms.\n2. Verify ${label} credentials in Settings.`;
+}
+
+function renderAvailPill(conn, statusClass, issueDetail) {
+  const displayTarget = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
+  const tooltip = formatServerTooltip(state.savedConfig, conn) || displayTarget;
+  const issueAttr = (statusClass !== "success" && issueDetail) ? ` data-avail-issue="${escapeAttribute(issueDetail)}" role="button" tabindex="0" style="cursor:pointer;"` : "";
+  return `<span class="target-pill avail-pill" data-status="${statusClass}"${issueAttr} title="${escapeAttribute(tooltip)}">${escapeHtml(displayTarget)}</span>`;
+}
+
 export function renderAvailabilityPills(entry = {}) {
-  const activeTargets = getActiveTargets();
-  if (!activeTargets.length) return "";
-
+  const connections = activeTargetConnections();
+  if (!connections.length) return "";
   const telemetry = String(entry.sync_dispatch_telemetry || entry.syncDispatchTelemetry || "");
-  const states = telemetryTargetStates(telemetry);
-  const source = String(entry.source || "").toLowerCase();
+  const states = entryTargetStates(entry);
   const sharedAvailability = sharedLibraryAvailability(entry, states);
-
-  return activeTargets.map((target) => {
+  return connections.map((conn) => {
+    const label = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
     let statusClass = "pending";
     let issueDetail = "";
-
     if (sharedAvailability) {
       statusClass = sharedAvailability.statusClass;
-    } else if (source === target || source.startsWith(`${target}_`)) {
+    } else if (isOriginConnection(entry, conn)) {
       statusClass = "success";
     } else {
-      const match = states.find((s) => s.target === target);
+      const match = matchTargetState(states, conn);
       if (match) {
-        if (match.status === "success") {
-          statusClass = "success";
-        } else if (match.status === "skipped" && (match.detail.includes("No matching") || match.detail.includes("not_found") || match.detail.includes("not found"))) {
+        if (match.status === "success") statusClass = "success";
+        else if (match.status === "skipped" && /No matching|not_found|not found/i.test(match.detail || "")) { statusClass = "error"; issueDetail = availIssueText(label, "not_found"); }
+        else if (match.status === "error") {
           statusClass = "error";
-          issueDetail = `${platformBadge(target)} could not find this title in your library. Steps to fix:\n1. Confirm the title exists in your ${platformBadge(target)} library.\n2. Run a library scan in ${platformBadge(target)}.\n3. Check that your ${platformBadge(target)} server URL and credentials are correct in Settings.\n4. Use Force Sync to re-check all platforms.`;
-        } else if (match.status === "error") {
-          const detailLower = String(match.detail || "").toLowerCase();
-          if (detailLower.includes("not found") || detailLower.includes("404") || detailLower.includes("not_found")) {
-            statusClass = "error";
-            issueDetail = `${platformBadge(target)} returned a 'not found' error for this title. Steps to fix:\n1. Confirm the title exists in your ${platformBadge(target)} library.\n2. Run a library scan in ${platformBadge(target)}.\n3. Check your server URL and API credentials in Settings.`;
-          } else {
-            statusClass = "error";
-            issueDetail = `${platformBadge(target)} reported an error: ${match.detail || "unknown error"}. Steps to fix:\n1. Check your ${platformBadge(target)} server is running and reachable.\n2. Verify your API key / token in Settings.\n3. Use Force Sync to retry.`;
-          }
-        } else {
-          statusClass = "pending";
-          issueDetail = `${platformBadge(target)} sync is still in progress. Steps to fix:\n1. Wait a moment and refresh.\n2. If it stays pending, use Force Sync.\n3. Check the Sync Jobs panel for details.`;
-        }
+          issueDetail = /not found|404|not_found/i.test(match.detail || "") ? availIssueText(label, "error_not_found") : availIssueText(label, "error", match.detail);
+        } else { statusClass = "pending"; issueDetail = availIssueText(label, "in_progress"); }
       } else {
-        if (telemetry.includes("Historical import stored locally") || telemetry.includes("Origin: import")) {
-          statusClass = "pending";
-          issueDetail = `${platformBadge(target)} sync has not run yet for this imported item. Steps to fix:\n1. Use Force Sync to push this watched-state to all platforms.\n2. Check the Sync Jobs panel for progress.`;
-        } else {
-          statusClass = "pending";
-          issueDetail = `${platformBadge(target)} availability is unknown. Steps to fix:\n1. Use Force Sync to check all platforms.\n2. Verify ${platformBadge(target)} credentials in Settings.`;
-        }
+        issueDetail = availIssueText(label, /Historical import stored locally|Origin: import/.test(telemetry) ? "imported" : "unknown");
       }
     }
-
-    const displayTarget = platformBadge(target);
-    const issueAttr = (statusClass !== "success" && issueDetail) ? ` data-avail-issue="${escapeAttribute(issueDetail)}" role="button" tabindex="0" style="cursor:pointer;"` : "";
-    return `<span class="target-pill avail-pill" data-status="${statusClass}"${issueAttr} title="${escapeAttribute(displayTarget)}">${escapeHtml(displayTarget)}</span>`;
+    return renderAvailPill(conn, statusClass, issueDetail);
   }).join(" ");
 }
 
 export function renderShowAvailabilityPills(show = {}) {
-  const activeTargets = getActiveTargets();
-  if (!activeTargets.length) return "";
-
-  const episodes = show.episodes || [];
-  const watchedEpisodes = episodes.filter(e => isWatchedHistoryAction(e));
+  const connections = activeTargetConnections();
+  if (!connections.length) return "";
+  const watchedEpisodes = (show.episodes || []).filter((e) => isWatchedHistoryAction(e));
   const sharedAvailable = watchedEpisodes.some((episode) => sharedLibraryAvailability(episode));
-
-  return activeTargets.map((target) => {
-    let statusClass = "pending";
-    let issueDetail = "";
-
-    let anyAvailable = false;
-    let anyChecked = false;
-    let allUnavailable = true;
-
+  return connections.map((conn) => {
+    const label = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
+    let anyAvailable = false, anyChecked = false, allUnavailable = true;
     for (const ep of watchedEpisodes) {
-      const source = String(ep.source || "").toLowerCase();
-      if (source === target || source.startsWith(`${target}_`)) {
-        anyAvailable = true;
-        anyChecked = true;
-        allUnavailable = false;
-        break;
-      }
-
-      const telemetry = String(ep.sync_dispatch_telemetry || ep.syncDispatchTelemetry || "");
-      const states = telemetryTargetStates(telemetry);
-      const match = states.find((s) => s.target === target);
+      if (isOriginConnection(ep, conn)) { anyAvailable = true; anyChecked = true; allUnavailable = false; break; }
+      const match = matchTargetState(entryTargetStates(ep), conn);
       if (match) {
         anyChecked = true;
-        if (match.status === "success") {
-          anyAvailable = true;
-          allUnavailable = false;
-          break;
-        } else if (match.status === "skipped" && (match.detail.includes("No matching") || match.detail.includes("not_found") || match.detail.includes("not found"))) {
-          // Continue loop - item not found on this target, keep checking
-        } else {
-          allUnavailable = false;
-        }
-      } else {
-        allUnavailable = false;
-      }
+        if (match.status === "success") { anyAvailable = true; allUnavailable = false; break; }
+        if (!(match.status === "skipped" && /No matching|not_found|not found/i.test(match.detail || ""))) allUnavailable = false;
+      } else { allUnavailable = false; }
     }
-
-    if (sharedAvailable || anyAvailable) {
-      statusClass = "success";
-    } else if (anyChecked && allUnavailable && watchedEpisodes.length > 0) {
-      statusClass = "error";
-      issueDetail = `${platformBadge(target)} could not find this show in your library. Steps to fix:\n1. Confirm the show exists in your ${platformBadge(target)} library.\n2. Run a library scan in ${platformBadge(target)}.\n3. Check that your server URL and credentials are correct in Settings.\n4. Use Force Sync to re-check.`;
-    } else {
-      statusClass = "pending";
-      issueDetail = `${platformBadge(target)} availability is still being determined. Steps to fix:\n1. Use Force Sync to push watched-state to all platforms.\n2. Check the Sync Jobs panel for details.\n3. Verify ${platformBadge(target)} credentials in Settings.`;
-    }
-
-    const displayTarget = platformBadge(target);
-    const issueAttr = (statusClass !== "success" && issueDetail) ? ` data-avail-issue="${escapeAttribute(issueDetail)}" role="button" tabindex="0" style="cursor:pointer;"` : "";
-    return `<span class="target-pill avail-pill" data-status="${statusClass}"${issueAttr} title="${escapeAttribute(displayTarget)}">${escapeHtml(displayTarget)}</span>`;
+    let statusClass = "pending", issueDetail = "";
+    if (sharedAvailable || anyAvailable) statusClass = "success";
+    else if (anyChecked && allUnavailable && watchedEpisodes.length > 0) { statusClass = "error"; issueDetail = availIssueText(label, "show_not_found"); }
+    else issueDetail = availIssueText(label, "show_pending");
+    return renderAvailPill(conn, statusClass, issueDetail);
   }).join(" ");
 }
 
 export function renderMediaSyncPills(entry = {}, showRetry = true) {
-  const activeTargets = getActiveTargets();
-  if (!activeTargets.length) return "";
-
+  if (!activeTargetConnections().length) return "";
   const statuses = getMediaTargetSyncStatus(entry).filter((s) => !s.hidden);
   if (!statuses.length) return "";
   const allSynced = statuses.every((s) => s.status === "success" || s.status === "skipped");
-
-  const pillsHtml = statuses
-    .map((s) => {
-      const statusClass = s.status === "success" ? "success" : s.status === "pending" ? "pending" : "error";
-      return `<span class="target-pill" data-status="${statusClass}" style="font-size: 0.62rem; padding: 0.1rem 0.35rem; margin-right: 0.2rem;" title="${escapeAttribute(`${platformBadge(s.target)}: ${s.status}`)}">${escapeHtml(platformBadge(s.target))}</span>`;
-    })
-    .join("");
-
+  const pillsHtml = statuses.map((s) => {
+    const statusClass = s.status === "success" ? "success" : s.status === "pending" ? "pending" : "error";
+    const label = s.displayLabel || platformBadge(s.target);
+    return `<span class="target-pill" data-status="${statusClass}" style="font-size: 0.62rem; padding: 0.1rem 0.35rem; margin-right: 0.2rem;" title="${escapeAttribute(`${s.tooltip || label}: ${s.status}`)}">${escapeHtml(label)}</span>`;
+  }).join("");
   const retryButtonHtml = (showRetry && !allSynced)
     ? `<button class="retry-sync-btn" type="button" data-retry-sync-id="${escapeAttribute(entry.id)}" title="Retry syncing watched state to all platforms">Retry</button>`
     : "";
-
-  return `
-    <div class="media-sync-row">
-      <div class="media-sync-pills">
-        ${pillsHtml}
-      </div>
-      ${retryButtonHtml}
-    </div>
-  `;
+  return `<div class="media-sync-row"><div class="media-sync-pills">${pillsHtml}</div>${retryButtonHtml}</div>`;
 }
 
 export function telemetryTargetStates(telemetry = "") {
@@ -482,16 +452,19 @@ export function syncJobSortWeight(job = {}) {
   return 2;
 }
 
+function formatTargetPill(target, { errorFallback = false } = {}) {
+  const status = String(target.status || "unknown").toLowerCase();
+  const tone = status === "success" ? "success" : status === "error" || (errorFallback && status !== "pending") ? "error" : "pending";
+  const label = target.displayLabel || formatServerLabel(state.savedConfig, target) || platformBadge(target.target || target.provider);
+  const tipPrefix = target.tooltip || formatServerTooltip(state.savedConfig, target) || label;
+  const detail = target.detail || target.reason ? ` - ${target.detail || target.reason}` : "";
+  return `<span class="target-pill" data-status="${tone}" title="${escapeAttribute(`${tipPrefix} ${status}${detail}`)}">${escapeHtml(label)}: ${escapeHtml(status)}</span>`;
+}
+
 export function renderTargetPills(job = {}) {
-  const targets = telemetryTargetStates(job.sync_dispatch_telemetry);
+  const targets = entryTargetStates(job);
   if (!targets.length) return `<span class="target-pill" data-status="error">No target telemetry</span>`;
-  return targets
-    .map((target) => {
-      const status = target.status === "success" ? "success" : target.status === "pending" ? "pending" : "error";
-      const detail = target.detail ? ` - ${target.detail}` : "";
-      return `<span class="target-pill" data-status="${status}" title="${escapeAttribute(`${platformBadge(target.target)} ${target.status}${detail}`)}">${escapeHtml(platformBadge(target.target))}: ${escapeHtml(target.status)}</span>`;
-    })
-    .join("");
+  return targets.map((t) => formatTargetPill(t, { errorFallback: true })).join("");
 }
 
 export function syncJobMediaType(job = {}) {
@@ -514,16 +487,9 @@ export function syncHistoryActionLabel(entry = {}) {
 }
 
 export function syncHistoryTargetPills(entry = {}) {
-  const targets = Array.isArray(entry.targetStates) ? entry.targetStates : [];
+  const targets = normalizeTargetDispatchStates(state.savedConfig, entry);
   if (!targets.length) return `<span class="target-pill" data-status="pending">No target detail</span>`;
-  return targets
-    .map((target) => {
-      const status = String(target.status || "unknown").toLowerCase();
-      const tone = status === "success" ? "success" : status === "error" ? "error" : "pending";
-      const detail = target.detail ? ` - ${target.detail}` : "";
-      return `<span class="target-pill" data-status="${tone}" title="${escapeAttribute(`${platformBadge(target.target)} ${status}${detail}`)}">${escapeHtml(platformBadge(target.target))}: ${escapeHtml(status)}</span>`;
-    })
-    .join("");
+  return targets.map((t) => formatTargetPill(t)).join("");
 }
 
 export function categorizeIssues(jobs = []) {
@@ -585,7 +551,7 @@ export function renderIssueCategory(categoryName, jobs = [], helpText = "") {
                 <div style="flex: 1; min-width: 0;">
                   <div style="font-weight: 500; word-break: break-word;">${escapeHtml(job.title || "Unknown")}</div>
                   <div style="font-size: 0.85rem; opacity: 0.7; margin-top: 0.25rem;">
-                    ${escapeHtml(platformBadge(job.source))} • ${escapeHtml(job.media_type || "unknown")} • ${escapeHtml(formatDate(job.watched_at))}
+                    ${escapeHtml(entrySourceLabel(job))} • ${escapeHtml(job.media_type || "unknown")} • ${escapeHtml(formatDate(job.watched_at))}
                   </div>
                 </div>
                 ${showFixButtons ? `
@@ -702,14 +668,14 @@ export function renderSyncHistory() {
           </summary>
           <div class="sync-job-main">
             <div class="sync-job-title">
-              <span>${escapeHtml(platformBadge(entry.source))} - ${escapeHtml(syncHistoryActionLabel(entry))} - ${escapeHtml(formatDate(entry.timestamp))}</span>
+              <span>${escapeHtml(entrySourceLabel(entry))} - ${escapeHtml(syncHistoryActionLabel(entry))} - ${escapeHtml(formatDate(entry.timestamp))}</span>
             </div>
             <span class="status-pill ${tone === "error" ? "status-error" : tone === "pending" ? "status-warning" : "status-ready"}">${escapeHtml(entry.status || "unknown")}</span>
           </div>
           <div class="sync-job-meta">
             <div><span>Action</span><b>${escapeHtml(syncHistoryActionLabel(entry))}</b></div>
             <div><span>Media</span><b>${escapeHtml(entry.mediaType || "unknown")}</b></div>
-            <div><span>Source</span><b>${escapeHtml(platformBadge(entry.source))}</b></div>
+            <div><span>Source</span><b title="${escapeAttribute(formatServerTooltip(state.savedConfig, entrySourceRef(entry)))}">${escapeHtml(entrySourceLabel(entry))}</b></div>
             <div><span>Details</span><b>${escapeHtml(entry.details || "No details")}</b></div>
           </div>
           <div class="sync-target-row">${syncHistoryTargetPills(entry)}</div>
@@ -771,6 +737,7 @@ export function activeSessionsKey(sessions = []) {
       const progress = Math.round(Number(session.progress ?? computeProgress(session.offsetMs, session.durationMs) ?? 0));
       return [
         session.source || "",
+        session.connectionId || session.connection_id || "",
         session.sessionId || session.id || "",
         session.mediaType || session.media_type || "",
         session.title || "",
@@ -837,6 +804,7 @@ export function nowPlayingPosterItem(session = {}) {
 function nowPlayingCardIdentity(session = {}) {
   return [
     session.source || "",
+    session.connectionId || session.connection_id || "",
     session.sessionId || session.id || session.media_key || session.mediaKey || "",
     session.mediaType || session.media_type || "",
     session.title || "",
@@ -965,6 +933,12 @@ export function renderActiveSessions() {
       // A paused session stays on the rail because the media server still holds
       // it open, but it is not playing - label it rather than calling it Live.
       const isPaused = session.paused === true || session.playbackState === "paused";
+      const sessionRef = { provider: session.source, connectionId: session.connectionId || session.connection_id || "", serverId: session.serverId || session.server_id || "", serverName: session.serverName || session.server_name || "" };
+      const sessionLabel = formatServerLabel(state.savedConfig, sessionRef);
+      const sessionTip = formatServerTooltip(state.savedConfig, sessionRef);
+      const sessionAppBadge = sessionLabel && sessionLabel !== platformBadge(session.source)
+        ? `<span class="source-badge source-badge--icon ${sourceClass(session.source)}" title="${escapeAttribute(sessionTip)}"><img class="source-badge-icon" src="${escapeAttribute(platformIconUrl(session.source))}" alt="" loading="lazy" decoding="async" /><span>${escapeHtml(sessionLabel)}</span></span>`
+        : sourceBadgeHtml(session.source);
       return `
         <button class="now-card-large live-now-card" type="button" data-now-playing-card-id="${escapeAttribute(nowPlayingCardIdentity(session))}" data-now-playing-static-key="${escapeAttribute(nowPlayingCardStaticIdentity(session))}" data-now-playing-href="${escapeAttribute(href)}" aria-label="Open ${escapeAttribute(session.title)} details">
           <span class="now-poster-large-wrapper">
@@ -981,7 +955,7 @@ export function renderActiveSessions() {
             <div class="now-card-meta">
               ${userName ? `<span><span class="meta-label">User:</span> ${escapeHtml(userName)}</span>` : ""}
               ${deviceName ? `<span><span class="meta-label">Device:</span> ${escapeHtml(deviceName)}</span>` : ""}
-              <span><span class="meta-label">App Used:</span> ${sourceBadgeHtml(session.source)}</span>
+              <span><span class="meta-label">App Used:</span> ${sessionAppBadge}</span>
             </div>
             <div class="now-card-progress-container">
               <div class="now-card-progress-bar">
@@ -1220,7 +1194,7 @@ export async function triggerRetrySync(id, button) {
       if (errors.length > 0) {
         termLog("\n⚠️ Sync failure detected for one or more targets!", "error");
         for (const err of errors) {
-          termLog(`\n[DIAGNOSTICS & FIX FOR ${err.target.toUpperCase()}]:`, "warn");
+          termLog(`\n[DIAGNOSTICS & FIX FOR ${(err.displayLabel || err.target).toUpperCase()}]:`, "warn");
           const telLine = telemetry.split("\n").find((l) => l.toLowerCase().includes(err.target) && l.toLowerCase().includes("error"));
           termLog(`Details: ${telLine || "Connection failed"}`, "info");
           const errLower = (telLine || "").toLowerCase();

@@ -45,9 +45,15 @@ export function listLinks() {
   return adminDb.prepare("SELECT * FROM user_server_links ORDER BY plekt_user, provider, created_at").all().map(rowToLink);
 }
 
-export function listLinksForUser(username) {
-  return adminDb.prepare("SELECT * FROM user_server_links WHERE plekt_user=? ORDER BY provider, created_at")
+export function listLinksForUser(username, { provider = "", serverId = "" } = {}) {
+  const rows = adminDb.prepare("SELECT * FROM user_server_links WHERE plekt_user=? ORDER BY provider, created_at")
     .all(normalizeUserName(username)).map(rowToLink);
+  const normProvider = clean(provider).toLowerCase();
+  const normServerId = clean(serverId);
+  return rows.filter((entry) => (
+    (!normProvider || entry.provider === normProvider)
+    && (!normServerId || entry.serverId === normServerId)
+  ));
 }
 
 export function findLinkByRemote(provider, serverId, remoteUserId) {
@@ -77,22 +83,67 @@ export function addLink(username, input) {
   return result;
 }
 
-// Whether a user's Plex setup is valid. It is only valid when a Plex link
-// exists for the administrator's Plex server AND the user's own Plex connection
-// (saved by Link Plex) is that same account on that same server. A Tautulli
-// username or imported history is never a link. Returns
-// { state: "linked"|"not_linked"|"needs_relink", reason? }:
-//   not_linked    no Plex link at all (never linked, or unlinked)
-//   needs_relink  a link exists but does not match the connection or the server
-export function plexSetupState({ links = [], connection = null, adminServerId = "" } = {}) {
-  const link = links.find((entry) => entry.provider === "plex");
-  if (!link) return { state: "not_linked" };
-  if (!adminServerId) return { state: "needs_relink", reason: "ADMIN_PLEX_NOT_CONNECTED" };
-  if (link.serverId !== adminServerId) return { state: "needs_relink", reason: "SERVER_CHANGED" };
-  if (!connection || clean(connection.remoteUserId) !== link.remoteUserId || clean(connection.serverId) !== link.serverId) {
-    return { state: "needs_relink", reason: "CONNECTION_MISMATCH" };
+// Whether a user's Plex setup is valid across one or more administrator Plex
+// servers. Each Plex link is valid when its serverId belongs to an active
+// administrator Plex server AND the user has a saved Plex connection matching
+// that account and serverId. Accepts `adminServerIds` (array) or legacy
+// `adminServerId` (string or array) and `connections` (array) or `connection`.
+// Returns { state, reason?, linked, linkedServerIds, pendingServerIds, links }.
+export function plexSetupState({ links = [], connection = null, connections = null, adminServerId = "", adminServerIds = null } = {}) {
+  const rawAdminIds = Array.isArray(adminServerIds)
+    ? adminServerIds
+    : (Array.isArray(adminServerId) ? adminServerId : [adminServerId]);
+  const adminIds = [...new Set(rawAdminIds.map(clean).filter(Boolean))];
+  const userConnections = Array.isArray(connections)
+    ? connections.filter(Boolean)
+    : (Array.isArray(connection) ? connection.filter(Boolean) : (connection ? [connection] : []));
+  const plexLinks = (Array.isArray(links) ? links : []).filter((entry) => entry?.provider === "plex");
+
+  const linkStatuses = plexLinks.map((link) => {
+    if (!adminIds.length) {
+      return { serverId: link.serverId, remoteUserId: link.remoteUserId, remoteUsername: link.remoteUsername || "", state: "needs_relink", reason: "ADMIN_PLEX_NOT_CONNECTED" };
+    }
+    if (!adminIds.includes(link.serverId)) {
+      return { serverId: link.serverId, remoteUserId: link.remoteUserId, remoteUsername: link.remoteUsername || "", state: "needs_relink", reason: "SERVER_CHANGED" };
+    }
+    const matchedConn = userConnections.find((conn) => (
+      clean(conn.remoteUserId) === link.remoteUserId && clean(conn.serverId) === link.serverId
+    ));
+    if (!matchedConn) {
+      return { serverId: link.serverId, remoteUserId: link.remoteUserId, remoteUsername: link.remoteUsername || "", state: "needs_relink", reason: "CONNECTION_MISMATCH" };
+    }
+    return {
+      serverId: link.serverId,
+      connectionId: clean(matchedConn.id || matchedConn.connectionId),
+      remoteUserId: link.remoteUserId,
+      remoteUsername: link.remoteUsername || "",
+      state: "linked",
+    };
+  });
+
+  const linkedServerIds = adminIds.filter((sid) => linkStatuses.some((entry) => entry.serverId === sid && entry.state === "linked"));
+  const pendingServerIds = adminIds.filter((sid) => !linkedServerIds.includes(sid));
+  const broken = linkStatuses.find((entry) => entry.state !== "linked") || null;
+
+  let state = "not_linked";
+  let reason = "";
+  if (plexLinks.length) {
+    if (broken) {
+      state = "needs_relink";
+      reason = broken.reason;
+    } else {
+      state = "linked";
+    }
   }
-  return { state: "linked" };
+
+  return {
+    state,
+    ...(reason ? { reason } : {}),
+    linked: linkedServerIds.length > 0,
+    linkedServerIds,
+    pendingServerIds,
+    links: linkStatuses,
+  };
 }
 
 // Removes one link of a Plekt user. Watch history is never touched here.

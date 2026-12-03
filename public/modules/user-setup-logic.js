@@ -38,6 +38,35 @@ export const SERVER_COLUMNS = [
   { key: "tautulli", title: "Plex", note: "Brings in their past Plex history. Use Link Plex on their card for new plays." },
 ];
 
+// Build dynamic columns for "Add from server": one column per admin server
+// when 2+ servers exist for Emby or Jellyfin, or the standard 3 columns otherwise.
+export function buildServerColumns(peoplePayload = {}) {
+  const servers = Array.isArray(peoplePayload?.servers) ? peoplePayload.servers : [];
+  if (!servers.length) return SERVER_COLUMNS;
+  const cols = [];
+  for (const provider of ["emby", "jellyfin"]) {
+    const label = PROVIDER_LABELS[provider] || provider;
+    const list = servers.filter((entry) => entry?.provider === provider);
+    if (list.length > 1) {
+      list.forEach((srv, idx) => {
+        const suffix = srv.serverId || srv.connectionId || String(idx + 1);
+        const name = String(srv.serverName || "").trim();
+        cols.push({
+          key: `${provider}:${suffix}`,
+          provider,
+          serverId: String(srv.serverId || ""),
+          title: name ? `${label}: ${name}` : `${label} #${idx + 1}`,
+          serverData: srv,
+        });
+      });
+    } else {
+      cols.push({ key: provider, title: label, provider });
+    }
+  }
+  cols.push(SERVER_COLUMNS[2]);
+  return cols;
+}
+
 // One row per person: server people whose suggested Plekt username matches
 // (case-insensitive) share a row, one cell per column. A second person from the
 // same server with the same name, or a name with no usable suggestion, gets its
@@ -49,7 +78,8 @@ export function groupPeopleByName(sections = {}, columns = SERVER_COLUMNS) {
   const byName = new Map();
   let order = 0;
   for (const column of columns) {
-    const people = Array.isArray(sections?.[column.key]?.people) ? sections[column.key].people : [];
+    const rawPeople = sections?.[column.key]?.people ?? column.serverData?.people;
+    const people = Array.isArray(rawPeople) ? rawPeople : [];
     for (const person of people) {
       const suggested = suggestUsername(person.remoteUsername);
       const cell = { person, reason: personBlockReason(person), order: order++ };
@@ -89,7 +119,22 @@ export function linkablePeople(section = {}) {
 // The server a Links row points to: the administrator's server address for a
 // link on that server (or any "Not linked" row), else "Unknown server".
 // addresses is setup-status serverAddresses ({ [provider]: { serverId, address } }).
-export function linkServerLabel(provider, link, addresses = {}) {
+// adminServers is setup-status adminServers ([{ provider, serverId, serverName, address }]).
+export function linkServerLabel(provider, link, addresses = {}, adminServers = []) {
+  const matchingAdmins = (Array.isArray(adminServers) ? adminServers : []).filter((entry) => entry?.provider === provider);
+  if (matchingAdmins.length) {
+    const targetId = String(link?.serverId || "");
+    const matched = targetId
+      ? matchingAdmins.find((entry) => !entry.serverId || entry.serverId === targetId)
+      : matchingAdmins[0];
+    if (matched) {
+      const addr = String(matched.address || "").trim();
+      const name = String(matched.serverName || "").trim();
+      if (matchingAdmins.length > 1 && name && addr && name !== addr) return `${name} (${addr})`;
+      return addr || name || "";
+    }
+    if (link) return "Unknown server";
+  }
   const server = addresses?.[provider];
   if (!link) return server?.address || "";
   if (server?.address && (!server.serverId || server.serverId === link.serverId)) return server.address;
@@ -102,12 +147,23 @@ export const SERVER_ICON_ORDER = ["plex", "emby", "jellyfin"];
 
 export function serverIcons(servers = []) {
   const list = Array.isArray(servers) ? servers : [];
-  return SERVER_ICON_ORDER.map((provider) => list.find((server) => server?.provider === provider)).filter(Boolean).map((server) => {
-    const label = PROVIDER_LABELS[server.provider];
-    const account = String(server.account || "").trim();
-    const address = String(server.address || "").trim();
-    return { provider: server.provider, label: `${label}${account ? `: ${account}` : ""}${address ? ` on ${address}` : ""}` };
-  });
+  return SERVER_ICON_ORDER.map((provider) => {
+    const matches = list.filter((server) => server?.provider === provider);
+    if (!matches.length) return null;
+    const label = PROVIDER_LABELS[provider];
+    const parts = matches.map((server) => {
+      const account = String(server.account || "").trim();
+      const address = String(server.address || "").trim();
+      return `${account ? `${account}` : ""}${address ? `${account ? " on " : "on "}${address}` : ""}`.trim();
+    }).filter(Boolean);
+    if (matches.length === 1) {
+      const only = matches[0];
+      const account = String(only.account || "").trim();
+      const address = String(only.address || "").trim();
+      return { provider, label: `${label}${account ? `: ${account}` : ""}${address ? ` on ${address}` : ""}` };
+    }
+    return { provider, label: `${label} (${matches.length}): ${parts.join(", ")}` };
+  }).filter(Boolean);
 }
 
 // selections: [{ person, username }] for ticked rows. Rows with the same
@@ -117,6 +173,12 @@ export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
   const taken = new Set(existingNames.map((name) => String(name || "").trim().toLowerCase()));
   const byName = new Map();
   const errors = [];
+  const serverIdsByProvider = new Map();
+  for (const { person } of selections) {
+    if (!person?.provider) continue;
+    if (!serverIdsByProvider.has(person.provider)) serverIdsByProvider.set(person.provider, new Set());
+    if (person.serverId) serverIdsByProvider.get(person.provider).add(String(person.serverId));
+  }
   for (const { person, username } of selections) {
     if (!person) continue;
     const name = String(username || "").trim().toLowerCase();
@@ -127,11 +189,21 @@ export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
     if (!byName.has(name)) byName.set(name, { username: name, links: [], tautulliUserId: "", sources: [] });
     const group = byName.get(name);
     const label = PROVIDER_LABELS[person.provider] || person.provider;
-    if (group.sources.some((source) => source.provider === person.provider)) {
+    const sameServerConflict = group.sources.some((source) => (
+      source.provider === person.provider
+      && (!source.serverId || !person.serverId || source.serverId === person.serverId)
+    ));
+    if (sameServerConflict) {
       errors.push({ username: name, key: personKey(person), message: `${name} has two ${label} people ticked. Give one of them another username.` });
       continue;
     }
-    group.sources.push({ provider: person.provider, remoteUsername: person.remoteUsername || person.remoteUserId });
+    const multiForProvider = (serverIdsByProvider.get(person.provider)?.size || 0) > 1;
+    group.sources.push({
+      provider: person.provider,
+      serverId: person.serverId || "",
+      serverName: multiForProvider ? (person.serverName || "") : "",
+      remoteUsername: person.remoteUsername || person.remoteUserId,
+    });
     if (person.provider === "plex") group.tautulliUserId = String(person.remoteUserId);
     else group.links.push({ provider: person.provider, serverId: person.serverId, remoteUserId: person.remoteUserId, remoteUsername: person.remoteUsername || "" });
   }
@@ -148,7 +220,9 @@ export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
 
 function sourceLine(source) {
   if (source.provider === "plex") return `Plex history from Tautulli: ${source.remoteUsername}`;
-  return `${PROVIDER_LABELS[source.provider] || source.provider}: ${source.remoteUsername}`;
+  const label = PROVIDER_LABELS[source.provider] || source.provider;
+  const serverLabel = source.serverName ? `${label} (${source.serverName})` : label;
+  return `${serverLabel}: ${source.remoteUsername}`;
 }
 
 function plural(count, word) {

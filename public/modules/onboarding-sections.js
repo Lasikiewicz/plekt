@@ -1,11 +1,13 @@
-import { state, elements } from "./state.js?v=2.4.0.0.15";
-import { escapeHtml, escapeAttribute, platformIconMarkup, storageGet } from "./utils.js?v=2.4.0.0.15";
-import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.0.15";
-import { renderFieldRow } from "./settings-ui.js?v=2.4.0.0.15";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.0.15";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.0.15";
+import { state, elements } from "./state.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, platformIconMarkup, storageGet } from "./utils.js?v=2.4.0.2.1";
+import { getWebhookToken } from "./auth.js?v=2.4.0.2.1";
+import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.2.1";
+import { renderFieldRow } from "./settings-ui.js?v=2.4.0.2.1";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.1";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.2.1";
+import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.1";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.0.15";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.2.1";
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);
@@ -124,8 +126,60 @@ function serverStatusBadge(server) {
   return `<span class="badge">Not connected</span>`;
 }
 
-function importState(provider) {
-  return getStatus().onboarding.backgroundImports.servers[provider] || null;
+function setupConnections(status = getStatus()) {
+  const rawConns = Array.isArray(status?.connections) ? status.connections : [];
+  const rawServers = Array.isArray(status?.servers) ? status.servers : [];
+  const active = rawConns.filter((c) => c && MEDIA_SERVERS.includes(c.provider) && (c.connected || c.tested || (c.status && c.status !== "disabled" && c.status !== "not_configured")));
+  const coveredProviders = new Set(active.map((c) => c.provider));
+  const result = active.map((c) => ({ ...c, isFallback: false }));
+  for (const s of rawServers) {
+    if (!s || !MEDIA_SERVERS.includes(s.provider) || coveredProviders.has(s.provider)) continue;
+    if (!s.connected && !s.tested) continue;
+    result.push({
+      connectionId: "",
+      provider: s.provider,
+      serverId: "",
+      serverName: s.serverName || "",
+      serverOwned: null,
+      connected: Boolean(s.connected),
+      status: s.status || "",
+      baseUrl: s.baseUrl || "",
+      remoteUsername: s.remoteUsername || "",
+      tested: Boolean(s.tested),
+      isFallback: true,
+    });
+  }
+  return result.sort((a, b) => (
+    MEDIA_SERVERS.indexOf(a.provider) - MEDIA_SERVERS.indexOf(b.provider)
+    || String(a.serverName || "").localeCompare(String(b.serverName || ""))
+    || String(a.connectionId || "").localeCompare(String(b.connectionId || ""))
+  ));
+}
+
+function setupConnectionsForProvider(provider, status = getStatus()) {
+  return setupConnections(status).filter((c) => c.provider === provider);
+}
+
+function serverChoiceKey(conn = {}) {
+  return conn.connectionId && !conn.isFallback && !String(conn.connectionId).startsWith("legacy:")
+    ? conn.connectionId
+    : conn.provider;
+}
+
+function webhookAckForServer(acks = {}, server = {}, peers = []) {
+  if (!acks || typeof acks !== "object") return null;
+  if (server.connectionId && acks[server.connectionId]) return acks[server.connectionId];
+  const sameProviderCount = peers.filter((p) => p.provider === server.provider).length;
+  if (sameProviderCount < 2 || !server.connectionId || server.isFallback || String(server.connectionId).startsWith("legacy:")) {
+    return acks[server.provider] || null;
+  }
+  return null;
+}
+
+function importState(provider, connectionId = "") {
+  const serversMap = getStatus()?.onboarding?.backgroundImports?.servers || {};
+  if (connectionId && serversMap[connectionId]) return serversMap[connectionId];
+  return serversMap[provider] || null;
 }
 
 function importStatusLine(importInfo) {
@@ -137,7 +191,7 @@ function importStatusLine(importInfo) {
 }
 
 const SERVER_BLURBS = {
-  plex: "Connect your Plex account and pick your server.",
+  plex: "Connect your Plex account and pick one or more servers.",
   emby: "Sign in with your Emby username and password.",
   jellyfin: "Use Quick Connect, or sign in directly.",
 };
@@ -152,11 +206,60 @@ function trackerSyncStatusBanner() {
   return `<div class="guide-callout setup-trakt-sync-note">${importing.length ? "Watch tracker imports are running. Server imports wait for all selected trackers, up to one shared 30-minute limit." : "Server imports use earlier watched dates from your connected trackers where available."}</div>`;
 }
 
+function connectionEditAttr(conn, provider) {
+  if (conn?.connectionId && !conn.isFallback && !String(conn.connectionId).startsWith("legacy:")) {
+    return `data-setup-edit-connection="${escapeAttribute(conn.connectionId)}" data-setup-connect-provider="${escapeAttribute(provider)}"`;
+  }
+  return `data-setup-connect="${escapeAttribute(provider)}"`;
+}
+
 function renderServers() {
+  const status = getStatus();
   const rows = MEDIA_SERVERS.map((provider) => {
-    const server = getStatus().servers.find((s) => s.provider === provider);
-    const importInfo = importState(provider);
-    const checked = serverImportPending(provider);
+    const fallbackServer = (status.servers || []).find((s) => s.provider === provider) || { provider, connected: false, tested: false, serverName: "", baseUrl: "", remoteUsername: "" };
+    const conns = setupConnectionsForProvider(provider, status);
+    const testedConns = conns.filter((c) => c.tested);
+    const isMulti = conns.length >= 2;
+    const primary = conns[0] || fallbackServer;
+    const anyConnected = conns.length > 0 || Boolean(fallbackServer.connected || fallbackServer.tested);
+    const anyTested = testedConns.length > 0 || Boolean(fallbackServer.tested);
+    const platformLabel = providerDisplayName(provider) || provider;
+    const cardTitle = isMulti
+      ? `${platformLabel} (${conns.length} servers)`
+      : (primary.serverName || provider);
+    const badgeHtml = isMulti
+      ? `<span class="badge ${testedConns.length ? "badge-success" : "badge-warning"}">${testedConns.length ? `${testedConns.length} connected` : `${conns.length} saved`}</span>`
+      : serverStatusBadge(primary);
+    const importTargets = testedConns.length ? testedConns : (anyTested ? [primary] : []);
+    const subRowsHtml = isMulti ? `
+      <div class="setup-server-subrows" style="display: grid; gap: var(--space-2);">
+        ${conns.map((conn) => {
+          const label = formatServerLabel(state.savedConfig, conn, { peerTargets: conns }) || conn.serverName || platformLabel;
+          const tip = formatServerTooltip(state.savedConfig, conn) || label;
+          const ownership = conn.serverOwned !== null && conn.serverOwned !== undefined ? connectionOwnershipTag(conn) : "";
+          const meta = [ownership, conn.baseUrl, conn.remoteUsername].filter(Boolean).join(" · ");
+          return `
+            <div class="setup-server-subrow" data-setup-connection-id="${escapeAttribute(conn.connectionId)}" style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap;">
+              <div style="min-width: 0;">
+                <div style="display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;">
+                  <b title="${escapeAttribute(tip)}">${escapeHtml(label)}</b>
+                  ${serverStatusBadge(conn)}
+                </div>
+                ${meta ? `<p class="muted-copy setup-server-detail">${escapeHtml(meta)}</p>` : ""}
+              </div>
+              <button type="button" class="button-ghost" ${connectionEditAttr(conn, provider)}>Edit</button>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    ` : "";
+    const monitoringHtml = importTargets.map((conn) => {
+      if (conn.connectionId && !conn.isFallback && !String(conn.connectionId).startsWith("legacy:")) {
+        return `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-connection="${escapeAttribute(conn.connectionId)}" data-library-monitoring-mode="inline" data-library-monitoring-autosave></div>`;
+      }
+      return `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-panel="${escapeAttribute(provider)}" data-library-monitoring-autosave></div>`;
+    }).join("");
+    const singleImportInfo = importState(provider, primary.connectionId);
     return `
       <div class="settings-card setup-server-row" data-setup-server="${provider}">
         <div class="setup-server-row-main">
@@ -164,12 +267,13 @@ function renderServers() {
             <div class="setup-server-row-title">
               <span class="setup-server-name-group">
                 ${platformIconMarkup(provider, "setup-server-type-icon", "setup-server-type-icon-set")}
-                <b class="setup-server-name">${escapeHtml(server.serverName || provider)}</b>
+                <b class="setup-server-name">${escapeHtml(cardTitle)}</b>
               </span>
-              ${serverStatusBadge(server)}
+              ${badgeHtml}
             </div>
           </div>
         </div>
+        ${subRowsHtml}
         ${provider === "plex" ? `
           <div class="guide-callout warning-callout" style="gap: var(--space-1); border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.08); margin-top: var(--space-3);">
             <b style="color: var(--yellow); font-size: 0.85rem; display: block;">
@@ -180,7 +284,7 @@ function renderServers() {
             </p>
           </div>
         ` : ""}
-        ${provider === "plex" || server.tested ? `
+        ${provider === "plex" || anyTested ? `
           <div class="settings-choice-grid setup-server-toggles">
             ${provider === "plex" ? `
               <label class="settings-choice-option setup-toggle-box">
@@ -191,26 +295,38 @@ function renderServers() {
                 </span>
               </label>
             ` : ""}
-            ${server.tested ? `
-              <label class="settings-choice-option setup-toggle-box">
-                <input type="checkbox" data-setup-import-toggle="${provider}" ${checked ? "checked" : ""} />
-                <span class="settings-choice-option-body">
-                  <span class="settings-choice-option-title">Import watched status from ${escapeHtml(server.serverName || provider)}</span>
-                </span>
-              </label>
-            ` : ""}
+            ${importTargets.map((conn) => {
+              const toggleKey = serverChoiceKey(conn);
+              const checked = serverImportPending(toggleKey, provider);
+              const serverLabel = isMulti
+                ? (formatServerLabel(state.savedConfig, conn, { peerTargets: conns }) || conn.serverName || platformLabel)
+                : (conn.serverName || provider);
+              return `
+                <label class="settings-choice-option setup-toggle-box">
+                  <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${checked ? "checked" : ""} />
+                  <span class="settings-choice-option-body">
+                    <span class="settings-choice-option-title">Import watched status from ${escapeHtml(serverLabel)}</span>
+                  </span>
+                </label>
+              `;
+            }).join("")}
           </div>
         ` : ""}
-        ${server.tested ? `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-panel="${provider}" data-library-monitoring-autosave></div>` : ""}
+        ${monitoringHtml}
         <div class="setup-server-row-actions">
           <div class="setup-server-row-meta">
-            ${server.baseUrl ? `
-              <p class="muted-copy setup-server-detail">Server - ${escapeHtml(server.baseUrl)}</p>
-              ${server.remoteUsername ? `<p class="muted-copy setup-server-detail">User - ${escapeHtml(server.remoteUsername)}</p>` : ""}
-            ` : `<p class="muted-copy setup-server-detail">${SERVER_BLURBS[provider]}</p>`}
+            ${!isMulti && primary.baseUrl ? `
+              <p class="muted-copy setup-server-detail">Server - ${escapeHtml(primary.baseUrl)}</p>
+              ${primary.remoteUsername ? `<p class="muted-copy setup-server-detail">User - ${escapeHtml(primary.remoteUsername)}</p>` : ""}
+            ` : !isMulti ? `<p class="muted-copy setup-server-detail">${SERVER_BLURBS[provider]}</p>` : ""}
           </div>
-          ${server.tested ? importStatusLine(importInfo) : ""}
-          <button type="button" class="button-primary" data-setup-connect="${provider}">${server.connected ? "Edit connection" : "Set up"}</button>
+          ${!isMulti && anyTested ? importStatusLine(singleImportInfo) : ""}
+          ${anyConnected ? `
+            <span style="display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;">
+              <button type="button" class="${isMulti ? "button-primary" : "button-ghost"}" data-setup-connect="${provider}">+ Add another server</button>
+              ${!isMulti ? `<button type="button" class="button-primary" ${connectionEditAttr(primary, provider)}>Edit connection</button>` : ""}
+            </span>
+          ` : `<button type="button" class="button-primary" data-setup-connect="${provider}">Set up</button>`}
         </div>
       </div>`;
   }).join("");
@@ -261,10 +377,20 @@ function renderMetadata() {
     </div>`;
 }
 
-function webhookGuideFor(provider, ack = null) {
-  const options = { ack, confirmationAttr: "data-setup-webhook-ack", namePrefix: "setup-" };
+function webhookGuideFor(provider, ack = null, { namePrefix = "setup-" } = {}) {
+  const options = { ack, confirmationAttr: "data-setup-webhook-ack", namePrefix };
   if (provider === "emby") return embyWebhookSetup(options);
   return jellyfinWebhookSetup(options);
+}
+
+function serverSpecificWebhookUrl(conn = {}) {
+  const origin = typeof window !== "undefined" ? window.location.origin.replace(/\/+$/, "") : "";
+  const pathPrefix = typeof window !== "undefined" ? (window.location.pathname.match(/^\/u\/[^/]+/)?.[0] || "") : "";
+  const token = getWebhookToken?.() || state.savedConfig?.webhookToken || "";
+  const params = new URLSearchParams();
+  if (token) params.set("token", token);
+  if (conn.connectionId && !String(conn.connectionId).startsWith("legacy:")) params.set("server", conn.connectionId);
+  return `${origin}${pathPrefix}/api/webhook${params.toString() ? `?${params.toString()}` : ""}`;
 }
 
 function webhookSetupRequired(provider) {
@@ -278,17 +404,23 @@ function webhookProviderName(provider) {
 }
 
 function renderWebhooks() {
-  const testedServers = getStatus().servers.filter((s) => s.tested);
+  const status = getStatus();
+  const testedServers = setupConnections(status).filter((s) => s.tested);
   // Show every provider's guide up front rather than gating it behind an
   // actual connection - people want to read what a webhook setup involves
   // (or learn Plex needs none at all) while they're still deciding which
   // servers to connect, not only after coming back to this step later.
-  const rowServers = MEDIA_SERVERS.map((provider) => (
-    testedServers.find((s) => s.provider === provider) || { provider, tested: false, serverName: "" }
-  ));
+  const rowServers = [];
+  for (const provider of MEDIA_SERVERS) {
+    const forProvider = testedServers.filter((s) => s.provider === provider);
+    if (forProvider.length) rowServers.push(...forProvider);
+    else rowServers.push({ provider, connectionId: "", tested: false, serverName: "", isFallback: true });
+  }
   const cards = rowServers.map((server) => {
     const requiresSetup = webhookSetupRequired(server.provider);
-    const ack = getStatus().onboarding.acknowledgements.webhooks?.[server.provider] || null;
+    const sameProviderCount = rowServers.filter((s) => s.provider === server.provider).length;
+    const multiForPlatform = sameProviderCount >= 2;
+    const ack = webhookAckForServer(status.onboarding.acknowledgements.webhooks, server, rowServers);
     const acked = Boolean(ack);
     const ackMethod = ack?.method === "plugin" || ack?.method === "webhook" ? ack.method : "";
     const ackBadge = ackMethod === "plugin"
@@ -296,10 +428,14 @@ function renderWebhooks() {
       : ackMethod === "webhook"
         ? "Webhook - Connected"
         : "Configured";
-    const title = `<span class="setup-webhook-title"><b>${escapeHtml(webhookProviderName(server.provider))}</b>${server.tested ? `<span>&nbsp;- ${escapeHtml(server.serverName || `${webhookProviderName(server.provider)} server`)}</span>` : ""}</span>`;
+    const serverLabel = formatServerLabel(state.savedConfig, server, { peerTargets: rowServers })
+      || server.serverName
+      || `${webhookProviderName(server.provider)} server`;
+    const tooltip = formatServerTooltip(state.savedConfig, server) || serverLabel;
+    const title = `<span class="setup-webhook-title" title="${escapeAttribute(tooltip)}"><b>${escapeHtml(webhookProviderName(server.provider))}</b>${server.tested ? `<span>&nbsp;- ${escapeHtml(serverLabel)}</span>` : ""}</span>`;
     if (!requiresSetup) {
       return `
-        <section class="settings-card setup-webhook-row setup-webhook-row--automatic" data-setup-webhook-provider="${escapeHtml(server.provider)}">
+        <section class="settings-card setup-webhook-row setup-webhook-row--automatic" data-setup-webhook-provider="${escapeHtml(server.provider)}"${server.connectionId ? ` data-setup-webhook-connection-id="${escapeAttribute(server.connectionId)}"` : ""}>
           <div class="setup-webhook-row-heading">
             ${title}
             <p class="setup-webhook-automatic-copy"><b>No webhook setup required.</b> Plekt checks Plex every minute.</p>
@@ -315,8 +451,12 @@ function renderWebhooks() {
           </div>
         </section>`;
     }
+    const namePrefix = multiForPlatform && server.connectionId ? `setup-${server.connectionId}-` : "setup-";
+    const connUrlHint = multiForPlatform && server.connectionId && !String(server.connectionId).startsWith("legacy:")
+      ? `<div class="guide-callout" style="margin-bottom: var(--space-2);"><b>Server-specific webhook URL (${escapeHtml(serverLabel)})</b><div class="copy-block" style="margin-top: var(--space-1);"><button class="copy-button" type="button" data-copy="${escapeAttribute(serverSpecificWebhookUrl(server))}" aria-label="Copy Webhook URL">Copy</button><pre><code>${escapeHtml(serverSpecificWebhookUrl(server))}</code></pre></div></div>`
+      : "";
     return `
-      <details class="settings-card setup-webhook-row setup-webhook-accordion" data-setup-webhook-provider="${escapeHtml(server.provider)}">
+      <details class="settings-card setup-webhook-row setup-webhook-accordion" data-setup-webhook-provider="${escapeHtml(server.provider)}"${server.connectionId ? ` data-setup-webhook-connection-id="${escapeAttribute(server.connectionId)}"` : ""}>
         <summary class="setup-webhook-row-heading">
           <span class="setup-webhook-summary-main">
             <span class="setup-webhook-chevron" aria-hidden="true">›</span>
@@ -325,7 +465,8 @@ function renderWebhooks() {
           ${acked ? `<span class="badge badge-success">${escapeHtml(ackBadge)}</span>` : server.tested ? `<span class="badge badge-warning">Setup needed</span>` : `<span class="badge">Not connected yet</span>`}
         </summary>
         <div class="setup-webhook-accordion-body">
-          ${webhookGuideFor(server.provider, ack)}
+          ${connUrlHint}
+          ${webhookGuideFor(server.provider, ack, { namePrefix })}
         </div>
       </details>`;
   }).join("");
@@ -359,12 +500,16 @@ function renderImports() {
   for (const tracker of getStatus().trackers.filter((entry) => entry.connected)) {
     rows.push(importProgressRow(tracker.provider, tracker.label, getStatus().onboarding.backgroundImports.trackers?.[tracker.provider]));
   }
-  for (const provider of MEDIA_SERVERS.filter((p) => getStatus().servers.find((s) => s.provider === p)?.tested)) {
-    const server = getStatus().servers.find((entry) => entry.provider === provider);
-    const info = importState(provider);
+  const testedServers = setupConnections(getStatus()).filter((c) => c.tested);
+  for (const server of testedServers) {
+    const info = importState(server.provider, server.connectionId);
+    const choiceKey = serverChoiceKey(server);
+    const label = formatServerLabel(state.savedConfig, server, { peerTargets: testedServers })
+      || server.serverName
+      || server.provider;
     // The coordinator persists the shared tracker wait server-side. A selected
     // import can have no item count until the media-server pull begins.
-    rows.push(importProgressRow(provider, server?.serverName || provider, info, serverImportPending(provider)));
+    rows.push(importProgressRow(server.provider, label, info, serverImportPending(choiceKey, server.provider), server.connectionId));
   }
   // Tautulli is the administrator's; a user's Plex history already came through
   // it at Settings > Users > Add from server, so non-admin views offer Netflix only.
@@ -395,7 +540,7 @@ function renderOptions() {
   const fastLocalPacing = setupFastLocalPacing();
   const upNextSync = setupUpNextSync();
   const plexHistoricalSync = setupPlexHistoricalSync();
-  const plexConnected = (getStatus()?.servers || []).some((server) => server.provider === "plex" && (server.connected || server.tested));
+  const plexConnected = setupConnections(getStatus()).some((server) => server.provider === "plex" && (server.connected || server.tested));
   return `
     <div class="setup-options-fields">
       ${plexConnected ? `
@@ -462,7 +607,7 @@ function importProgressBar(status) {
   return "";
 }
 
-function importProgressRow(provider, name, info, pending = false) {
+function importProgressRow(provider, name, info, pending = false, connectionId = "") {
   const providerLabel = getStatus().trackers.find((tracker) => tracker.provider === provider)?.label || webhookProviderName(provider);
   // A selected server import can still be waiting for the tracker gate.
   const status = info?.enabled === false ? "not_requested" : (info?.status || (pending ? "importing" : "not_started"));
@@ -486,7 +631,7 @@ function importProgressRow(provider, name, info, pending = false) {
     detail = "The import was cancelled.";
   }
   return `
-    <div class="setup-import-row" data-setup-server="${escapeHtml(provider)}">
+    <div class="setup-import-row" data-setup-server="${escapeHtml(provider)}"${connectionId ? ` data-setup-connection-id="${escapeAttribute(connectionId)}"` : ""}>
       <div class="setup-import-source"><b>${escapeHtml(providerLabel)}</b><span>&nbsp;- ${escapeHtml(name)}</span></div>
       <div class="setup-import-result">
         <div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>
@@ -497,9 +642,9 @@ function importProgressRow(provider, name, info, pending = false) {
 
 function renderReview(hasTestedServer) {
   const s = getStatus();
-  const testedServers = s.servers.filter((server) => server.tested);
+  const testedServers = setupConnections(s).filter((server) => server.tested);
   const requiredWebhookServers = testedServers.filter((server) => webhookSetupRequired(server.provider));
-  const webhooksReady = requiredWebhookServers.every((server) => s.onboarding.acknowledgements.webhooks?.[server.provider]);
+  const webhooksReady = requiredWebhookServers.every((server) => Boolean(webhookAckForServer(s.onboarding.acknowledgements.webhooks, server, testedServers)));
   const imports = [
     ...Object.values(s.onboarding.backgroundImports.servers || {}),
     ...Object.values(s.onboarding.backgroundImports.trackers || {}),
@@ -511,7 +656,7 @@ function renderReview(hasTestedServer) {
     { label: "Account security", detail: "Administrator account secured", status: "Ready", tone: "success" },
     {
       label: "Media Servers",
-      detail: testedServers.map((server) => server.serverName || webhookProviderName(server.provider)).join(", ") || "None connected - tracking will be manual",
+      detail: testedServers.map((server) => formatServerLabel(state.savedConfig, server, { peerTargets: testedServers }) || server.serverName || webhookProviderName(server.provider)).join(", ") || "None connected - tracking will be manual",
       status: `${testedServers.length} connected`, tone: testedServers.length ? "success" : "warning",
     },
     {
@@ -567,5 +712,5 @@ function renderReview(hasTestedServer) {
 }
 
 
-return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderSeerr, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState };
+return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderSeerr, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
 }

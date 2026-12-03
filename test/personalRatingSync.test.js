@@ -47,6 +47,7 @@ test("rating sync is one on/off policy across every provider", () => {
       initialSyncMode: "import",
       conflictPolicy: "local_wins",
       providers: { plex: "bidirectional", emby: "bidirectional", jellyfin: "bidirectional", trakt: "bidirectional", simkl: "bidirectional" },
+      connections: {},
     },
   );
   assert.deepEqual(
@@ -57,6 +58,7 @@ test("rating sync is one on/off policy across every provider", () => {
       initialSyncMode: "import",
       conflictPolicy: "local_wins",
       providers: { plex: "bidirectional", emby: "bidirectional", jellyfin: "bidirectional", trakt: "bidirectional", simkl: "bidirectional" },
+      connections: {},
     },
   );
   assert.deepEqual(validateConfig({ ratingSync: normalizeRatingSyncSection({}) }), []);

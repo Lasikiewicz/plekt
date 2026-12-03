@@ -3,7 +3,9 @@
 // label, the rule error and held check, and the Options menu's Info, Refresh
 // now, and Stop updating. playlists.js owns the dialogs and passes its
 // injected helpers in.
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.2.1";
+import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.2.1";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 const APP_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const SOURCE_LABELS ={ library: "From your libraries", catalogue: "From the whole TMDB catalogue" };
@@ -65,14 +67,20 @@ function languagesText(rule) {
   return languages.map(languageName).join(" or ");
 }
 
+function ruleConnectionLabel(rule = {}) {
+  if (!rule?.connectionId || rule.source === "catalogue") return "";
+  return formatServerLabel(state.savedConfig, { connectionId: rule.connectionId, serverName: rule.serverName || "" }) || rule.serverName || "";
+}
+
 // One line under the heading, e.g. "From your libraries · Comedy or Drama ·
 // English · the 1990s · Unwatched titles only · Newest first · Up to 50".
 export function playlistRuleSummary(list = {}) {
   const rule = list.rule;
   if (!rule) return "";
   const genres = Array.isArray(rule.genres) ? rule.genres : [];
+  const connLabel = ruleConnectionLabel(rule);
   const parts = [
-    SOURCE_LABELS[rule.source] || SOURCE_LABELS.library,
+    connLabel ? `From ${connLabel}` : (SOURCE_LABELS[rule.source] || SOURCE_LABELS.library),
     TYPE_LABELS[rule.type] || TYPE_LABELS.top,
     genres.length ? genres.join(rule.genreMatch === "all" ? " and " : " or ") : "Any genre",
     languagesText(rule),
@@ -133,8 +141,9 @@ export function playlistRuleDetails(list = {}) {
   const tv = list.kind === "tv";
   const genres = Array.isArray(rule.genres) ? rule.genres : [];
   const limit = Number(rule.limit) || 0;
+  const connLabel = ruleConnectionLabel(rule);
   return [
-    ["Titles from", rule.source === "catalogue" ? "The whole TMDB catalogue" : "Your libraries"],
+    ["Titles from", rule.source === "catalogue" ? "The whole TMDB catalogue" : (connLabel ? `Your library (${connLabel})` : "Your libraries")],
     ["Type", TYPE_LABELS[rule.type] || TYPE_LABELS.top],
     ["Genres", genres.length ? genres.join(rule.genreMatch === "all" ? " and " : " or ") : "Any genre"],
     ["Original language", languagesText(rule) || "Any language"],
@@ -205,6 +214,20 @@ const SOURCE_DESCRIPTIONS = {
   catalogue: "Any title TMDB lists; titles no app has are marked Missing.",
 };
 
+function ruleConnectionFieldHtml(current = {}) {
+  const connections = listConfiguredConnections(state.savedConfig);
+  const savedConnId = String(current.connectionId || "").trim();
+  if (connections.length < 2 && !savedConnId) return "";
+  const entries = [["", "All connected libraries"], ...connections.map((conn) => [
+    conn.connectionId,
+    formatServerLabel(state.savedConfig, conn, { peerTargets: connections }),
+  ])];
+  if (savedConnId && !entries.some(([id]) => id === savedConnId)) {
+    entries.push([savedConnId, formatServerLabel(state.savedConfig, { connectionId: savedConnId, serverName: current.serverName || "" }) || savedConnId]);
+  }
+  return `<label class="field-label" data-playlist-rule-connection-field>Library server<select class="field" name="ruleConnectionId"${current.source === "catalogue" ? " disabled" : ""}>${optionsHtml(entries, savedConnId)}</select></label>`;
+}
+
 // The rule fields. `kind` is movie or tv; `rule` prefills an edit.
 export function ruleEditorHtml(rule = null, { hidden = false, kind = "" } = {}) {
   // A new automatic playlist starts as Top rated, ranked, up to 20 (decisions 71, 72).
@@ -221,6 +244,7 @@ export function ruleEditorHtml(rule = null, { hidden = false, kind = "" } = {}) 
       <div class="settings-choice-grid" role="radiogroup" aria-label="Where titles come from">
         ${Object.entries(SOURCE_LABELS).map(([value, label]) => choiceCardHtml({ name: "ruleSource", value, title: label, description: SOURCE_DESCRIPTIONS[value], checked: current.source === value })).join("")}
       </div>
+      ${ruleConnectionFieldHtml(current)}
       <div class="playlist-rule-genres-head">
         <span class="field-label">Genres</span>
         <select class="field" name="ruleGenreMatch" aria-label="Genre match">${optionsHtml([["any", "Any of them"], ["all", "All of them"]], current.genreMatch)}</select>
@@ -283,14 +307,16 @@ function languageListHtml(selected) {
 
 const genreCache = new Map();
 
-async function loadGenres(kind, helpers) {
-  if (!genreCache.has(kind)) {
-    genreCache.set(kind, helpers.personalRequest({ action: "list-rule-genres", kind }).catch((error) => {
-      genreCache.delete(kind);
+async function loadGenres(kind, helpers, connectionId = "") {
+  const cacheKey = `${kind}:${connectionId || ""}`;
+  if (!genreCache.has(cacheKey)) {
+    const req = { action: "list-rule-genres", kind, ...(connectionId ? { connectionId } : {}) };
+    genreCache.set(cacheKey, helpers.personalRequest(req).catch((error) => {
+      genreCache.delete(cacheKey);
       throw error;
     }));
   }
-  return genreCache.get(kind);
+  return genreCache.get(cacheKey);
 }
 
 // Wires the editor inside `form`: the source switch, the years choice, and
@@ -300,21 +326,26 @@ export function bindRuleEditor(form, { helpers, kindOf }) {
   if (!editor) return;
   const container = editor.querySelector("[data-playlist-rule-genres]");
   const source = () => editor.querySelector("input[name=ruleSource]:checked")?.value || "library";
+  const selectedConnectionId = () => (source() === "catalogue" ? "" : (editor.querySelector("select[name=ruleConnectionId]")?.value || ""));
   const renderGenres = async () => {
     const kind = kindOf();
     if (!["movie", "tv"].includes(kind)) {
       container.innerHTML = `<p class="playlist-availability-notice">Choose Movies or TV to see its genres.</p>`;
       return;
     }
+    const connectionId = selectedConnectionId();
     const selected = selectedGenres(container);
     container.dataset.kind = kind;
+    container.dataset.connectionId = connectionId;
     container.dataset.loaded = "0";
     container.dataset.selected = JSON.stringify(selected);
     container.innerHTML = `<p class="playlist-availability-notice">Loading genres...</p>`;
     try {
-      const body = await loadGenres(kind, helpers);
-      if (container.dataset.kind !== kind) return;
-      const unread = Object.entries(body?.apps || {}).filter(([, app]) => app.status !== "ok" && app.status !== "not_configured").map(([provider]) => APP_LABELS[provider] || provider);
+      const body = await loadGenres(kind, helpers, connectionId);
+      if (container.dataset.kind !== kind || (container.dataset.connectionId || "") !== connectionId) return;
+      const unread = Array.isArray(body?.connections) && body.connections.length
+        ? body.connections.filter((c) => c.status && c.status !== "ok" && c.status !== "not_configured").map((c) => formatServerLabel(state.savedConfig, c, { peerTargets: body.connections }) || APP_LABELS[c.provider] || c.provider)
+        : Object.entries(body?.apps || {}).filter(([, app]) => app.status !== "ok" && app.status !== "not_configured").map(([provider]) => APP_LABELS[provider] || provider);
       container.innerHTML = genreListHtml(body?.genres || [], selected, source() === "catalogue")
         + (unread.length ? `<p class="playlist-availability-notice">Genres from ${escapeHtml(unread.join(", "))} could not be read just now.</p>` : "");
       container.dataset.loaded = "1";
@@ -328,6 +359,11 @@ export function bindRuleEditor(form, { helpers, kindOf }) {
     if (added) {
       added.disabled = catalogue;
       if (catalogue) added.value = "";
+    }
+    const connSelect = editor.querySelector("select[name=ruleConnectionId]");
+    if (connSelect) {
+      connSelect.disabled = catalogue;
+      if (catalogue) connSelect.value = "";
     }
     const limit = editor.querySelector("input[name=ruleLimit]");
     if (limit) limit.placeholder = catalogue ? String(DEFAULT_LIMIT) : "No maximum";
@@ -347,11 +383,12 @@ export function bindRuleEditor(form, { helpers, kindOf }) {
     editor.querySelector("[data-playlist-rule-watched-field]")?.classList.toggle("hidden", kind === "tv");
     const limitLabel = editor.querySelector("[data-playlist-rule-limit-label]");
     if (limitLabel) limitLabel.textContent = kind === "tv" ? "Most shows" : "Most titles";
-    if (container.dataset.kind !== kind || container.dataset.loaded !== "1") renderGenres();
+    if (container.dataset.kind !== kind || (container.dataset.connectionId || "") !== selectedConnectionId() || container.dataset.loaded !== "1") renderGenres();
   };
   editor.addEventListener("change", (event) => {
     const name = event.target?.name;
-    if (name === "ruleSource") applySource();
+    if (name === "ruleSource") { applySource(); if (container.dataset.loaded === "1" && (container.dataset.connectionId || "") !== selectedConnectionId()) renderGenres(); }
+    if (name === "ruleConnectionId") renderGenres();
     if (name === "ruleYears") editor.querySelector("[data-playlist-rule-years]")?.classList.toggle("hidden", event.target.value !== "custom");
   });
   form.addEventListener("change", (event) => {
@@ -383,8 +420,10 @@ export function readRuleFromForm(form) {
     yearFrom = Number(years);
     yearTo = yearFrom + 9;
   }
+  const connectionId = source === "catalogue" ? "" : String(value("select[name=ruleConnectionId]") || "").trim();
   return {
     source,
+    ...(connectionId ? { connectionId } : {}),
     type: value("select[name=ruleType]") || "top",
     genres: container ? selectedGenres(container) : [],
     genreMatch: value("select[name=ruleGenreMatch]") || "any",

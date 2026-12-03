@@ -41,17 +41,29 @@ does not change episode numbering, artwork, or watch history.
   caption="Provider cards define which sources can enrich titles, episodes, ratings, and artwork."
 />
 
-The provider cards cover these responsibilities:
+The provider cards cover these responsibilities and key requirements:
 
-- **TMDB** supplies movie and show details, posters, backdrops, cast, trailers, reviews,
+- **TMDB** (personal v3 API key **required**): required for artwork, search, and detail pages,
+  supplying movie and show details, posters, backdrops, cast, trailers, reviews,
   recommendations, and related content.
-- **TheTVDB** supplies TV series identity, seasons, episodes, air dates, and TV artwork.
-- **Fanart.tv** provides additional poster, logo, and backdrop choices.
-- **OMDb** supplies optional IMDb rating information.
-- **YouTube** supports trailer and clip metadata where configured.
+- **TheTVDB** (built-in project key included; personal key optional): works out of the box and
+  supplies TV series identity, seasons, episodes, air dates, and TV artwork.
+- **Fanart.tv** (built-in project key included; personal key optional): works out of the box and
+  provides additional poster, logo, and backdrop choices.
+- **OMDb** (user-supplied key required): supplies optional IMDb rating information.
+- **YouTube** (user-supplied key required): supports trailer and clip metadata where configured.
+- **AniDB** (optional for anime): supplies anime titles and descriptions without changing
+  episode numbering, artwork, or watch history.
 
-Add the key required by the feature you want to use, save it, and reopen a detail page. A
-missing provider key affects enrichment and artwork; it does not delete the local watch archive.
+Add your personal **TMDB** v3 API key and any optional provider keys you want to use, save, and
+reopen a detail page. A missing provider key affects enrichment and artwork; it does not delete
+the local watch archive.
+
+### Season and episode structure
+
+Choose **TVDB** (default) or **TMDB** as the source for TV season and episode structure, then
+select **Save Season Source**. Changing this setting affects future items only; existing shows
+keep their current structure until refreshed or rematched.
 
 ## Refresh metadata
 
@@ -74,9 +86,9 @@ key, changing provider configuration, or recovering from an incomplete metadata 
   caption="TMDB refresh covers movie and show details, artwork, cast, trailers, and related content."
 />
 
-TMDB refresh covers movie and show details, trailers, posters, cast, summaries, and related
-content. It can be more expensive than refreshing one title from its detail page, so use a
-focused refresh when only one title is wrong.
+Select **Refresh Metadata Now** to refresh TMDB movie and show details, trailers, posters, cast,
+summaries, and related content. It can be more expensive than refreshing one title from its
+detail page, so use a focused refresh when only one title is wrong.
 
 ### TVDB
 
@@ -87,8 +99,9 @@ focused refresh when only one title is wrong.
   caption="TVDB refresh covers series structure, season and episode data, air dates, and TV artwork."
 />
 
-TVDB refresh covers TV series details, season and episode schedules, air dates, and TV artwork.
-It is the structural source for TV numbering and upcoming-episode data.
+Select **Refresh TVDB Metadata Now** to refresh TV series details, season and episode schedules,
+air dates, and TV artwork. TVDB is the default structural source for TV numbering and
+upcoming-episode data.
 
 After a corrected TV match, Plekt performs the focused metadata refresh and warms the
 corresponding poster, backdrop, and logo cache before the updated show details are returned.

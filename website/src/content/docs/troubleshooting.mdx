@@ -211,8 +211,8 @@ These actions do not create a watch event. Check **History** and **Sync Activity
 the problem is with watched state rather than a private personal choice.
 
 For a provider issue, check the relevant independent sync panel under [Settings → Sync](/docs/settings/sync/):
-Personal Rating Sync covers Plex, Emby, Jellyfin, and Trakt; Plex Watchlist Sync covers only
-Plex. Use **Sync now** or the panel's retry action after correcting the provider connection.
+Personal Rating Sync covers Plex, Emby, Jellyfin, Trakt, and Simkl; Plex Watchlist Sync covers
+only Plex. Use **Sync now** or the panel's retry action after correcting the provider connection.
 
 ## Fix Match returns no useful result
 
@@ -251,12 +251,12 @@ For a TV show:
 7. Rerun the affected sync and check its destination rows in Sync Activity.
 
 If the correct title is not returned, confirm the relevant provider is configured in
-[Metadata Providers](/docs/settings/#metadata-providers).
+[Metadata Providers](/docs/settings/metadata/#metadata-providers).
 
 Try the search again after confirming the provider configuration.
 
-If the provider result is correct but the destination still has no copy, read [Sync Issues
-and Match Report](/docs/settings/#sync-issues-and-match-report).
+If the provider result is correct but the destination still has no copy, check
+[Sync Activity](/docs/sync-tools/) (**Cross-Platform Match Issues**).
 
 An identified item missing from one server is a library difference, not a match that can be
 fixed.
@@ -302,7 +302,9 @@ For the full list of menu actions and their effects, see [the shared library con
   caption="Media-detail Appearance options only hide or show Logo Art, Cast Members, Trailers & Clips, Reviews, Images, and Related Shows."
 />
 
-Appearance is available in the app sidebar when a movie or TV detail page is active.
+The **Appearance** menu is always visible in the app sidebar, while its six media-detail
+toggles (**Logo Art** through **Related Shows**) appear only when a movie or TV detail page is
+active.
 
 Use the correct scope:
 
@@ -312,7 +314,8 @@ Use the correct scope:
    **Related Shows** as needed.
 4. Navigate away and return to confirm the selected detail sections remain.
 
-If the menu is not visible, make sure a movie or TV detail page is active.
+If those six media-detail toggles are not shown inside **Appearance**, make sure a movie or TV
+detail page is active.
 
 If a change disappears after a reload, wait for the save state, reload once, and check Logs
 for an appearance-save error.
@@ -343,7 +346,7 @@ For a TMDB refresh:
 
 1. Open Settings, then Metadata.
 2. Confirm that TMDB is configured.
-3. Choose **Refresh All TMDB Metadata**.
+3. Under **Refresh All TMDB Metadata**, choose **Refresh Metadata Now**.
 4. Wait for the progress or completion status to finish.
 5. Reopen the affected movie or show and check its overview, poster, cast, trailers,
    reviews, or images.
@@ -352,7 +355,7 @@ For a TVDB refresh:
 
 1. Open Settings, then Metadata.
 2. Confirm that TheTVDB is available.
-3. Choose **Refresh All TVDB Metadata**.
+3. Under **Refresh All TVDB Metadata**, choose **Refresh TVDB Metadata Now**.
 4. Wait for the status to return to idle or success.
 5. Reopen the show and check its series identity, seasons, episodes, air dates, and TV
    artwork.
@@ -368,7 +371,7 @@ displayed.
 
 Refreshing metadata does not change watched state or watch dates.
 
-The full procedure is [Refresh all metadata](/docs/settings/#refresh-all-metadata).
+The full procedure is [Refresh metadata](/docs/settings/metadata/#refresh-metadata).
 
 ## A watched event was not recorded
 
@@ -467,7 +470,9 @@ See [watched state and resume progress](/docs/concepts/#watched-state-and-resume
 
 1. Open [Settings → Metadata](/docs/settings/metadata/) and confirm the provider key is configured.
 2. Check for provider rate-limit or authentication errors in Logs.
-3. Run **Refresh Metadata** for the affected title or a small scope.
+3. Run **Refresh Metadata** under [Settings → Metadata](/docs/settings/metadata/) for
+   library-wide refreshes, or use [Fix Match](/docs/media-details/#fix-match) for a mismatched
+   title.
 4. Check [Settings → General → Storage & cache](/docs/settings/general/#storage-and-cache) if artwork is consistently absent.
 5. Reopen the detail page after the refresh completes.
 
@@ -494,7 +499,7 @@ Do not paste the webhook URL into a public issue or screenshot.
 
 The token may be in the query string.
 
-See [Webhooks](/docs/settings/#webhooks) and the provider-specific [integration guide](/docs/integrations/).
+See [Webhooks](/docs/settings/webhooks/) and the provider-specific [integration guide](/docs/integrations/).
 
 ## Trakt changes keep coming back
 

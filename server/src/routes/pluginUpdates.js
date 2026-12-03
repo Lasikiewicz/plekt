@@ -2,6 +2,7 @@ import { requireAdmin } from "../utils/auth.js";
 import { methodNotAllowed, sendJson } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { dismissPluginUpdate, notePluginWebhook, pluginUpdateStatus, recheckInstalledPlugin } from "../utils/pluginUpdates.js";
+import { extractRequestedConnectionId } from "../utils/webhookConnectionScope.js";
 
 // GET plugin-updates[?refresh=1]: outdated Plekt Emby/Jellyfin plugins for this account;
 // refresh re-checks GitHub early (at most once a minute), used when Settings > Webhooks opens.
@@ -27,5 +28,6 @@ export async function handlePluginUpdates(req, res, path) {
 // After an accepted webhook, record the reporting plugin's version. The body is
 // already buffered, so re-reading it is cheap; non-JSON bodies are ignored.
 export function notePluginWebhookRequest(req) {
-  readJson(req).then((json) => notePluginWebhook(json)).catch(() => null);
+  const connectionId = extractRequestedConnectionId(req);
+  readJson(req).then((json) => notePluginWebhook(json, connectionId ? { connectionId } : {})).catch(() => null);
 }

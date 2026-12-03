@@ -1,5 +1,7 @@
-import { escapeHtml, escapeAttribute, platformName, formatDate, formatSeasonTitle } from "./utils.js?v=2.4.0.0.15";
-import { normalizeTargetStatus, syncStatus, telemetryTargetStates } from "./sync.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, platformName, formatDate, formatSeasonTitle } from "./utils.js?v=2.4.0.2.1";
+import { normalizeTargetStatus, syncStatus, telemetryTargetStates } from "./sync.js?v=2.4.0.2.1";
+import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.1";
 
 function infoValue(value, fallback = "Not recorded") {
   if (value == null || value === "") return fallback;
@@ -24,8 +26,14 @@ function infoEpisodeCode(record = {}) {
   return `S${String(record.season).padStart(2, "0")}E${String(record.episode).padStart(2, "0")}`;
 }
 
-function infoPlatform(value) {
+function infoPlatform(value, ref = null) {
+  if (ref && typeof ref === "object") {
+    const label = formatServerLabel(state.savedConfig, ref);
+    if (label && label !== "Unknown") return label;
+  }
   if (value == null || String(value).trim() === "") return "Not recorded";
+  const label = formatServerLabel(state.savedConfig, value);
+  if (label && label !== "Unknown") return label;
   const name = platformName(value);
   return name && name !== "Unknown" ? name : "Not recorded";
 }
@@ -60,9 +68,17 @@ export function infoWatchDetails(record = {}, events = [], getProvenance = () =>
   const user = provenance.user || sourceEvent.user || "";
   const how = [client, device ? `on ${device}` : "", user ? `for ${user}` : ""].filter(Boolean).join(" ")
     || (provenance.ingest_path && provenance.ingest_path !== "unavailable" ? provenance.ingest_path : "Not recorded");
+  const rawSource = record.source || sourceEvent.source || "";
+  const sourceRef = {
+    provider: rawSource,
+    connectionId: record.source_connection_id || record.sourceConnectionId || provenance.source_connection_id || sourceEvent.sourceConnectionId || sourceEvent.rawPayloadDebug?.originConnectionId || "",
+    serverId: record.source_server_id || record.sourceServerId || provenance.source_server_id || sourceEvent.sourceServerId || sourceEvent.rawPayloadDebug?.originServerId || "",
+    serverName: record.source_server_name || record.sourceServerName || sourceEvent.sourceServerName || "",
+  };
   return {
     watchedAt: record.watched_at || provenance.source_timestamp || sourceEvent.sourceTimestamp || sourceEvent.timestamp,
-    source: infoPlatform(record.source || sourceEvent.source),
+    source: infoPlatform(rawSource, sourceRef),
+    sourceTooltip: rawSource ? formatServerTooltip(state.savedConfig, sourceRef) : "",
     how,
   };
 }
@@ -78,18 +94,45 @@ function normalizeInfoSyncStatus(value = "") {
 
 export function infoSyncTargetStates(record = {}, events = []) {
   const states = new Map();
-  const add = (target, status, detail = "") => {
-    const key = String(target || "").trim().toLowerCase();
-    if (!["plex", "emby", "jellyfin"].includes(key)) return;
-    states.set(key, { target: key, status: normalizeInfoSyncStatus(status), detail: detail || "" });
+  const add = (target, status, detail = "", meta = {}) => {
+    const provider = String(meta.provider || target || "").trim().toLowerCase();
+    if (!["plex", "emby", "jellyfin"].includes(provider)) return;
+    const connectionId = String(meta.connectionId || meta.connection_id || "").trim();
+    const mapKey = connectionId || provider;
+    const existing = states.get(mapKey) || (!connectionId ? [...states.values()].find((s) => s.target === provider && !s.connectionId) : null);
+    const key = existing?.key || mapKey;
+    states.set(key, {
+      key,
+      target: provider,
+      provider,
+      connectionId: connectionId || existing?.connectionId || "",
+      serverId: String(meta.serverId || meta.server_id || existing?.serverId || "").trim(),
+      serverName: String(meta.serverName || meta.server_name || existing?.serverName || "").trim(),
+      status: normalizeInfoSyncStatus(status),
+      detail: detail || "",
+    });
   };
-  const telemetry = record.sync_dispatch_telemetry || record.syncDispatchTelemetry || "";
-  telemetryTargetStates(telemetry).forEach((state) => add(state.target, state.status, state.detail));
+  const structured = normalizeTargetDispatchStates(state.savedConfig, record);
+  if (structured.length) {
+    structured.forEach((item) => add(item.provider, item.status, item.reason, item));
+  } else {
+    const telemetry = record.sync_dispatch_telemetry || record.syncDispatchTelemetry || "";
+    telemetryTargetStates(telemetry).forEach((s) => add(s.target, s.status, s.detail, s));
+  }
   [...events]
     .filter((event) => event.target)
     .sort((a, b) => Number(a.timestamp || a.createdAt || 0) - Number(b.timestamp || b.createdAt || 0))
-    .forEach((event) => add(event.target, event.status || event.payload?.status, event.details || event.payload?.detail || ""));
-  return [...states.values()];
+    .forEach((event) => add(event.target, event.status || event.payload?.status, event.details || event.payload?.detail || "", {
+      connectionId: event.connectionId || event.payload?.connectionId || "",
+      serverId: event.serverId || event.payload?.serverId || "",
+      serverName: event.serverName || event.payload?.serverName || "",
+    }));
+  const list = [...states.values()];
+  return list.map((item) => ({
+    ...item,
+    displayLabel: formatServerLabel(state.savedConfig, item, { peerTargets: list }) || infoPlatform(item.target),
+    tooltip: formatServerTooltip(state.savedConfig, item),
+  }));
 }
 
 function infoSyncStateLabel(status, detail = "") {
@@ -132,12 +175,15 @@ function renderInfoWatchSyncCard(record, context, events, getProvenance, debugHt
   const watch = infoWatchDetails(record, events, getProvenance);
   const states = infoSyncTargetStates(record, events);
   const summary = infoSyncSummary(record, states);
-  const syncTargetHtml = states.length ? states.map((state) => `
-    <span class="media-info-sync-target media-info-sync-target--${escapeAttribute(state.status)}" title="${escapeAttribute(state.detail || infoSyncStateLabel(state.status, state.detail))}">
-      <b>${escapeHtml(infoPlatform(state.target))}</b>
-      <span>${escapeHtml(infoSyncStateLabel(state.status, state.detail))}</span>
+  const syncTargetHtml = states.length ? states.map((s) => {
+    const title = s.tooltip && s.detail ? `${s.tooltip}: ${s.detail}` : (s.detail || s.tooltip || infoSyncStateLabel(s.status, s.detail));
+    return `
+    <span class="media-info-sync-target media-info-sync-target--${escapeAttribute(s.status)}" title="${escapeAttribute(title)}">
+      <b>${escapeHtml(s.displayLabel || infoPlatform(s.target))}</b>
+      <span>${escapeHtml(infoSyncStateLabel(s.status, s.detail))}</span>
     </span>
-  `).join("") : `<span class="media-info-sync-none media-info-sync-none--${escapeAttribute(summary.tone)}">${escapeHtml(summary.tone === "error" ? "Problem" : summary.tone === "pending" ? "Pending" : summary.tone === "success" ? "Sync complete" : "No outbound sync recorded")}</span>`;
+  `;
+  }).join("") : `<span class="media-info-sync-none media-info-sync-none--${escapeAttribute(summary.tone)}">${escapeHtml(summary.tone === "error" ? "Problem" : summary.tone === "pending" ? "Pending" : summary.tone === "success" ? "Sync complete" : "No outbound sync recorded")}</span>`;
   return `
     <article class="media-info-watch-card media-info-watch-card--${escapeAttribute(summary.tone)}" data-sync-status="${escapeAttribute(summary.tone)}">
       ${includeHeading ? `
@@ -154,7 +200,7 @@ function renderInfoWatchSyncCard(record, context, events, getProvenance, debugHt
           <strong>Watched at</strong><span aria-hidden="true">-</span><b>${escapeHtml(infoDate(watch.watchedAt))}</b>
         </div>
         <div class="media-info-watch-line">
-          <strong>From</strong><span aria-hidden="true">-</span><b>${escapeHtml(watch.source)}</b>
+          <strong>From</strong><span aria-hidden="true">-</span><b${watch.sourceTooltip ? ` title="${escapeAttribute(watch.sourceTooltip)}"` : ""}>${escapeHtml(watch.source)}</b>
         </div>
         <div class="media-info-watch-line">
           <strong>Played using</strong><span aria-hidden="true">-</span><b>${escapeHtml(watch.how)}</b>

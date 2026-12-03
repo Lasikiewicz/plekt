@@ -2,8 +2,15 @@ import { createLoopStore, pruneExpiredLoopKeys } from "./utils/loopStore.js";
 import { readShowNumbering } from "./utils/seasonSource.js";
 import { activeSyncOperation, appendSyncHistory, isAuthoritativeRestoreActive, loadBackgroundSyncProgress, loadMediaConfig, loadRuntimeState, setRuntimeState, SYNC_OPERATION_SCHEDULED } from "./utils/configStore.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./utils/librarySelection.js";
-import { createPlexNotificationListener } from "./utils/plexNotificationListener.js";
-import { createPlexAdaptivePoller } from "./utils/plexAdaptivePoller.js";
+import { createPlexNotificationListenerPool } from "./utils/plexNotificationListener.js";
+import { createPlexAdaptivePollerPool } from "./utils/plexAdaptivePoller.js";
+import { clearPlexWsSessions, collectAllTenantPlexConfigs, handlePlexWsPlayingFrames } from "./utils/plexWsSessions.js";
+import { refreshDuePlexConnectionUris } from "./utils/plexConnectionFailover.js";
+import { getConnectionConfig, listEffectiveServerConnections } from "./utils/connectionConfig.js";
+import { attachNativeProviderItemId } from "./utils/providerItemIds.js";
+import { withSeriesIdentity } from "./utils/seriesIdentity.js";
+import { wasConfirmedWatchedOnConnection } from "./utils/unwatchedStatusPoll.js";
+import { getActiveUserName, runWithUserContext } from "./utils/userContext.js";
 import { createLiveSessionPoller } from "./utils/liveSessionPoller.js";
 import { fetchPlexContainerEpisodes, fetchPlexMetadataItem, findPlexItem, hydratePlexEpisodeMetadata, mergePlexMetadataItem, syncPlexCachedEpisodeState } from "./utils/plexClient.js";
 import { buildPlexMediaFromMetadata } from "./utils/parsers.js";
@@ -95,9 +102,18 @@ function parseLivePayload(row = {}) {
   }
 }
 
-function livePlaybackMatchesMedia(row = {}, media = {}) {
+function isRealPlexConnectionId(connectionId = "") {
+  const clean = String(connectionId || "").trim();
+  return Boolean(clean && clean.toLowerCase() !== "legacy:plex");
+}
+
+function livePlaybackMatchesMedia(row = {}, media = {}, connectionId = "") {
   if (String(row.source_platform || row.source || "").toLowerCase() !== "plex") return false;
   const payload = parseLivePayload(row);
+  const rowConn = String(row.connectionId || row.connection_id || payload.connectionId || payload.sourceConnectionId || "").trim();
+  if (connectionId && isRealPlexConnectionId(connectionId) && rowConn && isRealPlexConnectionId(rowConn) && rowConn !== connectionId) {
+    return false;
+  }
   const rowSeason = row.season ?? payload.season;
   const rowEpisode = row.episode ?? payload.episode;
   if (media.season != null && rowSeason != null && Number(media.season) !== Number(rowSeason)) return false;
@@ -106,7 +122,7 @@ function livePlaybackMatchesMedia(row = {}, media = {}) {
   return playbackTitleKey(title) === playbackTitleKey(media.title);
 }
 
-async function hasRecentPlexThresholdPlayback(media) {
+async function hasRecentPlexThresholdPlayback(media, connectionId = "") {
   const cutoff = Date.now() - 15 * 60 * 1000;
   const [activeRows, trackedRows] = await Promise.all([
     listActiveSessions().catch(() => []),
@@ -116,18 +132,19 @@ async function hasRecentPlexThresholdPlayback(media) {
   const activeEvidence = activeRows.some((row) =>
     livePlaybackMatchesMedia({
       source_platform: row.source,
+      connectionId: row.connectionId || "",
       title: row.title,
       last_progress: row.progress,
       updated_at: row.updatedAt,
       payload_json: JSON.stringify(row),
-    }, media)
+    }, media, connectionId)
     && Number(row.progress || 0) >= watchedThresholdPercent()
     && Number(row.updatedAt || 0) >= cutoff,
   );
   if (activeEvidence) return true;
 
   return trackedRows.some((row) =>
-    livePlaybackMatchesMedia(row, media)
+    livePlaybackMatchesMedia(row, media, connectionId)
     && Number(row.last_progress || 0) >= watchedThresholdPercent()
     && Math.max(Number(row.updated_at || 0), Number(row.completed_at || 0)) >= cutoff,
   );
@@ -461,6 +478,9 @@ async function runScheduledTickSteps({ isLeader = () => true } = {}) {
     expiredRows: pruneExpiredWatchAuditEvents(),
   }), 10_000);
   await runWithTimeBudget("Sync Activity payload prune", () => ({ changed: pruneSyncActivityPayloadsIfDue() }), 10_000);
+  await runWithTimeBudget("Plex URI refresh", () => refreshDuePlexConnectionUris().catch(() => ({ refreshed: [], promoted: [] })), 15_000);
+  plexNotificationListener?.syncConnections?.().catch(() => null);
+  plexAdaptivePoller?.syncConnections?.().catch(() => null);
   if (!isLeader()) return { skipped: true, reason: "lease-lost" };
   // A Trakt/TMDB-only split is deliberately an escape hatch for provider
   // numbering conflicts. Re-check it infrequently in the background; when
@@ -558,34 +578,22 @@ async function runScheduledTickSteps({ isLeader = () => true } = {}) {
   return { skipped: false };
 }
 
-// ---------------------------------------------------------------------------
-// Plex real-time watch-state detection
-//
-// Plex never sends a webhook when an item is marked unwatched, so we listen on its
-// notification WebSocket. When a movie/episode timeline event arrives, we resolve the
-// ratingKey to its current metadata, confirm it actually went to unwatched, and (if we
-// previously tracked it as watched) run the same propagation as a manual unwatch — which
-// fans out to Emby and Jellyfin via the configured ID/title matching.
-// ---------------------------------------------------------------------------
-
+// Plex real-time watch-state detection (per-connection WS pool + adaptive poller pool).
 let plexNotificationListener = null;
 const plexNotificationInFlight = new Map();
 const recentPlexNotificationStates = new Map();
 
-function plexNotificationStateKey(ratingKey, metadata = {}) {
+function plexNotificationStateKey(ratingKey, metadata = {}, tenantKey = "", connectionId = "") {
   const type = String(metadata.type || "").trim().toLowerCase();
   const viewCount = Number(metadata.viewCount || 0);
   const state = viewCount > 0 ? "watched" : "unplayed";
-  // Plex increments viewCount (and normally lastViewedAt) for a real rewatch.
-  // Do not include viewOffset for watched items: timeline progress frames can
-  // change it repeatedly while the same viewing is in progress.
   const lastViewedAt = state === "watched"
     ? String(metadata.lastViewedAt || metadata.last_viewed_at || metadata.viewedAt || "")
     : "";
   const viewOffset = state === "unplayed"
     ? Math.max(0, Math.floor(Number(metadata.viewOffset || 0)))
     : "";
-  return `${String(ratingKey || "").trim()}:${type}:${state}:${viewCount}:${lastViewedAt}:${viewOffset}`;
+  return `${tenantKey}:${connectionId}:${String(ratingKey || "").trim()}:${type}:${state}:${viewCount}:${lastViewedAt}:${viewOffset}`;
 }
 
 function claimRecentPlexNotificationState(stateKey) {
@@ -599,7 +607,7 @@ function claimRecentPlexNotificationState(stateKey) {
   return true;
 }
 
-async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) {
+async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, context = null) {
   if (!watchedPlayedSyncEnabled()) return;
 
   const restoreRuntime = await loadRuntimeState().catch(() => ({}));
@@ -610,55 +618,52 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
   }
 
   const config = await loadMediaConfig().catch(() => null);
-  if (!config?.plex?.baseUrl || !config.plex.token || config.plex.disabled) return;
-  if (!getProviderLibrarySelection(config, "plex").hasSelectedLibraries) return;
+  const requestedConnId = String(context?.connectionId || context?.config?.connectionId || "").trim();
+  const plexConfig = (requestedConnId ? getConnectionConfig(config, requestedConnId) : null) || context?.config || config?.plex || null;
+  if (!plexConfig?.baseUrl || !plexConfig.token || plexConfig.disabled) return;
+  const connId = String(plexConfig.connectionId || requestedConnId || "").trim();
+  const realConnId = isRealPlexConnectionId(connId) ? connId : "";
+  const serverId = String(plexConfig.serverId || context?.serverId || "").trim();
+  const tenantKey = getActiveUserName() || "admin";
+  const selectionKey = realConnId && config?.connections?.[realConnId] ? realConnId : "plex";
+  if (!getProviderLibrarySelection(config, selectionKey).hasSelectedLibraries) return;
 
-  const authoritativeMetadata = await fetchPlexMetadataItem(config.plex, ratingKey).catch((error) => {
+  const authoritativeMetadata = await fetchPlexMetadataItem(plexConfig, ratingKey).catch((error) => {
     console.error(`Plex notification: metadata lookup failed for ratingKey ${ratingKey}: ${error.message}`);
     return null;
   });
   let metadata = mergePlexMetadataItem(authoritativeMetadata, metadataOverride);
   if (!metadata) return;
 
-  const libraryDecision = await resolveItemLibraryMembership("plex", config, metadata, { lane: "sync" });
+  const libraryDecision = await resolveItemLibraryMembership("plex", config, metadata, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" });
   if (!libraryDecision.allowed) return;
 
-  metadata = await hydratePlexEpisodeMetadata(config.plex, metadata).catch((error) => {
+  metadata = await hydratePlexEpisodeMetadata(plexConfig, metadata).catch((error) => {
     console.warn(`Plex notification: series identity lookup failed for ratingKey ${ratingKey}: ${error.message}`);
     return metadata;
   });
 
-  syncPlexCachedEpisodeState(config.plex, metadata);
+  syncPlexCachedEpisodeState(plexConfig, metadata);
 
-  const notificationStateKey = plexNotificationStateKey(ratingKey, metadata);
+  const notificationStateKey = plexNotificationStateKey(ratingKey, metadata, tenantKey, realConnId || "plex");
   if (!claimRecentPlexNotificationState(notificationStateKey)) {
-    console.log("Plex notifications: coalesced duplicate library state", {
-      ratingKey,
-      type: metadata.type,
-    });
+    console.log("Plex notifications: coalesced duplicate library state", { ratingKey, type: metadata.type });
     return;
   }
 
   if (["show", "season"].includes(String(metadata.type || "").toLowerCase())) {
     let expansionFailed = false;
-    const episodes = await fetchPlexContainerEpisodes(config.plex, ratingKey, metadata.type).catch((error) => {
+    const episodes = await fetchPlexContainerEpisodes(plexConfig, ratingKey, metadata.type).catch((error) => {
       expansionFailed = true;
       console.error(`Plex notification: failed to expand ${metadata.type} ratingKey ${ratingKey}: ${error.message}`);
       return [];
     });
-    console.log("Plex notifications: expanding bulk TV watch-state change", {
-      ratingKey,
-      type: metadata.type,
-      episodes: episodes.length,
-    });
-    // A listener slot can receive a show/season container and recursively fan
-    // it out. Keep this lower than the top-level listener limit so a burst of
-    // containers cannot multiply into an unbounded provider/DB storm.
+    console.log("Plex notifications: expanding bulk TV watch-state change", { ratingKey, type: metadata.type, episodes: episodes.length });
     const concurrency = PLEX_BULK_EPISODE_CONCURRENCY;
     for (let index = 0; index < episodes.length; index += concurrency) {
       const batch = episodes.slice(index, index + concurrency);
       await Promise.allSettled(batch.map((episode) =>
-        handlePlexLibraryItemChange(String(episode.ratingKey || ""), episode)
+        handlePlexLibraryItemChange(String(episode.ratingKey || ""), episode, context),
       ));
     }
     if (expansionFailed) recentPlexNotificationStates.delete(notificationStateKey);
@@ -669,10 +674,17 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
   let media = buildPlexMediaFromMetadata(metadata, { phase: Number(metadata.viewCount || 0) > 0 ? "completed" : "unplayed" });
   if (media.localOnly) {
     const { watchedAt } = watchedAtForPlexItem(metadata);
-    if (media.phase === "completed" && watchedAt) {
-      await storePlexPersonalWatch(media, watchedAt);
-    }
+    if (media.phase === "completed" && watchedAt) await storePlexPersonalWatch(media, watchedAt);
     return;
+  }
+  media = attachNativeProviderItemId(
+    { ...media, sourceConnectionId: realConnId, sourceServerId: serverId },
+    "plex",
+    String(ratingKey || ""),
+    { connectionId: realConnId, serverId },
+  );
+  if (media.type === "episode") {
+    media = await withSeriesIdentity(media, config, { connectionId: realConnId, serverId, providerConfig: plexConfig });
   }
   if (!media?.isValid || !["movie", "episode"].includes(media.type) || (media.type === "episode" && !(media = await resolveOrderMediaForPolling(media, config, (m) => console.warn(`Plex notifications: ${m}`))))) return;
 
@@ -684,12 +696,13 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
     const threshold = watchedThresholdPercent();
     const liveRows = await loadLiveTrackingCache().catch(() => []);
     if (liveRows.some((row) => row.source_platform === "plex"
+      && (!realConnId || !row.connectionId || row.connectionId === realConnId)
       && String(parseLivePayload(row).mediaId).replace(/^\/library\/metadata\//, "") === String(ratingKey)
       && row.last_progress < threshold && Date.now() - row.updated_at < 60_000)) return;
 
     const playstate = await getPlaystateForMedia(media).catch(() => null);
     const watchDate = resolvePlexNotificationWatchDate(metadata, {
-      hasPlaybackEvidence: await hasRecentPlexThresholdPlayback(media),
+      hasPlaybackEvidence: await hasRecentPlexThresholdPlayback(media, realConnId),
     });
     const importMode = watchImportMode();
     const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
@@ -741,20 +754,8 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
     const loopStore = createLoopStore();
     const isNewerWatch = isNewerPlexNotificationWatch(watchDate, playstate?.watched_at);
 
-    // Plex stamps lastViewedAt when *we* mark an item played, so every outbound
-    // sync makes an already-recorded watch look freshly viewed here. A view time
-    // that lines up with our own write is our echo, not a new play. The window
-    // is wide enough to absorb clock skew between plembfin and the Plex server
-    // while staying shorter than any real playthrough.
-    //
-    // watchedAt above is resolvePlexNotificationWatchDate()'s result, which for a
-    // flag-only echo with no playback evidence deliberately falls back to the
-    // release date rather than "now" - so it almost never lines up with ownMarkAt
-    // when the outbound mark used a historical watched date (e.g. "Mark Watched"
-    // with a specific date, or a bulk season backfill). isRecentOutboundPlayedEcho
-    // also falls back to comparing this notification's *arrival* time against
-    // ownMarkAt, which is what actually catches that case.
-    const isOwnMarkEcho = await isRecentOutboundPlayedEcho(media, "plex", loopStore);
+    // Echo check scoped to the originating Plex connection.
+    const isOwnMarkEcho = await isRecentOutboundPlayedEcho(media, "plex", loopStore, { connectionId: realConnId });
 
     if (isOwnMarkEcho || (playstate?.state === "watched" && !isNewerWatch)) {
       if (isOwnMarkEcho) {
@@ -899,51 +900,30 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
     return;
   }
   if (viewOffset > 0) {
-    // Plex's "Mark Unwatched" clears viewCount but can leave a stale viewOffset
-    // behind, so a lingering offset alone doesn't distinguish a genuine unwatch
-    // from a fresh in-progress first watch. Only bail when we have no record of
-    // this item ever being watched - otherwise treat it as a real unwatch.
     const priorPlaystate = await getPlaystateForMedia(media).catch(() => null);
     if (priorPlaystate?.state !== "watched") return;
-    const hasPlaybackEvidence = await hasRecentPlexThresholdPlayback(media);
+    const hasPlaybackEvidence = await hasRecentPlexThresholdPlayback(media, realConnId);
     if (shouldRepairRecentPlexUnwatch({ playstate: priorPlaystate, viewOffset, hasPlaybackEvidence })) {
       console.log("Plex notifications: held back transient unwatch after threshold playback; restoring watched state", {
-        title: media.title,
-        ratingKey,
-        viewOffset,
+        title: media.title, ratingKey, viewOffset,
       });
       const repairLoopStore = createLoopStore();
       await syncCanonicalPlaystate({ ...media, itemId: ratingKey }, config, repairLoopStore, "watched", {
         includeTrackers: false,
         syncIntent: "live",
       }).catch((error) => {
-        console.error("Plex notifications: failed to restore watched state after transient unwatch", {
-          title: media.title,
-          ratingKey,
-          error,
-        });
+        console.error("Plex notifications: failed to restore watched state after transient unwatch", { title: media.title, ratingKey, error });
       });
       await deletePlaybackProgress(media).catch(() => null);
       return;
     }
-    console.log("Plex notifications: unwatch detected despite lingering viewOffset", {
-      title: media.title,
-      ratingKey,
-      viewOffset,
-    });
+    console.log("Plex notifications: unwatch detected despite lingering viewOffset", { title: media.title, ratingKey, viewOffset });
   }
 
-  // A never-watched item (for example one Plex just added to the library) also
-  // arrives as unplayed. Recording it would write an unwatched history row and
-  // push the unwatch to every target for something nobody watched.
   const unplayedPlaystate = await getPlaystateForMedia(media).catch(() => null);
   const unplayedWatchedRecord = unplayedPlaystate?.state === "watched"
     ? null
     : await findWatchedByAnyMediaKey(media).catch(() => null);
-  // A part watched item was never fully watched, so Plekt may hold only a resume
-  // position (or a provider watched flag still waiting for review). Clearing it
-  // in Plex is still an unwatch: without it the other servers keep their resume
-  // position and the next resume scan pushes it straight back to Plex.
   const unplayedProgress = unplayedPlaystate?.state === "watched"
     ? null
     : await getPlaybackProgressForMedia(media).catch(() => null);
@@ -952,13 +932,14 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
     watchedRecord: unplayedWatchedRecord,
     progress: viewCount === 0 && viewOffset === 0 ? unplayedProgress : null,
     pendingReview: viewCount === 0 && viewOffset === 0 && hasPendingManualWatchReviewForMedia(media),
+    connectionId: realConnId,
   };
-  if (!plexUnplayedHasWatchEvidence(unplayedEvidence)) return;
-  const partWatchedClear = plexUnplayedIsPartWatchedClear(unplayedEvidence);
+  if (!plexUnplayedHasWatchEvidence(unplayedEvidence, { connectionId: realConnId })) return;
+  const partWatchedClear = plexUnplayedIsPartWatchedClear(unplayedEvidence, { connectionId: realConnId });
 
   const loopStore = createLoopStore();
   if (viewCount === 0) {
-    const ownUnplayedEcho = await isRecentOutboundUnplayedFlagEcho({ ...media, itemId: ratingKey }, "plex", loopStore).catch(() => false);
+    const ownUnplayedEcho = await isRecentOutboundUnplayedFlagEcho({ ...media, itemId: ratingKey }, "plex", loopStore, { connectionId: realConnId }).catch(() => false);
     if (ownUnplayedEcho) {
       console.log("Plex notifications: ignored outbound unplayed echo", { ratingKey, title: media.title });
       return;
@@ -996,60 +977,61 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null) 
   }
 }
 
-// Multiple Plex frames can describe the same item while the first handler is
-// still waiting on provider requests. Join that work, but retain one trailing
-// refresh so a genuine state change that arrives during it is not lost. The
-// state fingerprint above then drops a repeated same-state refresh without
-// repeating the provider fan-out.
-async function handlePlexLibraryItemChange(ratingKey, metadataOverride = null) {
+async function handlePlexLibraryItemChange(ratingKey, itemOrContext = null, maybeContext = null) {
   const normalizedRatingKey = String(ratingKey || "").trim();
   if (!normalizedRatingKey) return;
+  const isContextOnly = !maybeContext
+    && itemOrContext
+    && typeof itemOrContext === "object"
+    && !itemOrContext.ratingKey
+    && !itemOrContext.type
+    && ("connectionId" in itemOrContext || "config" in itemOrContext);
+  const metadataOverride = isContextOnly ? null : itemOrContext;
+  const context = isContextOnly ? itemOrContext : maybeContext;
+  const tenantKey = getActiveUserName() || "admin";
+  const connKey = String(context?.connectionId || context?.config?.connectionId || "plex").trim() || "plex";
+  const inflightKey = `${tenantKey}:${connKey}:${normalizedRatingKey}`;
 
-  const active = plexNotificationInFlight.get(normalizedRatingKey);
+  const active = plexNotificationInFlight.get(inflightKey);
   if (active) {
     active.needsRefresh = true;
     if (metadataOverride) active.latestMetadata = metadataOverride;
+    if (context) active.latestContext = context;
     return active.promise;
   }
 
-  const entry = {
-    latestMetadata: metadataOverride,
-    needsRefresh: false,
-    promise: null,
-  };
+  const entry = { latestMetadata: metadataOverride, latestContext: context, needsRefresh: false, promise: null };
   entry.promise = (async () => {
     let nextMetadataOverride = metadataOverride;
+    let nextContext = context;
     while (true) {
       entry.needsRefresh = false;
       entry.latestMetadata = null;
-      const result = await processPlexLibraryItemChange(normalizedRatingKey, nextMetadataOverride);
+      const result = await processPlexLibraryItemChange(normalizedRatingKey, nextMetadataOverride, nextContext);
       if (!entry.needsRefresh) return result;
       nextMetadataOverride = entry.latestMetadata;
+      nextContext = entry.latestContext || nextContext;
     }
   })();
-  plexNotificationInFlight.set(normalizedRatingKey, entry);
+  plexNotificationInFlight.set(inflightKey, entry);
   try {
     return await entry.promise;
   } finally {
-    if (plexNotificationInFlight.get(normalizedRatingKey) === entry) {
-      plexNotificationInFlight.delete(normalizedRatingKey);
-    }
+    if (plexNotificationInFlight.get(inflightKey) === entry) plexNotificationInFlight.delete(inflightKey);
   }
 }
 
+const runInTenantContext = (cfg, fn) => (cfg?.tenant ? runWithUserContext(cfg.tenant, fn) : fn());
+
 export function startPlexNotificationListener() {
   if (!plexNotificationListener) {
-    plexNotificationListener = createPlexNotificationListener({
-      getPlexConfig: async () => {
-        const config = await loadMediaConfig();
-        return config?.plex || null;
-      },
+    plexNotificationListener = createPlexNotificationListenerPool({
+      getPlexConfigs: collectAllTenantPlexConfigs,
       onLibraryItemChange: handlePlexLibraryItemChange,
-      // Plex pushes a "playing" notification over this same socket the instant a
-      // session starts, pauses, resumes, or stops (and periodically while it plays).
-      // Poking the live session poller here means Plex's Now Playing state updates
-      // as soon as that arrives, instead of waiting for the poller's own timer.
+      onPlayingFrame: (entries, cfg) => handlePlexWsPlayingFrames(entries, cfg, { onActivity: pokeLiveSessionPoller }),
       onPlaySessionActivity: pokeLiveSessionPoller,
+      onDisconnect: (cfg) => clearPlexWsSessions(cfg?.connectionId || ""),
+      runInContext: runInTenantContext,
       logger: console.log,
     });
   }
@@ -1076,27 +1058,30 @@ async function checkPlexUnwatchedFast(plexConfig) {
   const activeOperation = activeSyncOperation(restoreRuntime);
   if (activeOperation && activeOperation.kind !== SYNC_OPERATION_SCHEDULED) return false;
 
+  const config = await loadMediaConfig().catch(() => null);
+  const totalPlex = Math.max(1, listEffectiveServerConnections(config || {}, { provider: "plex" }).length);
+  const connId = String(plexConfig.connectionId || "").trim();
+  const realConnId = isRealPlexConnectionId(connId) ? connId : "";
+  const serverId = String(plexConfig.serverId || "").trim();
   const loopStore = createLoopStore();
-  const plexWasConfirmedWatched = (record) => {
-    if (String(record.source || "").toLowerCase().startsWith("plex")) return true;
-    const telemetry = String(record.sync_dispatch_telemetry || "").toLowerCase();
-    return /target plex status:\s*(fulfilled|success)/.test(telemetry);
-  };
   const records = (await listRecentlyUpdatedTrackedWatchRows({ limit: 50, includeScheduled: true })).filter(
-    (record) => plexWasConfirmedWatched(record),
+    (record) => wasConfirmedWatchedOnConnection(record, "plex", plexConfig, totalPlex),
   ).slice(0, 10);
 
   for (const record of records) {
     try {
-      // The row's numbers are aired numbers; Plex may number the show differently.
       const target = plexUnwatchCheckTarget(record);
       if (target.skip) continue;
+      const recConnId = String(record.source_connection_id || "").trim();
+      const targetItemId = target.itemId && (!realConnId || !recConnId || recConnId === realConnId) ? target.itemId : "";
       const media = {
         title: record.title,
         type: record.media_type,
         source: "plex",
+        sourceConnectionId: realConnId,
+        sourceServerId: serverId,
         isValid: true,
-        itemId: target.itemId,
+        ...(targetItemId ? { itemId: targetItemId } : {}),
         ids: {
           imdb: record.imdb_id || undefined,
           tmdb: record.tmdb_id || undefined,
@@ -1107,60 +1092,41 @@ async function checkPlexUnwatchedFast(plexConfig) {
         watchProvenance: record.watch_provenance || null,
       };
 
-      let plexItem = media.itemId
-        ? await fetchPlexMetadataItem(plexConfig, media.itemId).catch(() => null)
+      let plexItem = targetItemId
+        ? await fetchPlexMetadataItem(plexConfig, targetItemId).catch(() => null)
         : await findPlexItem(plexConfig, media);
-      if (plexItem && !media.itemId && !(Number(plexItem.viewCount) > 0)) {
+      if (plexItem && !targetItemId && !(Number(plexItem.viewCount) > 0)) {
         const itemKey = plexItem.ratingKey || plexItem.key;
-        if (itemKey) {
-          plexItem = await fetchPlexMetadataItem(plexConfig, itemKey).catch(() => null);
-        }
+        if (itemKey) plexItem = await fetchPlexMetadataItem(plexConfig, itemKey).catch(() => null);
       }
       if (plexItem) {
         syncPlexCachedEpisodeState(plexConfig, plexItem);
-        // A metadata lookup without account-scoped user data is not evidence
-        // of an unwatch. Only an explicit numeric viewCount of zero can
-        // trigger the unwatch repair; otherwise a provider response that
-        // omitted viewCount would erase a freshly imported watch.
         const viewCount = Number(plexItem.viewCount);
         if (!Number.isFinite(viewCount)) continue;
-        const isWatched = viewCount > 0;
-        if (!isWatched) {
+        if (viewCount <= 0) {
           if (plexConfig.libraryMonitoringEnforced
-            && !(await resolveItemLibraryMembership("plex", plexConfig, plexItem, { lane: "sync" })).allowed) continue;
-          const plexMedia = { ...media, itemId: plexItem.ratingKey || plexItem.key || undefined };
-          const config = await loadMediaConfig().catch(() => null);
+            && !(await resolveItemLibraryMembership("plex", config || plexConfig, plexItem, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed) continue;
+          const itemId = String(plexItem.ratingKey || plexItem.key || "").trim();
+          const plexMedia = attachNativeProviderItemId(
+            { ...media, itemId: itemId || undefined },
+            "plex",
+            itemId,
+            { connectionId: realConnId, serverId },
+          );
           const priorPlaystate = await getPlaystateForMedia(plexMedia).catch(() => null);
-          const hasPlaybackEvidence = await hasRecentPlexThresholdPlayback(plexMedia);
-          if (shouldRepairRecentPlexUnwatch({
-            playstate: priorPlaystate,
-            viewOffset: plexItem.viewOffset,
-            hasPlaybackEvidence,
-          })) {
+          const hasPlaybackEvidence = await hasRecentPlexThresholdPlayback(plexMedia, realConnId);
+          if (shouldRepairRecentPlexUnwatch({ playstate: priorPlaystate, viewOffset: plexItem.viewOffset, hasPlaybackEvidence })) {
             console.log("Plex adaptive poller: held back transient unwatch after threshold playback; restoring watched state", {
-              title: record.title,
-              ratingKey: plexMedia.itemId,
-              viewOffset: Number(plexItem.viewOffset || 0),
+              title: record.title, ratingKey: plexMedia.itemId, viewOffset: Number(plexItem.viewOffset || 0),
             });
-            // Explicitly live, not a historical replay: this restores a watch
-            // that just happened with threshold playback evidence and that Plex
-            // itself dropped. Letting it default to historical would leave Plex
-            // stuck unwatched after its own glitch whenever the user has turned
-            // historical Plex sync off.
             await syncCanonicalPlaystate({ ...plexMedia, syncIntent: "live" }, config, loopStore, "watched", { includeTrackers: false }).catch((error) => {
-              console.error("Plex adaptive poller: failed to restore watched state after transient unwatch", {
-                title: record.title,
-                ratingKey: plexMedia.itemId,
-                error,
-              });
+              console.error("Plex adaptive poller: failed to restore watched state after transient unwatch", { title: record.title, ratingKey: plexMedia.itemId, error });
             });
             await deletePlaybackProgress(plexMedia).catch(() => null);
             continue;
           }
-          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(plexMedia, "plex", loopStore).catch(() => 0);
-          if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) {
-            continue;
-          }
+          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(plexMedia, "plex", loopStore, { connectionId: realConnId }).catch(() => 0);
+          if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) continue;
 
           console.log("Plex adaptive poller: item marked unwatched, storing and propagating", { title: record.title });
           const result = await applyUnwatchedTransition(plexMedia, config, loopStore, { recordId: record.id });
@@ -1192,14 +1158,12 @@ let plexAdaptivePoller = null;
 
 export function startPlexAdaptivePoller() {
   if (!plexAdaptivePoller) {
-    plexAdaptivePoller = createPlexAdaptivePoller({
-      getPlexConfig: async () => {
-        const config = await loadMediaConfig();
-        return config?.plex || null;
-      },
+    plexAdaptivePoller = createPlexAdaptivePollerPool({
+      getPlexConfigs: collectAllTenantPlexConfigs,
       onLibraryItemChange: handlePlexLibraryItemChange,
       checkUnwatched: checkPlexUnwatchedFast,
-      isNotificationConnected: () => plexNotificationListener?.isConnected() ?? false,
+      isNotificationConnected: (poolKey) => plexNotificationListener?.isConnected(poolKey) ?? false,
+      runInContext: runInTenantContext,
       logger: console.log,
     });
   }
@@ -1218,8 +1182,8 @@ export function stopPlexAdaptivePoller() {
   plexAdaptivePoller?.stop();
 }
 
-export function pokePlexAdaptivePoller() {
-  plexAdaptivePoller?.poke();
+export function pokePlexAdaptivePoller(connectionId = "") {
+  plexAdaptivePoller?.poke(connectionId);
 }
 
 // ---------------------------------------------------------------------------

@@ -22,6 +22,7 @@
 // provider adapter can enforce the matrix without creating an import cycle.
 
 import { plexHistoricalWatchedSyncEnabled } from "./tuning.js";
+import { getConnectionConfig, isConnectionHistoricalWatchedEnabled } from "./connectionConfig.js";
 
 // Intent is always explicit. It is never inferred from how old a timestamp
 // looks: a user can create a current action carrying a manually selected date,
@@ -94,7 +95,17 @@ export function resolveWatchSyncIntent(media = {}) {
   return INTENT_BY_SOURCE[source] || DEFAULT_WATCH_SYNC_INTENT;
 }
 
-export function plexHistoricalSyncAllowed() {
+export function plexHistoricalSyncAllowed({ config = null, connectionId = "" } = {}) {
+  const connId = String(connectionId || "").trim();
+  if (config && connId) {
+    const conn = getConnectionConfig(config, connId);
+    if (conn && typeof conn.historicalWatchedSync === "boolean") {
+      return isConnectionHistoricalWatchedEnabled(config, connId);
+    }
+    if (config?.tuning?.plexHistoricalWatchedSync !== undefined && config?.tuning?.plexHistoricalWatchedSync !== null) {
+      return isConnectionHistoricalWatchedEnabled(config, connId);
+    }
+  }
   return plexHistoricalWatchedSyncEnabled() !== false;
 }
 
@@ -106,7 +117,13 @@ export function plexHistoricalSyncAllowed() {
  * removing a watch that should not be there must always be able to reach every
  * provider.
  */
-export function watchTargetPolicy({ target, intent = DEFAULT_WATCH_SYNC_INTENT, state = "watched" } = {}) {
+export function watchTargetPolicy({
+  target,
+  connectionId = "",
+  config = null,
+  intent = DEFAULT_WATCH_SYNC_INTENT,
+  state = "watched",
+} = {}) {
   const normalizedTarget = String(target || "").trim().toLowerCase();
   const normalizedState = String(state || "watched").trim().toLowerCase();
   const resolvedIntent = normalizeWatchSyncIntent(intent) || DEFAULT_WATCH_SYNC_INTENT;
@@ -116,7 +133,7 @@ export function watchTargetPolicy({ target, intent = DEFAULT_WATCH_SYNC_INTENT, 
     return { decision: TARGET_DECISIONS.SEND, retryable: true, detail: "" };
   }
   if (!isHistoricalWatchIntent(resolvedIntent)) return { decision: TARGET_DECISIONS.SEND, retryable: true, detail: "" };
-  if (plexHistoricalSyncAllowed()) return { decision: TARGET_DECISIONS.SEND, retryable: true, detail: "" };
+  if (plexHistoricalSyncAllowed({ config, connectionId })) return { decision: TARGET_DECISIONS.SEND, retryable: true, detail: "" };
   return { decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, retryable: false, detail: PLEX_POLICY_SKIP_DETAIL };
 }
 
@@ -124,9 +141,25 @@ export function watchTargetPolicy({ target, intent = DEFAULT_WATCH_SYNC_INTENT, 
 // The adapter guard is deliberately redundant with the orchestrator's target
 // filtering: a future entry point that reaches the client directly must not be
 // able to send a historical Plex update the user has disabled.
-export function plexHistoricalWatchedAllowed(media = {}) {
-  return watchTargetPolicy({ target: "plex", intent: resolveWatchSyncIntent(media), state: "watched" })
-    .decision === TARGET_DECISIONS.SEND;
+export function plexHistoricalWatchedAllowed(media = {}, options = {}) {
+  const resolvedIntent = resolveWatchSyncIntent(media);
+  if (typeof media?.targetHistoricalWatchedSync === "boolean" && isHistoricalWatchIntent(resolvedIntent)) {
+    return media.targetHistoricalWatchedSync;
+  }
+  let config = options?.config || null;
+  let connectionId = String(options?.connectionId || "").trim();
+  if (!config && options && typeof options === "object" && "historicalWatchedSync" in options) {
+    const connKey = String(options.connectionId || "plex").trim();
+    config = { connections: { [connKey]: options } };
+    connectionId = connKey;
+  }
+  return watchTargetPolicy({
+    target: "plex",
+    connectionId,
+    config,
+    intent: resolvedIntent,
+    state: "watched",
+  }).decision === TARGET_DECISIONS.SEND;
 }
 
 /**

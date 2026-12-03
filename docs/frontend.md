@@ -824,6 +824,8 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Connection label formatting | `modules/settings.js` |
 | Shared settings modal, picker, and card-grid primitives | `modules/settings-ui.js` |
 | Media-server and metadata-provider settings cards/modals | `modules/settings-services.js` |
+| Unified multi-server Settings UI (server cards, Add Media Server picker, Plex multi-server OAuth picker, per-server edit modal) | `modules/settings-servers.js` (imported by `modules/settings-services.js`) |
+| Multi-server normalization, disambiguation labels/tooltips, app links, and dispatch target states | `modules/server-disambiguation.js` (core graph leaf helper, preloaded in `index.html`) |
 | Personal Rating Sync settings, provider directions, status polling, and manual actions | `modules/rating-sync-settings.js` |
 | Anonymous daily check: Settings → General → Privacy switch, exact payload, and the one-time question | `modules/install-check.js` |
 | Flat settings routes, landing list, sidebar, help panels, and clean path routing (`/settings/media-servers`, `/settings/sync`, etc.) | `modules/settings-shell.js` |

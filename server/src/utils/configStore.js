@@ -15,9 +15,9 @@ import {
   WATCH_IMPORT_MODES,
 } from "./tuning.js";
 import { normalizeSyncRoles, validateSyncRolesSection, normalizeAuthority } from "./syncRoles.js";
-import { getMediaConnection, resolveConnectedProviderConfig } from "./mediaConnectionRepo.js";
-import { applyAdminLinkedProviders, publicLinkedState } from "./linkedProviderConfig.js";
-import { getValidPlexServerToken, getValidPlexToken } from "./plexTokenManager.js";
+import { getMediaConnection, getMediaConnectionById, listMediaConnections, resolveConnectedProviderConfig, resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
+import { applyAdminLinkedProviders, publicLinkedState, resolveAdminLinkedConnections } from "./linkedProviderConfig.js";
+import { refreshAllPlexTokens } from "./plexTokenManager.js";
 import { activityGroupKeyFor, activityGroupMediaType, activityGroupTitleFromRecord, activityItemKeyFor } from "./syncActivityIdentity.js";
 import { brandEnv } from "./brandEnv.js";
 import { normalizeSeasonSource } from "./seasonSource.js";
@@ -31,7 +31,20 @@ import {
   normalizeLibraryMonitoringProvider,
   normalizeLibraryMonitoringSection,
   publicLibraryMonitoringConfig,
+  registerLibrarySelectionPersistence,
 } from "./librarySelection.js";
+import {
+  hydrateRuntimeConnections,
+  normalizeConnectionEntry,
+  normalizeConnectionsMap,
+  normalizeConnectionScopedFields,
+  normalizeRatingSyncConnections,
+  normalizeSyncScopeWithConnections,
+  normalizeUpNextMirrorByConnection,
+  PACING_PROFILES,
+  publicConnectionsConfig,
+  stripRuntimeConnectionSecrets,
+} from "./connectionConfig.js";
 const SETTINGS_ID = "mediaConfig";
 const RUNTIME_ID = "main";
 export const SHARED_PROVIDER_KEY_SECTIONS = Object.freeze(["tmdb", "fanart", "tvdb", "youtube", "omdb"]);
@@ -110,11 +123,7 @@ function envEnabled(name) {
 }
 
 export function normalizeSyncScope(scope = {}) {
-  const allowedServers = ["plex", "emby", "jellyfin"];
-  const servers = Array.isArray(scope.servers) ? scope.servers.map((value) => String(value).toLowerCase()).filter((value) => allowedServers.includes(value)) : [];
-  const libraries = Array.isArray(scope.libraries) ? scope.libraries.filter((value) => value && allowedServers.includes(String(value.server).toLowerCase()) && String(value.id || "").trim()).map((value) => ({ server: String(value.server).toLowerCase(), id: String(value.id).trim(), name: String(value.name || "").trim() })) : [];
-  const mediaTypes = Array.isArray(scope.mediaTypes) ? scope.mediaTypes.map((value) => String(value).toLowerCase()).filter((value) => ["movie", "episode"].includes(value)) : [];
-  return { servers, libraries, mediaTypes, watchedAfter: String(scope.watchedAfter || ""), watchedBefore: String(scope.watchedBefore || ""), maxChanges: Math.max(0, Math.round(Number(scope.maxChanges) || 0)) };
+  return normalizeSyncScopeWithConnections(scope);
 }
 
 export function normalizePacing(section = {}) {
@@ -138,6 +147,7 @@ export function normalizeRatingSyncSection(section = {}) {
     initialSyncMode: "import",
     conflictPolicy: "local_wins",
     providers,
+    connections: normalizeRatingSyncConnections(section.connections || {}),
   };
 }
 
@@ -188,6 +198,7 @@ export function normalizeUpNextSyncSection(section = {}) {
         placement: ["top", "bottom"].includes(row.placement) ? row.placement : "normal",
       })),
     mirror: Object.fromEntries(["plex", "emby", "jellyfin"].map((provider) => [provider, raw.mirror?.[provider] === true])),
+    mirrorByConnection: normalizeUpNextMirrorByConnection(raw.mirrorByConnection || {}),
   };
 }
 
@@ -312,6 +323,7 @@ export function mergeEnvDefaults(stored = {}) {
   merged.upNextSync = normalized.upNextSync;
   merged.nowPlaying = normalized.nowPlaying;
   merged.libraryMonitoring = normalized.libraryMonitoring;
+  merged.connections = normalized.connections;
 
   for (const section of ["plex", "emby", "jellyfin"]) {
     if (hasConfiguredFields(normalized[section])) {
@@ -325,7 +337,7 @@ export function mergeEnvDefaults(stored = {}) {
 }
 
 export function normalizeStoredConfig(stored = {}) {
-  return {
+  const base = {
     publicBaseUrl: normalizePublicBaseUrl(stored.publicBaseUrl || ""),
     plex: {
       baseUrl: trimTrailingSlash(stored.plex?.baseUrl || stored.plex?.url || ""),
@@ -397,8 +409,10 @@ export function normalizeStoredConfig(stored = {}) {
     upNextSync: normalizeUpNextSyncSection(stored.upNextSync || {}),
     nowPlaying: normalizeNowPlayingSection(stored.nowPlaying || {}),
     libraryMonitoring: normalizeLibraryMonitoringSection(stored.libraryMonitoring || {}),
+    connections: normalizeConnectionsMap(stored.connections || {}),
     metadata: { seasonSource: normalizeSeasonSource(stored.metadata?.seasonSource), anidbEnabled: stored.metadata?.anidbEnabled === true },
   };
+  return { ...base, ...normalizeConnectionScopedFields(base) };
 }
 
 const selectSettingsStmt = db.prepare("SELECT data, updated_at FROM settings WHERE id = ?");
@@ -516,20 +530,26 @@ export async function loadMediaConfig({ resolveConnections = true } = {}) {
     cached.base = structuredClone(merged);
   }
   if (resolveConnections) {
-    const plexConnection = getMediaConnection("plex");
-    if (merged.plex.authMode === "account" && ["plex_jwt", "plex_managed_jwt"].includes(plexConnection?.authKind)) {
-      // Proactive refresh and expired-token cold-start recovery happen before
-      // the first caller receives a Plex client configuration.
-      await getValidPlexToken();
-      await getValidPlexServerToken();
+    const activeMeta = listMediaConnections();
+    const hasPlexJwt = activeMeta.some((conn) => conn.provider === "plex" && ["plex_jwt", "plex_managed_jwt"].includes(conn.authKind));
+    if (merged.plex.authMode === "account" && hasPlexJwt) {
+      // Proactive refresh and expired-token cold-start recovery happen for
+      // every active managed Plex connection before callers receive configs.
+      await refreshAllPlexTokens();
     }
     for (const provider of ["plex", "emby", "jellyfin"]) {
       if (merged[provider].authMode === "manual") continue;
       merged[provider] = resolveConnectedProviderConfig(provider, merged[provider]);
     }
+    let linkedConnections = [];
     // A linked user without a personal Emby/Jellyfin connection uses the
     // administrator's, resolved here at run time and never saved.
-    if (nonAdminTenant) await applyAdminLinkedProviders(merged, loadMediaConfig);
+    if (nonAdminTenant) {
+      await applyAdminLinkedProviders(merged, loadMediaConfig);
+      linkedConnections = await resolveAdminLinkedConnections(merged, loadMediaConfig);
+    }
+    const activeConnections = listMediaConnections({ includeCredential: true });
+    merged.connections = hydrateRuntimeConnections(merged, { activeConnections, linkedConnections });
   }
   if (!nonAdminTenant) {
     applyTuningConfig(merged.tuning);
@@ -573,6 +593,7 @@ export function publicMediaConfig(config = {}) {
       serverId: config?.jellyfin?.serverId || jellyfinConn?.serverId || "",
     },
   };
+  const activeConnections = listMediaConnections();
   return {
     mediaAuthEnabled: mediaAccountAuthEnabled(),
     publicBaseUrl: normalized.publicBaseUrl,
@@ -605,6 +626,7 @@ export function publicMediaConfig(config = {}) {
       sync: normalized.jellyfin.sync,
       connection: jellyfinConn,
     },
+    connections: publicConnectionsConfig(config, activeConnections),
     seerr: {
       configured: Boolean(normalized.seerr.apiKey && normalized.seerr.baseUrl && !normalized.seerr.disabled),
       baseUrl: normalized.seerr.baseUrl,
@@ -703,15 +725,83 @@ function mergeSection(existing = {}, incoming, secretFields = [], { urlField = "
   return merged;
 }
 
-function mergeRatingSyncSection(existing = {}, incoming) {
-  if (!incoming) return existing;
+function mergeRatingSyncSection(existing = {}, incoming, { clearedConnectionIds = [] } = {}) {
+  if (!incoming && !clearedConnectionIds.length) return existing;
+  const nextConnections = { ...(existing.connections || {}), ...(incoming?.connections || {}) };
+  for (const id of clearedConnectionIds) delete nextConnections[id];
   return {
     ...existing,
-    ...incoming,
+    ...(incoming || {}),
     providers: {
       ...(existing.providers || {}),
-      ...(incoming.providers || {}),
+      ...(incoming?.providers || {}),
     },
+    connections: nextConnections,
+  };
+}
+
+function mergeUpNextSyncSection(existing = {}, incoming, { clearedConnectionIds = [] } = {}) {
+  if (!incoming && !clearedConnectionIds.length) return existing;
+  const nextMirrorByConn = { ...(existing.mirrorByConnection || {}), ...(incoming?.mirrorByConnection || {}) };
+  for (const id of clearedConnectionIds) delete nextMirrorByConn[id];
+  return {
+    ...existing,
+    ...(incoming || {}),
+    mirror: {
+      ...(existing.mirror || {}),
+      ...(incoming?.mirror || {}),
+    },
+    mirrorByConnection: nextMirrorByConn,
+  };
+}
+
+function mergeConnectionsSection(existingConnections = {}, incomingConnections, existingConfig = {}) {
+  const merged = { ...(existingConnections || {}) };
+  const clearedRatingIds = [];
+  const clearedMirrorIds = [];
+  if (incomingConnections && typeof incomingConnections === "object" && !Array.isArray(incomingConnections)) {
+    for (const [rawId, incomingEntry] of Object.entries(incomingConnections)) {
+      const connId = String(incomingEntry?.connectionId || rawId || "").trim();
+      if (!connId) continue;
+      if (incomingEntry === null) {
+        delete merged[connId];
+        clearedRatingIds.push(connId);
+        clearedMirrorIds.push(connId);
+        continue;
+      }
+      if (typeof incomingEntry !== "object" || Array.isArray(incomingEntry)) continue;
+      const prev = merged[connId];
+      const dbConn = !prev?.provider || prev?.serverOwned == null ? getMediaConnectionById(connId, { includeDisabled: true }) : null;
+      const providerHint = prev?.provider || dbConn?.provider || "";
+      const seedPrimary = !prev && providerHint && resolveDefaultConnectionId(providerHint) === connId
+        ? {
+            disabled: Boolean(existingConfig?.[providerHint]?.disabled),
+            sync: existingConfig?.[providerHint]?.sync || {},
+          }
+        : {};
+      const base = prev || seedPrimary;
+      if (incomingEntry.ratingSync === null) clearedRatingIds.push(connId);
+      if (incomingEntry.upNextMirror === null) clearedMirrorIds.push(connId);
+      merged[connId] = normalizeConnectionEntry(
+        {
+          ...base,
+          ...incomingEntry,
+          connectionId: connId,
+          pacing: incomingEntry.pacing ? { ...(base.pacing || {}), ...incomingEntry.pacing } : base.pacing,
+          sync: incomingEntry.sync ? { ...(base.sync || {}), ...incomingEntry.sync } : base.sync,
+        },
+        {
+          providerHint,
+          serverOwned: prev?.serverOwned ?? dbConn?.serverOwned ?? null,
+          connectionIdHint: connId,
+        },
+      );
+    }
+  }
+  return {
+    connections: stripRuntimeConnectionSecrets(merged),
+    clearedRatingIds,
+    clearedMirrorIds,
   };
 }
 
@@ -746,6 +836,21 @@ export async function mergeIncomingConfig(config = {}) {
   // Never merge from the runtime adapter: it contains a decrypted connection
   // token and would copy that token back into the general settings JSON.
   const existing = await loadMediaConfig({ resolveConnections: false }).catch(() => normalizeStoredConfig({}));
+  const { connections, clearedRatingIds, clearedMirrorIds } = mergeConnectionsSection(existing.connections, config.connections, existing);
+  if (config.ratingSync?.connections && typeof config.ratingSync.connections === "object") {
+    for (const [connId, mode] of Object.entries(config.ratingSync.connections)) {
+      if (connections[connId] && config.connections?.[connId]?.ratingSync === undefined) {
+        connections[connId] = normalizeConnectionEntry({ ...connections[connId], ratingSync: mode }, { connectionIdHint: connId });
+      }
+    }
+  }
+  if (config.upNextSync?.mirrorByConnection && typeof config.upNextSync.mirrorByConnection === "object") {
+    for (const [connId, mirrorVal] of Object.entries(config.upNextSync.mirrorByConnection)) {
+      if (connections[connId] && config.connections?.[connId]?.upNextMirror === undefined && typeof mirrorVal === "boolean") {
+        connections[connId] = normalizeConnectionEntry({ ...connections[connId], upNextMirror: mirrorVal }, { connectionIdHint: connId });
+      }
+    }
+  }
   return normalizeStoredConfig({
     publicBaseUrl: config.publicBaseUrl ?? existing.publicBaseUrl,
     plex: { ...mergeSection(existing.plex, config.plex, ["token"], { urlField: "baseUrl" }), ...(String(config.plex?.token || "").trim() ? { legacyFallbackDisabled: false } : {}) },
@@ -762,10 +867,11 @@ export async function mergeIncomingConfig(config = {}) {
     syncScope: mergeSection(existing.syncScope, config.syncScope, []),
     authority: mergeSection(existing.authority, config.authority, []),
     pacing: mergeSection(existing.pacing, config.pacing, []),
-    ratingSync: mergeRatingSyncSection(existing.ratingSync, config.ratingSync),
+    ratingSync: mergeRatingSyncSection(existing.ratingSync, config.ratingSync, { clearedConnectionIds: clearedRatingIds }),
     watchlistSync: mergeWatchlistSyncSection(existing.watchlistSync, config.watchlistSync),
-    upNextSync: mergeSection(existing.upNextSync, config.upNextSync, []),
+    upNextSync: mergeUpNextSyncSection(existing.upNextSync, config.upNextSync, { clearedConnectionIds: clearedMirrorIds }),
     nowPlaying: mergeSection(existing.nowPlaying, config.nowPlaying, []),
+    connections,
     libraryMonitoring: (() => {
       const nextMonitoring = normalizeLibraryMonitoringSection(existing.libraryMonitoring);
       for (const provider of ["plex", "emby", "jellyfin"]) {
@@ -798,6 +904,7 @@ export async function saveMediaConfig(config) {
     || before.customFallbackSort !== normalized.upNextSync.customFallbackSort
     || JSON.stringify(before.showOverrides) !== JSON.stringify(normalized.upNextSync.showOverrides)
     || JSON.stringify(before.mirror) !== JSON.stringify(normalized.upNextSync.mirror)
+    || JSON.stringify(before.mirrorByConnection) !== JSON.stringify(normalized.upNextSync.mirrorByConnection)
     || JSON.stringify(before.customOrder) !== JSON.stringify(normalized.upNextSync.customOrder);
   const now = Date.now();
   if (isNonAdminTenantContext()) {
@@ -870,11 +977,73 @@ export function getStoredLibraryMonitoringRevision(provider) {
   return normalizeLibraryMonitoringProvider(stored?.libraryMonitoring?.[provider]).revision;
 }
 
-export function saveProviderLibraryMonitoring(provider, selection = {}, { expectedRevision } = {}) {
+export function saveConnectionLibraryMonitoring(connectionId, selection = {}, { expectedRevision, provider: providerHint = "" } = {}) {
+  const connId = String(connectionId || "").trim();
+  if (!connId) throw new Error("Connection ID is required");
+  const dbConn = connId.startsWith("legacy:") ? null : getMediaConnectionById(connId, { includeDisabled: true });
+  const fallbackProvider = connId.startsWith("legacy:") ? connId.slice("legacy:".length).toLowerCase() : String(providerHint || "").trim().toLowerCase();
+  let effectiveProvider = dbConn?.provider || fallbackProvider;
+  const saved = db.transaction(() => {
+    const stored = parseJson(selectSettingsStmt.get(SETTINGS_ID)?.data, {}) || {};
+    const connections = normalizeConnectionsMap(stored.connections || {});
+    const monitoring = normalizeLibraryMonitoringSection(stored.libraryMonitoring);
+    if (!effectiveProvider) effectiveProvider = connections[connId]?.provider || "";
+    const hasProvider = ["plex", "emby", "jellyfin"].includes(effectiveProvider);
+    const isPrimary = Boolean(hasProvider && (connId === resolveDefaultConnectionId(effectiveProvider) || connId === `legacy:${effectiveProvider}`));
+    const current = connections[connId]?.libraryMonitoring
+      || (isPrimary ? monitoring[effectiveProvider] : normalizeLibraryMonitoringProvider({}));
+    if (expectedRevision !== undefined && expectedRevision !== current.revision) {
+      throw Object.assign(new Error("Library monitoring settings changed in another session. Refresh and try again."), {
+        status: 409,
+        code: "LIBRARY_SELECTION_CONFLICT",
+        currentRevision: current.revision,
+      });
+    }
+    const next = normalizeLibraryMonitoringProvider({
+      ...selection,
+      revision: Math.max(current.revision + 1, Number(selection?.revision) || 0),
+      updatedAt: Number(selection?.updatedAt) || Date.now(),
+    });
+    const existingConn = connections[connId];
+    const seedPrimary = !existingConn && isPrimary && hasProvider
+      ? {
+          disabled: Boolean(stored[effectiveProvider]?.disabled),
+          sync: stored[effectiveProvider]?.sync || {},
+        }
+      : {};
+    connections[connId] = normalizeConnectionEntry(
+      {
+        ...(existingConn || seedPrimary),
+        connectionId: connId,
+        provider: effectiveProvider,
+        serverId: next.serverId || dbConn?.serverId || existingConn?.serverId || "",
+        serverName: next.serverName || dbConn?.serverName || existingConn?.serverName || "",
+        serverOwned: dbConn?.serverOwned ?? existingConn?.serverOwned ?? null,
+        libraryMonitoring: next,
+      },
+      { providerHint: effectiveProvider, serverOwned: dbConn?.serverOwned ?? null, connectionIdHint: connId },
+    );
+    if (isPrimary && hasProvider) monitoring[effectiveProvider] = next;
+    upsertSettingsStmt.run(SETTINGS_ID, toJson({ ...stored, connections, libraryMonitoring: monitoring }), Date.now());
+    return next;
+  }).immediate();
+  invalidateLibraryMembershipCache({ provider: effectiveProvider, serverId: saved.serverId });
+  return saved;
+}
+
+export function saveProviderLibraryMonitoring(provider, selection = {}, { expectedRevision, connectionId } = {}) {
+  if (connectionId) {
+    return saveConnectionLibraryMonitoring(connectionId, selection, { expectedRevision, provider });
+  }
   const normalizedProvider = String(provider || "").trim().toLowerCase();
   if (!["plex", "emby", "jellyfin"].includes(normalizedProvider)) {
+    if (String(provider || "").trim()) {
+      return saveConnectionLibraryMonitoring(provider, selection, { expectedRevision });
+    }
     throw new Error("Unsupported media provider");
   }
+  const primaryConnId = resolveDefaultConnectionId(normalizedProvider);
+  const primaryDbConn = primaryConnId ? getMediaConnectionById(primaryConnId, { includeDisabled: true }) : null;
   const saved = db.transaction(() => {
     const stored = parseJson(selectSettingsStmt.get(SETTINGS_ID)?.data, {}) || {};
     const monitoring = normalizeLibraryMonitoringSection(stored.libraryMonitoring);
@@ -892,12 +1061,38 @@ export function saveProviderLibraryMonitoring(provider, selection = {}, { expect
       updatedAt: Number(selection?.updatedAt) || Date.now(),
     });
     monitoring[normalizedProvider] = next;
-    upsertSettingsStmt.run(SETTINGS_ID, toJson({ ...stored, libraryMonitoring: monitoring }), Date.now());
+    const nextStored = { ...stored, libraryMonitoring: monitoring };
+    if (primaryConnId) {
+      const connections = normalizeConnectionsMap(stored.connections || {});
+      const existingPrimary = connections[primaryConnId];
+      const seedPrimary = !existingPrimary
+        ? {
+            disabled: Boolean(stored[normalizedProvider]?.disabled),
+            sync: stored[normalizedProvider]?.sync || {},
+          }
+        : {};
+      connections[primaryConnId] = normalizeConnectionEntry(
+        {
+          ...(existingPrimary || seedPrimary),
+          connectionId: primaryConnId,
+          provider: normalizedProvider,
+          serverId: next.serverId || primaryDbConn?.serverId || existingPrimary?.serverId || "",
+          serverName: next.serverName || primaryDbConn?.serverName || existingPrimary?.serverName || "",
+          serverOwned: primaryDbConn?.serverOwned ?? existingPrimary?.serverOwned ?? null,
+          libraryMonitoring: next,
+        },
+        { providerHint: normalizedProvider, serverOwned: primaryDbConn?.serverOwned ?? null, connectionIdHint: primaryConnId },
+      );
+      nextStored.connections = connections;
+    }
+    upsertSettingsStmt.run(SETTINGS_ID, toJson(nextStored), Date.now());
     return next;
   }).immediate();
   invalidateLibraryMembershipCache({ provider: normalizedProvider });
   return saved;
 }
+
+registerLibrarySelectionPersistence({ saveProviderLibraryMonitoring, saveConnectionLibraryMonitoring });
 
 export function validateConfig(config = {}) {
   const errors = [];
@@ -1005,7 +1200,19 @@ export function validateConfig(config = {}) {
   for (const section of ["plex", "emby", "jellyfin"]) {
     errors.push(...validateSyncRolesSection(config[section]?.sync || {}, `${section}.sync`));
   }
-  if (config.authority?.conflictPolicy === "server" && !["plex", "emby", "jellyfin"].includes(config.authority.server)) {
+  if (config.connections && typeof config.connections === "object" && !Array.isArray(config.connections)) {
+    for (const [connId, entry] of Object.entries(config.connections)) {
+      if (!entry || typeof entry !== "object") continue;
+      if (entry.sync) errors.push(...validateSyncRolesSection(entry.sync, `connections.${connId}.sync`));
+      if (entry.pacing?.profile != null && !PACING_PROFILES.includes(String(entry.pacing.profile))) {
+        errors.push(`connections.${connId}.pacing.profile must be gentle, standard, or fast`);
+      }
+      if (entry.ratingSync != null && !RATING_SYNC_DIRECTIONS.includes(String(entry.ratingSync))) {
+        errors.push(`connections.${connId}.ratingSync must be off, send, receive, or bidirectional`);
+      }
+    }
+  }
+  if (config.authority?.conflictPolicy === "server" && !["plex", "emby", "jellyfin"].includes(config.authority.server) && !String(config.authority.connectionId || "").trim()) {
     errors.push("authority.server is required when conflictPolicy is server");
   }
   if (config.pacing && !["gentle", "standard", "fast"].includes(config.pacing.profile)) {

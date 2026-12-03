@@ -25,13 +25,15 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 />
 
 Tautulli is an optional import source for completed Plex history. Configure its server URL,
-API key, and user, then preview the import before committing it.
+API key, and user, then preview the import before committing it. Plekt fetches up to 50,000
+rows per media type (movies and TV episodes) from Tautulli.
 The saved API key is used only with the saved server address. Enter the key again when
 testing a different address.
 
-Plekt creates a watch-history backup before the import, matches rows by provider identity
-where possible, and keeps ambiguous rows in the preview for review. It does not silently
-overwrite existing watch history.
+Step 3 offers a recommended local watch-history backup (**Create backup (Recommended)** or
+**Skip backup**) before importing. Plekt matches rows by provider identity where possible and
+keeps ambiguous rows in the preview for review. It does not silently overwrite existing watch
+history.
 
 To import each person's history into a separate Emby or Jellyfin account, follow the
 [Plex history migration guide](/docs/move-friends-from-plex-to-emby-or-jellyfin/).

@@ -15,6 +15,7 @@ import {
 } from "./jellyfinClient.js";
 import { runWithConcurrency } from "./concurrency.js";
 import { bumpUpNextVersion, db, parseJson, toJson } from "../db.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { orderCoordinate as canonicalOrderCoordinate, resolveOrderUpNextItem, orderRevision as upNextOrderRevision } from "./episodeOrderUpNext.js";
 import { createPerUserState } from "./perUserState.js";
 
@@ -227,7 +228,7 @@ export async function resolveUpNextProviderItemId(provider, config, item) {
 // Cached for the process lifetime: an episode's runtime does not change.
 async function providerRuntimeMs(provider, config, providerItemId) {
   const { runtimeCache } = lookupStateByUser();
-  const key = `${provider}:${text(config?.baseUrl).toLowerCase()}:${providerItemId}`;
+  const key = `${provider}:${text(config?.connectionId).toLowerCase()}:${text(config?.baseUrl).toLowerCase()}:${providerItemId}`;
   if (runtimeCache.has(key)) return runtimeCache.get(key);
   let runtimeMs = 0;
   try {
@@ -369,17 +370,19 @@ function writeCache(key, providerItemId) {
 }
 
 // An empty provider_item_id is a saved "not in this library" answer.
-function rememberAnswer(key, provider, providerItemId) {
+function rememberAnswer(key, provider, providerItemId, connectionId = null) {
   const now = outageNow();
   const slot = lookupStateByUser();
+  const resolvedConnectionId = connectionId == null ? resolveDefaultConnectionId(provider) : text(connectionId);
   try {
     db.prepare(`
-      INSERT INTO up_next_library_items (lookup_key, provider, provider_item_id, resolved_at)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO up_next_library_items (lookup_key, provider, connection_id, provider_item_id, resolved_at)
+      VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(lookup_key) DO UPDATE SET
+        connection_id = excluded.connection_id,
         provider_item_id = excluded.provider_item_id,
         resolved_at = excluded.resolved_at
-    `).run(key, provider, text(providerItemId), now);
+    `).run(key, provider, resolvedConnectionId, text(providerItemId), now);
     if (now - slot.lastRememberedPrune >= REMEMBERED_PRUNE_INTERVAL_MS) {
       slot.lastRememberedPrune = now;
       db.prepare("DELETE FROM up_next_library_items WHERE resolved_at < ?").run(now - REMEMBERED_TTL_MS);
@@ -608,7 +611,7 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
         // A direct stored id is returned unverified; only a library answer
         // is worth remembering.
         if (!media.provider_item_id && !Object.keys(media.provider_items || {}).length) {
-          rememberAnswer(key, provider, providerItemId);
+          rememberAnswer(key, provider, providerItemId, config?.[provider]?.connectionId ?? null);
         }
         if (providerItemId) providerItems[provider] = [providerItemId];
       } catch {

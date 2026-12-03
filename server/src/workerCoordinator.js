@@ -437,6 +437,8 @@ export function createWorkerCoordinator({ holderId, role }) {
         await setRuntimeState({ startupScanActive: false, startupScanCompletedAt: Date.now() }).catch(() => null);
       }
       stopPlexNotificationListener();
+      stopPlexAdaptivePoller();
+      stopLiveSessionPoller();
       const closingLease = lease;
       await Promise.allSettled([activeTickPromise, activeJobPromise, activeStartupScanPromise].filter(Boolean));
       if (closingLease) releaseSchedulerLease({ holderId, generation: closingLease.generation });

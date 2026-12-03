@@ -227,8 +227,10 @@ test("non-admin settings routes expose profile sections but omit shared settings
     assert.equal(parseSettingsRoute("/settings/tools").kind, "overview");
     assert.equal(parseSettingsRoute("/settings/users").kind, "overview");
     assert.deepEqual(parseSettingsRoute("/settings/media-servers").subPanels, [
-      "media-servers-plex", "media-servers-emby", "media-servers-jellyfin",
+      "media-servers-unified",
     ]);
+    assert.equal(parseSettingsRoute("/settings#plex").path, "/settings/media-servers");
+    assert.equal(parseSettingsRoute("/settings/media-servers#emby").section, "media-servers");
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;

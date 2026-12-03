@@ -104,8 +104,8 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
   return requestedLimit ? items.slice(0, requestedLimit) : items;
 }
 
-function nativeEmbyItems(media = {}) {
-  return nativeProviderItemIds(media, "emby").map((Id) => ({ Id }));
+function nativeEmbyItems(media = {}, config = {}) {
+  return nativeProviderItemIds(media, "emby", { connectionId: config?.connectionId, serverId: config?.serverId }).map((Id) => ({ Id }));
 }
 
 function upNextHintEmbyItems(media = {}) {
@@ -134,7 +134,7 @@ async function findEmbyItemsForMutation(config, media = {}) {
   if (embyLibraryEnforced(config) && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
     return [];
   }
-  const direct = media.__skipDirectIds ? [] : nativeEmbyItems(media);
+  const direct = media.__skipDirectIds ? [] : nativeEmbyItems(media, config);
   let items = direct;
   if (!items.length) {
     const cache = media?.restoreLookupCache;
@@ -492,7 +492,7 @@ export function embyEpisodeMatchesCoordinates(item = {}, season, episode) {
 const movieMisses = new Map();
 const MOVIE_MISS_TTL_MS = 30_000;
 export async function findEmbyItems(config, media) {
-  const direct = media?.__skipDirectIds ? [] : nativeEmbyItems(media);
+  const direct = media?.__skipDirectIds ? [] : nativeEmbyItems(media, config);
   if (direct.length) return direct;
   if (media.type === "movie") {
     const missKey = JSON.stringify([config.baseUrl, config.userId, config.apiKey, media.ids, media.title]);
@@ -575,7 +575,7 @@ export async function markEmbyPlayed(config, media) {
     await Promise.all(markJobs);
     return { platform: "emby", status: "fulfilled", itemId: items[0].Id, itemIds: items.map(i => i.Id), httpStatus: lastHttpStatus };
   } catch (error) {
-    if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media).length > 0)) {
+    if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media, config).length > 0)) {
       invalidateEmbySeriesIdentity(config, media);
       return markEmbyPlayed(config, { ...media, __identityRetry: true, __skipDirectIds: true });
     }
@@ -621,7 +621,7 @@ export async function markEmbyUnplayed(config, media) {
     await Promise.all(markJobs);
     return { platform: "emby", status: "fulfilled", itemId: items[0].Id, itemIds: items.map(i => i.Id), httpStatus: lastHttpStatus };
   } catch (error) {
-    if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media).length > 0)) {
+    if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media, config).length > 0)) {
       invalidateEmbySeriesIdentity(config, media);
       return markEmbyUnplayed(config, { ...media, __identityRetry: true, __skipDirectIds: true });
     }
@@ -706,7 +706,7 @@ export async function setEmbyProgress(config, media) {
     await Promise.all(progressJobs);
     return { platform: "emby", status: "fulfilled", itemId: items[0].Id, itemIds: items.map(i => i.Id), positionMs, httpStatus: lastHttpStatus };
   } catch (error) {
-    if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media).length > 0)) {
+    if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media, config).length > 0)) {
       invalidateEmbySeriesIdentity(config, media);
       return setEmbyProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true });
     }

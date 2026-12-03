@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { bumpDataVersion, db, transaction, writeAuditLog } from "../db.js";
+import { getConnectionConfig, listEffectiveServerConnections } from "./connectionConfig.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import { PLAYLIST_PROVIDERS, providerPlaylistClient } from "./providerPlaylists.js";
 import { configuredProvider } from "./upNextLibraryLookup.js";
 
@@ -21,28 +23,33 @@ const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const MAX_NAME_LENGTH = 100;
 const MAX_PICKS = 50;
 
-const selectLinkedStmt = db.prepare("SELECT list_id, provider, remote_playlist_id FROM personal_list_targets WHERE remote_playlist_id IS NOT NULL");
+const selectLinkedStmt = db.prepare("SELECT list_id, provider, connection_id, remote_playlist_id FROM personal_list_targets WHERE remote_playlist_id IS NOT NULL");
 const selectLiveListsStmt = db.prepare("SELECT id, name, kind FROM personal_lists WHERE deleted_at IS NULL");
 const selectLiveListStmt = db.prepare("SELECT id, name, kind FROM personal_lists WHERE id = ? AND deleted_at IS NULL");
-const selectTargetStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? AND provider = ?");
+const selectTargetStmt = db.prepare("SELECT * FROM personal_list_targets WHERE list_id = ? AND provider = ? AND connection_id = ?");
 const insertListStmt = db.prepare("INSERT INTO personal_lists (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)");
 const setUntypedKindStmt = db.prepare("UPDATE personal_lists SET kind = ?, updated_at = ? WHERE id = ? AND kind IS NULL");
 const touchListStmt = db.prepare("UPDATE personal_lists SET updated_at = ? WHERE id = ?");
 const insertSourceTargetStmt = db.prepare(`
-  INSERT INTO personal_list_targets (list_id, provider, desired_state, remote_playlist_id, remote_name, created_at, updated_at)
-  VALUES (?, ?, 'present', ?, ?, ?, ?)
+  INSERT INTO personal_list_targets (list_id, provider, connection_id, desired_state, remote_playlist_id, remote_name, created_at, updated_at)
+  VALUES (?, ?, ?, 'present', ?, ?, ?, ?)
 `);
 const linkSourceTargetStmt = db.prepare(`
   UPDATE personal_list_targets
   SET desired_state = 'present', remote_playlist_id = ?, remote_name = ?, last_error = NULL, last_error_at = NULL,
       not_found_passes = 0, missing_since = NULL, updated_at = ?
-  WHERE list_id = ? AND provider = ?
+  WHERE list_id = ? AND provider = ? AND connection_id = ?
 `);
-const clearLedgerStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ?");
+const clearLedgerStmt = db.prepare("DELETE FROM personal_list_entry_ledger WHERE list_id = ? AND provider = ? AND connection_id = ?");
 const addOtherTargetStmt = db.prepare(`
-  INSERT INTO personal_list_targets (list_id, provider, desired_state, created_at, updated_at) VALUES (?, ?, 'present', ?, ?)
-  ON CONFLICT(list_id, provider) DO UPDATE SET desired_state = 'present', updated_at = excluded.updated_at
+  INSERT INTO personal_list_targets (list_id, provider, connection_id, desired_state, created_at, updated_at) VALUES (?, ?, ?, 'present', ?, ?)
+  ON CONFLICT(list_id, provider, connection_id) DO UPDATE SET desired_state = 'present', updated_at = excluded.updated_at
 `);
+
+function targetConnectionId(provider, config, explicit = null) {
+  if (explicit != null) return text(explicit);
+  return text(config?.[provider]?.connectionId) || resolveDefaultConnectionId(provider);
+}
 
 function text(value = "") {
   return String(value ?? "").trim();
@@ -71,25 +78,54 @@ export function playlistKindsCompatible(listKind, guess) {
   return listKind === guess;
 }
 
-async function readApp(provider, config, clientFor, linked) {
+function effectivePlaylistConnections(config = {}) {
+  const fromEffective = listEffectiveServerConnections(config, { includeDisabled: false })
+    .filter((conn) => PLAYLIST_PROVIDERS.includes(conn.provider));
+  if (fromEffective.length) {
+    return fromEffective.map((conn) => {
+      const isLegacy = Boolean(conn.isLegacy || text(conn.connectionId).startsWith("legacy:"));
+      return {
+        provider: conn.provider,
+        connectionId: isLegacy ? resolveDefaultConnectionId(conn.provider) : text(conn.connectionId),
+        rawConnectionId: text(conn.connectionId),
+        serverId: text(conn.serverId),
+        serverName: text(conn.serverName),
+        config: conn,
+      };
+    });
+  }
+  return PLAYLIST_PROVIDERS
+    .filter((provider) => configuredProvider(config, provider))
+    .map((provider) => ({
+      provider,
+      connectionId: targetConnectionId(provider, config),
+      rawConnectionId: text(config?.[provider]?.connectionId) || `legacy:${provider}`,
+      serverId: text(config?.[provider]?.serverId),
+      serverName: text(config?.[provider]?.serverName),
+      config: config[provider],
+    }));
+}
+
+async function readAppConnection(conn, clientFor, linked) {
+  const { provider, connectionId, serverId, serverName } = conn;
   const client = clientFor(provider);
-  const providerConfig = config[provider];
+  const providerConfig = conn.config;
   let playlists;
   try {
     playlists = await client.fetchPlaylists(providerConfig);
   } catch (error) {
-    return { provider, status: "error", error: text(error?.message || error) || "Unknown error", smart_skipped: 0, playlists: [] };
+    return { provider, connectionId, serverId, serverName, status: "error", error: text(error?.message || error) || "Unknown error", smart_skipped: 0, playlists: [] };
   }
   let smartSkipped = 0;
   const candidates = [];
   for (const playlist of playlists || []) {
     const id = text(playlist?.id);
-    if (!id || linked.has(`${provider}:${id}`)) continue;
+    if (!id || linked.has(`${provider}:${connectionId}:${id}`) || (!connectionId && linked.has(`${provider}::${id}`))) continue;
     if (playlist.smart) {
       smartSkipped += 1;
       continue;
     }
-    const candidate = { provider, id, title: text(playlist.title), item_count: Number(playlist.itemCount) || 0, kind_guess: null, other_count: 0, error: "" };
+    const candidate = { provider, connectionId, serverId, serverName, id, title: text(playlist.title), item_count: Number(playlist.itemCount) || 0, kind_guess: null, other_count: 0, error: "" };
     try {
       const entries = await client.fetchPlaylistItems(providerConfig, id);
       candidate.item_count = entries.length;
@@ -100,17 +136,22 @@ async function readApp(provider, config, clientFor, linked) {
     }
     candidates.push(candidate);
   }
-  return { provider, status: "ok", error: "", smart_skipped: smartSkipped, playlists: candidates };
+  return { provider, connectionId, serverId, serverName, status: "ok", error: "", smart_skipped: smartSkipped, playlists: candidates };
 }
 
-export async function listPlaylistImportCandidates({ config, clientFor = providerPlaylistClient } = {}) {
+export async function listPlaylistImportCandidates({ config, clientFor = providerPlaylistClient, connectionId = "" } = {}) {
   const linkedRows = selectLinkedStmt.all();
-  const linked = new Set(linkedRows.map((row) => `${row.provider}:${text(row.remote_playlist_id)}`));
-  // A playlist holds one app playlist per app, so one already linked on this
-  // app cannot take a merge from it.
-  const appTaken = new Set(linkedRows.map((row) => `${row.list_id}:${row.provider}`));
-  const providers = PLAYLIST_PROVIDERS.filter((provider) => configuredProvider(config, provider));
-  const apps = await Promise.all(providers.map((provider) => readApp(provider, config, clientFor, linked)));
+  const linked = new Set(linkedRows.map((row) => `${row.provider}:${row.connection_id || ""}:${text(row.remote_playlist_id)}`));
+  // A playlist holds one app playlist per app connection, so one already linked on this
+  // connection cannot take a merge from it.
+  const appTaken = new Set(linkedRows.map((row) => `${row.list_id}:${row.provider}:${row.connection_id || ""}`));
+  const requestedConnId = text(connectionId);
+  const connections = effectivePlaylistConnections(config).filter((conn) => (
+    !requestedConnId
+    || conn.connectionId === requestedConnId
+    || conn.rawConnectionId === requestedConnId
+  ));
+  const apps = await Promise.all(connections.map((conn) => readAppConnection(conn, clientFor, linked)));
 
   // Name clash hints (decision 22): a live Plembfin playlist with the same
   // name, whether it can take a merge, and same-name candidates in other apps.
@@ -125,13 +166,18 @@ export async function listPlaylistImportCandidates({ config, clientFor = provide
     const key = playlistNameKey(candidate.title);
     const list = listsByName.get(key) || null;
     const compatible = Boolean(list && candidate.kind_guess && playlistKindsCompatible(list.kind, candidate.kind_guess)
-      && !appTaken.has(`${list.id}:${candidate.provider}`));
+      && !appTaken.has(`${list.id}:${candidate.provider}:${candidate.connectionId || ""}`));
     candidate.clash = {
       name_taken: Boolean(list),
       merge_into: compatible ? { id: list.id, name: list.name, kind: list.kind || null } : null,
       same_name: appsByName.get(key)
         .filter((other) => other !== candidate)
-        .map((other) => ({ provider: other.provider, id: other.id })),
+        .map((other) => ({
+          provider: other.provider,
+          ...(other.connectionId ? { connectionId: other.connectionId } : {}),
+          ...(other.serverName ? { serverName: other.serverName } : {}),
+          id: other.id,
+        })),
     };
   }
   return { apps };
@@ -163,6 +209,8 @@ export function importedPlaylistName(title, provider, taken = new Set()) {
 function normalizePicks(picks, config) {
   if (!Array.isArray(picks) || !picks.length) throw importError("Choose at least one app playlist to import", 400, "no_picks");
   if (picks.length > MAX_PICKS) throw importError(`Import at most ${MAX_PICKS} playlists at a time`, 400, "too_many");
+  const effective = effectivePlaylistConnections(config);
+  const byConnId = new Map(effective.map((entry) => [entry.connectionId || entry.rawConnectionId, entry]));
   const seen = new Set();
   return picks.map((pick) => {
     const provider = text(pick?.provider).toLowerCase();
@@ -170,28 +218,62 @@ function normalizePicks(picks, config) {
     const mode = text(pick?.mode).toLowerCase() || "separate";
     if (!PLAYLIST_PROVIDERS.includes(provider) || !remoteId) throw importError("Each import needs an app and an app playlist", 400, "bad_pick");
     if (!["merge", "separate"].includes(mode)) throw importError("Choose Merge or Import separately", 400, "bad_mode");
-    if (seen.has(`${provider}:${remoteId}`)) throw importError("The same app playlist was picked twice", 400, "duplicate_pick");
-    seen.add(`${provider}:${remoteId}`);
-    const requested = (Array.isArray(pick.targets) ? pick.targets : []).map((value) => text(value).toLowerCase());
-    const unknown = requested.filter((value) => !PLAYLIST_PROVIDERS.includes(value));
-    if (unknown.length) throw importError(`Unknown app: ${unknown.join(", ")}`, 400, "bad_target");
-    // The source app is always a target: the import links its playlist.
-    const targets = PLAYLIST_PROVIDERS.filter((value) => value === provider || requested.includes(value));
-    const unavailable = targets.filter((value) => !configuredProvider(config, value));
-    if (unavailable.length) {
-      throw importError(`${unavailable.map((value) => PROVIDER_LABELS[value]).join(", ")} is not connected`, 400, "not_connected");
+    const explicitConn = pick?.connectionId ?? pick?.connection_id ?? null;
+    const connectionId = targetConnectionId(provider, config, explicitConn);
+    if (seen.has(`${provider}:${connectionId}:${remoteId}`)) throw importError("The same app playlist was picked twice", 400, "duplicate_pick");
+    seen.add(`${provider}:${connectionId}:${remoteId}`);
+    const rawTargets = Array.isArray(pick.targets) ? pick.targets : [];
+    const targetEntries = [{ provider, connectionId }];
+    const targetKeys = new Set([`${provider}:${connectionId}`]);
+    for (const raw of rawTargets) {
+      const value = text(raw);
+      const lower = value.toLowerCase();
+      if (byConnId.has(value)) {
+        const entry = byConnId.get(value);
+        const key = `${entry.provider}:${entry.connectionId}`;
+        if (!targetKeys.has(key)) {
+          targetKeys.add(key);
+          targetEntries.push({ provider: entry.provider, connectionId: entry.connectionId });
+        }
+        continue;
+      }
+      if (!PLAYLIST_PROVIDERS.includes(lower)) throw importError(`Unknown app: ${value}`, 400, "bad_target");
+      if (!configuredProvider(config, lower) && !effective.some((e) => e.provider === lower)) {
+        throw importError(`${PROVIDER_LABELS[lower]} is not connected`, 400, "not_connected");
+      }
+      const resolvedConn = lower === provider ? connectionId : targetConnectionId(lower, config);
+      const key = `${lower}:${resolvedConn}`;
+      if (!targetKeys.has(key)) {
+        targetKeys.add(key);
+        targetEntries.push({ provider: lower, connectionId: resolvedConn });
+      }
     }
-    return { provider, remoteId, mode, mergeInto: text(pick.merge_into) || null, targets };
+    const sourceConn = byConnId.get(connectionId) || effective.find((e) => e.provider === provider) || null;
+    if (!sourceConn && !configuredProvider(config, provider)) {
+      throw importError(`${PROVIDER_LABELS[provider]} is not connected`, 400, "not_connected");
+    }
+    const targets = PLAYLIST_PROVIDERS.filter((value) => targetEntries.some((entry) => entry.provider === value));
+    return {
+      provider,
+      connectionId,
+      serverName: sourceConn?.serverName || "",
+      remoteId,
+      mode,
+      mergeInto: text(pick.merge_into) || null,
+      targets,
+      targetEntries,
+    };
   });
 }
 
 async function readPick(pick, config, clientFor) {
   const client = clientFor(pick.provider);
   const label = PROVIDER_LABELS[pick.provider];
-  const playlist = await client.fetchPlaylist(config[pick.provider], pick.remoteId);
+  const providerConfig = (pick.connectionId && getConnectionConfig(config, pick.connectionId)) || config[pick.provider];
+  const playlist = await client.fetchPlaylist(providerConfig, pick.remoteId);
   if (!playlist) throw importError(`That ${label} playlist no longer exists. Reload the list and try again.`, 404, "not_found");
   if (playlist.smart) throw importError(`Smart ${label} playlists cannot be imported`, 400, "smart");
-  const entries = await client.fetchPlaylistItems(config[pick.provider], pick.remoteId);
+  const entries = await client.fetchPlaylistItems(providerConfig, pick.remoteId);
   return { ...pick, title: text(playlist.title), guess: guessPlaylistKind(entries) };
 }
 
@@ -201,7 +283,7 @@ async function readPick(pick, config, clientFor) {
 // or with the other merge picks of the same name (the first creates the
 // playlist). Only the ticked apps are added as targets.
 function linkPicks(picks, now) {
-  const linked = new Set(selectLinkedStmt.all().map((row) => `${row.provider}:${text(row.remote_playlist_id)}`));
+  const linked = new Set(selectLinkedStmt.all().map((row) => `${row.provider}:${row.connection_id || ""}:${text(row.remote_playlist_id)}`));
   const taken = new Set(selectLiveListsStmt.all().map((list) => playlistNameKey(list.name)));
   const pickNames = new Map();
   const mergeGroups = new Map();
@@ -213,9 +295,9 @@ function linkPicks(picks, now) {
     mergeGroups.get(key).picks.push(pick);
   }
   for (const group of mergeGroups.values()) {
-    const providers = group.picks.map((pick) => pick.provider);
+    const providers = group.picks.map((pick) => `${pick.provider}:${pick.connectionId || ""}`);
     if (new Set(providers).size !== providers.length) {
-      throw importError(`Two ${PROVIDER_LABELS[providers[0]]} playlists named "${group.picks[0].title}" cannot merge; import one separately`, 400, "same_app");
+      throw importError(`Two ${PROVIDER_LABELS[group.picks[0].provider]} playlists named "${group.picks[0].title}" cannot merge; import one separately`, 400, "same_app");
     }
     group.kind = mergedPlaylistKind(group.picks.map((pick) => pick.guess));
     if (group.kind === undefined) {
@@ -233,7 +315,8 @@ function linkPicks(picks, now) {
   const results = [];
   for (const pick of picks) {
     const label = PROVIDER_LABELS[pick.provider];
-    if (linked.has(`${pick.provider}:${pick.remoteId}`)) {
+    const connId = pick.connectionId || "";
+    if (linked.has(`${pick.provider}:${connId}:${pick.remoteId}`)) {
       throw importError(`"${pick.title}" in ${label} is already linked to a Plekt playlist. Reload the list and try again.`, 409, "already_linked");
     }
     const title = pick.title.slice(0, MAX_NAME_LENGTH).trim() || "Imported playlist";
@@ -268,19 +351,20 @@ function linkPicks(picks, now) {
       created = true;
     }
 
-    const existing = selectTargetStmt.get(listId, pick.provider);
+    const existing = selectTargetStmt.get(listId, pick.provider, connId);
     if (existing?.remote_playlist_id) {
       throw importError(`${name} already has a ${label} playlist; import "${pick.title}" separately`, 409, "app_taken");
     }
-    if (existing) linkSourceTargetStmt.run(pick.remoteId, pick.title, now, listId, pick.provider);
-    else insertSourceTargetStmt.run(listId, pick.provider, pick.remoteId, pick.title, now, now);
-    clearLedgerStmt.run(listId, pick.provider);
-    linked.add(`${pick.provider}:${pick.remoteId}`);
-    for (const provider of pick.targets) {
-      if (provider !== pick.provider) addOtherTargetStmt.run(listId, provider, now, now);
+    if (existing) linkSourceTargetStmt.run(pick.remoteId, pick.title, now, listId, pick.provider, connId);
+    else insertSourceTargetStmt.run(listId, pick.provider, connId, pick.remoteId, pick.title, now, now);
+    clearLedgerStmt.run(listId, pick.provider, connId);
+    linked.add(`${pick.provider}:${connId}:${pick.remoteId}`);
+    for (const targetEntry of pick.targetEntries || []) {
+      if (targetEntry.provider === pick.provider && (targetEntry.connectionId || "") === connId) continue;
+      addOtherTargetStmt.run(listId, targetEntry.provider, targetEntry.connectionId || "", now, now);
     }
     touchListStmt.run(now, listId);
-    results.push({ provider: pick.provider, remote_playlist_id: pick.remoteId, list_id: listId, name, mode: pick.mode, created });
+    results.push({ provider: pick.provider, connectionId: connId, ...(pick.serverName ? { serverName: pick.serverName } : {}), remote_playlist_id: pick.remoteId, list_id: listId, name, mode: pick.mode, created });
   }
   return results;
 }

@@ -1,8 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
-import { state, elements } from "./state.js?v=2.4.0.0.15";
-import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.4.0.0.15";
-import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.4.0.0.15";
-import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.4.0.0.15";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.1";
+import { state, elements } from "./state.js?v=2.4.0.2.1";
+import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.4.0.2.1";
+import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.4.0.2.1";
+import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.1";
+import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.4.0.2.1";
 
 const REFRESH_MS = 15000;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -168,13 +169,16 @@ function clientAttentionItems() {
 }
 
 function unresolvedMatchSamples() {
+  const conns = state.syncActivityMatchReport?.connections;
+  if (Array.isArray(conns) && conns.length) {
+    return conns.flatMap((entry) => (Array.isArray(entry?.samples) ? entry.samples : []).map((sample) => ({
+      ...sample, platform: entry.provider || sample.platform || "", connectionId: entry.connectionId || "",
+      platformLabel: formatServerLabel(state.savedConfig, entry, { peerTargets: conns }) || platformName(entry.provider),
+    })));
+  }
   const platforms = state.syncActivityMatchReport?.platforms || {};
   return Object.entries(platforms).flatMap(([platform, stats]) => (
-    (Array.isArray(stats?.samples) ? stats.samples : []).map((sample) => ({
-      ...sample,
-      platform,
-      platformLabel: platformName(platform),
-    }))
+    (Array.isArray(stats?.samples) ? stats.samples : []).map((sample) => ({ ...sample, platform, platformLabel: platformName(platform) }))
   ));
 }
 
@@ -274,10 +278,10 @@ function isActive() {
 // dispatch as Plex here. Sync activity names trackers as well as servers, so it
 // resolves platforms itself.
 const PLATFORMS = {
-  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.4.0.0.15" },
-  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.4.0.0.15" },
-  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.4.0.0.15" },
-  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.4.0.0.15" },
+  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.4.0.2.1" },
+  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.4.0.2.1" },
+  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.4.0.2.1" },
+  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.4.0.2.1" },
   plembfin: { name: "Plekt", icon: "" },
 };
 
@@ -299,11 +303,24 @@ function platformIcon(platform, className = "sync-activity-icon") {
   return `<img class="${className}" src="${escapeAttribute(platform.icon)}" alt="${escapeAttribute(platform.name)}" loading="eager" decoding="async" />`;
 }
 
+function activitySourceInfo(entry = {}) {
+  const platform = activityPlatform(entry.source);
+  const ref = {
+    provider: entry.source || "",
+    connectionId: entry.source_connection_id || entry.sourceConnectionId || entry.rawPayloadDebug?.originConnectionId || "",
+    serverId: entry.source_server_id || entry.sourceServerId || entry.rawPayloadDebug?.originServerId || "",
+    serverName: entry.source_server_name || entry.sourceServerName || "",
+  };
+  return { ...platform, name: formatServerLabel(state.savedConfig, ref) || platform.name, tooltip: formatServerTooltip(state.savedConfig, ref) || platform.name };
+}
+
+function activityTargetStates(entry = {}) {
+  return normalizeTargetDispatchStates(state.savedConfig, entry);
+}
+
 export function targetResults(entry = {}, { failedOnly = false, showDetails = false, showSkipReasons = false } = {}) {
-  const allTargets = Array.isArray(entry.targetStates) ? entry.targetStates : [];
-  const targets = failedOnly
-    ? allTargets.filter((target) => ["error", "failed"].includes(String(target.status || "").toLowerCase()))
-    : allTargets;
+  const allTargets = activityTargetStates(entry);
+  const targets = failedOnly ? allTargets.filter((t) => t.status === "error") : allTargets;
   if (!targets.length) {
     const status = String(entry.status || "").toLowerCase();
     if (failedOnly) return `<span class="sync-activity-target sync-activity-target--empty" data-status="pending">No failed target response on this result</span>`;
@@ -311,30 +328,25 @@ export function targetResults(entry = {}, { failedOnly = false, showDetails = fa
     const label = status === "pending" ? "Waiting for dispatch" : noTargets ? "No eligible destinations" : "No target response recorded";
     return `<span class="sync-activity-target sync-activity-target--empty" data-status="pending">${label}</span>`;
   }
-  return targets
-    .map((target) => {
-      const status = String(target.status || "unknown").toLowerCase();
-      const tone = status === "success" ? "success" : ["error", "failed"].includes(status) ? "error" : "pending";
-      const platform = activityPlatform(target.target);
-      const recordedDetail = target.detail ? String(target.detail) : "";
-      const showTargetDetail = showDetails || (showSkipReasons && status === "skipped");
-      const detail = showTargetDetail
-        ? recordedDetail || (status === "skipped" ? "No reason was recorded." : "")
-        : recordedDetail;
-      const label = `${platform.name} ${status}${detail ? ` - ${detail}` : ""}`;
-      if (showTargetDetail) {
-        return `<span class="sync-activity-target sync-activity-target--detailed" data-status="${tone}" title="${escapeAttribute(label)}"><span class="sync-activity-target-name">${platformIcon(platform)}<span>${escapeHtml(platform.name)}:</span></span><span class="sync-activity-target-status">${escapeHtml(status)}</span>${detail ? `<span class="sync-activity-target-detail">- ${escapeHtml(detail)}</span>` : ""}</span>`;
-      }
-      return `<span class="sync-activity-target" data-status="${tone}" title="${escapeAttribute(label)}">${platformIcon(platform)}<span>${escapeHtml(status)}</span></span>`;
-    })
-    .join("");
+  return targets.map((t) => {
+    const tone = t.status === "success" ? "success" : t.status === "error" ? "error" : "pending";
+    const platform = activityPlatform(t.provider);
+    const displayName = t.displayLabel || platform.name;
+    const showTargetDetail = showDetails || (showSkipReasons && t.status === "skipped");
+    const detail = showTargetDetail ? (t.reason || (t.status === "skipped" ? "No reason was recorded." : "")) : (t.reason || "");
+    const title = `${t.tooltip || displayName} ${t.status}${detail ? ` - ${detail}` : ""}`;
+    if (showTargetDetail) {
+      return `<span class="sync-activity-target sync-activity-target--detailed" data-status="${tone}" title="${escapeAttribute(title)}"><span class="sync-activity-target-name">${platformIcon(platform)}<span>${escapeHtml(displayName)}:</span></span><span class="sync-activity-target-status">${escapeHtml(t.status)}</span>${detail ? `<span class="sync-activity-target-detail">- ${escapeHtml(detail)}</span>` : ""}</span>`;
+    }
+    const compactText = displayName !== platform.name ? `${displayName} · ${t.status}` : t.status;
+    return `<span class="sync-activity-target" data-status="${tone}" title="${escapeAttribute(title)}">${platformIcon(platform)}<span>${escapeHtml(compactText)}</span></span>`;
+  }).join("");
 }
 
 function routeTargetNames(entry = {}) {
-  const targets = Array.isArray(entry.targetStates) ? entry.targetStates : [];
   const names = [];
-  for (const target of targets) {
-    const name = activityPlatform(target.target).name;
+  for (const t of activityTargetStates(entry)) {
+    const name = t.displayLabel || activityPlatform(t.provider).name;
     if (name && !names.includes(name)) names.push(name);
   }
   return names;
@@ -376,17 +388,11 @@ export function mediaHrefFor(entry = {}) {
 // "Where the request came from and where it went": the source is the app that
 // reported the play, the targets are the apps Plekt dispatched it to.
 function routeLine(entry = {}) {
-  const source = activityPlatform(entry.source).name;
+  const source = activitySourceInfo(entry);
   const targets = routeTargetNames(entry);
   const pending = String(entry.status || "").toLowerCase() === "pending";
   const to = targets.length ? targets.map((name) => escapeHtml(name)).join(", ") : pending ? "Awaiting dispatch" : "None recorded";
-  return `
-    <div class="sync-activity-row-route">
-      <span class="sync-activity-route-leg"><span>Source</span><b>${escapeHtml(source)}</b></span>
-      <span class="sync-activity-route-arrow" aria-hidden="true">-&gt;</span>
-      <span class="sync-activity-route-leg"><span>Destinations</span><b>${to}</b></span>
-    </div>
-  `;
+  return `<div class="sync-activity-row-route"><span class="sync-activity-route-leg"><span>Source</span><b title="${escapeAttribute(source.tooltip)}">${escapeHtml(source.name)}</b></span><span class="sync-activity-route-arrow" aria-hidden="true">-&gt;</span><span class="sync-activity-route-leg"><span>Destinations</span><b>${to}</b></span></div>`;
 }
 
 function traktMatchIssueMessage(entry = {}) {
@@ -395,9 +401,8 @@ function traktMatchIssueMessage(entry = {}) {
     : "";
 }
 
-const RETRYABLE_ACTIVITY_TARGETS = ["plex", "emby", "jellyfin", "trakt", "simkl"]; // mirrors retryableSyncActivityTargets in routes/sync.js
 export function hasRetryableActivityTarget(entry = {}) {
-  return (entry.targetStates || []).some((t) => ["error", "failed"].includes(String(t.status || "").toLowerCase()) && RETRYABLE_ACTIVITY_TARGETS.includes(String(t.target || "").trim().toLowerCase()));
+  return activityTargetStates(entry).some((t) => t.retryable);
 }
 
 export function isFailedSyncActivityEntry(entry = {}) {
@@ -504,7 +509,7 @@ function groupCurrentItemCount(group = {}) {
 
 function groupSummaryLine(group = {}) {
   const latest = groupLatestEntry(group);
-  const source = activityPlatform(latest.source);
+  const source = activitySourceInfo(latest);
   const auditCount = Number(group.eventCount) || groupCurrentItemCount(group);
   const pieces = [
     pluralLabel(auditCount, "audit record"),
@@ -545,8 +550,7 @@ function currentActivityEntry(entry = {}) {
 }
 
 function activityFailureTargets(entry = {}) {
-  return (Array.isArray(entry.targetStates) ? entry.targetStates : [])
-    .filter((target) => ["error", "failed"].includes(String(target?.status || "").trim().toLowerCase()));
+  return activityTargetStates(entry).filter((t) => t.status === "error");
 }
 
 function syncActivityEntryActionMarkup(entry = {}, groupKey = "") {
@@ -561,9 +565,7 @@ function syncActivityEntryActionMarkup(entry = {}, groupKey = "") {
   const retryable = !awaitingRetry && isRetryableActivity(entry);
   const canRetry = retryable && !matchIssue && !groupRetrying;
   const retryInfo = canRetry ? { title: entry.title || "This item", action: syncHistoryActionLabel(entry), queued: id.startsWith("queued:"),
-    failures: activityFailureTargets(entry)
-      .filter(({ target }) => RETRYABLE_ACTIVITY_TARGETS.includes(String(target).trim().toLowerCase()))
-      .map(({ target, detail }) => [activityPlatform(target).name, String(detail || "").trim()]) } : null;
+    failures: activityFailureTargets(entry).filter((t) => t.retryable).map((t) => [t.displayLabel || activityPlatform(t.provider).name, t.reason || ""]) } : null;
   return `
     ${canFixMatch ? `<button class="button-ghost sync-activity-fix-match" type="button" data-sync-activity-fix-match="${escapeAttribute(id)}" data-sync-activity-fix-match-title="${escapeAttribute(showTitle)}" data-sync-activity-fix-match-current-tvdb="${escapeAttribute(activityTvdbId(entry))}" data-sync-activity-fix-match-source-season="${escapeAttribute(activityCoordinate(entry, "season"))}" data-sync-activity-fix-match-source-episode="${escapeAttribute(activityCoordinate(entry, "episode"))}" title="Choose the Trakt show/season mapping, then retry the episode">Fix show match</button>` : ""}
     ${canDismiss ? `<button class="button-ghost sync-activity-dismiss" type="button" data-sync-activity-dismiss="${escapeAttribute(id)}" data-sync-activity-dismiss-title="${escapeAttribute(showTitle)}" title="Mark the Trakt not-found error as intentionally skipped">Dismiss Trakt error</button>` : ""}
@@ -598,11 +600,11 @@ export function syncActivityIssueMarkup(entry = {}, groupKey = "") {
   const action = syncHistoryActionLabel(entry);
   const failureTargets = activityFailureTargets(entry);
   const primaryFailure = failureTargets[0];
-  const primaryFailureDetail = String(primaryFailure?.detail || "").trim();
+  const primaryFailureDetail = String(primaryFailure?.reason || "").trim();
   const failureSummary = failureTargets.length === 1 && primaryFailureDetail
-    ? `${activityPlatform(primaryFailure.target).name}: ${primaryFailureDetail}`
+    ? `${primaryFailure.displayLabel || activityPlatform(primaryFailure.provider).name}: ${primaryFailureDetail}`
     : failureTargets.length
-      ? `${failureTargets.map((target) => activityPlatform(target.target).name).join(", ")} reported a failure.`
+      ? `${failureTargets.map((t) => t.displayLabel || activityPlatform(t.provider).name).join(", ")} reported a failure.`
       : "The sync failed before a destination response was recorded.";
   const matchIssue = isTraktNotFoundMatchIssue(entry);
   const explanation = matchIssue
@@ -735,7 +737,7 @@ function syncActivityEventRow(entry = {}, index = 0, groupKey = "", { open = ind
   const awaitingRetry = isAwaitingBulkRetry(entry);
   const historicalIssue = entry.isLatestForItem === false && isFailedSyncActivityEntry(entry);
   const tone = awaitingRetry ? "pending" : historicalIssue ? "ready" : isFailedSyncActivityEntry(entry) ? "error" : syncHistoryTone(entry);
-  const source = activityPlatform(entry.source);
+  const source = activitySourceInfo(entry);
   const statusClass = statusClassForTone(tone);
   const id = entry.id != null ? String(entry.id) : "";
   const isEpisode = String(entry.mediaType || "").toLowerCase() === "episode";
@@ -747,7 +749,7 @@ function syncActivityEventRow(entry = {}, index = 0, groupKey = "", { open = ind
         <span class="sync-status-dot sync-status-dot--${tone}" aria-hidden="true"></span>
         <strong>${escapeHtml(eventLabel)}</strong>
         <span class="sync-activity-inline-targets">${targetResults(entry, { failedOnly: Boolean(state.syncActivityFailedOnly) })}</span>
-        <span class="sync-activity-event-source">${platformIcon(source)}${escapeHtml(source.name)}</span>
+        <span class="sync-activity-event-source" title="${escapeAttribute(source.tooltip)}">${platformIcon(source)}${escapeHtml(source.name)}</span>
         <span class="sync-activity-event-time">${escapeHtml(formatDate(entry.timestamp))}</span>
         <span class="status-pill ${statusClass}">${escapeHtml(displayStatus)}</span>
       </summary>
@@ -853,6 +855,8 @@ function renderGroupEvents(groupKey, payload, container) {
 async function dispatchRetry(key, identity = {}) {
   try {
     const payload = { id: key };
+    const connectionId = String(identity?.connectionId || identity?.targetConnectionId || "").trim();
+    if (connectionId) payload.connectionId = connectionId;
     const tvdbId = String(identity?.tvdbId || identity?.tvdb_id || "").trim();
     const showTitle = String(identity?.showTitle || identity?.show_title || "").trim();
     if (tvdbId) payload.tvdbId = tvdbId;
@@ -1061,7 +1065,7 @@ export async function fetchAllRetryableSyncActivityIds() {
     .filter((entry) => {
       if (!isRetryableActivity(entry)) return false;
       if (!loweredSearch) return true;
-      const source = activityPlatform(entry.source);
+      const source = activitySourceInfo(entry);
       const haystack = [
         entry.mediaType,
         entry.title,
@@ -1216,32 +1220,22 @@ function logTimestamp(value) {
 // One media item's sync record as plain text: what was synced, where the
 // request came from, where it was dispatched to, and what each target replied.
 export function buildSyncActivityLog(entry = {}) {
-  const targets = Array.isArray(entry.targetStates) ? entry.targetStates : [];
+  const targets = activityTargetStates(entry);
   const lines = [
-    "Plekt sync log",
-    `Exported: ${new Date().toISOString()}`,
-    "",
-    `Title: ${entry.title || "Unknown media"}`,
-    `Media type: ${entry.mediaType || "unknown"}`,
-    `Action: ${syncHistoryActionLabel(entry)}`,
-    `Status: ${entry.status || "unknown"}`,
-    `Logged at: ${logTimestamp(entry.timestamp)}`,
-    `Record id: ${entry.id != null ? entry.id : "unknown"}`,
-    "",
-    `Request came from: ${activityPlatform(entry.source).name}`,
-    `Dispatched to: ${routeTargetNames(entry).join(", ") || "No targets recorded"}`,
-    "",
-    `Details: ${entry.details || "No details"}`,
-    "",
-    "Target results:",
+    "Plekt sync log", `Exported: ${new Date().toISOString()}`, "",
+    `Title: ${entry.title || "Unknown media"}`, `Media type: ${entry.mediaType || "unknown"}`,
+    `Action: ${syncHistoryActionLabel(entry)}`, `Status: ${entry.status || "unknown"}`,
+    `Logged at: ${logTimestamp(entry.timestamp)}`, `Record id: ${entry.id != null ? entry.id : "unknown"}`, "",
+    `Request came from: ${activitySourceInfo(entry).name}`,
+    `Dispatched to: ${routeTargetNames(entry).join(", ") || "No targets recorded"}`, "",
+    `Details: ${entry.details || "No details"}`, "", "Target results:",
   ];
-
   if (!targets.length) {
     lines.push("  No target detail recorded.");
   } else {
     for (const target of targets) {
-      const detail = target.detail ? ` - ${target.detail}` : "";
-      lines.push(`  ${activityPlatform(target.target).name}: ${String(target.status || "unknown").toLowerCase()}${detail}`);
+      const detail = target.reason ? ` - ${target.reason}` : "";
+      lines.push(`  ${target.displayLabel || activityPlatform(target.provider).name}: ${target.status}${detail}`);
     }
   }
 

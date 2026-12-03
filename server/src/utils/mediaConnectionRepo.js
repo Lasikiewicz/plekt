@@ -6,6 +6,8 @@ import { invalidateLibraryMembershipCache } from "./librarySelection.js";
 
 const PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
 const AUTH_KINDS = new Set(["plex_jwt", "plex_managed_jwt", "plex_legacy", "emby_user", "jellyfin_quick_connect", "jellyfin_user", "legacy"]);
+const ENABLED_STATUS_SQL = "status IN ('connected','reauth_required','legacy')";
+const PRIMARY_ORDER_SQL = "ORDER BY COALESCE(server_owned, 1) DESC, created_at ASC, updated_at DESC, id ASC";
 
 function providerName(value) {
   const provider = String(value || "").toLowerCase();
@@ -76,16 +78,70 @@ function publicConnection(row) {
   return { id: row.id, provider: row.provider, baseUrl: row.base_url, serverId: row.server_id, serverName: row.server_name || "", authDeviceId: row.auth_device_id, remoteUserId: row.remote_user_id, remoteUsername: row.remote_username || "", authKind: row.auth_kind, serverOwned: row.server_owned == null ? null : Boolean(row.server_owned), accessTokenExpiresAt: row.access_token_expires_at, lastRefreshedAt: row.last_refreshed_at, refreshFailureCount: row.refresh_failure_count, status: row.status, lastValidatedAt: row.last_validated_at, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
-export function getMediaConnection(provider, { includeCredential = false, vaultOptions = {} } = {}) {
-  const row = db.prepare("SELECT * FROM media_connections WHERE provider=? AND status IN ('connected','reauth_required','legacy') ORDER BY updated_at DESC LIMIT 1").get(providerName(provider));
+function hydrateConnection(row, { includeCredential = false, vaultOptions = {} } = {}) {
   const connection = publicConnection(row);
   if (connection && includeCredential) {
-    connection.credential = decryptCredential({ ciphertext: row.credential_ciphertext, iv: row.credential_iv, tag: row.credential_tag, version: row.token_version }, vaultOptions);
+    connection.credential = row.credential_ciphertext
+      ? decryptCredential({ ciphertext: row.credential_ciphertext, iv: row.credential_iv, tag: row.credential_tag, version: row.token_version }, vaultOptions)
+      : "";
     connection.serverCredential = row.server_credential_ciphertext
       ? decryptCredential({ ciphertext: row.server_credential_ciphertext, iv: row.server_credential_iv, tag: row.server_credential_tag, version: row.server_token_version }, vaultOptions)
       : "";
   }
   return connection;
+}
+
+export function getMediaConnectionById(connectionId, { includeCredential = false, includeDisabled = false, vaultOptions = {} } = {}) {
+  const normalizedId = String(connectionId || "").trim();
+  if (!normalizedId) return null;
+  const statusClause = includeDisabled ? "" : ` AND ${ENABLED_STATUS_SQL}`;
+  const row = db.prepare(`SELECT * FROM media_connections WHERE id=?${statusClause}`).get(normalizedId);
+  return hydrateConnection(row, { includeCredential, vaultOptions });
+}
+
+export function listMediaConnections({ provider = null, includeDisabled = false, includeCredential = false, vaultOptions = {} } = {}) {
+  const clauses = [];
+  const params = [];
+  if (provider != null && provider !== "") {
+    clauses.push("provider=?");
+    params.push(providerName(provider));
+  }
+  if (!includeDisabled) clauses.push(ENABLED_STATUS_SQL);
+  const whereClause = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const rows = db.prepare(`SELECT * FROM media_connections ${whereClause} ${PRIMARY_ORDER_SQL}`).all(...params);
+  return rows.map((row) => hydrateConnection(row, { includeCredential, vaultOptions }));
+}
+
+export function resolveDefaultConnectionId(provider) {
+  const normalized = String(provider || "").toLowerCase();
+  if (!PROVIDERS.has(normalized)) return "";
+  const row = db.prepare(`SELECT id FROM media_connections WHERE provider=? AND ${ENABLED_STATUS_SQL} ${PRIMARY_ORDER_SQL} LIMIT 1`).get(normalized);
+  return row?.id || "";
+}
+
+export function getMediaConnection(providerOrTarget, options = {}) {
+  const isObjectTarget = Boolean(providerOrTarget && typeof providerOrTarget === "object");
+  const connectionId = String((isObjectTarget ? providerOrTarget.connectionId : null) || options.connectionId || "").trim();
+  const serverId = String((isObjectTarget ? providerOrTarget.serverId : null) || options.serverId || "").trim();
+  const rawProvider = isObjectTarget ? providerOrTarget.provider : providerOrTarget;
+
+  if (!connectionId && !isObjectTarget && typeof rawProvider === "string" && rawProvider.trim() && !PROVIDERS.has(rawProvider.toLowerCase())) {
+    return getMediaConnectionById(rawProvider, options);
+  }
+
+  const normalizedProvider = rawProvider != null && rawProvider !== "" ? providerName(rawProvider) : "";
+  if (connectionId) {
+    const connection = getMediaConnectionById(connectionId, options);
+    if (connection && normalizedProvider && connection.provider !== normalizedProvider) return null;
+    return connection;
+  }
+
+  const provider = normalizedProvider || providerName(rawProvider);
+  const statusClause = options.includeDisabled ? "" : ` AND ${ENABLED_STATUS_SQL}`;
+  const row = serverId
+    ? db.prepare(`SELECT * FROM media_connections WHERE provider=? AND server_id=?${statusClause} ${PRIMARY_ORDER_SQL} LIMIT 1`).get(provider, serverId)
+    : db.prepare(`SELECT * FROM media_connections WHERE provider=?${statusClause} ${PRIMARY_ORDER_SQL} LIMIT 1`).get(provider);
+  return hydrateConnection(row, options);
 }
 
 export function saveMediaConnection(input, { vaultOptions = {} } = {}) {
@@ -101,39 +157,70 @@ export function saveMediaConnection(input, { vaultOptions = {} } = {}) {
   const baseUrl = normalizeHttpUrl(input.baseUrl, { label: `${provider} server URL` });
   assertSafeOutboundUrl(baseUrl, { label: `${provider} server URL` });
   const id = input.id || crypto.randomUUID();
+  const serverId = String(input.serverId);
   const now = Date.now();
   db.transaction(() => {
-    // A superseded connection is disabled exactly like disableMediaConnection(): credentials wiped.
-    db.prepare("UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND id<>? AND status IN ('connected','reauth_required','legacy')").run(now, provider, id);
+    // Only a sibling connection for the same (provider, server_id) is superseded and wiped.
+    db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND server_id=? AND id<>? AND ${ENABLED_STATUS_SQL}`).run(now, provider, serverId, id);
     db.prepare(`INSERT INTO media_connections
       (id,provider,base_url,server_id,server_name,auth_device_id,remote_user_id,remote_username,auth_kind,credential_ciphertext,credential_iv,credential_tag,token_version,server_credential_ciphertext,server_credential_iv,server_credential_tag,server_token_version,access_token_expires_at,last_refreshed_at,refresh_failure_count,status,last_validated_at,server_owned,created_at,updated_at)
       VALUES (@id,@provider,@baseUrl,@serverId,@serverName,@deviceId,@userId,@username,@authKind,@ciphertext,@iv,@tag,@version,@serverCiphertext,@serverIv,@serverTag,@serverVersion,@expiresAt,@refreshedAt,0,@status,@validatedAt,@serverOwned,@now,@now)
       ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,server_id=excluded.server_id,server_name=excluded.server_name,auth_device_id=excluded.auth_device_id,remote_user_id=excluded.remote_user_id,remote_username=excluded.remote_username,auth_kind=excluded.auth_kind,credential_ciphertext=excluded.credential_ciphertext,credential_iv=excluded.credential_iv,credential_tag=excluded.credential_tag,token_version=excluded.token_version,server_credential_ciphertext=excluded.server_credential_ciphertext,server_credential_iv=excluded.server_credential_iv,server_credential_tag=excluded.server_credential_tag,server_token_version=excluded.server_token_version,access_token_expires_at=excluded.access_token_expires_at,last_refreshed_at=excluded.last_refreshed_at,refresh_failure_count=0,status=excluded.status,last_validated_at=excluded.last_validated_at,server_owned=excluded.server_owned,updated_at=excluded.updated_at`).run({
-      id, provider, baseUrl, serverId: String(input.serverId), serverName: String(input.serverName || ""), deviceId: device.id, userId: String(input.remoteUserId), username: String(input.remoteUsername || ""), authKind: input.authKind, ciphertext: encrypted.ciphertext, iv: encrypted.iv, tag: encrypted.tag, version: encrypted.version,
+      id, provider, baseUrl, serverId, serverName: String(input.serverName || ""), deviceId: device.id, userId: String(input.remoteUserId), username: String(input.remoteUsername || ""), authKind: input.authKind, ciphertext: encrypted.ciphertext, iv: encrypted.iv, tag: encrypted.tag, version: encrypted.version,
       serverCiphertext: encryptedServer?.ciphertext || null, serverIv: encryptedServer?.iv || null, serverTag: encryptedServer?.tag || null, serverVersion: encryptedServer?.version || 1,
       expiresAt: input.accessTokenExpiresAt ?? null, refreshedAt: input.lastRefreshedAt ?? null, status: input.status || "connected", validatedAt: input.lastValidatedAt ?? now, serverOwned: input.serverOwned == null ? null : (input.serverOwned ? 1 : 0), now,
     });
   }).immediate();
   invalidateLibraryMembershipCache({ provider });
-  return getMediaConnection(provider);
+  return getMediaConnectionById(id, { includeDisabled: true });
 }
 
-export function disableMediaConnection(provider) {
-  const result = db.prepare("UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND status IN ('connected','reauth_required','legacy')").run(Date.now(), providerName(provider));
-  invalidateLibraryMembershipCache({ provider: providerName(provider) });
+export function disableMediaConnection(target, options = {}) {
+  const isObjectTarget = Boolean(target && typeof target === "object");
+  const explicitConnectionId = String((isObjectTarget ? target.connectionId : null) || options.connectionId || "").trim();
+  const isBareNonProviderId = !explicitConnectionId && !isObjectTarget && typeof target === "string" && target.trim() && !PROVIDERS.has(target.toLowerCase());
+  const connectionId = explicitConnectionId || (isBareNonProviderId ? target.trim() : "");
+
+  if (connectionId) {
+    const existing = db.prepare("SELECT provider FROM media_connections WHERE id=?").get(connectionId);
+    const result = db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE id=? AND ${ENABLED_STATUS_SQL}`).run(Date.now(), connectionId);
+    if (existing?.provider) invalidateLibraryMembershipCache({ provider: existing.provider });
+    return result.changes > 0;
+  }
+
+  const normalizedProvider = providerName(isObjectTarget ? target.provider : target);
+  const serverId = String((isObjectTarget ? target.serverId : null) || options.serverId || "").trim();
+  const result = serverId
+    ? db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND server_id=? AND ${ENABLED_STATUS_SQL}`).run(Date.now(), normalizedProvider, serverId)
+    : db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND ${ENABLED_STATUS_SQL}`).run(Date.now(), normalizedProvider);
+  invalidateLibraryMembershipCache({ provider: normalizedProvider });
   return result.changes > 0;
+}
+
+function toProviderConfig(connection, legacyConfig = {}) {
+  if (!connection) return null;
+  const device = getActiveAuthDevice(connection.provider);
+  return connection.provider === "plex"
+    ? { ...legacyConfig, baseUrl: connection.baseUrl, token: connection.serverCredential || connection.credential, username: connection.remoteUsername, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, remoteUserId: connection.remoteUserId, authKind: connection.authKind, serverOwned: connection.serverOwned, clientIdentifier: device?.deviceIdentifier || "" }
+    : { ...legacyConfig, baseUrl: connection.baseUrl, apiKey: connection.credential, userId: connection.remoteUserId, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, authKind: connection.authKind };
 }
 
 // Personal connections only. A linked user's Emby/Jellyfin config built from the
 // administrator's connection is added after this by loadMediaConfig()
 // (utils/linkedProviderConfig.js), because it needs the administrator's config.
 export function resolveConnectedProviderConfig(provider, legacyConfig = {}, options = {}) {
-  const connection = getMediaConnection(provider, { includeCredential: true, vaultOptions: options.vaultOptions });
-  if (!connection) return legacyConfig;
-  const device = getActiveAuthDevice(provider);
-  return provider === "plex"
-    ? { ...legacyConfig, baseUrl: connection.baseUrl, token: connection.serverCredential || connection.credential, username: connection.remoteUsername, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, remoteUserId: connection.remoteUserId, authKind: connection.authKind, serverOwned: connection.serverOwned, clientIdentifier: device?.deviceIdentifier || "" }
-    : { ...legacyConfig, baseUrl: connection.baseUrl, apiKey: connection.credential, userId: connection.remoteUserId, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, authKind: connection.authKind };
+  const connection = getMediaConnection(provider, { includeCredential: true, connectionId: options.connectionId, serverId: options.serverId, vaultOptions: options.vaultOptions });
+  return connection ? toProviderConfig(connection, legacyConfig) : legacyConfig;
+}
+
+export function resolveConnectedConfigById(connectionId, legacyConfig = {}, options = {}) {
+  const connection = getMediaConnectionById(connectionId, { includeCredential: true, vaultOptions: options.vaultOptions });
+  return connection ? toProviderConfig(connection, legacyConfig) : null;
+}
+
+export function resolveConnectedProviderConfigs(provider = null, legacyConfigByProvider = {}, options = {}) {
+  const connections = listMediaConnections({ provider, includeCredential: true, vaultOptions: options.vaultOptions });
+  return connections.map((connection) => toProviderConfig(connection, legacyConfigByProvider?.[connection.provider] || {}));
 }
 
 export function createAuthFlow(input, { vaultOptions = {} } = {}) {

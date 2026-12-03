@@ -796,7 +796,9 @@ async function findPlexItemUncached(config, media) {
 }
 
 export async function findPlexItem(config, media) {
-  const [directRatingKey] = media?.__skipDirectIds ? [] : nativeProviderItemIds(media, "plex");
+  const [directRatingKey] = media?.__skipDirectIds
+    ? []
+    : nativeProviderItemIds(media, "plex", { connectionId: config?.connectionId, serverId: config?.serverId });
   if (directRatingKey) return { ratingKey: directRatingKey };
 
   const cache = media?.restoreLookupCache;
@@ -1047,6 +1049,18 @@ export async function setPlexProgress(config, media, { protectNewerView = false 
       throw error;
     }
 
+    // On shared Plex connections /:/progress?time=0&state=stopped leaves viewOffset set,
+    // whereas /:/unscrobble clears it cleanly without leaving stale resume state.
+    if (positionMs <= 0) {
+      syncPlexCachedEpisodeState(config, {
+        ratingKey: item.ratingKey,
+        viewCount: 0,
+        viewOffset: 0,
+      });
+      console.log("Plex item resume progress cleared", { ratingKey: item.ratingKey, positionMs: 0 });
+      return { platform: "plex", status: "fulfilled", itemId: item.ratingKey, positionMs: 0, httpStatus: unscrobbleResponse.status };
+    }
+
     const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/progress`);
     url.searchParams.set("key", item.ratingKey);
     url.searchParams.set("identifier", "com.plexapp.plugins.library");
@@ -1076,6 +1090,10 @@ export async function setPlexProgress(config, media, { protectNewerView = false 
     console.error("Plex progress client failed", error);
     throw error;
   }
+}
+
+export async function clearPlexProgress(config, media = {}, options = {}) {
+  return setPlexProgress(config, { ...media, positionMs: 0, offsetMs: 0 }, options);
 }
 
 // Mark unplayed directly by ratingKey, skipping the search/match step. Used by the

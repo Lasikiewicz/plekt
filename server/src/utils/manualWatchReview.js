@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { db, getDataVersion, parseJson, toJson } from "../db.js";
+import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
 import {
   canonicalShowTitleKey,
   canonicalTitleKey,
@@ -48,12 +49,12 @@ const selectReviewByIdStmt = db.prepare("SELECT * FROM manual_watch_reviews WHER
 const selectReviewByMediaKeyStmt = db.prepare("SELECT * FROM manual_watch_reviews WHERE media_key = ?");
 const insertReviewStmt = db.prepare(`
   INSERT INTO manual_watch_reviews (
-    id, media_key, source, source_item_id, title, media_type, show_title,
+    id, media_key, source, connection_id, server_id, source_item_id, title, media_type, show_title,
     episode_title, season, episode, release_date, observed_watched_at,
     source_fingerprint, media_json, status, decision_mode, created_at,
     updated_at, reviewed_at
   ) VALUES (
-    @id, @media_key, @source, @source_item_id, @title, @media_type, @show_title,
+    @id, @media_key, @source, @connection_id, @server_id, @source_item_id, @title, @media_type, @show_title,
     @episode_title, @season, @episode, @release_date, @observed_watched_at,
     @source_fingerprint, @media_json, 'pending', NULL, @created_at,
     @updated_at, NULL
@@ -62,6 +63,8 @@ const insertReviewStmt = db.prepare(`
 const updateReviewStmt = db.prepare(`
   UPDATE manual_watch_reviews
   SET source = @source,
+      connection_id = @connection_id,
+      server_id = @server_id,
       source_item_id = @source_item_id,
       title = @title,
       media_type = @media_type,
@@ -275,6 +278,22 @@ export function manualWatchReviewWatchContext(review = {}) {
 function serializableMedia(media = {}) {
   const showIds = media.showIds || media.show_ids || {};
   const provenance = media.watchProvenance || media.watch_provenance || null;
+  const connectionId = text(
+    media.sourceConnectionId
+    || media.source_connection_id
+    || media.connectionId
+    || media.connection_id
+    || provenance?.connectionId
+    || provenance?.connection_id,
+  ) || undefined;
+  const serverId = text(
+    media.sourceServerId
+    || media.source_server_id
+    || media.serverId
+    || media.server_id
+    || provenance?.serverId
+    || provenance?.server_id,
+  ) || undefined;
   const normalized = {
     title: text(media.title),
     showTitle: showTitleFromMedia(media),
@@ -300,7 +319,10 @@ function serializableMedia(media = {}) {
     providerItems: media.providerItems || media.provider_items || undefined,
     librarySectionId: text(media.librarySectionId || media.librarySectionID) || undefined,
     libraryId: text(media.libraryId || media.library_id) || undefined,
-    serverId: text(media.serverId || media.server_id) || undefined,
+    connectionId,
+    sourceConnectionId: connectionId,
+    serverId,
+    sourceServerId: serverId,
     libraryContext: media.libraryContext || media.library_context || undefined,
     event: text(media.event) || undefined,
     playedFlagOnly: Boolean(media.playedFlagOnly),
@@ -355,6 +377,8 @@ function rowToReview(row, { includeWatchContext = true } = {}) {
     id: row.id,
     media_key: row.media_key,
     source: row.source,
+    connectionId: row.connection_id || "",
+    serverId: row.server_id || "",
     source_item_id: row.source_item_id || null,
     title: row.title,
     media_type: row.media_type,
@@ -515,12 +539,40 @@ export function getManualWatchReview(id) {
   return rowToReview(selectReviewByIdStmt.get(text(id)));
 }
 
+function resolveReviewConnectionAndServer(source, media = {}, options = {}) {
+  const provenance = media.watchProvenance || media.watch_provenance || {};
+  const explicitConnection = options.connectionId != null && text(options.connectionId)
+    ? text(options.connectionId)
+    : text(
+      media.sourceConnectionId
+      || media.source_connection_id
+      || media.connectionId
+      || media.connection_id
+      || provenance.connectionId
+      || provenance.connection_id,
+    );
+  const connectionId = explicitConnection || resolveDefaultConnectionId(source);
+  const serverId = options.serverId != null && text(options.serverId)
+    ? text(options.serverId)
+    : text(
+      media.sourceServerId
+      || media.source_server_id
+      || media.serverId
+      || media.server_id
+      || provenance.serverId
+      || provenance.server_id,
+    );
+  return { connectionId, serverId };
+}
+
 export function enqueueManualWatchReview(media = {}, {
   releaseDate = "",
   observedWatchedAt = "",
   sourceFingerprint = "",
   reason = "",
   allowWhenUnwatched = false,
+  connectionId = null,
+  serverId = null,
 } = {}) {
   const normalizedMedia = serializableMedia({
     ...media,
@@ -586,10 +638,21 @@ export function enqueueManualWatchReview(media = {}, {
     }
   }
 
+  const targetIds = resolveReviewConnectionAndServer(source, media, { connectionId, serverId });
+  if (targetIds.connectionId) {
+    normalizedMedia.connectionId = targetIds.connectionId;
+    normalizedMedia.sourceConnectionId = targetIds.connectionId;
+  }
+  if (targetIds.serverId) {
+    normalizedMedia.serverId = targetIds.serverId;
+    normalizedMedia.sourceServerId = targetIds.serverId;
+  }
   const values = {
     id: existing?.id || crypto.randomUUID(),
     media_key: mediaKey,
     source,
+    connection_id: targetIds.connectionId,
+    server_id: targetIds.serverId,
     source_item_id: text(
       normalizedMedia.itemId
       || normalizedMedia.providerItemId
@@ -620,7 +683,7 @@ export function enqueueManualWatchReview(media = {}, {
 // Source mismatch notifications share the inbox table and sidebar count, but
 // never enter the watched/unwatched decision guards above.
 const sourceMismatchByKeyStmt = db.prepare("SELECT * FROM manual_watch_reviews WHERE media_key = ?");
-export function enqueueSourceMismatchReview(media = {}, { fingerprint = "" } = {}) {
+export function enqueueSourceMismatchReview(media = {}, { fingerprint = "", connectionId = null, serverId = null } = {}) {
   const ids = media.ids || {};
   const tmdb = text(ids.tmdb || ids.tmdbId);
   const tvdb = text(ids.tvdb || ids.tvdbId);
@@ -631,15 +694,23 @@ export function enqueueSourceMismatchReview(media = {}, { fingerprint = "" } = {
     return { queued: false, status: "dismissed", review: rowToReview(existing) };
   }
   const now = Date.now();
+  const source = text(media.source) || "metadata";
+  const targetIds = resolveReviewConnectionAndServer(source, media, { connectionId, serverId });
+  const serialized = serializableMedia({
+    ...media,
+    ...(targetIds.connectionId ? { connectionId: targetIds.connectionId, sourceConnectionId: targetIds.connectionId } : {}),
+    ...(targetIds.serverId ? { serverId: targetIds.serverId, sourceServerId: targetIds.serverId } : {}),
+  });
   const values = {
     id: existing?.id || crypto.randomUUID(), media_key: mediaKey,
-    source: text(media.source) || "metadata", source_item_id: text(media.itemId) || null,
+    source, connection_id: targetIds.connectionId, server_id: targetIds.serverId,
+    source_item_id: text(media.itemId) || null,
     title: text(media.title) || "Episode source mismatch", media_type: "episode",
     show_title: text(media.showTitle || media.show_title) || null,
     episode_title: text(media.episodeTitle || media.episode_title) || null,
     season: integerOrNull(media.season), episode: integerOrNull(media.episode),
     release_date: null, observed_watched_at: null, source_fingerprint: currentFingerprint,
-    media_json: toJson({ ...serializableMedia(media), reviewKind: "source_mismatch", reason: "source_mismatch", mismatch: media.mismatch, showIds: media.showIds || ids }), updated_at: now,
+    media_json: toJson({ ...serialized, reviewKind: "source_mismatch", reason: "source_mismatch", mismatch: media.mismatch, showIds: media.showIds || ids }), updated_at: now,
   };
   if (existing) updateReviewStmt.run(values);
   else insertReviewStmt.run({ ...values, created_at: now });
@@ -652,7 +723,11 @@ export function enqueueEpisodeOrderConflict(row, incoming, revision) {
   const fingerprint = `${row.updated_at}:${revision}`;
   if (existing?.status === "dismissed" && existing.source_fingerprint === fingerprint) return;
   const now = Date.now();
-  const values = { id: existing?.id || crypto.randomUUID(), media_key: mediaKey, source: row.source || "unknown",
+  const source = row.source || "unknown";
+  const connectionId = text(row.source_connection_id || row.connection_id) || resolveDefaultConnectionId(source);
+  const serverId = text(row.source_server_id || row.server_id);
+  const values = { id: existing?.id || crypto.randomUUID(), media_key: mediaKey, source,
+    connection_id: connectionId, server_id: serverId,
     source_item_id: null, title: row.title || "Episode order conflict", media_type: "episode", show_title: row.show_title || null,
     episode_title: row.episode_title || null, season: row.season, episode: row.episode, release_date: null,
     observed_watched_at: null, source_fingerprint: fingerprint,
@@ -676,7 +751,28 @@ export function setManualWatchReviewStatus(id, status, decisionMode = null) {
 }
 
 export function manualWatchReviewMedia(review = {}) {
-  return serializableMedia(review.media || review);
+  const raw = review.media || review;
+  const connectionId = text(
+    raw.sourceConnectionId
+    || raw.source_connection_id
+    || raw.connectionId
+    || raw.connection_id
+    || review.connectionId
+    || review.connection_id,
+  );
+  const serverId = text(
+    raw.sourceServerId
+    || raw.source_server_id
+    || raw.serverId
+    || raw.server_id
+    || review.serverId
+    || review.server_id,
+  );
+  return serializableMedia({
+    ...raw,
+    ...(connectionId ? { connectionId, sourceConnectionId: connectionId } : {}),
+    ...(serverId ? { serverId, sourceServerId: serverId } : {}),
+  });
 }
 
 function mediaProviderIds(media = {}) {

@@ -5,8 +5,8 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.0.15";
-import { SERVER_COLUMNS, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.0.15";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.2.1";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.2.1";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
@@ -97,9 +97,11 @@ function renderLoadAction(root, message, tone, label) {
 }
 
 function renderPeople(root) {
-  const configured = SERVER_COLUMNS.filter((column) => _people?.[column.key]?.configured);
-  const errors = configured.filter((column) => _people[column.key].error).map((column) => renderSectionError(column, _people[column.key])).join("");
-  const columns = configured.filter((column) => !_people[column.key].error);
+  const sectionOf = (column) => _people?.[column.key] || column.serverData;
+  const allColumns = buildServerColumns(_people);
+  const configured = allColumns.filter((column) => sectionOf(column)?.configured);
+  const errors = configured.filter((column) => sectionOf(column).error).map((column) => renderSectionError(column, sectionOf(column))).join("");
+  const columns = configured.filter((column) => !sectionOf(column).error);
   _rows = groupPeopleByName(_people, columns);
   const body = errors + renderList(columns);
   root.querySelector("[data-setup-body]").innerHTML = `

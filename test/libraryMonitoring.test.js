@@ -1031,11 +1031,11 @@ test("Settings shows Monitored libraries as a collapsed disclosure that opens wh
   assert.equal(libraryMonitoringNeedsAttention({ hasSelectedLibraries: true, userChanged: true }), true, "unsaved changes");
   assert.equal(libraryMonitoringNeedsAttention({ hasSelectedLibraries: true, error: true }), true, "an error");
   const source = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/library-monitoring.js"), "utf8");
-  assert.match(source, /<details class="sync-tool-details library-monitoring-details" data-library-monitoring-details="\$\{escapeAttribute\(provider\)\}"\$\{open \? " open" : ""\}>/);
-  assert.match(source, /<summary class="accordion-header">[\s\S]*?<b>Monitored libraries<\/b>\s*<\/div>\s*<span class="status-pill \$\{pillClass\}">\$\{escapeHtml\(pillText\)\}<\/span>\s*<\/summary>/, "the summary has only the title and the status");
+  assert.match(source, /<details class="sync-tool-details library-monitoring-details" data-library-monitoring-details="\$\{escapeAttribute\(targetKey\)\}"\$\{open \? " open" : ""\}>/);
+  assert.match(source, /<summary class="accordion-header">[\s\S]*?<b>Monitored libraries<\/b>\s*<\/div>\s*<span class="status-dot \$\{dotClass\}">\$\{escapeHtml\(dotText\)\}<\/span>\s*<\/summary>/, "the summary has only the title and the status");
   assert.match(source, /<div class="tool-item-row library-monitoring-body">\s*\$\{warningHtml\}\s*\$\{listHtml\}\s*\$\{statusHtml\}\s*\$\{actionsHtml\.replace\('class="library-monitoring-actions"', 'class="library-monitoring-actions library-monitoring-body-actions"'\)\}\s*<\/div>/, "Refresh / Save are bottom-right of the body");
-  assert.match(source, /disclosureOpen\.get\(provider\) === true/, "kept open across re-renders");
-  assert.match(source, /isSettingsContainer\(container, provider\) \? disclosureHtml : html/, "onboarding keeps the open checklist");
+  assert.match(source, /disclosureOpen\.get\(targetKey\) === true/, "kept open across re-renders");
+  assert.match(source, /usesDisclosureLayout\(container, targetKey\) \? disclosureHtml : inlineHtml/, "onboarding keeps the open checklist");
   const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
   assert.doesNotMatch(styles, /\.settings-pane \.library-monitoring-section \{[^}]*background/, "the disclosure takes its tone from the shared depth rules");
   assert.match(styles, /\.library-monitoring-body-actions \{\s*justify-content: flex-end;\s*margin-left: auto;/);

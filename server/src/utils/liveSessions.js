@@ -8,6 +8,9 @@ import { decodeHtmlEntities } from "./parsers.js";
 import { watchedThresholdPercent } from "./tuning.js";
 import { resolveSeriesIds } from "./seriesIdentity.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
+import { createPerUserState } from "./perUserState.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { getPlexWsSessionsForConnection, markPlexConnectionNoSessionsApi, plexConnectionUsesWsSessions } from "./plexWsSessions.js";
 
 function trimTrailingSlash(value = "") {
   return String(value).trim().replace(/\/+$/, "");
@@ -188,9 +191,17 @@ function formatEpisodeTitle(title, season, episode) {
 // `mediaId` (Plex ratingKey, Emby/Jellyfin item id) closes that. It is stable
 // for a given item, so it discriminates between items without reintroducing the
 // churn that using Plex's own per-session key would.
+function isRealConnectionId(provider = "", connectionId = "") {
+  const clean = String(connectionId || "").trim();
+  return Boolean(clean && clean.toLowerCase() !== `legacy:${String(provider || "").trim().toLowerCase()}`);
+}
+
 function sessionKey(session = {}) {
+  const connId = String(session.connectionId || "").trim();
+  const useConnId = isRealConnectionId(session.source, connId);
   return [
     session.source,
+    ...(useConnId ? [connId] : []),
     session.sessionId || session.title || "unknown",
     session.mediaId || "none",
     session.season ?? "none",
@@ -444,18 +455,65 @@ function normalizeSessionItem(session = {}, source = "unknown", config = {}) {
   };
 }
 
-async function fetchJson(url, headers) {
+const LIVE_SESSION_BACKOFF_STEPS_MS = [30_000, 60_000, 120_000, 300_000];
+const FORBIDDEN_403_COOLDOWN_MS = 5 * 60 * 1000;
+const backoffByUser = createPerUserState(() => new Map());
+
+export function resetLiveSessionBackoff() {
+  backoffByUser().clear();
+}
+
+export function getLiveSessionBackoffState() {
+  const map = backoffByUser();
+  return Object.fromEntries([...map.entries()].map(([key, value]) => [key, { ...value }]));
+}
+
+function backoffKeyFor(provider, conn = {}) {
+  const connId = String(conn.connectionId || "").trim();
+  return connId ? `${provider}:${connId}` : provider;
+}
+
+function getBackoffEntry(key) {
+  return backoffByUser().get(key) || null;
+}
+
+function recordConnectionSuccess(key) {
+  backoffByUser().delete(key);
+}
+
+function recordConnectionFailure(key, errorMessage = "", { now = Date.now(), forbidden403 = false } = {}) {
+  const map = backoffByUser();
+  const prev = map.get(key);
+  const consecutiveFailures = forbidden403
+    ? 1
+    : Math.min((prev?.consecutiveFailures || 0) + 1, LIVE_SESSION_BACKOFF_STEPS_MS.length);
+  const delayMs = forbidden403
+    ? FORBIDDEN_403_COOLDOWN_MS
+    : LIVE_SESSION_BACKOFF_STEPS_MS[Math.min(consecutiveFailures - 1, LIVE_SESSION_BACKOFF_STEPS_MS.length - 1)];
+  map.set(key, {
+    consecutiveFailures,
+    nextEligibleAt: (Number(now) || Date.now()) + delayMs,
+    lastError: String(errorMessage || ""),
+    forbidden403: Boolean(forbidden403),
+  });
+}
+
+async function fetchJsonWithStatus(url, headers) {
   try {
     const response = await fetchWithTimeout(url, { headers });
+    if (response.status === 403) {
+      return { ok: true, forbidden: true, status: 403, json: null };
+    }
     if (!response.ok) {
       throw new Error(`Request failed with ${response.status}`);
     }
-    return response.json();
+    return { ok: true, forbidden: false, status: response.status, json: await response.json() };
   } catch (error) {
     let safeUrl = String(url);
     try { const parsed = new URL(safeUrl); parsed.search = ""; safeUrl = parsed.toString(); } catch { /* keep non-URL diagnostic */ }
-    console.error("Live session fetch failed", { url: safeUrl, error: error?.message || String(error) });
-    return null;
+    const message = error?.message || String(error);
+    console.error("Live session fetch failed", { url: safeUrl, error: message });
+    return { ok: false, forbidden: false, status: 0, json: null, error: message };
   }
 }
 
@@ -488,14 +546,69 @@ function plexSessionMatchesUser(session, username, accountId) {
   return Number.isFinite(sessionAccountId) && sessionAccountId === Number(accountId);
 }
 
-function sessionLibraryEnforced(config = {}, provider = "") {
+function sessionLibraryEnforced(config = {}, provider = "", conn = null) {
   const section = config?.[provider];
-  return Boolean(config?.libraryMonitoring || section?.libraryMonitoringEnforced || Array.isArray(section?.monitoredLibraryIds));
+  return Boolean(
+    config?.libraryMonitoring
+      || conn?.libraryMonitoringEnforced
+      || Array.isArray(conn?.monitoredLibraryIds)
+      || section?.libraryMonitoringEnforced
+      || Array.isArray(section?.monitoredLibraryIds),
+  );
 }
 
-async function filterMonitoredSessions(provider, config, sessions = []) {
-  if (!sessionLibraryEnforced(config, provider)) return sessions;
-  if (!getProviderLibrarySelection(config, provider).hasSelectedLibraries) return [];
+function sessionLibrarySelection(config = {}, provider = "", conn = null) {
+  const connId = String(conn?.connectionId || "").trim();
+  const lookupKey = connId && config?.connections?.[connId] ? connId : provider;
+  return getProviderLibrarySelection(config, lookupKey);
+}
+
+function stampSessionConnection(session = {}, provider = "", conn = null) {
+  if (!conn) return session;
+  const connId = String(conn.connectionId || "").trim();
+  const realConnId = isRealConnectionId(provider, connId) ? connId : "";
+  const serverId = String(conn.serverId || "").trim();
+  const serverName = String(conn.serverName || "").trim();
+  return {
+    ...session,
+    connectionId: connId || session.connectionId || "",
+    sourceConnectionId: realConnId || session.sourceConnectionId || "",
+    serverId: serverId || session.serverId || "",
+    sourceServerId: serverId || session.sourceServerId || "",
+    serverName: serverName || session.serverName || "",
+  };
+}
+
+function effectiveConnectionsForSessions(config = {}, provider = "") {
+  const listed = listEffectiveServerConnections(config, { provider });
+  if (listed.length) return listed;
+  const section = config?.[provider];
+  if (!section || section.disabled) return [];
+  const baseUrl = trimTrailingSlash(section.baseUrl || "");
+  if (!baseUrl) return [];
+  if (provider === "plex") {
+    if (!String(section.token || "").trim()) return [];
+  } else if (provider === "jellyfin") {
+    if (!jellyfinCredential(section)) return [];
+  } else if (!String(section.apiKey || "").trim()) {
+    return [];
+  }
+  const connId = String(section.connectionId || `legacy:${provider}`).trim();
+  return [{
+    ...section,
+    baseUrl,
+    connectionId: connId,
+    provider,
+    isPrimary: true,
+    isLegacy: !isRealConnectionId(provider, connId),
+  }];
+}
+
+async function filterMonitoredSessions(provider, config, sessions = [], conn = null) {
+  if (!sessionLibraryEnforced(config, provider, conn)) return sessions;
+  if (!sessionLibrarySelection(config, provider, conn).hasSelectedLibraries) return [];
+  const connId = String(conn?.connectionId || "").trim();
+  const lookupConnId = isRealConnectionId(provider, connId) ? connId : "";
   const allowed = [];
   for (const session of sessions) {
     const decision = await resolveItemLibraryMembership(provider, config, {
@@ -504,32 +617,49 @@ async function filterMonitoredSessions(provider, config, sessions = []) {
       Id: session.mediaId,
       librarySectionId: session.librarySectionId || session.raw?.attributes?.librarySectionID || "",
       rawType: session.rawType || session.raw?.NowPlayingItem?.Type || session.mediaType || "",
-      serverId: session.raw?.ServerId || session.raw?.NowPlayingItem?.ServerId || "",
-    }, { lane: "interactive" });
+      serverId: session.serverId || session.raw?.ServerId || session.raw?.NowPlayingItem?.ServerId || "",
+    }, { ...(lookupConnId ? { connectionId: lookupConnId } : {}), lane: "interactive" });
     if (decision.allowed) allowed.push({ ...session, libraryId: decision.libraryId });
   }
   return allowed;
 }
 
-export async function fetchPlexSessions(config, { allUsers = false } = {}) {
-  if (!config.plex.baseUrl || !config.plex.token) return { sessions: [], ok: true };
-  if (!allUsers && sessionLibraryEnforced(config, "plex") && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {
+async function fetchPlexSessionsForConnection(config, plexConn, { allUsers = false, now = Date.now() } = {}) {
+  const baseUrl = trimTrailingSlash(plexConn?.baseUrl || "");
+  if (!baseUrl || !plexConn?.token) return { sessions: [], ok: true };
+  if (!allUsers && sessionLibraryEnforced(config, "plex", plexConn) && !sessionLibrarySelection(config, "plex", plexConn).hasSelectedLibraries) {
     return { sessions: [], ok: true };
   }
-  const url = new URL(`${config.plex.baseUrl}/status/sessions`);
+
+  const connId = String(plexConn.connectionId || "legacy:plex").trim();
+  if (!allUsers && plexConnectionUsesWsSessions(plexConn)) {
+    const wsSessions = getPlexWsSessionsForConnection(connId, { now })
+      .map((s) => stampSessionConnection(s, "plex", plexConn));
+    return { sessions: await filterMonitoredSessions("plex", config, wsSessions, plexConn), ok: true, wsBacked: true };
+  }
+
+  const url = new URL(`${baseUrl}/status/sessions`);
 
   try {
-    const response = await fetchPlexWithRefresh(config.plex, url, { headers: { Accept: "application/xml, text/xml, application/json" } });
+    const response = await fetchPlexWithRefresh(plexConn, url, { headers: { Accept: "application/xml, text/xml, application/json" } });
+    if (response.status === 403 && !allUsers) {
+      markPlexConnectionNoSessionsApi(connId);
+      const wsSessions = getPlexWsSessionsForConnection(connId, { now })
+        .map((s) => stampSessionConnection(s, "plex", plexConn));
+      return { sessions: await filterMonitoredSessions("plex", config, wsSessions, plexConn), ok: true, forbidden: true, wsBacked: true };
+    }
     if (!response.ok) throw new Error(`Request failed with ${response.status}`);
     const text = await response.text();
-    const parsed = parsePlexSessions(text, config.plex);
+    const parsed = parsePlexSessions(text, plexConn)
+      .map((s) => stampSessionConnection(s, "plex", plexConn));
     if (allUsers) return { sessions: parsed, ok: true };
-    if (!config.plex.username) return { sessions: await filterMonitoredSessions("plex", config, parsed), ok: true };
+    const username = String(plexConn.username || plexConn.remoteUsername || "").trim();
+    if (!username) return { sessions: await filterMonitoredSessions("plex", config, parsed, plexConn), ok: true };
 
     // Memoized for 10 minutes inside resolvePlexAccountId, so the poller's own
     // cadence does not turn this into a per-poll request to Plex.
-    const accountId = await resolvePlexAccountId(config.plex, { lane: "interactive" }).catch(() => null);
-    const sessions = parsed.filter((session) => plexSessionMatchesUser(session, config.plex.username, accountId));
+    const accountId = await resolvePlexAccountId(plexConn, { lane: "interactive" }).catch(() => null);
+    const sessions = parsed.filter((session) => plexSessionMatchesUser(session, username, accountId));
 
     for (const session of parsed) {
       if (sessions.includes(session)) continue;
@@ -537,16 +667,22 @@ export async function fetchPlexSessions(config, { allUsers = false } = {}) {
         title: session.title,
         sessionUserName: session.client?.userName || "",
         sessionUserId: session.client?.userId || "",
-        configuredUsername: config.plex.username,
+        configuredUsername: username,
         resolvedAccountId: accountId,
       });
     }
 
-    return { sessions: await filterMonitoredSessions("plex", config, sessions), ok: true };
+    return { sessions: await filterMonitoredSessions("plex", config, sessions, plexConn), ok: true };
   } catch (error) {
     console.error("Plex live session fetch failed", { url: String(url), error: error?.message || String(error) });
-    return { sessions: [], ok: false };
+    return { sessions: [], ok: false, error: error?.message || String(error) };
   }
+}
+
+export async function fetchPlexSessions(config, { allUsers = false, connection = null, now = Date.now() } = {}) {
+  const plexConn = connection || effectiveConnectionsForSessions(config, "plex")[0] || config?.plex;
+  if (!plexConn?.baseUrl || !plexConn?.token) return { sessions: [], ok: true };
+  return fetchPlexSessionsForConnection(config, plexConn, { allUsers, now });
 }
 
 // Older Plembfin Up Next rail seeds opened a short playback session on the media
@@ -575,62 +711,209 @@ async function withEpisodeSeriesIds(sessions, source, providerConfig) {
   }));
 }
 
-async function fetchEmbySessions(config) {
-  if (!config.emby.baseUrl || !config.emby.apiKey) return { sessions: [], ok: true };
-  if (sessionLibraryEnforced(config, "emby") && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
+async function fetchEmbySessionsForConnection(config, embyConn) {
+  const baseUrl = trimTrailingSlash(embyConn?.baseUrl || "");
+  const apiKey = String(embyConn?.apiKey || embyConn?.credential || "").trim();
+  if (!baseUrl || !apiKey) return { sessions: [], ok: true };
+  if (sessionLibraryEnforced(config, "emby", embyConn) && !sessionLibrarySelection(config, "emby", embyConn).hasSelectedLibraries) {
     return { sessions: [], ok: true };
   }
-  const url = new URL(`${config.emby.baseUrl}/Sessions`);
-  url.searchParams.set("api_key", config.emby.apiKey);
-  const json = await fetchJson(url, { Accept: "application/json", "X-Emby-Token": config.emby.apiKey });
-  if (!json) return { sessions: [], ok: false };
-  const sessions = Array.isArray(json) ? json : json.Items || json.Sessions || [];
+  const url = new URL(`${baseUrl}/Sessions`);
+  url.searchParams.set("api_key", apiKey);
+  const res = await fetchJsonWithStatus(url, { Accept: "application/json", "X-Emby-Token": apiKey });
+  if (res.forbidden) return { sessions: [], ok: true, forbidden: true };
+  if (!res.ok || !res.json) return { sessions: [], ok: false, error: res.error || "Request failed" };
+  const sessions = Array.isArray(res.json) ? res.json : res.json.Items || res.json.Sessions || [];
+  const userId = String(embyConn.userId || embyConn.remoteUserId || "").toLowerCase();
   const normalized = sessions
-    .map((session) => normalizeSessionItem(session, "emby", config.emby))
+    .map((session) => normalizeSessionItem(session, "emby", embyConn))
     .filter(Boolean)
-    .filter((session) => !config.emby.userId || String(session.raw?.UserId || "").toLowerCase() === String(config.emby.userId).toLowerCase())
-    .filter((session) => !isUpNextSeedSession(session));
-  const monitored = await filterMonitoredSessions("emby", config, normalized);
-  return { sessions: await withEpisodeSeriesIds(monitored, "emby", config.emby), ok: true };
+    .filter((session) => !userId || String(session.raw?.UserId || "").toLowerCase() === userId)
+    .filter((session) => !isUpNextSeedSession(session))
+    .map((session) => stampSessionConnection(session, "emby", embyConn));
+  const monitored = await filterMonitoredSessions("emby", config, normalized, embyConn);
+  return { sessions: await withEpisodeSeriesIds(monitored, "emby", embyConn), ok: true };
 }
 
-async function fetchJellyfinSessions(config) {
-  if (!config.jellyfin.baseUrl || !jellyfinCredential(config.jellyfin)) return { sessions: [], ok: true };
-  if (sessionLibraryEnforced(config, "jellyfin") && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) {
+async function fetchJellyfinSessionsForConnection(config, jfConn) {
+  const baseUrl = trimTrailingSlash(jfConn?.baseUrl || "");
+  if (!baseUrl || !jellyfinCredential(jfConn)) return { sessions: [], ok: true };
+  if (sessionLibraryEnforced(config, "jellyfin", jfConn) && !sessionLibrarySelection(config, "jellyfin", jfConn).hasSelectedLibraries) {
     return { sessions: [], ok: true };
   }
-  const url = new URL(`${config.jellyfin.baseUrl}/Sessions`);
-  const json = await fetchJson(url, jellyfinAuthHeaders(config.jellyfin));
-  if (!json) return { sessions: [], ok: false };
-  const sessions = Array.isArray(json) ? json : json.Items || json.Sessions || [];
+  const url = new URL(`${baseUrl}/Sessions`);
+  const res = await fetchJsonWithStatus(url, jellyfinAuthHeaders(jfConn));
+  if (res.forbidden) return { sessions: [], ok: true, forbidden: true };
+  if (!res.ok || !res.json) return { sessions: [], ok: false, error: res.error || "Request failed" };
+  const sessions = Array.isArray(res.json) ? res.json : res.json.Items || res.json.Sessions || [];
+  const userId = String(jfConn.userId || jfConn.remoteUserId || "").toLowerCase();
   const normalized = sessions
-    .map((session) => normalizeSessionItem(session, "jellyfin", config.jellyfin))
+    .map((session) => normalizeSessionItem(session, "jellyfin", jfConn))
     .filter(Boolean)
-    .filter((session) => !config.jellyfin.userId || String(session.raw?.UserId || "").toLowerCase() === String(config.jellyfin.userId).toLowerCase())
-    .filter((session) => !isUpNextSeedSession(session));
-  const monitored = await filterMonitoredSessions("jellyfin", config, normalized);
-  return { sessions: await withEpisodeSeriesIds(monitored, "jellyfin", config.jellyfin), ok: true };
+    .filter((session) => !userId || String(session.raw?.UserId || "").toLowerCase() === userId)
+    .filter((session) => !isUpNextSeedSession(session))
+    .map((session) => stampSessionConnection(session, "jellyfin", jfConn));
+  const monitored = await filterMonitoredSessions("jellyfin", config, normalized, jfConn);
+  return { sessions: await withEpisodeSeriesIds(monitored, "jellyfin", jfConn), ok: true };
 }
 
-// Returns { sessions, failedSources }: failedSources names which of "plex"/"emby"/
-// "jellyfin" could not be reached this call, so callers can avoid treating that
-// platform's (forced-empty) result as proof nothing is playing on it.
-export async function fetchLiveSessions(config, { plexSessions } = {}) {
-  const sourceNames = ["plex", "emby", "jellyfin"];
-  const results = await Promise.allSettled([plexSessions ?? fetchPlexSessions(config), fetchEmbySessions(config), fetchJellyfinSessions(config)]);
+async function pollConnectionWithBackoff(provider, conn, fetcher, { now, failedConnections, skippedBackoffConnections }) {
+  const bKey = backoffKeyFor(provider, conn);
+  const connId = String(conn.connectionId || `legacy:${provider}`).trim();
+  const entry = getBackoffEntry(bKey);
+  if (entry && now < entry.nextEligibleAt) {
+    if (entry.forbidden403) {
+      return { sessions: [], ok: true, forbidden: true };
+    }
+    skippedBackoffConnections.add(connId);
+    failedConnections.add(connId);
+    return { sessions: [], ok: false, skippedBackoff: true };
+  }
+
+  try {
+    const result = await fetcher();
+    if (result.forbidden) {
+      if (provider !== "plex") {
+        recordConnectionFailure(bKey, "HTTP 403", { now, forbidden403: true });
+      } else {
+        recordConnectionSuccess(bKey);
+      }
+      return { sessions: result.sessions || [], ok: true, forbidden: true };
+    }
+    if (result.ok) {
+      recordConnectionSuccess(bKey);
+      return result;
+    }
+    recordConnectionFailure(bKey, result.error || "Session poll failed", { now });
+    failedConnections.add(connId);
+    return result;
+  } catch (error) {
+    const message = error?.message || String(error);
+    console.error("Live session resolver failed", { source: provider, connectionId: connId, error: message });
+    recordConnectionFailure(bKey, message, { now });
+    failedConnections.add(connId);
+    return { sessions: [], ok: false, error: message };
+  }
+}
+
+// Returns { sessions, failedSources, failedConnections, skippedBackoffConnections,
+// totalConfiguredConnections, allConfiguredFailed }: failedConnections names each
+// connection that failed or is in per-server backoff, and failedSources names a
+// provider when all configured connections of that provider failed.
+export async function fetchLiveSessions(config, { plexSessions, now = Date.now() } = {}) {
   const sessions = [];
   const failedSources = new Set();
-  results.forEach((result, index) => {
-    const source = sourceNames[index];
-    if (result.status === "fulfilled") {
-      sessions.push(...result.value.sessions);
-      if (!result.value.ok) failedSources.add(source);
-    } else {
-      console.error("Live session resolver failed", { source, error: result.reason?.message || String(result.reason) });
-      failedSources.add(source);
+  const failedConnections = new Set();
+  const skippedBackoffConnections = new Set();
+  let totalConfiguredConnections = 0;
+
+  const isLegacyPlexOverride = Boolean(
+    plexSessions
+      && !(plexSessions instanceof Map)
+      && !plexSessions.byConnection
+      && typeof plexSessions === "object"
+      && ("ok" in plexSessions || "sessions" in plexSessions),
+  );
+  const routedPlexByConn = plexSessions instanceof Map
+    ? plexSessions
+    : (plexSessions?.byConnection instanceof Map ? plexSessions.byConnection : null);
+
+  const tasks = [];
+
+  if (isLegacyPlexOverride) {
+    totalConfiguredConnections += 1;
+    tasks.push((async () => {
+      const value = await Promise.resolve(plexSessions);
+      const list = Array.isArray(value?.sessions) ? value.sessions : [];
+      if (!value?.ok) {
+        failedSources.add("plex");
+        failedConnections.add("legacy:plex");
+      }
+      return { provider: "plex", ok: Boolean(value?.ok), sessions: list };
+    })());
+  } else {
+    const plexConns = effectiveConnectionsForSessions(config, "plex");
+    totalConfiguredConnections += plexConns.length;
+    for (const conn of plexConns) {
+      const connId = String(conn.connectionId || "legacy:plex").trim();
+      tasks.push((async () => {
+        if (routedPlexByConn?.has(connId)) {
+          const routed = routedPlexByConn.get(connId);
+          if (!routed?.ok) {
+            failedConnections.add(connId);
+            return { provider: "plex", connectionId: connId, ok: false, sessions: [] };
+          }
+          const stamped = (routed.sessions || []).map((s) => stampSessionConnection(s, "plex", conn));
+          const monitored = await filterMonitoredSessions("plex", config, stamped, conn);
+          return { provider: "plex", connectionId: connId, ok: true, sessions: monitored };
+        }
+        const res = await pollConnectionWithBackoff(
+          "plex",
+          conn,
+          () => fetchPlexSessionsForConnection(config, conn, { now }),
+          { now, failedConnections, skippedBackoffConnections },
+        );
+        return { provider: "plex", connectionId: connId, ...res };
+      })());
     }
-  });
-  return { sessions, failedSources };
+  }
+
+  for (const conn of effectiveConnectionsForSessions(config, "emby")) {
+    totalConfiguredConnections += 1;
+    tasks.push((async () => {
+      const res = await pollConnectionWithBackoff(
+        "emby",
+        conn,
+        () => fetchEmbySessionsForConnection(config, conn),
+        { now, failedConnections, skippedBackoffConnections },
+      );
+      return { provider: "emby", connectionId: conn.connectionId, ...res };
+    })());
+  }
+
+  for (const conn of effectiveConnectionsForSessions(config, "jellyfin")) {
+    totalConfiguredConnections += 1;
+    tasks.push((async () => {
+      const res = await pollConnectionWithBackoff(
+        "jellyfin",
+        conn,
+        () => fetchJellyfinSessionsForConnection(config, conn),
+        { now, failedConnections, skippedBackoffConnections },
+      );
+      return { provider: "jellyfin", connectionId: conn.connectionId, ...res };
+    })());
+  }
+
+  const settled = await Promise.allSettled(tasks);
+  const providerCounts = new Map();
+  const providerFailures = new Map();
+
+  for (const outcome of settled) {
+    if (outcome.status !== "fulfilled") continue;
+    const value = outcome.value;
+    const provider = value.provider;
+    providerCounts.set(provider, (providerCounts.get(provider) || 0) + 1);
+    if (Array.isArray(value.sessions)) sessions.push(...value.sessions);
+    if (!value.ok) {
+      providerFailures.set(provider, (providerFailures.get(provider) || 0) + 1);
+    }
+  }
+
+  for (const [provider, count] of providerCounts.entries()) {
+    if (count > 0 && (providerFailures.get(provider) || 0) >= count) {
+      failedSources.add(provider);
+    }
+  }
+
+  const allConfiguredFailed = totalConfiguredConnections > 0 && failedConnections.size >= totalConfiguredConnections;
+  return {
+    sessions,
+    failedSources,
+    failedConnections,
+    skippedBackoffConnections,
+    totalConfiguredConnections,
+    allConfiguredFailed,
+  };
 }
 
 export async function loadLiveTrackingCache(db, options = {}) {
@@ -638,10 +921,14 @@ export async function loadLiveTrackingCache(db, options = {}) {
 }
 
 export function buildCacheRow(session) {
+  const connId = String(session.connectionId || session.sourceConnectionId || "").trim();
+  const serverId = String(session.serverId || session.sourceServerId || "").trim();
   return {
     session_id: sessionKey(session),
     title: session.title || "Unknown media",
     source_platform: session.source || "unknown",
+    connectionId: isRealConnectionId(session.source, connId) ? connId : "",
+    serverId,
     last_progress: Number(session.progress || 0),
     updated_at: Date.now(),
     completed_at: null,
@@ -662,9 +949,17 @@ export function hydrateCachedSession(row = {}) {
       payload = {};
     }
   }
+  const source = row.source_platform || payload.source || "unknown";
+  const connectionId = String(row.connectionId || row.connection_id || payload.connectionId || payload.sourceConnectionId || "").trim();
+  const serverId = String(row.serverId || row.server_id || payload.serverId || payload.sourceServerId || "").trim();
   return {
     ...payload,
-    source: row.source_platform || payload.source || "unknown",
+    source,
+    connectionId,
+    sourceConnectionId: isRealConnectionId(source, connectionId) ? connectionId : String(payload.sourceConnectionId || ""),
+    serverId,
+    sourceServerId: serverId || String(payload.sourceServerId || ""),
+    serverName: String(payload.serverName || ""),
     sessionId: row.session_id,
     title: decodeHtmlEntities(row.title || payload.title || "Unknown media"),
     progress: Number(row.last_progress || payload.progress || 0),

@@ -3,7 +3,7 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
-import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.0.15";
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.2.1";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {
@@ -16,30 +16,9 @@ const SECTIONS = {
   },
   "media-servers": {
     label: "Media servers",
-    description: "Connect Plex, Emby, and Jellyfin",
+    description: "Connect one or more Plex, Emby, and Jellyfin servers",
     panel: "apps",
-    subPanels: ["media-servers-plex", "media-servers-emby", "media-servers-jellyfin"],
-  },
-  plex: {
-    label: "Plex",
-    description: "Sync watch history with a Plex server",
-    panel: "apps",
-    subPanels: ["media-servers-plex"],
-    isDisplayOnly: true,
-  },
-  emby: {
-    label: "Emby",
-    description: "Sync watch history with an Emby server",
-    panel: "apps",
-    subPanels: ["media-servers-emby"],
-    isDisplayOnly: true,
-  },
-  jellyfin: {
-    label: "Jellyfin",
-    description: "Sync watch history with a Jellyfin server",
-    panel: "apps",
-    subPanels: ["media-servers-jellyfin"],
-    isDisplayOnly: true,
+    subPanels: ["media-servers-unified"],
   },
   sync: {
     label: "Sync",
@@ -76,12 +55,11 @@ const SECTIONS = {
   },
   "sync-tuning": {
     label: "Sync tuning",
-    description: "Control watched flags, historical Plex syncing, sync thresholds, and whether Up Next updates connected apps",
+    description: "Control watched flags, sync thresholds, and whether Up Next updates connected apps",
     panel: "sync",
     subPanels: ["sync-tuning"],
     subSections: [
       { id: "sync-field-watch_import_mode", label: "Watched Flag Policy", description: "Choose now, release day, episode timing, or manual review for app-marked watches" },
-      { id: "sync-field-plex_historical_watched_sync", label: "Sync historical watched items to Plex", description: "Whether imports, restores, backdated marks, and library-wide pushes send historical watched state to Plex; Emby, Jellyfin, and Trakt always keep the original date" },
       { id: "sync-field-watched_threshold", label: "Watched Threshold (%)", description: "Playback progress percentage at which a play counts as watched" },
       { id: "sync-field-min_resume_position", label: "Minimum Resume Position (sec)", description: "Minimum playback position before a stopped play is saved as a resume point" },
       { id: "sync-field-active_session_ttl", label: "Active Session TTL (min)", description: "How long a now playing session is kept without an update before it's considered stale" },
@@ -354,8 +332,8 @@ const SECTION_GROUPS = [
   {
     id: "media-servers",
     label: "Media servers",
-    sections: ["plex", "emby", "jellyfin"],
-    displayOnly: ["plex", "emby", "jellyfin"],
+    sections: [],
+    displayOnly: [],
   },
   {
     id: "webhooks",
@@ -423,7 +401,7 @@ const SECTION_GROUPS = [
 // status-only view of their own backups (admin controls hidden by CSS).
 // Installation settings and maintenance stay with the install admin only.
 const USER_SETTINGS_SECTIONS = new Set([
-  "account", "plex", "emby", "jellyfin", "setup-guides", "webhook-secret",
+  "account", "media-servers", "setup-guides", "webhook-secret",
   "trakt", "one-time-imports", "seerr", "sync-history", "changelog",
   "backup-local", "backup-remote", "restore-local", "restore-remote",
 ]);
@@ -485,6 +463,9 @@ const LEGACY_PATHS = {
   "/settings/cache": "/settings/storage",
   "/settings/about": "/about",
   "/settings/account/login": "/settings/account",
+  "/settings/plex": "/settings/media-servers",
+  "/settings/emby": "/settings/media-servers",
+  "/settings/jellyfin": "/settings/media-servers",
   "/settings/connections/plex": "/settings/media-servers",
   "/settings/connections/emby": "/settings/media-servers",
   "/settings/connections/jellyfin": "/settings/media-servers",
@@ -518,6 +499,9 @@ const LEGACY_PATHS = {
 
 const LEGACY_TABS = {
   apps: "/settings/media-servers",
+  plex: "/settings/media-servers",
+  emby: "/settings/media-servers",
+  jellyfin: "/settings/media-servers",
   "api-keys": "/settings/metadata",
   backups: "/settings/backup",
   tools: "/settings/database-repairs",
@@ -576,8 +560,12 @@ export function parseSettingsRoute(value = "/settings", { mustChangePassword = f
   const requestedPath = cleanPath(value);
   if (mustChangePassword) return sectionRoute("account", requestedPath);
 
+  const rawHash = String(value || "").split("#")[1]?.split(/[?&]/, 1)[0] || "";
   const canonicalPath = LEGACY_PATHS[requestedPath] || requestedPath;
   if (canonicalPath === "/settings") {
+    if (["plex", "emby", "jellyfin"].includes(rawHash) && canOpenSettingsSection("media-servers")) {
+      return sectionRoute("media-servers", requestedPath);
+    }
     return { kind: "overview", group: "overview", task: "", path: "/settings", requestedPath, title: "Settings overview" };
   }
 
@@ -589,8 +577,11 @@ export function parseSettingsRoute(value = "/settings", { mustChangePassword = f
     return { kind: "overview", group: "overview", task: "", path: "/settings", requestedPath, title: "Settings overview" };
   }
   const route = sectionRoute(parts[1], requestedPath);
-  const rawHash = String(value || "").split("#")[1]?.split(/[?&]/, 1)[0] || "";
-  const hash = rawHash === "tautulli" ? "one-time-imports" : rawHash;
+  const hash = rawHash === "tautulli"
+    ? "one-time-imports"
+    : ["plex", "emby", "jellyfin"].includes(rawHash) && route.group === "media-servers"
+      ? ""
+      : rawHash;
   if (hash) {
     const matchedGroup = SECTION_GROUPS.find((group) => group.id === route.group);
     if (SECTIONS[hash] && canOpenSettingsSection(hash)) {

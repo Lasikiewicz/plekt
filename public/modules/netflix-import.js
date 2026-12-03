@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.4.0.0.15";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.0.15";
+import { state } from "./state.js?v=2.4.0.2.1";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.1";
 
 let bound = false;
 let preview = null;

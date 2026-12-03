@@ -5,21 +5,137 @@ import { fetchPlexMetadataItem, findPlexItem, syncPlexCachedEpisodeState } from 
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { isEmbyLikePlayed } from "./watchDates.js";
 import { getCanonicalWatchState, invalidateHistoryDerivedCaches, listRecentTrackedWatchRows, listRecentlyUpdatedTrackedWatchRows, mediaKeyFor } from "./dataRepo.js";
-import { recordSyncHistory } from "./syncHistoryTelemetry.js";
+import { isTargetFulfilled, parseDispatchTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { getManualWatchReview, listPendingManualWatchReviews, manualWatchReviewMedia, setManualWatchReviewStatus } from "./manualWatchReview.js";
 import { createPerUserState } from "./perUserState.js";
 import { countPlaybackProgressRows, listPlaybackProgressRowsForReplay, getPlaybackProgressForMedia } from "./dataRepo.js";
 import { plexHeldStoredResume } from "./plexWatchstate.js";
 import { isAlternateOrderEpisodeRow, plexUnwatchCheckTarget } from "./episodeOrderWatch.js";
 import { filterAuthorizedTargetItems, getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { attachNativeProviderItemId } from "./providerItemIds.js";
+import { hasRecentPluginWebhook } from "./pluginUpdates.js";
 
-function unwatchLibraryEnforced(config = {}, provider = "") {
-  const section = config?.[provider];
-  return Boolean(config?.libraryMonitoring || section?.libraryMonitoringEnforced || Array.isArray(section?.monitoredLibraryIds));
+function isRealConnectionId(provider = "", connectionId = "") {
+  const clean = String(connectionId || "").trim();
+  return Boolean(clean && clean.toLowerCase() !== `legacy:${String(provider || "").trim().toLowerCase()}`);
 }
 
-const pendingPlexReviewPollState = createPerUserState(() => ({ next: 0 }), { maxEntries: 8 });
-const plexResumePollState = createPerUserState(() => ({ next: 0 }), { maxEntries: 8 });
+function effectiveUnwatchConnections(config = {}, provider = "") {
+  const listed = listEffectiveServerConnections(config, { provider });
+  if (listed.length) return listed;
+  const section = config?.[provider];
+  if (!section || section.disabled || !section.baseUrl) return [];
+  if (provider === "plex") {
+    if (!section.token) return [];
+  } else if (!section.apiKey || !section.userId) {
+    return [];
+  }
+  const connId = String(section.connectionId || `legacy:${provider}`).trim();
+  return [{
+    ...section,
+    connectionId: connId,
+    provider,
+    isPrimary: true,
+    isLegacy: !isRealConnectionId(provider, connId),
+  }];
+}
+
+function unwatchLibraryEnforced(config = {}, provider = "", conn = null) {
+  const section = config?.[provider];
+  return Boolean(
+    config?.libraryMonitoring
+      || conn?.libraryMonitoringEnforced
+      || Array.isArray(conn?.monitoredLibraryIds)
+      || section?.libraryMonitoringEnforced
+      || Array.isArray(section?.monitoredLibraryIds),
+  );
+}
+
+function unwatchLibrarySelection(config = {}, provider = "", conn = null) {
+  const connId = String(conn?.connectionId || "").trim();
+  const lookupKey = connId && config?.connections?.[connId] ? connId : provider;
+  return getProviderLibrarySelection(config, lookupKey);
+}
+
+// Per-user, per-connection state (unbounded so >8 tenants never thrash).
+const pendingPlexReviewPollState = createPerUserState(() => new Map());
+const plexResumePollState = createPerUserState(() => new Map());
+const unwatchedPollTimestamps = createPerUserState(() => ({
+  seedAt: Date.now(),
+  plex: new Map(),
+  emby: new Map(),
+  jellyfin: new Map(),
+}));
+
+export function resetUnwatchedPollState({ seedAt = 0 } = {}) {
+  pendingPlexReviewPollState().clear();
+  plexResumePollState().clear();
+  const ts = unwatchedPollTimestamps();
+  ts.seedAt = Number(seedAt) || 0;
+  ts.plex.clear();
+  ts.emby.clear();
+  ts.jellyfin.clear();
+}
+
+function cursorForConnection(stateFn, connKey) {
+  const map = stateFn();
+  const key = String(connKey || "default");
+  let entry = map.get(key);
+  if (!entry) {
+    entry = { next: 0 };
+    map.set(key, entry);
+  }
+  return entry;
+}
+
+// CRITICAL MULTI-SERVER SAFETY:
+// Only treat a watch_history row as confirmed on connection C when either:
+//  - C was the watch's origin (`source_connection_id === C`), or a legacy
+//    single-server row with empty `source_connection_id` when only one
+//    connection exists for that provider; OR
+//  - C is explicitly fulfilled in the row's dispatch telemetry.
+// When 2+ connections of the same provider exist (e.g. Plex A and Plex B), an
+// unwatched item on Plex B whose watch row was only on Plex A (and never
+// fulfilled to Plex B) MUST NEVER trigger an unwatch of Plex A.
+export function wasConfirmedWatchedOnConnection(record, provider, conn = {}, totalProviderConnections = 1) {
+  const normProvider = String(provider || "").trim().toLowerCase();
+  const rawConnId = String(conn?.connectionId || "").trim();
+  const realConnId = isRealConnectionId(normProvider, rawConnId) ? rawConnId : "";
+  const recSrc = String(record?.source || "").trim().toLowerCase();
+  const recConnId = String(record?.source_connection_id || record?.sourceConnectionId || "").trim();
+
+  if (recSrc.startsWith(normProvider)) {
+    if (realConnId) {
+      if (recConnId === realConnId) return true;
+      if (!recConnId && totalProviderConnections <= 1) return true;
+      // Fall through to telemetry check for sibling connection fulfillment.
+    } else if (!recConnId) {
+      return true;
+    }
+  }
+
+  if (!isTargetFulfilled(record, normProvider, { connectionId: realConnId })) {
+    return false;
+  }
+
+  // With 2+ connections of the same provider, guard against pre-multi-server
+  // unscoped telemetry or forceSyncResolved blindly matching a secondary server.
+  if (totalProviderConnections > 1 && realConnId) {
+    const structured = parseDispatchTelemetry(record);
+    const providerTargets = (structured.targets || []).filter(
+      (entry) => entry.target === normProvider && entry.kind === "watched",
+    );
+    const exact = providerTargets.find((entry) => entry.connectionId === realConnId);
+    if (exact) return exact.status === "success" || exact.status === "fulfilled";
+    const hasScoped = providerTargets.some((entry) => Boolean(entry.connectionId));
+    if (hasScoped) return false;
+    // Unscoped legacy row: only the primary connection existed before multi-server.
+    return Boolean(conn?.isPrimary);
+  }
+
+  return true;
+}
 
 // The Plex item must be the episode the progress row describes. Without this a
 // different episode's unplayed state could clear the row's episode.
@@ -30,37 +146,60 @@ function plexItemMatchesProgress(item, progress) {
     && (!progress.show_title || !item.grandparentTitle || item.grandparentTitle === progress.show_title);
 }
 
+function progressBelongsToPlexConnection(progress, conn, totalPlexConnections) {
+  const realConnId = isRealConnectionId("plex", conn?.connectionId) ? String(conn.connectionId).trim() : "";
+  if (totalPlexConnections > 1 && realConnId) {
+    const src = String(progress?.source || "").toLowerCase();
+    const srcConn = String(progress?.source_connection_id || progress?.sourceConnectionId || "").trim();
+    if (src === "plex" && !srcConn && !conn?.isPrimary) {
+      return isTargetFulfilled(progress, "plex", { connectionId: realConnId, progress: true });
+    }
+  }
+  return plexHeldStoredResume(progress, { connectionId: realConnId });
+}
+
 // A missed notification must also be recoverable when there was never a watch
-// row or a pending review. Only positions Plex actually held authorize a clear.
-async function checkPlexResumeUnwatches(config, loopStore) {
+// row or a pending review. Only positions that specific Plex server actually
+// held authorize a clear.
+async function checkPlexResumeUnwatches(config, plexConn, loopStore, totalPlexConnections = 1) {
+  const realConnId = isRealConnectionId("plex", plexConn?.connectionId) ? String(plexConn.connectionId).trim() : "";
+  const serverId = String(plexConn?.serverId || "").trim();
   const count = await countPlaybackProgressRows();
-  const cursor = plexResumePollState();
+  const cursor = cursorForConnection(plexResumePollState, realConnId || "legacy:plex");
   if (!count) { cursor.next = 0; return; }
   const start = cursor.next % count;
   const rows = await listPlaybackProgressRowsForReplay({ limit: 30, offset: start });
   cursor.next = (start + rows.length) % count;
-  for (const progress of rows.filter(plexHeldStoredResume)) {
+  for (const progress of rows.filter((row) => progressBelongsToPlexConnection(row, plexConn, totalPlexConnections))) {
     try {
       const media = {
         title: progress.title, type: progress.media_type, source: "plex", isValid: true,
+        sourceConnectionId: realConnId,
+        sourceServerId: serverId,
         ids: { imdb: progress.imdb_id, tmdb: progress.tmdb_id, tvdb: progress.tvdb_id },
         season: progress.season, episode: progress.episode,
       };
-      const match = await findPlexItem(config.plex, media);
+      const match = await findPlexItem(plexConn, media);
       const key = match?.ratingKey || match?.key;
       if (!key) continue;
-      const item = await fetchPlexMetadataItem(config.plex, key);
+      const item = await fetchPlexMetadataItem(plexConn, key);
       if (!item || item.type !== media.type || Number(item.viewCount || 0) !== 0
         || Number(item.viewOffset || 0) !== 0 || !plexItemMatchesProgress(item, progress)) continue;
-      if (unwatchLibraryEnforced(config, "plex")
-        && !(await resolveItemLibraryMembership("plex", config, item, { lane: "sync" })).allowed) continue;
-      const plexMedia = { ...media, itemId: String(item.ratingKey || key) };
-      const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(plexMedia, "plex", loopStore).catch(() => 0);
+      if (unwatchLibraryEnforced(config, "plex", plexConn)
+        && !(await resolveItemLibraryMembership("plex", config, item, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed) continue;
+      const plexMedia = attachNativeProviderItemId(
+        { ...media, itemId: String(item.ratingKey || key) },
+        "plex",
+        String(item.ratingKey || key),
+        { connectionId: realConnId, serverId },
+      );
+      const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(plexMedia, "plex", loopStore, { connectionId: realConnId }).catch(() => 0);
       if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) continue;
       // A playback event can arrive while the live metadata lookup is pending.
       const current = await getPlaybackProgressForMedia(media);
       if (!current || current.updated_at !== progress.updated_at
-        || current.position_ms !== progress.position_ms || !plexHeldStoredResume(current)) continue;
+        || current.position_ms !== progress.position_ms
+        || !progressBelongsToPlexConnection(current, plexConn, totalPlexConnections)) continue;
       // Plekt's own watch is authoritative: a watch recorded through another source
       // (Emby, a tracker import) is not cleared by a stale Plex resume position.
       if (await getCanonicalWatchState(media) === "watched") continue;
@@ -74,28 +213,57 @@ async function checkPlexResumeUnwatches(config, loopStore) {
   }
 }
 
+function reviewBelongsToPlexConnection(review, plexConn, totalPlexConnections) {
+  if (review.source !== "plex" || review.review_kind !== "manual_watch" || !review.source_item_id) return false;
+  const realConnId = isRealConnectionId("plex", plexConn?.connectionId) ? String(plexConn.connectionId).trim() : "";
+  const reviewConnId = String(
+    review.source_connection_id
+      || review.sourceConnectionId
+      || review.payload?.sourceConnectionId
+      || review.payload?.connectionId
+      || "",
+  ).trim();
+  if (realConnId && reviewConnId) return reviewConnId === realConnId;
+  if (totalPlexConnections > 1 && realConnId && !reviewConnId) return Boolean(plexConn?.isPrimary);
+  return true;
+}
+
 // A held Plex watched flag has no watch-history row. If the following unwatch
 // emits no timeline frame, the ordinary watched-row poll cannot see it. Only
-// inspect the exact Plex item that supplied the flag, never another provider's
-// review or a title-search match, and require its resume position to be gone.
-async function checkPendingPlexReviewUnwatches(config, loopStore) {
+// inspect the exact Plex item on the exact Plex connection that supplied the
+// flag, never another provider's review or a title-search match, and require
+// its resume position to be gone.
+async function checkPendingPlexReviewUnwatches(config, plexConn, loopStore, totalPlexConnections = 1) {
+  const realConnId = isRealConnectionId("plex", plexConn?.connectionId) ? String(plexConn.connectionId).trim() : "";
+  const serverId = String(plexConn?.serverId || "").trim();
   const reviews = listPendingManualWatchReviews({ includeWatchContext: false })
-    .filter((review) => review.source === "plex" && review.review_kind === "manual_watch" && review.source_item_id);
-  const cursor = pendingPlexReviewPollState();
+    .filter((review) => reviewBelongsToPlexConnection(review, plexConn, totalPlexConnections));
+  const cursor = cursorForConnection(pendingPlexReviewPollState, realConnId || "legacy:plex");
   if (!reviews.length) { cursor.next = 0; return; }
   const start = cursor.next % reviews.length;
   const batch = Array.from({ length: Math.min(30, reviews.length) }, (_, index) => reviews[(start + index) % reviews.length]);
   cursor.next = (start + batch.length) % reviews.length;
   for (const review of batch) {
     try {
-      const item = await fetchPlexMetadataItem(config.plex, review.source_item_id);
+      const item = await fetchPlexMetadataItem(plexConn, review.source_item_id);
       if (!item || String(item.ratingKey) !== String(review.source_item_id)
         || item.type !== review.media_type
         || Number(item.viewCount || 0) !== 0 || Number(item.viewOffset || 0) !== 0) continue;
-      if (unwatchLibraryEnforced(config, "plex")
-        && !(await resolveItemLibraryMembership("plex", config, item, { lane: "sync" })).allowed) continue;
-      const media = { ...manualWatchReviewMedia(review), source: "plex", itemId: String(item.ratingKey) };
-      const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(media, "plex", loopStore).catch(() => 0);
+      if (unwatchLibraryEnforced(config, "plex", plexConn)
+        && !(await resolveItemLibraryMembership("plex", config, item, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed) continue;
+      const media = attachNativeProviderItemId(
+        {
+          ...manualWatchReviewMedia(review),
+          source: "plex",
+          sourceConnectionId: realConnId,
+          sourceServerId: serverId,
+          itemId: String(item.ratingKey),
+        },
+        "plex",
+        String(item.ratingKey),
+        { connectionId: realConnId, serverId },
+      );
+      const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(media, "plex", loopStore, { connectionId: realConnId }).catch(() => 0);
       if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) continue;
       // A decision or a fresh flag may have arrived during the metadata request.
       const reviewChanged = () => {
@@ -120,37 +288,29 @@ async function checkPendingPlexReviewUnwatches(config, loopStore) {
 
 // Fallback cadence for the legacy Plex unwatch poll. Primary detection is the realtime
 // notification listener; this poll only backstops events missed while the socket was down.
-// Seeded to "now" rather than 0 so a process restart doesn't make the very next tick
-// treat the interval as already elapsed and fire immediately.
 export const PLEX_UNWATCHED_POLL_INTERVAL_MS = Number(process.env.PLEX_UNWATCHED_POLL_INTERVAL_MS || 60 * 1000);
-export let lastPlexUnwatchedPollAt = Date.now();
 
 // Emby/Jellyfin webhooks natively report unwatch (unlike Plex), so this is a
 // backstop for a missed/misconfigured webhook or a server that was offline
-// when the change happened, not the primary detection path. Unlike Plex's
-// single-lookup findPlexItem, Emby/Jellyfin's per-episode lookup (findEpisode:
-// up to 3 provider-ID searches, a title-fallback search, and a full
-// series-episode fetch) is expensive enough that an earlier, larger batch size
-// (30 records, both platforms) piled up 100+ outbound requests in one tick.
-// The batch is now capped at EMBY_LIKE_UNWATCHED_BATCH_SIZE and records are
-// processed sequentially (not concurrently), and the "last checked" timestamp
-// now seeds to Date.now() instead of 0 so a restart can't make the next tick
-// fire immediately. Emby's fallback is controlled by EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED;
-// Jellyfin's fallback is separately opt-in via JELLYFIN_UNWATCHED_POLL_ENABLED.
-// Jellyfin's native webhook is the authoritative unwatch signal. Its generic
-// Played=false library snapshot is ambiguous after outbound marks and library
-// rescans, so the Jellyfin fallback stays opt-in until explicitly enabled.
+// when the change happened, not the primary detection path.
+// For Jellyfin, per-connection polling is enabled automatically when no active
+// Jellyfin plugin webhook has been observed on that server (unless explicitly
+// disabled via JELLYFIN_UNWATCHED_POLL_ENABLED=false), and still requires two
+// confirmations inside JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS.
 export const EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED = String(process.env.EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED ?? "true").toLowerCase() !== "false";
 export const EMBY_UNWATCHED_POLL_INTERVAL_MS = Number(process.env.EMBY_UNWATCHED_POLL_INTERVAL_MS || 5 * 60 * 1000);
-export let lastEmbyUnwatchedPollAt = Date.now();
 export const JELLYFIN_UNWATCHED_POLL_INTERVAL_MS = Number(process.env.JELLYFIN_UNWATCHED_POLL_INTERVAL_MS || 5 * 60 * 1000);
-export const JELLYFIN_UNWATCHED_POLL_ENABLED = String(process.env.JELLYFIN_UNWATCHED_POLL_ENABLED ?? "false").toLowerCase() !== "false";
+const JELLYFIN_UNWATCHED_POLL_ENV = process.env.JELLYFIN_UNWATCHED_POLL_ENABLED;
+const JELLYFIN_UNWATCHED_POLL_EXPLICIT_FALSE = JELLYFIN_UNWATCHED_POLL_ENV !== undefined
+  && String(JELLYFIN_UNWATCHED_POLL_ENV).trim().toLowerCase() === "false";
+export const JELLYFIN_UNWATCHED_POLL_ENABLED = String(JELLYFIN_UNWATCHED_POLL_ENV ?? "false").toLowerCase() !== "false";
 const JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS = Number(process.env.JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS || 20 * 60 * 1000);
-export let lastJellyfinUnwatchedPollAt = Date.now();
 const EMBY_LIKE_UNWATCHED_BATCH_SIZE = 5;
 
 export function jellyfinUnwatchedConfirmationKey(media = {}) {
-  return `jellyfin-unwatched-candidate:${mediaKeyFor(media)}`;
+  const connId = String(media?.sourceConnectionId || media?.connectionId || "").trim();
+  const scope = isRealConnectionId("jellyfin", connId) ? `${connId}:` : "";
+  return `jellyfin-unwatched-candidate:${scope}${mediaKeyFor(media)}`;
 }
 
 export function jellyfinMatchesContainWatched(items = []) {
@@ -175,22 +335,19 @@ async function clearJellyfinUnwatchedObservation(media, loopStore) {
   await Promise.resolve(loopStore.put(jellyfinUnwatchedConfirmationKey(media), 0, { expirationTtl: 1 })).catch(() => null);
 }
 
-export async function checkPlexUnwatchedStatus(config, loopStore) {
-  if (!watchedPlayedSyncEnabled()) return;
-  if (!config.plex?.baseUrl || !config.plex?.token || config.plex.disabled) return;
-  if (unwatchLibraryEnforced(config, "plex") && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) return;
+async function checkSinglePlexConnectionUnwatched(config, plexConn, loopStore, totalPlexConnections) {
+  if (!plexConn?.baseUrl || !plexConn?.token || plexConn.disabled) return;
+  if (unwatchLibraryEnforced(config, "plex", plexConn) && !unwatchLibrarySelection(config, "plex", plexConn).hasSelectedLibraries) return;
 
-  await checkPendingPlexReviewUnwatches(config, loopStore);
-  await checkPlexResumeUnwatches(config, loopStore);
+  const realConnId = isRealConnectionId("plex", plexConn.connectionId) ? String(plexConn.connectionId).trim() : "";
+  const serverId = String(plexConn.serverId || "").trim();
+
+  await checkPendingPlexReviewUnwatches(config, plexConn, loopStore, totalPlexConnections);
+  await checkPlexResumeUnwatches(config, plexConn, loopStore, totalPlexConnections);
 
   const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
-  const plexWasConfirmedWatched = (record) => {
-    if (String(record.source || "").toLowerCase().startsWith("plex")) return true;
-    const telemetry = String(record.sync_dispatch_telemetry || "").toLowerCase();
-    return /target plex status:\s*(fulfilled|success)/.test(telemetry);
-  };
   const records = (await listRecentlyUpdatedTrackedWatchRows({ limit: 100, includeScheduled: true })).filter(
-    (record) => record.watched_at < threeMinutesAgo && plexWasConfirmedWatched(record),
+    (record) => record.watched_at < threeMinutesAgo && wasConfirmedWatchedOnConnection(record, "plex", plexConn, totalPlexConnections),
   ).slice(0, 30);
 
   for (const record of records) {
@@ -198,12 +355,19 @@ export async function checkPlexUnwatchedStatus(config, loopStore) {
       // The row's numbers are aired numbers; Plex may number the show differently.
       const target = plexUnwatchCheckTarget(record);
       if (target.skip) continue;
+      // Only reuse the stored Plex itemId when this record originated on this exact Plex connection.
+      const recConnId = String(record.source_connection_id || "").trim();
+      const targetItemId = target.itemId && (!realConnId || !recConnId || recConnId === realConnId)
+        ? target.itemId
+        : "";
       const media = {
         title: record.title,
         type: record.media_type,
         source: "plex",
+        sourceConnectionId: realConnId,
+        sourceServerId: serverId,
         isValid: true,
-        itemId: target.itemId,
+        ...(targetItemId ? { itemId: targetItemId } : {}),
         ids: {
           imdb: record.imdb_id || undefined,
           tmdb: record.tmdb_id || undefined,
@@ -214,33 +378,37 @@ export async function checkPlexUnwatchedStatus(config, loopStore) {
         watchProvenance: record.watch_provenance || null,
       };
 
-      const plexItem = target.itemId
-        ? await fetchPlexMetadataItem(config.plex, target.itemId).catch(() => null)
-        : await findPlexItem(config.plex, media);
+      const plexItem = targetItemId
+        ? await fetchPlexMetadataItem(plexConn, targetItemId).catch(() => null)
+        : await findPlexItem(plexConn, media);
       if (plexItem) {
         let confirmedItem = plexItem;
         let isWatched = Boolean(confirmedItem.viewCount && Number(confirmedItem.viewCount) > 0);
         if (!isWatched) {
           // findPlexItem can resolve an episode from a cached /allLeaves
-          // snapshot in plexSeriesIdentityCache (for example after
-          // repairEpisodeSeriesIdentity re-keys the watch row from episode IDs
-          // to series IDs) or return a bare { ratingKey } reference. Always
-          // confirm against live /library/metadata/{ratingKey} before treating
-          // the item as unwatched.
+          // snapshot in plexSeriesIdentityCache or return a bare { ratingKey }
+          // reference. Always confirm against live /library/metadata/{ratingKey}
+          // before treating the item as unwatched.
           const itemKey = confirmedItem.ratingKey || confirmedItem.key;
           if (itemKey) {
-            const liveItem = await fetchPlexMetadataItem(config.plex, itemKey).catch(() => null);
+            const liveItem = await fetchPlexMetadataItem(plexConn, itemKey).catch(() => null);
             if (!liveItem) continue;
-            syncPlexCachedEpisodeState(config.plex, liveItem);
+            syncPlexCachedEpisodeState(plexConn, liveItem);
             confirmedItem = liveItem;
             isWatched = Boolean(confirmedItem.viewCount && Number(confirmedItem.viewCount) > 0);
           }
         }
         if (!isWatched) {
-          const plexMedia = { ...media, itemId: confirmedItem.ratingKey || confirmedItem.key || undefined };
-          if (unwatchLibraryEnforced(config, "plex")
-            && !(await resolveItemLibraryMembership("plex", config, confirmedItem, { lane: "sync" })).allowed) continue;
-          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(plexMedia, "plex", loopStore).catch(() => 0);
+          const itemId = String(confirmedItem.ratingKey || confirmedItem.key || "").trim();
+          const plexMedia = attachNativeProviderItemId(
+            { ...media, itemId: itemId || undefined },
+            "plex",
+            itemId,
+            { connectionId: realConnId, serverId },
+          );
+          if (unwatchLibraryEnforced(config, "plex", plexConn)
+            && !(await resolveItemLibraryMembership("plex", config, confirmedItem, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed) continue;
+          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(plexMedia, "plex", loopStore, { connectionId: realConnId }).catch(() => 0);
           if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) {
             console.log("Cron ignored Plex unplayed state after Plekt's own played mark", { title: record.title });
             continue;
@@ -258,23 +426,33 @@ export async function checkPlexUnwatchedStatus(config, loopStore) {
   }
 }
 
-// Emby/Jellyfin equivalent of checkPlexUnwatchedStatus above. Their webhooks
-// natively report unwatch (Plex's cannot), so this only backstops a missed or
-// misconfigured webhook, or a change made while the server was unreachable -
-// not the primary detection path.
-export async function checkEmbyUnwatchedStatus(config, loopStore) {
+export async function checkPlexUnwatchedStatus(config, loopStore, { connection = null, totalConnections = null } = {}) {
   if (!watchedPlayedSyncEnabled()) return;
-  if (!config.emby?.baseUrl || !config.emby?.apiKey || !config.emby?.userId) return;
-  if (unwatchLibraryEnforced(config, "emby") && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) return;
+  const allConnections = effectiveUnwatchConnections(config, "plex");
+  const targets = connection ? [connection] : allConnections;
+  const total = Number.isFinite(Number(totalConnections)) && Number(totalConnections) > 0
+    ? Number(totalConnections)
+    : Math.max(allConnections.length, targets.length);
+  for (const plexConn of targets) {
+    try {
+      await checkSinglePlexConnectionUnwatched(config, plexConn, loopStore, total);
+    } catch (error) {
+      console.error(`Plex unwatched status check failed for connection '${plexConn.connectionId || "plex"}':`, error);
+    }
+  }
+}
 
+async function checkSingleEmbyConnectionUnwatched(config, embyConn, loopStore, totalEmbyConnections) {
+  if (!embyConn?.baseUrl || !embyConn?.apiKey || !embyConn?.userId || embyConn.disabled) return;
+  if (unwatchLibraryEnforced(config, "emby", embyConn) && !unwatchLibrarySelection(config, "emby", embyConn).hasSelectedLibraries) return;
+
+  const realConnId = isRealConnectionId("emby", embyConn.connectionId) ? String(embyConn.connectionId).trim() : "";
+  const serverId = String(embyConn.serverId || "").trim();
   const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
-  const embyWasConfirmedWatched = (record) => {
-    if (String(record.source || "").toLowerCase().startsWith("emby")) return true;
-    const telemetry = String(record.sync_dispatch_telemetry || "").toLowerCase();
-    return /target emby status:\s*(fulfilled|success)/.test(telemetry);
-  };
   const records = (await listRecentTrackedWatchRows({ limit: 100, includeScheduled: true })).filter(
-    (record) => record.watched_at < threeMinutesAgo && embyWasConfirmedWatched(record) && !isAlternateOrderEpisodeRow(record),
+    (record) => record.watched_at < threeMinutesAgo
+      && wasConfirmedWatchedOnConnection(record, "emby", embyConn, totalEmbyConnections)
+      && !isAlternateOrderEpisodeRow(record),
   ).slice(0, EMBY_LIKE_UNWATCHED_BATCH_SIZE);
   if (!records.length) return;
 
@@ -286,6 +464,8 @@ export async function checkEmbyUnwatchedStatus(config, loopStore) {
         title: record.title,
         type: record.media_type,
         source: "emby",
+        sourceConnectionId: realConnId,
+        sourceServerId: serverId,
         isValid: true,
         ids: {
           imdb: record.imdb_id || undefined,
@@ -297,16 +477,22 @@ export async function checkEmbyUnwatchedStatus(config, loopStore) {
         watchProvenance: record.watch_provenance || null,
       };
 
-      const rawItems = await findEmbyItems(config.emby, media);
-      const items = unwatchLibraryEnforced(config, "emby")
-        ? (await filterAuthorizedTargetItems("emby", config, rawItems || [], { lane: "sync" })).allowed
+      const rawItems = await findEmbyItems(embyConn, media);
+      const items = unwatchLibraryEnforced(config, "emby", embyConn)
+        ? (await filterAuthorizedTargetItems("emby", config, rawItems || [], { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed
         : (rawItems || []);
       const item = items?.[0];
       if (item) {
         const isWatched = isEmbyLikePlayed(item);
         if (!isWatched) {
-          const embyMedia = { ...media, itemId: item.Id || undefined };
-          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(embyMedia, "emby", loopStore).catch(() => 0);
+          const itemId = String(item.Id || "").trim();
+          const embyMedia = attachNativeProviderItemId(
+            { ...media, itemId: itemId || undefined },
+            "emby",
+            itemId,
+            { connectionId: realConnId, serverId },
+          );
+          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(embyMedia, "emby", loopStore, { connectionId: realConnId }).catch(() => 0);
           if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) {
             console.log("Cron ignored Emby unplayed state after Plekt's own played mark", { title: record.title });
             continue;
@@ -324,19 +510,37 @@ export async function checkEmbyUnwatchedStatus(config, loopStore) {
   }
 }
 
-export async function checkJellyfinUnwatchedStatus(config, loopStore) {
+// Emby/Jellyfin equivalent of checkPlexUnwatchedStatus above. Their webhooks
+// natively report unwatch (Plex's cannot), so this only backstops a missed or
+// misconfigured webhook, or a change made while the server was unreachable -
+// not the primary detection path.
+export async function checkEmbyUnwatchedStatus(config, loopStore, { connection = null, totalConnections = null } = {}) {
   if (!watchedPlayedSyncEnabled()) return;
-  if (!config.jellyfin?.baseUrl || !config.jellyfin?.apiKey || !config.jellyfin?.userId) return;
-  if (unwatchLibraryEnforced(config, "jellyfin") && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) return;
+  const allConnections = effectiveUnwatchConnections(config, "emby");
+  const targets = connection ? [connection] : allConnections;
+  const total = Number.isFinite(Number(totalConnections)) && Number(totalConnections) > 0
+    ? Number(totalConnections)
+    : Math.max(allConnections.length, targets.length);
+  for (const embyConn of targets) {
+    try {
+      await checkSingleEmbyConnectionUnwatched(config, embyConn, loopStore, total);
+    } catch (error) {
+      console.error(`Emby unwatched status check failed for connection '${embyConn.connectionId || "emby"}':`, error);
+    }
+  }
+}
 
+async function checkSingleJellyfinConnectionUnwatched(config, jfConn, loopStore, totalJellyfinConnections) {
+  if (!jfConn?.baseUrl || !jfConn?.apiKey || !jfConn?.userId || jfConn.disabled) return;
+  if (unwatchLibraryEnforced(config, "jellyfin", jfConn) && !unwatchLibrarySelection(config, "jellyfin", jfConn).hasSelectedLibraries) return;
+
+  const realConnId = isRealConnectionId("jellyfin", jfConn.connectionId) ? String(jfConn.connectionId).trim() : "";
+  const serverId = String(jfConn.serverId || "").trim();
   const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
-  const jellyfinWasConfirmedWatched = (record) => {
-    if (String(record.source || "").toLowerCase().startsWith("jellyfin")) return true;
-    const telemetry = String(record.sync_dispatch_telemetry || "").toLowerCase();
-    return /target jellyfin status:\s*(fulfilled|success)/.test(telemetry);
-  };
   const records = (await listRecentTrackedWatchRows({ limit: 100, includeScheduled: true })).filter(
-    (record) => record.watched_at < threeMinutesAgo && jellyfinWasConfirmedWatched(record) && !isAlternateOrderEpisodeRow(record),
+    (record) => record.watched_at < threeMinutesAgo
+      && wasConfirmedWatchedOnConnection(record, "jellyfin", jfConn, totalJellyfinConnections)
+      && !isAlternateOrderEpisodeRow(record),
   ).slice(0, EMBY_LIKE_UNWATCHED_BATCH_SIZE);
   if (!records.length) return;
 
@@ -348,6 +552,8 @@ export async function checkJellyfinUnwatchedStatus(config, loopStore) {
         title: record.title,
         type: record.media_type,
         source: "jellyfin",
+        sourceConnectionId: realConnId,
+        sourceServerId: serverId,
         isValid: true,
         ids: {
           imdb: record.imdb_id || undefined,
@@ -359,9 +565,9 @@ export async function checkJellyfinUnwatchedStatus(config, loopStore) {
         watchProvenance: record.watch_provenance || null,
       };
 
-      const rawItems = await findJellyfinItems(config.jellyfin, media);
-      const items = unwatchLibraryEnforced(config, "jellyfin")
-        ? (await filterAuthorizedTargetItems("jellyfin", config, rawItems || [], { lane: "sync" })).allowed
+      const rawItems = await findJellyfinItems(jfConn, media);
+      const items = unwatchLibraryEnforced(config, "jellyfin", jfConn)
+        ? (await filterAuthorizedTargetItems("jellyfin", config, rawItems || [], { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed
         : (rawItems || []);
       if (!items?.length) continue;
 
@@ -382,7 +588,7 @@ export async function checkJellyfinUnwatchedStatus(config, loopStore) {
       }
 
       const ownPlayedMarkAt = Math.max(0, ...(await Promise.all(items.map((item) => (
-        lastOutboundPlayedMarkAt({ ...media, itemId: item.Id || undefined }, "jellyfin", loopStore).catch(() => 0)
+        lastOutboundPlayedMarkAt({ ...media, itemId: item.Id || undefined }, "jellyfin", loopStore, { connectionId: realConnId }).catch(() => 0)
       )))));
       if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) {
         await clearJellyfinUnwatchedObservation(media, loopStore);
@@ -396,7 +602,13 @@ export async function checkJellyfinUnwatchedStatus(config, loopStore) {
         continue;
       }
 
-      const jellyfinMedia = { ...media, itemId: items[0].Id || undefined };
+      const itemId = String(items[0].Id || "").trim();
+      const jellyfinMedia = attachNativeProviderItemId(
+        { ...media, itemId: itemId || undefined },
+        "jellyfin",
+        itemId,
+        { connectionId: realConnId, serverId },
+      );
       console.log("Cron detected Jellyfin item marked unwatched after repeated confirmation; storing and propagating", { title: record.title });
       const result = await applyUnwatchedTransition(jellyfinMedia, config, loopStore, { recordId: record.id });
       if (!result.alreadyUnwatched) await recordSyncHistory(jellyfinMedia, result.summary, "unwatched");
@@ -408,33 +620,81 @@ export async function checkJellyfinUnwatchedStatus(config, loopStore) {
   }
 }
 
+export async function checkJellyfinUnwatchedStatus(config, loopStore, { connection = null, totalConnections = null } = {}) {
+  if (!watchedPlayedSyncEnabled()) return;
+  const allConnections = effectiveUnwatchConnections(config, "jellyfin");
+  const targets = connection ? [connection] : allConnections;
+  const total = Number.isFinite(Number(totalConnections)) && Number(totalConnections) > 0
+    ? Number(totalConnections)
+    : Math.max(allConnections.length, targets.length);
+  for (const jfConn of targets) {
+    try {
+      await checkSingleJellyfinConnectionUnwatched(config, jfConn, loopStore, total);
+    } catch (error) {
+      console.error(`Jellyfin unwatched status check failed for connection '${jfConn.connectionId || "jellyfin"}':`, error);
+    }
+  }
+}
+
+export async function isJellyfinConnectionUnwatchedPollEnabled(conn = {}, { now = Date.now() } = {}) {
+  if (!EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED || JELLYFIN_UNWATCHED_POLL_EXPLICIT_FALSE) return false;
+  if (JELLYFIN_UNWATCHED_POLL_ENABLED) return true;
+  const realConnId = isRealConnectionId("jellyfin", conn?.connectionId) ? String(conn.connectionId).trim() : "";
+  const serverId = String(conn?.serverId || "").trim();
+  const hasWebhook = await hasRecentPluginWebhook("jellyfin", {
+    connectionId: realConnId,
+    serverId,
+    now,
+  }).catch(() => false);
+  return !hasWebhook;
+}
+
 // Fallback polls for Plex, Emby and Jellyfin unwatched status. Each runs at most once per its
-// interval. Plex is primarily event-driven via the notification WebSocket (see
-// startPlexNotificationListener in index.js); the polls are safety nets for missed events, checked
-// with confirmed-watched gating so they never drive detection or re-scan every tick. Emby/Jellyfin
-// webhooks report unwatch natively, so these are a backstop for a missed webhook.
-export async function runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace }) {
-  if (plexActive && Date.now() - lastPlexUnwatchedPollAt >= PLEX_UNWATCHED_POLL_INTERVAL_MS) {
-    lastPlexUnwatchedPollAt = Date.now();
-    trace("Scheduled Sync: checking Plex unwatched status (fallback poll)...");
-    await checkPlexUnwatchedStatus(config, loopStore).catch((error) => {
-      logger(`Scheduled Sync ERROR: checkPlexUnwatchedStatus failed: ${error.message}`);
-    });
+// interval per user and per connection.
+export async function runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace, now = Date.now() }) {
+  const ts = unwatchedPollTimestamps();
+  const currentNow = Number(now) || Date.now();
+
+  if (plexActive) {
+    const plexConns = effectiveUnwatchConnections(config, "plex");
+    for (const conn of plexConns) {
+      const connKey = String(conn.connectionId || "legacy:plex");
+      const lastAt = ts.plex.has(connKey) ? ts.plex.get(connKey) : ts.seedAt;
+      if (currentNow - lastAt < PLEX_UNWATCHED_POLL_INTERVAL_MS) continue;
+      ts.plex.set(connKey, currentNow);
+      trace(`Scheduled Sync: checking Plex unwatched status (fallback poll${conn.serverName ? ` - ${conn.serverName}` : ""})...`);
+      await checkPlexUnwatchedStatus(config, loopStore, { connection: conn, totalConnections: plexConns.length }).catch((error) => {
+        logger(`Scheduled Sync ERROR: checkPlexUnwatchedStatus failed: ${error.message}`);
+      });
+    }
   }
 
-  if (EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED && embyActive && Date.now() - lastEmbyUnwatchedPollAt >= EMBY_UNWATCHED_POLL_INTERVAL_MS) {
-    lastEmbyUnwatchedPollAt = Date.now();
-    trace("Scheduled Sync: checking Emby unwatched status (fallback poll)...");
-    await checkEmbyUnwatchedStatus(config, loopStore).catch((error) => {
-      logger(`Scheduled Sync ERROR: checkEmbyUnwatchedStatus failed: ${error.message}`);
-    });
+  if (EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED && embyActive) {
+    const embyConns = effectiveUnwatchConnections(config, "emby");
+    for (const conn of embyConns) {
+      const connKey = String(conn.connectionId || "legacy:emby");
+      const lastAt = ts.emby.has(connKey) ? ts.emby.get(connKey) : ts.seedAt;
+      if (currentNow - lastAt < EMBY_UNWATCHED_POLL_INTERVAL_MS) continue;
+      ts.emby.set(connKey, currentNow);
+      trace(`Scheduled Sync: checking Emby unwatched status (fallback poll${conn.serverName ? ` - ${conn.serverName}` : ""})...`);
+      await checkEmbyUnwatchedStatus(config, loopStore, { connection: conn, totalConnections: embyConns.length }).catch((error) => {
+        logger(`Scheduled Sync ERROR: checkEmbyUnwatchedStatus failed: ${error.message}`);
+      });
+    }
   }
 
-  if (EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED && JELLYFIN_UNWATCHED_POLL_ENABLED && jellyfinActive && Date.now() - lastJellyfinUnwatchedPollAt >= JELLYFIN_UNWATCHED_POLL_INTERVAL_MS) {
-    lastJellyfinUnwatchedPollAt = Date.now();
-    trace("Scheduled Sync: checking Jellyfin unwatched status (fallback poll)...");
-    await checkJellyfinUnwatchedStatus(config, loopStore).catch((error) => {
-      logger(`Scheduled Sync ERROR: checkJellyfinUnwatchedStatus failed: ${error.message}`);
-    });
+  if (EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED && !JELLYFIN_UNWATCHED_POLL_EXPLICIT_FALSE && jellyfinActive) {
+    const jfConns = effectiveUnwatchConnections(config, "jellyfin");
+    for (const conn of jfConns) {
+      const connKey = String(conn.connectionId || "legacy:jellyfin");
+      const lastAt = ts.jellyfin.has(connKey) ? ts.jellyfin.get(connKey) : ts.seedAt;
+      if (currentNow - lastAt < JELLYFIN_UNWATCHED_POLL_INTERVAL_MS) continue;
+      if (!(await isJellyfinConnectionUnwatchedPollEnabled(conn, { now: currentNow }))) continue;
+      ts.jellyfin.set(connKey, currentNow);
+      trace(`Scheduled Sync: checking Jellyfin unwatched status (fallback poll${conn.serverName ? ` - ${conn.serverName}` : ""})...`);
+      await checkJellyfinUnwatchedStatus(config, loopStore, { connection: conn, totalConnections: jfConns.length }).catch((error) => {
+        logger(`Scheduled Sync ERROR: checkJellyfinUnwatchedStatus failed: ${error.message}`);
+      });
+    }
   }
 }

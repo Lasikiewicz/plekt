@@ -76,7 +76,8 @@ import { sendJson, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig } from "../utils/configStore.js";
 import { hasPersonalConnection, personalConnectionServer } from "../utils/linkedProviderConfig.js";
-import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnection, getAuthFlow, getMediaConnection, getPlexLegacyAuthDevice, saveMediaConnection } from "../utils/mediaConnectionRepo.js";
+import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnection, getAuthFlow, getMediaConnection, getPlexLegacyAuthDevice, listMediaConnections, saveMediaConnection } from "../utils/mediaConnectionRepo.js";
+import { sameServerUrl } from "../utils/outbound.js";
 import { createPlexPin, plexAuthUrl, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
 import { otherPlektUserOwningServerAccount } from "../utils/serverAccountClaims.js";
@@ -130,23 +131,42 @@ function targetUser(rawName) {
   return { name, context: { name, role: "user", dataDir: tenantDataDir(name, DATA_DIR) } };
 }
 
-// Checks an Emby/Jellyfin link points at the administrator's connected server
-// and is not the account Plekt itself signs in with. Server IDs are cached in
-// `serverIds` for one request.
+function adminServersOf(admin = {}, provider = "") {
+  const fromList = Array.isArray(admin?.servers?.[provider]) ? admin.servers[provider].filter(Boolean) : [];
+  if (fromList.length) return fromList;
+  const single = admin?.[provider];
+  if (!single) return [];
+  if (provider === "plex") return single.serverId || single.configured ? [single] : [];
+  return single.configured ? [single] : [];
+}
+
+// Checks an Emby/Jellyfin link points at one of the administrator's connected
+// owned servers and is not the account Plekt itself signs in with. Server IDs
+// are cached in `serverIds` for one request.
 async function checkEmbyLikeLink(link, admin, serverIds) {
   if (link.provider === "plex") throw fail("Plex is linked through Link Plex, so the person signs in with their own Plex account.", 400, "PLEX_NEEDS_SIGN_IN");
-  const section = admin[link.provider];
+  const sections = adminServersOf(admin, link.provider).filter((section) => section?.configured);
   const label = PROVIDER_LABELS[link.provider];
-  if (!section?.configured) throw fail(`${label} is not connected for the administrator.`, 409, "PROVIDER_NOT_CONNECTED");
-  if (!(link.provider in serverIds)) {
-    serverIds[link.provider] = await resolveEmbyLikeServerId(link.provider, section).then((info) => info.serverId).catch(() => "");
+  if (!sections.length) throw fail(`${label} is not connected for the administrator.`, 409, "PROVIDER_NOT_CONNECTED");
+  let matched = null;
+  for (let i = 0; i < sections.length; i += 1) {
+    const section = sections[i];
+    const cacheKey = `${link.provider}:${section.connectionId || section.baseUrl || i}`;
+    if (!(cacheKey in serverIds)) {
+      serverIds[cacheKey] = await resolveEmbyLikeServerId(link.provider, section).then((info) => info.serverId).catch(() => "");
+    }
+    if (serverIds[cacheKey] && serverIds[cacheKey] === link.serverId) {
+      matched = section;
+      break;
+    }
   }
-  if (!serverIds[link.provider] || serverIds[link.provider] !== link.serverId) {
+  if (!matched) {
     throw fail(`That ${label} user is not on your connected ${label} server.`, 409, "SERVER_MISMATCH");
   }
-  if (section.ownUserId && section.ownUserId === link.remoteUserId) {
+  if (matched.ownUserId && matched.ownUserId === link.remoteUserId) {
     throw fail(`That ${label} user is the account Plekt signs in with, which belongs to the administrator.`, 409, "OWN_CONNECTION");
   }
+  return matched;
 }
 
 // One server account belongs to one Plekt user: a link owned by another user,
@@ -156,7 +176,8 @@ function assertLinkFree(link, username, admin = null) {
   if (existing && existing.username !== username) {
     throw fail(`This ${PROVIDER_LABELS[link.provider]} user is already linked to the Plekt user ${existing.username}.`, 409, "LINK_TAKEN", { linkedUser: existing.username });
   }
-  const owner = otherPlektUserOwningServerAccount(link.provider, { ...link, baseUrl: admin?.[link.provider]?.baseUrl }, { exceptUser: username });
+  const adminServer = admin ? adminServerOf(admin, link.provider, link.serverId) : null;
+  const owner = otherPlektUserOwningServerAccount(link.provider, { ...link, baseUrl: adminServer?.baseUrl || admin?.[link.provider]?.baseUrl }, { exceptUser: username });
   if (owner) {
     throw fail(`This ${PROVIDER_LABELS[link.provider]} user is already connected to the Plekt user ${owner}. Each Plekt user needs their own ${PROVIDER_LABELS[link.provider]} account.`, 409, "ACCOUNT_TAKEN", { linkedUser: owner });
   }
@@ -172,19 +193,41 @@ const WATCH_COUNT_SQL = "SELECT COUNT(*) AS c FROM watch_history WHERE sync_acti
 
 const EMBY_LIKE = ["emby", "jellyfin"];
 
-// The administrator's Emby/Jellyfin server identity for comparing a user's
-// personal connection (the link's server ID when the admin config has none).
+// The administrator's server identity for a provider (matched by serverId when
+// provided, or the primary configured server).
 function adminServerOf(admin, provider, serverId = "") {
-  return { serverId: admin[provider]?.serverId || serverId, baseUrl: admin[provider]?.baseUrl || "" };
+  const targetId = String(serverId || "").trim();
+  const candidates = adminServersOf(admin, provider);
+  const matched = (targetId && candidates.find((entry) => String(entry.serverId || "") === targetId))
+    || candidates[0]
+    || admin?.[provider]
+    || {};
+  return {
+    connectionId: String(matched.connectionId || ""),
+    serverId: String(matched.serverId || targetId),
+    serverName: String(matched.serverName || ""),
+    serverOwned: typeof matched.serverOwned === "boolean" ? matched.serverOwned : null,
+    baseUrl: String(matched.baseUrl || ""),
+  };
 }
 
-// Run in the user's context: their personal Emby/Jellyfin connection per provider.
+// Run in the user's context: their personal Emby/Jellyfin connection per provider
+// compared against all admin-owned servers of that provider.
 async function personalConnections(name, admin) {
   const stored = await loadMediaConfig({ resolveConnections: false });
   const links = listLinksForUser(name);
   return Object.fromEntries(EMBY_LIKE.map((provider) => {
-    const link = links.find((entry) => entry.provider === provider);
-    return [provider, personalConnectionServer(provider, stored?.[provider], adminServerOf(admin, provider, link?.serverId))];
+    const providerLinks = links.filter((entry) => entry.provider === provider);
+    const adminCandidates = adminServersOf(admin, provider).map((entry) => ({
+      serverId: String(entry.serverId || ""),
+      baseUrl: String(entry.baseUrl || ""),
+    }));
+    for (const link of providerLinks) {
+      if (link.serverId && !adminCandidates.some((entry) => entry.serverId === link.serverId)) {
+        adminCandidates.push(adminServerOf(admin, provider, link.serverId));
+      }
+    }
+    return [provider, personalConnectionServer(provider, stored?.[provider], adminCandidates.length ? adminCandidates : adminServerOf(admin, provider))];
   }));
 }
 
@@ -196,37 +239,141 @@ function displayAddress(baseUrl, serverName, { preferName = false } = {}) {
   return host || String(serverName || "");
 }
 
-// Run in a user's (or the administrator's) context: their own active
-// connection for a provider as { provider, account, address }, or null.
-function ownMediaServer(provider, storedSection = {}) {
-  const connection = getMediaConnection(provider);
-  if (connection) return { provider, account: String(connection.remoteUsername || ""), address: displayAddress(connection.baseUrl, connection.serverName, { preferName: provider === "plex" }) };
-  if (provider === "plex" || storedSection?.disabled || !hasPersonalConnection(provider, storedSection)) return null;
-  return { provider, account: String(storedSection.username || ""), address: displayAddress(storedSection.baseUrl, storedSection.serverName) };
+// Run in a user's (or the administrator's) context: all of their own active
+// connections for a provider (media_connections rows + any manual legacy entry).
+function ownMediaServersForProvider(provider, storedSection = {}) {
+  const results = [];
+  const seenServerIds = new Set();
+  const seenUrls = [];
+  for (const connection of listMediaConnections({ provider })) {
+    const serverId = String(connection.serverId || "");
+    if (serverId) seenServerIds.add(serverId);
+    if (connection.baseUrl) seenUrls.push(connection.baseUrl);
+    results.push({
+      provider,
+      account: String(connection.remoteUsername || ""),
+      address: displayAddress(connection.baseUrl, connection.serverName, { preferName: provider === "plex" }),
+      connectionId: String(connection.id || ""),
+      serverId,
+      serverName: String(connection.serverName || ""),
+      serverOwned: typeof connection.serverOwned === "boolean" ? connection.serverOwned : null,
+      linkedViaAdmin: false,
+      _baseUrl: String(connection.baseUrl || ""),
+    });
+  }
+  if (provider !== "plex" && !storedSection?.disabled && !storedSection?.linkedViaAdmin && hasPersonalConnection(provider, storedSection)) {
+    const manualServerId = String(storedSection.serverId || "");
+    const manualBaseUrl = String(storedSection.baseUrl || "");
+    const covered = (manualServerId && seenServerIds.has(manualServerId))
+      || (manualBaseUrl && seenUrls.some((url) => sameServerUrl(url, manualBaseUrl)));
+    if (!covered && manualBaseUrl) {
+      results.push({
+        provider,
+        account: String(storedSection.username || ""),
+        address: displayAddress(manualBaseUrl, storedSection.serverName),
+        connectionId: `legacy:${provider}`,
+        serverId: manualServerId,
+        serverName: String(storedSection.serverName || ""),
+        serverOwned: typeof storedSection.serverOwned === "boolean" ? storedSection.serverOwned : null,
+        linkedViaAdmin: false,
+        _baseUrl: manualBaseUrl,
+      });
+    }
+  }
+  return results;
 }
 
-// Run in the user's context: the servers their plays come from now.
-async function userMediaServers(links, plexSetup, personal, admin, addresses) {
+function stripInternalServerFields({ _baseUrl, ...publicEntry }) {
+  return publicEntry;
+}
+
+function legacyMediaServerEntry({ provider, account, address }) {
+  return { provider, account, address };
+}
+
+// Run in the user's context: ALL servers their plays come from now — both
+// admin-linked servers AND personal/friend servers side-by-side (Decision #5).
+export async function userMediaServers(links = [], plexSetup = {}, personal = {}, admin = {}, addresses = {}) {
+  void personal;
   const stored = await loadMediaConfig({ resolveConnections: false });
   const servers = [];
-  const plexLink = links.find((link) => link.provider === "plex");
-  if (plexLink && plexSetup.state === "linked") servers.push({ provider: "plex", account: plexLink.remoteUsername || "", address: addresses.plex?.address || "" });
-  else {
-    const own = ownMediaServer("plex");
-    if (own) servers.push(own);
+
+  // 1. Plex: every active user Plex connection — admin-linked ones are tagged
+  //    `linkedViaAdmin: true`, while personal/friend Plex connections run
+  //    alongside them with `linkedViaAdmin: false`.
+  const plexLinks = links.filter((link) => link.provider === "plex");
+  const adminPlexServers = adminServersOf(admin, "plex");
+  const ownPlex = ownMediaServersForProvider("plex", stored?.plex);
+  const linkedPlexByServerId = new Map();
+  for (const link of plexLinks) {
+    const adminPlex = adminPlexServers.find((entry) => String(entry.serverId || "") === link.serverId);
+    if (!adminPlex) continue;
+    const isLinked = Array.isArray(plexSetup?.links)
+      ? plexSetup.links.some((entry) => entry.serverId === link.serverId && entry.state === "linked")
+      : plexSetup?.state === "linked";
+    if (isLinked) linkedPlexByServerId.set(link.serverId, { link, adminPlex });
   }
+  const coveredPlexServerIds = new Set();
+  for (const own of ownPlex) {
+    const matched = own.serverId ? linkedPlexByServerId.get(own.serverId) : null;
+    if (matched) {
+      coveredPlexServerIds.add(own.serverId);
+      const addr = displayAddress(matched.adminPlex.baseUrl, matched.adminPlex.serverName, { preferName: true }) || addresses.plex?.address || own.address;
+      servers.push(stripInternalServerFields({
+        ...own,
+        account: matched.link.remoteUsername || own.account,
+        address: addr,
+        serverName: own.serverName || matched.adminPlex.serverName || "",
+        linkedViaAdmin: true,
+      }));
+    } else {
+      servers.push(stripInternalServerFields(own));
+    }
+  }
+  for (const [serverId, { link, adminPlex }] of linkedPlexByServerId.entries()) {
+    if (coveredPlexServerIds.has(serverId)) continue;
+    servers.push({
+      provider: "plex",
+      account: link.remoteUsername || "",
+      address: displayAddress(adminPlex.baseUrl, adminPlex.serverName, { preferName: true }) || addresses.plex?.address || "",
+      connectionId: `linked:plex:${serverId}`,
+      serverId,
+      serverName: String(adminPlex.serverName || ""),
+      serverOwned: typeof adminPlex.serverOwned === "boolean" ? adminPlex.serverOwned : null,
+      linkedViaAdmin: true,
+    });
+  }
+
+  // 2. Emby & Jellyfin: personal/friend connections AND all admin-linked
+  //    servers coexist side-by-side (deduplicated only on the exact same server).
   for (const provider of EMBY_LIKE) {
-    if (personal[provider] !== "none") {
-      const own = ownMediaServer(provider, stored?.[provider]);
-      if (own) servers.push(own);
-      continue;
+    const ownList = ownMediaServersForProvider(provider, stored?.[provider]);
+    for (const own of ownList) {
+      servers.push(stripInternalServerFields(own));
     }
-    const link = links.find((entry) => entry.provider === provider);
-    const section = admin[provider];
-    if (link && section?.configured && (!section.serverId || section.serverId === link.serverId)) {
-      servers.push({ provider, account: link.remoteUsername || "", address: addresses[provider]?.address || "" });
+    const adminList = adminServersOf(admin, provider).filter((section) => section?.configured);
+    for (const link of links.filter((entry) => entry.provider === provider)) {
+      const section = adminList.find((entry) => !entry.serverId || entry.serverId === link.serverId);
+      if (!section) continue;
+      const samePersonal = ownList.some((own) => (
+        (own.serverId && link.serverId && own.serverId === link.serverId)
+        || (own._baseUrl && section.baseUrl && sameServerUrl(own._baseUrl, section.baseUrl))
+      ));
+      if (samePersonal) continue;
+      const addr = displayAddress(section.baseUrl, section.serverName) || addresses[provider]?.address || "";
+      servers.push({
+        provider,
+        account: link.remoteUsername || "",
+        address: addr,
+        connectionId: `linked:${provider}:${link.serverId}`,
+        serverId: String(section.serverId || link.serverId || ""),
+        serverName: String(section.serverName || ""),
+        serverOwned: typeof section.serverOwned === "boolean" ? section.serverOwned : null,
+        linkedViaAdmin: true,
+      });
     }
   }
+
   return servers;
 }
 
@@ -234,7 +381,7 @@ async function userMediaServers(links, plexSetup, personal, admin, addresses) {
 async function adminMediaServers() {
   return runAsAdmin(async () => {
     const stored = await loadMediaConfig({ resolveConnections: false });
-    return ["plex", ...EMBY_LIKE].map((provider) => ownMediaServer(provider, stored?.[provider])).filter(Boolean);
+    return ["plex", ...EMBY_LIKE].flatMap((provider) => ownMediaServersForProvider(provider, stored?.[provider]).map(stripInternalServerFields));
   });
 }
 
@@ -242,23 +389,42 @@ async function userSetupStatus(user, admin, addresses = {}) {
   const name = user.name;
   let watchCount = null;
   let historyImport = null;
-  let connection = null;
+  let plexConnections = [];
   let personal = { emby: "none", jellyfin: "none" };
-  let mediaServers = [];
+  let fullMediaServers = [];
   const links = listLinksForUser(name);
+  const adminPlexServerIds = adminServersOf(admin, "plex").map((entry) => String(entry.serverId || "")).filter(Boolean);
+  const plexLinks = links.filter((entry) => entry.provider === "plex");
   try {
     await runWithUserContext({ name, role: "user", dataDir: tenantDataDir(name, DATA_DIR) }, async () => {
       watchCount = Number(db.prepare(WATCH_COUNT_SQL).get()?.c) || 0;
       historyImport = loadImportSummary();
-      connection = getMediaConnection("plex");
+      plexConnections = listMediaConnections({ provider: "plex" });
       personal = await personalConnections(name, admin);
-      const plexSetup = plexSetupState({ links, connection, adminServerId: admin.plex.serverId });
-      mediaServers = await userMediaServers(links, plexSetup, personal, admin, addresses);
+      const plexSetupFull = plexSetupState({ links, connections: plexConnections, adminServerIds: adminPlexServerIds });
+      fullMediaServers = await userMediaServers(links, plexSetupFull, personal, admin, addresses);
     });
   } catch {
     // A user whose data can't be opened still gets their links listed.
   }
-  return { username: name, hasPassword: Boolean(user.passwordHash), links, plexSetup: plexSetupState({ links, connection, adminServerId: admin.plex.serverId }), watchCount, importRunning: isHistoryImportRunning(name), historyImport, personal, mediaServers };
+  const plexSetupDetails = plexSetupState({ links, connections: plexConnections, adminServerIds: adminPlexServerIds });
+  const multiPlex = adminPlexServerIds.length > 1 || plexLinks.length > 1;
+  const plexSetup = multiPlex
+    ? plexSetupDetails
+    : { state: plexSetupDetails.state, ...(plexSetupDetails.reason ? { reason: plexSetupDetails.reason } : {}) };
+  return {
+    username: name,
+    hasPassword: Boolean(user.passwordHash),
+    links,
+    plexSetup,
+    plexSetupDetails,
+    watchCount,
+    importRunning: isHistoryImportRunning(name),
+    historyImport,
+    personal,
+    mediaServers: fullMediaServers.map(legacyMediaServerEntry),
+    connections: fullMediaServers,
+  };
 }
 
 // host[:port] of a server URL for display: no scheme, path, query, user info
@@ -286,14 +452,51 @@ function adminServerAddresses(admin) {
   };
 }
 
+function adminServerAddressList(admin) {
+  const entries = [];
+  for (const provider of ["plex", ...EMBY_LIKE]) {
+    for (const section of adminServersOf(admin, provider)) {
+      if (provider === "plex" ? !section?.serverId : !section?.configured) continue;
+      entries.push({
+        connectionId: String(section.connectionId || ""),
+        provider,
+        serverId: String(section.serverId || ""),
+        serverName: String(section.serverName || ""),
+        serverOwned: typeof section.serverOwned === "boolean" ? section.serverOwned : null,
+        address: displayAddress(section.baseUrl, section.serverName, { preferName: provider === "plex" }),
+      });
+    }
+  }
+  return entries;
+}
+
 async function handleUserSetupStatus(req, res) {
   if (req.method !== "GET") return methodNotAllowed(res);
   const admin = await loadAdminServerConfig();
   const serverAddresses = adminServerAddresses(admin);
+  const adminServers = adminServerAddressList(admin);
   const users = [];
   for (const user of listNonAdminUsers(DATA_DIR).filter((entry) => [USER_ROLE, ADMINISTRATOR_ROLE].includes(entry.role))) users.push(await userSetupStatus(user, admin, serverAddresses));
-  const servers = { emby: Boolean(admin.emby?.configured), jellyfin: Boolean(admin.jellyfin?.configured) };
-  return sendJson(res, { users, servers, serverAddresses, admin: { mediaServers: await adminMediaServers() } }, 200, { "Cache-Control": "no-store" });
+  const servers = {
+    emby: adminServersOf(admin, "emby").some((s) => s.configured),
+    jellyfin: adminServersOf(admin, "jellyfin").some((s) => s.configured),
+  };
+  const adminConnections = await adminMediaServers();
+  return sendJson(
+    res,
+    {
+      users,
+      servers,
+      serverAddresses,
+      adminServers,
+      admin: {
+        mediaServers: adminConnections.map(legacyMediaServerEntry),
+        connections: adminConnections,
+      },
+    },
+    200,
+    { "Cache-Control": "no-store" },
+  );
 }
 
 async function handleAddFromServer(req, res, principal) {
@@ -359,27 +562,41 @@ async function handleAddFromServer(req, res, principal) {
   return sendJson(res, { ok, users: results }, ok ? 201 : 200);
 }
 
-// Before an Emby/Jellyfin link is added or re-applied: the user's personal
-// connection for that provider on the administrator's server overrides links,
-// so with replacePersonal it is backed up and disconnected (credentials wiped,
-// local only). Returns true when one was replaced.
+// Before an Emby/Jellyfin link is added or re-applied: if the user has a
+// personal connection to this exact administrator server, replacePersonal
+// backs up history and disconnects only that same-server personal connection.
+// A personal connection to another (friend/own) server is never replaced: if
+// replacePersonal is explicitly requested it returns 409 PERSONAL_OTHER_SERVER,
+// otherwise both run side-by-side (Decision #5).
 async function replacePersonalConnection(name, context, link, admin, replacePersonal) {
   const label = PROVIDER_LABELS[link.provider];
+  const adminServer = adminServerOf(admin, link.provider, link.serverId);
   return runWithUserContext(context, async () => {
     const stored = await loadMediaConfig({ resolveConnections: false });
-    const state = personalConnectionServer(link.provider, stored?.[link.provider], adminServerOf(admin, link.provider, link.serverId));
+    const state = personalConnectionServer(link.provider, stored?.[link.provider], adminServer);
     if (state === "none") return false;
-    if (state === "other_server") throw fail(`${name} has their own ${label} connection to another server, so it can't be replaced from here.`, 409, "PERSONAL_OTHER_SERVER");
+    if (state === "other_server") {
+      if (replacePersonal) throw fail(`${name} has their own ${label} connection to another server, so it can't be replaced from here.`, 409, "PERSONAL_OTHER_SERVER");
+      return false;
+    }
     if (!replacePersonal) throw fail(`${name} has their own ${label} connection; linking replaces it.`, 409, "PERSONAL_CONNECTION");
     try {
       await backupBeforeLinkReplace();
     } catch {
       throw fail(`Plekt could not back up ${name}'s watch history, so their ${label} connection was not changed.`, 500, "BACKUP_FAILED");
     }
-    disableMediaConnection(link.provider);
-    // A manual URL and key in their settings is a personal connection too.
+    const matchingConns = listMediaConnections({ provider: link.provider }).filter((conn) => (
+      (conn.serverId && adminServer.serverId && conn.serverId === adminServer.serverId)
+      || (conn.baseUrl && adminServer.baseUrl && sameServerUrl(conn.baseUrl, adminServer.baseUrl))
+    ));
+    for (const conn of matchingConns) disableMediaConnection(conn.id);
+    if (!matchingConns.length && link.serverId) disableMediaConnection(link.provider, { serverId: link.serverId });
+    // A manual URL and key in their settings pointing to this same server is replaced too.
     const after = await loadMediaConfig({ resolveConnections: false });
-    if (hasPersonalConnection(link.provider, after?.[link.provider])) disableStoredLegacyCredential(link.provider, "", { authMode: "account" });
+    const manualSection = after?.[link.provider];
+    if (manualSection?.baseUrl && adminServer.baseUrl && sameServerUrl(manualSection.baseUrl, adminServer.baseUrl)) {
+      disableStoredLegacyCredential(link.provider, "", { authMode: "account" });
+    }
     return true;
   });
 }
@@ -393,12 +610,11 @@ async function handleLinks(req, res, rawName) {
   const link = normalizeLink(body);
   if (action === "remove") {
     const removed = removeLink(name, link);
-    // Unlinking Plex also disables the person's own Plex connection (credentials
-    // wiped), so it stops claiming that Plex account against other users.
-    // Link Plex later saves a fresh connection.
+    // Unlinking Plex disables only that server's Plex connection (credentials
+    // wiped), preserving any other admin-linked or personal/friend Plex servers.
     const connectionDisabled = link.provider === "plex"
-      && runWithUserContext(targetUser(name).context, () => disableMediaConnection("plex"));
-    if (removed || connectionDisabled) audit(req, "users.link-removed", { name, provider: link.provider, ...(connectionDisabled ? { connectionDisabled: true } : {}) });
+      && runWithUserContext(targetUser(name).context, () => disableMediaConnection("plex", { serverId: link.serverId }));
+    if (removed || connectionDisabled) audit(req, "users.link-removed", { name, provider: link.provider, serverId: link.serverId, ...(connectionDisabled ? { connectionDisabled: true } : {}) });
     return sendJson(res, { ok: true, removed, links: listLinksForUser(name) });
   }
   const admin = await loadAdminServerConfig();
@@ -413,8 +629,8 @@ async function handleLinks(req, res, rawName) {
   const historyImport = result.added || replacedPersonal
     ? await startHistoryImport(name, [result.link]).catch(() => ({ queued: false, code: "IMPORT_NOT_STARTED" }))
     : { queued: false, code: "ALREADY_LINKED" };
-  if (replacedPersonal) audit(req, "users.personal-connection-replaced", { name, provider: link.provider });
-  if (result.added || replacedPersonal) audit(req, "users.link-added", { name, provider: link.provider, historyImport: historyImport.queued === true });
+  if (replacedPersonal) audit(req, "users.personal-connection-replaced", { name, provider: link.provider, serverId: link.serverId });
+  if (result.added || replacedPersonal) audit(req, "users.link-added", { name, provider: link.provider, serverId: link.serverId, historyImport: historyImport.queued === true });
   return sendJson(res, { ok: true, added: result.added, replacedPersonal, links: listLinksForUser(name), historyImport });
 }
 
@@ -423,7 +639,8 @@ async function handlePlexStart(req, res, principal, rawName) {
   if (!(await requireMediaAuthAdmin(req, res, principal))) return;
   const { name, context } = targetUser(rawName);
   const admin = await loadAdminServerConfig();
-  if (!admin.plex.serverId) throw fail("Connect your own Plex server in Plekt first.", 409, "ADMIN_PLEX_NOT_CONNECTED");
+  const adminPlexServers = adminServersOf(admin, "plex").filter((entry) => entry.serverId);
+  if (!adminPlexServers.length) throw fail("Connect your own Plex server in Plekt first.", 409, "ADMIN_PLEX_NOT_CONNECTED");
   const fingerprint = requestFingerprint(req);
   const started = await runWithUserContext(context, async () => {
     const device = getPlexLegacyAuthDevice();
@@ -455,40 +672,76 @@ async function handlePlexFlow(req, res, principal, rawName, flowId) {
   if (!(await requireMediaAuthAdmin(req, res, principal))) return;
   const { name, context } = targetUser(rawName);
   const admin = await loadAdminServerConfig();
+  const adminPlexServers = adminServersOf(admin, "plex").filter((entry) => entry.serverId);
+  const body = req.method === "POST" ? await readJson(req).catch(() => ({})) : {};
+  const requestedServerIds = [
+    ...(Array.isArray(body?.serverIds) ? body.serverIds : []),
+    ...(body?.serverId ? [body.serverId] : []),
+    ...(req.query?.serverId ? [req.query.serverId] : []),
+  ].map((id) => String(id || "").trim()).filter(Boolean);
+  const targetAdminServers = requestedServerIds.length
+    ? adminPlexServers.filter((entry) => requestedServerIds.includes(entry.serverId))
+    : adminPlexServers;
+  const targetServerIdSet = new Set(targetAdminServers.map((entry) => entry.serverId));
   const fingerprint = requestFingerprint(req);
   const outcome = await runWithUserContext(context, async () => {
     const state = await authorisedFlow(flowId, fingerprint);
     if (state.reply) return state;
     const [account, resources] = await Promise.all([plexAccount(state.device, state.token), plexResources(state.device, state.token)]);
-    const selected = resources.find((server) => String(server.clientIdentifier || server.machineIdentifier || "") === admin.plex.serverId);
+    const matchedResources = resources.filter((server) => targetServerIdSet.has(String(server.clientIdentifier || server.machineIdentifier || "")));
     if (req.method === "GET") {
-      return { reply: [{ status: "authorised", account: { id: account.id, username: account.username }, serverAccessible: Boolean(selected) }, 200] };
+      return {
+        reply: [{
+          status: "authorised",
+          account: { id: account.id, username: account.username },
+          serverAccessible: matchedResources.length > 0,
+          accessibleServers: matchedResources.map((server) => ({
+            serverId: String(server.clientIdentifier || server.machineIdentifier || ""),
+            serverName: String(server.name || ""),
+            owned: typeof server.owned === "boolean" ? server.owned : null,
+          })),
+        }, 200],
+      };
     }
-    if (!admin.plex.serverId) throw fail("Connect your own Plex server in Plekt first.", 409, "ADMIN_PLEX_NOT_CONNECTED");
-    if (!selected) throw fail("This Plex account cannot see your Plex server. Share your server with them in Plex first.", 409, "SERVER_NOT_SHARED");
-    const serverCredential = String(selected.accessToken || selected.access_token || state.token);
-    const verified = await verifyPlexServer(selected, serverCredential);
+    if (!adminPlexServers.length) throw fail("Connect your own Plex server in Plekt first.", 409, "ADMIN_PLEX_NOT_CONNECTED");
+    if (!matchedResources.length) throw fail("This Plex account cannot see your Plex server. Share your server with them in Plex first.", 409, "SERVER_NOT_SHARED");
+    const verifiedEntries = [];
+    for (const selected of matchedResources) {
+      const serverCredential = String(selected.accessToken || selected.access_token || state.token);
+      const verified = await verifyPlexServer(selected, serverCredential);
+      verifiedEntries.push({ selected, serverCredential, verified });
+    }
     const legacyConfig = await loadMediaConfig({ resolveConnections: false });
     // Check after network work, with no await between the checks and the save.
     const claimedBy = otherPlektUserOnPlexAccount(account.id);
     if (claimedBy) throw fail("This Plex account is already connected to another Plekt user. Each Plekt user needs their own Plex account.", 409, "PLEX_ACCOUNT_TAKEN");
-    const link = { provider: "plex", serverId: verified.serverId, remoteUserId: account.id, remoteUsername: account.username };
-    assertLinkFree(link, name);
+    const linksToSave = verifiedEntries.map(({ verified }) => ({
+      provider: "plex",
+      serverId: verified.serverId,
+      remoteUserId: account.id,
+      remoteUsername: account.username,
+    }));
+    for (const link of linksToSave) assertLinkFree(link, name);
     db.transaction(() => {
+      const firstVerified = verifiedEntries[0].verified;
       if (legacyConfig.plex?.token) {
-        saveMediaConnection({ provider: "plex", baseUrl: legacyConfig.plex.baseUrl || verified.baseUrl, serverId: verified.serverId, serverName: verified.serverName, authDeviceId: state.flow.authDeviceId, remoteUserId: `unverified:${legacyConfig.plex.username || "legacy"}`, remoteUsername: legacyConfig.plex.username || "Legacy account", authKind: "legacy", credential: legacyConfig.plex.token, status: "disabled", lastValidatedAt: null });
+        saveMediaConnection({ provider: "plex", baseUrl: legacyConfig.plex.baseUrl || firstVerified.baseUrl, serverId: firstVerified.serverId, serverName: firstVerified.serverName, authDeviceId: state.flow.authDeviceId, remoteUserId: `unverified:${legacyConfig.plex.username || "legacy"}`, remoteUsername: legacyConfig.plex.username || "Legacy account", authKind: "legacy", credential: legacyConfig.plex.token, status: "disabled", lastValidatedAt: null });
       }
       const managedJwt = state.token.split(".").length === 3;
-      const connection = saveMediaConnection({ provider: "plex", ...verified, authDeviceId: state.flow.authDeviceId, remoteUserId: account.id, remoteUsername: account.username, authKind: managedJwt ? "plex_jwt" : "plex_legacy", credential: state.token, serverCredential, accessTokenExpiresAt: managedJwt ? plexTokenExpiresAt(state.token) : null, serverOwned: typeof selected.owned === "boolean" ? selected.owned : null, lastValidatedAt: Date.now() });
-      disableStoredLegacyCredential("plex", connection.id, { authMode: "account", activate: true });
+      let primaryConnectionId = "";
+      for (const { selected, serverCredential, verified } of verifiedEntries) {
+        const connection = saveMediaConnection({ provider: "plex", ...verified, authDeviceId: state.flow.authDeviceId, remoteUserId: account.id, remoteUsername: account.username, authKind: managedJwt ? "plex_jwt" : "plex_legacy", credential: state.token, serverCredential, accessTokenExpiresAt: managedJwt ? plexTokenExpiresAt(state.token) : null, serverOwned: typeof selected.owned === "boolean" ? selected.owned : null, lastValidatedAt: Date.now() });
+        if (!primaryConnectionId) primaryConnectionId = connection.id;
+      }
+      disableStoredLegacyCredential("plex", primaryConnectionId, { authMode: "account", activate: true });
       completeAuthFlow(state.flow.id, fingerprint);
     }).immediate();
-    return { link };
+    return { links: linksToSave };
   });
   if (outcome.reply) return sendJson(res, ...outcome.reply);
-  const saved = addLink(name, outcome.link).link;
-  audit(req, "users.plex-link.connected", { name, serverId: saved.serverId });
-  return sendJson(res, { ok: true, link: saved });
+  const savedLinks = outcome.links.map((entry) => addLink(name, entry).link);
+  audit(req, "users.plex-link.connected", { name, serverIds: savedLinks.map((entry) => entry.serverId) });
+  return sendJson(res, { ok: true, link: savedLinks[0], links: savedLinks });
 }
 
 async function handleTautulliImport(req, res, rawName) {

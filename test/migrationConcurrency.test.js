@@ -47,13 +47,44 @@ test("legacy schema migration is idempotent under concurrent process startup", a
     const columns = new Set(upgraded.pragma("table_info(watch_history)").map((column) => column.name));
     for (const name of ["logo_url", "backdrop_url", "sync_retry_count", "sync_next_retry_at", "watch_provenance", "sync_match_ignored_at", "episode_title", "episode_title_status", "episode_title_checked_at", "episode_title_resolution_error"]) assert.ok(columns.has(name));
     assert.equal(upgraded.prepare("SELECT id FROM watch_history WHERE id='legacy-row'").get()?.id, "legacy-row");
-    assert.deepEqual(upgraded.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id), Array.from({ length: 66 },(_, index) => index + 1));
+    assert.deepEqual(upgraded.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map((row) => row.id), Array.from({ length: 67 }, (_, index) => index + 1));
     const posterIndexes = new Set(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='poster_cache'").all().map((row) => row.name));
     assert.ok(posterIndexes.has("idx_poster_cache_media_variant") && posterIndexes.has("idx_poster_cache_storage_path"));
     assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='media_connections'").get());
     const connectionColumns = new Set(upgraded.pragma("table_info(media_connections)").map((column) => column.name));
     assert.ok(connectionColumns.has("server_credential_ciphertext"));
     assert.ok(connectionColumns.has("server_owned"));
+    const connectionIndexes = new Set(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='media_connections'").all().map((row) => row.name));
+    assert.ok(!connectionIndexes.has("media_connections_one_enabled_provider"));
+    assert.ok(connectionIndexes.has("media_connections_one_enabled_server"));
+    assert.ok(connectionIndexes.has("media_connections_provider_status"));
+    for (const column of ["sync_dispatch_json", "source_connection_id", "source_server_id"]) {
+      assert.ok(columns.has(column), `watch_history.${column}`);
+      assert.ok(upgraded.pragma("table_info(playback_progress)").some((col) => col.name === column), `playback_progress.${column}`);
+    }
+    for (const [table, indexName] of [
+      ["manual_watch_reviews", "idx_manual_watch_reviews_connection"],
+      ["active_sessions", "idx_active_sessions_connection"],
+      ["live_tracking_cache", "idx_live_tracking_connection"],
+    ]) {
+      const tableCols = new Set(upgraded.pragma(`table_info(${table})`).map((col) => col.name));
+      assert.ok(tableCols.has("connection_id") && tableCols.has("server_id"), table);
+      assert.ok(upgraded.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name=? AND name=?").get(table, indexName), indexName);
+    }
+    const pkCols = (table) => upgraded.pragma(`table_info(${table})`).filter((col) => col.pk > 0).sort((a, b) => a.pk - b.pk).map((col) => col.name);
+    assert.deepEqual(pkCols("up_next_provider_items"), ["provider", "connection_id", "feed_kind", "provider_item_id"]);
+    assert.deepEqual(pkCols("up_next_provider_feed_state"), ["provider", "connection_id", "feed_kind"]);
+    assert.ok(upgraded.pragma("table_info(up_next_library_items)").some((col) => col.name === "connection_id"));
+    assert.ok(upgraded.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_up_next_library_items_provider_connection'").get());
+    assert.deepEqual(pkCols("up_next_rail_seeds"), ["provider", "connection_id", "provider_item_id"]);
+    assert.deepEqual(pkCols("personal_rating_sources"), ["provider", "connection_id", "media_key"]);
+    assert.deepEqual(pkCols("personal_rating_sync_queue"), ["provider", "connection_id", "media_key"]);
+    assert.deepEqual(pkCols("personal_rating_sync_runs"), ["provider", "connection_id"]);
+    assert.deepEqual(pkCols("personal_list_targets"), ["list_id", "provider", "connection_id"]);
+    assert.deepEqual(pkCols("personal_list_entry_ledger"), ["list_id", "provider", "connection_id", "remote_entry_id"]);
+    assert.deepEqual(pkCols("personal_list_item_availability"), ["list_id", "media_key", "provider", "connection_id"]);
+    assert.deepEqual(pkCols("personal_list_held_changes"), ["list_id", "provider", "connection_id", "kind"]);
+    assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
     assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='tracker_connections'").get());
     const trackerColumns = new Set(upgraded.pragma("table_info(tracker_connections)").map((column) => column.name));
     assert.ok(trackerColumns.has("history_synced_at"));

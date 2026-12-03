@@ -9,9 +9,9 @@
 //   existing user section list in settings-shell.js.
 // - "user": a user signed in with their own login. Only the sections below.
 
-// Account, the media server sign-ins, Trakt/Simkl, Netflix import, Changelog.
+// Account, Media Servers, Trakt/Simkl, Netflix import, Changelog.
 export const USER_ROLE_SECTIONS = Object.freeze([
-  "account", "plex", "emby", "jellyfin", "trakt", "netflix-import", "changelog",
+  "account", "media-servers", "trakt", "netflix-import", "changelog",
 ]);
 
 // Extra sections for a user whose own Emby/Jellyfin server isn't the
@@ -79,4 +79,13 @@ export function linkedServiceNoteText(serviceId, config = {}, { supervised = fal
   const who = config.linkedRemoteUsername ? ` as <b>${escapeText(config.linkedRemoteUsername)}</b>` : "";
   if (supervised) return `Linked by you${who} (Settings → Users). Their plays on your ${name} server are tracked here automatically.`;
   return `Linked by your administrator${who}. What you watch on their ${name} server is tracked here automatically. Signing in with your own account is optional and replaces the link.`;
+}
+
+export function linkedConnectionCardNote(conn = {}, { supervised = false } = {}) {
+  const name = conn.provider === "plex" ? "Plex" : conn.provider === "emby" ? "Emby" : "Jellyfin";
+  const who = conn.remoteUsername ? ` as <b>${escapeText(conn.remoteUsername)}</b>` : "";
+  if (supervised) {
+    return `Linked by you${who} (Settings → Users). Their plays on this ${name} server are tracked automatically.`;
+  }
+  return `Linked by your administrator${who}. Plays on this ${name} server are tracked automatically. You can also add your own personal or friend ${name} servers side-by-side using + Add Media Server.`;
 }

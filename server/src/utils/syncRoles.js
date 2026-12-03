@@ -31,17 +31,31 @@ export function normalizeSyncRoles(section = {}) {
   return roles;
 }
 
-export function serverSyncRoles(config = {}, server = "") {
-  return normalizeSyncRoles(config?.[server]?.sync || {});
+export function serverSyncRoles(config = {}, serverOrConnectionId = "") {
+  const target = String(serverOrConnectionId || "").trim();
+  if (!target) return normalizeSyncRoles({});
+  if (config?.connections && typeof config.connections === "object" && config.connections[target]) {
+    return normalizeSyncRoles(config.connections[target].sync || {});
+  }
+  if (target.startsWith("legacy:")) {
+    const provider = target.slice("legacy:".length).toLowerCase();
+    return normalizeSyncRoles(config?.[provider]?.sync || {});
+  }
+  const providerKey = target.toLowerCase();
+  const section = config?.[providerKey] || config?.[target];
+  if (section?.connectionId && config?.connections?.[section.connectionId]?.sync && !section.sync) {
+    return normalizeSyncRoles(config.connections[section.connectionId].sync || {});
+  }
+  return normalizeSyncRoles(section?.sync || {});
 }
 
-export function canSendState(config, server, stateType) {
-  const mode = serverSyncRoles(config, server)[stateType] || "send_receive";
+export function canSendState(config, serverOrConnectionId, stateType) {
+  const mode = serverSyncRoles(config, serverOrConnectionId)[stateType] || "send_receive";
   return mode === "send_receive" || mode === "send";
 }
 
-export function canReceiveState(config, server, stateType) {
-  const mode = serverSyncRoles(config, server)[stateType] || "send_receive";
+export function canReceiveState(config, serverOrConnectionId, stateType) {
+  const mode = serverSyncRoles(config, serverOrConnectionId)[stateType] || "send_receive";
   return mode === "send_receive" || mode === "receive";
 }
 
@@ -50,11 +64,20 @@ export function normalizeAuthority(section = {}) {
   const server = ["plex", "emby", "jellyfin"].includes(String(section.server || "").trim())
     ? String(section.server).trim()
     : "";
-  return { conflictPolicy: conflictPolicy === "server" && !server ? "newest_timestamp" : conflictPolicy, server };
+  const connectionId = String(section.connectionId || "").trim();
+  return {
+    conflictPolicy: conflictPolicy === "server" && !server && !connectionId ? "newest_timestamp" : conflictPolicy,
+    server,
+    connectionId,
+  };
 }
 
 export function conflictAuthority(config = {}) {
-  return normalizeAuthority(config?.authority || {});
+  const normalized = normalizeAuthority(config?.authority || {});
+  if (!normalized.connectionId) {
+    return { conflictPolicy: normalized.conflictPolicy, server: normalized.server };
+  }
+  return normalized;
 }
 
 // Human-readable effective role for settings cards.
@@ -86,8 +109,20 @@ export function syncRolesRevision(config = {}) {
       : "";
     parts.push(`${server}=${enabled ? 1 : 0}:${roles.preset}:${roles.watched}:${roles.unwatched}:${roles.progress}${libPart}`);
   }
+  const connections = config?.connections && typeof config.connections === "object" ? config.connections : {};
+  for (const connId of Object.keys(connections).sort()) {
+    const entry = connections[connId];
+    if (!entry || typeof entry !== "object") continue;
+    const roles = serverSyncRoles(config, connId);
+    const enabled = !entry.disabled;
+    const lib = entry.libraryMonitoring;
+    const libPart = lib
+      ? `:lib=${String(lib.serverId || "")}@${Number(lib.revision || 0)}[${(Array.isArray(lib.selectedIds) ? lib.selectedIds : []).map(String).sort().join(",")}]`
+      : "";
+    parts.push(`conn:${connId}=${enabled ? 1 : 0}:${roles.preset}:${roles.watched}:${roles.unwatched}:${roles.progress}${libPart}`);
+  }
   const authority = conflictAuthority(config);
-  parts.push(`authority=${authority.conflictPolicy}:${authority.server}`);
+  parts.push(`authority=${authority.conflictPolicy}:${authority.server}${authority.connectionId ? `:${authority.connectionId}` : ""}`);
   return parts.join("|");
 }
 

@@ -46,7 +46,9 @@ Database Repairs contains confirmed tools for repairing derived or duplicate dat
 
 - **Repair History Rows** fills missing media types and resolvable poster data.
 - **Audit Phantom Watches** finds suspicious duplicate or malformed imported episode rows.
-- **Remove Duplicate Watches** removes extra current watch dates after you review the count.
+- **Remove Duplicate Watches** (**Remove Duplicate TV Watches** and **Remove Duplicate Movie
+  Watches**) keeps the oldest watch date and removes duplicate newer watches after you review
+  the count.
 - **Restore Missing Episode Names** checks episode records and fills a missing name when
   provider metadata supplies one.
 - **Watch-State Aliases** lists episode watch states the automatic repair could not tie to
@@ -101,8 +103,8 @@ elsewhere under the wrong IDs are flagged for you to check by hand. Each run is 
 
 Library Rebuilds and Backfills contains library-wide enrichment actions:
 
-- **Rematch All TV Shows** resolves show titles against TMDB and TheTVDB and updates episode
-  identities when automatic matching selected the wrong series.
+- **Rematch TV Shows** (**Rematch All TV Shows**) uses TVDB-first matching, saves TVDB and TMDB
+  IDs onto episode rows, and falls back to TMDB title search when TVDB has no match.
 - **Backfill Trakt Imports** fetches missing posters for imported Trakt events.
 
 These actions can be expensive on a large archive. Keep Logs open while they run.
@@ -122,7 +124,8 @@ Wipe Data is destructive and requires two confirmation steps. Its scopes are:
 - **Personal Watchlist**: the canonical local watchlist, provider observations, queued work,
   sync runs, activity, and Plekt-owned playlist identifiers.
 - **Sync History & Logs**: synchronization history, watch audit, and diagnostic logs.
-- **Everything Tracked**: both tracked watch state and sync history/logs.
+- **Everything Tracked**: deletes **Watch History, Personal Watchlist, and Sync History & Logs**
+  together.
 - **Wipe All / Fresh Start**: all of the above plus settings, connections, API keys, cached
   artwork, and the administrator login.
 

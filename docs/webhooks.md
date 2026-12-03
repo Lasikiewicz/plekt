@@ -86,6 +86,27 @@ any other user's webhook secret.
 > method for webhook senders such as Plex, Emby, and Jellyfin when they cannot set
 > custom HTTP headers on outbound notifications.
 
+### Multi-server routing (`webhookConnectionScope.js`)
+
+When multiple media servers are configured, `resolveWebhookConnection`
+(`server/src/utils/webhookConnectionScope.js`) scopes each incoming webhook to its
+originating `connectionId`:
+
+- **Primary match by `(provider, serverId)`:** Plex `Server.uuid`, Emby `Server.Id`, and
+  Jellyfin `ServerId` are matched against the user's configured connections for that
+  provider.
+- **Query-parameter fallback:** an optional `?server=<connectionId>` query parameter can
+  disambiguate or select a connection (Settings includes `?server=<connectionId>` in the
+  per-server Webhook URL when multiple servers of the same platform are connected).
+- **Mismatch detection & isolation:** payloads whose `serverId` or `?server=` parameter
+  conflicts with the resolved connection are flagged as a mismatch and skipped rather than
+  cross-contaminating another server. Resolved `connectionId` and `serverId` are stamped
+  onto the normalized media payload so native item IDs, monitored-library checks, and
+  `loopStore` echo guards stay scoped to that server.
+- **Friend-shared servers:** shared servers typically do not have owner webhooks enabled,
+  so they rely on the user-scoped WebSocket (`PlaySessionStateNotification` on shared
+  Plex) and per-server polling instead of incoming webhooks.
+
 ## Normalization → phases
 
 `handleWebhook` calls `normalizeWebhook()` (`server/src/utils/parsers.js`) to parse
@@ -131,8 +152,10 @@ servers, or unresolved/ambiguous roots are skipped with bounded diagnostics.
 
 ## Propagation (sync)
 
-For a new watched event, `syncMediaPlaystate()` propagates to the **other two**
-platforms via their clients (`plexClient.js`, `embyClient.js`, `jellyfinClient.js`).
+For a new watched event, `syncMediaPlaystate()` propagates to the **other** eligible
+configured media-server connections and trackers via their clients (`plexClient.js`,
+`embyClient.js`, `jellyfinClient.js`), skipping the originating `connectionId` and
+respecting each connection's sync role.
 An explicit unwatched event from a configured source changes Plekt's canonical state
 and propagates unplayed to the other eligible destinations. Manual unwatches in Plekt
 follow the same transition path and include the originating platform as a destination.
@@ -296,6 +319,9 @@ dates such as `DateCreated` and `DateLastSaved` are not treated as playback auth
   elected scheduler worker (→ `live_tracking_cache`), not from native webhooks.
 - Plex does **not** send unwatched (unscrobble) events. Plekt compensates via
   the built-in Plex WebSocket notification listener, which connects automatically
-  using the configured Plex URL and token. Bulk show and season state changes are
-  expanded into their affected episodes before propagation.
+  using each configured Plex server's URL and token. Bulk show and season state changes are
+  expanded into their affected episodes before propagation. On friend-shared Plex servers,
+  owner webhooks are unavailable and manual watch/unwatch toggles do not emit `timeline`
+  events, so Plekt relies on the WebSocket for live `PlaySessionStateNotification`
+  playback and on per-server polling for manual toggles.
 - The setup help in each card under Settings → Media servers documents per-server webhook configuration.

@@ -1847,6 +1847,420 @@ const migrations = [
         CREATE INDEX IF NOT EXISTS idx_user_server_links_user ON user_server_links(plekt_user);`);
     },
   },
+  {
+    id: 67,
+    up(database) {
+      const tableExists = (table) => Boolean(database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+      const tableColumns = (table) => database.pragma(`table_info(${table})`);
+      const hasColumn = (table, column) => tableColumns(table).some((col) => col.name === column);
+      const primaryKeyColumns = (table) => tableColumns(table).filter((col) => col.pk > 0).sort((a, b) => a.pk - b.pk).map((col) => col.name);
+      const sameColumns = (actual, expected) => actual.length === expected.length && actual.every((col, index) => col === expected[index]);
+      const indexColumns = (indexName) => database.pragma(`index_info(${indexName})`).sort((a, b) => a.seqno - b.seqno).map((col) => col.name);
+
+      if (tableExists("media_connections")) {
+        database.exec(`
+          DROP INDEX IF EXISTS media_connections_one_enabled_provider;
+          CREATE UNIQUE INDEX IF NOT EXISTS media_connections_one_enabled_server
+            ON media_connections(provider, server_id) WHERE status IN ('connected', 'reauth_required', 'legacy');
+          CREATE INDEX IF NOT EXISTS media_connections_provider_status
+            ON media_connections(provider, status, updated_at DESC);
+        `);
+      }
+
+      const activeConnectionIdByProvider = new Map();
+      const activeServerIdByProvider = new Map();
+      for (const provider of ["plex", "emby", "jellyfin"]) {
+        const row = tableExists("media_connections")
+          ? database.prepare(
+            "SELECT id, server_id FROM media_connections WHERE provider = ? AND status IN ('connected', 'reauth_required', 'legacy') ORDER BY COALESCE(server_owned, 1) DESC, created_at ASC, updated_at DESC LIMIT 1",
+          ).get(provider)
+          : null;
+        activeConnectionIdByProvider.set(provider, row?.id || "");
+        activeServerIdByProvider.set(provider, row?.server_id || "");
+      }
+
+      const connectionBindings = {
+        plex: activeConnectionIdByProvider.get("plex") || "",
+        emby: activeConnectionIdByProvider.get("emby") || "",
+        jellyfin: activeConnectionIdByProvider.get("jellyfin") || "",
+      };
+      const connectionAndServerBindings = {
+        ...connectionBindings,
+        plexServer: activeServerIdByProvider.get("plex") || "",
+        embyServer: activeServerIdByProvider.get("emby") || "",
+        jellyfinServer: activeServerIdByProvider.get("jellyfin") || "",
+      };
+      const connectionCaseSql = (column = "provider") =>
+        `CASE LOWER(COALESCE(${column}, '')) WHEN 'plex' THEN @plex WHEN 'emby' THEN @emby WHEN 'jellyfin' THEN @jellyfin ELSE '' END`;
+      const serverCaseSql = (column = "source") =>
+        `CASE LOWER(COALESCE(${column}, '')) WHEN 'plex' THEN @plexServer WHEN 'emby' THEN @embyServer WHEN 'jellyfin' THEN @jellyfinServer ELSE '' END`;
+
+      const copyRowsInto = (sourceTable, targetTable, { allowMissingConnectionId = true } = {}) => {
+        const existingCols = new Set(tableColumns(sourceTable).map((col) => col.name));
+        const targetCols = tableColumns(targetTable).map((col) => col.name);
+        const insertCols = [];
+        const selectExprs = [];
+        for (const col of targetCols) {
+          if (col === "connection_id") {
+            if (existingCols.has("connection_id")) {
+              insertCols.push(col);
+              selectExprs.push(`COALESCE(NULLIF(connection_id, ''), ${connectionCaseSql("provider")})`);
+            } else if (allowMissingConnectionId) {
+              insertCols.push(col);
+              selectExprs.push(connectionCaseSql("provider"));
+            }
+          } else if (existingCols.has(col)) {
+            insertCols.push(col);
+            selectExprs.push(col);
+          }
+        }
+        database.prepare(`INSERT INTO ${targetTable} (${insertCols.join(", ")}) SELECT ${selectExprs.join(", ")} FROM ${sourceTable}`).run(connectionBindings);
+        const before = database.prepare(`SELECT COUNT(*) AS count FROM ${sourceTable}`).get().count;
+        const after = database.prepare(`SELECT COUNT(*) AS count FROM ${targetTable}`).get().count;
+        if (before !== after) throw new Error(`${targetTable} rebuild copied ${after} of ${before} rows`);
+      };
+
+      const rebuildTable = ({ table, columnsSql, expectedPk, indexes = [] }) => {
+        if (!tableExists(table)) return;
+        const alreadyMigrated = hasColumn(table, "connection_id") && sameColumns(primaryKeyColumns(table), expectedPk);
+        if (!alreadyMigrated) {
+          const tempTable = `${table}__mig67_rebuild`;
+          database.exec(`DROP TABLE IF EXISTS ${tempTable}; CREATE TABLE ${tempTable} (${columnsSql});`);
+          copyRowsInto(table, tempTable);
+          database.exec(`DROP TABLE ${table}; ALTER TABLE ${tempTable} RENAME TO ${table};`);
+        }
+        for (const statement of indexes) database.exec(statement);
+      };
+
+      rebuildTable({
+        table: "up_next_provider_items",
+        expectedPk: ["provider", "connection_id", "feed_kind", "provider_item_id"],
+        columnsSql: `
+          provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+          connection_id TEXT NOT NULL DEFAULT '',
+          feed_kind TEXT NOT NULL CHECK (feed_kind IN ('resume', 'next_up')),
+          provider_item_id TEXT NOT NULL,
+          media_key TEXT,
+          media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'episode')),
+          title TEXT,
+          show_title TEXT,
+          episode_title TEXT,
+          season INTEGER,
+          episode INTEGER,
+          year INTEGER,
+          air_date TEXT,
+          poster_url TEXT,
+          show_poster_url TEXT,
+          imdb_id TEXT,
+          tmdb_id TEXT,
+          tvdb_id TEXT,
+          show_imdb_id TEXT,
+          show_tmdb_id TEXT,
+          show_tvdb_id TEXT,
+          provider_ids_json TEXT NOT NULL DEFAULT '{}',
+          parent_provider_item_id TEXT,
+          series_provider_item_id TEXT,
+          position_ms INTEGER,
+          duration_ms INTEGER,
+          progress REAL,
+          source_updated_at INTEGER,
+          observed_at INTEGER NOT NULL,
+          feed_generation INTEGER NOT NULL,
+          last_seen_at INTEGER NOT NULL,
+          resolution_status TEXT NOT NULL DEFAULT 'resolved',
+          last_error TEXT,
+          PRIMARY KEY (provider, connection_id, feed_kind, provider_item_id)`,
+        indexes: [
+          "CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_media_key ON up_next_provider_items(media_key)",
+          "CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_coordinate ON up_next_provider_items(media_type, season, episode)",
+        ],
+      });
+      if (tableExists("up_next_provider_items")) {
+        const expectedFeedCols = ["provider", "connection_id", "feed_kind", "feed_generation"];
+        if (!sameColumns(indexColumns("idx_up_next_provider_items_feed"), expectedFeedCols)) {
+          database.exec("DROP INDEX IF EXISTS idx_up_next_provider_items_feed;");
+        }
+        database.exec("CREATE INDEX IF NOT EXISTS idx_up_next_provider_items_feed ON up_next_provider_items(provider, connection_id, feed_kind, feed_generation);");
+      }
+
+      rebuildTable({
+        table: "up_next_provider_feed_state",
+        expectedPk: ["provider", "connection_id", "feed_kind"],
+        columnsSql: `
+          provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+          connection_id TEXT NOT NULL DEFAULT '',
+          feed_kind TEXT NOT NULL CHECK (feed_kind IN ('resume', 'next_up')),
+          current_generation INTEGER NOT NULL DEFAULT 0,
+          active_generation INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle', 'running', 'succeeded', 'partial', 'failed')),
+          started_at INTEGER,
+          completed_at INTEGER,
+          last_success_at INTEGER,
+          item_count INTEGER NOT NULL DEFAULT 0,
+          last_run_complete INTEGER NOT NULL DEFAULT 0,
+          cursor_json TEXT,
+          last_error TEXT,
+          retry_after INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, connection_id, feed_kind)`,
+      });
+
+      if (tableExists("up_next_library_items")) {
+        if (!hasColumn("up_next_library_items", "connection_id")) {
+          database.exec("ALTER TABLE up_next_library_items ADD COLUMN connection_id TEXT NOT NULL DEFAULT ''");
+          database.prepare(`UPDATE up_next_library_items SET connection_id = ${connectionCaseSql("provider")} WHERE connection_id = ''`).run(connectionBindings);
+        }
+        database.exec("CREATE INDEX IF NOT EXISTS idx_up_next_library_items_provider_connection ON up_next_library_items(provider, connection_id);");
+      }
+
+      rebuildTable({
+        table: "up_next_rail_seeds",
+        expectedPk: ["provider", "connection_id", "provider_item_id"],
+        columnsSql: `
+          provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+          connection_id TEXT NOT NULL DEFAULT '',
+          provider_item_id TEXT NOT NULL,
+          position_ms INTEGER NOT NULL,
+          duration_ms INTEGER NOT NULL DEFAULT 0,
+          media_key TEXT,
+          title TEXT,
+          seeded_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, connection_id, provider_item_id)`,
+        indexes: ["CREATE INDEX IF NOT EXISTS idx_up_next_rail_seeds_seeded_at ON up_next_rail_seeds(seeded_at)"],
+      });
+
+      rebuildTable({
+        table: "personal_rating_sources",
+        expectedPk: ["provider", "connection_id", "media_key"],
+        columnsSql: `
+          provider TEXT NOT NULL,
+          connection_id TEXT NOT NULL DEFAULT '',
+          media_key TEXT NOT NULL,
+          media_json TEXT NOT NULL,
+          provider_item_id TEXT,
+          provider_ids_json TEXT,
+          remote_rating INTEGER CHECK (remote_rating BETWEEN 1 AND 10 OR remote_rating IS NULL),
+          remote_state TEXT NOT NULL DEFAULT 'unknown' CHECK (remote_state IN ('rated', 'unrated', 'unknown')),
+          remote_rated_at INTEGER,
+          last_seen_at INTEGER,
+          last_snapshot_generation INTEGER,
+          last_complete_snapshot_at INTEGER,
+          last_inbound_at INTEGER,
+          last_outbound_rating INTEGER,
+          last_outbound_state TEXT CHECK (last_outbound_state IN ('rated', 'unrated')),
+          last_outbound_intent_id TEXT,
+          last_outbound_at INTEGER,
+          sync_status TEXT NOT NULL DEFAULT 'unknown' CHECK (sync_status IN ('unknown', 'synced', 'pending', 'conflict', 'not_found', 'reauth_required', 'failed', 'held')),
+          last_error TEXT,
+          PRIMARY KEY (provider, connection_id, media_key)`,
+      });
+      if (tableExists("personal_rating_sources")) {
+        const expectedSnapshotCols = ["provider", "connection_id", "last_snapshot_generation", "remote_state"];
+        if (!sameColumns(indexColumns("idx_personal_rating_sources_snapshot"), expectedSnapshotCols)) {
+          database.exec("DROP INDEX IF EXISTS idx_personal_rating_sources_snapshot;");
+        }
+        database.exec("CREATE INDEX IF NOT EXISTS idx_personal_rating_sources_snapshot ON personal_rating_sources(provider, connection_id, last_snapshot_generation, remote_state);");
+      }
+
+      rebuildTable({
+        table: "personal_rating_sync_queue",
+        expectedPk: ["provider", "connection_id", "media_key"],
+        columnsSql: `
+          provider TEXT NOT NULL,
+          connection_id TEXT NOT NULL DEFAULT '',
+          media_key TEXT NOT NULL,
+          media_json TEXT NOT NULL,
+          desired_state TEXT NOT NULL CHECK (desired_state IN ('rated', 'unrated')),
+          desired_rating INTEGER CHECK (desired_rating BETWEEN 1 AND 10 OR desired_rating IS NULL),
+          source TEXT NOT NULL CHECK (source IN ('manual', 'import', 'reconcile', 'push')),
+          intent_id TEXT NOT NULL,
+          canonical_version INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'succeeded', 'not_found', 'reauth_required', 'failed', 'held')),
+          attempt_count INTEGER NOT NULL DEFAULT 0,
+          next_attempt_at INTEGER NOT NULL DEFAULT 0,
+          lease_owner TEXT,
+          lease_expires_at INTEGER,
+          last_error TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          succeeded_at INTEGER,
+          PRIMARY KEY (provider, connection_id, media_key)`,
+        indexes: ["CREATE INDEX IF NOT EXISTS idx_personal_rating_sync_queue_due ON personal_rating_sync_queue(status, next_attempt_at, updated_at)"],
+      });
+
+      rebuildTable({
+        table: "personal_rating_sync_runs",
+        expectedPk: ["provider", "connection_id"],
+        columnsSql: `
+          provider TEXT NOT NULL,
+          connection_id TEXT NOT NULL DEFAULT '',
+          run_id TEXT,
+          generation INTEGER NOT NULL DEFAULT 0,
+          mode TEXT NOT NULL DEFAULT 'baseline' CHECK (mode IN ('baseline', 'import')),
+          status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle', 'running', 'succeeded', 'partial', 'failed')),
+          baseline_complete INTEGER NOT NULL DEFAULT 0,
+          started_at INTEGER,
+          completed_at INTEGER,
+          scanned_count INTEGER NOT NULL DEFAULT 0,
+          changed_count INTEGER NOT NULL DEFAULT 0,
+          imported_count INTEGER NOT NULL DEFAULT 0,
+          cleared_count INTEGER NOT NULL DEFAULT 0,
+          queued_count INTEGER NOT NULL DEFAULT 0,
+          cursor_json TEXT,
+          last_error TEXT,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, connection_id)`,
+      });
+
+      // personal_list_entry_ledger and personal_list_held_changes hold composite FKs
+      // referencing personal_list_targets. Back up and drop those child tables first so
+      // dropping personal_list_targets never cascades deletes or fails FK checks.
+      const targetsNeedsRebuild = tableExists("personal_list_targets")
+        && (!hasColumn("personal_list_targets", "connection_id") || !sameColumns(primaryKeyColumns("personal_list_targets"), ["list_id", "provider", "connection_id"]));
+      const ledgerNeedsRebuild = tableExists("personal_list_entry_ledger")
+        && (targetsNeedsRebuild || !hasColumn("personal_list_entry_ledger", "connection_id") || !sameColumns(primaryKeyColumns("personal_list_entry_ledger"), ["list_id", "provider", "connection_id", "remote_entry_id"]));
+      const heldNeedsRebuild = tableExists("personal_list_held_changes")
+        && (targetsNeedsRebuild || !hasColumn("personal_list_held_changes", "connection_id") || !sameColumns(primaryKeyColumns("personal_list_held_changes"), ["list_id", "provider", "connection_id", "kind"]));
+
+      if (ledgerNeedsRebuild) {
+        const before = database.prepare("SELECT COUNT(*) AS count FROM personal_list_entry_ledger").get().count;
+        database.exec("DROP TABLE IF EXISTS personal_list_entry_ledger__mig67_backup; CREATE TABLE personal_list_entry_ledger__mig67_backup AS SELECT * FROM personal_list_entry_ledger;");
+        const after = database.prepare("SELECT COUNT(*) AS count FROM personal_list_entry_ledger__mig67_backup").get().count;
+        if (before !== after) throw new Error(`personal_list_entry_ledger backup copied ${after} of ${before} rows`);
+        database.exec("DROP TABLE personal_list_entry_ledger;");
+      }
+      if (heldNeedsRebuild) {
+        const before = database.prepare("SELECT COUNT(*) AS count FROM personal_list_held_changes").get().count;
+        database.exec("DROP TABLE IF EXISTS personal_list_held_changes__mig67_backup; CREATE TABLE personal_list_held_changes__mig67_backup AS SELECT * FROM personal_list_held_changes;");
+        const after = database.prepare("SELECT COUNT(*) AS count FROM personal_list_held_changes__mig67_backup").get().count;
+        if (before !== after) throw new Error(`personal_list_held_changes backup copied ${after} of ${before} rows`);
+        database.exec("DROP TABLE personal_list_held_changes;");
+      }
+
+      if (targetsNeedsRebuild) {
+        rebuildTable({
+          table: "personal_list_targets",
+          expectedPk: ["list_id", "provider", "connection_id"],
+          columnsSql: `
+            list_id TEXT NOT NULL REFERENCES personal_lists(id) ON DELETE CASCADE,
+            provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+            connection_id TEXT NOT NULL DEFAULT '',
+            desired_state TEXT NOT NULL DEFAULT 'present' CHECK (desired_state IN ('present', 'absent')),
+            remote_playlist_id TEXT,
+            remote_name TEXT,
+            last_synced_at INTEGER,
+            last_error TEXT,
+            last_error_at INTEGER,
+            not_found_passes INTEGER NOT NULL DEFAULT 0,
+            missing_since INTEGER,
+            unidentified_count INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (list_id, provider, connection_id)`,
+        });
+      }
+
+      if (ledgerNeedsRebuild) {
+        database.exec(`
+          CREATE TABLE personal_list_entry_ledger (
+            list_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            connection_id TEXT NOT NULL DEFAULT '',
+            remote_entry_id TEXT NOT NULL,
+            provider_item_id TEXT NOT NULL,
+            media_key TEXT,
+            season INTEGER,
+            episode INTEGER,
+            remote_position INTEGER,
+            origin TEXT NOT NULL CHECK (origin IN ('plembfin', 'provider')),
+            first_seen_at INTEGER NOT NULL,
+            last_seen_at INTEGER NOT NULL,
+            absent_reads INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (list_id, provider, connection_id, remote_entry_id),
+            FOREIGN KEY (list_id, provider, connection_id) REFERENCES personal_list_targets(list_id, provider, connection_id) ON DELETE CASCADE
+          );
+        `);
+        copyRowsInto("personal_list_entry_ledger__mig67_backup", "personal_list_entry_ledger");
+        database.exec("DROP TABLE personal_list_entry_ledger__mig67_backup;");
+      }
+      if (tableExists("personal_list_entry_ledger")) {
+        const expectedLedgerCols = ["list_id", "provider", "connection_id", "provider_item_id"];
+        if (!sameColumns(indexColumns("idx_personal_list_entry_ledger_item"), expectedLedgerCols)) {
+          database.exec("DROP INDEX IF EXISTS idx_personal_list_entry_ledger_item;");
+        }
+        database.exec("CREATE INDEX IF NOT EXISTS idx_personal_list_entry_ledger_item ON personal_list_entry_ledger(list_id, provider, connection_id, provider_item_id);");
+      }
+
+      if (heldNeedsRebuild) {
+        database.exec(`
+          CREATE TABLE personal_list_held_changes (
+            list_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            connection_id TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL CHECK (kind IN ('removals', 'delete')),
+            entry_ids TEXT,
+            change_count INTEGER NOT NULL DEFAULT 0,
+            reason TEXT,
+            held_at INTEGER NOT NULL,
+            confirmed_at INTEGER,
+            PRIMARY KEY (list_id, provider, connection_id, kind),
+            FOREIGN KEY (list_id, provider, connection_id) REFERENCES personal_list_targets(list_id, provider, connection_id) ON DELETE CASCADE
+          );
+        `);
+        copyRowsInto("personal_list_held_changes__mig67_backup", "personal_list_held_changes");
+        database.exec("DROP TABLE personal_list_held_changes__mig67_backup;");
+      }
+
+      rebuildTable({
+        table: "personal_list_item_availability",
+        expectedPk: ["list_id", "media_key", "provider", "connection_id"],
+        columnsSql: `
+          list_id TEXT NOT NULL,
+          media_key TEXT NOT NULL,
+          provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin')),
+          connection_id TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL CHECK (status IN ('available', 'missing')),
+          episode_count INTEGER,
+          reason TEXT,
+          checked_at INTEGER NOT NULL,
+          PRIMARY KEY (list_id, media_key, provider, connection_id),
+          FOREIGN KEY (list_id, media_key) REFERENCES personal_list_items(list_id, media_key) ON DELETE CASCADE`,
+      });
+
+      const addConnectionAndServerColumns = ({ table, sourceColumn, indexName }) => {
+        if (!tableExists(table)) return;
+        const hadConn = hasColumn(table, "connection_id");
+        const hadServer = hasColumn(table, "server_id");
+        if (!hadConn) database.exec(`ALTER TABLE ${table} ADD COLUMN connection_id TEXT NOT NULL DEFAULT ''`);
+        if (!hadServer) database.exec(`ALTER TABLE ${table} ADD COLUMN server_id TEXT NOT NULL DEFAULT ''`);
+        if (!hadConn || !hadServer) {
+          database.prepare(`
+            UPDATE ${table}
+            SET connection_id = CASE WHEN connection_id = '' THEN ${connectionCaseSql(sourceColumn)} ELSE connection_id END,
+                server_id = CASE WHEN server_id = '' THEN ${serverCaseSql(sourceColumn)} ELSE server_id END
+            WHERE LOWER(COALESCE(${sourceColumn}, '')) IN ('plex', 'emby', 'jellyfin')
+          `).run(connectionAndServerBindings);
+        }
+        database.exec(`CREATE INDEX IF NOT EXISTS ${indexName} ON ${table}(connection_id);`);
+      };
+
+      addConnectionAndServerColumns({ table: "manual_watch_reviews", sourceColumn: "source", indexName: "idx_manual_watch_reviews_connection" });
+      addConnectionAndServerColumns({ table: "active_sessions", sourceColumn: "source", indexName: "idx_active_sessions_connection" });
+      addConnectionAndServerColumns({ table: "live_tracking_cache", sourceColumn: "source_platform", indexName: "idx_live_tracking_connection" });
+
+      for (const table of ["watch_history", "playback_progress"]) {
+        if (!tableExists(table)) continue;
+        if (!hasColumn(table, "sync_dispatch_json")) database.exec(`ALTER TABLE ${table} ADD COLUMN sync_dispatch_json TEXT`);
+        if (!hasColumn(table, "source_connection_id")) database.exec(`ALTER TABLE ${table} ADD COLUMN source_connection_id TEXT NOT NULL DEFAULT ''`);
+        if (!hasColumn(table, "source_server_id")) database.exec(`ALTER TABLE ${table} ADD COLUMN source_server_id TEXT NOT NULL DEFAULT ''`);
+      }
+
+      const fkViolations = database.pragma("foreign_key_check");
+      if (fkViolations.length) {
+        throw new Error(`Migration 67 foreign key check failed: ${JSON.stringify(fkViolations.slice(0, 5))}`);
+      }
+    },
+  },
 ];
 
 function parseJsonValue(value, fallback) {
