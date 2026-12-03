@@ -3806,6 +3806,10 @@
       "reason": "internal",
       "lines": [
         [
+          "document.dispatchEvent(new CustomEvent(\"plembfin:config-changed\"));",
+          1
+        ],
+        [
           "document.addEventListener(\"plembfin:config-changed\", () => {",
           1
         ]
@@ -3919,6 +3923,15 @@
         ],
         [
           "if (platform.key === \"plembfin\") return platformIconMarkup(\"plembfin\", className, \"sync-activity-icon-set\");",
+          1
+        ]
+      ]
+    },
+    "public/modules/sync-preview.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "document.addEventListener(\"plembfin:config-changed\", syncScopeBar);",
           1
         ]
       ]
@@ -4686,6 +4699,10 @@
         [
           "// Recheck under an IMMEDIATE transaction. Two Plembfin processes may",
           1
+        ],
+        [
+          "origin TEXT NOT NULL CHECK (origin IN ('plembfin', 'provider')),",
+          1
         ]
       ]
     },
@@ -4815,11 +4832,11 @@
           1
         ],
         [
-          "guidance: \"If Plekt (or Plembfin, its earlier name) still appears in Plex Authorized Devices, remove it there to revoke the remote device registration.\",",
+          "return \"If Plekt (or Plembfin, its earlier name) still appears in Plex Authorized Devices, remove it there to revoke the remote device registration.\";",
           1
         ],
         [
-          "return sendJson(res, { ok: true, removed, remoteLogout: revoked, guidance: revoked ? `${provider === \"emby\" ? \"Emby\" : \"Jellyfin\"} account disconnected and its session was revoked.` : `${provider === \"emby\" ? \"Emby\" : \"Jellyfin\"} account disconnected locally. Remove the Plekt (or Plembfin) device in the media server if it remains listed.` });",
+          ": `${label} account disconnected locally. Remove the Plekt (or Plembfin) device in the media server if it remains listed.`;",
           1
         ]
       ]
@@ -10333,6 +10350,10 @@
         [
           "{ slug: \"upgrading-from-plembfin\", label: \"Upgrading from Plembfin\" },",
           2
+        ],
+        [
+          "{ slug: \"upgrading-from-plembfin\", label: \"Upgrading from Plembfin to Plekt\", description: \"Preserve an existing Plembfin install through the rename, image update, and port choice.\" },",
+          1
         ]
       ]
     },
@@ -11578,6 +11599,10 @@
         [
           "\"docSlug\": \"upgrading-from-plembfin\",",
           1
+        ],
+        [
+          "{\"id\": \"install-unraid\", \"label\": \"Install on Unraid\", \"docSlug\": \"install-unraid\", \"sourcePaths\": [\"templates/plekt.xml\",\"templates/plembfin.xml\",\"README.md\",\"server/src/utils/backupDestinations/folder.js\"]},",
+          1
         ]
       ]
     },
@@ -11653,6 +11678,14 @@
         ],
         [
           "Never open the database file (`plekt.db`, or `plembfin.db` on an install that predates the",
+          1
+        ],
+        [
+          "Registry and as `plembfin/plekt:latest` on Docker Hub. You can pin a stable version, such as",
+          1
+        ],
+        [
+          "`ghcr.io/lasikiewicz/plekt:2.4.0` or `plembfin/plekt:2.4.0`. Alpha and develop images are published on GHCR",
           1
         ]
       ]
@@ -11834,6 +11867,74 @@
       "lines": [
         [
           "? await postBackupEndpoint(\"/api/plembfin-backups\", {",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/collect-logs-and-test-builds.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "| `ghcr.io/lasikiewicz/plekt:latest` | GHCR (also `plembfin/plekt:latest` on Docker Hub) | Tested stable releases (recommended). |",
+          1
+        ],
+        [
+          "cannot restore, and pre-rename Plembfin builds cannot restore `plekt-*` backups. Keeping a",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/faq-and-limits.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "- Never open `plekt.db` or `plembfin.db` from the host while the container is running.",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/install-unraid.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "- templates/plembfin.xml",
+          1
+        ],
+        [
+          "(`ghcr.io/lasikiewicz/plekt:latest`), not the legacy Plembfin template.",
+          1
+        ],
+        [
+          "## Update an existing Plembfin container on Unraid",
+          1
+        ],
+        [
+          "Plembfin image to Plekt:",
+          1
+        ],
+        [
+          "2. Edit your existing Unraid container and change **Repository** to `ghcr.io/lasikiewicz/plekt:latest` (or `plembfin/plekt:latest`).",
+          1
+        ],
+        [
+          "3. Keep your existing `/data` appdata path, existing port mapping (keep `5056:5056` if `PORT=5056` is set, or `5056:5055` without `PORT`), and existing `plembfin.db` (do not rename it).",
+          1
+        ],
+        [
+          "Legacy `plembfin` images remain updated until at least **11 April 2027**. For full migration and",
+          1
+        ],
+        [
+          "port-change details, see [Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) and",
+          1
+        ]
+      ]
+    },
+    "website/src/content/docs/up-next-and-activity-logs.mdx": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "Plekt updates each app's native rail directly. It does **not** create a `Plembfin Up Next`",
           1
         ]
       ]
