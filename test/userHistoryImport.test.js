@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setUserAdministratorForTest } from "./helpers.js";
 
 const dataDir = makeTempDataDir("plekt-history-import-");
 
@@ -155,7 +155,7 @@ test.before(async () => {
   await handleAuthClaim(makeReq({ method: "POST", body: { username: "rootadmin", password: "SuperSecretPass123!", confirmPassword: "SuperSecretPass123!" } }), claimRes);
   assert.equal(claimRes.statusCode, 200);
   for (const name of ["dave", "erin", "fay"]) addUserAccount({ dataDir, name, password: `${name}Password123!` });
-  setUserAdministrator({ dataDir, name: "erin", administrator: true });
+  setUserAdministratorForTest(setUserAdministrator, { dataDir, name: "erin", administrator: true });
   installCookies = cookie(signSession("rootadmin"));
   userCookies = cookie(signSession("dave", { role: "user", activeUser: "dave" }));
   promotedCookies = cookie(signSession("erin", { activeUser: "erin" }));

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { createHash } from "node:crypto";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setUserAdministratorForTest } from "./helpers.js";
 
 const dataDir = makeTempDataDir("plekt-personal-backups-");
 
@@ -166,7 +166,7 @@ test("route: only the install admin changes the shared or a user's sections", as
   assert.equal(claimRes.statusCode, 200);
   addUserAccount({ dataDir, name: "dave", password: "DavePassword123!" });
   addUserAccount({ dataDir, name: "erin", password: "ErinPassword123!" });
-  setUserAdministrator({ dataDir, name: "erin", administrator: true });
+  setUserAdministratorForTest(setUserAdministrator, { dataDir, name: "erin", administrator: true });
   const cookie = (token) => ({ [sessionCookieName()]: token });
   const dave = { name: "dave", role: "user", dataDir: tenantDataDir("dave", dataDir) };
   const erin = { name: "erin", role: "user", dataDir: tenantDataDir("erin", dataDir) };

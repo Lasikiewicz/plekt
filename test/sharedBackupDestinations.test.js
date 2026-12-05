@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setUserAdministratorForTest } from "./helpers.js";
 
 const dataDir = makeTempDataDir("plekt-shared-backups-");
 const remoteDir = path.join(path.dirname(dataDir), `${path.basename(dataDir)}-remote`);
@@ -213,7 +213,7 @@ test("route: users get a status-only view; destination and file controls are ins
   assert.equal(claimRes.statusCode, 200);
   addUserAccount({ dataDir, name: "dave", password: "DavePassword123!" });
   addUserAccount({ dataDir, name: "erin", password: "ErinPassword123!" });
-  setUserAdministrator({ dataDir, name: "erin", administrator: true });
+  setUserAdministratorForTest(setUserAdministrator, { dataDir, name: "erin", administrator: true });
   const cookie = (token) => ({ [sessionCookieName()]: token });
   const userCookies = cookie(signSession("dave", { role: "user", activeUser: "dave" }));
   const promotedCookies = cookie(signSession("erin", { activeUser: "erin" }));

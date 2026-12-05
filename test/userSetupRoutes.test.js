@@ -2,7 +2,7 @@
 // and the install-administrator-only routes in server/src/routes/userSetup.js.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeTempDataDir } from "./helpers.js";
+import { makeTempDataDir, setUserAdministratorForTest } from "./helpers.js";
 
 const dataDir = makeTempDataDir("plekt-user-setup-");
 
@@ -130,7 +130,7 @@ test.before(async () => {
   assert.equal(claimRes.statusCode, 200);
   addUserAccount({ dataDir, name: "dave", password: "DavePassword123!" });
   addUserAccount({ dataDir, name: "erin", password: "ErinPassword123!" });
-  setUserAdministrator({ dataDir, name: "erin", administrator: true });
+  setUserAdministratorForTest(setUserAdministrator, { dataDir, name: "erin", administrator: true });
   installCookies = cookie(signSession("rootadmin"));
   userCookies = cookie(signSession("dave", { role: "user", activeUser: "dave" }));
   promotedCookies = cookie(signSession("erin", { activeUser: "erin" }));

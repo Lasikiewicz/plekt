@@ -14,3 +14,18 @@ export function makeTempDataDir(prefix = "plembfin-test-") {
   process.env.DATA_DIR = dataDir;
   return dataDir;
 }
+
+// Issue an administrator-promotion timestamp just before the test's next
+// signSession() call. verifySession rejects tokens whose iat is <= this value,
+// so pinning Date.now only during the synchronous promotion avoids a
+// same-millisecond fixture race without weakening the assertion or auth rule.
+export function setUserAdministratorForTest(setUserAdministrator, options) {
+  const realNow = Date.now;
+  const promotionTime = realNow() - 1;
+  Date.now = () => promotionTime;
+  try {
+    return setUserAdministrator(options);
+  } finally {
+    Date.now = realNow;
+  }
+}
