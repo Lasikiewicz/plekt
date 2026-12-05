@@ -4,6 +4,7 @@ import { restoreLookupKey } from "./restoreLookupCache.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
 import { jellyfinAuthHeaders, jellyfinCredential } from "./jellyfinAuth.js";
 import { canonicalPlayedDateIso } from "./watchSyncPolicy.js";
+import { embyLikePlayedDate, isEmbyLikePlayed } from "./watchDates.js";
 import { traceLog } from "./logVerbose.js";
 import { ratingSnapshotPage } from "./ratingSnapshotSafety.js";
 import {
@@ -644,7 +645,7 @@ export async function markJellyfinUnplayed(config, media) {
   }
 }
 
-export async function setJellyfinProgress(config, media) {
+export async function setJellyfinProgress(config, media, { protectNewerView = false } = {}) {
   try {
     requireJellyfinConfig(config);
     if (jellyfinLibraryEnforced(config) && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) {
@@ -665,6 +666,15 @@ export async function setJellyfinProgress(config, media) {
 
     let lastHttpStatus = 200;
     const progressJobs = items.map(async (item) => {
+      if (protectNewerView && positionMs > 0) {
+        const currentUrl = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${encodeURIComponent(config.userId)}/Items/${encodeURIComponent(item.Id)}`);
+        const current = await fetchJson(currentUrl, config, media).catch(() => null);
+        const userItem = current?.UserData ? current : item;
+        const viewedAt = Date.parse(embyLikePlayedDate(userItem));
+        if (isEmbyLikePlayed(userItem) && viewedAt > 0 && viewedAt >= Number(media.updatedAt || 0)) {
+          return null;
+        }
+      }
       const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/Items/${item.Id}/UserData`);
       const response = await fetchWithTimeout(url, {
         method: "POST",
@@ -685,15 +695,16 @@ export async function setJellyfinProgress(config, media) {
       }
       console.log("Jellyfin item resume progress updated", { itemId: item.Id, positionMs });
       lastHttpStatus = response.status;
-      return response.status;
+      return item.Id;
     });
 
-    await Promise.all(progressJobs);
-    return { platform: "jellyfin", status: "fulfilled", itemId: items[0].Id, itemIds: items.map(i => i.Id), positionMs, httpStatus: lastHttpStatus };
+    const writtenIds = (await Promise.all(progressJobs)).filter((itemId) => itemId !== null);
+    if (!writtenIds.length) return { platform: "jellyfin", status: "skipped", detail: "Jellyfin has a completed view newer than this resume position" };
+    return { platform: "jellyfin", status: "fulfilled", itemId: writtenIds[0], itemIds: writtenIds, positionMs, httpStatus: lastHttpStatus };
   } catch (error) {
     if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeJellyfinItems(media, config).length > 0)) {
       invalidateJellyfinSeriesIdentity(config, media);
-      return setJellyfinProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true });
+      return setJellyfinProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true }, { protectNewerView });
     }
     console.error("Jellyfin progress client failed", error);
     throw error;

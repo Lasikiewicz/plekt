@@ -1,0 +1,115 @@
+---
+title: Connect several media servers
+description: Bring several owned and shared Plex, Emby, and Jellyfin servers into one Plekt watch history, with sync options and live playback for each.
+category: Guides
+order: 4.5
+sourceVersion: "2.5.0"
+sourcePaths:
+  - docs/multi-server.md
+  - public/modules/settings-servers.js
+  - public/modules/server-plugin-webhook.js
+  - public/modules/plugin-update-notice.js
+  - public/modules/plex-shares.js
+screenshots:
+  - /assets/app-captures/settings-media-servers-focused-dark.png
+  - /assets/app-captures/settings-media-servers-focused-light.png
+---
+
+import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+
+Plekt can connect several Plex, Emby, and Jellyfin servers at once: your own, and ones friends share
+with you, including two or more servers of the same app. It keeps one watch history and resume state
+even when each server has its own item ids and a different library.
+
+<ScreenshotFigure
+  darkSrc="/assets/app-captures/settings-media-servers-focused-dark.png"
+  lightSrc="/assets/app-captures/settings-media-servers-focused-light.png"
+  alt="Plekt Media servers settings listing a Plex server and several Emby and Jellyfin servers"
+  caption="Every connected server has its own card. Hosts in this guide's images are placeholders."
+/>
+
+## Connect your servers
+
+- **Plex:** sign in to Plex once and tick the libraries to monitor on each server in the same dialog.
+  Each Plekt user connects one Plex account. Every other server that account can reach, friend
+  shares and your other servers, is listed under your Plex server's **Shared Libraries**. Tick a
+  library to add that server; each one gets its own card.
+- **Emby and Jellyfin:** choose **+ Add Media Server** in
+  [Settings → Media servers](/docs/settings/media-servers/) and sign in with your own account on
+  each server.
+- **Household users:** a user can keep a server the administrator linked and add personal or shared
+  servers beside it, including servers of the same app. See
+  [Set up multi-user household sync](/docs/multi-user-setup/).
+
+## Decide what each server does
+
+Expand a card and open **This server**. Each server keeps its own
+[settings](/docs/settings/media-servers/#per-server-settings):
+
+- **Sync role:** **Two-way** is the default. **Send only** takes activity from a server without
+  writing to it, **Receive only** writes to a server without taking changes from it, and
+  **Monitor only** syncs nothing.
+- **Where changes go:** choose individual servers when you run
+  [Force Sync](/docs/sync-tools/#force-sync). Continue Watching and Next Up mirroring, Fast
+  Local-Network Sync, and (for Plex) historical watched sync are per server.
+- **Seerr:** servers shared with you are left out of
+  [Seerr availability checks](/docs/seerr/#choose-which-servers-count-as-available) by default.
+- **Display name:** shown wherever two servers of the same app need telling apart.
+
+Personal rating sync is set once in [Settings → Sync](/docs/settings/sync/#personal-rating-sync).
+
+## Plugin and webhook for each server
+
+Every Emby and Jellyfin card has its own **Plugin & webhook** section: the installed Plekt plugin
+version, an update notice when that server's plugin is behind, **Recheck**, its webhook URL and the
+setup steps. With two or more servers of one app, each URL carries the server it belongs to, and each
+server's "configured" confirmation is kept separately. The webhook secret is shared by all your
+servers, so rotating it from any card changes every card. The Plex card has a **Notifications** line
+instead, because Plex needs no webhook.
+
+See [Plugin and webhook](/docs/settings/media-servers/#plugin-and-webhook) and
+[Update the Emby or Jellyfin plugin](/docs/update-emby-jellyfin-plugin/).
+
+## See where an item came from
+
+When two or more servers of one app are connected, Plekt shows server names in Watch Now, item
+details, [Sync Activity](/docs/sync-tools/), [Manual Watch review](/docs/manual-watch-review/),
+playlists, ratings, [Stats](/docs/stats/) and the setup wizard. An offline or slow server has its own
+retry and backoff, so the others keep syncing, and Plekt keeps watches, unwatches, resume points,
+reviews and webhooks separate for each server.
+
+## What works on each app
+
+The table covers owned and friend-shared connections wherever the server grants access to the item.
+
+| Capability | Plex | Emby | Jellyfin |
+| --- | --- | --- | --- |
+| Add multiple servers | Yes. One Plex account; add shares from the Plex server's libraries | Yes. Sign in per server | Yes. Sign in per server |
+| Live Now Playing on a shared server | Yes, through Plex's notification WebSocket | Yes, through the owner's Plekt plugin (0.1.3 or later), otherwise session polling | Yes, through the owner's Plekt plugin (0.1.3 or later), otherwise session polling |
+| Watched and unwatched sync | Both ways, movies and episodes | Both ways, movies and episodes | Both ways, movies and episodes |
+| Resume and Up Next | Both ways, movies and episodes | Both ways, movies and episodes | Both ways, movies and episodes |
+| Personal playlists | Both ways | Both ways | Both ways |
+| Personal 1 to 10 ratings | Both ways for movies, shows, and episodes | No. Tested Emby versions discard numeric writes; Plekt keeps the score and flags the failed delivery | Both ways for movies, shows, and episodes |
+| Keep the original date when sending a past watch | No. Plex uses its current server time | Yes | Yes |
+| Account watchlist | One Watchlist per Plex account, shared across its servers | Not applicable | Not applicable |
+| Owner-configured webhooks | Owned server with Plex Pass | The server owner enables delivery | The server owner enables delivery |
+
+### On a server shared with you
+
+- **Plex:** live playback arrives through the notification WebSocket, and library polling picks up
+  manual watched and unwatched changes. Owner session APIs, owner webhooks and Tautulli history need
+  owner access.
+- **Emby and Jellyfin:** when the owner runs Plekt plugin 0.1.3 or later, Plekt pulls your own
+  playback events from it, so Now Playing shows within seconds with no webhook set up by anyone.
+  Without the plugin, Plekt checks your sessions every 30 seconds while a dashboard is open. Jellyfin
+  turns its unwatched polling fallback on automatically for servers without a recent plugin webhook.
+- **Emby ratings:** Emby 4.9.5.0, 4.10.1.0 and 4.10.2.0 accept a numeric rating write without saving
+  it. Plekt reads the value back, keeps the local score, and reports the failed delivery.
+- **Off the home network:** a genuine remote friend share over Plex Relay has not been verified.
+
+## One Plex account per Plekt user
+
+Once Plex is connected it leaves **Add Media Server**, and signing in with a different Plex account
+is rejected. Signing in again with the same account keeps every server's settings and library
+choices. **Disconnect** inside a shared server's section removes it; unticking all its libraries
+keeps it connected with nothing monitored.

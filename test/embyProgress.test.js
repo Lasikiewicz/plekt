@@ -71,12 +71,51 @@ test("Emby resume updates include the source progress date for Continue Watching
   const { result, request } = await captureProgressRequest({ positionMs: 970_000, updatedAt });
 
   assert.equal(result.status, "fulfilled");
+  assert.deepEqual(result.itemIds, ["movie-1"]);
   assert.ok(request, "expected an Emby UserData update");
   assert.deepEqual(JSON.parse(request.options.body), {
     PlaybackPositionTicks: 9_700_000_000,
     Played: false,
     LastPlayedDate: "2026-08-23T10:15:30.000Z",
   });
+});
+
+test("Emby does not replace a newer completed view with a propagated resume position", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const watched = { Played: true, LastPlayedDate: "2026-08-23T11:00:00.000Z" };
+  let exactLookupAvailable = true;
+  globalThis.fetch = async (url, options = {}) => {
+    const requestUrl = new URL(String(url));
+    if (requestUrl.pathname === "/Users/test-user/Items" && options.method !== "POST") {
+      const item = { Id: "movie-1", Name: "Arrival", ProviderIds: { Tmdb: "329865" } };
+      if (!exactLookupAvailable) item.UserData = watched;
+      return Response.json({ Items: [item] });
+    }
+    if (requestUrl.pathname === "/Users/test-user/Items/movie-1") {
+      return exactLookupAvailable ? Response.json({ UserData: watched }) : new Response(null, { status: 404 });
+    }
+    if (requestUrl.pathname === "/Users/test-user/Items/movie-1/UserData") {
+      requests.push("progress");
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`Unexpected Emby request: ${options.method || "GET"} ${requestUrl}`);
+  };
+  try {
+    const media = {
+      title: "Arrival", type: "movie", ids: { tmdb: "329865" }, isValid: true,
+      positionMs: 970_000, updatedAt: Date.parse("2026-08-23T10:15:30.000Z"),
+    };
+    const result = await setEmbyProgress(config, media, { protectNewerView: true });
+    assert.equal(result.status, "skipped");
+
+    exactLookupAvailable = false;
+    const fallback = await setEmbyProgress(config, media, { protectNewerView: true });
+    assert.equal(fallback.status, "skipped", "the matched item's watch survives when the exact read fails");
+    assert.deepEqual(requests, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 // A Hide from Resume flag survives UserData writes, so without the unhide the

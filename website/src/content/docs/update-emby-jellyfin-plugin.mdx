@@ -3,13 +3,13 @@ title: "Update the Plekt Emby or Jellyfin plugin"
 description: Install the newest Plekt plugin on Emby or Jellyfin when Plekt shows a plugin update notice.
 category: Guides
 order: 7.05
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/emby.md
   - docs/jellyfin.md
 ---
 
-Plekt tells you in the sidebar when a newer Plekt plugin is available. Select the notice to see the update on [Settings → Webhooks](/docs/settings/webhooks/), then follow the steps below for your server.
+Plekt tells you in the sidebar when a newer Plekt plugin is available. Select the notice to open [Settings → Media servers](/docs/settings/media-servers/#plugin-and-webhook). The server's own card shows the same notice with **View release** and **Plugin Update Guide** links. Each server is checked separately, so update every Emby or Jellyfin server that shows one. Then follow the steps below for your server.
 
 Updating keeps your plugin settings and webhook addresses.
 
@@ -35,12 +35,12 @@ https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifes
 
 ## Check it worked
 
-Open [Settings → Webhooks](/docs/settings/webhooks/) and select **Recheck** on the notice. Plekt asks your server which plugin version it has loaded and clears the notice if it is current. The notice also clears on its own the next time the updated plugin sends an event.
+Open [Settings → Media servers](/docs/settings/media-servers/#plugin-and-webhook), expand that server's **Plugin & webhook** section, and select **Recheck**. The section's header then shows the installed plugin version. Plekt asks your server which plugin version it has loaded and clears the notice if it is current. The notice also clears on its own the next time the updated plugin sends an event.
 
 Notice still there?
 
 - Make sure the server restarted. A replaced plugin only loads after a restart.
 - Make sure only one copy of the plugin is installed.
-- Use the **Test** button on Settings → Webhooks to confirm events reach Plekt.
+- Use the **Test** button in the server's [Plugin & webhook](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender) section to confirm events reach Plekt.
 
 First-time setup is in the [Emby](/docs/emby/) and [Jellyfin](/docs/jellyfin/) guides.

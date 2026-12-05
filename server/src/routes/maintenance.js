@@ -1411,6 +1411,9 @@ export function mergeChangelogEntries(localEntries = [], remoteEntries = []) {
         && existing.sectionGroups && typeof existing.sectionGroups === "object") {
         mergedEntry.sectionGroups = existing.sectionGroups;
       }
+      if (!Array.isArray(entry.highlights) && Array.isArray(existing.highlights)) {
+        mergedEntry.highlights = existing.highlights;
+      }
       if ((!entry.sections || typeof entry.sections !== "object")
         && existing.sections && typeof existing.sections === "object") {
         mergedEntry.sections = existing.sections;

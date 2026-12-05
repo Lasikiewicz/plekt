@@ -4,7 +4,7 @@ seoTitle: "Plex Watch History Sync (No Plex Pass Needed)"
 description: Connect Plex to sync watched status and resume progress across media servers, with Trakt and Simkl history sync. No Plex Pass required.
 category: Connect services
 order: 4.1
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/plex.md
   - docs/webhooks.md
@@ -20,8 +20,8 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-plex-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-plex-light.png"
-  alt="Plekt Plex settings section showing connection and credential controls"
-  caption="The Plex card shows its configured connection state; expand it to use account setup, manual credentials, and connection controls."
+  alt="Expanded Plekt Plex server card showing the connection, automatic notifications, This server, Libraries, and Shared Libraries sections"
+  caption="An expanded Plex card shows the connection, that notifications are automatic, and sections for the server, its libraries, and shared libraries."
 />
 
 Plex needs a server URL and token, or the account connection flow.
@@ -66,7 +66,7 @@ poll.
 The Plex card also contains the optional **Sync Watchlist with Plekt** toggle. It uses Plex's
 account-level Universal Watchlist; Plex is the only provider used for Watchlist sync.
 
-Open [Settings → Webhooks → Setup Guides](/docs/settings/webhooks/#setup-guides) for the
+Open [Settings → Media servers → Plugin & webhook](/docs/settings/media-servers/#plugin-and-webhook) for the
 provider-specific notification, webhook, and scheduled-task guidance.
 
 If Plex events are absent, check the token, server URL, WebSocket status, and then

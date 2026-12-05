@@ -12,8 +12,8 @@
 // version and never raises an update prompt - the server forces
 // alphaBuild.newerBuildAvailable false off the alpha channel for exactly that
 // reason.
-import { state, elements } from "./state.js?v=2.4.0.3.0";
-import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.4.0.3.0";
+import { state, elements } from "./state.js?v=2.5.0.0.0";
+import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.5.0.0.0";
 
 export function renderChangelogText(value) {
   const text = String(value || "");
@@ -29,6 +29,24 @@ export function renderChangelogText(value) {
 }
 
 export { formatBuildVersion };
+
+// Curated headline features: each title on its own line, summary on the next
+// line underneath. Returns "" for entries without highlights.
+export function renderChangelogHighlights(entry) {
+  const items = (Array.isArray(entry?.highlights) ? entry.highlights : [])
+    .map((item) => ({ title: String(item?.title || "").trim(), summary: String(item?.summary || "").trim() }))
+    .filter((item) => item.title && item.summary);
+  if (!items.length) return "";
+  return `<section class="changelog-detail-group changelog-highlights">
+            <h5>New Features</h5>
+            <div class="changelog-detail-subgroups">${items.map((item) => `
+              <div class="changelog-detail-subgroup">
+                <h6>${escapeHtml(item.title)}</h6>
+                <p>${renderChangelogText(item.summary)}</p>
+              </div>`).join("")}</div>
+          </section>
+          <h5 class="changelog-full-heading">Full changelog</h5>`;
+}
 
 let _cb = {};
 export function initChangelog(callbacks = {}) {
@@ -317,8 +335,9 @@ export async function renderChangelog(force = false) {
     }
 
     const renderChangelogDetails = (entry) => {
+      const highlightsHtml = renderChangelogHighlights(entry);
       const sectionDefinitions = [
-        ["newFeatures", "New Features"],
+        ["newFeatures", highlightsHtml ? "Features" : "New Features"],
         ["majorBugFixes", "Bug Fixes"],
         ["tweaks", "Tweaks"],
       ];
@@ -341,7 +360,7 @@ export async function renderChangelog(force = false) {
         : [];
       const populated = sections.filter((section) => section.groups.length);
       if (populated.length) {
-        return `<div class="changelog-detail-groups">${populated.map(({ heading, groups }) => `
+        return `<div class="changelog-detail-groups">${highlightsHtml}${populated.map(({ heading, groups }) => `
           <section class="changelog-detail-group">
             <h5>${heading}</h5>
             ${groups.length === 1 && !groups[0].title

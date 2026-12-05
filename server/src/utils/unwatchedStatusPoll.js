@@ -58,6 +58,10 @@ function unwatchLibrarySelection(config = {}, provider = "", conn = null) {
   return getProviderLibrarySelection(config, lookupKey);
 }
 
+function embyLikeHasResumePosition(item = {}) {
+  return Number(item?.UserData?.PlaybackPositionTicks || 0) > 0;
+}
+
 // Per-user, per-connection state (unbounded so >8 tenants never thrash).
 const pendingPlexReviewPollState = createPerUserState(() => new Map());
 const plexResumePollState = createPerUserState(() => new Map());
@@ -485,6 +489,10 @@ async function checkSingleEmbyConnectionUnwatched(config, embyConn, loopStore, t
       if (item) {
         const isWatched = isEmbyLikePlayed(item);
         if (!isWatched) {
+          if (embyLikeHasResumePosition(item)) {
+            console.log("Cron ignored Emby unplayed state with a resume position", { title: record.title, itemId: item.Id });
+            continue;
+          }
           const itemId = String(item.Id || "").trim();
           const embyMedia = attachNativeProviderItemId(
             { ...media, itemId: itemId || undefined },
@@ -584,6 +592,15 @@ async function checkSingleJellyfinConnectionUnwatched(config, jfConn, loopStore,
           });
         }
         await clearJellyfinUnwatchedObservation(media, loopStore);
+        continue;
+      }
+
+      if (items.some(embyLikeHasResumePosition)) {
+        await clearJellyfinUnwatchedObservation(media, loopStore);
+        console.log("Cron ignored Jellyfin unplayed state with a resume position", {
+          title: record.title,
+          itemIds: items.filter(embyLikeHasResumePosition).map((item) => item.Id),
+        });
         continue;
       }
 

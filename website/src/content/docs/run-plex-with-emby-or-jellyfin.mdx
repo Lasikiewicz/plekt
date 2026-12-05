@@ -3,7 +3,7 @@ title: Run Plex alongside Emby or Jellyfin
 description: Keep watch history, resume progress, and rewatches aligned while running Plex with Emby or Jellyfin on the same media library, or while migrating off Plex.
 category: Guides
 order: 4.58
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/plex.md
   - docs/architecture.md
@@ -40,8 +40,8 @@ to a second server:
 4. **Connect Emby or Jellyfin.** Add [Emby](/docs/emby/) or [Jellyfin](/docs/jellyfin/) in
    [Settings → Media servers](/docs/settings/media-servers/) and pick its monitored libraries.
    Configure **one** event sender (either the Plekt plugin or the server's built-in Webhooks
-   plugin, never both) and confirm delivery with
-   [Settings → Webhooks](/docs/settings/webhooks/) → **Test**.
+   plugin, never both) and confirm delivery with the **Test** button in that server's
+   [Plugin & webhook](/docs/settings/media-servers/#plugin-and-webhook) section.
 5. **Reconcile state carefully.** Let Plekt sync or run a targeted pull or push from
    [Sync Activity](/docs/sync-tools/) (`/sync-activity`). Only use **Force Sync → Set Plekt as
    Source of Truth** (`Push state`) after verifying that Plekt's archive matches what you expect.

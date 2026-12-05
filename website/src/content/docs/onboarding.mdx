@@ -3,7 +3,7 @@ title: Onboarding
 description: Claim your Plekt instance, complete Guided Setup, and confirm your first sync.
 category: Start here
 order: 5
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/onboarding.md
   - docs/dashboard.md
@@ -64,19 +64,23 @@ skipped if you are not ready to set it up yet:
 2. **Trackers**: optionally connect Trakt or Simkl, or import an existing history archive.
 3. **Metadata**: add a TMDB key first; add optional personal keys for TheTVDB, Fanart.tv,
    OMDb, or YouTube when you need their additional data or higher quotas.
-4. **Media Servers**: optionally connect and test Plex, Emby, Jellyfin, or more than one server.
-5. **Webhooks**: configure Emby or Jellyfin event delivery. The in-app guide recommends the
-   Plekt Jellyfin plugin (or the beta Plekt Emby plugin) and also explains the webhook
-   alternative; use only one sender. Plex's built-in WebSocket channel does not need a manual
-   webhook.
-6. **Seerr**: optionally connect Seerr (Overseerr or Jellyseerr) for media requests from
-   Discover and detail pages.
+4. **Media Servers**: connect and test Plex, Emby, Jellyfin, or several servers. Each server
+   expands in place like a card in Settings. Tick the libraries to monitor; each tick is saved at
+   once and **Continue** unlocks when every connected server has at least one library selected. See
+   [Connect several media servers](/docs/multi-server/).
+5. **Plugins**: set up event delivery for each Emby or Jellyfin server. The in-app guide
+   recommends the Plekt Jellyfin plugin (or the beta Plekt Emby plugin) and also explains the
+   webhook alternative; use only one sender per server. Plex's built-in WebSocket channel does not
+   need a manual webhook.
+6. **Connections**: optionally connect Seerr (Overseerr or Jellyseerr) for media requests from
+   Discover and detail pages, and Tautulli for live connection and history import.
 7. **Backup**: schedule local backups and optionally configure a remote backup target
    (Backblaze B2, S3-compatible / Cloudflare R2, WebDAV, Dropbox, or an external mounted
    folder).
 8. **Import & sync**: run optional **One Time Imports** (such as Tautulli or a Netflix CSV
    export) and monitor import progress. Selecting **Continue** queues the initial outward sync
-   after selected imports finish.
+   after selected imports finish. For a user added from a media server, **Continue** simply moves
+   on, because their history is already imported and new plays sync automatically.
 9. **Options**: configure **When you manually mark an item as watched in Plex / Emby /
    Jellyfin** (**Require review** sends provider Mark Played events without a reliable
    completion time to [Manual Watch review](/docs/manual-watch-review/); Fast Local-Network
@@ -86,6 +90,9 @@ skipped if you are not ready to set it up yet:
    changes into a background push to Plex, Emby, and Jellyfin, including when the Dashboard is
    closed.
 10. **Review**: confirm each step and open the dashboard.
+
+Users added from your servers see a shorter setup with a simpler Settings; see
+[Settings → Users](/docs/settings/users/).
 
 The **Media Servers** stage is part of Guided Setup. If you skip it, return later through
 [Settings → Media servers](/docs/settings/media-servers/) rather than repeating an

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "policy": "Every image is reviewed for user-identifiable information. Blur only visible API keys, tokens, passwords, and other secrets. Usernames, account names, server and library names, URLs without secrets, playlist titles, backup filenames, account identifiers, public media facts, reviews and watch dates remain visible under the user decision of 27 September 2026, reaffirmed for this release.",
-  "reviewedAt": "2026-11-26",
+  "policy": "Every image is reviewed for user-identifiable information. Blur only visible API keys, tokens, passwords, and other secrets. Usernames, account names, server and library names, URLs without secrets, playlist titles, backup filenames, account identifiers, public media facts, reviews and watch dates remain visible under the user decision of 27 September 2026, except that from v2.5.0 (user decision, 5 December 2026) the capture tool replaces real server hosts, IP addresses and webhook tokens with example.net placeholders and personal account, person, share and server names with Plekt, Plekt 1, Plekt 2 and so on.",
+  "reviewedAt": "2026-12-05",
   "derivedAssetPrefixes": [
     "public/assets/optimized/"
   ],
@@ -180,12 +180,6 @@
     "public/assets/app-captures/settings-users-add-from-server-light.png",
     "public/assets/app-captures/settings-users-card-links-dark.png",
     "public/assets/app-captures/settings-users-card-links-light.png",
-    "public/assets/app-captures/settings-webhooks-dark.png",
-    "public/assets/app-captures/settings-webhooks-light.png",
-    "public/assets/app-captures/settings-webhooks-secret-dark.png",
-    "public/assets/app-captures/settings-webhooks-secret-light.png",
-    "public/assets/app-captures/settings-webhooks-setup-dark.png",
-    "public/assets/app-captures/settings-webhooks-setup-light.png",
     "public/assets/app-captures/stats-dark.png",
     "public/assets/app-captures/stats-light.png",
     "public/assets/app-captures/sync-activity-dark.png",

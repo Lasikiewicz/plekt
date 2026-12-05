@@ -3,26 +3,28 @@ title: Cross-platform resume
 description: Pause on one media server and pick up where you stopped on another.
 category: Features
 order: 3.4
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - server/src/utils/syncOrchestrator.js
   - server/src/utils/upNextProviderSync.js
   - docs/webhooks.md
+  - docs/multi-server.md
   - docs/scheduled-sync.md
   - docs/dashboard.md
 ---
 
 Plekt keeps one resume position per title. When you stop part-way through on one server, Plekt
 records the position and writes it to your other connected servers, so the title is already partly
-watched wherever you open it next.
+watched wherever you open it next. This includes several servers of the same app and servers
+friends share with you; see [Connect several media servers](/docs/multi-server/).
 
 ## Works on
 
 | App | Works | Notes |
 | --- | --- | --- |
 | Plex | Yes | Positions are read from Plex and written back to it. See [Plex](/docs/plex/). |
-| Emby | Yes, after setup | Needs the Plekt plugin or the built-in webhook with **Send All Properties** on, so the position fields are present. See [Emby](/docs/emby/). |
-| Jellyfin | Yes, after setup | Needs the Plekt plugin or a webhook. See [Jellyfin](/docs/jellyfin/). |
+| Emby | Yes, after setup | Needs the Plekt plugin or the built-in webhook with **Send All Properties** on, so the position fields are present. A server shared with you reports positions through the owner's plugin (0.1.3 or later) or by polling. See [Emby](/docs/emby/). |
+| Jellyfin | Yes, after setup | Needs the Plekt plugin or a webhook. A server shared with you reports positions through the owner's plugin (0.1.3 or later) or by polling. See [Jellyfin](/docs/jellyfin/). |
 | Trakt, Simkl | Not applicable | Plekt's guides describe resume positions moving between media servers only. |
 
 **Why it differs.** Each server stores a resume position its own way and can only receive one for an
@@ -50,12 +52,29 @@ including for an item that is already unwatched in Plekt. If Plex misses a resum
 notification, its background check can reconcile the clear. See [Plex](/docs/plex/) for its
 notification and polling setup.
 
+## With several servers
+
+Resume points are kept for each server, so two servers of the same app never share an item id by
+mistake. Plekt writes a position to every server whose **Sync role** allows it:
+
+- **Two-way** servers send and receive positions.
+- **Send only** servers report positions to Plekt and are never written to.
+- **Receive only** servers get positions but never report them.
+- **Monitor only** servers take no part in resume sync.
+
+Each Plex and Emby server also has its own **Mirror Continue Watching** switch, and each Jellyfin
+server has **Mirror Jellyfin Next Up (order only)**, under **This server** in
+[Settings → Media servers](/docs/settings/media-servers/#per-server-settings). A server that is
+offline or slow is retried on its own schedule, so the others keep receiving positions.
+
 ## What it never overwrites
 
 - A genuine part-watch already on a server is left alone.
 - A newer completed watch is not undone by an older resume position.
 - A deliberate unwatched action clears the position, and a delayed provider flag cannot bring it back.
 - A server that already holds the same position is not rewritten, so a push does not loop.
+- On Plex and Emby, the previous episode keeps its watched state when the next episode is already
+  in Continue Watching.
 
 ## When it does not carry over
 

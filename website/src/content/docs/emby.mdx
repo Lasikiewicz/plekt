@@ -4,7 +4,7 @@ seoTitle: "Emby Watched Status Sync with Plex, Jellyfin & Trakt"
 description: Connect Emby to sync watched status and resume progress with Plex and Jellyfin, and watch history with Trakt and Simkl.
 category: Connect services
 order: 4.2
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/emby.md
   - docs/webhooks.md
@@ -20,8 +20,8 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-emby-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-emby-light.png"
-  alt="Plekt Emby settings section showing connection and credential controls"
-  caption="The Emby settings card keeps the server connection and credential controls together."
+  alt="Expanded Plekt Emby server card showing the connection, This server, Libraries, and Plugin & webhook sections"
+  caption="An expanded Emby card keeps the connection, libraries, and Plugin & webhook sections together. Hosts in this image are placeholders."
 />
 
 Connect with the server URL and a user login, or provide an API key and user ID.
@@ -53,7 +53,7 @@ and enable:
 - **Send All Properties**, so resume fields are present.
 
 Leave unrelated event categories off until the core event path works. To confirm a manual mark
-reaches Plekt, use the [webhook Test button](/docs/settings/webhooks/#test-an-emby-or-jellyfin-sender).
+reaches Plekt, use the [webhook Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender).
 
 Choose which Emby movie and TV libraries Plekt monitors under
 [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries). For personal

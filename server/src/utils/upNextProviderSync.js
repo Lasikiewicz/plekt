@@ -41,6 +41,7 @@ import { resolveUpNextProviderTargets, upNextLookupMedia } from "./upNextLibrary
 import { isUpNextRailSeedPosition, listUpNextRailSeeds } from "./upNextSeedLedger.js";
 import { plexHistoricalSyncAllowed } from "./watchSyncPolicy.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
+import { classifyUpNextPush } from "./upNextPushFailures.js";
 import { applyUpNextMirrorHides, finishedMirrorShows, planUpNextMirrorHides, upNextMirrorDestination, upNextMirrorDestinationApproved } from "./upNextMirror.js";
 
 // All three media servers participate in Up Next. Jellyfin was briefly
@@ -1190,18 +1191,10 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     results: [],
   };
   // A provider counts as pushed when it was configured, contacted, and nothing
-  // Plembfin attempted against it failed. There is no managed provider list to
-  // measure completeness against any more; the native rail refresh is the
-  // whole push.
-  const pushedProviders = pushProviders.filter((provider) => (
-    !["failed", "partial"].includes(providerRails.find((entry) => entry.provider === provider)?.status)
-    && !mirrorIncompleteProviders.has(provider)
-    && !mirrorHides.some((entry) => entry.provider === provider && entry.status === "failed")
-    && !legacyRailCleanup.some((entry) => entry.provider === provider && entry.status === "failed")
-    && !progress.some((entry) => entry.status === "error" || entry.targetStates.some((target) => (
-      target.target === provider && ["failed", "error", "rejected", "partial"].includes(target.status)
-    )))
-  ));
+  // Plekt attempted against it failed; each one left out is logged with why.
+  const { pushedProviders, railFailedProviders } = classifyUpNextPush({
+    pushProviders, providerRails, mirrorIncompleteProviders, mirrorHides, legacyRailCleanup, progress,
+  });
 
   return {
     ok: true,
@@ -1214,6 +1207,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
       error: feed.error || null,
     })),
     pushedProviders,
+    railFailedProviders,
     railSeeds: [],
     legacyRailCleanup,
     providerRails,

@@ -6,7 +6,7 @@
 // webhook secret isn't configured, so forks and local runs never fail on it.
 
 import fs from "node:fs";
-import { changelogSectionGroups } from "./changelog-sections.js";
+import { changelogHighlights, changelogSectionGroups } from "./changelog-sections.js";
 import { officialLinksMarkdown } from "./official-links.js";
 
 const channel = process.argv[2];
@@ -64,9 +64,24 @@ function buildMainEmbed() {
     ["tweaks", "Tweaks"],
   ];
   const fields = [];
+  const highlights = changelogHighlights(entry);
+  if (highlights.length) {
+    // Highlights lead: bold title with the summary on the next line.
+    const blocks = [];
+    let used = 0;
+    for (const item of highlights) {
+      const block = `**${item.title}**\n${item.summary}`;
+      if (used + block.length + 2 > 1000) break;
+      blocks.push(block);
+      used += block.length + 2;
+    }
+    if (blocks.length < highlights.length) blocks.push(`...and ${highlights.length - blocks.length} more`);
+    fields.push({ name: "New Features", value: blocks.join("\n\n") });
+  }
   for (const [key, label] of sectionLabels) {
     const list = sectionBulletList(entry, key);
-    if (list) fields.push({ name: label, value: list });
+    const name = highlights.length ? `Full changelog: ${key === "newFeatures" ? "Features" : label}` : label;
+    if (list) fields.push({ name, value: list });
   }
   if (fields.length === 0) {
     const list = bulletList(entry.details);

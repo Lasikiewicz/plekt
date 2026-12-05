@@ -3,7 +3,7 @@ title: Collect redacted logs and test fixes
 description: Verify webhooks, export time-bounded logs, redact sensitive browser entries before sharing, and safely test alpha or develop builds.
 category: Guides
 order: 4.92
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - public/modules/logs.js
   - public/modules/logs-viewer.js
@@ -21,8 +21,8 @@ right evidence without leaking secrets or risking your watch history.
 
 - Open [Sync Activity](/docs/sync-tools/) (`/sync-activity`) and note the exact title,
   destination (Plex, Emby, Jellyfin, Trakt, or Simkl), and plain-text failure reason.
-- On **Emby** or **Jellyfin**, open [Settings → Webhooks](/docs/settings/webhooks/) →
-  **Setup Guides → Test** and select **Start test** (opens a 5-minute capture window).
+- On **Emby** or **Jellyfin**, open [Settings → Media servers](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender), expand the
+  server's **Plugin & webhook** section, select **Test**, and select **Start test** (opens a 5-minute capture window).
   Mark one unwatched movie or episode played as the connected user. Plekt captures and
   swallows that test event without writing history or syncing to other services, then offers
   **Yes, remove it from Emby/Jellyfin** or **No, leave it marked**.

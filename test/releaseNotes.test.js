@@ -76,3 +76,24 @@ test("alpha release notes identify the build as prerelease software", () => {
   assert.doesNotMatch(notes, /Plekt v1\.0\.0-alpha\.2 is an alpha build/);
   assert.doesNotMatch(notes, /## Screenshots/);
 });
+
+test("highlights open the release notes, then Full changelog with a Features section", () => {
+  const manifest = structuredClone(mainManifest);
+  manifest.entries[0].highlights = [
+    { title: "Multi-server support", summary: "Watch from several servers." },
+    { title: "Multi-user support", summary: "Each person gets their own history." },
+  ];
+  const notes = generateReleaseNotes({ channel: "main", manifest, repository: "Lasikiewicz/plekt" });
+  assert.match(notes, /### New Features\n\n\*\*Multi-server support\*\*  \nWatch from several servers\.\n\n\*\*Multi-user support\*\*  \nEach person gets their own history\.\n\n### Full changelog\n\n#### Features\n\n- Explainable Sync Activity/);
+  assert.match(notes, /#### Bug Fixes\n\n- Repair provider identity matches/);
+  assert.doesNotMatch(notes, /### New Features\n\n- /);
+});
+
+test("changelogHighlights cleans the list and plain entries keep their New Features title", async () => {
+  const { changelogHighlights, changelogSectionGroups } = await import("../scripts/changelog-sections.js");
+  const entry = { ...mainManifest.entries[0], highlights: [{ title: " A ", summary: " B " }, { title: "", summary: "x" }] };
+  assert.deepEqual(changelogHighlights(entry), [{ title: "A", summary: "B" }]);
+  assert.equal(changelogSectionGroups(entry)[0].title, "Features");
+  assert.equal(changelogSectionGroups(mainManifest.entries[0])[0].title, "New Features");
+  assert.deepEqual(changelogHighlights(mainManifest.entries[0]), []);
+});

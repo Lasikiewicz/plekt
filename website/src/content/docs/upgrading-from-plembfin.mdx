@@ -3,7 +3,7 @@ title: Upgrading from Plembfin to Plekt
 description: Safely upgrade an existing Plembfin instance while preserving its data, settings, backups, connections, and dashboard address.
 category: Guides
 order: 2
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - README.md
   - docs/development.md
@@ -156,7 +156,7 @@ you want; without an override, the new default is 5056.
 
 Follow [Moving to port 5056](/docs/moving-to-port-5056/) if you change the address. Update
 bookmarks, reverse-proxy upstreams, firewall rules, and each media-server
-[webhook URL](/docs/settings/webhooks/). Existing webhook secrets and the older
+[webhook URL](/docs/settings/media-servers/#plugin-and-webhook). Existing webhook secrets and the older
 `X-Plembfin-Webhook-Secret` header remain accepted.
 
 ## Verify before resuming normal use

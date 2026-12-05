@@ -513,6 +513,9 @@ already in flight is not cancelled; the guard only prevents new competing outbou
       of sight (`docs/decisions.md` entry 39). Unscoped library scans remain diagnostic evidence
       rather than asserted watches.
    - Emby/Jellyfin episode resume rows retain series provider IDs so the corresponding SxxExx item can be found on another server. Resume and playstate records sharing any IMDb, TMDB, or TVDB ID are treated as one media item even when app titles differ. When a server reads back the same position with a stale or missing `LastPlayedDate`, Plekt retains the newer timestamp already stored for that position; generic item-save/create dates never outrank an explicit watch-state change, and a genuinely newer unwatch still clears older progress.
+   - Before syncing a resume position, Plekt checks whether the Plex, Emby or Jellyfin target
+     already shows a completed watch at or after that position's timestamp. It skips the write
+     to preserve the completed watch.
    - Propagates playstate changes that were missed by webhooks. A server-side unwatch
      that conflicts with Plekt's watched state is repaired instead of imported as a
      local unwatch. Each platform check is wrapped in try/catch so one failure doesn't
@@ -546,8 +549,9 @@ already in flight is not cancelled; the guard only prevents new competing outbou
      and permits both polls. With `JELLYFIN_UNWATCHED_POLL_ENABLED` unset, Jellyfin polls
      each connection without a recent Plekt plugin webhook. Set it to `true` to poll
      every eligible Jellyfin connection or `false` to disable the Jellyfin fallback.
-     Jellyfin's explicit mark-unplayed webhook
-     remains authoritative. When the fallback is enabled, it requires the same false
+     Both polls ignore an unplayed item with a positive resume position, since a resume write
+     can leave it in that state. Explicit mark-unplayed webhooks still apply. When Jellyfin's
+     fallback is enabled, it requires the same false
      state twice within `JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS` and ignores a duplicate
      match if any matching Jellyfin item is still watched. Their per-item lookup
      (`findEpisode`: several sequential provider-ID/fallback/episode-fetch requests) is more

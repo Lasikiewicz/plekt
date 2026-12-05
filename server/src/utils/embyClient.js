@@ -3,6 +3,7 @@ import { compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
 import { canonicalPlayedDateIso } from "./watchSyncPolicy.js";
+import { embyLikePlayedDate, isEmbyLikePlayed } from "./watchDates.js";
 import { traceLog } from "./logVerbose.js";
 import { ratingSnapshotPage } from "./ratingSnapshotSafety.js";
 import {
@@ -647,7 +648,7 @@ async function showEmbyInResume(config, itemId, lane) {
   }
 }
 
-export async function setEmbyProgress(config, media) {
+export async function setEmbyProgress(config, media, { protectNewerView = false } = {}) {
   try {
     requireEmbyConfig(config);
     if (embyLibraryEnforced(config) && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
@@ -668,6 +669,17 @@ export async function setEmbyProgress(config, media) {
 
     let lastHttpStatus = 200;
     const progressJobs = items.map(async (item) => {
+      if (protectNewerView && positionMs > 0) {
+        const currentUrl = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${encodeURIComponent(config.userId)}/Items/${encodeURIComponent(item.Id)}`);
+        currentUrl.searchParams.set("Fields", "UserData,UserDataLastPlayedDate");
+        currentUrl.searchParams.set("api_key", config.apiKey);
+        const current = await fetchJson(currentUrl, config, media).catch(() => null);
+        const userItem = current?.UserData ? current : item;
+        const viewedAt = Date.parse(embyLikePlayedDate(userItem));
+        if (isEmbyLikePlayed(userItem) && viewedAt > 0 && viewedAt >= Number(media.updatedAt || 0)) {
+          return null;
+        }
+      }
       const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/Items/${item.Id}/UserData`);
       url.searchParams.set("api_key", config.apiKey);
       const userData = {
@@ -700,15 +712,16 @@ export async function setEmbyProgress(config, media) {
       console.log("Emby item resume progress updated", { itemId: item.Id, positionMs });
       if (positionMs > 0) await showEmbyInResume(config, item.Id, media?.lane || "sync");
       lastHttpStatus = response.status;
-      return response.status;
+      return item.Id;
     });
 
-    await Promise.all(progressJobs);
-    return { platform: "emby", status: "fulfilled", itemId: items[0].Id, itemIds: items.map(i => i.Id), positionMs, httpStatus: lastHttpStatus };
+    const writtenIds = (await Promise.all(progressJobs)).filter((itemId) => itemId !== null);
+    if (!writtenIds.length) return { platform: "emby", status: "skipped", detail: "Emby has a completed view newer than this resume position" };
+    return { platform: "emby", status: "fulfilled", itemId: writtenIds[0], itemIds: writtenIds, positionMs, httpStatus: lastHttpStatus };
   } catch (error) {
     if (error?.status === 404 && !media.__identityRetry && (media.type === "episode" || nativeEmbyItems(media, config).length > 0)) {
       invalidateEmbySeriesIdentity(config, media);
-      return setEmbyProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true });
+      return setEmbyProgress(config, { ...media, __identityRetry: true, __skipDirectIds: true }, { protectNewerView });
     }
     console.error("Emby progress client failed", error);
     throw error;

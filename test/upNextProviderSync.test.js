@@ -4,6 +4,8 @@ import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plembfin-up-next-provider-sync-");
 const { planUpNextProviderSync, refreshProviderRail, syncUpNextToProviders } = await import("../server/src/utils/upNextProviderSync.js");
+const { classifyUpNextPush } = await import("../server/src/utils/upNextPushFailures.js");
+const { buildUpNextSyncStatusSummary } = await import("../server/src/utils/upNextAutoSync.js");
 const { listUpNextRailSeeds, recordUpNextRailSeeds } = await import("../server/src/utils/upNextSeedLedger.js");
 
 test("disabled Up Next provider sync returns without contacting media servers", async () => {
@@ -274,7 +276,10 @@ test("configured Jellyfin takes part in the Up Next push", async () => {
 test("a provider whose every feed read failed is not pushed to in that run", async (t) => {
   const originalFetch = globalThis.fetch;
   const originalError = console.error;
+  const originalWarn = console.warn;
+  const warnings = [];
   const calls = [];
+  console.warn = (line) => warnings.push(String(line));
   globalThis.fetch = async (input) => {
     const url = new URL(String(input));
     calls.push(url);
@@ -285,6 +290,7 @@ test("a provider whose every feed read failed is not pushed to in that run", asy
   t.after(() => {
     globalThis.fetch = originalFetch;
     console.error = originalError;
+    console.warn = originalWarn;
   });
 
   const summary = await syncUpNextToProviders({
@@ -311,6 +317,9 @@ test("a provider whose every feed read failed is not pushed to in that run", asy
   assert.equal(jellyfinRail.status, "failed");
   assert.match(jellyfinRail.reason, /no current Up Next feed/);
   assert.equal(summary.pushedProviders.includes("jellyfin"), false);
+  assert.deepEqual(summary.railFailedProviders.map((entry) => entry.provider), ["jellyfin"]);
+  assert.match(summary.railFailedProviders[0].reason, /^rail failed: .*no current Up Next feed/);
+  assert.equal(warnings.filter((line) => line.startsWith("[up-next] jellyfin was not pushed: ")).length, 1);
   // Only the feed reads reached Jellyfin: no item search or rail walk.
   assert.deepEqual(calls
     .filter((url) => url.hostname === "jellyfin.test")
@@ -979,4 +988,35 @@ test("a Jellyfin rail date update outside the monitored libraries is skipped, no
   assert.equal(result.results[0].status, "skipped");
   assert.match(result.results[0].reason, /No libraries selected for Jellyfin/);
   assert.equal(calls.filter((call) => call.method !== "GET").length, 0, "no date write reaches an unselected library");
+});
+
+test("a target lookup error is recorded as the reason the provider was not pushed", (t) => {
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (line) => warnings.push(String(line));
+  t.after(() => { console.warn = originalWarn; });
+  const rail = (provider, status, reason) => ({ provider, status, reason, failed_count: 0 });
+  const result = classifyUpNextPush({
+    pushProviders: ["plex", "emby", "jellyfin"],
+    providerRails: [rail("plex", "failed", "Target lookup timed out"), rail("emby", "refreshed"), rail("jellyfin", "refreshed")],
+    mirrorIncompleteProviders: new Set(),
+    mirrorHides: [],
+    legacyRailCleanup: [{ provider: "jellyfin", status: "failed", reason: "cleanup denied" }],
+    progress: [],
+  });
+  assert.deepEqual(result.pushedProviders, ["emby"]);
+  assert.deepEqual(result.railFailedProviders, [
+    { provider: "plex", reason: "rail failed: Target lookup timed out" },
+    { provider: "jellyfin", reason: "legacy rail cleanup failed: cleanup denied" },
+  ]);
+  assert.deepEqual(warnings, [
+    "[up-next] plex was not pushed: rail failed: Target lookup timed out",
+    "[up-next] jellyfin was not pushed: legacy rail cleanup failed: cleanup denied",
+  ]);
+  const status = buildUpNextSyncStatusSummary({
+    providers: ["plex", "emby", "jellyfin"],
+    summary: { ok: true, pushedProviders: [], feeds: [], railFailedProviders: result.railFailedProviders },
+  });
+  assert.equal(status.status, "failed");
+  assert.deepEqual(status.railFailedProviders, result.railFailedProviders);
 });

@@ -286,6 +286,84 @@ async function runSteps(page, steps = []) {
   }
 }
 
+// Release rule: no published image may show a real URL (server hosts, domains, IPs, webhook links).
+// Every capture swaps those for fake placeholder ones in the frame only; the app is unchanged.
+// Each distinct real host maps to the same fake host for the whole page, so cards stay distinguishable.
+async function maskRealUrls(page, nameSelectors = []) {
+  await page.evaluate((nameSelectors) => {
+    if (window.__plektUrlMask) { window.__plektUrlMask(); return; }
+    const hosts = new Map();
+    const fakeHost = (real) => {
+      const key = real.toLowerCase();
+      if (!hosts.has(key)) hosts.set(key, `server-${hosts.size + 1}.example.net`);
+      return hosts.get(key);
+    };
+    const names = new Map();
+    // Lower-case usernames stay lower case ("plekt2"); display names read "Plekt 2".
+    let nextName = 1;
+    const fakeName = (real) => {
+      const key = real.toLowerCase();
+      if (!names.has(key)) names.set(key, key === "plembfin" ? "" : String(nextName++));
+      const n = names.get(key);
+      return real === key ? `plekt${n}` : `Plekt${n ? ` ${n}` : ""}`;
+    };
+    // An entry's maskNames selectors hold person names (for example the Person column of
+    // Add from server); each name found there is masked wherever it appears in the frame.
+    const people = new Set();
+    const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const collectPeople = () => {
+      for (const selector of nameSelectors) {
+        for (const el of document.querySelectorAll(selector)) {
+          const text = (el.value ?? el.textContent ?? "").trim();
+          if (text.length >= 2 && !/^plekt(?: ?\d+)?$/i.test(text)) people.add(text);
+        }
+      }
+    };
+    const rules = [
+      [/token=[0-9a-f]{16,}/gi, () => "token=your-webhook-secret"],
+      [/server=[0-9a-f]{8}-[0-9a-f-]{27}/gi, () => "server=server-id"],
+      [/\b(?:[a-z0-9-]+\.)+lasikie\.co\.uk\b/gi, (m) => fakeHost(m)],
+      [/\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g, (m) => (m === "127.0.0.1" ? "plekt.example.net" : fakeHost(m))],
+      [/\blocalhost\b/gi, () => "plekt.example.net"],
+      // Personal account, share and server names of the test environment (user decision,
+      // 5 December 2026): the old server name becomes "Plekt", the others "Plekt 1", "Plekt 2"...
+      [/[a-z0-9]*(?:lasiki|plembfin)[a-z0-9]*/gi, (m) => fakeName(m)],
+    ];
+    const swap = (text) => {
+      let out = rules.reduce((value, [re, fn]) => value.replace(re, fn), text);
+      for (const person of people) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(person)}(?![\\p{L}\\p{N}])`, "giu"), (m) => fakeName(m));
+      return out;
+    };
+    const run = () => {
+      collectPeople();
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const next = swap(n.nodeValue);
+        if (next !== n.nodeValue) n.nodeValue = next;
+      }
+      for (const el of document.querySelectorAll("input, textarea")) {
+        if (el.type === "password") continue;
+        const next = swap(el.value || "");
+        if (next !== el.value) el.value = next;
+      }
+    };
+    // The observer pauses while the mask writes and re-runs on a timer, so the mask's own
+    // edits and the app's re-renders cannot feed each other in an endless loop.
+    const options = { childList: true, subtree: true, characterData: true };
+    let pending = false;
+    const observer = new MutationObserver(() => {
+      if (pending) return;
+      pending = true;
+      setTimeout(() => { pending = false; window.__plektUrlMask(); }, 0);
+    });
+    window.__plektUrlMask = () => {
+      observer.disconnect();
+      try { run(); } finally { observer.observe(document.body, options); }
+    };
+    window.__plektUrlMask();
+  }, nameSelectors);
+}
+
 async function settle(page) {
   // The app polls, so the network never goes idle; wait for images by polling, capped.
   await page.waitForLoadState("load", { timeout: 15000 }).catch(() => {});
@@ -510,6 +588,8 @@ for (const variant of Object.keys(catalogue.variants)) {
         console.log(`${row.status}\t${row.name}\t${row.note}`);
         continue;
       }
+      await maskRealUrls(page, entry.maskNames || []);
+      await page.waitForTimeout(300);
       await capture(page, entry, file);
       const { width, height } = await sharp(file).metadata();
       const want = entry.sizes[variant];

@@ -4,6 +4,124 @@ Release history for Plekt. This file covers published releases on `main` only -
 for the current pre-release build on `alpha` or `develop`, open **Settings → About**
 in a running instance, which lists that channel's build history separately.
 
+## v2.5.0 - 5 December 2026
+
+Plekt goes multi-server and multi-user: connect several Plex, Emby and Jellyfin servers, including ones shared with you, and give everyone in your household their own watch history, servers and backups.
+
+[Plekt.net](https://plekt.net) · [Discord](https://discord.gg/7ZmEGKcRC5) · [Reddit](https://www.reddit.com/r/plekt/) · [GitHub](https://github.com/Lasikiewicz/plekt)
+
+### New Features
+
+**Multi-server support**  
+Bring every server you watch on into one Plekt: your own Plex, Emby and Jellyfin servers and the ones friends share with you, in one watch history with live playback from all of them.
+
+**Multi-user support**  
+Plekt now works for the whole household: add people straight from your media servers, and each gets their own dashboard, watch history, linked servers and backups.
+
+**Backups for every user**  
+Set up a backup destination once and every user gets their own folder, schedule and restores, now including ratings, watchlists, playlists and Up Next.
+
+**Redesigned Settings and setup wizard**  
+Setup and Settings now share one clean layout, with each server expanding in place to show its libraries, sync options and plugin status.
+
+**Emby and Jellyfin plugin updates**  
+Plekt tells you when a server's Plekt plugin is out of date, and confirms the installed version after you update.
+
+### Full changelog
+
+#### Features
+
+##### Multi-server
+
+- Connect several owned and friend-shared Plex, Emby and Jellyfin servers under one Plekt watch history, with watches, unwatches, resume points, reviews and webhooks kept separate for each server
+- Set sync direction, monitored libraries, LAN pacing, historical Plex writes, Continue Watching and Up Next mirroring, Rating Sync and Seerr availability for each server
+- Pick several Plex servers and their libraries in one sign-in; shared and other Plex servers on your account sit under your Plex server's Shared Libraries, each with its own settings and Disconnect
+- Choose servers individually for Force Sync, and see server names in Watch Now, item details, Sync Activity, Manual Watch review, playlists, ratings, Stats, Sync Health and the setup wizard
+- Now Playing shows playback on Emby and Jellyfin servers shared with you within seconds when the owner runs Plekt plugin 0.1.3 or later, with no webhook setup by anyone; without the plugin those servers are checked every 30 seconds while a dashboard is open
+- Each media server shows how its updates arrive (plugin connected, plugin update needed, polling, turned off by the owner, or checking), and added users see this for their own servers
+- Household users can keep several servers linked by the administrator and add their own personal or shared servers alongside them
+
+##### Multi-user
+
+- Add people from your media servers in Settings → Users: accounts with the same name are grouped into one user, and you review the selected accounts before the user is created.
+- Plekt backs up each new user and imports their watch history from Emby and Jellyfin directly and from Plex through Tautulli. Linked Emby and Jellyfin users get new plays through your webhooks and can use your connection for Force Sync. For an existing Plekt user, link Emby or Jellyfin from their card to replace their connection to that server and import history once. Each link shows which server it uses.
+- Plex Home managed profiles are labelled and can import history through Tautulli. New plays require a separate Plex account with a valid Link Plex connection to your server. The card prompts to relink when the connection no longer matches, and unlinking disables that account's Plex sign-in for the user.
+- Added users land on their own Dashboard with an import summary and simpler Settings. They can finish Import & sync with Continue, and new plays sync automatically. Direct Tautulli imports are available to the install administrator.
+
+##### Backups
+
+- The install administrator sets up shared remote backup destinations. Each user gets their own folder, retention and restore list. Users, including promoted admins, can see backup status, run backups and restore their own data without access to destination settings or credentials.
+- From a user's card, the install administrator can back up, restore, download, delete or upload that user's backups and exclude them from the daily schedule.
+- Backups can include ratings, watchlists, playlists and Up Next choices, with shared defaults the administrator can override per user. Restoring them sends no updates to connected apps.
+
+##### Settings and setup
+
+- The setup wizard looks and behaves like Settings, with expandable media server cards, inline metadata and Seerr editors, a Plugins step, a Connections step for Seerr and Tautulli, and one-time imports on Import and sync
+- The setup wizard saves monitored library choices as you tick them and enables Continue once each connected server has a library selected.
+- Tautulli has its own live connection card under Settings, Connections; the one-time import uses that connection and asks whose history to import
+
+##### Emby and Jellyfin plugin
+
+- Each Emby and Jellyfin server has its own Plugin and webhook section with plugin status, webhook address, shared secret and setup guide, replacing the separate Webhooks settings page
+- Plekt shows an update notice in the sidebar and in the server's Plugin and webhook section when the Plekt plugin a connected Emby or Jellyfin server runs is behind the latest release. The notice links to the release and update guide, and dismissing the sidebar notice hides it until the next release.
+- Each Emby and Jellyfin server's Plugin and webhook section shows the installed Plekt plugin version, and Recheck confirms the loaded version after you update and restart the server.
+
+#### Bug Fixes
+
+##### Sync and playback
+
+- Emby pause and resume reported by events updates the matching Now Playing session
+- Resolve Plex friend accounts for watch reviews, resume sync and live sessions. When Tautulli confirms an exact completed play for a linked Plex account, Plekt records its watch time and sends it to other apps once. Possible rewatches more than two days away stay in review.
+- Prevent a Plex, Emby or Jellyfin account that belongs to one Plekt user from being linked to another, and route incoming plays to the correct user. Replaced server connections discard their saved sign-in.
+- Clear stale Trakt unwatch queue entries when local records show the removal already succeeded. Retrying the same removal uses its saved date and reuses the queue entry.
+- Keep the previous episode's watched state on Plex and Emby when the next episode is already in Continue Watching.
+- Share one watch-history scan per user when concurrent lookups load or refresh TV progress, reducing startup memory and CPU spikes.
+- Up Next auto-sync logs why a server was not updated and reports servers with no reachable feed as unreachable
+
+##### Users and imports
+
+- Keep the password typed on a user card while that user's history import runs.
+- Linked users inherit the administrator's monitored libraries until they save their own choices. They can save those choices without a false edit conflict, and queued plays are checked against the inherited selection.
+- Refetch posters, backdrops and logos when cached image files go missing. New Tautulli imports keep the exact Plex item for artwork, and earlier imports can find a poster by title.
+
+##### Layout and phones
+
+- Media pages on desktop no longer pick up phone-only styling, and the demo banner styling is restored
+- Backup help panels grow to fit when a guide inside them is opened
+- Keep global search inside the sidebar in portrait and landscape.
+- Wrap page controls inside the header and let the Stats header grow to fit.
+- Keep full-size controls on touch-first browsers while preserving compact desktop scaling.
+
+##### Security
+
+- Updated the XML parsing library to fix a denial of service advisory
+
+#### Tweaks
+
+##### Sync and playback
+
+- Existing single-server data is preserved, and older and multi-server backups restore with ownership and server settings intact
+- Other servers keep syncing when a Plex address fails or a server is offline, and shared Plex servers report live playback through Plex notifications
+- Non-admin Emby and Jellyfin accounts are supported, and Jellyfin unwatches are detected by polling when no recent plugin webhook is available
+- Sync role options state which way watched, unwatched and progress updates travel, using Two-way, Send only and Receive only throughout
+- Signing in to Plex again keeps your connections, settings and library choices, and each Plekt user connects one Plex account
+- The webhook delivery test says when a mark arrived through the plugin feed rather than the webhook
+- Recently watched fills the TV rail with other shows after a long binge and keeps the true episode count on the badge. The Movies rail lists distinct films across the full history so rewatches leave room for other titles.
+
+##### Users and imports
+
+- User cards start collapsed and align media server icons, role, access, status and uptime in the header.
+- Import summaries list possible rewatches separately from skipped plays. The Dashboard import card uses a solid background and readable counts in both themes.
+- Backup contents appear together in a bordered card that wraps on phones. The user card shows the shared choices when the per-user override is off.
+
+##### Layout and phones
+
+- Media servers expand in place in Settings to show their settings, libraries and labelled connection details
+- Expand and collapse arrows sit on the right, service icons appear beside service names, and spacing and box shading are tidier across Settings and the setup wizard
+- Settings uses consistent card spacing and plain status text beside a coloured dot. Monitored libraries can collapse and has Refresh and Save at the bottom.
+- The Multi-user heading in Stats fits on phones.
+- Manual Watch review cards fade out after Confirm or Dismiss
+
 ## v2.4.0 - 26 November 2026
 
 This update adds Dropbox, S3-compatible, WebDAV, and external-folder backups alongside backup and local storage compression, plus explicit library monitoring, redesigned Manual Watch Review, and 90-day Remember me sign-in.

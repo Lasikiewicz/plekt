@@ -7,16 +7,16 @@
 // card's plugin status, webhook URL, shared secret, and setup guide live in its
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.4.0.3.0";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.3.0";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.4.0.3.0";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.4.0.3.0";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.4.0.3.0";
-import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.3.0";
-import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.4.0.3.0";
-import { serverPluginLabel } from "./plugin-update-notice.js?v=2.4.0.3.0";
-import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.4.0.3.0";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.3.0";
+import { state } from "./state.js?v=2.5.0.0.0";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.5.0.0.0";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.5.0.0.0";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.5.0.0.0";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.5.0.0.0";
+import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.5.0.0.0";
+import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.5.0.0.0";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.5.0.0.0";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.5.0.0.0";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.5.0.0.0";
 import {
   connectionOwnershipTag,
   findConnection,
@@ -24,7 +24,7 @@ import {
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.4.0.3.0";
+} from "./server-disambiguation.js?v=2.5.0.0.0";
 import {
   collectShareConnectionPatches,
   isPlexMainConnection,
@@ -39,7 +39,7 @@ import {
   monitoredLibraryNames,
   plexSharesLines,
   renderPlexSharesSection,
-} from "./plex-shares.js?v=2.4.0.3.0";
+} from "./plex-shares.js?v=2.5.0.0.0";
 
 const SYNC_ROLE_OPTIONS = [
   { value: "bidirectional", label: "Two-way (watched, unwatched and progress sync both ways)" },

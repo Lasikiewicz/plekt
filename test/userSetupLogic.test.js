@@ -389,7 +389,7 @@ test("user card headings show media server icons in a fixed column and order, wi
   // Order: name, icons, role, access, state, uptime (rightmost).
   assert.match(users, /<span class="sync-heading-title user-card-name">[^\n]*\n\s*<span class="user-card-servers" data-user-card-servers><\/span>\n\s*<span class="user-card-meta user-card-role">[^\n]*\n\s*<span class="user-card-meta user-card-access">[^\n]*\n\s*<span class="user-card-state">[^\n]*\n\s*<span class="user-card-meta user-card-detail">/);
   const styles = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/styles.css"), "utf8");
-  assert.match(styles, /grid-template-columns: minmax\(0, 1fr\) 4\.65rem minmax\(0, 1fr\) 6\.75rem 6\.25rem 5\.75rem 8\.5rem;/, "icons centred in the free space, fixed columns after");
+  assert.match(styles, /grid-template-columns: minmax\(min-content, 1fr\) 4\.65rem minmax\(0, 1fr\) 6\.75rem 6\.25rem 5\.75rem 8\.5rem;/, "icons centred in the free space, fixed columns after; the name keeps its longest word");
   assert.match(styles, /\.user-card-servers \{\s*display: flex;\s*align-items: center;\s*justify-content: center;\s*gap: 0\.75rem;/, "icons centred with a clear gap");
   assert.match(styles, /\.user-card-server \{[^}]*width: 1\.05rem;/, "fixed icon slots");
   assert.match(cards, /SERVER_ICON_ORDER\.map\(\(provider\) => \{[\s\S]*?class="user-card-server is-empty" data-server="\$\{provider\}" aria-hidden="true"/, "empty slots are kept so a server sits in the same place on every card");

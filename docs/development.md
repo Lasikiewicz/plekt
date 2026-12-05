@@ -432,7 +432,11 @@ in `scripts/promote-alpha-to-main.js`, run before the force-push:
    (including Up Next & watch-state, Manual Watch review, Discover & recommendations,
    and sync recovery); a reviewed release may override those defaults. They render as
    `####` headings beneath the three impact sections while the flat section arrays
-   remain the compatibility source for release tooling.
+   remain the compatibility source for release tooling. A main entry may also carry
+   `highlights` (`[{ title, summary }]`, from `releaseHighlights` in `changelog.alpha.json`);
+   when present, renderers show a "New Features" highlight block, a "Full changelog"
+   heading, then the sections with `newFeatures` titled "Features"
+   (`changelogHighlights()` in `scripts/changelog-sections.js`).
 3. Runs the same release-content check (`changelogEntryProcessViolations` in
    `scripts/changelog-message.js`) the alpha promotion already ran, and throws instead
    of writing the entry if any recognized release-process text survives (changelog

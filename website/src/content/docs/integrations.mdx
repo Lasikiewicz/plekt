@@ -3,7 +3,7 @@ title: Integrations
 description: Connect media servers, Trakt, Tautulli, Seerr, and metadata providers with the right expectations.
 category: Connect services
 order: 4
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/plex.md
   - docs/emby.md
@@ -24,8 +24,6 @@ screenshots:
   - /assets/app-captures/settings-media-servers-emby-light.png
   - /assets/app-captures/settings-media-servers-jellyfin-dark.png
   - /assets/app-captures/settings-media-servers-jellyfin-light.png
-  - /assets/app-captures/settings-webhooks-setup-dark.png
-  - /assets/app-captures/settings-webhooks-setup-light.png
   - /assets/app-captures/settings-connections-trakt-dark.png
   - /assets/app-captures/settings-connections-trakt-light.png
   - /assets/app-captures/settings-connections-tautulli-dark.png
@@ -49,6 +47,7 @@ Add the other services once the first connection is healthy.
 
 ## Service guides
 
+- [Connect several media servers](/docs/multi-server/)
 - [Plex](/docs/plex/)
 - [Emby](/docs/emby/)
 - [Jellyfin](/docs/jellyfin/)
@@ -62,17 +61,19 @@ Add the other services once the first connection is healthy.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-focused-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-focused-light.png"
-  alt="Plekt Media servers settings showing Plex, Emby, and Jellyfin connection cards"
-  caption="Media server cards keep account setup, manual fallback, testing, and enablement together."
+  alt="Plekt Media servers settings showing Plex, Emby, and Jellyfin server cards with their addresses and connection states"
+  caption="One card per server keeps account setup, testing, libraries, and each server's plugin or webhook together."
 />
 
 | Service | What Plekt uses it for | Inbound events |
 | --- | --- | --- |
-| Plex | Library state, playback, watch history, resume progress, artwork context, and playlists | Built-in WebSocket notification channel and scheduled checks |
-| Emby | Library state, playback, watch history, resume progress, and playlists | Plekt Emby plugin (beta) or Webhooks, plus polling |
-| Jellyfin | Library state, playback, watch history, resume progress, and playlists | Plekt plugin or Webhooks plugin, plus polling |
+| Plex | Library state, playback, watch history, resume progress, artwork context, and playlists | Built-in WebSocket notification channel and scheduled checks, including for servers shared with you |
+| Emby | Library state, playback, watch history, resume progress, and playlists | Plekt Emby plugin (beta) or Webhooks, plus polling; shared servers use the owner's plugin feed or polling |
+| Jellyfin | Library state, playback, watch history, resume progress, and playlists | Plekt plugin or Webhooks plugin, plus polling; shared servers use the owner's plugin feed or polling |
 
-The server running Plekt must reach each configured URL. Each media server card also lets you
+You can connect several servers of each app, including servers friends share with you; Plekt keeps
+one watch history across them. Each server's [plugin or webhook](/docs/settings/media-servers/#plugin-and-webhook)
+is set up on its own card. The server running Plekt must reach each configured URL. Each media server card also lets you
 select which [monitored libraries](/docs/settings/media-servers/#monitored-libraries) Plekt
 tracks across playback, Up Next, ratings, and sync.
 

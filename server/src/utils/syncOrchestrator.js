@@ -521,8 +521,8 @@ function clientProgressFor(target, config, media, lane = "sync", { protectNewerV
   const { provider, section } = resolveTargetConfig(target, config);
   const outboundMedia = mediaWithLane(media, lane, provider, section);
   if (provider === "plex") return () => setPlexProgress(section, outboundMedia, { protectNewerView });
-  if (provider === "emby") return () => setEmbyProgress(section, outboundMedia);
-  if (provider === "jellyfin") return () => setJellyfinProgress(section, outboundMedia);
+  if (provider === "emby") return () => setEmbyProgress(section, outboundMedia, { protectNewerView });
+  if (provider === "jellyfin") return () => setJellyfinProgress(section, outboundMedia, { protectNewerView });
   throw new Error(`Unknown sync target: ${provider}`);
 }
 

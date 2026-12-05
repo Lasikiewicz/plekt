@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { changelogSectionGroups } from "./changelog-sections.js";
+import { changelogHighlights, changelogSectionGroups, FULL_CHANGELOG_HEADING, HIGHLIGHTS_HEADING } from "./changelog-sections.js";
 import { officialLinksMarkdown } from "./official-links.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,14 +75,14 @@ export function getReleaseMetadata({ channel, manifest } = {}) {
   };
 }
 
-function addSection(lines, section) {
+function addSection(lines, section, { nested = false } = {}) {
   const groups = section.groups
     .map((group) => ({ ...group, details: uniqueItems(group.details) }))
     .filter((group) => group.details.length);
   if (!groups.length) return false;
-  lines.push(`### ${section.title}`, "");
+  lines.push(`${nested ? "####" : "###"} ${section.title}`, "");
   for (const group of groups) {
-    if (group.title) lines.push(`#### ${group.title}`, "");
+    if (group.title) lines.push(`${nested ? "#####" : "####"} ${group.title}`, "");
     for (const item of group.details) lines.push(`- ${item}`);
     lines.push("");
   }
@@ -109,7 +109,13 @@ export function generateReleaseNotes({ channel, manifest, repository = "Lasikiew
   const sections = changelogSectionGroups(entry);
   const renderedSections = sections.some((section) => section.groups.length);
   if (renderedSections) {
-    for (const section of sections) addSection(lines, section);
+    const highlights = changelogHighlights(entry);
+    if (highlights.length) {
+      lines.push(`### ${HIGHLIGHTS_HEADING}`, "");
+      for (const item of highlights) lines.push(`**${item.title}**  `, item.summary, "");
+      lines.push(`### ${FULL_CHANGELOG_HEADING}`, "");
+    }
+    for (const section of sections) addSection(lines, section, { nested: highlights.length > 0 });
   } else {
     const details = uniqueItems(entry.details);
     if (details.length) {

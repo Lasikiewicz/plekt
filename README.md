@@ -24,7 +24,7 @@
 
 ---
 
-> **v2.4.0.** Plekt writes watched state and playback progress to connected media
+> **v2.5.0.** Plekt writes watched state and playback progress to connected media
 > servers, so **back up first** (Settings → Backup → Local). Report
 > issues on the [issue tracker](https://github.com/Lasikiewicz/plekt/issues).
 
@@ -770,7 +770,7 @@ is in [`.env.example`](.env.example).
 | `WATCHED_PLAYED_SYNC_ENABLED` | `true` | Set `false` to disable watched/played propagation (recording still happens). |
 | `CATCHUP_SYNC_INTERVAL_MS` | `900000` (15m) | Frequency of catch-up library scans. |
 | `PLEX_UNWATCHED_POLL_INTERVAL_MS` | `60000` (1m) | Cadence of the Plex unwatched-reconciliation backstop poll. |
-| `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED` | `true` | Enables Emby's unwatched backstop poll and permits Jellyfin's per-connection fallback poll. |
+| `EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED` | `true` | Enables Emby's unwatched backstop poll and permits Jellyfin's per-connection fallback poll. Both polls ignore an unplayed item with a saved resume position. |
 | `JELLYFIN_UNWATCHED_POLL_ENABLED` | Unset (automatic) | Polls Jellyfin connections without a recent Plekt plugin webhook. Set `true` to poll every eligible Jellyfin connection or `false` to disable the Jellyfin fallback. The poll requires two `Played=false` observations within the confirmation window. |
 | `EMBY_UNWATCHED_POLL_INTERVAL_MS` / `JELLYFIN_UNWATCHED_POLL_INTERVAL_MS` | `300000` (5m) each | Cadence of each fallback poll when enabled. |
 | `JELLYFIN_UNWATCHED_CONFIRMATION_WINDOW_MS` | `1200000` (20m) | Window in which Jellyfin must report the same false state twice before the fallback propagates it. |

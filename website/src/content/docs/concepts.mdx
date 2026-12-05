@@ -3,7 +3,7 @@ title: The sync model
 description: How Plekt records canonical state, routes changes, and explains delivery.
 category: Understand the app
 order: 2
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/architecture.md
   - docs/webhooks.md
@@ -18,6 +18,8 @@ screenshots:
   - /assets/plembfin-hub.svg
   - /assets/app-captures/sync-activity-focused-dark.png
   - /assets/app-captures/sync-activity-focused-light.png
+  - /assets/app-captures/settings-media-servers-emby-dark.png
+  - /assets/app-captures/settings-media-servers-emby-light.png
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
@@ -147,10 +149,10 @@ first attempt, Plekt treats the destination as delivered instead of adding anoth
 ## Webhooks, polling, and scheduled work
 
 <ScreenshotFigure
-  darkSrc="/assets/app-captures/settings-webhooks-setup-dark.png"
-  lightSrc="/assets/app-captures/settings-webhooks-setup-light.png"
-  alt="Plekt Webhooks setup guide showing platform event sender instructions"
-  caption="Webhook setup provides fast inbound events while scheduled polling supplies reconciliation."
+  darkSrc="/assets/app-captures/settings-media-servers-emby-dark.png"
+  lightSrc="/assets/app-captures/settings-media-servers-emby-light.png"
+  alt="Expanded Plekt Emby server card showing its connection, libraries, and a Plugin & webhook section with the plugin version"
+  caption="Each server card shows how its events arrive. An Emby or Jellyfin card has a Plugin & webhook section, while scheduled polling supplies reconciliation."
 />
 
 Plex can be observed through its built-in WebSocket notification channel and scheduled checks.

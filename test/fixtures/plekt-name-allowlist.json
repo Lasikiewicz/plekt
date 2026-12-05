@@ -8737,6 +8737,14 @@
       "reason": "website",
       "lines": [
         [
+          "if (!names.has(key)) names.set(key, key === \"plembfin\" ? \"\" : String(nextName++));",
+          1
+        ],
+        [
+          "[/[a-z0-9]*(?:lasiki|plembfin)[a-z0-9]*/gi, (m) => fakeName(m)],",
+          1
+        ],
+        [
           "// Credentials come from PLEMBFIN_USER and PLEMBFIN_PASSWORD at run time, never from a file.",
           1
         ],
@@ -9891,6 +9899,10 @@
     "website/src/content/docs/settings/media-servers.mdx": {
       "reason": "website",
       "lines": [
+        [
+          "also send the secret in an `X-Plekt-Webhook-Secret` header (the older `X-Plembfin-Webhook-Secret`",
+          1
+        ],
         [
           "alt=\"Plembfin Plex media-server settings showing account, token, enable, test, and save controls\"",
           1

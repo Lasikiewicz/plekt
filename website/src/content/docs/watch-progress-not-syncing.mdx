@@ -3,7 +3,7 @@ title: "Plex, Emby or Jellyfin watch progress not syncing?"
 description: Trace one watch event from its source through Plekt and on to the destination.
 category: Guides
 order: 7.1
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - website/src/content/docs/integrations.mdx
   - website/src/content/docs/sync-tools.mdx
@@ -13,8 +13,6 @@ sourcePaths:
 screenshots:
   - /assets/app-captures/sync-activity-focused-dark.png
   - /assets/app-captures/sync-activity-focused-light.png
-  - /assets/app-captures/settings-webhooks-setup-dark.png
-  - /assets/app-captures/settings-webhooks-setup-light.png
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
@@ -37,7 +35,7 @@ When a film or episode is watched on one server but stays unwatched, or keeps th
 - **Emby:** use the Plekt plugin or Emby's built-in webhook alongside polling. Follow the [Emby guide](/docs/emby/) and configure one event sender.
 - **Jellyfin:** use the Plekt plugin or Jellyfin Webhooks plugin alongside polling. Follow the [Jellyfin guide](/docs/jellyfin/) and configure one event sender.
 
-For Emby and Jellyfin, the [Test button](/docs/settings/webhooks/#test-an-emby-or-jellyfin-sender) checks that a manual played mark reaches Plekt. It does not prove that playback progress reaches every destination.
+For Emby and Jellyfin, the [Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender) checks that a manual played mark reaches Plekt. It does not prove that playback progress reaches every destination.
 
 Without an event, live playback checks run every 5 minutes while idle and every 10 seconds while active. Manual watched-state changes also depend on [scheduled sync and review settings](/docs/settings/sync/); those playback intervals are not a deadline for every watched-state change.
 

@@ -1,19 +1,25 @@
 ---
 title: Media servers
-description: Connect Plex, Emby, and Jellyfin and verify that each server can exchange watch state.
+description: Connect several Plex, Emby, and Jellyfin servers, set each server's sync options, and set up its plugin or webhook.
 category: Settings
 order: 5.2
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
+  - public/modules/settings-servers.js
+  - public/modules/server-plugin-webhook.js
+  - public/modules/plugin-update-notice.js
   - public/modules/settings-services.js
   - docs/plex.md
   - docs/emby.md
   - docs/jellyfin.md
+  - docs/multi-server.md
   - docs/settings.md
   - docs/personal-watchlist.md
 screenshots:
+  - /assets/app-captures/settings-media-servers-focused-dark.png
+  - /assets/app-captures/settings-media-servers-focused-light.png
   - /assets/app-captures/settings-media-servers-plex-dark.png
   - /assets/app-captures/settings-media-servers-plex-light.png
   - /assets/app-captures/settings-media-servers-emby-dark.png
@@ -24,30 +30,51 @@ screenshots:
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
-The Media servers group contains one connection card for each supported server. Account-based
-setup is preferred; manual fields remain available as a fallback.
+Media servers lists every server Plekt is connected to, one card per server. Add as many Emby or
+Jellyfin servers as you use, and one Plex account that covers every Plex server it can reach. Select
+a card to expand it in place; select **+ Add Media Server** to connect another.
+
+<ScreenshotFigure
+  darkSrc="/assets/app-captures/settings-media-servers-focused-dark.png"
+  lightSrc="/assets/app-captures/settings-media-servers-focused-light.png"
+  alt="Plekt Media servers settings listing a Plex server and several Emby and Jellyfin server cards, each with its address, plugin status and connection state"
+  caption="Each card shows the server's name, address, how its updates arrive, and its connection state. Hosts in this guide's images are placeholders."
+/>
+
+For the full picture, including what changes on a server shared with you, see
+[Connect several media servers](/docs/multi-server/).
 
 ## Plex
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-plex-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-plex-light.png"
-  alt="Plekt Plex media-server settings showing account, token, enable, test, and save controls"
-  caption="Plex uses the account flow when possible and exposes manual credentials as a fallback."
+  alt="Expanded Plekt Plex server card showing the connection, automatic notifications, This server, Libraries, and Shared Libraries sections"
+  caption="An expanded Plex card shows the main server, its shared libraries, and that notifications are automatic."
 />
 
-Plex account setup signs in through Plex, lets you select the intended server, and stores the
-encrypted account and server-token pair.
+Each Plekt user connects one Plex account. Sign in through Plex, then tick the libraries to monitor
+on each server in the same dialog. Signing in again with the same account keeps every server's
+settings and library choices; a different Plex account is rejected.
 
-Plex's WebSocket notification channel provides realtime events, so a separate manual webhook is
-normally not required.
+The Plex card covers the main server, which is your own server or, failing that, the earliest one
+connected. Expand it to see:
+
+- **This server**: the main server's settings (see [Per-server settings](#per-server-settings)).
+- **Libraries**: the monitored-library checklist.
+- **Shared Libraries**: every other Plex server your account can reach, including servers friends
+  share with you, such as "Shared by" a friend's name. Tick a library to add that server. Each one
+  gets its own card with **Libraries** and settings boxes, and its own **Disconnect**. Unticking
+  every library keeps the server connected with nothing monitored.
+- **Notifications**: Plex needs no webhook, because Plekt watches the server's WebSocket
+  notification channel automatically. Turn off Plex's **Refresh library metadata periodically**
+  task under Plex **Settings → Scheduled Tasks**, since it can quietly reset watched items.
 
 After saving:
 
-1. Run **Test** on the Plex card.
-2. Confirm the intended server is enabled.
-3. Play a short portion of a known title.
-4. Confirm a History row and a Sync Activity result.
+1. Select **Test Connection** on the Plex card.
+2. Play a short portion of a known title.
+3. Confirm a History row and a Sync Activity result.
 
 The Plex card also exposes **Sync Watchlist with Plekt**. This optional toggle is saved
 independently from the connection fields and uses Plex's account-level Universal Watchlist.
@@ -59,44 +86,62 @@ rules.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-emby-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-emby-light.png"
-  alt="Plekt Emby media-server settings card showing a configured Emby connection"
-  caption="The Emby card shows the configured connection state; expand it in the app to edit the server URL, credentials, and test controls."
+  alt="Expanded Plekt Emby server card showing the connection, This server, Libraries, and Plugin & webhook sections"
+  caption="An expanded Emby card shows the connection and libraries, with a Plugin & webhook section that shows the plugin version."
 />
 
-Emby setup uses the server URL and account exchange to obtain a user-scoped token. Manual setup
-is available when account setup cannot be used.
+Choose **+ Add Media Server**, then **Emby**, and sign in to the server with its URL and your own
+account; Plekt exchanges them for a user-scoped token. Add each Emby server the same way. Manual
+setup is available when the account sign-in cannot be used. Non-admin Emby accounts work.
 
-After saving, test the server from Plekt's host and configure the webhook events in
-[Emby](/docs/emby/).
+Expand the card to see **Connection** (with **Re-authenticate**), **This server**, **Libraries**,
+and **Plugin & webhook**. Event delivery is covered in
+[Plugin and webhook](#plugin-and-webhook) and the [Emby](/docs/emby/) guide.
 
 ## Jellyfin
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-jellyfin-dark.png"
   lightSrc="/assets/app-captures/settings-media-servers-jellyfin-light.png"
-  alt="Plekt Jellyfin media-server settings card showing a configured Jellyfin connection"
-  caption="The Jellyfin card shows the configured connection state; expand it in the app to use Quick Connect or edit manual credentials."
+  alt="Expanded Plekt Jellyfin server card showing the connection, This server, Libraries, and Plugin & webhook sections"
+  caption="An expanded Jellyfin card is laid out like an Emby card."
 />
 
 Jellyfin prefers Quick Connect and also supports a one-time username and password exchange when
 Quick Connect is disabled. Jellyfin uses its modern `Authorization: MediaBrowser` header;
-manual API-key credentials remain supported as a fallback, and Quick Connect still exchanges
-account credentials for an access token.
+manual API-key credentials remain supported as a fallback. Add each Jellyfin server separately.
 
-Configure the recommended Plekt Jellyfin plugin or the alternative Webhooks plugin as
-described in [Jellyfin](/docs/jellyfin/); enable only one event sender.
+Set up the recommended Plekt Jellyfin plugin or the alternative Webhooks plugin as described in
+[Jellyfin](/docs/jellyfin/); enable only one event sender per server. Non-admin Jellyfin accounts
+work, and unwatched changes are found by polling when no recent plugin webhook is available.
 
 Emby and Jellyfin are used for watched-state, playback, and optional personal-rating sync;
 they are not Watchlist providers. Explicit watched and unwatched decisions are kept authoritative
 when provider state is rematched; scheduled polling is a conservative backstop for missed events.
 
+## Per-server settings
+
+Expand a card and open **This server**. Each server keeps its own settings, so one slow or offline
+server never holds up the others:
+
+| Setting | What it does |
+| --- | --- |
+| **Display name** | The name shown in activity, statistics and review cards when more than one server of the same app is connected. |
+| **Sync role** | **Two-way** syncs watched, unwatched and progress both ways. **Send only** takes changes from the server without writing to it. **Receive only** writes to the server without taking changes from it. **Monitor only** syncs nothing. |
+| **Fast Local-Network Sync** | Removes most outbound pacing delays during bulk sync. Use it only on a trusted local network. |
+| **Sync historical watched items to Plex** | Plex only. Sends past watches to Plex, which stamps them with its current server time. |
+| **Mirror Continue Watching** | Reorders Plex or Emby Continue Watching to match Plekt's [Up Next](/docs/up-next/). Jellyfin has **Mirror Jellyfin Next Up (order only)**. |
+| **Include in Seerr "Available" checks** | Counts this server's libraries before [Seerr](/docs/seerr/) offers a request. Off by default for shared servers. |
+
+Select **Save** to apply, **Cancel** to discard, or **Disconnect** to remove the server. Rating Sync
+is set once for all servers in [Settings → Sync](/docs/settings/sync/#personal-rating-sync).
+Choose individual servers when you run [Force Sync](/docs/sync-tools/#force-sync).
+
 ## Monitored libraries
 
-Each connected Plex, Emby, and Jellyfin card includes an explicit library checklist so you can
-choose which movie and TV libraries Plekt tracks. Use **Load libraries** (or **Refresh
-libraries** after libraries are already loaded) on a card to fetch available sections after
-adding or renaming libraries on your media server, then select **Save libraries** to apply your
-selection.
+Each server card has a **Libraries** section where you choose which movie and TV libraries Plekt
+tracks. It is collapsible, with **Refresh** and **Save** at the bottom; use **Refresh** after
+adding or renaming libraries on the server. In Guided Setup each tick saves immediately.
 
 Library selections take effect immediately across live playback, resume sync, Up Next, personal
 rating scans and writes, unwatched fallback polls, scoped Force Sync, and manual retries.
@@ -105,16 +150,75 @@ server-specific library selections on restore. If a connected server has no moni
 selected, Plekt displays a warning banner across the app (outside Guided Setup) until you pick
 at least one.
 
+A user linked by the administrator uses the administrator's library choice until they save their
+own. See [Settings → Users](/docs/settings/users/).
+
+## Plugin and webhook
+
+Every Emby and Jellyfin card has a **Plugin & webhook** section for that server only. Plex has a
+**Notifications** line instead.
+
+The header shows how the server's updates reach Plekt:
+
+- **Plugin v0.1.3** (or another version): the Plekt plugin is installed and connected.
+- **Plugin - Connected**: a server shared with you, where the owner runs Plekt plugin 0.1.3 or
+  later. Playback appears within seconds with no webhook set up by anyone.
+- **Plugin installed - update needed**, or **Plugin installed by owner - update needed**: the
+  plugin is behind. Follow [Update the Emby or Jellyfin plugin](/docs/update-emby-jellyfin-plugin/).
+- **Plugin feed turned off by owner**: Plekt checks that server for playback regularly instead.
+- **Polling**: no plugin feed, so Plekt checks the server every 30 seconds while a dashboard is open.
+- **Checking plugin...**: Plekt has not yet heard from the plugin since it started.
+
+Expand the section to see the **Webhook URL** and **Webhook secret**, the setup steps for the
+plugin or the built-in webhook (use one, not both), and **Recheck**. **Recheck** asks only that
+server which Plekt plugin version is installed, and clears an update notice once the loaded version
+is current. When a plugin update is available, the section also shows **View release** and
+**Plugin Update Guide** links.
+
+The URL already contains your webhook secret. When two or more servers share a platform it also
+carries `server=<connection id>` so each server's events reach the right card. Paste the complete
+address into that server's plugin or webhook settings. Never share it in a public issue, log or
+screenshot.
+
+### Webhook secret
+
+One secret is shared by all your servers. **Show**, **Copy** or **Rotate secret** from any server
+card. Rotating changes the webhook URL on every card, so paste the new URL into each server
+afterwards, then send one test event and confirm a new Sync Activity row. Automation clients can
+also send the secret in an `X-Plekt-Webhook-Secret` header (the older `X-Plembfin-Webhook-Secret`
+still works) or as `Authorization: Bearer`. For a 401 response, follow
+[Webhook returns 401](/docs/troubleshooting/#webhook-returns-401).
+
+### Test an Emby or Jellyfin sender
+
+Use **Test** in the setup steps to confirm that events reach Plekt. It works for the plugin or the
+webhook. Plex has no button because it does not use a webhook.
+
+1. Select **Test**, then **Start test**. You have 5 minutes.
+2. Mark an unwatched episode or movie as played on that server, signed in as the account Plekt
+   is connected to.
+3. Read the result in the same window. It updates without a refresh and gives the likely cause
+   if nothing usable arrives, such as a rejected token, a missing mark-played event, or a mark that
+   arrived through the plugin feed rather than the webhook.
+
+After a pass, choose **Yes, remove it from Emby** or **Yes, remove it from Jellyfin** to unmark
+the item on the server, or **No, leave it marked** to keep the mark. The test itself adds nothing to
+your watch history and sends nothing to other apps or trackers. Select **Plugin configured** or
+**Webhook configured** to record which sender you set up for that server.
+
 ## Connection mode rules
 
-Each provider has one active mode. Completing account setup removes that provider's stored
-manual secret; saving manual setup changes the provider back to manual mode.
+Each server has one active mode. Completing account setup removes that server's stored manual
+secret; saving manual setup changes it back to manual mode.
 
 If a connection test fails:
 
 1. Confirm the URL is reachable from the machine running Plekt.
 2. Confirm the selected server and user can access the library.
-3. Save the connection and run **Test** again.
+3. Save the connection and run **Test Connection** again.
 4. Send one playback event.
 5. Read the destination result in [Sync Activity](/docs/sync-tools/) and the request error in
    [Logs](/docs/settings/logs/).
+
+If a Plex address fails or a server is offline, Plekt retries it with its own backoff while the
+other servers keep syncing.

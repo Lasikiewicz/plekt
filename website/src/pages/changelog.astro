@@ -13,6 +13,7 @@ type ChangelogEntry = {
   bullets: string[];
   websiteUrl?: string;
   sections?: ChangelogSection[];
+  highlights?: { title: string; summary: string }[];
 };
 type ReleaseData = {
   entries: ChangelogEntry[];
@@ -44,6 +45,20 @@ const sectionsOf = (entry: ChangelogEntry) => entry.sections ?? [];
               {entry.websiteUrl && <p class="changelog-entry-website"><a href={entry.websiteUrl} target="_blank" rel="noopener noreferrer">Visit the Plekt website</a></p>}
               {sectionsOf(entry).length > 0 ? (
                 <div class="changelog-sections">
+                  {entry.highlights && entry.highlights.length > 0 && (
+                    <section class="changelog-section changelog-highlights">
+                      <h3>New Features</h3>
+                      <div class="changelog-subgroups">
+                        {entry.highlights.map((item) => (
+                          <div class="changelog-subgroup">
+                            <h4>{item.title}</h4>
+                            <p><ChangelogText text={item.summary} /></p>
+                          </div>
+                        ))}
+                      </div>
+                      <h3 class="changelog-full-heading">Full changelog</h3>
+                    </section>
+                  )}
                   {sectionsOf(entry).map((section) => (
                     <section class="changelog-section">
                       <h3>{section.title}</h3>

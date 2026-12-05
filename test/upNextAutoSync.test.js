@@ -131,6 +131,16 @@ test("an unreachable provider does not keep the automatic push running, and its 
   assert.equal(manualStatus?.status, "partial");
   assert.deepEqual(manualStatus?.pushedProviders, ["emby"]);
   assert.deepEqual(manualStatus?.failedFeedProviders, ["jellyfin"]);
+
+  // A provider with no succeeded feed is skipped by the push even when its
+  // feeds are not all "failed", so it is reported as unreachable too.
+  const mixed = await recordManualUpNextSyncResult(
+    await loadMediaConfig(),
+    [{ id: "episode:show:s1:e1" }],
+    { ok: true, pushedProviders: ["emby"], feeds: [{ provider: "jellyfin", status: "failed" }, { provider: "jellyfin", status: "partial" }] },
+  );
+  assert.equal(mixed?.status, "partial");
+  assert.deepEqual(mixed?.unreachableProviders, ["jellyfin"]);
 });
 
 

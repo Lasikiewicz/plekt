@@ -282,6 +282,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upNextManual.js`: listManualUpNextShows, manualUpNextShowKey, removeManualUpNextShow, upsertManualUpNextShow
 - `upNextMirror.js`: applyUpNextMirrorHides, checkUpNextMirrorEnable, commitUpNextMirrorEnable, createUpNextDestinationCheck, finishedMirrorShows and 5 more
 - `upNextProviderSync.js`: planUpNextProviderSync, refreshProviderRail, refreshUpNextProviderFeeds, syncUpNextToProviders
+- `upNextPushFailures.js`: classifyUpNextPush
 - `upNextRailSeed.js`: clearLegacyUpNextRailSeed, clearLegacyUpNextRailSeeds
 - `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById, getUpNextFeedSourceVersion and 8 more
 - `upNextRewatch.js`: compareCoordinates, episodeAfter, rewatchPosition, withUpNextLanes

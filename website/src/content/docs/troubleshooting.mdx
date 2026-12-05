@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Start with the symptom, confirm the source of truth, and take the smallest safe action.
 category: Guides
 order: 7
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - docs/troubleshooting.md
   - docs/webhooks.md
@@ -40,10 +40,6 @@ screenshots:
   - /assets/app-captures/settings-metadata-refresh-light.png
   - /assets/app-captures/settings-metadata-providers-dark.png
   - /assets/app-captures/settings-metadata-providers-light.png
-  - /assets/app-captures/settings-webhooks-setup-dark.png
-  - /assets/app-captures/settings-webhooks-setup-light.png
-  - /assets/app-captures/settings-webhooks-secret-dark.png
-  - /assets/app-captures/settings-webhooks-secret-light.png
   - /assets/app-captures/settings-connections-trakt-dark.png
   - /assets/app-captures/settings-connections-trakt-light.png
   - /assets/app-captures/settings-sync-tuning-dark.png
@@ -52,6 +48,8 @@ screenshots:
   - /assets/app-captures/settings-general-integrity-light.png
   - /assets/app-captures/settings-restore-watch-history-dark.png
   - /assets/app-captures/settings-restore-watch-history-light.png
+  - /assets/app-captures/settings-media-servers-focused-dark.png
+  - /assets/app-captures/settings-media-servers-focused-light.png
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
@@ -376,10 +374,10 @@ The full procedure is [Refresh metadata](/docs/settings/metadata/#refresh-metada
 ## A watched event was not recorded
 
 <ScreenshotFigure
-  darkSrc="/assets/app-captures/settings-webhooks-setup-dark.png"
-  lightSrc="/assets/app-captures/settings-webhooks-setup-light.png"
-  alt="Plekt Webhooks setup section showing the sender configuration for Plex, Emby, and Jellyfin"
-  caption="Check the provider-specific sender setup before diagnosing a missing watched event."
+  darkSrc="/assets/app-captures/settings-media-servers-focused-dark.png"
+  lightSrc="/assets/app-captures/settings-media-servers-focused-light.png"
+  alt="Plekt Media servers settings listing each server with its plugin status and connection state"
+  caption="Check each server's connection state and how its events arrive before diagnosing a missing watched event."
 />
 
 1. Make one new watched/unwatched change on a title already present in the local library.
@@ -482,14 +480,8 @@ See [metadata and artwork providers](/docs/metadata-providers/).
 
 ## Webhook returns 401
 
-<ScreenshotFigure
-  darkSrc="/assets/app-captures/settings-webhooks-secret-dark.png"
-  lightSrc="/assets/app-captures/settings-webhooks-secret-light.png"
-  alt="Plekt Webhook Secret settings section showing webhook authentication guidance"
-  caption="Use the current secret URL or accepted header form shown in Webhook Secret."
-/>
-
-1. Open [Settings → Webhooks → Setup Guides](/docs/settings/webhooks/#setup-guides).
+1. Open [Settings → Media servers](/docs/settings/media-servers/#plugin-and-webhook) and expand
+   the server's **Plugin & webhook** section.
 2. Copy the full URL, including `?token=`, when the sender cannot set a header.
 3. If using a header, use the accepted webhook secret or bearer form exactly as shown.
 4. If the secret was rotated, update every sender using the old URL.
@@ -499,7 +491,7 @@ Do not paste the webhook URL into a public issue or screenshot.
 
 The token may be in the query string.
 
-See [Webhooks](/docs/settings/webhooks/) and the provider-specific [integration guide](/docs/integrations/).
+See [Webhook secret](/docs/settings/media-servers/#webhook-secret) and the provider-specific [integration guide](/docs/integrations/).
 
 ## Trakt changes keep coming back
 

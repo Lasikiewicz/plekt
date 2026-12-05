@@ -2294,11 +2294,11 @@
       ],
       "sizes": {
         "dark": {
-          "height": 1023,
+          "height": 785,
           "width": 1196
         },
         "light": {
-          "height": 1023,
+          "height": 785,
           "width": 1196
         }
       },
@@ -2471,13 +2471,13 @@
         "light"
       ],
       "route": "/settings/media-servers",
-      "state": "Media servers page with the Plex, Emby and Jellyfin cards.",
+      "state": "Media servers page with the Plex card and every Emby and Jellyfin server card, collapsed; the Media Servers card only, without the help panel. Real hosts are replaced with fake ones by the capture tool.",
       "framing": {
-        "type": "crop",
-        "source": "settings-media-servers",
+        "type": "element",
         "target": {
-          "css": "[data-settings-panel='apps']"
-        }
+          "css": "#mediaServersSection .settings-row-main"
+        },
+        "padding": 0
       },
       "automation": "auto",
       "sources": [
@@ -2488,12 +2488,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 342,
-          "width": 1231
+          "height": 323,
+          "width": 733
         },
         "light": {
-          "height": 342,
-          "width": 1231
+          "height": 323,
+          "width": 733
         }
       }
     },
@@ -2507,11 +2507,11 @@
         "light"
       ],
       "route": "/settings/media-servers",
-      "state": "Settings media-servers page; the Plex connection card and its help panel.",
+      "state": "Settings media-servers page; the first Plex server card expanded in place to show its settings and libraries, with the Plugin and webhook section left closed. Real hosts are replaced with fake ones by the capture tool.",
       "framing": {
         "type": "element",
         "target": {
-          "subPanel": "media-servers-plex"
+          "css": ".media-server-card[data-provider='plex']"
         },
         "padding": 0
       },
@@ -2524,14 +2524,25 @@
       ],
       "sizes": {
         "dark": {
-          "height": 108,
-          "width": 1231
+          "height": 457,
+          "width": 713
         },
         "light": {
-          "height": 108,
-          "width": 1231
+          "height": 457,
+          "width": 713
         }
-      }
+      },
+      "steps": [
+        {
+          "click": ".media-server-card[data-provider='plex'] summary"
+        },
+        {
+          "waitFor": ".media-server-card[data-provider='plex'] .media-server-card-body *"
+        },
+        {
+          "wait": 1500
+        }
+      ]
     },
     "settings-media-servers-emby": {
       "pages": [
@@ -2543,17 +2554,13 @@
         "light"
       ],
       "route": "/settings/media-servers",
-      "state": "Settings media-servers page at scroll top; section panels loaded.",
+      "state": "Settings media-servers page; the first Emby server card expanded in place to show its settings and libraries, with the Plugin and webhook section left closed. Real hosts are replaced with fake ones by the capture tool.",
       "framing": {
-        "type": "crop",
-        "source": "settings-media-servers",
+        "type": "element",
         "target": {
-          "subPanel": "media-servers-emby"
+          "css": ".media-server-card[data-provider='emby']"
         },
-        "legacyRect": {
-          "top": 405,
-          "height": 155
-        }
+        "padding": 0
       },
       "automation": "auto",
       "sources": [
@@ -2564,14 +2571,25 @@
       ],
       "sizes": {
         "dark": {
-          "height": 108,
-          "width": 1231
+          "height": 380,
+          "width": 713
         },
         "light": {
-          "height": 108,
-          "width": 1231
+          "height": 380,
+          "width": 713
         }
-      }
+      },
+      "steps": [
+        {
+          "click": ".media-server-card[data-provider='emby'] summary"
+        },
+        {
+          "waitFor": ".media-server-card[data-provider='emby'] .media-server-card-body *"
+        },
+        {
+          "wait": 1500
+        }
+      ]
     },
     "settings-media-servers-jellyfin": {
       "pages": [
@@ -2583,17 +2601,13 @@
         "light"
       ],
       "route": "/settings/media-servers",
-      "state": "Settings media-servers page at scroll top; section panels loaded.",
+      "state": "Settings media-servers page; the first Jellyfin server card expanded in place to show its settings and libraries, with the Plugin and webhook section left closed. Real hosts are replaced with fake ones by the capture tool.",
       "framing": {
-        "type": "crop",
-        "source": "settings-media-servers",
+        "type": "element",
         "target": {
-          "subPanel": "media-servers-jellyfin"
+          "css": ".media-server-card[data-provider='jellyfin']"
         },
-        "legacyRect": {
-          "top": 595,
-          "height": 165
-        }
+        "padding": 0
       },
       "automation": "auto",
       "sources": [
@@ -2604,91 +2618,25 @@
       ],
       "sizes": {
         "dark": {
-          "height": 108,
-          "width": 1231
+          "height": 380,
+          "width": 713
         },
         "light": {
-          "height": 108,
-          "width": 1231
-        }
-      }
-    },
-    "settings-webhooks-setup": {
-      "pages": [
-        "concepts",
-        "integrations",
-        "settings/webhooks",
-        "troubleshooting"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/webhooks",
-      "state": "Settings webhooks page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "element",
-        "target": {
-          "css": "[data-settings-panel='general']:not(.hidden)"
-        },
-        "padding": 0
-      },
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 344,
-          "width": 1231
-        },
-        "light": {
-          "height": 344,
-          "width": 1231
-        }
-      }
-    },
-    "settings-webhooks-secret": {
-      "pages": [
-        "settings/webhooks",
-        "troubleshooting"
-      ],
-      "variants": [
-        "dark",
-        "light"
-      ],
-      "route": "/settings/webhooks",
-      "state": "Settings webhooks page at scroll top; section panels loaded.",
-      "framing": {
-        "type": "crop",
-        "source": "settings-webhooks",
-        "target": {
-          "subPanel": "general-endpoints"
-        },
-        "legacyRect": {
-          "top": 790,
-          "height": 170
+          "height": 380,
+          "width": 713
         }
       },
-      "mayShowKey": true,
-      "automation": "auto",
-      "sources": [
-        "public/modules/settings-shell.js",
-        "public/modules/settings-ui.js",
-        "public/modules/settings-events.js"
-      ],
-      "sizes": {
-        "dark": {
-          "height": 108,
-          "width": 1231
+      "steps": [
+        {
+          "click": ".media-server-card[data-provider='jellyfin'] summary"
         },
-        "light": {
-          "height": 108,
-          "width": 1231
+        {
+          "waitFor": ".media-server-card[data-provider='jellyfin'] .media-server-card-body *"
+        },
+        {
+          "wait": 1500
         }
-      }
+      ]
     },
     "settings-connections-trakt": {
       "pages": [
@@ -3185,11 +3133,11 @@
       ],
       "sizes": {
         "dark": {
-          "height": 271,
+          "height": 394,
           "width": 733
         },
         "light": {
-          "height": 271,
+          "height": 394,
           "width": 733
         }
       }
@@ -3677,7 +3625,11 @@
         "light"
       ],
       "route": "/settings/users",
-      "state": "Settings Users page with Add from server expanded, server accounts loaded across Emby, Jellyfin, and Plex (Tautulli), and one addable person ticked to show the Plekt users to create preview.",
+      "state": "Settings Users page with Add from server expanded, server accounts loaded across Emby, Jellyfin, and Plex (Tautulli), and one addable person ticked to show the Plekt users to create preview. Every person name is masked as Plekt N by the capture tool.",
+      "maskNames": [
+        "#userSetupPanel .setup-row-name",
+        "#userSetupPanel [data-setup-name]"
+      ],
       "framing": {
         "type": "element",
         "target": {
@@ -3717,11 +3669,11 @@
       "sizes": {
         "dark": {
           "width": 1196,
-          "height": 662
+          "height": 957
         },
         "light": {
           "width": 1196,
-          "height": 662
+          "height": 957
         }
       },
       "viewport": {
@@ -3739,7 +3691,7 @@
         "light"
       ],
       "route": "/settings/users",
-      "state": "Settings Users page with a linked household user card expanded to show Links (Emby, Jellyfin, and Plex / Link Plex), history import status, and Options.",
+      "state": "Settings Users page with a linked household user card expanded to show Links (Emby, Jellyfin, and Plex / Link Plex), history import status, and Options. Real hosts are replaced with fake ones by the capture tool.",
       "framing": {
         "type": "element",
         "target": {
@@ -3769,12 +3721,12 @@
       ],
       "sizes": {
         "dark": {
-          "width": 711,
-          "height": 424
+          "height": 498,
+          "width": 711
         },
         "light": {
-          "width": 711,
-          "height": 424
+          "height": 498,
+          "width": 711
         }
       },
       "viewport": {
@@ -3818,22 +3770,6 @@
     },
     "settings-media-servers": {
       "route": "/settings/media-servers",
-      "framing": {
-        "type": "full-page"
-      },
-      "sizes": {
-        "dark": {
-          "width": 1600,
-          "height": 1189
-        },
-        "light": {
-          "width": 1600,
-          "height": 1189
-        }
-      }
-    },
-    "settings-webhooks": {
-      "route": "/settings/webhooks",
       "framing": {
         "type": "full-page"
       },

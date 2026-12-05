@@ -78,7 +78,24 @@ export function buildChangelogSectionGroups(sections = {}) {
   }));
 }
 
+export const HIGHLIGHTS_HEADING = "New Features";
+export const FULL_CHANGELOG_HEADING = "Full changelog";
+
+// Optional curated headline features for a release: [{ title, summary }].
+// Entries without them render exactly as before. Each renderer shows the
+// title on its own line with the summary on the next line underneath.
+export function changelogHighlights(entry = {}) {
+  if (!Array.isArray(entry.highlights)) return [];
+  return entry.highlights
+    .map((item) => ({
+      title: String(item?.title || "").trim(),
+      summary: String(item?.summary || "").trim(),
+    }))
+    .filter((item) => item.title && item.summary);
+}
+
 export function changelogSectionGroups(entry = {}) {
+  const hasHighlights = changelogHighlights(entry).length > 0;
   const sections = entry.sections && typeof entry.sections === "object" ? entry.sections : {};
   const explicitGroups = entry.sectionGroups && typeof entry.sectionGroups === "object"
     ? entry.sectionGroups
@@ -100,7 +117,8 @@ export function changelogSectionGroups(entry = {}) {
 
     return {
       key,
-      title,
+      // With a highlights block above, the full list's own section is "Features".
+      title: hasHighlights && key === "newFeatures" ? "Features" : title,
       groups,
       details: groups.flatMap((group) => group.details),
     };

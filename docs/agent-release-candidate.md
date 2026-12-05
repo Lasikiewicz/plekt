@@ -90,6 +90,23 @@ in this worktree's `changelog.alpha.json` (maximum 240 characters). For example:
 "releaseMessage": "This update makes media and library pages faster, adds manual watch controls, and redesigns season and episode details."
 ```
 
+Optionally curate the changelog groups by adding `releaseSectionGroups` to the same file, for
+example `{"newFeatures":[{"title":"Multi-server support","details":["Selling summary first.","Detail bullet."]}]}`.
+Keys are `newFeatures`, `majorBugFixes` and `tweaks`; any may be omitted and omitted keys keep the
+automatic themes. A present key replaces that section's bullets with the details in group order;
+empty titles, empty or non-string details and repeated bullets refuse the promotion. The field is
+cleared after promotion and when a new alpha build is made.
+
+Optionally open the release notes with feature highlights by adding `releaseHighlights` to the
+same file, for example `[{"title":"Multi-server support","summary":"One selling sentence."}]`.
+Titles and summaries must be non-empty one-line strings, titles must not repeat, and a summary
+is at most 300 characters; the release-process and code-identifier checks also run over them.
+The promoted entry carries them as `highlights`, and every renderer (app Changelog,
+`CHANGELOG.md`, GitHub release, Discord, website) shows a "New Features" block first (each title
+on its own line with its summary on the next line), then a "Full changelog" heading, then the
+usual sections with "New Features" retitled "Features". Entries without highlights render as
+before. The field is cleared with `releaseMessage` after promotion and on a new alpha build.
+
 ```bash
 node scripts/promote-alpha-to-main.js --preview
 ```

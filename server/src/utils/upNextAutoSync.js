@@ -88,12 +88,12 @@ export function configuredUpNextProviders(config = {}) {
   });
 }
 
-// Providers whose every Up Next feed read failed, from either the push summary
-// or the stored feed state. The push skips them (see syncUpNextToProviders).
+// Providers with no succeeded Up Next feed read, from either the push summary
+// or the stored feed state. Same rule as the push skip in syncUpNextToProviders.
 function unreachableProviders(providers, feeds = []) {
   return providers.filter((provider) => {
     const providerFeeds = (Array.isArray(feeds) ? feeds : []).filter((feed) => feed?.provider === provider);
-    return providerFeeds.length > 0 && providerFeeds.every((feed) => feed?.status === "failed");
+    return providerFeeds.length > 0 && !providerFeeds.some((feed) => feed?.status === "succeeded");
   }).sort();
 }
 
@@ -163,6 +163,10 @@ export function buildUpNextSyncStatusSummary({
       .filter((feed) => feed?.status === "failed")
       .map((feed) => feed?.provider),
   );
+  const railFailedProviders = (Array.isArray(summary?.railFailedProviders) ? summary.railFailedProviders : [])
+    .map((entry) => ({ provider: String(entry?.provider || ""), reason: String(entry?.reason || "").slice(0, 160) }))
+    .filter((entry) => PROVIDERS.includes(entry.provider))
+    .slice(0, 3);
   const complete = upNextSyncCompleted(configuredProviders, summary);
   const status = summary?.disabled
     ? "disabled"
@@ -184,6 +188,7 @@ export function buildUpNextSyncStatusSummary({
     pushedProviders,
     unreachableProviders: unreachableProvidersList,
     failedFeedProviders,
+    ...(railFailedProviders.length ? { railFailedProviders } : {}),
     ...(summary.mirrorHides?.length ? { mirrorHides: summary.mirrorHides.slice(0, 100).map(({ provider, title, reason, status, at: hideAt }) => ({
       provider, title, reason, status, at: Number(hideAt) || Number(at) || Date.now(),
     })) } : {}),

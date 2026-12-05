@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { changelogSectionGroups } from "./changelog-sections.js";
+import { changelogHighlights, changelogSectionGroups, FULL_CHANGELOG_HEADING, HIGHLIGHTS_HEADING } from "./changelog-sections.js";
 import { officialLinksMarkdown } from "./official-links.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -46,12 +46,21 @@ export function generateChangelogMarkdown() {
     }
     lines.push("");
     const sectionGroups = changelogSectionGroups(entry);
+    const highlights = changelogHighlights(entry);
     if (sectionGroups.some((section) => section.groups.length)) {
+      if (highlights.length) {
+        lines.push(`### ${HIGHLIGHTS_HEADING}`, "");
+        // Two trailing spaces keep the summary on the line under the title.
+        for (const item of highlights) lines.push(`**${item.title}**  `, item.summary, "");
+        lines.push(`### ${FULL_CHANGELOG_HEADING}`, "");
+      }
+      const sectionMark = highlights.length ? "####" : "###";
+      const groupMark = highlights.length ? "#####" : "####";
       for (const section of sectionGroups) {
         if (!section.groups.length) continue;
-        lines.push(`### ${section.title}`, "");
+        lines.push(`${sectionMark} ${section.title}`, "");
         for (const group of section.groups) {
-          if (group.title) lines.push(`#### ${group.title}`, "");
+          if (group.title) lines.push(`${groupMark} ${group.title}`, "");
           for (const detail of group.details) lines.push(`- ${detail}`);
           lines.push("");
         }

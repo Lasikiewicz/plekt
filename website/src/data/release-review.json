@@ -1,4 +1,6 @@
 {
-  "publishedVersion": "2.3.0",
-  "unchanged": {}
+  "publishedVersion": "2.4.0",
+  "unchanged": {
+    "install-node-js": "Only docs/development.md changed (code-index file names and the changelog highlights format); the Node.js version requirement and install steps are unchanged."
+  }
 }

@@ -24,7 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { changelogEntryQualityViolations, changelogEntryProcessViolations, filterChangelogEntries } from "./changelog-message.js";
-import { buildChangelogSectionGroups, changelogSectionGroups } from "./changelog-sections.js";
+import { buildChangelogSectionGroups, changelogHighlights, changelogSectionGroups } from "./changelog-sections.js";
 import { formatSections, mergeSections } from "./promote-develop-to-alpha.js";
 import { generateChangelogMarkdown } from "./generate-changelog-md.js";
 import { fileAtRef, gitHeadAuthor, gitHeadCommit } from "./changelog-git-helpers.js";
@@ -80,6 +80,59 @@ function semverGt(a, b) {
 //
 // `sources` ({ changelog, alpha, manualVersion }) and `impactViolations` exist
 // for tests: they replace the file reads and the git-backed website gate.
+const CURATED_GROUP_KEYS = ["newFeatures", "majorBugFixes", "tweaks"];
+
+// Validates alpha.releaseSectionGroups and returns only the keys that are present.
+export function curatedReleaseSectionGroups(raw) {
+  const refuse = (message) => new Error(`Refusing to promote alpha to main: releaseSectionGroups ${message}`);
+  const result = {};
+  if (raw === undefined || raw === null) return result;
+  if (typeof raw !== "object" || Array.isArray(raw)) throw refuse("must be an object keyed by newFeatures, majorBugFixes or tweaks.");
+  for (const key of Object.keys(raw)) {
+    if (!CURATED_GROUP_KEYS.includes(key)) throw refuse(`has unknown key "${key}".`);
+  }
+  for (const key of CURATED_GROUP_KEYS) {
+    const groups = raw[key];
+    if (groups === undefined || (Array.isArray(groups) && groups.length === 0)) continue;
+    if (!Array.isArray(groups)) throw refuse(`${key} must be an array of groups.`);
+    const seen = new Set();
+    result[key] = groups.map((group, index) => {
+      const title = typeof group?.title === "string" ? group.title.trim() : "";
+      if (!title) throw refuse(`${key}[${index}] needs a non-empty title.`);
+      if (!Array.isArray(group.details) || group.details.length === 0) throw refuse(`${key}[${index}] ("${title}") needs a non-empty details array.`);
+      const details = group.details.map((detail) => {
+        if (typeof detail !== "string" || !detail.trim()) throw refuse(`${key}[${index}] ("${title}") has a detail that is not a non-empty string.`);
+        const text = detail.trim();
+        if (seen.has(text)) throw refuse(`${key} repeats a bullet: ${text}`);
+        seen.add(text);
+        return text;
+      });
+      return { title, details };
+    });
+  }
+  return result;
+}
+
+// Validates alpha.releaseHighlights: [{ title, summary }] shown above the full changelog.
+export function curatedReleaseHighlights(raw) {
+  const refuse = (message) => new Error(`Refusing to promote alpha to main: releaseHighlights ${message}`);
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw refuse("must be an array of { title, summary }.");
+  const titles = new Set();
+  return raw.map((item, index) => {
+    const title = typeof item?.title === "string" ? item.title.trim() : "";
+    const summary = typeof item?.summary === "string" ? item.summary.trim() : "";
+    if (!title) throw refuse(`[${index}] needs a non-empty title.`);
+    if (!summary) throw refuse(`[${index}] ("${title}") needs a non-empty summary.`);
+    if (/[\r\n]/.test(title) || /[\r\n]/.test(summary)) throw refuse(`[${index}] ("${title}") must be one line.`);
+    if (summary.length > 300) throw refuse(`[${index}] ("${title}") summary is over 300 characters.`);
+    const key = title.toLowerCase();
+    if (titles.has(key)) throw refuse(`repeats the title "${title}".`);
+    titles.add(key);
+    return { title, summary };
+  });
+}
+
 function computeAlphaToMainRelease({ targetVersion = "", sourceDate = new Date().toISOString(), sourceAuthor = "system", commit = "", sources = null, impactViolations = websiteContentImpactViolations } = {}) {
   // The released history must come from origin/main, not the working tree.
   //
@@ -156,6 +209,15 @@ function computeAlphaToMainRelease({ targetVersion = "", sourceDate = new Date()
   if (brandMigration) {
     sections.tweaks.push("Plembfin is now Plekt. Docker users: change the image to ghcr.io/lasikiewicz/plekt or plembfin/plekt, keep the same tag, volumes and settings. Both old image names receive updates for at least six months after this release.");
   }
+  // Optional hand-written groups (alpha.releaseSectionGroups) replace the keyword
+  // buckets for the keys they provide; omitted keys stay automatic.
+  const curatedGroups = curatedReleaseSectionGroups(alpha.releaseSectionGroups);
+  const sectionGroups = buildChangelogSectionGroups(sections);
+  for (const [key, groups] of Object.entries(curatedGroups)) {
+    sections[key] = groups.flatMap((group) => group.details);
+    sectionGroups[key] = groups;
+  }
+  const highlights = curatedReleaseHighlights(alpha.releaseHighlights);
   const simplifiedDetails = formatSections(sections);
   // Alpha entries remain detailed and build-specific, but the final Main release
   // must carry one concise, human-approved headline instead of concatenating every
@@ -181,7 +243,8 @@ function computeAlphaToMainRelease({ targetVersion = "", sourceDate = new Date()
     author: sourceAuthor,
     details: simplifiedDetails,
     sections,
-    sectionGroups: buildChangelogSectionGroups(sections),
+    sectionGroups,
+    ...(highlights.length ? { highlights } : {}),
   };
 
   // Safety net: filterChangelogEntries above, and categorizeEntries when each alpha
@@ -246,6 +309,12 @@ function renderReleasePreview({ newMainVersion, new5DigitVersion, mainEntry, web
     }
     lines.push("");
   };
+  const previewHighlights = changelogHighlights(mainEntry);
+  if (previewHighlights.length) {
+    lines.push("New Features (highlights):");
+    for (const item of previewHighlights) lines.push(`  ${item.title}`, `    ${item.summary}`);
+    lines.push("", "Full changelog:", "");
+  }
   for (const section of changelogSectionGroups(mainEntry)) renderSection(section);
   lines.push("(details[] carries the same items each prefixed Feature:/Fix:/Tweak:.)");
   lines.push("");
@@ -377,6 +446,8 @@ export function promoteAlphaToMain({ targetVersion = "", sourceDate = new Date()
     version: buildVersion(newMainVersion, 0, 0),
     updatedAt: sourceDate,
     releaseMessage: "",
+    releaseSectionGroups: {},
+    releaseHighlights: [],
     entries: [],
   };
 

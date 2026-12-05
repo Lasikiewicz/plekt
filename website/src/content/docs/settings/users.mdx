@@ -3,7 +3,7 @@ title: Users
 description: Add household users from your connected servers, manage their separate instances, and control sign-in and administrator access.
 category: Settings
 order: 5.15
-sourceVersion: "2.4.0"
+sourceVersion: "2.5.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-users.js
@@ -29,7 +29,7 @@ artwork and metadata are reused across users.
 Only administrators see **Users**. Signed-in standard (non-admin) users see **Password** (under
 Account), **Plex**, **Emby**, and **Jellyfin** (read-only linked status with optional
 own-account sign-in), **Trakt** and other external trackers, **Netflix import**, and
-**Changelog**, plus **Setup Guides** and **Webhook Secret** only when they connect their own
+**Changelog**, plus the **Plugin & webhook** section of a server card, only when they connect their own
 Emby or Jellyfin server. When an administrator uses **Open** on a user, the administrator sees
 the fuller user management panels.
 
@@ -125,7 +125,7 @@ Plekt creates the user's folder under `data/users` and their instance is ready i
   playback on a server another user owns appears in Now Playing.
 - **Webhooks:** Linked Emby and Jellyfin users share the install administrator's webhook
   automatically. Each user also has an individual webhook path, `/u/<name>/api/webhook`, shown
-  when they connect their own separate server; see [Settings → Webhooks](/docs/settings/webhooks/).
+  when they connect their own separate server; see [Settings → Media servers → Plugin & webhook](/docs/settings/media-servers/#plugin-and-webhook).
 - **Sync:** Each user's scheduled sync and queued jobs run independently, so one user's
   backlog does not hold up another's.
 

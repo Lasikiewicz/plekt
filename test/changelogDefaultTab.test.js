@@ -33,3 +33,11 @@ test("changelog opens on the tab matching the install until a tab is picked", ()
   setSelectedChangelogChannel("alpha");
   assert.equal(selectedChangelogChannel("release"), "alpha");
 });
+
+test("changelog highlights render title then summary, before the Full changelog heading", async () => {
+  const { renderChangelogHighlights } = await import("../public/modules/changelog-channels.js");
+  assert.equal(renderChangelogHighlights({ sections: {} }), "");
+  const html = renderChangelogHighlights({ highlights: [{ title: "Multi <server>", summary: "Many servers." }] });
+  assert.match(html, /<h6>Multi &lt;server&gt;<\/h6>\s*<p>Many servers\.<\/p>/);
+  assert.ok(html.indexOf("New Features") < html.indexOf("Full changelog"));
+});

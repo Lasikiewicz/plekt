@@ -1,4 +1,4 @@
-import { changelogSectionGroups } from "./changelog-sections.js";
+import { changelogHighlights, changelogSectionGroups } from "./changelog-sections.js";
 
 const RELEASE_TYPES = new Set(["feat", "fix", "security", "enhance", "perf", "docs"]);
 
@@ -129,6 +129,12 @@ export function changelogEntryProcessViolations(entry = {}) {
   ]) {
     for (const value of Array.isArray(values) ? values : []) {
       if (isChangelogProcessText(value) || isReleaseToolingText(value)) violations.push(`${field}: ${String(value).trim()}`);
+    }
+  }
+
+  for (const item of changelogHighlights(entry)) {
+    for (const value of [item.title, item.summary]) {
+      if (isChangelogProcessText(value) || isReleaseToolingText(value)) violations.push(`highlights: ${value}`);
     }
   }
 
@@ -357,7 +363,9 @@ export function changelogEntryQualityViolations(entry = {}, { maxBullets = CHANG
       : `${bullets.length} bullets; at most ${maxBullets} should be published. Combine the cycle's alpha bullets into the most significant user-visible changes.`);
   }
 
-  for (const bullet of bullets) {
+  // Highlight titles and summaries are published text too, so they get the same code-identifier check.
+  const highlightTexts = changelogHighlights(entry).flatMap((item) => [item.title, item.summary]);
+  for (const bullet of [...bullets, ...highlightTexts]) {
     for (const { pattern, why } of CODE_IDENTIFIER_PATTERNS) {
       const match = String(bullet).match(pattern);
       if (match) {
