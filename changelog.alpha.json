@@ -1,10 +1,142 @@
 {
   "baseVersion": "2.4.0",
-  "build": 2,
-  "version": "2.4.0.2.0",
-  "updatedAt": "2026-12-02T18:18:02.904Z",
+  "build": 3,
+  "version": "2.4.0.3.0",
+  "updatedAt": "2026-12-05T09:17:48.827Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 3,
+      "version": "2.4.0.3.0",
+      "shortVersion": "2.4.0.3.0",
+      "date": "2026-12-05T09:17:48.827Z",
+      "commit": "d751fc193394ee43793ff85a21d9acbc88cd5220",
+      "message": "Connect several Plex, Emby and Jellyfin servers to one Plekt, see playback on servers shared with you within seconds, and set everything up through a redesigned Settings and setup wizard.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Feature: Connect several owned and friend-shared Plex, Emby and Jellyfin servers under one Plekt watch history, with watches, unwatches, resume points, reviews and webhooks kept separate for each server",
+        "Feature: Set sync direction, monitored libraries, LAN pacing, historical Plex writes, Continue Watching and Up Next mirroring, Rating Sync and Seerr availability for each server",
+        "Feature: Choose servers individually for Force Sync, and see server names in Watch Now, item details, Sync Activity, Manual Watch review, playlists, ratings, Stats, Sync Health and the setup wizard",
+        "Feature: Household users can keep several servers linked by the administrator and add their own personal or shared servers alongside them",
+        "Feature: Pick several Plex servers and their libraries in one sign-in; shared and other Plex servers on your account sit under your Plex server's Shared Libraries, each with its own settings and Disconnect",
+        "Feature: Now Playing shows playback on Emby and Jellyfin servers shared with you within seconds when the owner runs Plekt plugin 0.1.3 or later, with no webhook setup by anyone; without the plugin those servers are checked every 30 seconds while a dashboard is open",
+        "Feature: Each media server shows how its updates arrive (plugin connected, plugin update needed, polling, turned off by the owner, or checking), and added users see this for their own servers",
+        "Feature: Each Emby and Jellyfin server has its own Plugin and webhook section with plugin status, webhook address, shared secret and setup guide, replacing the separate Webhooks settings page",
+        "Feature: Tautulli has its own live connection card under Settings, Connections; the one-time import uses that connection and asks whose history to import",
+        "Feature: The setup wizard looks and behaves like Settings, with expandable media server cards, inline metadata and Seerr editors, a Plugins step, a Connections step for Seerr and Tautulli, and one-time imports on Import and sync",
+        "Fix: Emby pause and resume reported by events updates the matching Now Playing session",
+        "Fix: Media pages on desktop no longer pick up phone-only styling, and the demo banner styling is restored",
+        "Fix: Backup help panels grow to fit when a guide inside them is opened",
+        "Fix: Updated the XML parsing library to fix a denial of service advisory",
+        "Tweak: Existing single-server data is preserved, and older and multi-server backups restore with ownership and server settings intact",
+        "Tweak: Other servers keep syncing when a Plex address fails or a server is offline, and shared Plex servers report live playback through Plex notifications",
+        "Tweak: Non-admin Emby and Jellyfin accounts are supported, and Jellyfin unwatches are detected by polling when no recent plugin webhook is available",
+        "Tweak: Media servers expand in place in Settings to show their settings, libraries and labelled connection details",
+        "Tweak: Sync role options state which way watched, unwatched and progress updates travel, using Two-way, Send only and Receive only throughout",
+        "Tweak: Signing in to Plex again keeps your connections, settings and library choices, and each Plekt user connects one Plex account",
+        "Tweak: The webhook delivery test says when a mark arrived through the plugin feed rather than the webhook",
+        "Tweak: Manual Watch review cards fade out after Confirm or Dismiss",
+        "Tweak: Expand and collapse arrows sit on the right, service icons appear beside service names, and spacing and box shading are tidier across Settings and the setup wizard",
+        "Tweak: The sidebar plugin update notice compares the version each connected Emby or Jellyfin server runs with the latest release",
+        "Tweak: New website guides cover household setup, running Plex alongside Emby or Jellyfin, first-time sync, episode matching, logs, Unraid, migration from other sync tools, Up Next and supported setups, with a multi-server capability chart"
+      ],
+      "sections": {
+        "newFeatures": [
+          "Connect several owned and friend-shared Plex, Emby and Jellyfin servers under one Plekt watch history, with watches, unwatches, resume points, reviews and webhooks kept separate for each server",
+          "Set sync direction, monitored libraries, LAN pacing, historical Plex writes, Continue Watching and Up Next mirroring, Rating Sync and Seerr availability for each server",
+          "Choose servers individually for Force Sync, and see server names in Watch Now, item details, Sync Activity, Manual Watch review, playlists, ratings, Stats, Sync Health and the setup wizard",
+          "Household users can keep several servers linked by the administrator and add their own personal or shared servers alongside them",
+          "Pick several Plex servers and their libraries in one sign-in; shared and other Plex servers on your account sit under your Plex server's Shared Libraries, each with its own settings and Disconnect",
+          "Now Playing shows playback on Emby and Jellyfin servers shared with you within seconds when the owner runs Plekt plugin 0.1.3 or later, with no webhook setup by anyone; without the plugin those servers are checked every 30 seconds while a dashboard is open",
+          "Each media server shows how its updates arrive (plugin connected, plugin update needed, polling, turned off by the owner, or checking), and added users see this for their own servers",
+          "Each Emby and Jellyfin server has its own Plugin and webhook section with plugin status, webhook address, shared secret and setup guide, replacing the separate Webhooks settings page",
+          "Tautulli has its own live connection card under Settings, Connections; the one-time import uses that connection and asks whose history to import",
+          "The setup wizard looks and behaves like Settings, with expandable media server cards, inline metadata and Seerr editors, a Plugins step, a Connections step for Seerr and Tautulli, and one-time imports on Import and sync"
+        ],
+        "majorBugFixes": [
+          "Emby pause and resume reported by events updates the matching Now Playing session",
+          "Media pages on desktop no longer pick up phone-only styling, and the demo banner styling is restored",
+          "Backup help panels grow to fit when a guide inside them is opened",
+          "Updated the XML parsing library to fix a denial of service advisory"
+        ],
+        "tweaks": [
+          "Existing single-server data is preserved, and older and multi-server backups restore with ownership and server settings intact",
+          "Other servers keep syncing when a Plex address fails or a server is offline, and shared Plex servers report live playback through Plex notifications",
+          "Non-admin Emby and Jellyfin accounts are supported, and Jellyfin unwatches are detected by polling when no recent plugin webhook is available",
+          "Media servers expand in place in Settings to show their settings, libraries and labelled connection details",
+          "Sync role options state which way watched, unwatched and progress updates travel, using Two-way, Send only and Receive only throughout",
+          "Signing in to Plex again keeps your connections, settings and library choices, and each Plekt user connects one Plex account",
+          "The webhook delivery test says when a mark arrived through the plugin feed rather than the webhook",
+          "Manual Watch review cards fade out after Confirm or Dismiss",
+          "Expand and collapse arrows sit on the right, service icons appear beside service names, and spacing and box shading are tidier across Settings and the setup wizard",
+          "The sidebar plugin update notice compares the version each connected Emby or Jellyfin server runs with the latest release",
+          "New website guides cover household setup, running Plex alongside Emby or Jellyfin, first-time sync, episode matching, logs, Unraid, migration from other sync tools, Up Next and supported setups, with a multi-server capability chart"
+        ]
+      },
+      "sectionGroups": {
+        "newFeatures": [
+          {
+            "title": "Settings",
+            "details": [
+              "Pick several Plex servers and their libraries in one sign-in; shared and other Plex servers on your account sit under your Plex server's Shared Libraries, each with its own settings and Disconnect",
+              "Each Emby and Jellyfin server has its own Plugin and webhook section with plugin status, webhook address, shared secret and setup guide, replacing the separate Webhooks settings page",
+              "Tautulli has its own live connection card under Settings, Connections; the one-time import uses that connection and asks whose history to import",
+              "The setup wizard looks and behaves like Settings, with expandable media server cards, inline metadata and Seerr editors, a Plugins step, a Connections step for Seerr and Tautulli, and one-time imports on Import and sync"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Connect several owned and friend-shared Plex, Emby and Jellyfin servers under one Plekt watch history, with watches, unwatches, resume points, reviews and webhooks kept separate for each server",
+              "Set sync direction, monitored libraries, LAN pacing, historical Plex writes, Continue Watching and Up Next mirroring, Rating Sync and Seerr availability for each server",
+              "Choose servers individually for Force Sync, and see server names in Watch Now, item details, Sync Activity, Manual Watch review, playlists, ratings, Stats, Sync Health and the setup wizard",
+              "Household users can keep several servers linked by the administrator and add their own personal or shared servers alongside them",
+              "Now Playing shows playback on Emby and Jellyfin servers shared with you within seconds when the owner runs Plekt plugin 0.1.3 or later, with no webhook setup by anyone; without the plugin those servers are checked every 30 seconds while a dashboard is open",
+              "Each media server shows how its updates arrive (plugin connected, plugin update needed, polling, turned off by the owner, or checking), and added users see this for their own servers"
+            ]
+          }
+        ],
+        "majorBugFixes": [
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Emby pause and resume reported by events updates the matching Now Playing session",
+              "Media pages on desktop no longer pick up phone-only styling, and the demo banner styling is restored",
+              "Backup help panels grow to fit when a guide inside them is opened",
+              "Updated the XML parsing library to fix a denial of service advisory"
+            ]
+          }
+        ],
+        "tweaks": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "New website guides cover household setup, running Plex alongside Emby or Jellyfin, first-time sync, episode matching, logs, Unraid, migration from other sync tools, Up Next and supported setups, with a multi-server capability chart"
+            ]
+          },
+          {
+            "title": "Manual Watch review",
+            "details": [
+              "Manual Watch review cards fade out after Confirm or Dismiss"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Existing single-server data is preserved, and older and multi-server backups restore with ownership and server settings intact",
+              "Other servers keep syncing when a Plex address fails or a server is offline, and shared Plex servers report live playback through Plex notifications",
+              "Non-admin Emby and Jellyfin accounts are supported, and Jellyfin unwatches are detected by polling when no recent plugin webhook is available",
+              "Media servers expand in place in Settings to show their settings, libraries and labelled connection details",
+              "Sync role options state which way watched, unwatched and progress updates travel, using Two-way, Send only and Receive only throughout",
+              "Signing in to Plex again keeps your connections, settings and library choices, and each Plekt user connects one Plex account",
+              "The webhook delivery test says when a mark arrived through the plugin feed rather than the webhook",
+              "Expand and collapse arrows sit on the right, service icons appear beside service names, and spacing and box shading are tidier across Settings and the setup wizard",
+              "The sidebar plugin update notice compares the version each connected Emby or Jellyfin server runs with the latest release"
+            ]
+          }
+        ]
+      }
+    },
     {
       "build": 2,
       "version": "2.4.0.2.0",
@@ -188,5 +320,5 @@
       ]
     }
   ],
-  "shortVersion": "2.4.0.2.0"
+  "shortVersion": "2.4.0.3.0"
 }

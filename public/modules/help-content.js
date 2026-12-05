@@ -1,6 +1,6 @@
-import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.2.4";
-import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.4.0.2.4";
-import { webhookTestButton } from "./webhook-test.js?v=2.4.0.2.4";
+import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.3.0";
+import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.4.0.3.0";
+import { webhookTestButton } from "./webhook-test.js?v=2.4.0.3.0";
 
 function webhookAckMethod(ack) {
   const method = String(ack?.method || "").trim();

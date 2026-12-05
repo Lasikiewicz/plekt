@@ -1,63 +1,7 @@
 {
-  "version": "2.4.0.2.4",
-  "build": 4,
-  "resetCommit": "591baeac4fa134fd613bda1ce2f6511573e3080c",
-  "updatedAt": "2026-12-05T00:13:38.681Z",
-  "entries": [
-    {
-      "build": 4,
-      "date": "2026-12-05T00:13:38.681Z",
-      "commit": "e0ec9eb5684a630eacfe399d9303f2a36cc50b70",
-      "message": "This update includes connect multiple owned and shared media servers and add live playback from shared servers, plex shares and a settings-style setup wizard.",
-      "author": "Lasikiewicz",
-      "details": [
-        "Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers under one Plekt watch history.",
-        "Select several Plex servers in one sign-in and manage all connected servers on a unified Media Servers page.",
-        "Set sync direction, monitored libraries, LAN pacing, historical Plex writes, Continue Watching and Up Next mirroring, Rating Sync, and Seerr availability per server.",
-        "Choose servers individually for Force Sync and see server names in Watch Now, item details, Sync Activity, playlists, ratings, Stats, Sync Health, and onboarding.",
-        "Let household users keep multiple admin-linked servers and add personal or shared servers alongside them.",
-        "Route watches, unwatches, resume, reviews, webhooks, and polling by server so overlapping libraries and reused item IDs stay isolated.",
-        "Keep companion servers syncing when a Plex URI fails or another server is offline, and use Plex notifications for live playback on shared servers.",
-        "Handle non-admin Emby and Jellyfin server permissions and detect Jellyfin unwatches by polling when a recent plugin webhook is unavailable.",
-        "Approve and dismiss manual watch reviews against the originating server, with sync activity showing exact source and destinations.",
-        "Preserve existing single-server data and restore both old backups and multi-server backups with ownership and server settings intact.",
-        "Document the capability chart, the Emby numeric rating limitation, and which Plex remote behavior was emulated or still needs live verification.",
-        "Add website guides for household setup, running Plex alongside Emby or Jellyfin, first-time sync, episode ordering and matching, redacted logs and testing fixes, Unraid, migrating from other sync tools, Up Next and dropped shows, and supported topologies.",
-        "Update the website Users guides, Add from server examples, install and Portainer help, navigation, and documentation links.",
-        "Now Playing picks up playback on Emby and Jellyfin servers shared with you within seconds when the owner runs Plekt plugin 0.1.3 or later, with no webhook setup by anyone",
-        "Without the plugin, shared servers are checked every 30 seconds while a dashboard is open instead of waiting for the idle check",
-        "Media server rows and the Plugin and webhook section show how each server's updates arrive: plugin connected, plugin update needed, polling, turned off by the owner, or checking",
-        "Added Plekt users see this status for their own servers only",
-        "The webhook delivery test says when a mark arrived through the plugin feed rather than the webhook",
-        "After a server outage, Now Playing recovers as soon as the plugin feed reconnects",
-        "Emby pause and resume reported by events updates the matching Now Playing session",
-        "Each media server in Settings expands in place to show its settings, libraries and a labelled list of connection details, and the Connected status stays on one line",
-        "Each Emby and Jellyfin server has its own Plugin and webhook section with plugin status, webhook URL, shared secret and setup guide, replacing the separate Webhooks settings page",
-        "Sync role options are reworded so each one states whether watched, unwatched and progress go out, come in, both ways, or not at all, with the same Two-way, Send only and Receive only names used in server labels and logs",
-        "Shared and other Plex servers on your account are listed under your Plex server's Shared Libraries, grouped per server; ticking a library adds that server",
-        "Connected Plex shares appear on your Plex server's card instead of separate cards, with their own settings and Disconnect under Shared Libraries",
-        "The Plex sign-in dialog lists every server with its libraries, so you pick servers and libraries in one place",
-        "Re-authenticating Plex keeps your existing connections, settings and library choices, and refreshes the sign-in on every share",
-        "Plekt supports one Plex account per user: Plex leaves Add Media Server once connected and a different Plex account is refused",
-        "Sync Activity and Manual Watch review show the share's server name when two or more Plex servers are connected",
-        "Manual Watch review cards fade out after Confirm or Dismiss",
-        "Tautulli has its own live connection card in Settings under Connections, with the only URL and API key form",
-        "The one-time Tautulli import uses the saved Tautulli connection and asks you to choose whose history to import",
-        "The \"One Time Imports\" heading is renamed \"One-time imports\" and holds only one-time imports",
-        "The setup wizard looks and behaves like Settings, with expandable media server cards, inline metadata and Seerr editors, a Plugins step, a Connections step for Seerr and the live Tautulli connection, and the one-time imports on Import and sync",
-        "Help text in the setup wizard and Media Servers describes how Plex, Emby and Jellyfin updates arrive and where Plex shares are added",
-        "Expand and collapse arrows sit on the right across Settings, its dialogs and the setup wizard",
-        "Service icons appear beside service names in settings, the setup wizard, sync history, sync health and restore lists",
-        "The sidebar plugin update notice compares the version each connected Emby or Jellyfin server is known to run with the latest release",
-        "Backup help panels grow when a guide inside them is opened",
-        "Fixed the shade of the \"What to include\" box, arrow alignment beside status labels and oversized gaps between settings sections",
-        "Fixed phone-only styling applying to media pages on desktop, and restored the demo banner styling",
-        "Updated the XML parsing library to fix a denial of service advisory"
-      ],
-      "messageFragments": [
-        "Feature - Connect multiple owned and shared media servers",
-        "Feature - Add live playback from shared servers, plex shares and a settings-style setup wizard"
-      ]
-    }
-  ]
+  "version": "2.4.0.3.0",
+  "build": 0,
+  "resetCommit": "d751fc193394ee43793ff85a21d9acbc88cd5220",
+  "updatedAt": "2026-12-05T09:17:48.827Z",
+  "entries": []
 }
