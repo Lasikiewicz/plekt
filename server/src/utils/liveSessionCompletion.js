@@ -431,7 +431,10 @@ const MISSING_LIVE_SESSION_CONFIRMATION_POLLS = 2;
 // scheduled-sync tick and the independent, faster live-session poller
 // (liveSessionPoller.js) so both drive the exact same completion/propagation
 // logic instead of maintaining two copies of it.
-export async function refreshLiveSessions(config, loopStore, { logger = () => {}, trace = () => {}, plexSessions } = {}) {
+// onlyConnections (viewer short ticks, liveSessionViewers.js) polls just those connections
+// and reconciles only cached rows that belong to them, so sessions on unpolled
+// connections are never treated as stopped.
+export async function refreshLiveSessions(config, loopStore, { logger = () => {}, trace = () => {}, plexSessions, onlyConnections = null } = {}) {
   const missingLiveSessionStreaks = completionState();
   if (isAuthoritativeRestoreActive()) return { currentRows: [], completions: [], progressUpdates: [], staleIds: [], cachedCount: 0, pendingConfirmations: 0, skipped: true };
   const {
@@ -440,8 +443,8 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     failedConnections = new Set(),
     totalConfiguredConnections = 0,
     allConfiguredFailed = false,
-  } = await fetchLiveSessions(config, { plexSessions });
-  probeUpNextFeedsAfterSessionFailure(failedSources, config, logger);
+  } = await fetchLiveSessions(config, { plexSessions, onlyConnections });
+  if (!onlyConnections) probeUpNextFeedsAfterSessionFailure(failedSources, config, logger);
   const currentRows = currentSessions.map(buildCacheRow);
   const currentIds = new Set(currentRows.map((row) => row.session_id));
   const cachedRows = await loadLiveTrackingCache({ includeCompleted: true });
@@ -480,6 +483,7 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
       }
     }
     const rowHasRealConn = isRealConnectionId(rowSource, rowConnId);
+    if (onlyConnections && !(rowHasRealConn && onlyConnections.has(rowConnId))) continue;
     if (rowHasRealConn) {
       if (failedConnections.has(rowConnId)) continue;
     } else if (failedSources.has(rowSource) || failedConnections.has(`legacy:${rowSource}`)) {

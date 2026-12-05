@@ -5,16 +5,15 @@
 // parsed when Settings is opened. app-events.js wires this module through
 // onRouteModuleLoaded() with the same callbacks object it received, so each
 // wrapper below reads the app.js implementation at call time.
-import { rotateWebhookSecret } from "./auth.js?v=2.4.0.2.2";
-import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.4.0.2.2";
-import { state, elements } from "./state.js?v=2.4.0.2.2";
-import { loadSyncHistory, loadSyncJobs, triggerCronSync, triggerStopSync } from "./sync.js?v=2.4.0.2.2";
-import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.4.0.2.2";
-import { ifLoaded, lazyExport } from "./route-modules.js?v=2.4.0.2.2";
+import { rotateWebhookSecret } from "./auth.js?v=2.4.0.2.3";
+import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.4.0.2.3";
+import { state, elements } from "./state.js?v=2.4.0.2.3";
+import { loadSyncHistory, loadSyncJobs, triggerCronSync, triggerStopSync } from "./sync.js?v=2.4.0.2.3";
+import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.4.0.2.3";
+import { ifLoaded, lazyExport } from "./route-modules.js?v=2.4.0.2.3";
 
 const lazyTools = (name) => lazyExport("tools", name);
 const lazyBackups = (name) => lazyExport("tools-backups", name);
-const renderSettingsInlineHelp = ifLoaded("help-content", "renderSettingsInlineHelp");
 const renderImportPreview = ifLoaded("tools", "renderImportPreview"), appendImportLog = ifLoaded("tools", "appendImportLog");
 const loadCacheStats = lazyTools("loadCacheStats"), parseSelectedFiles = lazyTools("parseSelectedFiles"), startImport = lazyTools("startImport"), runRepairWorkflow = lazyTools("runRepairWorkflow"), runTraktBackfill = lazyTools("runTraktBackfill"), runEpisodeTitleAudit = lazyTools("runEpisodeTitleAudit"), runEpisodeTitleBackfill = lazyTools("runEpisodeTitleBackfill"), runRematchTvShows = lazyTools("runRematchTvShows"), runSystemIntegrityCheck = lazyTools("runSystemIntegrityCheck"), triggerClearMissingTelemetry = lazyTools("triggerClearMissingTelemetry"), triggerRetryAllCategory = lazyTools("triggerRetryAllCategory");
 const selectPlektBackupFile = lazyBackups("selectPlektBackupFile"), importPlektBackup = lazyBackups("importPlektBackup");
@@ -169,7 +168,11 @@ export function initSettingsEvents(callbacks = {}) {
     });
   });
 
-  elements.rotateWebhookButton?.addEventListener("click", () => {
+  // Rotate secret sits in every Emby/Jellyfin card's Plugin & webhook section on
+  // Media Servers (server-plugin-webhook.js). It is one shared secret, so rotating
+  // from any card refreshes every card (auth.js fires the change event).
+  document.addEventListener("click", (event) => {
+    if (!event.target?.closest?.("[data-webhook-secret-rotate]")) return;
     showConfirmModal(
       "Rotating your webhook secret will immediately invalidate your current webhook token.\n\nAll incoming webhook events sent using the old secret will fail with an HTTP 401 Unauthorized error until you update the URL in every configured service.",
       () => {
@@ -178,8 +181,7 @@ export function initSettingsEvents(callbacks = {}) {
           async () => {
             try {
               await rotateWebhookSecret();
-              renderSettingsInlineHelp();
-              setMessage("Webhook secret rotated successfully. Remember to update the URL in Plex, Emby, Jellyfin, and your automation clients.", "success");
+              setMessage("Webhook secret rotated. Every server card on Media Servers now shows the new URL; paste it into each server and your automation clients.", "success");
             } catch (error) {
               setMessage(`Failed to rotate webhook secret: ${error.message}`, "error");
             }

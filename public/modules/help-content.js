@@ -1,30 +1,10 @@
-import { buildAuthHeaders, getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.2.2";
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.2";
-import { webhookTestButton } from "./webhook-test.js?v=2.4.0.2.2";
-import { pluginStatusLabel } from "./plugin-update-notice.js?v=2.4.0.2.2";
-
-function webhookAckEntry(acks, provider) {
-  return acks?.[provider] || null;
-}
+import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.2.3";
+import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
+import { webhookTestButton } from "./webhook-test.js?v=2.4.0.2.3";
 
 function webhookAckMethod(ack) {
   const method = String(ack?.method || "").trim();
   return method === "plugin" || method === "webhook" ? method : "";
-}
-
-function webhookConnectedLabel(method) {
-  if (method === "plugin") return "Plugin - Connected";
-  if (method === "webhook") return "Webhook - Connected";
-  return "Connected";
-}
-
-function webhookGuideStatusPill(provider, ack = null) {
-  if (provider === "plex") return `<span class="status-pill status-ready">Automatic</span>`;
-  if (ack) {
-    return `<span id="${provider}WebhookStatus" class="status-pill status-ready">${escapeHtml(pluginStatusLabel(provider, webhookConnectedLabel(webhookAckMethod(ack))))}</span>`;
-  }
-  return `<span id="${provider}WebhookStatus" class="status-pill status-muted">Not confirmed</span>`;
 }
 
 function webhookMethodLabel(provider, method) {
@@ -46,116 +26,6 @@ function webhookMethodConfirmation(provider, method, ack = null, {
       </label>
     </div>
   `;
-}
-
-async function fetchWebhookAcknowledgements() {
-  try {
-    const response = await fetch("/api/setup/status", {
-      headers: buildAuthHeaders(state.token),
-      cache: "no-store",
-      credentials: "same-origin",
-    });
-    if (!response.ok) return {};
-    const data = await response.json().catch(() => ({}));
-    return data?.onboarding?.acknowledgements?.webhooks || {};
-  } catch {
-    return {};
-  }
-}
-
-function setWebhookGuideStatus(provider, method = "") {
-  const status = document.getElementById(`${provider}WebhookStatus`);
-  if (!status) return;
-  if (!method) {
-    status.textContent = "Not confirmed";
-    status.className = "status-pill status-muted";
-    return;
-  }
-  status.textContent = webhookConnectedLabel(method);
-  status.className = "status-pill status-ready";
-}
-
-function bindWebhookGuideAcknowledgements(container) {
-  container.querySelectorAll("[data-settings-webhook-ack]").forEach((input) => {
-    input.addEventListener("change", async () => {
-      if (!input.checked) return;
-      const provider = input.dataset.settingsWebhookAck;
-      const method = input.dataset.webhookMethod;
-      try {
-        const response = await fetch("/api/setup/step", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...buildAuthHeaders(state.token) },
-          credentials: "same-origin",
-          body: JSON.stringify({ webhookAck: { provider, method } }),
-        });
-        if (!response.ok) throw new Error("Could not save webhook confirmation");
-        setWebhookGuideStatus(provider, method);
-      } catch {
-        input.checked = false;
-      }
-    });
-  });
-}
-
-async function renderWebhookSetupGuides(container) {
-  const acks = await fetchWebhookAcknowledgements();
-  const embyAck = webhookAckEntry(acks, "emby");
-  const jellyfinAck = webhookAckEntry(acks, "jellyfin");
-  container.innerHTML = `
-      <details id="plexWebhookGuideDetails" class="sync-tool-details">
-        <summary class="accordion-header">
-          <div class="sync-tool-summary-title">
-            <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Plex</b>
-          </div>
-          ${webhookGuideStatusPill("plex")}
-          <span>No webhook setup required</span>
-        </summary>
-        <div class="tool-item-row">
-          <p style="font-size: 0.9rem; color: var(--muted); margin: 0;">Plekt watches Plex automatically. Playback notifications provide prompt updates, backed by playback checks every 5 minutes while idle and every 10 seconds once playback is detected.</p>
-          <p style="font-size: 0.9rem; color: var(--muted); margin: var(--space-2) 0 0;">Changes are saved to Plekt and passed on to your other servers.</p>
-          <div class="guide-callout warning-callout" style="gap: var(--space-1); border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.08); margin-top: var(--space-3);">
-            <b style="color: var(--yellow); font-size: 0.85rem; display: block;">
-              Turn off "Refresh library metadata periodically"
-            </b>
-            <ol style="margin: var(--space-1) 0 0; padding-left: 1.1rem; font-size: 0.82rem; line-height: 1.5; color: var(--text-muted, var(--muted));">
-              <li>In Plex, go to <b>Settings &rarr; Scheduled Tasks</b>.</li>
-              <li>Disable <b>"Refresh library metadata periodically"</b>.</li>
-            </ol>
-            <p style="margin: var(--space-1) 0 0; font-size: 0.82rem; line-height: 1.4; color: var(--text-muted, var(--muted));">
-              This Plex task can quietly reset watched items back to unwatched overnight. Plekt would then copy that "unwatch" to Emby, Jellyfin, and Trakt. Turning it off stops that from happening.
-            </p>
-          </div>
-        </div>
-      </details>
-      <details id="embyWebhookGuideDetails" class="sync-tool-details">
-        <summary class="accordion-header">
-          <div class="sync-tool-summary-title">
-            <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Emby Webhook Setup Guide</b>
-          </div>
-          ${webhookGuideStatusPill("emby", embyAck)}
-          <span>Instructions for adding webhooks in Emby Server</span>
-        </summary>
-        <div class="tool-item-row">
-          ${embyWebhookSetup({ ack: embyAck, confirmationAttr: "data-settings-webhook-ack" })}
-        </div>
-      </details>
-      <details id="jellyfinWebhookGuideDetails" class="sync-tool-details">
-        <summary class="accordion-header">
-          <div class="sync-tool-summary-title">
-            <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Jellyfin Plugin Setup Guide</b>
-          </div>
-          ${webhookGuideStatusPill("jellyfin", jellyfinAck)}
-          <span>Instructions for the Plekt plugin and Jellyfin Webhooks in Jellyfin Media Server</span>
-        </summary>
-        <div class="tool-item-row">
-          ${jellyfinWebhookSetup({ ack: jellyfinAck, confirmationAttr: "data-settings-webhook-ack" })}
-        </div>
-      </details>
-    `;
-  bindWebhookGuideAcknowledgements(container);
 }
 
 function snippet(code, language = "text") {
@@ -337,8 +207,7 @@ function singleSenderWarning(choice) {
     </div>`;
 }
 
-export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix = "" } = {}) {
-  const url = buildWebhookUrl();
+export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix = "", url = buildWebhookUrl(), webhookUrl = url, webhookUrlLabel = "", pluginTitle = "", webhookTitle = "" } = {}) {
   const confirmOpts = confirmationAttr ? { dataAttr: confirmationAttr, namePrefix } : null;
   const pluginConfirm = confirmOpts ? webhookMethodConfirmation("emby", "plugin", ack, confirmOpts) : "";
   const webhookConfirm = confirmOpts ? webhookMethodConfirmation("emby", "webhook", ack, confirmOpts) : "";
@@ -349,7 +218,7 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Plekt Emby Plugin (Beta)</b>
+            ${serviceIconMarkup("emby")}<b>${escapeHtml(pluginTitle || "Plekt Emby Plugin (Beta)")}</b>
           </div>
         </summary>
         <div class="tool-item-row">
@@ -367,7 +236,7 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
           <li>Disable any built-in Emby webhook posting to the same Plekt server, then play and pause an item and check Plekt's <b>Sync Activity</b> for incoming events.</li>
         </ol>
         <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">No Emby Premiere subscription is required. Tested on Emby Server 4.10.1.0; other versions are unverified. Progress is sent at most every 30 seconds. Plekt's scheduled sync catches up missed activity.</p>
-        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Emby Plugin Update Available</b> in the sidebar when a newer plugin release is out. After updating and restarting Emby, select <b>Recheck</b> on the notice to clear it.</p>
+        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Emby Plugin Update Available</b> in the sidebar when a newer plugin release is out. After updating and restarting Emby, select <b>Recheck</b> in that server's <b>Plugin &amp; webhook</b> section on Media Servers to clear it.</p>
         ${pluginConfirm}
         </div>
         </div>
@@ -376,14 +245,15 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Emby Webhooks</b>
+            ${serviceIconMarkup("emby")}<b>${escapeHtml(webhookTitle || "Emby Webhooks")}</b>
           </div>
         </summary>
         <div class="tool-item-row">
         <div class="webhook-plugin-setup" style="display: grid; gap: var(--space-2); padding-top: var(--space-1);">
+      ${webhookUrlLabel ? `<b>${escapeHtml(webhookUrlLabel)}</b>` : ""}
       <div class="copy-block">
-        <button class="copy-button" type="button" data-copy="${escapeAttribute(url)}" aria-label="Copy Webhook URL">Copy</button>
-        <pre><code>${escapeHtml(url)}</code></pre>
+        <button class="copy-button" type="button" data-copy="${escapeAttribute(webhookUrl)}" aria-label="Copy Webhook URL">Copy</button>
+        <pre><code>${escapeHtml(webhookUrl)}</code></pre>
       </div>
       <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Automation clients can also call <code>/api/webhook</code> with an <code>X-Plekt-Webhook-Secret</code> or <code>Authorization: Bearer</code> header.</p>
       <ul class="webhook-instruction-list">
@@ -413,8 +283,7 @@ export function embyWebhookSetup({ ack = null, confirmationAttr = "", namePrefix
   `;
 }
 
-export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePrefix = "" } = {}) {
-  const url = buildWebhookUrl();
+export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePrefix = "", url = buildWebhookUrl(), webhookUrl = url, webhookUrlLabel = "", pluginTitle = "", webhookTitle = "" } = {}) {
   const confirmOpts = confirmationAttr ? { dataAttr: confirmationAttr, namePrefix } : null;
   const pluginConfirm = confirmOpts ? webhookMethodConfirmation("jellyfin", "plugin", ack, confirmOpts) : "";
   const webhookConfirm = confirmOpts ? webhookMethodConfirmation("jellyfin", "webhook", ack, confirmOpts) : "";
@@ -425,7 +294,7 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Official Plekt Jellyfin Plugin (Recommended)</b>
+            ${serviceIconMarkup("jellyfin")}<b>${escapeHtml(pluginTitle || "Official Plekt Jellyfin Plugin (Recommended)")}</b>
           </div>
         </summary>
         <div class="tool-item-row">
@@ -455,7 +324,7 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
             </div>
           </li>
         </ol>
-        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Jellyfin Plugin Update Available</b> in the sidebar when a newer plugin release is out. After updating and restarting Jellyfin, select <b>Recheck</b> on the notice to clear it.</p>
+        <p style="font-size: 0.78rem; color: var(--muted); margin: 0;">Once the plugin is connected, Plekt shows <b>Jellyfin Plugin Update Available</b> in the sidebar when a newer plugin release is out. After updating and restarting Jellyfin, select <b>Recheck</b> in that server's <b>Plugin &amp; webhook</b> section on Media Servers to clear it.</p>
         ${pluginConfirm}
         </div>
         </div>
@@ -464,7 +333,7 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>Jellyfin Webhooks</b>
+            ${serviceIconMarkup("jellyfin")}<b>${escapeHtml(webhookTitle || "Jellyfin Webhooks")}</b>
           </div>
         </summary>
         <div class="tool-item-row">
@@ -473,9 +342,10 @@ export function jellyfinWebhookSetup({ ack = null, confirmationAttr = "", namePr
           <li>Install the <b>Webhooks</b> plugin in the Jellyfin Dashboard (Plugins → Catalog).</li>
           <li>
             Add a new <b>Generic Webhook</b> named <code>plekt</code> pointing to the address below. Check <b>Enable</b>.
+            ${webhookUrlLabel ? `<div style="margin-top: var(--space-1); font-weight: 600;">${escapeHtml(webhookUrlLabel)}</div>` : ""}
             <div class="copy-block" style="overflow: visible; align-self: start; margin-top: var(--space-1);">
-              <button class="copy-button" type="button" data-copy="${escapeAttribute(url)}" aria-label="Copy Webhook URL" style="top: 50%; transform: translateY(-50%);">Copy</button>
-              <pre style="overflow-x: auto; overflow-y: hidden;"><code>${escapeHtml(url)}</code></pre>
+              <button class="copy-button" type="button" data-copy="${escapeAttribute(webhookUrl)}" aria-label="Copy Webhook URL" style="top: 50%; transform: translateY(-50%);">Copy</button>
+              <pre style="overflow-x: auto; overflow-y: hidden;"><code>${escapeHtml(webhookUrl)}</code></pre>
             </div>
           </li>
         <li>Under <b>Notification Type</b>, check:
@@ -520,7 +390,7 @@ export function webhookWarning() {
           <li>Plex does not support sending unwatched (unscrobble) events via native webhooks or Tautulli.</li>
           <li>For resume sync, Plex webhook traffic must include playback lifecycle events such as <code>media.play</code>, <code>media.resume</code>, <code>media.pause</code>, <code>media.stop</code>, and <code>media.scrobble</code>. Plekt reads <code>viewOffset</code> and <code>duration</code> when Plex provides them.</li>
           <li><b>Real-time Sync (Built-in):</b> Plekt's server includes a built-in Plex notification listener. It connects to your Plex Media Server via the WebSocket notification channel (configured automatically from your Plex URL and token in Settings → Media Servers), records watched and unwatched library changes, and expands bulk show or season changes into their episodes for propagation - no external script or daemon is required.</li>
-          <li><b>Background Worker:</b> Scheduled sync and queued actions run every minute. Playback notifications provide prompt updates; playback checks back them up every 5 minutes while idle and every 10 seconds once playback is detected.</li>
+          <li><b>Background Worker:</b> Scheduled sync and queued actions run every minute. Playback notifications provide prompt updates; playback checks back them up every 5 minutes while idle and every 10 seconds once playback is detected. While a dashboard is open, Emby and Jellyfin servers that sent no plugin or webhook event in the last 7 days (such as servers shared with you) are checked every 30 seconds, unless the server's Plekt plugin offers its user event feed, which reports your playback within seconds. Settings → Media servers shows which path each server uses (Plugin - Connected, Plugin installed by owner - update needed, Plugin feed turned off by owner, or Polling; Checking plugin... for a moment after Plekt starts).</li>
           <li>For general playback events, set up webhooks according to the <a href="https://support.plex.tv/articles/115002267687-webhooks/?utm_campaign=Plex%20Apps&utm_medium=Plex%20Web&utm_source=Plex%20Apps" target="_blank" rel="noopener noreferrer" style="color: #4b96e6; text-decoration: underline;">Plex Webhook Documentation</a>.</li>
         </ul>
       </div>
@@ -532,7 +402,7 @@ export function webhookWarning() {
         </h3>
         <ul style="padding-left: 1.2rem; margin: 0; display: grid; gap: 4px;">
           <li>Download <code>Emby.Plugin.Plekt.dll</code> from the <a href="https://github.com/Lasikiewicz/emby-plugin-plekt/releases" target="_blank" rel="noopener noreferrer">public beta releases</a>, copy it into Emby's <code>plugins</code> folder (<code>/config/plugins</code> inside the linuxserver.io Docker container), then restart Emby Server. Tested on Emby 4.10.1.0; other versions are unverified.</li>
-          <li>Open <b>Settings → Plugins → Plekt</b> in Emby, paste the complete webhook address from <b>Plekt → Settings → Media Servers → Webhooks</b>, and save. Use a reachable LAN address or hostname in Docker, not <code>localhost</code>.</li>
+          <li>Open <b>Settings → Plugins → Plekt</b> in Emby, paste the complete webhook address from the server's <b>Plugin &amp; webhook</b> section in <b>Plekt → Settings → Media Servers</b>, and save. Use a reachable LAN address or hostname in Docker, not <code>localhost</code>.</li>
           <li>The plugin needs no Premiere subscription. Disable any built-in Emby webhook posting to the same Plekt server to avoid duplicate events.</li>
         </ul>
         <details style="font-size: 0.85rem;">
@@ -558,7 +428,7 @@ export function webhookWarning() {
         <ul style="padding-left: 1.2rem; margin: 0; display: grid; gap: 4px;">
           <li>In the Jellyfin Dashboard, open <b>Plugins → Repositories</b> and add a repository named <code>Plekt</code> with the URL <code>https://raw.githubusercontent.com/Lasikiewicz/jellyfin-plugin-plekt/main/manifest.json</code>.</li>
           <li>Open <b>Plugins → Catalog</b>, install <b>Plekt</b>, then restart Jellyfin.</li>
-          <li>Open <b>Dashboard → Plugins → Plekt</b>, paste the complete webhook address from Plekt's <b>Settings → Media Servers → Webhooks</b> into the <b>Plekt webhook address</b> field, and save.</li>
+          <li>Open <b>Dashboard → Plugins → Plekt</b>, paste the complete webhook address from the server's <b>Plugin &amp; webhook</b> section in Plekt's <b>Settings → Media Servers</b> into the <b>Plekt webhook address</b> field, and save.</li>
           <li>The plugin sends playback, playback position, and explicit watched or unwatched events straight to Plekt. It doesn't need the Webhooks plugin.</li>
         </ul>
         <details style="font-size: 0.85rem;">
@@ -751,12 +621,6 @@ export function watchlistSyncGuide() {
 export function renderSettingsInlineHelp() {
   const adminLoginHelp = document.getElementById("adminLoginHelp");
   if (adminLoginHelp) adminLoginHelp.innerHTML = adminTokenGuide();
-
-  const webhookSecret = document.getElementById("webhookSecret");
-  if (webhookSecret) webhookSecret.textContent = getWebhookToken() || "Not available";
-
-  const webhookSetupGuides = document.getElementById("webhookSetupGuides");
-  if (webhookSetupGuides) void renderWebhookSetupGuides(webhookSetupGuides);
 
   const watchlistHelp = document.getElementById("watchlistSyncHelp");
   if (watchlistHelp) watchlistHelp.innerHTML = watchlistSyncGuide();

@@ -42,7 +42,7 @@ import {
   normalizeSyncScopeWithConnections,
   normalizeUpNextMirrorByConnection,
   PACING_PROFILES,
-  publicConnectionsConfig,
+  publicConnectionsConfig, monitoringConnectionsWithRows,
   stripRuntimeConnectionSecrets,
 } from "./connectionConfig.js";
 const SETTINGS_ID = "mediaConfig";
@@ -570,8 +570,9 @@ export function publicMediaConfig(config = {}) {
   const jellyfinConn = getMediaConnection("jellyfin");
   // Linked via the administrator: report that, never their URL or key.
   const links = Object.fromEntries(["emby", "jellyfin"].map((p) => [p, publicLinkedState(p, config?.[p]?.linkedViaAdmin ? {} : normalized[p])]));
+  const activeConnections = listMediaConnections();
   const effectiveForMonitoring = {
-    ...normalized, libraryMonitoringInherited: config?.libraryMonitoringInherited,
+    ...normalized, libraryMonitoringInherited: config?.libraryMonitoringInherited, connections: monitoringConnectionsWithRows(normalized.connections, activeConnections, config),
     plex: {
       ...normalized.plex,
       baseUrl: normalized.plex.baseUrl || plexConn?.baseUrl || "",
@@ -593,7 +594,6 @@ export function publicMediaConfig(config = {}) {
       serverId: config?.jellyfin?.serverId || jellyfinConn?.serverId || "",
     },
   };
-  const activeConnections = listMediaConnections();
   return {
     mediaAuthEnabled: mediaAccountAuthEnabled(),
     publicBaseUrl: normalized.publicBaseUrl,

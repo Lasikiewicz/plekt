@@ -1,4 +1,4 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.3";
 
 // Status comes from the server registry. No separate frontend provider list
 // can expose a tracker whose synchronization is still gated off.
@@ -19,10 +19,10 @@ export function createOnboardingTrackers({ getStatus, api, renderSetupPage, load
         const flow = flows.get(provider);
         const info = importState(provider);
         return `<section class="settings-card setup-trakt-card" data-setup-server="${escapeAttribute(provider)}">
-          <div class="setup-trakt-heading"><b>${escapeHtml(label)}</b><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
+          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.4.0.2.3" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
           ${connected ? `
             <div class="setup-tracker-options">
-              <div class="setup-tracker-choice-box"><label class="field-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${selected(provider) ? "checked" : ""} />Import watch history from ${escapeHtml(label)}</label></div>
+              <div class="setup-tracker-choice-box"><label class="checkbox-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${selected(provider) ? "checked" : ""} />Import watch history from ${escapeHtml(label)}</label></div>
               <div class="setup-tracker-choice-box"><label class="checkbox-label tracker-date-preference"><input type="checkbox" data-setup-tracker-date-pref="${escapeAttribute(provider)}" ${tracker.preferEarlierWatchedDate !== false ? "checked" : ""} /><span>Prefer ${escapeHtml(label)}'s earlier watch date when Plex, Emby or Jellyfin later report the same title</span></label></div>
             </div>
             ${info?.status === "importing" ? `<p class="muted-copy">Importing… ${info.itemCount ?? 0} items so far.</p>` : ""}

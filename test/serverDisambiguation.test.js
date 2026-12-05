@@ -112,9 +112,10 @@ test("tooltips, ownership tags, sync role labels, and findConnection", () => {
     "Emby · Home Emby (Admin-linked)",
   );
 
-  assert.equal(connectionSyncRoleLabel({ sync: { preset: "bidirectional" } }), "Bidirectional");
-  assert.equal(connectionSyncRoleLabel({ sync: { preset: "source_only" } }), "Source only");
-  assert.equal(connectionSyncRoleLabel({ sync: { preset: "destination_only" } }), "Destination only");
+  assert.equal(connectionSyncRoleLabel({ sync: { preset: "bidirectional" } }), "Two-way");
+  assert.equal(connectionSyncRoleLabel({ sync: { preset: "source_only" } }), "Send only");
+  assert.equal(connectionSyncRoleLabel({ sync: { preset: "destination_only" } }), "Receive only");
+  assert.equal(connectionSyncRoleLabel({}), "Two-way");
   assert.equal(connectionSyncRoleLabel({ sync: { preset: "monitor" } }), "Monitor only");
   assert.equal(connectionSyncRoleLabel({ sync: { preset: "custom" } }), "Custom");
 });

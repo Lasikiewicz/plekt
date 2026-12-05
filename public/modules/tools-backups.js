@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { state, elements } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml, escapeAttribute, formatNumber, formatDate } from "./utils.js?v=2.4.0.2.2";
-import { DESTINATION_FORMS, openBackupDestinationModal as openDestinationModalShared, renderBackupDestinationAccordions, renderRemoteRestoreGroups } from "./backup-destinations.js?v=2.4.0.2.2";
-import { applyAppearanceToBody } from "./appearance.js?v=2.4.0.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { state, elements } from "./state.js?v=2.4.0.2.3";
+import { escapeHtml, escapeAttribute, formatNumber, formatDate, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
+import { DESTINATION_FORMS, openBackupDestinationModal as openDestinationModalShared, renderBackupDestinationAccordions, renderRemoteRestoreGroups } from "./backup-destinations.js?v=2.4.0.2.3";
+import { applyAppearanceToBody } from "./appearance.js?v=2.4.0.2.3";
 
 let _setMessage = () => {};
 let _openConfirmDialog = async () => false;
@@ -428,7 +428,7 @@ export function renderWatchBackups() {
         <b>${escapeHtml(entry.name)}</b>
         <span>
           ${escapeHtml(watchBackupDate(entry.createdAt))} · ${escapeHtml(formatBytes(entry.sizeBytes))}
-          <span class="status-pill status-muted" style="font-size: 0.7rem; padding: 1px 6px; margin-left: 4px;">${escapeHtml(entry.earlier ? `${entry.destLabel}, earlier shared folder` : entry.destLabel || "Local")}</span>
+          <span class="status-pill status-muted" style="font-size: 0.7rem; padding: 1px 6px; margin-left: 4px;">${serviceIconMarkup(entry.destType)}${escapeHtml(entry.earlier ?`${entry.destLabel}, earlier shared folder` : entry.destLabel || "Local")}</span>
         </span>
       </div>
       <div class="watch-backup-actions">
@@ -482,23 +482,23 @@ function renderRemoteWatchBackupRuntime(data) {
     : `${formatNumber(remoteFiles.length)} file${remoteFiles.length === 1 ? "" : "s"}`;
   const destinationRows = destinations.map((destination) => {
     const status = statusMap[destination.id] || {};
-    const label = destination.label || destination.type || "Remote";
+    const labelHtml = serviceIconMarkup(destination.type) + escapeHtml(destination.label || destination.type || "Remote");
     if (!destination.enabled) {
-      return `<div><span>${escapeHtml(label)}</span><b>Disabled</b></div>`;
+      return `<div><span>${labelHtml}</span><b>Disabled</b></div>`;
     }
     if (destination.settings?.backupWatchHistory === false) {
-      return `<div><span>${escapeHtml(label)}</span><b>Watch history off</b></div>`;
+      return `<div><span>${labelHtml}</span><b>Watch history off</b></div>`;
     }
     if (!status.lastAttemptAt) {
-      return `<div><span>${escapeHtml(label)}</span><b>Never synced</b></div>`;
+      return `<div><span>${labelHtml}</span><b>Never synced</b></div>`;
     }
     if (status.status === "error") {
       return `
-        <div><span>${escapeHtml(label)}</span><b style="color: var(--red);">Last upload failed</b></div>
+        <div><span>${labelHtml}</span><b style="color: var(--red);">Last upload failed</b></div>
         <p class="backup-runtime-error">${escapeHtml(status.lastError || "Unknown error")}</p>
       `;
     }
-    return `<div><span>${escapeHtml(label)}</span><b>Last mirrored ${escapeHtml(watchBackupDate(status.lastSuccessAt))}</b></div>`;
+    return `<div><span>${labelHtml}</span><b>Last mirrored ${escapeHtml(watchBackupDate(status.lastSuccessAt))}</b></div>`;
   }).join("");
   elements.watchBackupRemoteRuntime.innerHTML = `
     <div class="backup-runtime-remote-grid">
@@ -528,7 +528,7 @@ export async function loadRemoteBackupsForRestoreTab() {
       try {
         const result = await postWatchBackupAction({ action: "list-remote-backups", destinationId: dest.id });
         const files = (Array.isArray(result.files) ? result.files : [])
-          .map((f) => ({ ...f, source: "remote", destId: dest.id, destLabel }));
+          .map((f) => ({ ...f, source: "remote", destId: dest.id, destLabel, destType: dest.type }));
         return { destId: dest.id, destLabel, destType: dest.type, files, error: "" };
       } catch (error) {
         return { destId: dest.id, destLabel, destType: dest.type, files: [], error: error?.message || "Connection failed" };
@@ -1010,14 +1010,14 @@ export async function saveAppearanceSettings() {
   applyAppearanceToBody(prefs);
 
   if (state.activeShowModalKey) {
-    const { openShowInlineDetail, renderImmersiveShowModal } = await import("./media-detail-show.js?v=2.4.0.2.2");
+    const { openShowInlineDetail, renderImmersiveShowModal } = await import("./media-detail-show.js?v=2.4.0.2.3");
     if (state.mediaDetailInline) {
       openShowInlineDetail(state.activeShowModalKey, state.activeShowModalSeason).catch(() => null);
     } else {
       renderImmersiveShowModal(state.activeShowModalKey, state.activeShowModalSeason).catch(() => null);
     }
   } else if (state.activeMovieTmdbId || state.activeMovieModalId) {
-    const { openMovieImmersiveModalByTmdbId, openMovieImmersiveModal } = await import("./media-detail-movie.js?v=2.4.0.2.2");
+    const { openMovieImmersiveModalByTmdbId, openMovieImmersiveModal } = await import("./media-detail-movie.js?v=2.4.0.2.3");
     if (state.activeMovieTmdbId) {
       openMovieImmersiveModalByTmdbId(state.activeMovieTmdbId).catch(() => null);
     } else if (state.activeMovieModalId) {

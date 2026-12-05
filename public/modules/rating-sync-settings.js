@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
 import {
   connectionOwnershipTag,
   findConnection,
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
-} from "./server-disambiguation.js?v=2.4.0.2.2";
+} from "./server-disambiguation.js?v=2.4.0.2.3";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "trakt", "simkl"];
 const TRACKER_PROVIDERS = ["trakt", "simkl"];
@@ -94,7 +94,7 @@ function renderProviderEntryRow(entry, config) {
   const tone = statusDotClass(entry.configured, hasIssues, config.enabled);
   return `<div class="personal-rating-sync-provider" data-rating-provider="${escapeAttribute(provider)}">
     <div class="personal-rating-sync-provider-head">
-      <strong>${escapeHtml(PROVIDER_LABELS[provider] || provider)}</strong>
+      <strong>${serviceIconMarkup(provider)}${escapeHtml(PROVIDER_LABELS[provider] || provider)}</strong>
     </div>
     <small class="status-dot ${tone}">${escapeHtml(entry.configured ? `${connection} · ${stateLabel}` : stateLabel)}</small>
     ${renderHoldAndIssuesHtml(provider, entry)}
@@ -127,7 +127,7 @@ function renderConnectionEntryRow(savedConfig, conn, providerEntry, config) {
   const tone = statusDotClass(conn.connected, hasIssues, active);
   return `<div class="personal-rating-sync-provider" data-rating-connection-id="${escapeAttribute(conn.connectionId)}">
     <div class="personal-rating-sync-provider-head">
-      <strong title="${escapeAttribute(tooltip)}">${escapeHtml(label)}</strong>
+      <strong title="${escapeAttribute(tooltip)}">${serviceIconMarkup(conn.provider)}${escapeHtml(label)}</strong>
       <span class="personal-rating-sync-tag">${escapeHtml(ownership)}</span>
     </div>
     <small class="status-dot ${tone}">${escapeHtml(stateLabel)}</small>

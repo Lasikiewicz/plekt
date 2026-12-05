@@ -3,7 +3,7 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
-import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.2.2";
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.4.0.2.3";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {
@@ -16,7 +16,7 @@ const SECTIONS = {
   },
   "media-servers": {
     label: "Media servers",
-    description: "Connect one or more Plex, Emby, and Jellyfin servers",
+    description: "Add one Plex account and as many Emby or Jellyfin servers as you use",
     panel: "apps",
     subPanels: ["media-servers-unified"],
   },
@@ -87,24 +87,13 @@ const SECTIONS = {
     subPanels: ["seerr"],
     isDisplayOnly: true,
   },
-  webhooks: {
-    label: "Webhooks",
-    description: "Webhook listener and background scheduler endpoints",
-    panel: "general",
-    subPanels: ["general-endpoints-guides", "general-endpoints"],
-  },
-  "setup-guides": {
-    label: "Setup Guides",
-    description: "Platform setup guides",
-    panel: "general",
-    subPanels: ["general-endpoints-guides"],
-    isDisplayOnly: true,
-  },
-  "webhook-secret": {
-    label: "Webhook Secret",
-    description: "Secret token used by Plex, Emby, and Jellyfin webhooks",
-    panel: "general",
-    subPanels: ["general-endpoints"],
+  // The live Tautulli connection. Not "tautulli", because the legacy
+  // "tautulli" tab and #tautulli anchor still open the one-time import.
+  "tautulli-live": {
+    label: "Tautulli live",
+    description: "Live Plex play history for the people you add and Plex watch reviews",
+    panel: "tools",
+    subPanels: ["tautulli-live"],
     isDisplayOnly: true,
   },
   metadata: {
@@ -204,9 +193,9 @@ const SECTIONS = {
   },
   connections: {
     label: "Connections",
-    description: "Connect Trakt, Simkl or Seerr, or import watch history",
+    description: "Connect Trakt, Simkl, Seerr or Tautulli, or import watch history",
     panel: "tools",
-    subPanels: ["tools-migration", "tools-one-time-imports", "seerr"],
+    subPanels: ["tools-migration", "tools-one-time-imports", "seerr", "tautulli-live"],
   },
   trakt: {
     label: "External trackers",
@@ -216,8 +205,8 @@ const SECTIONS = {
     isDisplayOnly: true,
   },
   "one-time-imports": {
-    label: "One Time Imports",
-    description: "Import watch history from Tautulli or Netflix",
+    label: "One-time imports",
+    description: "Import past watch history from Tautulli or Netflix once",
     panel: "tools",
     subPanels: ["tools-one-time-imports"],
     isDisplayOnly: true,
@@ -332,20 +321,15 @@ const SECTION_GROUPS = [
   {
     id: "media-servers",
     label: "Media servers",
+    // Plugin status, webhook URL, secret, and setup guide live in each server card.
     sections: [],
     displayOnly: [],
   },
   {
-    id: "webhooks",
-    label: "Webhooks",
-    sections: ["setup-guides", "webhook-secret"],
-    displayOnly: ["setup-guides", "webhook-secret"],
-  },
-  {
     id: "connections",
     label: "Connections",
-    sections: ["trakt", "one-time-imports", "netflix-import", "seerr"],
-    displayOnly: ["trakt", "one-time-imports", "netflix-import", "seerr"],
+    sections: ["trakt", "one-time-imports", "netflix-import", "seerr", "tautulli-live"],
+    displayOnly: ["trakt", "one-time-imports", "netflix-import", "seerr", "tautulli-live"],
   },
   {
     id: "metadata",
@@ -401,7 +385,7 @@ const SECTION_GROUPS = [
 // status-only view of their own backups (admin controls hidden by CSS).
 // Installation settings and maintenance stay with the install admin only.
 const USER_SETTINGS_SECTIONS = new Set([
-  "account", "media-servers", "setup-guides", "webhook-secret",
+  "account", "media-servers",
   "trakt", "one-time-imports", "seerr", "sync-history", "changelog",
   "backup-local", "backup-remote", "restore-local", "restore-remote",
 ]);
@@ -412,7 +396,7 @@ const USER_SETTINGS_SECTIONS = new Set([
 function sectionAllowed(sectionId) {
   const classList = typeof document !== "undefined" ? document.documentElement?.classList : null;
   const viewer = settingsViewer(classList);
-  if (viewer === "user") return userRoleSectionAllowed(sectionId, { ownWebhook: classList.contains("own-webhook-user") });
+  if (viewer === "user") return userRoleSectionAllowed(sectionId);
   if (USER_ROLE_ONLY_SECTIONS.includes(sectionId)) return false;
   return viewer === "admin" || USER_SETTINGS_SECTIONS.has(sectionId);
 }
@@ -432,9 +416,8 @@ function visibleSettingsSections(group) {
 // One-line summaries for the group boxes on the settings landing page.
 const GROUP_DESCRIPTIONS = {
   general: "Account, diagnostics, and cache settings.",
-  "media-servers": "Connect Plex, Emby, and Jellyfin.",
-  webhooks: "Webhook listener and background scheduler endpoints.",
-  connections: "Connect Trakt, Simkl or Seerr, or import watch history.",
+  "media-servers": "Connect Plex, Emby, and Jellyfin and configure webhooks.",
+  connections: "Connect Trakt, Simkl, Seerr or Tautulli, or import watch history.",
   metadata: "Configure TMDB, TVDB, Fanart.tv, and OMDb, and refresh cached metadata.",
   sync: "Tune sync behavior, run sync tools, and inspect history.",
   backup: "Schedule local and remote backups of watch history and full Plekt data.",
@@ -471,7 +454,6 @@ const LEGACY_PATHS = {
   "/settings/connections/jellyfin": "/settings/media-servers",
   "/settings/tautulli": "/settings/connections",
   "/settings/connections/seerr": "/settings/seerr",
-  "/settings/connections/webhooks": "/settings/webhooks",
   "/settings/metadata/tmdb": "/settings/metadata",
   "/settings/metadata/youtube": "/settings/metadata",
   "/settings/metadata/fanart": "/settings/metadata",
@@ -486,7 +468,6 @@ const LEGACY_PATHS = {
   "/settings/system": "/settings/system-integrity",
   "/settings/system/health": "/settings/system-integrity",
   "/settings/backups": "/settings/backup",
-  "/settings/webhook-guides": "/settings/setup-guides",
   "/settings/system/sync": "/sync-activity",
   "/settings/system/logs": "/settings/logs",
   "/settings/system/storage": "/settings/storage",
@@ -496,6 +477,26 @@ const LEGACY_PATHS = {
   "/settings/sync/history": "/settings/sync-history",
   "/settings/sync/tuning": "/settings/sync-tuning",
 };
+
+// The old Webhooks page (setup guides and webhook secret) now lives in each
+// Emby/Jellyfin card on Media Servers. Its URLs and anchors land there, keeping
+// the anchor so the page opens the first card's Plugin & webhook section.
+const MEDIA_SERVERS_PATH = "/settings/media-servers";
+const LEGACY_WEBHOOK_PATHS = {
+  "/settings/webhooks": "setup-guides",
+  "/settings/connections/webhooks": "setup-guides",
+  "/settings/setup-guides": "setup-guides",
+  "/settings/webhook-guides": "setup-guides",
+  "/settings/webhook-secret": "webhook-secret",
+};
+const WEBHOOK_SETTINGS_ANCHORS = new Map([
+  ["webhooks", "setup-guides"],
+  ["webhook-guides", "setup-guides"],
+  ["setup-guides", "setup-guides"],
+  ["webhook-secret", "webhook-secret"],
+  ["webhook-secret-row", "webhook-secret"],
+  ["webhook-listener-endpoint", "webhook-secret"],
+]);
 
 const LEGACY_TABS = {
   apps: "/settings/media-servers",
@@ -523,6 +524,8 @@ function cleanPath(value = "") {
 
 export function settingsPathForLegacy(value = "") {
   const key = String(value || "").trim();
+  const webhookAnchor = LEGACY_WEBHOOK_PATHS[cleanPath(key.startsWith("/") ? key : `/settings/${key}`)];
+  if (webhookAnchor) return `${MEDIA_SERVERS_PATH}#${WEBHOOK_SETTINGS_ANCHORS.get(key.split("#")[1]) || webhookAnchor}`;
   if (key.startsWith("/")) return LEGACY_PATHS[cleanPath(key)] || cleanPath(key);
   return LEGACY_TABS[key] || (SECTIONS[key] ? `/settings/${key}` : "/settings");
 }
@@ -534,8 +537,9 @@ function sectionRoute(section, requestedPath) {
 
   let subPanels = definition.subPanels;
   if (groupObj && groupObj.displayOnly && section === group) {
+    const baseSubPanels = section === "media-servers" ? subPanels : [];
     const allGroupSubPanels = visibleSettingsSections(groupObj).flatMap((s) => SECTIONS[s]?.subPanels || []);
-    if (allGroupSubPanels.length) subPanels = [...new Set(allGroupSubPanels)];
+    if (allGroupSubPanels.length) subPanels = [...new Set([...baseSubPanels, ...allGroupSubPanels])];
   }
 
   const views = definition.views || [{ panel: definition.panel, subPanels, backupTab: definition.backupTab }];
@@ -561,7 +565,10 @@ export function parseSettingsRoute(value = "/settings", { mustChangePassword = f
   if (mustChangePassword) return sectionRoute("account", requestedPath);
 
   const rawHash = String(value || "").split("#")[1]?.split(/[?&]/, 1)[0] || "";
-  const canonicalPath = LEGACY_PATHS[requestedPath] || requestedPath;
+  const webhookHash = WEBHOOK_SETTINGS_ANCHORS.get(rawHash);
+  const legacyWebhookAnchor = LEGACY_WEBHOOK_PATHS[requestedPath];
+  const isLegacyWebhookUrl = legacyWebhookAnchor || (webhookHash && ["/settings", "/settings/connections"].includes(requestedPath));
+  const canonicalPath = isLegacyWebhookUrl ? MEDIA_SERVERS_PATH : LEGACY_PATHS[requestedPath] || requestedPath;
   if (canonicalPath === "/settings") {
     if (["plex", "emby", "jellyfin"].includes(rawHash) && canOpenSettingsSection("media-servers")) {
       return sectionRoute("media-servers", requestedPath);
@@ -577,11 +584,16 @@ export function parseSettingsRoute(value = "/settings", { mustChangePassword = f
     return { kind: "overview", group: "overview", task: "", path: "/settings", requestedPath, title: "Settings overview" };
   }
   const route = sectionRoute(parts[1], requestedPath);
-  const hash = rawHash === "tautulli"
+  const webhookAnchor = route.group === "media-servers" ? webhookHash || legacyWebhookAnchor : "";
+  if (webhookAnchor) {
+    route.anchor = webhookAnchor;
+    return route;
+  }
+  const hash = (rawHash === "tautulli"
     ? "one-time-imports"
     : ["plex", "emby", "jellyfin"].includes(rawHash) && route.group === "media-servers"
       ? ""
-      : rawHash;
+      : rawHash);
   if (hash) {
     const matchedGroup = SECTION_GROUPS.find((group) => group.id === route.group);
     if (SECTIONS[hash] && canOpenSettingsSection(hash)) {
@@ -669,7 +681,7 @@ function renderSettingsSectionSelect() {
     if (!sections.length && !canOpenSettingsSection(group.id)) continue;
     const groupOptgroup = document.createElement("optgroup");
     groupOptgroup.label = group.label;
-    if (!sections.length) {
+    if (!sections.length || group.id === "media-servers") {
       const option = document.createElement("option");
       option.value = `/settings/${group.id}`;
       option.textContent = group.label;
@@ -678,7 +690,7 @@ function renderSettingsSectionSelect() {
     for (const sectionId of sections) {
       const definition = SECTIONS[sectionId];
       const option = document.createElement("option");
-      option.value = `/settings/${sectionId}`;
+      option.value = group.id === "media-servers" ? `${MEDIA_SERVERS_PATH}#${sectionId}` : `/settings/${sectionId}`;
       option.textContent = definition.label;
       groupOptgroup.append(option);
       for (const subSection of definition.subSections || []) {
@@ -716,7 +728,7 @@ function renderSettingsOverview() {
 
     const description = document.createElement("p");
     description.className = "settings-group-description";
-    description.textContent = isUser && ["general", "connections", "webhooks"].includes(group.id)
+    description.textContent = isUser && ["general", "connections"].includes(group.id)
       ? sections.map((id) => SECTIONS[id].label).join(", ")
       : GROUP_DESCRIPTIONS[group.id] || "";
 
@@ -774,7 +786,7 @@ export function prepareHelpReadMore() {
     helpToggleListenerBound = true;
     document.addEventListener("toggle", (event) => {
       const details = event.target;
-      if (!details?.matches?.("details") || !details.closest(".settings-row-main")) return;
+      if (!details?.matches?.("details") || !details.closest(".settings-row-main, .settings-row-help")) return;
       prepareHelpReadMore();
     }, true);
   }
@@ -826,6 +838,15 @@ export function prepareHelpReadMore() {
       article.append(button);
     }
 
+    // A box the reader has opened inside the help card grows the card; the
+    // matched height must never clip it. A Read more expansion is remembered.
+    if (article.querySelector("details[open]:not(.settings-static-details)")) {
+      article.classList.remove("help-collapsed");
+      button.classList.add("hidden");
+      setHelpMatchHeight(article, 0, targetHeight);
+      return;
+    }
+
     const wasExpanded = article.classList.contains("help-expanded");
     // Compare the help card's natural height with the matched main card. The
     // content viewport can temporarily collapse to zero while its parent is
@@ -871,8 +892,9 @@ export function prepareHelpReadMore() {
         prepareHelpReadMore();
       });
     }
-    document.querySelectorAll(".settings-row-main").forEach((main) => {
-      helpResizeObserver.observe(main);
+    // Help copy that arrives or rewraps after matching is measured again too.
+    document.querySelectorAll(".settings-row-main, .settings-row-help .help-content > *").forEach((element) => {
+      helpResizeObserver.observe(element);
     });
   }
 }
@@ -905,10 +927,8 @@ export function applySettingsRoute(route) {
     for (const view of views) {
       if (!view.panel) continue;
       const requestedSubPanels = view.subPanels || [];
-      // Some parent routes aggregate multiple panes that share a panel name
-      // (for example Account and Webhooks both use "general"). Reveal only
-      // the pane containing this view's subsection so an empty sibling cannot
-      // add an unexplained gap above the first visible card.
+      // Some panes share a panel name. Reveal only those containing a requested
+      // subsection so empty panes do not add a gap above the first visible card.
       const panels = [...document.querySelectorAll(`[data-settings-panel="${view.panel}"]`)].filter((panel) =>
         !requestedSubPanels.length
         || requestedSubPanels.some((name) => panel.querySelector(`[data-sub-panel="${name}"]`)),
@@ -943,10 +963,15 @@ export function applySettingsRoute(route) {
         if (remote && remote.parentElement !== home) home.appendChild(remote);
       }
     }
-    // Same borrow pattern for One Time Imports on the Import & sync setup step.
-    if (views.some((view) => (view.subPanels || []).includes("tools-one-time-imports"))) {
-      const home = document.getElementById("oneTimeImportsHome");
-      const content = document.getElementById("oneTimeImportsContent");
+    // Same borrow pattern for One-time imports and the Tautulli live
+    // connection on the Connections setup step.
+    for (const [subPanel, homeId, contentId] of [
+      ["tools-one-time-imports", "oneTimeImportsHome", "oneTimeImportsContent"],
+      ["tautulli-live", "tautulliLiveHome", "tautulliLiveContent"],
+    ]) {
+      if (!views.some((view) => (view.subPanels || []).includes(subPanel))) continue;
+      const home = document.getElementById(homeId);
+      const content = document.getElementById(contentId);
       if (home && content && content.parentElement !== home) home.appendChild(content);
     }
   }
@@ -982,8 +1007,12 @@ export function applySettingsRoute(route) {
   });
 
   const select = document.querySelector("#settingsSectionSelect");
-  if (select) select.value = route.kind === "overview" ? "/settings" : route.path;
+  if (select) {
+    select.value = route.anchor ? `${route.path}#${route.anchor}` : route.path;
+    if (route.anchor && !select.value) select.value = route.path;
+  }
   prepareHelpReadMore();
+  if (route.anchor) requestAnimationFrame(() => scrollToSettingsSection(route.anchor));
   return route;
 }
 
@@ -1003,13 +1032,28 @@ export function focusSettingsRoute(route) {
 // Resolves a section id to the DOM element that represents it on an
 // aggregated parent page, so the sidebar can scroll a specific child section
 // into view instead of only landing at the top of the group's page.
+// Legacy Webhooks anchors open the first Emby/Jellyfin card that has a Plugin &
+// webhook section (mounting its editor). Null when there is none yet.
+function webhookAnchorElement(anchor) {
+  const details = document.querySelector("#mediaServersList .media-server-card[data-webhook-section] details[data-server-details]");
+  if (!details) return null;
+  if (!details.open) {
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+  }
+  const section = details.querySelector("[data-server-plugin-section]");
+  if (!section) return details;
+  return anchor === "webhook-secret" ? section.querySelector(".server-webhook-secret") || section : section;
+}
+
 function settingsSectionElement(sectionId) {
   if (!sectionId) return null;
-  const exact = document.getElementById(sectionId);
+  if (WEBHOOK_ANCHOR_TARGETS.has(sectionId)) return webhookAnchorElement(sectionId);
+  const exact = document.getElementById(SECTIONS[sectionId]?.scrollTargetId || sectionId);
   if (exact) return exact;
 
   const group = SECTION_GROUPS.find((g) => g.id === sectionId);
-  const effectiveSection = group ? group.sections[0] : sectionId;
+  const effectiveSection = group && group.id !== "media-servers" ? group.sections[0] : sectionId;
 
   const definition = SECTIONS[effectiveSection];
   if (!definition) return document.querySelector(`[data-sub-panel="${effectiveSection}"]`) || document.querySelector(`[data-settings-panel="${effectiveSection}"]`);
@@ -1025,10 +1069,30 @@ function settingsSectionElement(sectionId) {
 }
 
 let _highlightTimer = null;
+let _webhookAnchorRetry = null;
+const WEBHOOK_ANCHOR_TARGETS = new Set(WEBHOOK_SETTINGS_ANCHORS.values());
 
-export function scrollToSettingsSection(sectionId) {
+// Server cards render once the configuration loads, which can follow the route.
+function retryWebhookAnchor(sectionId, attempt) {
+  if (_webhookAnchorRetry) clearTimeout(_webhookAnchorRetry);
+  _webhookAnchorRetry = null;
+  const list = document.querySelector("#mediaServersList");
+  const cardsRendered = Boolean(list?.querySelector(".media-server-card, .media-servers-empty"));
+  if (cardsRendered || attempt >= 20) return;
+  _webhookAnchorRetry = setTimeout(() => {
+    _webhookAnchorRetry = null;
+    if (window.location.pathname.replace(/\/+$/, "") !== MEDIA_SERVERS_PATH) return;
+    scrollToSettingsSection(sectionId, attempt + 1);
+  }, 150);
+}
+
+export function scrollToSettingsSection(sectionId, attempt = 0) {
   const target = settingsSectionElement(sectionId);
-  if (!target) return;
+  if (!target && WEBHOOK_ANCHOR_TARGETS.has(sectionId)) {
+    retryWebhookAnchor(sectionId, attempt);
+    return;
+  }
+  if (!target || target.closest(".hidden, [hidden]")) return;
 
   const detailsTarget = target.closest("details") || (target.tagName === "DETAILS" ? target : null);
   if (detailsTarget) {

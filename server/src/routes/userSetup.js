@@ -80,13 +80,14 @@ import { authoriseAuthFlow, completeAuthFlow, createAuthFlow, disableMediaConnec
 import { sameServerUrl } from "../utils/outbound.js";
 import { createPlexPin, plexAuthUrl, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
+import { plexAccountConflict, plexAccountConflictMessage } from "../utils/plexAccountLayout.js";
 import { otherPlektUserOwningServerAccount } from "../utils/serverAccountClaims.js";
 import { ADMINISTRATOR_ROLE, USER_ROLE, addUserAccount, findUser, isAdminUserName, listNonAdminUsers, normalizeUserName, tenantDataDir, validateAccountUserName } from "../utils/tenancy.js";
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
 import { addLink, findLinkByRemote, listLinksForUser, normalizeLink, plexSetupState, removeLink } from "../utils/userLinks.js";
 import { listTautulliPeople, loadAdminServerConfig, loadServerPeople, resolveEmbyLikeServerId } from "../utils/serverPeople.js";
 import { backupBeforeLinkReplace, isHistoryImportRunning, loadImportSummary, startHistoryImport, TAUTULLI_USER_ID_PATTERN } from "../utils/userHistoryImport.js";
-import { plexAccount, plexResources, requestFingerprint, requireMediaAuthAdmin, verifyPlexServer } from "./mediaAuth.js";
+import { existingPlexConnectionId, plexAccount, plexResources, refreshPlexAccountShares, requestFingerprint, requireMediaAuthAdmin, verifyPlexServer } from "./mediaAuth.js";
 
 const NAME = "([a-z\\d_-]{1,32})";
 const LINKS_PATH = new RegExp(`^users/${NAME}/links$`, "i");
@@ -715,6 +716,8 @@ async function handlePlexFlow(req, res, principal, rawName, flowId) {
     // Check after network work, with no await between the checks and the save.
     const claimedBy = otherPlektUserOnPlexAccount(account.id);
     if (claimedBy) throw fail("This Plex account is already connected to another Plekt user. Each Plekt user needs their own Plex account.", 409, "PLEX_ACCOUNT_TAKEN");
+    const accountConflict = plexAccountConflict(listMediaConnections({ provider: "plex" }), account.id);
+    if (accountConflict) throw fail(plexAccountConflictMessage(accountConflict), 409, "PLEX_ACCOUNT_MISMATCH");
     const linksToSave = verifiedEntries.map(({ verified }) => ({
       provider: "plex",
       serverId: verified.serverId,
@@ -724,15 +727,20 @@ async function handlePlexFlow(req, res, principal, rawName, flowId) {
     for (const link of linksToSave) assertLinkFree(link, name);
     db.transaction(() => {
       const firstVerified = verifiedEntries[0].verified;
+      // Looked up before the legacy row below can supersede a same-server row.
+      const reuseIds = new Map(verifiedEntries.map(({ verified }) => [verified.serverId, existingPlexConnectionId(verified.serverId, account.id)]));
       if (legacyConfig.plex?.token) {
         saveMediaConnection({ provider: "plex", baseUrl: legacyConfig.plex.baseUrl || firstVerified.baseUrl, serverId: firstVerified.serverId, serverName: firstVerified.serverName, authDeviceId: state.flow.authDeviceId, remoteUserId: `unverified:${legacyConfig.plex.username || "legacy"}`, remoteUsername: legacyConfig.plex.username || "Legacy account", authKind: "legacy", credential: legacyConfig.plex.token, status: "disabled", lastValidatedAt: null });
       }
       const managedJwt = state.token.split(".").length === 3;
       let primaryConnectionId = "";
+      const savedIds = new Set();
       for (const { selected, serverCredential, verified } of verifiedEntries) {
-        const connection = saveMediaConnection({ provider: "plex", ...verified, authDeviceId: state.flow.authDeviceId, remoteUserId: account.id, remoteUsername: account.username, authKind: managedJwt ? "plex_jwt" : "plex_legacy", credential: state.token, serverCredential, accessTokenExpiresAt: managedJwt ? plexTokenExpiresAt(state.token) : null, serverOwned: typeof selected.owned === "boolean" ? selected.owned : null, lastValidatedAt: Date.now() });
+        const connection = saveMediaConnection({ id: reuseIds.get(verified.serverId), provider: "plex", ...verified, authDeviceId: state.flow.authDeviceId, remoteUserId: account.id, remoteUsername: account.username, authKind: managedJwt ? "plex_jwt" : "plex_legacy", credential: state.token, serverCredential, accessTokenExpiresAt: managedJwt ? plexTokenExpiresAt(state.token) : null, serverOwned: typeof selected.owned === "boolean" ? selected.owned : null, lastValidatedAt: Date.now() });
+        savedIds.add(connection.id);
         if (!primaryConnectionId) primaryConnectionId = connection.id;
       }
+      refreshPlexAccountShares({ accountId: account.id, savedIds, resources, credential: state.token, authKind: managedJwt ? "plex_jwt" : "plex_legacy", accessTokenExpiresAt: managedJwt ? plexTokenExpiresAt(state.token) : null, remoteUsername: account.username });
       disableStoredLegacyCredential("plex", primaryConnectionId, { authMode: "account", activate: true });
       completeAuthFlow(state.flow.id, fingerprint);
     }).immediate();

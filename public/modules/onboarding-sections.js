@@ -1,13 +1,15 @@
-import { state, elements } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml, escapeAttribute, platformIconMarkup, storageGet } from "./utils.js?v=2.4.0.2.2";
-import { getWebhookToken } from "./auth.js?v=2.4.0.2.2";
-import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.2.2";
-import { renderFieldRow } from "./settings-ui.js?v=2.4.0.2.2";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.2";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.2.2";
-import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.2";
+import { state, elements } from "./state.js?v=2.4.0.2.3";
+import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.4.0.2.3";
+import { getWebhookToken } from "./auth.js?v=2.4.0.2.3";
+import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.2.3";
+import { renderFieldRow } from "./settings-ui.js?v=2.4.0.2.3";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.3";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.2.3";
+import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.3";
+import { renderServerSummary } from "./settings-servers.js?v=2.4.0.2.3";
+import { isPlexShareConnection } from "./plex-shares.js?v=2.4.0.2.3";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.2.2";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.2.3";
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);
@@ -82,12 +84,12 @@ const OVERVIEW_STEPS = [
     detail: "Connect a Plex, Emby, or Jellyfin server for automatic tracking, or skip and mark watches manually.",
   },
   {
-    title: "Webhooks", tag: "Recommended",
-    detail: "Plex updates instantly; Emby needs a quick webhook and Jellyfin needs the Plekt plugin for the same.",
+    title: "Plugins", tag: "Recommended",
+    detail: "Plex is automatic; Emby and Jellyfin use the Plekt plugin or webhooks for prompt updates.",
   },
   {
-    title: "Seerr", tag: "Optional",
-    detail: "Connect Seerr for request status and one-click requests on detail pages.",
+    title: "Connections", tag: "Optional",
+    detail: "Connect Seerr for request status and one-click requests, and Tautulli for Plex users, history and watch reviews.",
   },
   {
     title: "Backup", tag: "Optional",
@@ -95,7 +97,7 @@ const OVERVIEW_STEPS = [
   },
   {
     title: "Import & sync", tag: "Optional",
-    detail: "Import tracker and server history, plus optional Tautulli or Netflix one-time imports.",
+    detail: "Import tracker and server history, plus optional one-time Tautulli or Netflix imports.",
   },
   {
     title: "Options", tag: "Recommended",
@@ -118,12 +120,6 @@ function renderOverview() {
           ${item.title === "Backup" ? `<button type="button" class="button-ghost setup-restore-backup-button" data-setup-restore-backup="1">Restore from backup</button>` : ""}
         </div>`).join("")}
     </div>`;
-}
-
-function serverStatusBadge(server) {
-  if (server.tested) return `<span class="badge badge-success">Connected</span>`;
-  if (server.connected) return `<span class="badge badge-warning">Saved, not tested</span>`;
-  return `<span class="badge">Not connected</span>`;
 }
 
 function setupConnections(status = getStatus()) {
@@ -156,10 +152,6 @@ function setupConnections(status = getStatus()) {
   ));
 }
 
-function setupConnectionsForProvider(provider, status = getStatus()) {
-  return setupConnections(status).filter((c) => c.provider === provider);
-}
-
 function serverChoiceKey(conn = {}) {
   return conn.connectionId && !conn.isFallback && !String(conn.connectionId).startsWith("legacy:")
     ? conn.connectionId
@@ -184,17 +176,11 @@ function importState(provider, connectionId = "") {
 
 function importStatusLine(importInfo) {
   if (!importInfo || importInfo.enabled === false) return "";
-  if (importInfo.status === "importing") return `<p class="muted-copy setup-import-status-line">Importing... ${importInfo.itemCount ?? 0} items so far.</p>`;
-  if (importInfo.status === "complete") return `<p class="muted-copy setup-import-status-line">Import complete: ${importInfo.itemCount ?? 0} items.</p>`;
-  if (importInfo.status === "failed") return `<p class="muted-copy setup-import-status-line is-error">Import failed: ${escapeHtml(importInfo.error || "unknown error")}. <a href="#" data-setup-import-retry="1">Retry</a></p>`;
+  if (importInfo.status === "importing") return `<span class="muted-copy setup-import-status-line">Importing... ${importInfo.itemCount ?? 0} items so far.</span>`;
+  if (importInfo.status === "complete") return `<span class="muted-copy setup-import-status-line">Import complete: ${importInfo.itemCount ?? 0} items.</span>`;
+  if (importInfo.status === "failed") return `<span class="muted-copy setup-import-status-line is-error">Import failed: ${escapeHtml(importInfo.error || "unknown error")}. <a href="#" data-setup-import-retry="1">Retry</a></span>`;
   return "";
 }
-
-const SERVER_BLURBS = {
-  plex: "Connect your Plex account and pick one or more servers.",
-  emby: "Sign in with your Emby username and password.",
-  jellyfin: "Use Quick Connect, or sign in directly.",
-};
 
 function trackerSyncStatusBanner() {
   const connected = getStatus().trackers.filter((tracker) => tracker.connected);
@@ -206,179 +192,95 @@ function trackerSyncStatusBanner() {
   return `<div class="guide-callout setup-trakt-sync-note">${importing.length ? "Watch tracker imports are running. Server imports wait for all selected trackers, up to one shared 30-minute limit." : "Server imports use earlier watched dates from your connected trackers where available."}</div>`;
 }
 
-function connectionEditAttr(conn, provider) {
-  if (conn?.connectionId && !conn.isFallback && !String(conn.connectionId).startsWith("legacy:")) {
-    return `data-setup-edit-connection="${escapeAttribute(conn.connectionId)}" data-setup-connect-provider="${escapeAttribute(provider)}"`;
-  }
-  return `data-setup-connect="${escapeAttribute(provider)}"`;
+function setupServerTested(conn, status = getStatus()) {
+  return setupConnections(status).some((c) => c.tested && (conn.connectionId ? c.connectionId === conn.connectionId : c.provider === conn.provider));
+}
+
+// One collapsible card per connected server, laid out like Settings → Media
+// Servers: the same summary and the same editor (sync role, libraries, Seerr
+// check, ...) from settings-servers.js. The wizard adds only its pending
+// watched-status import choice above the editor.
+function renderSetupServerCard(conn, config, peers, status) {
+  const provider = conn.provider;
+  const connectionId = conn.connectionId || "";
+  const tested = setupServerTested(conn, status);
+  const serverLabel = formatServerLabel(config, conn, { peerTargets: peers }) || conn.serverName || providerDisplayName(provider);
+  const toggleKey = serverChoiceKey(conn);
+  return `
+    <div class="settings-row setup-server-row" data-setup-server="${escapeAttribute(provider)}" data-setup-connection-id="${escapeAttribute(connectionId)}">
+      <div class="settings-row-main">
+        <article class="glass-panel p-section settings-card tool-section-card media-server-card" data-connection-id="${escapeAttribute(connectionId)}" data-provider="${escapeAttribute(provider)}">
+          <details class="user-card-details" data-server-details="${escapeAttribute(connectionId)}">
+            <summary class="user-card-head user-card-summary">${renderServerSummary(conn, config)}</summary>
+            <div class="media-server-card-body">
+              <div class="setup-server-options">
+                ${tested ? `
+                  <label class="settings-choice-option setup-toggle-box">
+                    <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${serverImportPending(toggleKey, provider) ? "checked" : ""} />
+                    <span class="settings-choice-option-body">
+                      <span class="settings-choice-option-title">Import watched status from ${escapeHtml(serverLabel)}</span>
+                      <span class="settings-choice-option-description settings-choice-option-description--block">Starts when you press Continue on the Import &amp; sync step.</span>
+                      ${importStatusLine(importState(provider, connectionId))}
+                    </span>
+                  </label>
+                ` :`<p class="muted-copy setup-server-detail">Test this server's connection to choose a watched-status import.</p>`}
+              </div>
+              <div data-server-editor-host></div>
+            </div>
+          </details>
+        </article>
+      </div>
+    </div>`;
 }
 
 function renderServers() {
   const status = getStatus();
-  const rows = MEDIA_SERVERS.map((provider) => {
-    const fallbackServer = (status.servers || []).find((s) => s.provider === provider) || { provider, connected: false, tested: false, serverName: "", baseUrl: "", remoteUsername: "" };
-    const conns = setupConnectionsForProvider(provider, status);
-    const testedConns = conns.filter((c) => c.tested);
-    const isMulti = conns.length >= 2;
-    const primary = conns[0] || fallbackServer;
-    const anyConnected = conns.length > 0 || Boolean(fallbackServer.connected || fallbackServer.tested);
-    const anyTested = testedConns.length > 0 || Boolean(fallbackServer.tested);
-    const platformLabel = providerDisplayName(provider) || provider;
-    const cardTitle = isMulti
-      ? `${platformLabel} (${conns.length} servers)`
-      : (primary.serverName || provider);
-    const badgeHtml = isMulti
-      ? `<span class="badge ${testedConns.length ? "badge-success" : "badge-warning"}">${testedConns.length ? `${testedConns.length} connected` : `${conns.length} saved`}</span>`
-      : serverStatusBadge(primary);
-    const importTargets = testedConns.length ? testedConns : (anyTested ? [primary] : []);
-    const subRowsHtml = isMulti ? `
-      <div class="setup-server-subrows" style="display: grid; gap: var(--space-2);">
-        ${conns.map((conn) => {
-          const label = formatServerLabel(state.savedConfig, conn, { peerTargets: conns }) || conn.serverName || platformLabel;
-          const tip = formatServerTooltip(state.savedConfig, conn) || label;
-          const ownership = conn.serverOwned !== null && conn.serverOwned !== undefined ? connectionOwnershipTag(conn) : "";
-          const meta = [ownership, conn.baseUrl, conn.remoteUsername].filter(Boolean).join(" · ");
-          return `
-            <div class="setup-server-subrow" data-setup-connection-id="${escapeAttribute(conn.connectionId)}" style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap;">
-              <div style="min-width: 0;">
-                <div style="display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;">
-                  <b title="${escapeAttribute(tip)}">${escapeHtml(label)}</b>
-                  ${serverStatusBadge(conn)}
-                </div>
-                ${meta ? `<p class="muted-copy setup-server-detail">${escapeHtml(meta)}</p>` : ""}
-              </div>
-              <button type="button" class="button-ghost" ${connectionEditAttr(conn, provider)}>Edit</button>
-            </div>
-          `;
-        }).join("")}
-      </div>
-    ` : "";
-    const monitoringHtml = importTargets.map((conn) => {
-      if (conn.connectionId && !conn.isFallback && !String(conn.connectionId).startsWith("legacy:")) {
-        return `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-connection="${escapeAttribute(conn.connectionId)}" data-library-monitoring-mode="inline" data-library-monitoring-autosave></div>`;
-      }
-      return `<div class="library-monitoring-section setup-library-monitoring hidden" data-library-monitoring-panel="${escapeAttribute(provider)}" data-library-monitoring-autosave></div>`;
-    }).join("");
-    const singleImportInfo = importState(provider, primary.connectionId);
-    return `
-      <div class="settings-card setup-server-row" data-setup-server="${provider}">
-        <div class="setup-server-row-main">
-          <div>
-            <div class="setup-server-row-title">
-              <span class="setup-server-name-group">
-                ${platformIconMarkup(provider, "setup-server-type-icon", "setup-server-type-icon-set")}
-                <b class="setup-server-name">${escapeHtml(cardTitle)}</b>
-              </span>
-              ${badgeHtml}
-            </div>
-          </div>
-        </div>
-        ${subRowsHtml}
-        ${provider === "plex" ? `
-          <div class="guide-callout warning-callout" style="gap: var(--space-1); border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.08); margin-top: var(--space-3);">
-            <b style="color: var(--yellow); font-size: 0.85rem; display: block;">
-              Turn off "Refresh library metadata periodically"
-            </b>
-            <p style="margin: 0; font-size: 0.82rem; line-height: 1.4; color: var(--text-muted, var(--muted));">
-              In Plex, under Settings &rarr; Scheduled Tasks. Its nightly run can reset watched items to unwatched, and Plekt would sync that to your other connected apps and trackers.
-            </p>
-          </div>
-        ` : ""}
-        ${provider === "plex" || anyTested ? `
-          <div class="settings-choice-grid setup-server-toggles">
-            ${provider === "plex" ? `
-              <label class="settings-choice-option setup-toggle-box">
-                <input type="checkbox" data-setup-watchlist-toggle ${watchlistSyncPending() ? "checked" : ""} />
-                <span class="settings-choice-option-body">
-                  <span class="settings-choice-option-title">Sync Watchlist with Plekt</span>
-                  <span class="settings-choice-option-description settings-choice-option-description--block">Keeps your Plex watchlist and Plekt's watchlist aligned in both directions.</span>
-                </span>
-              </label>
-            ` : ""}
-            ${importTargets.map((conn) => {
-              const toggleKey = serverChoiceKey(conn);
-              const checked = serverImportPending(toggleKey, provider);
-              const serverLabel = isMulti
-                ? (formatServerLabel(state.savedConfig, conn, { peerTargets: conns }) || conn.serverName || platformLabel)
-                : (conn.serverName || provider);
-              return `
-                <label class="settings-choice-option setup-toggle-box">
-                  <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${checked ? "checked" : ""} />
-                  <span class="settings-choice-option-body">
-                    <span class="settings-choice-option-title">Import watched status from ${escapeHtml(serverLabel)}</span>
-                  </span>
-                </label>
-              `;
-            }).join("")}
-          </div>
-        ` : ""}
-        ${monitoringHtml}
-        <div class="setup-server-row-actions">
-          <div class="setup-server-row-meta">
-            ${!isMulti && primary.baseUrl ? `
-              <p class="muted-copy setup-server-detail">Server - ${escapeHtml(primary.baseUrl)}</p>
-              ${primary.remoteUsername ? `<p class="muted-copy setup-server-detail">User - ${escapeHtml(primary.remoteUsername)}</p>` : ""}
-            ` : !isMulti ? `<p class="muted-copy setup-server-detail">${SERVER_BLURBS[provider]}</p>` : ""}
-          </div>
-          ${!isMulti && anyTested ? importStatusLine(singleImportInfo) : ""}
-          ${anyConnected ? `
-            <span style="display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;">
-              <button type="button" class="${isMulti ? "button-primary" : "button-ghost"}" data-setup-connect="${provider}">+ Add another server</button>
-              ${!isMulti ? `<button type="button" class="button-primary" ${connectionEditAttr(primary, provider)}>Edit connection</button>` : ""}
-            </span>
-          ` : `<button type="button" class="button-primary" data-setup-connect="${provider}">Set up</button>`}
-        </div>
-      </div>`;
+  const config = state.savedConfig || {};
+  const conns = listConfiguredConnections(config)
+    .filter((conn) => MEDIA_SERVERS.includes(conn.provider) && !isPlexShareConnection(conn));
+  const cards = conns
+    .map((conn) => renderSetupServerCard(conn, config, conns.filter((c) => c.provider === conn.provider), status))
+    .join("");
+  // Plex takes one connected server per Plex account, so once one is connected there is no "add another" button for it.
+  const addButtons = MEDIA_SERVERS.filter((provider) => provider !== "plex" || !conns.some((c) => c.provider === "plex")).map((provider) => {
+    const name = providerDisplayName(provider) || provider;
+    const connected = conns.some((c) => c.provider === provider);
+    return `<button type="button" class="${connected ? "button-ghost" : "button-primary"}" data-setup-connect="${provider}">${connected ? `+ Add another ${escapeHtml(name)} server` : `${serviceIconMarkup(provider)}Set up ${escapeHtml(name)}`}</button>`;
   }).join("");
   return `
     <p class="muted-copy setup-step-intro">Connect and test at least one server to continue. You can connect more than one.</p>
     ${trackerSyncStatusBanner()}
-    <div class="setup-server-rows">${rows}</div>`;
+    ${conns.length ? `<div class="setup-server-rows">${cards}</div>` : `<p class="muted-copy setup-server-empty">No media server is connected yet.</p>`}
+    <div class="setup-server-add-row">${addButtons}</div>`;
+}
+
+function setupServiceRow(id, name, description, status = "") {
+  return `<details class="settings-card setup-service-row" data-setup-service-details="${escapeAttribute(id)}">
+    <summary class="setup-service-summary">
+      <span class="setup-service-main"><span class="setup-service-icon" aria-hidden="true">${serviceIconMarkup(id)}</span><span class="setup-service-title"><b>${escapeHtml(name)}</b><span class="muted-copy">${escapeHtml(description)}</span></span></span>
+      <span class="setup-service-summary-end">${status ? `<span class="setup-metadata-provider-status${status === "Configured" || status === "Using built-in access" ? " status-dot status-ready" : ""}">${escapeHtml(status)}</span>` : ""}</span>
+    </summary>
+    <div class="setup-service-body" data-setup-service-editor="${escapeAttribute(id)}"></div>
+  </details>`;
 }
 
 function renderMetadata() {
   const tmdbConfigured = getStatus().metadata.tmdbConfigured;
   const built = getStatus().metadata.builtInAvailable;
+  const config = state.savedConfig || {};
   return `
-    <div class="setup-season-source" data-setup-season-source>${renderFieldRow({ ...SEASON_SOURCE_FIELD, label: "Choose your default metadata provider", help: "Chooses where season and episode numbers come from.", id: "setup-season-source", value: seasonSourcePending() })}</div>
-    <div class="settings-card-grid setup-metadata-core-grid">
-      <div class="settings-card setup-metadata-card">
-        <div class="setup-metadata-titlerow"><b>TMDB</b><span class="setup-metadata-provider-status${tmdbConfigured ? " is-ok" : ""}">${tmdbConfigured ? "Configured" : "Not configured"}</span></div>
-        <p class="muted-copy setup-metadata-provider-desc">Required. Posters, backdrops, episode details, and search.</p>
-        <div class="setup-metadata-actions">
-          <button type="button" class="button-ghost" data-setup-connect="tmdb">${tmdbConfigured ? "Edit" : "Add TMDB key"}</button>
-          <a class="button-ghost" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer">Get a free TMDB key</a>
-        </div>
-      </div>
-      <div class="settings-card">
-        <div class="setup-metadata-titlerow"><b>TheTVDB</b><span class="setup-metadata-provider-status${built.tvdb ? " is-ok" : ""}">${built.tvdb ? "Using built-in access" : "Not configured"}</span></div>
-        <p class="muted-copy setup-metadata-provider-desc">Episode ordering and air dates - more accurate season/episode numbering than TMDB alone.</p>
-        <button type="button" class="button-ghost" data-setup-connect="tvdb">Add personal key</button>
-      </div>
-    </div>
-    <div class="setup-metadata-optional">
-      <div class="settings-card-grid setup-metadata-optional-grid">
-        <div class="settings-card">
-          <div class="setup-metadata-titlerow"><b>Fanart.tv</b><span class="setup-metadata-provider-status${built.fanart ? " is-ok" : ""}">${built.fanart ? "Using built-in access" : "Not configured"}</span></div>
-          <p class="muted-copy setup-metadata-provider-desc">Fallback posters, backdrops, and logos when TMDB has no artwork for a title.</p>
-          <button type="button" class="button-ghost" data-setup-connect="fanart">Add personal key</button>
-        </div>
-        <div class="settings-card">
-          <b>OMDb</b>
-          <p class="muted-copy setup-metadata-provider-desc">IMDb ratings shown next to the TMDB score on movie pages. Free key, 1,000 requests/day.</p>
-          <button type="button" class="button-ghost" data-setup-connect="omdb">Add key</button>
-        </div>
-        <div class="settings-card">
-          <b>YouTube</b>
-          <p class="muted-copy setup-metadata-provider-desc">Trailer titles, descriptions, and durations for the trailer player.</p>
-          <button type="button" class="button-ghost" data-setup-connect="youtube">Add key</button>
-        </div>
-      </div>
+    <div class="setup-season-source" data-setup-season-source>${renderFieldRow({ ...SEASON_SOURCE_FIELD, options: SEASON_SOURCE_FIELD.options.map((option) => ({ ...option, icon: option.value })), label: "Choose your default metadata provider", help: "Chooses where season and episode numbers come from.", id: "setup-season-source", value: seasonSourcePending() })}</div>
+    <div class="setup-service-rows">
+      ${setupServiceRow("tmdb", "TMDB", "Required. Posters, backdrops, episode details, and search.", tmdbConfigured ? "Configured" : "Not configured")}
+      ${setupServiceRow("tvdb", "TheTVDB", "Episode ordering and air dates.", built.tvdb ? "Using built-in access" : "Not configured")}
+      ${setupServiceRow("fanart", "Fanart.tv", "Fallback posters, backdrops, and logos.", built.fanart ? "Using built-in access" : "Not configured")}
+      ${setupServiceRow("omdb", "OMDb", "IMDb ratings on movie pages.", config.omdb?.configured ? "Configured" : "Not configured")}
+      ${setupServiceRow("youtube", "YouTube", "Trailer titles, descriptions, and durations.", config.youtube?.configured ? "Configured" : "Not configured")}
     </div>`;
 }
 
-function webhookGuideFor(provider, ack = null, { namePrefix = "setup-" } = {}) {
-  const options = { ack, confirmationAttr: "data-setup-webhook-ack", namePrefix };
+function webhookGuideFor(provider, ack = null, { namePrefix = "setup-", url, webhookUrlLabel = "" } = {}) {
+  const options = { ack, confirmationAttr: "data-setup-webhook-ack", namePrefix, url, webhookUrlLabel };
   if (provider === "emby") return embyWebhookSetup(options);
   return jellyfinWebhookSetup(options);
 }
@@ -432,61 +334,55 @@ function renderWebhooks() {
       || server.serverName
       || `${webhookProviderName(server.provider)} server`;
     const tooltip = formatServerTooltip(state.savedConfig, server) || serverLabel;
-    const title = `<span class="setup-webhook-title" title="${escapeAttribute(tooltip)}"><b>${escapeHtml(webhookProviderName(server.provider))}</b>${server.tested ? `<span>&nbsp;- ${escapeHtml(serverLabel)}</span>` : ""}</span>`;
+    const title = `<span class="setup-webhook-summary-main">${platformIconMarkup(server.provider, "user-card-server-icon")}<span class="setup-webhook-title" title="${escapeAttribute(tooltip)}"><b>${escapeHtml(webhookProviderName(server.provider))}</b>${server.tested ? `<span>&nbsp;- ${escapeHtml(serverLabel)}</span>` : ""}</span></span>`;
     if (!requiresSetup) {
       return `
         <section class="settings-card setup-webhook-row setup-webhook-row--automatic" data-setup-webhook-provider="${escapeHtml(server.provider)}"${server.connectionId ? ` data-setup-webhook-connection-id="${escapeAttribute(server.connectionId)}"` : ""}>
           <div class="setup-webhook-row-heading">
             ${title}
-            <p class="setup-webhook-automatic-copy"><b>No webhook setup required.</b> Plekt checks Plex every minute.</p>
+            <p class="setup-webhook-automatic-copy"><b>No webhook setup required.</b> Plekt watches Plex automatically.</p>
             <span class="badge badge-success">Automatic</span>
-          </div>
-          <div class="guide-callout warning-callout" style="gap: var(--space-1); border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.08); margin-top: 0;">
-            <b style="color: var(--yellow); font-size: 0.85rem; display: block;">
-              Turn off "Refresh library metadata periodically"
-            </b>
-            <p style="margin: 0; font-size: 0.82rem; line-height: 1.4; color: var(--text-muted, var(--muted));">
-              In Plex, under Settings &rarr; Scheduled Tasks. Its nightly run can reset watched items to unwatched, and Plekt would sync that to your other connected apps and trackers.
-            </p>
           </div>
         </section>`;
     }
     const namePrefix = multiForPlatform && server.connectionId ? `setup-${server.connectionId}-` : "setup-";
-    const connUrlHint = multiForPlatform && server.connectionId && !String(server.connectionId).startsWith("legacy:")
-      ? `<div class="guide-callout" style="margin-bottom: var(--space-2);"><b>Server-specific webhook URL (${escapeHtml(serverLabel)})</b><div class="copy-block" style="margin-top: var(--space-1);"><button class="copy-button" type="button" data-copy="${escapeAttribute(serverSpecificWebhookUrl(server))}" aria-label="Copy Webhook URL">Copy</button><pre><code>${escapeHtml(serverSpecificWebhookUrl(server))}</code></pre></div></div>`
-      : "";
+    // Multi-server platforms get a server-specific URL in both the plugin and Webhooks boxes, labelled in the latter.
+    const serverScoped = multiForPlatform && server.connectionId && !String(server.connectionId).startsWith("legacy:");
+    const webhookUrlOptions = serverScoped
+      ? { url: serverSpecificWebhookUrl(server), webhookUrlLabel: `Server-specific webhook URL (${serverLabel})` }
+      : {};
     return `
       <details class="settings-card setup-webhook-row setup-webhook-accordion" data-setup-webhook-provider="${escapeHtml(server.provider)}"${server.connectionId ? ` data-setup-webhook-connection-id="${escapeAttribute(server.connectionId)}"` : ""}>
         <summary class="setup-webhook-row-heading">
-          <span class="setup-webhook-summary-main">
-            <span class="setup-webhook-chevron" aria-hidden="true">›</span>
-            ${title}
+          ${title}
+          <span class="setup-service-summary-end">
+            <span class="badge${acked ? " badge-success" : ""}" data-setup-plugin-status="${escapeAttribute(server.connectionId || "")}" data-setup-plugin-fallback="${escapeAttribute(acked ? ackBadge : server.tested ? "Plugin not confirmed" : "Not connected yet")}">${escapeHtml(acked ? ackBadge : server.tested ? "Checking plugin..." : "Not connected yet")}</span>
           </span>
-          ${acked ? `<span class="badge badge-success">${escapeHtml(ackBadge)}</span>` : server.tested ? `<span class="badge badge-warning">Setup needed</span>` : `<span class="badge">Not connected yet</span>`}
         </summary>
         <div class="setup-webhook-accordion-body">
-          ${connUrlHint}
-          ${webhookGuideFor(server.provider, ack, { namePrefix })}
+          ${webhookGuideFor(server.provider, ack, { namePrefix, ...webhookUrlOptions })}
         </div>
       </details>`;
   }).join("");
   return `
-    <p class="muted-copy setup-step-intro">Plex is automatic. Emby needs a webhook and Jellyfin needs the Plekt plugin for instant updates. See <a href="/#help/webhooks">the webhook guide</a>.</p>
+    <p class="muted-copy setup-step-intro">Plex is automatic. For prompt updates from Emby or Jellyfin, expand its box below and set up the Plekt plugin or webhooks.</p>
+    <div class="guide-callout warning-callout setup-plex-refresh-notice"><b>Turn off "Refresh library metadata periodically"</b> in Plex under Settings &rarr; Scheduled Tasks, or its nightly run can reset watched items to unwatched.</div>
     <div class="setup-webhook-rows">${cards}</div>`;
 }
 
-function renderSeerr() {
+// Settings → Connections, in one step: Seerr, then the Tautulli live connection.
+// The Tautulli card is the administrator's, so non-admin views get Seerr only.
+function renderConnections() {
   const configured = Boolean(getStatus().seerr?.configured || state.savedConfig?.seerr?.configured);
+  const nonAdmin = isNonAdminView();
+  const tautulliSection = nonAdmin ? "" : `
+      <section class="setup-tautulli-live" aria-label="Tautulli">
+        <div id="setupTautulliLiveHost" class="setup-one-time-imports-host"></div>
+      </section>`;
   return `
-    <p class="muted-copy setup-step-intro">Optional. Connect Seerr so movie and TV pages can show request status and a one-click Request action. You can skip this and set it up later from Settings.</p>
-    <div class="settings-card-grid setup-seerr-grid">
-      <div class="settings-card setup-metadata-card">
-        <div class="setup-metadata-titlerow"><b>Seerr</b><span class="setup-metadata-provider-status${configured ? " is-ok" : ""}">${configured ? "Configured" : "Not configured"}</span></div>
-        <p class="muted-copy setup-metadata-provider-desc">Live request status and Request on Seerr on detail pages.</p>
-        <div class="setup-metadata-actions">
-          <button type="button" class="button-ghost" data-setup-connect="seerr">${configured ? "Edit" : "Connect Seerr"}</button>
-        </div>
-      </div>
+    <p class="muted-copy setup-step-intro">Optional. Connect Seerr so movie and TV pages can show request status and a one-click Request action${nonAdmin ? "" : ", and Tautulli for Plex users, history and watch reviews"}. You can skip these and set them up later from Settings.</p>
+    <div class="setup-options-fields">
+      ${setupServiceRow("seerr", "Seerr", "Live request status and Request on Seerr on detail pages.", configured ? "Configured" : "Not configured")}${tautulliSection}
     </div>`;
 }
 
@@ -495,7 +391,7 @@ function renderImports() {
   for(const entry of Object.values(getStatus().onboarding.backgroundImports.oneTime||{})) {
     if(entry.enabled===false||entry.status!=='failed')continue;
     const source=entry.source==='netflix'?'Netflix':'Tautulli';
-    rows.push(`<div class="setup-import-row"><div class="setup-import-source"><b>${source}</b></div><div class="setup-import-result"><p class="is-error">Import failed. Retry below, or <button type="button" class="button-ghost" data-setup-one-time-skip="${escapeAttribute(entry.source)}">Skip failed import</button> to let initial sync continue.</p></div></div>`);
+    rows.push(`<div class="setup-import-row">${importIcon(entry.source)}<div class="setup-import-source"><b>${source}</b></div><div class="setup-import-result"><p class="is-error">Import failed. Retry below, or <button type="button" class="button-ghost" data-setup-one-time-skip="${escapeAttribute(entry.source)}">Skip failed import</button> to let initial sync continue.</p></div></div>`);
   }
   for (const tracker of getStatus().trackers.filter((entry) => entry.connected)) {
     rows.push(importProgressRow(tracker.provider, tracker.label, getStatus().onboarding.backgroundImports.trackers?.[tracker.provider]));
@@ -511,15 +407,16 @@ function renderImports() {
     // import can have no item count until the media-server pull begins.
     rows.push(importProgressRow(server.provider, label, info, serverImportPending(choiceKey, server.provider), server.connectionId));
   }
-  // Tautulli is the administrator's; a user's Plex history already came through
-  // it at Settings > Users > Add from server, so non-admin views offer Netflix only.
+  // The Tautulli connection belongs to the install administrator; a user's Plex
+  // history already came through it at Settings > Users > Add from server, so
+  // non-admin views offer Netflix only and no Tautulli connection.
   const nonAdmin = isNonAdminView();
   const optionalImports = nonAdmin
     ? "Optionally add a Netflix viewing-activity CSV below"
-    : "Optionally add Tautulli or a Netflix viewing-activity CSV below - same tools as Settings → Connections → One Time Imports";
+    : "Optionally import from Tautulli or a Netflix viewing-activity CSV below (Tautulli uses the connection from the Connections step)";
   const oneTimeCopy = nonAdmin
     ? "Optional. Import completed plays from your Netflix viewing activity. Skip it if you do not use Netflix."
-    : "Optional. Import completed plays from Tautulli or Netflix viewing activity. Skip either if you do not use them.";
+    : "Optional. Copy past completed plays from Tautulli or Netflix viewing activity once. Skip either if you do not use them.";
   return `
     <p class="muted-copy setup-step-intro">Import watch history from connected trackers and media servers. ${optionalImports}. Background imports keep running if you continue.</p>
     <div class="guide-callout setup-import-note">${nonAdmin
@@ -528,7 +425,7 @@ function renderImports() {
     <div class="setup-import-list">${rows.join("") || `<p class="muted-copy">No tracker or media-server imports were requested. Plekt will track new activity from this point forward.</p>`}</div>
     <section class="setup-one-time-imports${nonAdmin ? " setup-one-time-imports--netflix-only" : ""}" aria-labelledby="setupOneTimeImportsTitle">
       <div class="setup-options-heading">
-        <b id="setupOneTimeImportsTitle">${nonAdmin ? "Netflix import" : "One Time Imports"}</b>
+        <b id="setupOneTimeImportsTitle">${nonAdmin ? "Netflix import" : "One-time imports"}</b>
         <p class="muted-copy">${oneTimeCopy}</p>
       </div>
       <div id="setupOneTimeImportsHost" class="setup-one-time-imports-host"></div>
@@ -607,6 +504,14 @@ function importProgressBar(status) {
   return "";
 }
 
+// Providers with a bundled icon; the others keep an empty slot so names line up.
+const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl", "tautulli", "netflix"]);
+
+function importIcon(provider) {
+  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.4.0.2.3" alt="" />` : "";
+  return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
+}
+
 function importProgressRow(provider, name, info, pending = false, connectionId = "") {
   const providerLabel = getStatus().trackers.find((tracker) => tracker.provider === provider)?.label || webhookProviderName(provider);
   // A selected server import can still be waiting for the tracker gate.
@@ -632,7 +537,8 @@ function importProgressRow(provider, name, info, pending = false, connectionId =
   }
   return `
     <div class="setup-import-row" data-setup-server="${escapeHtml(provider)}"${connectionId ? ` data-setup-connection-id="${escapeAttribute(connectionId)}"` : ""}>
-      <div class="setup-import-source"><b>${escapeHtml(providerLabel)}</b><span>&nbsp;- ${escapeHtml(name)}</span></div>
+      ${importIcon(provider)}
+      <div class="setup-import-source"><b>${escapeHtml(name)}</b><span>${MEDIA_SERVERS.includes(provider) ? escapeHtml(providerLabel) : "Watch tracker"}</span></div>
       <div class="setup-import-result">
         <div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>
         ${importProgressBar(status)}
@@ -712,5 +618,5 @@ function renderReview(hasTestedServer) {
 }
 
 
-return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderSeerr, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
+return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
 }

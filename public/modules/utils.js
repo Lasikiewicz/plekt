@@ -330,9 +330,9 @@ export function platformSourceValues(entry = {}) {
 
 export function platformIconUrl(value) {
   const normalized = normalizePlatformSource(value);
-  if (normalized === "plembfin") return "/icons/plekt.png?v=2.4.0.2.2";
+  if (normalized === "plembfin") return "/icons/plekt.png?v=2.4.0.2.3";
   const extension = "svg";
-  return `/icons/${normalized}.${extension}?v=2.4.0.2.2`;
+  return `/icons/${normalized}.${extension}?v=2.4.0.2.3`;
 }
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
@@ -343,9 +343,18 @@ export function platformIconMarkup(value, className = "source-badge-icon", wrapp
   }
 
   return `<span class="${escapeAttribute(wrapperClass)} theme-aware-icon-set" aria-hidden="true">
-    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.4.0.2.2" alt="" loading="eager" decoding="async" />
-    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.4.0.2.2" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.4.0.2.3" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.4.0.2.3" alt="" loading="eager" decoding="async" />
   </span>`;
+}
+
+const SERVICE_ICONS = new Set(["backblaze", "emby","fanart", "imdb", "jellyfin", "netflix", "plex", "seerr", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
+
+/** Decorative icon beside a named service; empty for a service with no artwork in public/icons. */
+export function serviceIconMarkup(service) {
+  const id = String(service || "").trim().toLowerCase();
+  if (!SERVICE_ICONS.has(id)) return "";
+  return `<img class="settings-service-icon" src="/icons/${id}.svg?v=2.4.0.2.3" alt="" />`;
 }
 
 export function sourceBadgeHtml(value) {

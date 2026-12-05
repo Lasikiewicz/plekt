@@ -153,7 +153,9 @@ export function noteRejectedWebhookForTest(now = Date.now()) {
 // Up Next rail refresh, outbound mark and progress echoes) has had its say, so Plekt's
 // own writes to Emby never count as the person's mark. Returns true when the event was
 // taken as the test mark and the caller must answer the request and do nothing else.
-export function captureWebhookTestMark(media = {}, now = Date.now()) {
+// via: "feed" when the mark arrived through the plugin event feed (pluginEventFeed.js)
+// rather than a webhook; the panel then says so instead of claiming the webhook works.
+export function captureWebhookTestMark(media = {}, now = Date.now(), { via = "webhook" } = {}) {
   const session = liveSession(now);
   if (!session || media.source !== session.source || session.status !== "waiting" || !isMarkPlayedEvent(media)) return false;
   session.status = "passed";
@@ -166,6 +168,7 @@ export function captureWebhookTestMark(media = {}, now = Date.now()) {
     episode: media.episode ?? null,
     event: media.event || "",
     posterUrl: String(media.posterUrl || ""),
+    via: via === "feed" ? "feed" : "webhook",
     capturedAt: now,
   };
   return true;

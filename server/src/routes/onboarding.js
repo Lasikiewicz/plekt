@@ -58,7 +58,7 @@ function checklistItems(state, { servers, trackers, tmdbConfigured, seerrConfigu
   if (!tmdbConfigured) items.push({ id: "connect_tmdb", label: "Connect TMDB", href: "/settings/metadata" });
   for (const server of servers) {
     if (server.connected && server.provider !== "plex" && !state.acknowledgements.webhooks?.[server.provider]) {
-      items.push({ id: `webhooks_${server.provider}`, label: `Set up webhooks for ${server.serverName || server.provider}`, href: "/settings/webhooks" });
+      items.push({ id: `webhooks_${server.provider}`, label: `Set up webhooks for ${server.serverName || server.provider}`, href: "/settings/media-servers#setup-guides" });
     }
     if (server.connected && state.backgroundImports.servers?.[server.provider]?.enabled === false) {
       items.push({ id: `import_${server.provider}`, label: `Import watched status from ${server.serverName || server.provider}`, href: "/settings/sync-tools" });

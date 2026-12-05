@@ -11,7 +11,8 @@ import { db, parseJson, toJson, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { runWithConcurrency } from "../utils/concurrency.js";
 import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "../utils/activeSessions.js";
-import { hydrateCachedSession, isUpNextSeedSession, isTerminalLiveSession, loadLiveTrackingCache } from "../utils/liveSessions.js";
+import { loadLiveTrackingCache } from "../utils/liveSessions.js";
+import { mergeNowPlayingSessions } from "./nowPlayingSessions.js";
 import { activeSyncOperation, appendSyncHistory, clearSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistoryById, getSyncHistoryPage, getSyncActivityGroupsPage, getSyncActivityGroupEvents, getLatestSyncActivityByItemKey, updateSyncHistoryStatus, loadRuntimeState, setRuntimeState, appendRuntimeLog, SYNC_OPERATION_FORCE, SYNC_OPERATION_SCHEDULED } from "../utils/configStore.js";
 import { forceSyncStopAction } from "../utils/forceSyncControl.js";
 import { getSyncPlanActionsPage, getSyncPlanSummary, confirmSyncPlan } from "../utils/syncPlans.js";
@@ -27,6 +28,7 @@ import {
 import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, hidePlexFromContinueWatching, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes, listPlexLibraries } from "../utils/plexClient.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
 import { pokeLiveSessionPoller } from "../scheduler.js";
+import { isPluginFeedRequest, noteConnectionEventArrival, noteNowPlayingViewer } from "../utils/liveSessionViewers.js";
 import { withSeriesIdentity } from "../utils/seriesIdentity.js";
 import { isUpNextSeedDeviceId, markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, hideEmbyFromResume, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes, listEmbyLibraries } from "../utils/embyClient.js";
 import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, fetchJellyfinSeriesEpisodes, listJellyfinLibraries, findJellyfinItems, hideJellyfinFromResume } from "../utils/jellyfinClient.js";
@@ -2755,74 +2757,25 @@ export async function handleRetrySync(req, res) {
   return sendJson(res, { ok: true, status: summary.status, targetStates: summary.targetStates || [] });
 }
 
-// If nobody has requested Now Playing in a while, the underlying poller may be sitting
-// on its slow idle interval (or waiting out a normal active-interval wait) with data
-// that's a beat stale. Poking it here means the first request after a page opens - or a
-// backgrounded tab becomes visible again - kicks off a fresh poll immediately instead of
-// waiting for the poller's own timer; the response below still serves current cache data
-// right away, so this never adds latency to the request itself.
-let lastNowPlayingViewerAt = 0;
-const NOW_PLAYING_VIEWER_GAP_MS = 20_000;
-
+// The first request after a page opens (or a hidden tab returns) pokes the poller for a
+// fresh poll; while requests keep coming, the poller also checks this user's Emby/Jellyfin
+// servers without plugin or webhook events every 30 seconds (liveSessionViewers.js). The
+// response still serves current cache data right away, so this never adds latency.
 export async function handleNowPlaying(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
   if (!(await requireAdmin(req, res))) return;
 
-  const now = Date.now();
-  if (now - lastNowPlayingViewerAt > NOW_PLAYING_VIEWER_GAP_MS) {
-    pokeLiveSessionPoller();
-  }
-  lastNowPlayingViewerAt = now;
+  if (noteNowPlayingViewer()) pokeLiveSessionPoller();
 
   const [cacheRows, activeRows, runtime] = await Promise.all([
     loadLiveTrackingCache({ includeCompleted: false }).catch(() => []),
-    listActiveSessions().catch(() => []),
+    listActiveSessions({ includePauseTransitions: true }).catch(() => []),
     loadRuntimeState(),
   ]);
 
-  const withMediaKey = (session = {}) => {
-    const mediaKey = session.media_key || session.mediaKey || mediaKeyFor(session);
-    return { ...session, media_key: mediaKey, mediaKey };
-  };
-
-  const sessions = cacheRows
-    .map(hydrateCachedSession)
-    .filter((session) => !isUpNextSeedSession(session))
-    .filter((session) => !session.completedAt && !isTerminalLiveSession(session))
-    .map(withMediaKey);
-  const merged = [...sessions];
-  for (const active of activeRows) {
-    if (isTerminalLiveSession(active)) continue;
-    const isDuplicate = merged.some(
-      (s) =>
-        s.source === active.source &&
-        s.title.toLowerCase().trim() === active.title.toLowerCase().trim() &&
-        (s.season == null ? null : Number(s.season)) === (active.season == null ? null : Number(active.season)) &&
-        (s.episode == null ? null : Number(s.episode)) === (active.episode == null ? null : Number(active.episode))
-    );
-    if (!isDuplicate) {
-      merged.push(withMediaKey({
-        sessionId: active.key,
-        source: active.source,
-        title: active.title,
-        mediaType: active.mediaType,
-        progress: active.progress,
-        offsetMs: active.offsetMs || 0,
-        durationMs: active.durationMs || 0,
-        season: active.season,
-        episode: active.episode,
-        posterUrl: active.posterUrl,
-        ids: active.ids,
-        client: active.client,
-        updatedAt: active.updatedAt,
-        completedAt: null,
-      }));
-    }
-  }
-  merged.sort((a, b) => b.updatedAt - a.updatedAt);
-
-  return sendJson(res, merged, 200, runtime.nowPlayingRefresh ? { "X-Now-Playing-Refresh": String(runtime.nowPlayingRefresh) } : {});
+  const sessions = mergeNowPlayingSessions(cacheRows, activeRows);
+  return sendJson(res, sessions, 200, runtime.nowPlayingRefresh ? { "X-Now-Playing-Refresh": String(runtime.nowPlayingRefresh) } : {});
 }
 
 export async function handleActiveSessions(req, res) {
@@ -3092,7 +3045,7 @@ export async function handleWebhook(req, res) {
   const legacyHeaderToken = String(req.get("x-plembfin-webhook-secret") || "").trim();
   const authToken = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   const queryToken = String(req.query?.token || "").trim();
-  if (!req[ROUTED_WEBHOOK] && ![headerToken, legacyHeaderToken, authToken, queryToken].some((token) => verifyWebhookToken(token))) {
+  if (!req[ROUTED_WEBHOOK] && !isPluginFeedRequest(req) && ![headerToken, legacyHeaderToken, authToken, queryToken].some((token) => verifyWebhookToken(token))) {
     noteRejectedWebhookForTest();
     return sendJson(res, { error: "Unauthorized" }, 401);
   }
@@ -3151,6 +3104,7 @@ export async function handleWebhook(req, res) {
       reason: "Legacy Up Next rail seed playback is synthetic, not user playback",
     });
   }
+  if (!resolvedConn.mismatch && noteConnectionEventArrival(resolvedConn.connectionId, { req, media })) return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "Same plugin event already arrived by webhook or plugin event feed" });
 
   // Explicit library monitoring gate: run BEFORE metadata enrichment, series
   // identity lookups, episode-order resolution, history, review, session, or
@@ -3302,7 +3256,7 @@ export async function handleWebhook(req, res) {
     return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
   }
 
-  // After a webhook delivery test (Settings > Webhooks) captured an item, a duplicate
+  // After a webhook delivery test (a server's Plugin & webhook section on Media Servers) captured an item, a duplicate
   // mark-played or the echo of its unmark is dropped here; capture itself happens
   // below, once the Plekt-echo guards have run.
   if (isHeldWebhookTestEvent(media)) {
@@ -3922,7 +3876,7 @@ export async function handleWebhook(req, res) {
     // watch-import policy here, just as the scheduled scanner does.
     // A duplicate mark-played can be in flight while the first one is captured; it passed the
     // early hold check before that capture, so check the hold again here.
-    if (isHeldWebhookTestEvent(media) || captureWebhookTestMark(media)) {
+    if (isHeldWebhookTestEvent(media) || captureWebhookTestMark(media, Date.now(), { via: isPluginFeedRequest(req) ? "feed" : "webhook" })) {
       console.log("Webhook: captured by the webhook delivery test", { source: media.source, title: media.title, event: media.event });
       return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "Webhook delivery test" });
     }

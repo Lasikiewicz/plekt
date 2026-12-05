@@ -83,9 +83,9 @@ export function conflictAuthority(config = {}) {
 // Human-readable effective role for settings cards.
 export function describeSyncRole(section = {}) {
   const roles = normalizeSyncRoles(section);
-  if (roles.preset === "bidirectional") return "Source + Destination";
-  if (roles.preset === "source_only") return "Source only";
-  if (roles.preset === "destination_only") return "Destination only";
+  if (roles.preset === "bidirectional") return "Two-way";
+  if (roles.preset === "source_only") return "Send only";
+  if (roles.preset === "destination_only") return "Receive only";
   if (roles.preset === "monitor") return "Monitor only";
   const parts = SYNC_STATE_TYPES.map((stateType) => {
     const mode = roles[stateType];

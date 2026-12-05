@@ -3,9 +3,9 @@
 // app, counts down live, lists the events Plekt receives as they arrive, and shows the
 // result without a page refresh. The server (server/src/utils/webhookTest.js) captures
 // the first played-flag event without recording or syncing it.
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.3";
 
 const POLL_MS = 1000;
 const TICK_MS = 250;
@@ -125,6 +125,21 @@ function capturedItemCard(view) {
     </div>`;
 }
 
+// Pass headline and text. A mark that came through the plugin event feed passes,
+// but says so: the webhook itself was not proven to work.
+export function webhookTestPassedText(view = {}, name = "the server") {
+  if (view.capture?.via === "feed") {
+    return {
+      title: "Received through the plugin feed",
+      text: `Plekt received your mark from ${name} through the Plekt plugin feed, so the connection works. The webhook itself was not tested.`,
+    };
+  }
+  return {
+    title: "Everything is working",
+    text: `Plekt received your mark from ${name} within seconds, so the ${name} connection, the address and the token are all correct.`,
+  };
+}
+
 // The short headline above the failure advice, matching the cause that advice names.
 export function webhookTestFailureLabel(view = {}) {
   const seen = Array.isArray(view.seen) ? view.seen : [];
@@ -154,7 +169,7 @@ function renderBody(view, { busy = "", error = "", provider = "emby" } = {}) {
       <div>${button("cancel", "Cancel")}</div>`;
   } else if (view.status === "passed" && !view.unmarkedAt) {
     html = `
-      ${passedBanner(view, name, "Everything is working", `Plekt received your mark from ${name} within seconds, so the ${name} connection, the address and the token are all correct.`)}
+      ${passedBanner(view, name, webhookTestPassedText(view, name).title, webhookTestPassedText(view, name).text)}
       ${capturedItemCard(view)}
       <div class="webhook-test-question">
         <p><b>Would you like Plekt to remove this test watch from ${name}?</b></p>

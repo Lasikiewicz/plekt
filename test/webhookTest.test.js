@@ -220,3 +220,13 @@ test("the capture keeps the poster path Plekt resolved for the item", () => {
   captureWebhookTestMark(markPlayed(), 2100);
   assert.equal(getWebhookTestStatus(2200).capture.posterUrl, "");
 });
+
+test("the capture records whether the mark came by webhook or through the plugin feed", () => {
+  startWebhookTest("emby", 1000);
+  captureWebhookTestMark(markPlayed(), 1100);
+  assert.equal(getWebhookTestStatus(1200).capture.via, "webhook");
+  cancelWebhookTest();
+  startWebhookTest("emby", 2000);
+  captureWebhookTestMark(markPlayed(), 2100, { via: "feed" });
+  assert.equal(getWebhookTestStatus(2200).capture.via, "feed");
+});

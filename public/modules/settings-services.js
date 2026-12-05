@@ -2,13 +2,13 @@
 // settings backed by /api/config. Multi-server cards, the add-server picker,
 // multi-select Plex OAuth picker, and per-server editor live in
 // settings-servers.js.
-import { state } from "./state.js?v=2.4.0.2.2";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.4.0.2.2";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.2";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.4.0.2.2";
-import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.4.0.2.3";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.4.0.2.3";
+import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.4.0.2.3";
 import {
   initSettingsServers,
   openAddServerModal,
@@ -16,13 +16,13 @@ import {
   openServerEditor,
   renderPlexServerPicker,
   renderUnifiedMediaServers,
-} from "./settings-servers.js?v=2.4.0.2.2";
+} from "./settings-servers.js?v=2.4.0.2.3";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.4.0.2.2";
+} from "./help-content.js?v=2.4.0.2.3";
 
 export { openAddServerPicker, openServerEditor, renderPlexServerPicker };
 
@@ -44,11 +44,10 @@ export function initSettingsServices(callbacks = {}) {
     saveWatchlistSyncEnabled,
     saveServiceConfig,
   });
-  // The onboarding Options step saves the same Sync Tuning fields while the
-  // Settings DOM remains mounted in the background. Refresh only that form
-  // for its explicit event so unrelated config changes cannot wipe another
-  // field the user is currently editing.
   document.addEventListener("plembfin:config-changed", (event) => {
+    renderUnifiedMediaServers();
+    // Only refresh the Sync Tuning form when onboarding explicitly asks for it.
+    // Other config changes must preserve fields the user is editing.
     if (event.detail?.refreshSyncTuning) renderSyncTuningCard();
   });
 }
@@ -581,6 +580,12 @@ function buildServiceEditOptions(serviceId) {
   };
 }
 
+// Setup uses the same inline editor as Settings without duplicating its save and test flows.
+export function mountInlineServiceEditor(container, serviceId) {
+  const options = buildServiceEditOptions(serviceId);
+  if (container && options) renderInlineServicePanel(container, options);
+}
+
 export function openServiceEditModal(serviceId) {
   if (["plex", "emby", "jellyfin"].includes(serviceId)) {
     openAddServerModal(serviceId);
@@ -634,7 +639,8 @@ export function renderSeasonSourceCard() {
   const form = document.querySelector("#seasonSourceForm");
   if (!fieldsContainer || !form) return;
   const current = state.savedConfig?.metadata?.seasonSource || "tvdb";
-  fieldsContainer.innerHTML = renderFieldRow({ ...SEASON_SOURCE_FIELD, value: current });
+  const options = SEASON_SOURCE_FIELD.options.map((option) => ({ ...option, icon: option.value }));
+  fieldsContainer.innerHTML = renderFieldRow({ ...SEASON_SOURCE_FIELD, options, value: current });
 
   if (form.dataset.bound) return;
   form.dataset.bound = "true";
@@ -682,7 +688,7 @@ export function renderMetadataCards() {
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-            <b>${escapeHtml(def.name)}</b>
+            ${serviceIconMarkup(id)}<b>${escapeHtml(def.name)}</b>
           </div>
           ${badgeMarkup(metadataBadges(id, config[id]))}
           <span>${escapeHtml(def.description)}</span>

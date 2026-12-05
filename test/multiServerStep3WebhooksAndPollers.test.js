@@ -29,6 +29,7 @@ const {
 } = await import("../server/src/utils/plexWsSessions.js");
 const {
   fetchLiveSessions,
+  clearLiveSessionBackoff,
   getLiveSessionBackoffState,
   resetLiveSessionBackoff,
   sessionIdentity,
@@ -558,6 +559,11 @@ test("isolated poller error backoff keeps healthy servers polling, handles Emby/
   assert.equal(poll2.skippedBackoffConnections.has("conn-emby-b"), true);
   assert.equal(poll2.sessions.length, 1);
   assert.equal(poll2.allConfiguredFailed, false);
+
+  // The plugin event feed reaching Server B again ends only B's backoff, so the next poll asks it at once.
+  clearLiveSessionBackoff("emby", "conn-emby-b");
+  assert.equal(getLiveSessionBackoffState()["emby:conn-emby-b"], undefined);
+  assert.equal(getLiveSessionBackoffState()["jellyfin:conn-jf-403"]?.forbidden403, true, "other connections keep theirs");
 
   // Verify liveSessionPoller stays on 5-minute idle cadence when partial server failure yields failed: false
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });

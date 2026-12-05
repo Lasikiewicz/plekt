@@ -24,3 +24,14 @@ test("the failure headline names the same cause as the advice", () => {
   assert.equal(webhookTestFailureLabel({ seen: [] }), "No mark received");
   assert.equal(webhookTestFailureLabel({}), "No mark received");
 });
+
+test("a pass through the plugin feed says so and does not claim the webhook works", async () => {
+  const { webhookTestPassedText } = await import("../public/modules/webhook-test.js");
+  const feed = webhookTestPassedText({ capture: { via: "feed" } }, "Jellyfin");
+  assert.equal(feed.title, "Received through the plugin feed");
+  assert.match(feed.text, /plugin feed/);
+  assert.match(feed.text, /webhook itself was not tested/);
+  const hook = webhookTestPassedText({ capture: { via: "webhook" } }, "Emby");
+  assert.equal(hook.title, "Everything is working");
+  assert.equal(webhookTestPassedText({ capture: {} }, "Emby").title, "Everything is working", "older captures without a route read as webhook");
+});

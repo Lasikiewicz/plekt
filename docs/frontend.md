@@ -40,7 +40,10 @@ depth-based rule set at the end of `styles.css` paints every listed settings sur
 without gradients. Add a new settings surface to that shared list instead of giving it a
 per-section background.
 
-Settings has no pills. Every status pill or badge inside `#settings-view` (`.status-pill`,
+Settings has no pills. The `/setup` wizard shares this status style for its `.status-pill`,
+`.status-dot` and `.badge` statuses (`badge-success`, `badge-warning` and `badge-error` pick the
+dot colour); its Overview card tags (Optional, Recommended) stay plain text. Every status pill or
+badge inside `#settings-view` (`.status-pill`,
 `.target-pill`, `.history-action-pill`, `.log-badge`, `.sync-attention-issue-badge`, `.badge`)
 and the `.status-dot` class for new markup render as a small coloured dot plus plain muted text,
 with no background, border or rounded pill. The dot colour follows the meaning: `status-ready`,
@@ -56,7 +59,9 @@ heading and body padding, a 1px `--line-strong` border with `--radius` corners, 
 var(--space-3) gap between cards. Nested boxes and disclosures keep the same border and radius,
 with slightly tighter summary padding (0.625rem by var(--space-3)) and 0.88rem titles; their
 tones still follow the depth rule. One shared rule set at the end of `styles.css` does this for
-`#settings-view`; do not add per-page heading weights or card padding.
+`#settings-view`; do not add per-page heading weights or card padding. A plain bordered box that
+does not expand (such as **What to include**) takes its tone from the same depth rule's surface
+list, not from a background of its own.
 
 - **`public/index.html`** - the single shell: nav tabs, one `view-panel` section per
   view (`data-view-panel="dashboard|history|stats|explorer|upcoming|discover|personal-media|settings|search"`),
@@ -631,7 +636,7 @@ All of the following must stay consistent - do not change one without updating t
 The Sync Tools section is the reference implementation for the primary settings card
 shell in the main column. Sync Tuning, Sync Issues, and Sync History share the exact
 same layout system, spacing, and styling rules, and the same shell applies across every
-settings panel: Account, Media Servers, Seerr, Webhooks, Metadata Providers, Refresh
+settings panel: Account, Media Servers, Seerr, Metadata Providers, Refresh
 Metadata, System Integrity, Trakt, Database Repairs, Rebuilds, Backups, Restore, Sync
 Tuning, Sync Tools, Sync Issues, Sync History, Server Logs, Changelog, and Image Cache.
 
@@ -728,6 +733,24 @@ Responsive behavior:
 
 **Implementation rule**: when adding or updating a settings page, use the shared main-card shell (`article.glass-panel.p-section.settings-card.tool-section-card`) and the Sync Tools structure first. Add a component-specific rule only when the content cannot fit the standard heading/content/action-row pattern, and document the exception beside the component styles.
 
+### Settings Disclosures and Service Icons
+
+- Every collapsible header on a Settings page, in a Settings dialog, or in the setup wizard, at
+  any nesting depth, shows its chevron at the right edge (right when closed, down when open), as
+  the Media Servers cards do. The shared "Settings disclosures" block at the end of `styles.css`
+  does this: it moves an inline `.accordion-chevron` to the right and draws the same chevron
+  after a plain `<summary>`, so wizard headers need no chevron markup of their own. Do not add
+  per-card placement overrides (the wizard's backup cards only drop the extra inset, because the
+  card already pads them). A Settings header that shows a status on its title row, with a
+  description below, centres the chevron on the title row instead of the whole header.
+- A service named in a Settings or setup wizard header, list (including help column lists), or
+  picker, on a wizard **Set up** server button, or in a restore file row's destination label,
+  shows its icon through `serviceIconMarkup()` (`utils.js`) or, in `index.html`, an
+  `img.settings-service-icon`. Services without artwork in `public/icons/` stay text only (OMDb,
+  AniDB, Dropbox, S3-Compatible, WebDAV, mounted folders); the wizard's metadata rows keep an
+  empty icon slot so names line up. Native `<select>` options cannot show icons. Use only a
+  service's genuine mark; sources are listed in [`file-map-public.md`](file-map-public.md).
+
 ### Settings Navigation Rules
 
 5. **All settings navigation links** (sidebar buttons, overview link rows, section-select dropdown options) must navigate to the **parent group path**, with an optional child `#hash` anchor (for example `/settings/sync#full-sync-watchstates`). Child anchors identify the in-page section on the parent route.
@@ -746,7 +769,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Static help/guide HTML | `modules/help-content.js` |
 | Always-available appearance preferences | `modules/appearance.js` |
 | Always-available sync/manual-review indicators and compact status summaries | `modules/status-indicators.js` |
-| Emby/Jellyfin plugin update notice (sidebar above Sync - Idle and Settings > Media Servers cards) | `modules/plugin-update-notice.js` |
+| Emby/Jellyfin plugin update notice (sidebar above Sync - Idle), per-connection plugin labels and update matching, and per-server Recheck | `modules/plugin-update-notice.js` |
 | In-app user switcher (sidebar between Appearance and About, and `/setup` footer) | `modules/supervisor-switch.js` |
 | Settings → Users panel and non-admin self-service password form | `modules/settings-users.js` (account list refreshes each time the Users route opens) |
 | Core movie lookups and Now Playing route links | `modules/media-routing.js` |
@@ -816,7 +839,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Guided first-run setup (`/setup`), account-claim form wiring, Finish Setup sidebar reminder, Settings resume banner and navigation | `modules/onboarding.js` |
 | Initial outward-sync sidebar chip, authenticated progress reads, destination counts and pending/held item dialog | `modules/initial-sync.js` (core graph through status indicators) |
 | Dashboard import card for a signed-in user after the administrator imported their history: per-source counts, note of possible rewatches or duplicates not imported, Dismiss (`GET /api/dashboard/import-summary`, `POST .../dismiss`); started and stopped with the status indicators | `modules/dashboard-import-card.js` (core graph through status indicators) |
-| Setup step rendering, server imports, metadata, webhooks, Seerr, Import & sync (incl. borrowed One Time Imports), options and review | `modules/onboarding-sections.js` |
+| Setup step rendering: Media Servers (Settings-style server cards and editor), metadata, Plugins, Connections (Seerr and the borrowed Tautulli live card), Import & sync (borrowed One-time imports), options and review | `modules/onboarding-sections.js` |
 | Setup encrypted backup configuration and shared remote-destination form | `modules/onboarding-backups.js` |
 | Registry-driven setup tracker cards, per-provider authorization flows, import choices and parallel import requests | `modules/onboarding-trackers.js` |
 | Debug/diagnostic logs & telemetry export | `modules/logs.js` (categorization, local time formatting, export) |
@@ -825,11 +848,15 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Shared settings modal, picker, and card-grid primitives | `modules/settings-ui.js` |
 | Media-server and metadata-provider settings cards/modals | `modules/settings-services.js` |
 | Unified multi-server Settings UI (server cards, Add Media Server picker, Plex multi-server OAuth picker, per-server edit modal) | `modules/settings-servers.js` (imported by `modules/settings-services.js`) |
+| Server-named source badge (Manual Watch review cards) | `modules/server-source-badge.js` (imported by `modules/manual-watch-review.js`) |
+| Manual Watch review card exit animation after Confirm or Dismiss | `modules/review-card-exit.js` (imported by `modules/manual-watch-review.js`) |
+| Per-server Plugin & webhook section in each Emby/Jellyfin server editor (plugin status, update notice, Recheck, webhook URL, shared webhook secret, setup guide) and the Plex Notifications note | `modules/server-plugin-webhook.js` (imported by `modules/settings-servers.js`) |
+| Plex shares in the main Plex server's Configure (other servers on the account, tick-to-add libraries, per-share settings, Shares row) | `modules/plex-shares.js` (imported by `modules/settings-servers.js`) |
 | Multi-server normalization, disambiguation labels/tooltips, app links, and dispatch target states | `modules/server-disambiguation.js` (core graph leaf helper, preloaded in `index.html`) |
 | Personal Rating Sync settings, provider directions, status polling, and manual actions | `modules/rating-sync-settings.js` |
 | Anonymous daily check: Settings → General → Privacy switch, exact payload, and the one-time question | `modules/install-check.js` |
 | Flat settings routes, landing list, sidebar, help panels, and clean path routing (`/settings/media-servers`, `/settings/sync`, etc.) | `modules/settings-shell.js` |
-| Minimal Settings rules for a signed-in user (`role: "user"`, html class `user-role-session`): allowed sections, the Webhooks exception (`own-webhook-user`, from `needsOwnWebhook` in `/api/auth/status`), and the "Linked by your administrator" Emby/Jellyfin panel. Pure, no imports; used by `settings-shell.js` and `settings-services.js`, unit-tested in `test/userRoleSettings.test.js` | `modules/user-role-settings.js` (core graph) |
+| Minimal Settings rules for a signed-in user (`role: "user"`, html class `user-role-session`): allowed sections, whether their own Emby/Jellyfin cards show the Plugin & webhook section (`ownWebhookSetupAllowed()`, html class `own-webhook-user` from `needsOwnWebhook` in `/api/auth/status`), and the "Linked by your administrator" Emby/Jellyfin panel. Pure, no imports; used by `settings-shell.js`, `settings-services.js`, and `server-plugin-webhook.js`, unit-tested in `test/userRoleSettings.test.js` | `modules/user-role-settings.js` (core graph) |
 | Shared `state` and `elements` objects | `modules/state.js` |
 | Global app event wiring | `modules/app-events.js` |
 | Settings-page event wiring (logs, admin login/webhook secret, import, backups, maintenance tools, sync controls, user management), loaded with the Settings route | `modules/settings-events.js` |

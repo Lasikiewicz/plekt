@@ -1,12 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
 import {
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.4.0.2.2";
+} from "./server-disambiguation.js?v=2.4.0.2.3";
 
 function connectionHostMatches(conn, hostLower) {
   if (!conn?.baseUrl || !hostLower) return { exactHost: false, hostnameOnly: false };
@@ -26,7 +26,7 @@ function outboundDestinationDisplay(item = {}, config = state.savedConfig, peers
   if (item.connectionId || item.serverId || item.serverName || item.provider || item.target) {
     const label = formatServerLabel(config, item, { peerTargets: peers }) || item.serverName || host;
     const tooltip = formatServerTooltip(config, item) || label;
-    return { label, tooltip, hostNote: host && host !== label ? host : "" };
+    return { label, tooltip, provider: item.provider || item.target, hostNote: host && host !== label ? host : "" };
   }
   const hostLower = host.toLowerCase();
   const configured = listConfiguredConnections(config);
@@ -36,12 +36,13 @@ function outboundDestinationDisplay(item = {}, config = state.savedConfig, peers
     const conn = matches[0];
     const label = formatServerLabel(config, conn, { peerTargets: configured }) || host;
     const tooltip = formatServerTooltip(config, conn) || label;
-    return { label, tooltip, hostNote: host && host !== label ? host : "" };
+    return { label, tooltip, provider: conn.provider, hostNote: host && host !== label ? host : "" };
   }
   if (matches.length > 1) {
     const label = matches.map((c) => formatServerLabel(config, c, { peerTargets: configured })).filter(Boolean).join(", ") || host;
     const tooltip = matches.map((c) => formatServerTooltip(config, c)).filter(Boolean).join(" | ") || label;
-    return { label, tooltip, hostNote: host };
+    const providers = new Set(matches.map((c) => c.provider));
+    return { label, tooltip, provider: providers.size === 1 ? matches[0].provider : "", hostNote: host };
   }
   return { label: host, tooltip: host, hostNote: "" };
 }
@@ -87,7 +88,7 @@ export function renderSyncHealthMarkup(health = {}, config = state.savedConfig) 
             const dest = outboundDestinationDisplay(item, config, destinations);
             return `
               <div class="sync-health-dest-row" title="${escapeAttribute(dest.tooltip)}">
-                <b style="color: var(--text); font-weight: 700; font-size: 0.88rem;">${escapeHtml(dest.label)}</b>
+                <b style="color: var(--text); font-weight: 700; font-size: 0.88rem;">${serviceIconMarkup(dest.provider)}${escapeHtml(dest.label)}</b>
                 <span style="color: var(--muted); font-size: 0.8rem;">${dest.hostNote ? `${escapeHtml(dest.hostNote)} · ` : ""}${Number(item.requests || 0)} requests · ${Number(item.throttled || 0)} throttled · ${Number(item.cooldowns || 0)} cooldowns</span>
               </div>
             `;
@@ -112,7 +113,7 @@ export function renderSyncHealthMarkup(health = {}, config = state.savedConfig) 
             const fullTip = sampleNames.length ? `${tooltip} — e.g. ${sampleNames.join(", ")}` : tooltip;
             return `
               <div class="sync-health-dest-row" title="${escapeAttribute(fullTip)}">
-                <b style="color: var(--text); font-weight: 700; font-size: 0.88rem;">${escapeHtml(label)}</b>
+                <b style="color: var(--text); font-weight: 700; font-size: 0.88rem;">${serviceIconMarkup(entry.provider)}${escapeHtml(label)}</b>
                 <span style="color: var(--muted); font-size: 0.8rem;">${Number(entry.rowCount || 0)} rows · ${Number(entry.uniqueMediaCount || 0)} titles (${Number(entry.movies || 0)} movies, ${Number(entry.episodes || 0)} episodes)</span>
               </div>
             `;

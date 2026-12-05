@@ -17,7 +17,7 @@ A practical checklist for running Plekt securely in production.
 | Admin password | Fresh installs get a random password generated on first boot (printed once to the server console) - record it before it scrolls off. Set your own via `ADMIN_PASSWORD` or **Settings → General → Account**. Minimum 12 characters. |
 | `SESSION_SECRET` | Pin to a random 32+ char string via env var. Auto-generated value is fine for single-host installs. |
 | `API_KEY` | Pin if you share the key with external scripts or Home Assistant. |
-| `WEBHOOK_SECRET` | Rotate via **Settings → Media servers → Webhooks → Rotate Secret** after any suspected exposure. |
+| `WEBHOOK_SECRET` | Rotate via **Rotate secret** in any Emby or Jellyfin server's **Plugin & webhook** section on **Settings → Media servers** after any suspected exposure. |
 
 Generate a strong secret:
 
@@ -139,7 +139,7 @@ https://plekt.example.com/api/webhook?token=<WEBHOOK_SECRET>
 ```
 
 - Configure this URL inside each media server (Plex, Emby, Jellyfin).
-- If the token is ever exposed, rotate it in **Settings → Media servers → Webhooks → Rotate Secret**. Rotations take effect immediately; update all media servers afterwards.
+- If the token is ever exposed, rotate it with **Rotate secret** in any Emby or Jellyfin server's **Plugin & webhook** section on **Settings → Media servers**. It is one secret shared by all your servers and rotations take effect immediately, so update all media servers afterwards.
 
 ---
 
@@ -210,6 +210,6 @@ healthcheck:
 | Secret | How to rotate |
 |--------|---------------|
 | Admin password | **Settings → General → Account → Admin login** |
-| Webhook token | **Settings → Media servers → Webhooks → Rotate Secret** |
+| Webhook token | **Settings → Media servers → (Emby or Jellyfin server) → Plugin & webhook → Rotate secret** |
 | Session secret | Set a new `SESSION_SECRET` env var and restart - invalidates all sessions |
 | API key | Set a new `API_KEY` env var and restart - update any external integrations |

@@ -22,7 +22,8 @@ What syncs with Plex, in which direction and how you sign in, is in the
 | `server/src/scheduled.js` | `syncRecentlyResumableFromPlex` - catch-up polling and Up Next source-ledger refresh |
 | `server/src/utils/unwatchedStatusPoll.js` | `checkPlexUnwatchedStatus` - fallback unwatched poll |
 | `server/src/utils/liveSessions.js` | Polls `/status/sessions` per owned `connectionId` and merges WS sessions for Now Playing |
-| `public/modules/help-content.js` | `plexCredentialGuide()`, `plexWebhookSetup()` - in-app setup guides |
+| `public/modules/help-content.js` | `plexCredentialGuide()` - in-app credential guide |
+| `public/modules/server-plugin-webhook.js` | The Plex card's one-line **Notifications** box (first in the editor): no webhook setup required, and the "Refresh library metadata periodically" warning |
 
 ## Configuration
 
@@ -30,8 +31,18 @@ Settings → Media Servers → Plex uses **Connect Plex account** by default. Pl
 Plex authorization with a strong PIN bound to Plekt's locally generated device key,
 verifies the signed-in account, discovers all accessible owned and friend-shared servers
 via `plex.tv/api/v2/resources` (including each shared server's per-server `accessToken`),
-and lets you multi-select servers (`machineIdentifiers[]`) from a single sign-in. Each
-selected server is stored as an independent `media_connections` row (`connectionId`) with
+and lists every server on the account with its video libraries as checkboxes, so you pick
+servers and the libraries on each in one place (owned servers first). A first sign-in needs
+at least one ticked library; ticking a library on a server connects that server. On
+**Re-authenticate**, connected servers and their current library selections are pre-ticked,
+and saving refreshes the sign-in for every connection of the account and applies any library
+changes; unticking every library of a connected server keeps it connected with nothing
+monitored. The dialog's status endpoint (`GET /api/media-auth/plex/:flowId`) returns each
+server's libraries and current `selectedIds` (read with the server's own token through
+`utils/plexServerLibraries.js`, the same loader **Shared Libraries** uses; an unreachable
+server shows its error and is left out of the save). The save
+(`POST /api/media-auth/plex/:flowId/server` with `selections[]`) validates every server's
+library IDs before anything is written. Each selected server is stored as an independent `media_connections` row (`connectionId`) with
 its own `serverId`, URLs, `ratingKey` space, and encrypted tokens. The resulting short-lived
 Plex JWT is refreshed with that private device key before clients receive runtime
 configuration. Plekt never sends the private key to Plex. Legacy PIN flows that were
@@ -39,7 +50,7 @@ already open before an upgrade can still complete, but every new connection uses
 PIN/JWT authorization.
 
 Each `connectionId` has its own independent settings: sync role (defaults to
-`bidirectional` even for friend-shared servers, and can be switched to `source_only`),
+**Two-way** even for friend-shared servers, and can be switched to **Send only**),
 pacing (`Fast Local-Network Sync`), `Sync historical watched items to Plex`,
 `Mirror Continue Watching / Next Up` (Up Next Mirror), `Include in Seerr` (defaults off
 for non-owned/shared servers), and Monitored Libraries.
@@ -51,6 +62,53 @@ it up for older connections when needed. Only a positively recorded non-owner si
 import unlabelled library played flags as its own when `/accounts` cannot resolve the
 username. Unknown ownership and owner connections retain the strict user filter; a `403`
 alone never establishes ownership. Server-token refreshes are isolated per Plekt user.
+
+### One Plex account, a main server, and its shares
+
+Each Plekt user connects one Plex account. Once Plex is connected, Plex leaves
+**+ Add Media Server**, and a sign-in with a different Plex account (by plex.tv account ID) is
+rejected with `PLEX_ACCOUNT_MISMATCH` and a message naming the connected account, both in
+Settings and in administrator User Setup. Signing in again with the same account still works
+(**Re-authenticate** offers only the account sign-in; the manual URL and token form is only
+the first-time fallback, and stays available when media account sign-in is turned off).
+The manual-entry rule is a Settings rule only: the server still accepts a manual Plex
+section through `/api/config` (config import and restore keep working). Existing data that
+already holds two Plex accounts is left alone: either account can still re-authenticate, and
+the second account's servers keep their own cards.
+
+Re-authenticating the same Plex account (the sign-in dialog, **Re-authenticate**, or
+administrator User Setup **Link Plex**) updates the existing `media_connections` row for each
+selected server in place, matched on server (`machineIdentifier`) and plex.tv account ID
+(`existingPlexConnectionId()` in `routes/mediaAuth.js`). The connection ID, its settings,
+library selection, telemetry, and everything else keyed by connection ID are kept, and the
+old row is not disabled. Every other connection of that account, including shares not ticked
+in the picker, gets the fresh account credential and, when plex.tv returns one, its fresh
+per-server `accessToken` (`refreshPlexAccountShares()`, `refreshMediaConnectionCredentials()`
+in `mediaConnectionRepo.js`). A first connect and an upgrade from manual credentials still
+create new rows (the manual token becomes a disabled legacy row and is cleared from settings).
+
+The **main** Plex connection is the one shown as the Plex card. Among the account's active
+connections, an owned server comes first (unknown ownership counts as owned), then the
+earliest connected, then the lowest connection ID (`plexAccountLayout()` in
+`server/src/utils/plexAccountLayout.js`, the same order as `PRIMARY_ORDER_SQL`). A share-only
+account uses the server chosen in the first sign-in picker until an owned server is added.
+If the main server is disconnected, the next one in that order becomes main.
+
+Every other server the account can reach (friend shares and other owned servers, from
+`plex.tv/api/v2/resources`) is listed under the main server's **Shared Libraries**,
+one group per server ("Shared by Lasikie",
+"Your server NAS Plex"). Ticking a library on a server that is not connected yet calls
+`POST /api/media-auth/plex/shares/connect`, which verifies the server's `/identity` with its
+own `accessToken`, validates the library IDs, and saves a new `media_connections` row (own
+`serverId`, URLs and server token, sharing the account credential) together with its library
+selection. Ticking again only updates that connection's selection; it never adds a second row.
+Unticking every library keeps the share connected with nothing monitored. The main server's
+connection summary lists each share and its monitored libraries, for example "Lasikie: 3D Movies,
+Anime". Edit the share's sync role, Fast Local-Network Sync, historical watched sync, Continue Watching
+mirror and Seerr inclusion in its **Shared Libraries** section next to its own **Disconnect**.
+`GET /api/media-auth/plex/shares` returns the grouped list; libraries of
+servers that are not connected yet are read live, and an unreachable server shows its error
+without blocking the others.
 
 ### Automatic URI ranking, failover, and refresh (`plexConnectionFailover.js`)
 
@@ -358,7 +416,7 @@ eligible destinations.
 
 **Tautulli plays settle Plex watch reviews.** A Plex watched flag on its own is never
 treated as a play, so it waits in Manual Watch review. When the administrator has
-connected Tautulli (Settings → Connections → One time imports), Plekt asks Tautulli
+connected Tautulli (Settings → Connections → Tautulli - Live connection), Plekt asks Tautulli
 whether that exact Plex item (the same ratingKey) was played to Tautulli's watched
 threshold by the Plex account linked to this Plekt user. If it was, the review closes on
 its own and the watch is recorded with Tautulli's play time (source `tautulli_import`).

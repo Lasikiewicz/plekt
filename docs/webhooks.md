@@ -18,10 +18,10 @@ checks at startup and shows a dismissable notice on the dashboard.
 
 ## Webhook delivery test
 
-A **Test** button beside "Plugin configured" or "Webhook configured" for Emby (Plekt plugin, built-in webhook) and
-Jellyfin (Plekt plugin, Jellyfin Webhooks plugin) in Settings > Webhooks and the setup step opens a
-pop-up that checks a manual played mark reaches Plekt, whichever sender is used. Plex has no button
-(no webhook). The pop-up shows the steps, a live countdown,
+The **Test** button in the setup guide inside each Emby and Jellyfin server's **Plugin & webhook**
+section on **Settings → Media servers** and in the setup wizard checks whether a manual played mark reaches
+Plekt. It works with the Plekt plugin, Emby's built-in webhook, and the Jellyfin Webhooks plugin.
+Plex uses automatic notifications. The pop-up shows the steps, a live countdown,
 the events Plekt receives as they arrive (polled every second) and the result, with no page refresh;
 closing it cancels the test. Logic is in
 `server/src/utils/webhookTest.js`, routes in `server/src/routes/webhookTest.js`
@@ -36,6 +36,10 @@ demo), panel in `public/modules/webhook-test.js`.
   unmark echo for that item is swallowed. The hold ends 10 minutes after capture, immediately on
   "Leave it marked" (the next scan then treats it as a normal manual mark), or 60 seconds after
   "Unmark it" (which calls the Emby or Jellyfin API for that one item id).
+- A mark that arrives through the plugin event feed (a server whose webhooks do not reach this
+  Plekt; [now-playing.md](now-playing.md) "Plugin event feed") is captured the same way and the
+  test passes, but the pass reads "Received through the plugin feed" and says the webhook itself
+  was not tested (`capture.via` is `feed` instead of `webhook`).
 - Only the first mark is captured, so a genuine mark made during the window becomes the test item;
   "Leave it marked" hands it to the next scan as a normal manual mark. Playback events and every
   other item pass through untouched.
@@ -77,10 +81,13 @@ available; access logs redact sensitive query parameters before writing to disk.
 
 `webhookSecret` is generated on first boot (or when the user is first created) and stored
 in that user's `config.json`. Copy the full URL (including `/u/<name>/api/webhook` when
-viewing a non-admin user, plus the token) from **Settings → Media servers → Webhooks** in
-the dashboard (`getWebhookPath()` in `public/modules/auth.js`). You can rotate it
-independently via the "Rotate Secret" button without affecting the password, API key, or
-any other user's webhook secret.
+viewing a non-admin user, plus the token, plus `server=<connectionId>` when two or more servers
+share a platform) from each Emby or Jellyfin server's **Plugin & webhook** section in
+**Settings → Media servers** (`serverWebhookUrl()` in `public/modules/server-plugin-webhook.js`,
+using `getWebhookPath()` in `public/modules/auth.js`). The same section shows the secret with
+**Show**, **Copy**, and **Rotate secret**. It is one secret shared by all of the user's servers,
+so rotating it from any card updates every card; it changes independently of the password, API
+key, or any other user's webhook secret.
 
 > The `?token=` approach mirrors Sonarr/Radarr/Overseerr and remains the compatibility
 > method for webhook senders such as Plex, Emby, and Jellyfin when they cannot set
@@ -105,7 +112,13 @@ originating `connectionId`:
   `loopStore` echo guards stay scoped to that server.
 - **Friend-shared servers:** shared servers typically do not have owner webhooks enabled,
   so they rely on the user-scoped WebSocket (`PlaySessionStateNotification` on shared
-  Plex) and per-server polling instead of incoming webhooks.
+  Plex) and per-server polling instead of incoming webhooks. On Emby/Jellyfin servers
+  whose Plekt plugin has the user event feed, Plekt pulls the user's events
+  (`pluginEventFeed.js`) and hands each payload to `handleWebhook` as if posted with
+  `?server=<connectionId>`: all guards below apply, the webhook token check is skipped
+  for these in-process requests only, feed deliveries do not count as webhook delivery
+  for `connectionEventsReceived`, and a webhook and feed copy of the same event within
+  five minutes is processed once. See [now-playing.md](now-playing.md) "Plugin event feed".
 
 ## Normalization → phases
 

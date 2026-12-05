@@ -34,14 +34,16 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `maintenance.js`: describePendingAlphaBuild, describePendingDevelopBuild, handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt and 28 more
 - `manualWatchReview.js`: handleManualWatchReview, waitForManualWatchReviewBulkIdle
 - `media.js`: handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate and 15 more
-- `mediaAuth.js`: handleEmbyLikeAuth, handleEmbyLikeConnection, handleMediaConnections, handlePlexAuth, handlePlexConnection and 5 more
+- `mediaAuth.js`: existingPlexConnectionId, handleEmbyLikeAuth, handleEmbyLikeConnection, handleMediaConnections, handlePlexAuth and 8 more
 - `metadata.js`: handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch and 20 more
 - `netflixImport.js`: handleNetflixImport
+- `nowPlayingSessions.js`: mergeNowPlayingSessions
 - `onboarding.js`: handleSetupChecklistDismiss, handleSetupComplete, handleSetupCtaDismiss, handleSetupImport, handleSetupRestart and 2 more
 - `personal.js`: handlePersonalMedia, personalMediaKey, playlistPayload, playlistProviderAvailability, providersFromBody and 1 more
 - `playstateAliases.js`: handlePlaystateAliases
 - `plektRestore.js`: handlePlektRestore, handlePlektRestoreUpload
-- `pluginUpdates.js`: handlePluginUpdates, notePluginWebhookRequest
+- `plexShares.js`: handlePlexShares
+- `pluginUpdates.js`: handlePluginUpdates, notePluginWebhookRequest, scopePluginStatusForUser
 - `ratingSync.js`: handleRatingSync
 - `seasonArtwork.js`: handleSeasonPosterOptions, handleSeasonPosters
 - `showSeasonSource.js`: handleShowSeasonSource, handleShowSeasonSourcePreview, handleShowSeasonSourceTraktPreview, handleShowSeasonSourceTraktReplace
@@ -81,7 +83,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `compoundEpisode.js`: buildCompoundEpisodeIndex, canonicalCompoundEpisodeMedia, canonicalText, canonicalizeCompoundEpisodeRows, compoundEpisodeForMedia and 4 more
 - `concurrency.js`: runWithConcurrency
 - `configStore.js`: BACKGROUND_SYNC_PROGRESS_MAX_OWNER_MS, BACKGROUND_SYNC_PROGRESS_STALE_MS, DEFAULT_NOW_PLAYING, DEFAULT_RATING_SYNC, DEFAULT_TAUTULLI and 64 more
-- `connectionConfig.js`: MEDIA_PROVIDERS, PACING_PROFILES, RATING_SYNC_DIRECTIONS, getConnectionConfig, getConnectionLibraryMonitoring and 17 more
+- `connectionConfig.js`: MEDIA_PROVIDERS, PACING_PROFILES, RATING_SYNC_DIRECTIONS, getConnectionConfig, getConnectionLibraryMonitoring and 18 more
 - `credentialVault.js`: CREDENTIAL_VAULT_VERSION, decryptCredential, encryptCredential, loadCredentialKey, redactSecrets
 - `dataRepo.js`: SAME_EVENT_WINDOW_MS, TMDB_DETAILS_SCHEMA_VERSION, addWatchDate, auditEpisodeTitleGaps, auditLikelyFalseUnwatches and 153 more
 - `dbMaintenance.js`: DB_OPTIMIZE_INTERVAL_MS, runDatabaseMaintenance, runDbOptimizeIfDue
@@ -127,13 +129,14 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `liveSessionCompletion.js`: UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS, __setCompletionAfterInsertHook, __setCompletionBeforeRecheckHook, __setStoppedProgressBeforeWriteHook, refreshLiveSessions and 1 more
 - `liveSessionPoller.js`: createLiveSessionPoller
 - `liveSessionTenants.js`: refreshTenantLiveSessions, routePlexSessions
-- `liveSessions.js`: LIVE_SESSION_COMPLETION_MAX_AGE_MS, LIVE_SESSION_PLAYBACK_STATES, NOW_PLAYING_TERMINAL_GRACE_MS, buildCacheRow, canInferLiveSessionCompletion and 13 more
+- `liveSessionViewers.js`: CONNECTION_EVENT_WINDOW_MS, NOW_PLAYING_VIEWER_WINDOW_MS, isPluginFeedRequest, isRecentNowPlayingViewer, noteConnectionEventArrival and 6 more
+- `liveSessions.js`: LIVE_SESSION_COMPLETION_MAX_AGE_MS, LIVE_SESSION_PLAYBACK_STATES, NOW_PLAYING_TERMINAL_GRACE_MS, buildCacheRow, canInferLiveSessionCompletion and 15 more
 - `logVerbose.js`: isVerboseLogging, setVerboseLogging, traceLog
 - `loopStore.js`: createLoopStore, pruneExpiredLoopKeys
 - `manualWatchReview.js`: RESOLVED_BY_LOCAL_STATE, countPendingManualWatchReviewItems, countPendingManualWatchReviews, dismissPendingManualWatchReviewsForMedia, enqueueEpisodeOrderConflict and 10 more
 - `mediaAppLinks.js`: __resetAppLinkProviderDown, activeMediaConnections, clearSeerrMediaStatusCache, fetchConfiguredAppAvailability, fetchConfiguredAppLinks and 6 more
 - `mediaArtwork.js`: canonicalMediaArtworkCacheKey, getCanonicalPosterUrl, getCanonicalSeasonPosterUrls, mediaArtworkIdentityKeys, saveCanonicalPoster and 2 more
-- `mediaConnectionRepo.js`: authoriseAuthFlow, completeAuthFlow, consumeAuthFlow, createAuthFlow, deleteExpiredAuthFlows and 16 more
+- `mediaConnectionRepo.js`: authoriseAuthFlow, completeAuthFlow, consumeAuthFlow, createAuthFlow, deleteExpiredAuthFlows and 17 more
 - `mediaForceSync.js`: canonicalStateForShowHistoryRow, collectMediaForceSyncItems, earliestTrackerWatchedAt, earliestTraktWatchedAt, forceSyncMediaState and 5 more
 - `mediaForceSyncActivity.js`: appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getMediaForceSyncActivity, isMediaForceSyncCancellationRequested and 1 more
 - `netflixCatalogue.js`: createNetflixCatalogue, getNetflixCatalogue
@@ -176,6 +179,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plektBackups.js`: createPlektBackup, deletePlektBackup, getPlektBackupConfigId, listPlektBackups, loadPlektBackupConfig and 6 more
 - `plektRestore.js`: MAX_UPLOAD_BYTES, UPLOAD_FREE_SPACE_MARGIN_BYTES, getPlektRestoreJob, readEncryptedEnvelope, runPlektRestore and 3 more
 - `plexAccountClaims.js`: otherPlektUserOnPlexAccount
+- `plexAccountLayout.js`: comparePlexMainOrder, groupPlexShareServers, isPlexAccountAuthKind, isVerifiedPlexAccountId, plexAccountConflict and 3 more
 - `plexAdaptivePoller.js`: createPlexAdaptivePoller, createPlexAdaptivePollerPool
 - `plexAuth.js`: PLEX_CLIENTS_ORIGIN, PLEX_TOKEN_REFRESH_SCOPE, createPlexPin, decodeJwtClaims, plexAuthUrl and 5 more
 - `plexClient.js`: __resetPlexIdentityCache, __setPlexIdentityCacheNow, clearPlexPersonalRating, clearPlexProgress, countPlexWatchedItems and 25 more
@@ -184,10 +188,13 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexNotificationListener.js`: createPlexNotificationListener, createPlexNotificationListenerPool, isPlexPlayingNotification, parsePlexNotificationRatingKeys, probePlexNotificationSocket
 - `plexPersonalWatch.js`: storePlexPersonalWatch
 - `plexPlaylists.js`: addPlexPlaylistItems, clearPlexServerIdentifierCache, createPlexPlaylist, deletePlexPlaylist, fetchPlexPlaylist and 8 more
+- `plexServerLibraries.js`: discoverPlexResourceLibraries, plexLibraryConfig, plexResourceId, plexServerCredential, verifyPlexServer
 - `plexTokenManager.js`: ensurePlexServerOwnership, getValidPlexServerToken, getValidPlexToken, listActivePlexConnectionIds, refreshAllPlexTokens
 - `plexWatchlistClient.js`: add, addPlexWatchlistItem, capabilities, fetchPlexWatchlistRss, fetchPlexWatchlistSnapshot and 7 more
 - `plexWatchstate.js`: PLEX_WATCHED_ROLLBACK_GRACE_MS, embyLikeUnplayedIsPartWatchedClear, isNewerPlexNotificationWatch, plexHeldStoredResume, plexUnplayedHasWatchEvidence and 3 more
 - `plexWsSessions.js`: clearPlexConnectionNoSessionsApi, clearPlexWsSessions, collectAllTenantPlexConfigs, extractPlexPlayingNotifications, getPlexWsSessionsForConnection and 5 more
+- `pluginEventFeed.js`: EMBY_PLEKT_PLUGIN_ID, FEED_AUTH_RETRY_MS, FEED_DEFAULT_RETRY_AFTER_MS, FEED_NETWORK_BACKOFF_MS, FEED_RECHECK_MIN_INTERVAL_MS and 18 more
+- `pluginEventFeedState.js`: EVENT_DEDUPE_WINDOW_MS, FEED_EVENT, isDuplicatePluginEvent, isPluginFeedConnected, isPluginFeedRequest and 3 more
 - `pluginUpdates.js`: PLUGIN_REPOS, comparePluginVersions, dismissPluginUpdate, displayPluginVersion, hasRecentPluginWebhook and 9 more
 - `posterCache.js`: ARTWORK_SIZES, ARTWORK_WEBP_EFFORT, cacheArtworkFromUrl, cacheBackdropFromUrl, cacheLogoFromUrl and 12 more
 - `processErrorHandlers.js`: installProcessErrorHandlers

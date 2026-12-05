@@ -5,8 +5,8 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.2.2";
-import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.2.2";
+import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.2.3";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
@@ -41,9 +41,14 @@ function cellNote(person) {
 // One server cell: a tick, a muted reason when that account can't be added, or
 // a muted dash when the person isn't on that server. The column name shows as a
 // chip label on phones, where the header row is hidden.
+// The Plex column is keyed "tautulli", where its people come from.
+function columnIcon(column) {
+  return serviceIconMarkup(column.provider || (column.key === "tautulli" ? "plex" : column.key));
+}
+
 function renderCell(row, column) {
   const cell = row.cells[column.key];
-  const label = `<span class="setup-cell-label">${escapeHtml(column.title)}</span>`;
+  const label = `<span class="setup-cell-label">${columnIcon(column)}${escapeHtml(column.title)}</span>`;
   if (!cell) return `<span class="setup-cell is-absent"><span class="setup-cell-none" aria-label="Not on ${escapeAttribute(column.title)}">-</span></span>`;
   const { person, reason } = cell;
   if (reason) return `<span class="setup-cell is-blocked">${label}<small>${escapeHtml(cellReason(person, reason))}</small></span>`;
@@ -69,14 +74,14 @@ function renderRow(row, columns) {
 }
 
 function renderSectionError(column, section) {
-  return `<div class="setup-error" role="alert"><span class="status-pill status-error">${escapeHtml(column.title)}</span><p>${escapeHtml(section.error.message || "Plekt could not list these users.")}</p></div>`;
+  return `<div class="setup-error" role="alert"><span class="status-pill status-error">${columnIcon(column)}${escapeHtml(column.title)}</span><p>${escapeHtml(section.error.message || "Plekt could not list these users.")}</p></div>`;
 }
 
 function renderList(columns) {
   if (!columns.length) return "";
   if (!_rows.length) return `<p class="message setup-empty">No users found.</p>`;
   const plex = columns.find((column) => column.note);
-  const head = columns.map((column) => `<span${column.note ? ` title="${escapeAttribute(column.note)}"` : ""}>${escapeHtml(column.title)}</span>`).join("");
+  const head = columns.map((column) => `<span${column.note ? ` title="${escapeAttribute(column.note)}"` : ""}>${columnIcon(column)}${escapeHtml(column.title)}</span>`).join("");
   return `
     <p class="message">To combine server accounts into one Plekt user, tick the accounts and enter the same <b>Plekt username</b> on each row.</p>
     <div class="setup-list" style="--setup-cols: ${columns.length}">

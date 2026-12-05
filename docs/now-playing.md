@@ -17,14 +17,17 @@ then resumes on the live-session poller's next tick.
    `server/src/utils/liveSessionCompletion.js`), which polls Plex/Emby/Jellyfin directly and
    snapshots whatever is currently playing. Only rows with `completed_at IS NULL`
    are returned.
-2. **`active_sessions`** - written by the **webhook** `active` phase
+2. **`active_sessions`** - written by the shared webhook and plugin-feed `active` phase
    (`upsertActiveSession`). These have a configurable TTL (**5 minutes by default**):
    `listActiveSessions` deletes any row whose `updated_at` is older than the active
    session TTL before returning.
 
 The merge de-duplicates by `(source, title, season, episode)` and sorts by
 `updated_at` desc. A session can reach Now Playing via the poller, via a
-webhook, or both.
+webhook, via the plugin feed, or through more than one path. An Emby pause or
+resume event updates the playback state of its matching session between polls.
+Progress events preserve that state until an explicit state change or a newer
+session poll. An Emby session reported only by events can show **Paused** too.
 
 The Emby Continue Watching rail is refreshed by a zero-position playback-session
 touch after Plekt marks the watched predecessor. Those callbacks carry the
@@ -79,10 +82,89 @@ backs off to five minutes while idle to reduce background requests. Set up the
 server plugin or playback webhooks for prompt activity updates; idle polling is
 a fallback for missed events for all connections, including those without webhooks.
 Startup and explicit refresh signals can request an earlier check. Once polling
-detects a session, it returns to ten-second checks. The once-a-minute scheduler
+detects a session, it returns to ten-second checks.
+
+While a dashboard is open, idle checks are faster for some servers. A dashboard counts
+as open for a Plekt user while that user requested `/api/now-playing` within the last
+30 seconds (`liveSessionViewers.js`; the frontend polls every 10 seconds while the tab
+is visible). For that user, Emby and Jellyfin connections that delivered no plugin or
+webhook event to this Plekt in the last 7 days, including connections that never
+delivered one, are checked every 30 seconds instead of every five minutes. Delivery is
+recorded per connection (`connectionEventsReceived` in the user's runtime state, at most
+one write per connection per 10 minutes) by `handleWebhook` once an event is routed to
+a connection; synthetic Up Next seed callbacks and the Media Servers plugin-list check
+do not count (`pluginVersionsSeen` stays the plugin update notice's record). In practice these are servers shared with
+you, where the owner's plugin posts only to the owner's Plekt. These short checks
+request only those connections: Plex and every connection that does receive plugin or
+webhook events keep the normal cadence, and per-connection backoff and `403`
+cooldowns still apply. A short check reconciles only cached rows of the connections it
+polled, so sessions on other servers are never treated as stopped by it. Playback found
+on a short check switches the poller to its ten-second cadence for everything. With no
+dashboard open, the five-minute idle check is unchanged. The once-a-minute scheduler
 tick no longer calls the same fetch itself - that would just poll the same
 session endpoints a second time for no benefit - it only reads the cache the
 poller already keeps current.
+
+### Plugin event feed (Emby and Jellyfin)
+
+When the Emby or Jellyfin server runs Plekt plugin 0.1.3 or later, Plekt
+pulls that user's playback events itself, so a server shared with you reports playback
+within seconds with no webhook setup by the owner. `server/src/utils/pluginEventFeed.js`
+runs one long poll (`GET {baseUrl}/Plekt/Events?after=<seq>&wait=25`, the connection's
+own Emby token or Jellyfin authorization) per qualifying connection per active Plekt
+user, in the elected worker, started and stopped with the live-session poller
+(`workerCoordinator.js`). Connections are re-read every minute and when settings change;
+an edited connection restarts its loop, a removed one stops.
+
+- **Which connections:** enabled Emby/Jellyfin connections with a credential, not linked
+  through the administrator, with no webhook event delivered in the last 7 days
+  (`connectionEventsReceived`). A connection whose webhooks reach this Plekt keeps them as
+  its one route (feed state `webhook`). Feed deliveries never write
+  `connectionEventsReceived`, so the feed never switches itself off.
+- **Processing:** each payload is the plugin's webhook JSON for that user and goes through
+  `handleWebhook` as if posted with `?server=<connectionId>`, with every webhook guard
+  (Up Next seed rejection, echo checks, rewatch and played-flag rules, library monitoring,
+  user matching). Only the webhook token check is skipped: the request is built in
+  process with a marker symbol (`FEED_EVENT`, `pluginEventFeedState.js`) no HTTP request
+  can carry. Active playback events update sessions exactly like webhooks. Jellyfin
+  plugin 0.1.3 leaves pause and resume detection to the regular session poller.
+- **Dedupe:** if the same event arrives by webhook and by feed (for example while a
+  connection moves from feed to webhook), the second copy from the other route within five
+  minutes is dropped (identity: source, event, phase, item, user, session, device,
+  position, played date). Within the feed, the `seq` cursor never processes an event twice.
+- **Cursor and reconcile:** the first request (`wait=0`, no cursor) only learns `bootId`
+  and `latestSeq`, so events buffered before Plekt started are never replayed as new
+  plays. A changed `bootId` (plugin restart) resets the cursor; the first poll, a restart
+  and a `gap` poke the live-session poller for a reconcile.
+- **Failures:** `404` (no feed-capable plugin) and `enabled: false` (owner turned the feed
+  off) stop the loop and check again after 30 minutes; `401`/`403` wait 5 minutes; `429`
+  honours `Retry-After`; network and other errors back off 30s, 60s, 120s, then 300s.
+  State changes are logged once, not per retry, and one connection never delays another.
+  Every start re-detects at once (nothing persisted is reused as a wait), and Media
+  Servers opening (`GET /api/plugin-updates?refresh=1`) or a card's Recheck wakes that
+  user's waiting loops early, at most once a minute per loop, so a plugin installed
+  meanwhile is found without waiting 30 minutes.
+- **After an outage:** when the server answers the feed again after failures (any `200`,
+  or a `404`), Plekt ends that connection's live-session poll backoff and pokes the poller,
+  so Now Playing reconciles at once instead of keeping the last cached rows for up to five
+  more minutes while the backoff runs out.
+- **Owner switch:** a waiting long poll re-reads the plugin's switch when it ends, so
+  turning the feed off shows as `disabled` within about 25 seconds.
+  The long poll bypasses the per-host outbound governor so it never holds a slot that
+  ordinary requests to that server need.
+- **Status:** each Plekt user's `pluginEventFeeds` runtime state records per connection
+  `state` (`connected`, `disabled`, `unavailable`, `error` with a `reason`, or `webhook`),
+  `pluginVersion`, `lastEventAt`, `since`, `pluginInstalled` (true when the feed answers or
+  the plugin is detected after a `404`, false when not detected, null when unknown) and
+  `serverAdmin` (whether the connection's user administers the server, from
+  `Policy.IsAdministrator` on `/Users/{id}`); `GET /api/plugin-updates` returns it as
+  `eventFeeds`. A state saved before the feed started in this process (before a
+  restart, or in the minute before the worker starts its pollers) is reported as
+  `checking` with the saved state as `previousState`. Detection after a `404` (`detectPluginInstalled`, `detectServerAdmin`) uses
+  the ordinary outbound helper and runs again at each 30-minute recheck; see
+  [emby.md](emby.md) and [jellyfin.md](jellyfin.md) for the per-server requests and
+  [settings.md](settings.md) "How updates arrive" for the labels. While a feed is connected, its connection is left out of the 30-second
+  dashboard check above; without one, that check stays the fallback.
 
 Two things poke the poller to run promptly instead of waiting out its
 current interval. Pokes keep at least one second between poll starts, so a
@@ -97,7 +179,7 @@ burst of notifications cannot produce a continuous request loop:
   unavailable), `plexWsSessions.js` combines those frames with a 5-minute cached
   `/library/metadata/{ratingKey}` lookup to build the live session directly.
 - `handleNowPlaying` pokes the poller whenever a request arrives more than 20s
-  after the last one - i.e. a browser tab was just opened or just became
+  after that Plekt user's last one - i.e. a browser tab was just opened or just became
   visible again - so the first view after a gap doesn't wait out the poller's
   own idle interval. The response itself is never delayed by this: it always
   serves whatever is already cached, and the poke's fresher data lands in time
@@ -105,9 +187,11 @@ burst of notifications cannot produce a continuous request loop:
 - Emby and Jellyfin have no equivalent WebSocket poke wired up today. Their
   plugins and playback webhooks can still write active-session data immediately;
   polling remains enabled as a fallback for missed events and session reconciliation.
-  Without playback webhooks, start detection can wait for the five-minute idle poll
-  plus the dashboard's next refresh. These session checks are separate from the
-  default 15-minute watched-history catch-up sync.
+  A connected plugin event feed (see above) reports starts within seconds. Without
+  plugin events for this Plekt user (for example a server shared with you whose
+  plugin has no feed), start detection takes up to about 30 seconds while a dashboard is open,
+  and can wait for the five-minute idle poll when none is. These session checks are
+  separate from the default 15-minute watched-history catch-up sync.
 
 ### Not mistaking a poll blip for a real stop
 
@@ -148,6 +232,7 @@ think it had.
 ```text
 Plex/Emby/Jellyfin
    |  (adaptive poll: 10s active / 5m idle)    (webhook "active" events)
+   |  (30s idle for Emby/Jellyfin without plugin events while a dashboard is open)
    v                                                  |
 liveSessionPoller.js -> live_tracking_cache   active_sessions <- handleWebhook (phase=active)
         ^                       |                     |

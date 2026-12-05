@@ -1,8 +1,8 @@
-import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.4.0.2.2";
-import { state, elements } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml, escapeAttribute, platformBadge, platformIconUrl, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.4.0.2.2";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.4.0.2.2";
-import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.2";
+import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.4.0.2.3";
+import { state, elements } from "./state.js?v=2.4.0.2.3";
+import { escapeHtml, escapeAttribute, platformBadge, platformIconUrl, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.4.0.2.3";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.4.0.2.3";
+import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.3";
 
 const NOW_PLAYING_POLL_MS = 10000;
 
@@ -452,13 +452,13 @@ export function syncJobSortWeight(job = {}) {
   return 2;
 }
 
-function formatTargetPill(target, { errorFallback = false } = {}) {
+function formatTargetPill(target, { errorFallback = false, icon = false } = {}) {
   const status = String(target.status || "unknown").toLowerCase();
   const tone = status === "success" ? "success" : status === "error" || (errorFallback && status !== "pending") ? "error" : "pending";
   const label = target.displayLabel || formatServerLabel(state.savedConfig, target) || platformBadge(target.target || target.provider);
   const tipPrefix = target.tooltip || formatServerTooltip(state.savedConfig, target) || label;
   const detail = target.detail || target.reason ? ` - ${target.detail || target.reason}` : "";
-  return `<span class="target-pill" data-status="${tone}" title="${escapeAttribute(`${tipPrefix} ${status}${detail}`)}">${escapeHtml(label)}: ${escapeHtml(status)}</span>`;
+  return `<span class="target-pill" data-status="${tone}" title="${escapeAttribute(`${tipPrefix} ${status}${detail}`)}">${icon ? serviceIconMarkup(target.provider || target.target) : ""}${escapeHtml(label)}: ${escapeHtml(status)}</span>`;
 }
 
 export function renderTargetPills(job = {}) {
@@ -489,7 +489,7 @@ export function syncHistoryActionLabel(entry = {}) {
 export function syncHistoryTargetPills(entry = {}) {
   const targets = normalizeTargetDispatchStates(state.savedConfig, entry);
   if (!targets.length) return `<span class="target-pill" data-status="pending">No target detail</span>`;
-  return targets.map((t) => formatTargetPill(t)).join("");
+  return targets.map((t) => formatTargetPill(t, { icon: true })).join("");
 }
 
 export function categorizeIssues(jobs = []) {
@@ -675,7 +675,7 @@ export function renderSyncHistory() {
           <div class="sync-job-meta">
             <div><span>Action</span><b>${escapeHtml(syncHistoryActionLabel(entry))}</b></div>
             <div><span>Media</span><b>${escapeHtml(entry.mediaType || "unknown")}</b></div>
-            <div><span>Source</span><b title="${escapeAttribute(formatServerTooltip(state.savedConfig, entrySourceRef(entry)))}">${escapeHtml(entrySourceLabel(entry))}</b></div>
+            <div><span>Source</span><b title="${escapeAttribute(formatServerTooltip(state.savedConfig, entrySourceRef(entry)))}">${serviceIconMarkup(String(entry.source || "").split("_")[0])}${escapeHtml(entrySourceLabel(entry))}</b></div>
             <div><span>Details</span><b>${escapeHtml(entry.details || "No details")}</b></div>
           </div>
           <div class="sync-target-row">${syncHistoryTargetPills(entry)}</div>

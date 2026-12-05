@@ -1,7 +1,7 @@
 (function () {
   var logo = document.getElementById("upgradeLogo");
   if (document.documentElement.classList.contains("light-mode") && logo) {
-    logo.src = "/plekt_header_logo_light.png?v=2.4.0.2.2";
+    logo.src = "/plekt_header_logo_light.png?v=2.4.0.2.3";
   }
   var fill = document.getElementById("upgradeFill");
   var label = document.getElementById("upgradeLabel");

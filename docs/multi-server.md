@@ -10,24 +10,46 @@ your own servers with ones friends share with you, including two or more servers
 of the same platform. Plekt keeps one watch history and resume state, even when
 each server has its own item IDs and different library contents.
 
-- **Choose your servers.** Sign in to Plex once and select your owned and
-  friend-shared servers. Sign in separately with your own account on each
+- **Choose your servers.** Sign in to Plex once and tick the libraries you want
+  on each owned and friend-shared server in the same dialog. Sign in separately with your own account on each
   Emby or Jellyfin server.
+- **Add Plex shares from your Plex server.** Each Plekt user connects one Plex
+  account. Every other server that account can reach, friend shares and other
+  owned servers, is grouped under your Plex server's **Shared Libraries**, for
+  example "Shared by Lasikie". Tick a library to add that server. Expanding the
+  main Plex server shows its connection summary, including monitored library
+  names for each connected share, for example "Lasikie: 3D Movies, Anime".
+  **This server** holds the main server's settings, **Libraries** holds its
+  monitored-library checklist, and **Shared Libraries** holds one card per other
+  server, laid out like the main server: a **Libraries** box and a **Sync settings**
+  box. A one-line **Notifications** box sits first. Signing in again lists the same servers with your current
+  libraries ticked.
 - **Keep linked and personal servers together.** A household user can keep a
   server linked by a Plekt administrator and add personal or friend-shared servers
   alongside it, including servers of the same platform.
 - **Decide what each server syncs.** Open **Settings → Media Servers → Add Media
-  Server**. Choose sync direction and monitored libraries for each server.
-  Bidirectional sync is the default. Use **Source only** to import activity from
-  a server while keeping Plekt's outbound changes on other servers.
+  Server** for Emby, Jellyfin, or your first Plex sign-in. Choose sync direction
+  and monitored libraries for each server.
+  **Two-way** sync is the default. Use **Send only** to import activity from a
+  server without writing anything to it, **Receive only** to write to a server
+  without taking changes from it, or **Monitor only** to sync nothing.
 - **Control where changes go.** Choose individual Force Sync targets. Configure
   Personal Rating Sync, Continue Watching and Next Up mirroring, and LAN pacing
   per server. Plex also has a per-server setting for historical watched sync.
   Friend-shared servers are excluded from Seerr availability checks by default
   and can be included per connection.
+- **Set up each server's plugin or webhook in its own card.** Every Emby and
+  Jellyfin card on Media Servers has a **Plugin & webhook** section for that server
+  only: its Plekt plugin version, an update notice when that server's plugin is
+  behind, a **Recheck** that asks only that server, its webhook URL (with
+  `server=<connectionId>` when two or more servers share a platform), and its
+  setup guide. The webhook secret is shared by all your servers, so rotating it from
+  any card updates every card. With two or more servers of a platform, each server's
+  "configured" confirmation is saved separately. The Plex card's **Notifications**
+  section explains that Plex needs no webhook.
 - **See which server an item came from.** When two or more servers of the same
-  platform are connected, Plekt shows server names in activity, statistics, and
-  links to the media apps. An offline or slow server has its own retry and
+  platform are connected, Plekt shows server names in activity, statistics,
+  Manual Watch review cards, and links to the media apps. An offline or slow server has its own retry and
   backoff, so the other connections can keep syncing.
 
 ## Capability chart
@@ -38,8 +60,8 @@ settings.
 
 | Capability | Plex | Emby | Jellyfin |
 | --- | --- | --- | --- |
-| Add multiple servers | ☑ One Plex sign-in | ☑ Sign in per server | ☑ Sign in per server |
-| Live Now Playing on shared servers | ☑ Plex notification WebSocket | ☑ Session polling | ☑ Session polling |
+| Add multiple servers | ☑ One Plex account; add shares from the Plex server's libraries | ☑ Sign in per server | ☑ Sign in per server |
+| Live Now Playing on shared servers | ☑ Plex notification WebSocket | ☑ Plekt plugin event feed (0.1.3 or later), otherwise session polling | ☑ Plekt plugin event feed (0.1.3 or later), otherwise session polling |
 | Sync watched and unwatched state | ☑ Both ways for movies and episodes | ☑ Both ways for movies and episodes | ☑ Both ways for movies and episodes |
 | Sync resume and Up Next | ☑ Both ways for movies and episodes | ☑ Both ways for movies and episodes | ☑ Both ways for movies and episodes |
 | Sync personal playlists | ☑ Both ways | ☑ Both ways | ☑ Both ways |
@@ -53,8 +75,10 @@ settings.
 - **Plex.** Shared connections get live playback through the notification
   WebSocket. Library polling picks up manual watched and unwatched changes.
   Owner session APIs, owner webhooks, and Tautulli history require owner access.
-- **Emby and Jellyfin.** Non-admin connections poll the signed-in user's sessions
-  and library. Jellyfin enables its unwatched polling fallback automatically
+- **Emby and Jellyfin.** When the owner runs Plekt plugin 0.1.3 or later, Plekt
+  pulls the signed-in user's playback events from it, so playback shows within
+  seconds. Non-admin connections also poll that user's sessions (every 30 seconds
+  without the plugin while a dashboard is open) and library. Jellyfin enables its unwatched polling fallback automatically
   for connections without a recent Plekt plugin webhook. On the tested
   versions, non-admin users could create and delete their own playlists even
   with content deletion disabled.
@@ -77,6 +101,19 @@ settings.
 - A local network emulation verified Plex URL refresh and failover, WebSocket
   reconnect, and HTTP polling during a WebSocket outage. A genuine off-LAN
   friend share and Plex Relay remain unverified.
+
+### One Plex account per Plekt user
+
+Plekt supports one Plex account per Plekt user. Once Plex is connected, Plex
+leaves **Add Media Server** and a sign-in with a different Plex account is
+rejected; signing in again with the same account still works. Manual Plex URL
+and token entry is only the first-time fallback. The Plex card shows the main
+server: the owned one, otherwise the earliest connected. Unticking every
+library of a share keeps it connected with nothing monitored; **Disconnect** in
+its section removes it. Signing in to Plex again with the same account keeps
+every server's settings and library choices and refreshes the sign-in on all
+of its shares. Existing setups that already hold two Plex accounts are
+left as they are.
 
 For the feature page, use the existing site template and link to the Media Servers
 setup guide. Useful capture candidates are the Media Servers list with two servers

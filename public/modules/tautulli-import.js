@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.4.0.2.2";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.3";
 import {
   PLEX_HISTORICAL_SYNC_LABEL,
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.4.0.2.2";
+} from "./plex-history-policy.js?v=2.4.0.2.3";
 
 let bound = false;
 let preview = null;
@@ -67,6 +67,7 @@ function updateActionState() {
   const config = state.savedConfig?.tautulli || {};
   const userId = el("tautulliUserId")?.value || config.userId || "";
   const ready = Boolean(config.configured);
+  if (el("tautulliLoadUsersButton")) el("tautulliLoadUsersButton").disabled = !ready;
   if (el("tautulliPreviewButton")) el("tautulliPreviewButton").disabled = previewPending || !ready || !userId;
   const hasImportableRecords = Boolean(preview && preview.result?.new !== 0);
   if (el("tautulliBackupButton")) el("tautulliBackupButton").disabled = backupPending || importPending || previewPending || !ready || !userId || !hasImportableRecords || backupDecision !== "pending";
@@ -381,7 +382,7 @@ function renderUsers(users = null, selected = "") {
     ? `<option value="">Choose a Tautulli user</option>${knownUsers.map((user) => `<option value="${String(user.id).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${String(user.name || user.id).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</option>`).join("")}`
     : selected
       ? `<option value="${String(selected).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">Saved Tautulli user</option>`
-      : `<option value="">Test the connection to load users</option>`;
+      : `<option value="">Load users to choose one</option>`;
   select.innerHTML = options;
   if (selected) select.value = selected;
   updateActionState();
@@ -395,7 +396,7 @@ function renderConfig({ selectedUserId = "" } = {}) {
     // field empty after reload, but make it clear that an existing key is
     // retained when the user saves without entering a replacement.
     apiKey.value = "";
-    apiKey.placeholder = config.configured ? "Saved API key — leave blank to keep it" : "Tautulli API key";
+    apiKey.placeholder = config.configured ? "Saved API key. Leave blank to keep it" : "Tautulli API key";
   }
   const apiKeyHint = el("tautulliApiKeyHint");
   if (apiKeyHint) apiKeyHint.textContent = config.configured
@@ -404,9 +405,15 @@ function renderConfig({ selectedUserId = "" } = {}) {
   renderUsers(knownUsers, selectedUserId || config.userId || "");
   renderPlexNotice();
   const ready = Boolean(config.configured);
+  // The live connection card and the one-time import card share one saved
+  // Tautulli connection, so both pills follow the same state.
   if (el("tautulliStatus")) {
     el("tautulliStatus").textContent = ready ? "Configured" : "Not configured";
     el("tautulliStatus").className = `status-pill ${ready ? "status-success" : "status-muted"}`;
+  }
+  if (el("tautulliImportConnectionStatus")) {
+    el("tautulliImportConnectionStatus").textContent = ready ? "Ready" : "Connect Tautulli first";
+    el("tautulliImportConnectionStatus").className = `status-pill ${ready ? "status-success" : "status-muted"}`;
   }
   updateActionState();
 }
@@ -430,14 +437,37 @@ async function fetchStatus() {
   const node = el("tautulliLastBackupStatus");
   if (node) node.textContent = latest ? `Last local backup: ${latest.name} (${new Date(latest.createdAt).toLocaleString()})` : "No local backup yet. One will be created automatically before import.";
 }
-async function testAndLoadUsers() {
+async function testConnection() {
   const body = { baseUrl: el("tautulliBaseUrl")?.value.trim(), apiKey: el("tautulliApiKey")?.value.trim() };
-  message("Testing Tautulli and loading users…");
+  message("Testing Tautulli…");
   const response = await fetch("/api/tautulli/test", { method: "POST", headers: headers(true), body: JSON.stringify(body) });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok) throw new Error(result.error || "Tautulli connection failed");
-  renderUsers(result.users || [], state.savedConfig?.tautulli?.userId || "");
-  message(`Connected to Tautulli${result.serverInfo?.version ? ` ${result.serverInfo.version}` : ""}. Choose a user, then save.`, "success");
+  // The test also returns the Tautulli users, which fill the one-time import's
+  // user list without a second request.
+  renderUsers(result.users || [], el("tautulliUserId")?.value || state.savedConfig?.tautulli?.userId || "");
+  message(`Connected to Tautulli${result.serverInfo?.version ? ` ${result.serverInfo.version}` : ""}. Save the connection to keep using it.`, "success");
+}
+// One-time import step 1: the users of the saved connection.
+async function loadSavedUsers() {
+  message("Loading Tautulli users…", "muted", "tautulliUserMessage");
+  const response = await fetch("/api/tautulli/users", { headers: headers() });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) throw new Error(result.error || "Could not load Tautulli users");
+  renderUsers(result.users || [], el("tautulliUserId")?.value || state.savedConfig?.tautulli?.userId || "");
+  message(`${(result.users || []).length} Tautulli user${(result.users || []).length === 1 ? "" : "s"} loaded. Choose whose history to import.`, "success", "tautulliUserMessage");
+}
+// Remembers the chosen import user with the saved connection, so it is still
+// selected after a reload. Only the user ID is sent; the saved URL and key stay.
+async function saveSelectedUser() {
+  updateActionState();
+  const userId = el("tautulliUserId")?.value || "";
+  if (!userId || !state.savedConfig?.tautulli?.configured || userId === state.savedConfig.tautulli.userId) return;
+  const response = await fetch("/api/config", { method: "POST", headers: headers(true), body: JSON.stringify({ tautulli: { userId } }) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || (result.details || []).join("; ") || "Could not remember the Tautulli user");
+  state.savedConfig = result.config || state.savedConfig;
+  if (state.savedConfig?.tautulli && !state.savedConfig.tautulli.userId) state.savedConfig.tautulli.userId = userId;
 }
 async function saveConnection(event) {
   event.preventDefault();
@@ -460,7 +490,7 @@ async function saveConnection(event) {
   }
   preview = null;
   renderConfig({ selectedUserId });
-  message("Tautulli connection details saved. You can choose a user and preview history later.", "success");
+  message("Tautulli connection saved. Plekt now uses it for the people you add from your server, Plex watch reviews and the one-time import.", "success");
   await loadStatus().catch(() => null);
 }
 async function previewImport() {
@@ -676,8 +706,9 @@ export function initTautulliImport(callbacks = {}) {
   if (bound) return;
   bound = true;
   el("tautulliConfigForm")?.addEventListener("submit", (event) => saveConnection(event).catch((error) => message(error.message, "error")));
-  el("tautulliTestButton")?.addEventListener("click", () => testAndLoadUsers().catch((error) => message(error.message, "error")));
-  el("tautulliUserId")?.addEventListener("change", updateActionState);
+  el("tautulliTestButton")?.addEventListener("click", () => testConnection().catch((error) => message(error.message, "error")));
+  el("tautulliLoadUsersButton")?.addEventListener("click", () => loadSavedUsers().catch((error) => message(error.message, "error", "tautulliUserMessage")));
+  el("tautulliUserId")?.addEventListener("change", () => saveSelectedUser().catch((error) => message(error.message, "error", "tautulliUserMessage")));
   el("tautulliPreviewButton")?.addEventListener("click", () => previewImport().catch((error) => message(error.message, "error", "tautulliPreviewMessage")));
   el("tautulliBackupButton")?.addEventListener("click", () => runBackup().catch((error) => message(error.message, "error", "tautulliBackupStatus")));
   el("tautulliSkipBackupButton")?.addEventListener("click", skipBackup);

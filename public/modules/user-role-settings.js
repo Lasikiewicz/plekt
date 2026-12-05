@@ -14,12 +14,8 @@ export const USER_ROLE_SECTIONS = Object.freeze([
   "account", "media-servers", "trakt", "netflix-import", "changelog",
 ]);
 
-// Extra sections for a user whose own Emby/Jellyfin server isn't the
-// administrator's: their plays arrive on their own webhook.
-export const OWN_WEBHOOK_SECTIONS = Object.freeze(["setup-guides", "webhook-secret"]);
-
 // Sections that exist only for the "user" viewer. Administrators keep Netflix
-// inside One Time Imports, so it is never listed twice for them.
+// inside One-time imports, so it is never listed twice for them.
 export const USER_ROLE_ONLY_SECTIONS = Object.freeze(["netflix-import"]);
 
 export function settingsViewer(classList) {
@@ -29,8 +25,17 @@ export function settingsViewer(classList) {
   return "admin";
 }
 
-export function userRoleSectionAllowed(sectionId, { ownWebhook = false } = {}) {
-  return USER_ROLE_SECTIONS.includes(sectionId) || (ownWebhook && OWN_WEBHOOK_SECTIONS.includes(sectionId));
+export function userRoleSectionAllowed(sectionId) {
+  return USER_ROLE_SECTIONS.includes(sectionId);
+}
+
+// Whether an Emby/Jellyfin card on Media Servers shows its "Plugin & webhook"
+// section (plugin status, webhook URL, shared secret, setup guide). Every viewer
+// except a signed-in user sees it; a signed-in user sees it only when their own
+// Emby/Jellyfin server isn't the administrator's, so their plays arrive on
+// their own webhook ("own-webhook-user", from /api/auth/status needsOwnWebhook).
+export function ownWebhookSetupAllowed(classList) {
+  return settingsViewer(classList) !== "user" || classList.contains("own-webhook-user");
 }
 
 function escapeText(value) {

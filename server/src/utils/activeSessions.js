@@ -32,7 +32,8 @@ function sessionIdentity(media = {}) {
   ].join(":");
 }
 
-function fromRow(row) {
+function fromRow(row, includePauseTransitions) {
+  const { embyPauseTransition, ...client } = storedClient(row);
   return {
     key: row.id,
     title: row.title || "Unknown media",
@@ -48,9 +49,56 @@ function fromRow(row) {
     posterUrl: row.poster_url || "",
     ids: parseJson(row.ids, {}) || {},
     event: row.event || "",
-    client: parseJson(row.client, { userName: "", deviceName: "" }) || { userName: "", deviceName: "" },
+    client,
+    ...(includePauseTransitions && embyPauseTransition ? { embyPauseTransition } : {}),
     updatedAt: Number(row.updated_at || 0),
   };
+}
+
+function storedClient(row = {}) {
+  const client = parseJson(row.client, null) || { userName: "", deviceName: "" };
+  if (row.source !== "emby" || client.embyPauseTransition) return client;
+  const state = embyPauseState(row.event);
+  return state === undefined ? client : {
+    ...client,
+    embyPauseTransition: {
+      paused: state,
+      observedAt: Number(row.updated_at || 0),
+      deviceId: client.deviceId,
+      deviceName: client.deviceName,
+      userName: client.userName,
+    },
+  };
+}
+
+function embyPauseState(event) {
+  const name = String(event || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (name === "playbackpause") return true;
+  if (name === "playbackunpause") return false;
+  return undefined;
+}
+
+function nextEmbyPauseTransition(media, client, previous, now) {
+  if (media.source !== "emby") return undefined;
+  const paused = embyPauseState(media.event);
+  const identity = {
+    sessionId: media.sessionId || "",
+    deviceId: client.deviceId,
+    deviceName: client.deviceName,
+    userName: client.userName,
+    itemId: media.itemId || "",
+  };
+  if (paused !== undefined) return { paused, observedAt: now, ...identity };
+  if (/^playback[^a-z0-9]*start$/i.test(media.event || "")) {
+    return { paused: false, observedAt: now, fromStart: true, ...identity };
+  }
+
+  const prior = storedClient(previous).embyPauseTransition;
+  if (!prior) return undefined;
+  const matchKeys = ["sessionId", "deviceId", "itemId", "userName"];
+  if (!prior.deviceId || !identity.deviceId) matchKeys.push("deviceName");
+  return matchKeys.some((key) => prior[key] && identity[key] &&
+    String(prior[key]).toLowerCase() !== String(identity[key]).toLowerCase()) ? undefined : prior;
 }
 
 function isSyntheticUpNextSession(media = {}) {
@@ -61,6 +109,7 @@ function isSyntheticUpNextSession(media = {}) {
 }
 
 const selectAllStmt = db.prepare("SELECT * FROM active_sessions ORDER BY updated_at DESC");
+const selectOneStmt = db.prepare("SELECT source, event, client, updated_at FROM active_sessions WHERE id = ?");
 const deleteStaleStmt = db.prepare("DELETE FROM active_sessions WHERE updated_at < ?");
 const selectDemoEpisodeStmt = db.prepare(`
   SELECT title, media_type, source, season, episode, poster_url, imdb_id, tmdb_id, tvdb_id, media_key
@@ -141,7 +190,7 @@ function refreshDemoSession(now) {
   });
 }
 
-export async function listActiveSessions() {
+export async function listActiveSessions({ includePauseTransitions = false } = {}) {
   const cutoff = Date.now() - activeSessionTtlMs();
   deleteStaleStmt.run(cutoff);
   // A normal active session expires when a connected player stops reporting.
@@ -160,7 +209,7 @@ export async function listActiveSessions() {
     }
     visibleRows.push(row);
   }
-  return visibleRows.map(fromRow);
+  return visibleRows.map((row) => fromRow(row, includePauseTransitions));
 }
 
 export async function upsertActiveSession(media) {
@@ -175,7 +224,15 @@ export async function upsertActiveSession(media) {
   const id = sessionIdentity(media);
   const connectionId = explicitSessionConnectionId(media) || resolveDefaultConnectionId(media.source);
   const serverId = String(media.serverId || media.server_id || "").trim();
-  const wasActive = Boolean(db.prepare("SELECT id FROM active_sessions WHERE id = ? LIMIT 1").get(id));
+  const previous = selectOneStmt.get(id);
+  const client = {
+    userName: media.user || "",
+    deviceName: media.device || media.deviceName || "",
+    deviceId: media.deviceId || "",
+    client: media.clientName || media.client?.client || media.client?.product || media.client?.platform || "",
+    version: media.clientVersion || media.client?.version || "",
+  };
+  const embyPauseTransition = nextEmbyPauseTransition(media, client, previous, now);
   upsertStmt.run({
     id,
     title: media.title || "Unknown media",
@@ -191,17 +248,11 @@ export async function upsertActiveSession(media) {
     poster_url: media.posterUrl || "",
     ids: toJson(media.ids || {}),
     event: media.event || "",
-    client: toJson({
-      userName: media.user || "",
-      deviceName: media.device || media.deviceName || "",
-      deviceId: media.deviceId || "",
-      client: media.clientName || media.client?.client || media.client?.product || media.client?.platform || "",
-      version: media.clientVersion || media.client?.version || "",
-    }),
+    client: toJson({ ...client, embyPauseTransition }),
     updated_at: now,
     expire_at: now + activeSessionTtlMs(),
   });
-  if (!wasActive || /start|resume|unpause/i.test(String(media.event || ""))) {
+  if (!previous || /start|resume|unpause/i.test(String(media.event || ""))) {
     const client = media.client && typeof media.client === "object" ? media.client : {};
     recordWatchAuditEvent({
       eventType: "playback_detected",
@@ -223,7 +274,7 @@ export async function upsertActiveSession(media) {
       deviceId: media.deviceId || client.deviceId,
       client: media.clientName || client.client || client.product || client.platform,
       clientVersion: media.clientVersion || client.version,
-      details: wasActive ? "Playback resumed on a known active session." : "Playback detected and active session opened.",
+      details: previous ? "Playback resumed on a known active session." : "Playback detected and active session opened.",
       payload: {
         progress: media.progress,
         offsetMs: media.offsetMs,

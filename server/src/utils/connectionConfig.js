@@ -4,6 +4,7 @@
 import { normalizeSyncRoles, normalizeAuthority, serverSyncRoles } from "./syncRoles.js";
 import { normalizeLibraryMonitoringProvider } from "./librarySelection.js";
 import { normalizePlexHistoricalWatchedSync, plexHistoricalWatchedSyncDefault } from "./tuning.js";
+import { plexRolesByConnectionId } from "./plexAccountLayout.js";
 
 export const MEDIA_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin"]);
 export const PACING_PROFILES = Object.freeze(["gentle", "standard", "fast"]);
@@ -402,6 +403,8 @@ export function publicConnectionsConfig(config = {}, activeConnections = []) {
   const allIds = new Set([...activeById.keys(), ...Object.keys(rawConnections)]);
   const seenPrimary = new Set();
   const result = {};
+  // Main Plex card and its nested shares (plexAccountLayout.js).
+  const plexRoles = plexRolesByConnectionId([...activeById.values()]);
 
   for (const id of allIds) {
     const active = activeById.get(id);
@@ -458,6 +461,8 @@ export function publicConnectionsConfig(config = {}, activeConnections = []) {
         authKind: String(active?.authKind || raw?.authKind || ""),
         linkedViaAdmin: false,
         isPrimary,
+        plexRole: plexRoles.get(id)?.plexRole || "",
+        plexMainConnectionId: plexRoles.get(id)?.plexMainConnectionId || "",
       };
     }
   }
@@ -680,4 +685,37 @@ export function getConnectionLibraryMonitoring(config = {}, connectionIdOrProvid
     return normalizeLibraryMonitoringProvider(config?.libraryMonitoring?.[provider]);
   }
   return normalizeLibraryMonitoringProvider({});
+}
+
+// Stored per-connection settings carry no URL or credential, so library
+// monitoring would report every non-primary connection as not connected.
+// Mark the enabled ones from their media_connections row (placeholders only;
+// publicLibraryMonitoringConfig never returns these fields).
+export function monitoringConnectionsWithRows(storedConnections, activeConnections = [], config = {}) {
+  const byId = new Map(activeConnections.filter((row) => row?.id && row.status !== "disabled").map((row) => [row.id, row]));
+  // Same primary rule as hydrateRuntimeConnections: the primary reads the provider-level selection.
+  const primaryIds = new Set();
+  const seen = new Set();
+  for (const row of byId.values()) {
+    const explicit = cleanString(config?.[row.provider]?.connectionId);
+    if (explicit ? explicit === row.id : !seen.has(row.provider)) primaryIds.add(row.id);
+    seen.add(row.provider);
+  }
+  const out = {};
+  for (const [id, entry] of Object.entries(storedConnections || {})) {
+    const row = byId.get(id);
+    out[id] = row && !entry?.disabled
+      ? {
+        ...entry,
+        provider: entry?.provider || row.provider,
+        serverId: entry?.serverId || row.serverId || "",
+        baseUrl: entry?.baseUrl || row.baseUrl || "",
+        userId: entry?.userId || row.remoteUserId || "",
+        isPrimary: primaryIds.has(id),
+        credential: "configured",
+        apiKey: "configured",
+      }
+      : entry;
+  }
+  return out;
 }

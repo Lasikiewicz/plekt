@@ -77,6 +77,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `manual-watch` | `handleManualWatch` | `routes/sync.js` |
 | `media-app-links` | `handleMediaAppLinks` | `routes/admin.js` |
 | `media-auth/emby/login`, `media-auth/jellyfin/login`, `media-auth/jellyfin/quick-connect/start`, `/^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i` | `handleEmbyLikeAuth` | `routes/mediaAuth.js` |
+| `media-auth/plex/shares`, `media-auth/plex/shares/connect` | `handlePlexShares` | `routes/plexShares.js` |
 | `media-auth/plex/start`, `/^media-auth\/plex\/[a-f\d-]+(?:\/(?:status\|server))?$/i` | `handlePlexAuth` | `routes/mediaAuth.js` |
 | `media-connections`, `/]+$/i` | `handleMediaConnections` | `routes/mediaAuth.js` |
 | `media-details` | `handleTmdbDetails` | `routes/metadata.js` |

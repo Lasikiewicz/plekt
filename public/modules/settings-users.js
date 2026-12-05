@@ -2,13 +2,13 @@
 // and runs the admin actions on each user (open, restart/stop/start, reset
 // password, sign out, disable/enable, rename, remove).
 
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.2.2";
-import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.4.0.2.2";
-import { updateAdminCredentials } from "./auth.js?v=2.4.0.2.2";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.2.2";
-import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.4.0.2.2";
-import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.4.0.2.2";
-import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.4.0.2.2";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.4.0.2.3";
+import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.4.0.2.3";
+import { updateAdminCredentials } from "./auth.js?v=2.4.0.2.3";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.4.0.2.3";
+import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.4.0.2.3";
+import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.4.0.2.3";
+import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.4.0.2.3";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _supervised = false;
@@ -70,18 +70,19 @@ function instanceSummary(user, supervised) {
 // (uptime or state) as the rightmost column,
 // role and access each sit in a fixed column in the same order, and empty cells
 // keep their space so the columns line up from card to card. A card with no
-// body keeps the same heading without the disclosure.
+// body keeps the same heading without the disclosure. The chevron sits at the
+// card's right edge, in space every heading reserves (styles.css).
 const _openCards = new Set();
 
 function userCardHead({ name, pills, detail, role, access }, disclosure) {
   const chevron = disclosure ? '<svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>' : "";
   return `
-              <span class="sync-heading-title user-card-name">${chevron}<p>${escapeHtml(name)}</p></span>
+              <span class="sync-heading-title user-card-name"><p>${escapeHtml(name)}</p></span>
               <span class="user-card-servers" data-user-card-servers></span>
               <span class="user-card-meta user-card-role">${escapeHtml(role || "")}</span>
               <span class="user-card-meta user-card-access">${escapeHtml(access || "")}</span>
               <span class="user-card-state">${pills}</span>
-              <span class="user-card-meta user-card-detail">${escapeHtml(detail || "")}</span>`;
+              <span class="user-card-meta user-card-detail">${escapeHtml(detail || "")}</span>${chevron}`;
 }
 
 function userCardDisclosure(key, head, bodyHtml) {

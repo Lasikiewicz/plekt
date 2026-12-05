@@ -1,6 +1,6 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.2";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { state } from "./state.js?v=2.4.0.2.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.3";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { state } from "./state.js?v=2.4.0.2.3";
 
 function hasSimklEpisodeOrderSkip(entry) {
   return Array.isArray(entry?.targetStates) && entry.targetStates.some(({ target, status, detail }) =>

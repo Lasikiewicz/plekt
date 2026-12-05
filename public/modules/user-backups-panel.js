@@ -1,8 +1,8 @@
 // Users page: the install administrator's full control of one user's
 // watch-history backups (shared backup destinations). Every call goes through
 // /u/<name>/api/watch-backups, so it runs in that user's own data and folder.
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.2.2";
-import { queueSectionsSave, readUserBackupSections, syncUserBackupSectionsToggle, userBackupSectionsHtml } from "./backup-sections.js?v=2.4.0.2.2";
+import { escapeAttribute, escapeHtml, formatDate, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
+import { queueSectionsSave, readUserBackupSections, syncUserBackupSectionsToggle, userBackupSectionsHtml } from "./backup-sections.js?v=2.4.0.2.3";
 
 let _authHeaders = () => ({});
 
@@ -82,7 +82,7 @@ function renderPanel(body, name, status, remoteGroups) {
     const rows = error
       ? `<p class="message" data-tone="error">${escapeHtml(error)}</p>`
       : files.length ? files.map((file) => fileRow(file, destination)).join("") : `<p class="muted-copy">No backups in this user's folder yet.</p>`;
-    return `<div class="user-backup-group"><b>${escapeHtml(destination.label || destination.type)}</b><span class="muted-copy">${escapeHtml(result)}</span>${rows}</div>`;
+    return `<div class="user-backup-group"><b>${serviceIconMarkup(destination.type)}${escapeHtml(destination.label || destination.type)}</b><span class="muted-copy">${escapeHtml(result)}</span>${rows}</div>`;
   }).join("");
   body.innerHTML = `
     <div class="user-option user-option-card">

@@ -10,8 +10,8 @@ export const PROVIDER_LABELS = Object.freeze({
 });
 
 const SYNC_ROLE_LABELS = Object.freeze({
-  bidirectional: "Bidirectional", source_only: "Source only",
-  destination_only: "Destination only", monitor: "Monitor only", custom: "Custom",
+  bidirectional: "Two-way", source_only: "Send only",
+  destination_only: "Receive only", monitor: "Monitor only", custom: "Custom",
 });
 const RETRYABLE_TARGETS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl"]);
 const SETTLED_STATUSES = new Set(["success", "skipped", "loop", "cancelled"]);
@@ -159,7 +159,7 @@ export function connectionOwnershipTag(conn) {
 
 /** Return the human-readable sync role label for a connection's sync preset. */
 export function connectionSyncRoleLabel(conn) {
-  return SYNC_ROLE_LABELS[cleanStr(conn?.sync?.preset).toLowerCase()] || "Bidirectional";
+  return SYNC_ROLE_LABELS[cleanStr(conn?.sync?.preset).toLowerCase()] || "Two-way";
 }
 
 function resolveTargetContext(config, target) {
@@ -210,7 +210,7 @@ export function normalizeAppLinksList(config, links) {
     const peerRef = { provider, target, connectionId, serverId, serverName, serverOwned, linkedViaAdmin: link.linkedViaAdmin ?? conn?.linkedViaAdmin };
     normalized.push({
       key, target, provider, connectionId, serverId, serverName, serverOwned, url: cleanStr(link.url),
-      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.4.0.2.2` : ""),
+      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.4.0.2.3` : ""),
       label: cleanStr(link.label) || providerDisplayName(provider),
       displayLabel: formatServerLabel(config, peerRef, { peerTargets: validLinks }),
       tooltip: formatServerTooltip(config, peerRef),

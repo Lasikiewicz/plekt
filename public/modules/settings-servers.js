@@ -1,44 +1,63 @@
 // Unified multi-server Settings UI (Decisions A2, A3, A4, #5):
 // dynamic server cards, "+ Add Media Server" picker, multi-select Plex OAuth
-// server picker, and per-server editor modal (rename, sync role, local pacing,
+// server picker, and per-server editor (rename, sync role, local pacing,
 // historical watched sync, Continue Watching/Next Up mirroring, Seerr check,
 // monitored libraries, connection/notification testing, and disconnect).
+// Plex shares nest in the main Plex card and editor (plex-shares.js). Each
+// card's plugin status, webhook URL, shared secret, and setup guide live in its
+// "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.4.0.2.2";
-import { buildAuthHeaders, getWebhookToken, isUserRoleSession } from "./auth.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, trapDialogKey } from "./utils.js?v=2.4.0.2.2";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.4.0.2.2";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.4.0.2.2";
-import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.2.2";
-import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.4.0.2.2";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.4.0.2.3";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.4.0.2.3";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.4.0.2.3";
+import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.2.3";
+import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.4.0.2.3";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.4.0.2.3";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.4.0.2.3";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.2.3";
 import {
   connectionOwnershipTag,
-  connectionSyncRoleLabel,
   findConnection,
   formatServerLabel,
   formatServerTooltip,
-  hasMultipleConnectionsForProvider,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.4.0.2.2";
+} from "./server-disambiguation.js?v=2.4.0.2.3";
+import {
+  collectShareConnectionPatches,
+  isPlexMainConnection,
+  isPlexShareConnection,
+  plexAccountConnected,
+  plexLibraryChecklistHtml,
+  plexPickerInitialTicks,
+  plexPickerIsReauth,
+  plexPickerSaveState,
+  plexPickerSelections,
+  plexShareConnections,
+  monitoredLibraryNames,
+  plexSharesLines,
+  renderPlexSharesSection,
+} from "./plex-shares.js?v=2.4.0.2.3";
 
 const SYNC_ROLE_OPTIONS = [
-  { value: "bidirectional", label: "Bidirectional (Source + Destination)" },
-  { value: "source_only", label: "Source only (read watches, never write)" },
-  { value: "destination_only", label: "Destination only (receive watches)" },
-  { value: "monitor", label: "Monitor only (no outbound or inbound sync)" },
+  { value: "bidirectional", label: "Two-way (watched, unwatched and progress sync both ways)" },
+  { value: "source_only", label: "Send only (watched, unwatched and progress go out, nothing comes in)" },
+  { value: "destination_only", label: "Receive only (watched, unwatched and progress come in, nothing goes out)" },
+  { value: "monitor", label: "Monitor only (nothing syncs in either direction)" },
 ];
 
 const ADD_SERVER_ITEMS = [
-  { id: "plex", name: "Plex", description: "Sign in with Plex and pick one or more owned or shared servers" },
-  { id: "emby", name: "Emby", description: "Connect an Emby server with your URL and account" },
-  { id: "jellyfin", name: "Jellyfin", description: "Connect a Jellyfin server with Quick Connect or account sign-in" },
+  { id: "plex", icon: "plex", name: "Plex", description: "Sign in with Plex and pick one or more owned or shared servers" },
+  { id: "emby", icon: "emby", name: "Emby", description: "Connect an Emby server with your URL and account" },
+  { id: "jellyfin", icon: "jellyfin", name: "Jellyfin", description: "Connect a Jellyfin server with Quick Connect or account sign-in" },
 ];
 
 let _cb = {};
 let plexConnectFlow = 0;
 let jellyfinConnectFlow = 0;
+let renderedServerSession;
 
 export function initSettingsServers(callbacks = {}) {
   _cb = callbacks;
@@ -62,16 +81,6 @@ function isSupervisedView() {
   return document.documentElement.classList.contains("supervised-child") && !isUserRoleSession();
 }
 
-function displayHost(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || "").trim());
-    if (/\.plex\.direct$/i.test(parsed.hostname)) return "";
-    return `${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
-  } catch {
-    return "";
-  }
-}
-
 function serverStatusBadge(conn, config) {
   const rawStatus = String(conn.raw?.status || "").toLowerCase();
   const disabled = Boolean(conn.raw?.disabled || rawStatus === "disabled");
@@ -89,76 +98,83 @@ function librarySummaryText(conn, config) {
   const mon = monitoringStateForTarget(conn.connectionId, config);
   if (!mon?.connected) return "";
   if (mon.serverMismatch) return "Libraries need review";
-  const count = mon.selectedIds?.length || 0;
-  if (!count) return "0 libraries monitored";
-  return `${count} ${count === 1 ? "library" : "libraries"} monitored`;
+  const names = monitoredLibraryNames(config, conn.connectionId);
+  if (!names.length) return (mon.selectedIds?.length || 0) ? `${mon.selectedIds.length} selected` : "None";
+  return names.join(", ");
 }
 
-function buildWebhookUrlHint(conn, config) {
-  if (conn.provider === "plex") return "";
-  const origin = window.location.origin.replace(/\/+$/, "");
-  const pathPrefix = window.location.pathname.match(/^\/u\/[^/]+/)?.[0] || "";
-  const token = getWebhookToken?.() || state.savedConfig?.webhookToken || "";
-  const params = new URLSearchParams();
-  if (token) params.set("token", token);
-  if (hasMultipleConnectionsForProvider(config, conn.provider) && conn.connectionId && !conn.connectionId.startsWith("legacy:")) {
-    params.set("server", conn.connectionId);
+const SERVER_CHEVRON_SVG = '<svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
+
+function serverSummaryAddress(conn) {
+  if (!conn.baseUrl || conn.linkedViaAdmin) return "";
+  try {
+    const url = new URL(conn.baseUrl);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    return `${url.host}${url.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return "";
   }
-  const query = params.toString();
-  return `${origin}${pathPrefix}/api/webhook${query ? `?${query}` : ""}`;
 }
 
-function renderServerCard(conn, config) {
-  const label = formatServerLabel(config, conn);
+export function renderServerSummary(conn, config) {
+  const platform = providerDisplayName(conn.provider);
+  const label = conn.serverName || platform;
+  const shareCount = !conn.linkedViaAdmin && (isPlexMainConnection(conn) || conn.connectionId === "legacy:plex")
+    ? plexShareConnections(config, conn.connectionId).length
+    : null;
+  const identityDetails = [
+    serverSummaryAddress(conn),
+    shareCount === null ? "" : `${shareCount} connected ${shareCount === 1 ? "share" : "shares"}`,
+  ].filter(Boolean).join(" · ");
   const tooltip = formatServerTooltip(config, conn);
   const status = serverStatusBadge(conn, config);
-  const ownership = connectionOwnershipTag(conn);
-  const syncRole = connectionSyncRoleLabel(conn);
-  const host = displayHost(conn.baseUrl);
-  const libs = librarySummaryText(conn, config);
-  const idAttr = escapeAttribute(conn.connectionId);
-  const supervised = isSupervisedView();
-  const readOnly = Boolean(conn.linkedViaAdmin);
-  const metaParts = [
-    providerDisplayName(conn.provider),
-    ownership,
-    conn.remoteUsername ? `Account: ${conn.remoteUsername}` : "",
-    !readOnly && host ? host : "",
-  ].filter(Boolean);
-  const subParts = [
-    `Sync: ${syncRole}`,
-    libs,
-  ].filter(Boolean);
-
+  const plugin = conn.provider === "plex" ? "Automatic notifications"
+    : conn.linkedViaAdmin ? "" : serverPluginLabel(conn.connectionId);
   return `
-    <article class="media-server-card${readOnly ? " media-server-card--linked" : ""}" data-connection-id="${idAttr}" data-provider="${escapeAttribute(conn.provider)}">
-      <div class="media-server-card-head">
-        <div class="media-server-card-title-row">
-          <span class="media-server-card-icon-wrap" aria-hidden="true">${platformIconMarkup(conn.provider, "media-server-card-icon")}</span>
-          <div class="media-server-card-titles">
-            <h3 class="media-server-card-name" title="${escapeAttribute(tooltip)}">${escapeHtml(label)}</h3>
-            <span class="media-server-card-meta">${escapeHtml(metaParts.join(" · "))}</span>
-          </div>
-        </div>
-        <span class="status-dot ${status.tone}">${escapeHtml(status.label)}</span>
+    <span class="media-server-card-provider" ${platform === label ? 'aria-hidden="true"' : `role="img" aria-label="${escapeAttribute(platform)}"`} title="${escapeAttribute(platform)}">${platformIconMarkup(conn.provider, "user-card-server-icon")}</span>
+    <span class="media-server-card-identity">
+      <span class="media-server-card-name" title="${escapeAttribute(tooltip)}">${escapeHtml(label)}</span>
+      ${identityDetails ? `<span class="media-server-card-meta"><span class="media-server-card-address">${escapeHtml(identityDetails)}</span></span>` : ""}
+    </span>
+    <span class="media-server-card-plugin"${conn.provider === "plex" || !plugin ? "" : ` data-media-server-plugin="${escapeAttribute(conn.connectionId)}"`}>${escapeHtml(plugin)}</span>
+    <span class="media-server-card-state"><span class="status-dot ${status.tone}">${escapeHtml(status.label)}</span></span>
+    ${SERVER_CHEVRON_SVG}`;
+}
+
+function renderServerConnectionRows(conn, config) {
+  const libs = librarySummaryText(conn, config);
+  const shares = isPlexMainConnection(conn) ? plexSharesLines(config, conn.connectionId) : [];
+  const address = conn.linkedViaAdmin ? "" : conn.baseUrl;
+  return `
+    <div class="link-row">
+      <span class="link-provider">${serviceIconMarkup(conn.provider)}${escapeHtml(providerDisplayName(conn.provider))}</span>
+      <span class="link-remote">${escapeHtml(conn.remoteUsername || conn.serverName || providerDisplayName(conn.provider))}${address ? `<span class="link-server">${escapeHtml(address)}</span>` : ""}</span>
+      <span class="user-card-meta">${escapeHtml(connectionOwnershipTag(conn))}</span>
+    </div>
+    ${libs ? `<div class="link-row"><span class="link-provider">Libraries</span><span class="link-remote">${escapeHtml(libs)}</span></div>` : ""}
+    ${shares.length ? `<div class="link-row"><span class="link-provider">Plex shares</span><span class="link-remote">${shares.map((item) => `<span class="server-editor-share-line">${escapeHtml(item)}</span>`).join("")}</span></div>` : ""}`;
+}
+
+// Marks Emby/Jellyfin cards with a Plugin & webhook section, so legacy Webhooks
+// links (settings-shell.js) can open the first one.
+function webhookSectionAttr(conn) {
+  return conn.provider !== "plex" && serverPluginSectionVisible(conn) ? " data-webhook-section" : "";
+}
+
+/** One collapsible row per server, with the editor mounted on demand. */
+function renderServerCard(conn, config) {
+  const idAttr = escapeAttribute(conn.connectionId);
+  return `
+    <div class="settings-row" data-server-row="${idAttr}">
+      <div class="settings-row-main">
+        <article class="glass-panel p-section settings-card tool-section-card media-server-card" data-connection-id="${idAttr}" data-provider="${escapeAttribute(conn.provider)}"${webhookSectionAttr(conn)}>
+          <details class="user-card-details" data-server-details="${idAttr}">
+            <summary class="user-card-head user-card-summary">${renderServerSummary(conn, config)}</summary>
+            <div class="media-server-card-body" data-server-editor-host></div>
+          </details>
+        </article>
       </div>
-      <div class="media-server-card-details">
-        <span class="media-server-card-summary">${escapeHtml(subParts.join(" · "))}</span>
-        ${readOnly ? `<p class="media-server-card-note">${linkedConnectionCardNote(conn, { supervised })}</p>` : ""}
-        <p class="message media-server-card-status" role="status" aria-live="polite" data-server-card-status="${idAttr}"></p>
-      </div>
-      <div class="media-server-card-actions">
-        ${readOnly ? `
-          <span class="media-server-readonly-tag">Read-only</span>
-          <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-server-action="configure" data-connection-id="${idAttr}">Libraries</button>
-        ` : `
-          <button type="button" class="button-primary sync-action-btn sync-tool-button" data-server-action="configure" data-connection-id="${idAttr}">Configure</button>
-          <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-server-action="test" data-connection-id="${idAttr}">Test</button>
-          <button type="button" class="button-danger sync-action-btn sync-tool-button" data-server-action="disconnect" data-connection-id="${idAttr}">Disconnect</button>
-        `}
-      </div>
-    </article>
-  `;
+    </div>`;
 }
 
 export function renderUnifiedMediaServers() {
@@ -179,24 +195,25 @@ export function renderUnifiedMediaServers() {
     list.dataset.bound = "true";
     list.addEventListener("click", (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target) return;
-      if (target.closest("[data-add-first-server]")) {
-        openAddServerPicker();
-        return;
-      }
-      const button = target.closest("[data-server-action]");
-      if (!button) return;
-      const action = button.dataset.serverAction;
-      const connectionId = button.dataset.connectionId || "";
-      if (!connectionId) return;
-      if (action === "configure") openServerEditor(connectionId);
-      else if (action === "test") void runQuickServerTest(connectionId, button);
-      else if (action === "disconnect") void confirmAndDisconnect(connectionId);
+      if (target?.closest("[data-add-first-server]")) openAddServerPicker();
     });
+    // Each server row mounts its editor the first time it opens and unmounts when it closes.
+    list.addEventListener("toggle", (event) => {
+      const details = event.target;
+      if (!(details instanceof HTMLDetailsElement) || !details.dataset.serverDetails) return;
+      if (details.open) mountServerEditor(details.dataset.serverDetails, details);
+      else details.querySelector("[data-server-editor-host]")?.replaceChildren();
+    }, true);
   }
 
+  const session = settingsSessionKey();
+  if (renderedServerSession !== session) {
+    list.replaceChildren();
+    renderedServerSession = session;
+  }
   const config = state.savedConfig || {};
-  const connections = listConfiguredConnections(config);
+  // A connected Plex share has no card of its own; the main Plex card lists it.
+  const connections = listConfiguredConnections(config).filter((conn) => !isPlexShareConnection(conn));
   if (!connections.length) {
     list.innerHTML = `
       <div class="media-servers-empty">
@@ -208,30 +225,27 @@ export function renderUnifiedMediaServers() {
     return;
   }
 
-  list.innerHTML = connections.map((conn) => renderServerCard(conn, config)).join("");
-}
-
-async function runQuickServerTest(connectionId, button) {
-  const config = state.savedConfig || {};
-  const conn = findConnection(config, connectionId);
-  if (!conn) return;
-  const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(connectionId) : connectionId;
-  const statusEl = document.querySelector(`[data-server-card-status="${escaped}"]`);
-  const setCardStatus = (text, tone = "muted") => {
-    if (!statusEl) return;
-    statusEl.textContent = text;
-    statusEl.dataset.tone = tone;
-  };
-  if (button) button.disabled = true;
-  setCardStatus("Testing connection…", "muted");
-  try {
-    const result = await testConnectionById(conn.provider, conn.connectionId);
-    setCardStatus(result, "success");
-  } catch (error) {
-    setCardStatus(`✘ ${error?.message || "Connection failed."}`, "error");
-  } finally {
-    if (button) button.disabled = false;
-  }
+  list.querySelector(":scope > .media-servers-empty")?.remove();
+  // Configuration refreshes also run after library saves. Keep open editors in
+  // place so those updates do not discard other form changes or close a row.
+  const rows = new Map(Array.from(list.children, (row) => [row.dataset.serverRow, row]));
+  connections.forEach((conn, index) => {
+    const existing = rows.get(conn.connectionId);
+    const position = list.children[index];
+    if (!existing) {
+      const markup = renderServerCard(conn, config);
+      if (position) position.insertAdjacentHTML("beforebegin", markup);
+      else list.insertAdjacentHTML("beforeend", markup);
+      return;
+    }
+    if (existing !== position) list.insertBefore(existing, position || null);
+    existing.querySelector("summary").innerHTML = renderServerSummary(conn, config);
+    existing.querySelector(".media-server-card")?.toggleAttribute?.("data-webhook-section", Boolean(webhookSectionAttr(conn)));
+    const connectionRows = existing.querySelector("[data-server-connection-rows]");
+    if (connectionRows) connectionRows.innerHTML = renderServerConnectionRows(conn, config);
+    rows.delete(conn.connectionId);
+  });
+  rows.forEach((row) => row.remove());
 }
 
 async function testConnectionById(provider, connectionId, overrides = {}) {
@@ -309,75 +323,81 @@ async function confirmAndDisconnect(connectionId) {
   }
 }
 
-export function renderPlexServerPicker(ui, flowId, account, servers = [], { connectedServerIds = [] } = {}) {
+export function renderPlexServerPicker(ui, flowId, account, servers = []) {
   const fields = ui.dialog.querySelector(".settings-modal-fields");
   if (!fields) throw new Error("Plex server selection is unavailable");
   if (!servers.length) throw new Error("This Plex account has no accessible media servers.");
 
-  const connectedSet = new Set((connectedServerIds || []).map(String));
+  // Decision 19: servers and their libraries are chosen together. Re-authenticate
+  // pre-ticks connected servers with their current libraries.
+  const reauth = plexPickerIsReauth(servers);
+  const ticks = plexPickerInitialTicks(servers);
+  ui.setStatus(reauth
+    ? "Plex account verified. Your connected servers and libraries are ticked."
+    : "Plex account verified. Choose the servers and libraries Plekt monitors.", "success");
   fields.innerHTML = `
     <div class="plex-account-summary">
       <b>${escapeHtml(account?.username || "Plex account")}</b>
-      <span>Select one or more Plex servers to connect. Existing Plex connections are kept.</span>
+      <span>${reauth
+        ? "Check the servers and libraries Plekt monitors, then save to refresh the sign-in for all your Plex servers. Unticking every library of a server keeps it connected with nothing monitored."
+        : "Tick the libraries Plekt should monitor. Ticking a library on a server connects that server."}</span>
     </div>
-    <p class="message" data-tone="success">Plex account verified. Choose the servers you want to add.</p>
-    <div class="plex-server-multiselect" role="group" aria-label="Available Plex servers">
-      ${servers.map((server) => {
-        const machineId = String(server.machineIdentifier || "");
-        const already = Boolean(server.alreadyConnected || connectedSet.has(machineId));
-        return `
-          <label class="plex-server-option${already ? " is-already-connected" : ""}">
-            <input type="checkbox" data-plex-machine-check value="${escapeAttribute(machineId)}" />
-            <span class="plex-server-option-copy">
-              <span class="plex-server-option-name">${escapeHtml(server.name || "Plex Media Server")}</span>
-              <span class="plex-server-option-meta">
-                <span>${server.owned ? "Owned" : "Shared"}</span>
-                ${already ? `<span class="status-dot status-ready">Already connected</span>` : ""}
-              </span>
-            </span>
-          </label>
-        `;
-      }).join("")}
+    <div class="plex-picker-servers" role="group" aria-label="Plex servers and libraries">
+      ${servers.map((server) => `
+        <section class="plex-share-group plex-picker-server" data-plex-picker-server="${escapeAttribute(server.machineIdentifier)}">
+          <header class="plex-share-group-head">
+            <div class="plex-share-group-titles">
+              <h4 class="plex-share-group-title">${escapeHtml(server.name || "Plex Media Server")}</h4>
+              <span class="plex-share-group-meta">${escapeHtml(server.owned ? "Owned" : (server.ownerName ? `Shared by ${server.ownerName}` : "Shared"))}</span>
+            </div>
+            ${server.alreadyConnected ? `<span class="status-dot status-ready">Connected</span>` : ""}
+          </header>
+          ${plexLibraryChecklistHtml(server, { checkAttr: "data-plex-picker-library", selected: ticks.get(server.machineIdentifier) })}
+        </section>
+      `).join("")}
     </div>
     <div class="plex-server-picker-actions">
-      <button type="button" class="button-primary" data-plex-connect-selected disabled>Connect selected servers</button>
+      <button type="button" class="button-primary" data-plex-connect-selected disabled></button>
     </div>
   `;
 
   const submitBtn = fields.querySelector("[data-plex-connect-selected]");
-  const checkboxes = [...fields.querySelectorAll("[data-plex-machine-check]")];
   const syncButton = () => {
-    const count = checkboxes.filter((input) => input.checked).length;
-    if (!submitBtn) return;
-    submitBtn.disabled = count === 0;
-    submitBtn.textContent = count === 0
-      ? "Connect selected servers"
-      : `Connect ${count} ${count === 1 ? "server" : "servers"}`;
+    const saveState = plexPickerSaveState(servers, ticks);
+    submitBtn.disabled = !saveState.enabled;
+    submitBtn.textContent = saveState.label;
   };
-  checkboxes.forEach((input) => input.addEventListener("change", syncButton));
+  fields.querySelectorAll("[data-plex-picker-library]").forEach((input) => input.addEventListener("change", () => {
+    const id = input.closest("[data-plex-picker-server]")?.dataset.plexPickerServer;
+    const set = ticks.get(id);
+    if (!set) return;
+    if (input.checked) set.add(String(input.value));
+    else set.delete(String(input.value));
+    syncButton();
+  }));
   syncButton();
 
-  submitBtn?.addEventListener("click", async () => {
-    const machineIdentifiers = checkboxes.filter((input) => input.checked).map((input) => input.value).filter(Boolean);
-    if (!machineIdentifiers.length) return;
+  submitBtn.addEventListener("click", async () => {
+    const selections = plexPickerSelections(servers, ticks);
     ui.setBusy(true);
     submitBtn.disabled = true;
-    ui.setStatus(`Verifying ${machineIdentifiers.length} selected Plex ${machineIdentifiers.length === 1 ? "server" : "servers"}…`, "muted");
+    ui.setStatus(reauth ? "Saving and refreshing your Plex sign-in…" : "Verifying the selected Plex servers…", "muted");
     try {
       const response = await fetch(`/api/media-auth/plex/${encodeURIComponent(flowId)}/server`, {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ machineIdentifiers }),
+        body: JSON.stringify({ selections }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.ok) throw new Error(body.error || "Plex server verification failed");
       await reloadSettingsConfig?.();
       ui.close();
       const count = Array.isArray(body.connections) ? body.connections.length : 1;
+      const who = body.connection?.remoteUsername || account?.username || "the verified account";
       setMessage(
-        count > 1
-          ? `Connected ${count} Plex servers as ${body.connection?.remoteUsername || account?.username || "the verified account"}.`
-          : `Connected Plex (${body.connection?.serverName || "server"}) as ${body.connection?.remoteUsername || account?.username || "the verified account"}.`,
+        reauth
+          ? `Plex sign-in refreshed as ${who}.`
+          : count > 1 ? `Connected ${count} Plex servers as ${who}.` : `Connected Plex (${body.connection?.serverName || "server"}) as ${who}.`,
         "success",
       );
     } catch (error) {
@@ -426,7 +446,7 @@ export async function connectPlexAccount(ui) {
     if (response.status === 410 || body.status === "expired") throw new Error("Plex sign-in expired. Start again.");
     if (!response.ok) throw new Error(body.error || "Plex sign-in check failed");
     if (body.status === "authorised") {
-      renderPlexServerPicker(ui, start.flowId, body.account, body.servers, { connectedServerIds: body.connectedServerIds || start.connectedServerIds || [] });
+      renderPlexServerPicker(ui, start.flowId, body.account, body.servers);
       return;
     }
   }
@@ -505,11 +525,36 @@ export async function connectJellyfinAccount(ui) {
   if (flowActive()) throw new Error("Jellyfin Quick Connect expired. Start again.");
 }
 
+// One Plex account per Plekt user: once Plex is connected it leaves this list,
+// and other servers on the account are added from the Plex server's libraries.
+export function addServerItems(config = state.savedConfig) {
+  return plexAccountConnected(config) ? ADD_SERVER_ITEMS.filter((item) => item.id !== "plex") : ADD_SERVER_ITEMS;
+}
+
+// Re-authenticate has no manual fields, so its help explains the sign-in
+// rather than how to find a Plex URL and token.
+export const PLEX_REAUTH_HELP_HTML = `
+  <p class="tool-accordion-desc">Choose <b>Connect Plex account</b> and sign in with the Plex account that is already connected. Plekt supports one Plex account per Plekt user.</p>
+  <p class="tool-accordion-desc">After you sign in, every server on the account is listed with its libraries. Your connected servers and libraries are ticked; change them if you like, then save to refresh the sign-in for all of them.</p>
+  <p class="tool-accordion-desc">If the sign-in window does not open, allow pop-ups for Plekt and try again.</p>
+`;
+
+// Plex setup dialog mode (decisions 12 and 16): "manual_and_account" for a
+// first Plex connection, "account_only" once Plex is connected (Re-authenticate
+// signs in with the Plex account only), and "manual" when media account
+// sign-in is disabled, where the manual URL and token is the only way in.
+export function plexSetupMode(config = state.savedConfig) {
+  if (!config?.mediaAuthEnabled) return "manual";
+  return plexAccountConnected(config) ? "account_only" : "manual_and_account";
+}
+
 export function openAddServerPicker() {
   openSettingsPickerModal({
     title: "Add Media Server",
-    intro: "Choose a platform to add a server. You can connect multiple servers of the same platform.",
-    items: ADD_SERVER_ITEMS,
+    intro: plexAccountConnected()
+      ? "Choose a platform to add a server. To add another Plex server, tick its libraries in your Plex server's Configure."
+      : "Choose a platform to add a server. You can connect multiple servers of the same platform.",
+    items: addServerItems(),
     onPick: (provider) => openAddServerModal(provider),
   });
 }
@@ -526,7 +571,12 @@ export function openAddServerModal(provider, { existingBaseUrl = "" } = {}) {
 
   let fields = [];
   let leadingAction;
-  if (normalized === "plex") {
+  // Manual Plex URL and token is only the first-time fallback; once Plex is
+  // connected, re-authenticating goes through the Plex account only.
+  const plexAccountOnly = normalized === "plex" && plexSetupMode(state.savedConfig) === "account_only";
+  if (plexAccountOnly) {
+    leadingAction = { label: "Connect Plex account", onClick: connectPlexAccount };
+  } else if (normalized === "plex") {
     fields = [
       { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:32400", help: "Address Plekt uses to reach Plex.", optionalGroup: accountFlow },
       { key: "token", label: "Token", secret: true, placeholder: "Plex token", optionalGroup: accountFlow },
@@ -555,6 +605,17 @@ export function openAddServerModal(provider, { existingBaseUrl = "" } = {}) {
     return;
   }
 
+  if (plexAccountOnly) {
+    openSettingsEditModal({
+      title: "Re-authenticate Plex",
+      fields,
+      leadingAction,
+      hideSave: true,
+      helpHtml: PLEX_REAUTH_HELP_HTML,
+    });
+    return;
+  }
+
   openSettingsEditModal({
     title: `Add ${label} Server`,
     fields,
@@ -578,28 +639,37 @@ export function openAddServerModal(provider, { existingBaseUrl = "" } = {}) {
   });
 }
 
-function closeActiveServerEditor() {
-  document.querySelectorAll(".settings-modal-overlay").forEach((el) => {
-    if (typeof el._settingsClose === "function") el._settingsClose();
-    else el.remove();
-  });
+function serverDetailsElement(connectionId) {
+  return document.querySelector(`details[data-server-details="${CSS.escape(connectionId)}"]`);
 }
 
+/** Expands the server row, or opens its editor in guided setup. */
 export function openServerEditor(connectionId) {
+  const details = serverDetailsElement(connectionId);
+  const visibleRow = details && !details.closest(".hidden, [hidden]") ? details : null;
+  if (visibleRow) visibleRow.open = true;
+  mountServerEditor(connectionId, visibleRow);
+}
+
+// The guided setup wizard mounts the same editor with { onboarding: true }: its
+// webhook/plugin section is left out (the wizard's Plugins step owns it)
+// and its monitored-libraries checklist saves each tick straight away.
+export function mountServerEditor(connectionId, details, { onboarding = false } = {}) {
+  const inline = Boolean(details);
+  const host = inline ? details.querySelector("[data-server-editor-host]") : document.body;
+  if (!host || host.querySelector(":scope > .server-editor-inline")) return;
   const config = state.savedConfig || {};
   const conn = findConnection(config, connectionId);
   if (!conn) return;
-  closeActiveServerEditor();
+  if (!inline) {
+    for (const overlay of document.querySelectorAll(".settings-modal-overlay")) overlay._settingsClose?.();
+  }
 
   const opener = document.activeElement;
   const label = formatServerLabel(config, conn);
   const platformLabel = providerDisplayName(conn.provider);
-  const ownership = connectionOwnershipTag(conn);
-  const status = serverStatusBadge(conn, config);
   const readOnly = Boolean(conn.linkedViaAdmin);
   const supervised = isSupervisedView();
-  const webhookUrl = buildWebhookUrlHint(conn, config);
-  const multiForPlatform = hasMultipleConnectionsForProvider(config, conn.provider);
   const fastLocalChecked = conn.pacing?.fastLocal === true
     || (conn.pacing?.fastLocal == null && conn.pacing?.profile === "fast");
   const historicalChecked = conn.historicalWatchedSync !== null
@@ -614,34 +684,33 @@ export function openServerEditor(connectionId) {
     : `Mirror ${platformLabel} Continue Watching`;
 
   const overlay = document.createElement("div");
-  overlay.className = "edit-dialog-overlay settings-modal-overlay";
+  overlay.className = inline ? "server-editor-inline" : "edit-dialog-overlay settings-modal-overlay";
+  const sectionOpen = inline ? "" : " open";
   overlay.innerHTML = `
-    <div class="edit-dialog settings-modal server-editor-modal" role="dialog" aria-modal="true" aria-label="Configure ${escapeAttribute(label)}">
+    <div class="server-editor-panel${inline ? "" : " edit-dialog settings-modal server-editor-modal"}" ${inline ? 'role="region"' : 'role="dialog" aria-modal="true"'} aria-label="Configure ${escapeAttribute(label)}">
+      ${inline ? "" : `
       <header class="settings-modal-head">
-        <div class="server-editor-head-title">
-          <span class="media-server-card-icon-wrap" aria-hidden="true">${platformIconMarkup(conn.provider, "media-server-card-icon")}</span>
-          <div>
-            <h3>${escapeHtml(label)}</h3>
-            <span class="server-editor-subtitle">${escapeHtml(platformLabel)} · ${escapeHtml(ownership)}</span>
-          </div>
-        </div>
+        <h3>${escapeHtml(label)}</h3>
         <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
-      </header>
-      <div class="settings-modal-body server-editor-body">
-        <div class="server-editor-meta-box">
-          <div class="server-editor-meta-row">
-            <span class="status-dot ${status.tone}">${escapeHtml(status.label)}</span>
-            ${conn.remoteUsername ? `<span class="server-editor-meta-item">Account: <b>${escapeHtml(conn.remoteUsername)}</b></span>` : ""}
-            ${!readOnly && conn.baseUrl ? `<span class="server-editor-meta-item">URL: <code>${escapeHtml(conn.baseUrl)}</code></span>` : ""}
-          </div>
-          ${readOnly ? `<p class="server-editor-linked-note">${linkedConnectionCardNote(conn, { supervised })}</p>` : `
-            <div class="server-editor-meta-actions">
-              <button type="button" class="button-ghost button-small" data-editor-reauth>Re-authenticate</button>
+      </header>`}
+      <div class="server-editor-body${inline ? "" : " settings-modal-body"}">
+        <div class="user-setup-links">
+          <p class="message server-editor-status" role="status" aria-live="polite" data-tone="muted"></p>
+          <div class="setup-group">
+            <div class="setup-group-head">
+              <b>Connection</b>
+              ${readOnly ? `<span>${linkedConnectionCardNote(conn, { supervised })}</span>` : `<button type="button" class="link-button" data-editor-reauth>Re-authenticate</button>`}
             </div>
-          `}
+            <div class="link-list" data-server-connection-rows>${renderServerConnectionRows(conn, config)}</div>
+          </div>
         </div>
 
+        <div class="server-editor-sections">
+        ${!onboarding && conn.provider === "plex" ? renderServerPluginSection(conn, config) : ""}
         ${!readOnly ? `
+          <details class="sync-tool-details user-options-details server-editor-box server-editor-box--settings"${sectionOpen}>
+          <summary class="accordion-header"><div class="sync-tool-summary-title">${SERVER_CHEVRON_SVG}<b>This server</b></div></summary>
+          <div class="server-editor-settings">
           <div class="server-editor-section">
             <label class="settings-modal-field">
               <span class="settings-modal-field-label">
@@ -721,43 +790,40 @@ export function openServerEditor(connectionId) {
               </label>
             ` : ""}
           </div>
-
-          ${webhookUrl ? `
-            <div class="server-editor-section server-editor-webhook">
-              <div class="settings-modal-field-label">
-                <span class="settings-modal-field-title">Webhook URL</span>
-                <span class="settings-field-help">${multiForPlatform ? `Includes <code>?server=${escapeHtml(conn.connectionId)}</code> to target this specific ${escapeHtml(platformLabel)} server.` : `Paste into ${escapeHtml(platformLabel)} plugin or webhook settings.`}</span>
-              </div>
-              <div class="copy-field">
-                <input class="field" type="text" readonly value="${escapeAttribute(webhookUrl)}" aria-label="Webhook URL for ${escapeAttribute(label)}" data-editor-webhook-url />
-                <button type="button" class="button-ghost button-small" data-editor-copy-webhook>Copy</button>
-              </div>
-            </div>
-          ` : ""}
+          </div>
+          </details>
         ` : ""}
 
-        <div class="server-editor-libraries" data-editor-libraries></div>
+          <details class="sync-tool-details user-options-details server-editor-box server-editor-box--libraries"${sectionOpen}>
+            <summary class="accordion-header"><div class="sync-tool-summary-title">${SERVER_CHEVRON_SVG}<b>Libraries</b></div></summary>
+            <div class="server-editor-box-body"><div class="settings-modal-field server-editor-libraries server-editor-field-box" data-editor-libraries></div></div>
+          </details>
+          ${!readOnly && (isPlexMainConnection(conn) || conn.connectionId === "legacy:plex") ? `
+          <details class="sync-tool-details user-options-details server-editor-box server-editor-box--shares"${sectionOpen}>
+            <summary class="accordion-header"><div class="sync-tool-summary-title">${SERVER_CHEVRON_SVG}<b>Shared Libraries</b></div><span>Other Plex servers on this account. Tick a library to add that server.</span></summary>
+            <div class="server-editor-plex-shares" data-editor-plex-shares></div>
+          </details>` : ""}
+          ${onboarding || conn.provider === "plex" ? "" : renderServerPluginSection(conn, config)}
+        </div>
       </div>
 
-      <p class="settings-modal-status message" role="status" aria-live="polite" data-tone="muted"></p>
-      <footer class="settings-modal-foot">
-        ${readOnly ? "" : `<button class="button-danger server-editor-disconnect" type="button" data-editor-disconnect>Disconnect</button>`}
+      ${readOnly && inline ? "" : `<footer class="server-editor-actions${inline ? "" : " settings-modal-foot"}">
+        ${readOnly ? "" : `<button class="button-danger sync-action-btn sync-tool-button server-editor-disconnect" type="button" data-editor-disconnect>Disconnect</button>`}
         <div class="settings-modal-actions">
-          ${readOnly ? "" : `<button class="button-ghost" type="button" data-editor-test>Test Connection</button>`}
-          ${!readOnly && conn.provider === "plex" ? `<button class="button-ghost" type="button" data-editor-test-plex-ws>Test Plex Notifications</button>` : ""}
-          <button class="button-ghost settings-modal-cancel" type="button">${readOnly ? "Close" : "Cancel"}</button>
-          ${readOnly ? "" : `<button class="button-primary" type="button" data-editor-save>Save</button>`}
+          ${readOnly ? "" : `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-editor-test>Test Connection</button>`}
+          ${!readOnly && conn.provider === "plex" ? `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-editor-test-plex-ws>Test Plex Notifications</button>` : ""}
+          <button class="button-ghost sync-action-btn sync-tool-button settings-modal-cancel" type="button">${readOnly ? "Close" : "Cancel"}</button>
+          ${readOnly ? "" : `<button class="button-primary sync-action-btn sync-tool-button" type="button" data-editor-save>Save</button>`}
         </div>
-      </footer>
+      </footer>`}
     </div>
   `;
 
-  const dialog = overlay.querySelector(".server-editor-modal");
-  const statusEl = overlay.querySelector(".settings-modal-status");
+  const dialog = overlay.querySelector(".server-editor-panel");
+  const statusEl = overlay.querySelector(".server-editor-status");
   const setStatus = (text, tone = "muted") => {
     statusEl.textContent = text || "";
     statusEl.dataset.tone = tone;
-    statusEl.className = `settings-modal-status message ${tone}`;
   };
   const setBusy = (busy) => {
     dialog.querySelectorAll("[data-editor-save], [data-editor-test], [data-editor-test-plex-ws], [data-editor-disconnect], [data-editor-reauth]")
@@ -766,32 +832,28 @@ export function openServerEditor(connectionId) {
 
   const onKeydown = (event) => trapDialogKey(event, overlay, close);
   function close() {
-    document.removeEventListener("keydown", onKeydown, true);
+    if (!inline) document.removeEventListener("keydown", onKeydown, true);
+    const wasMounted = overlay.isConnected;
     overlay.remove();
-    if (opener && opener.isConnected !== false) opener.focus?.();
+    if (inline && wasMounted) {
+      details.open = false;
+      details.querySelector("summary")?.focus();
+    } else if (!inline && opener?.isConnected) {
+      opener.focus?.();
+    }
   }
-  overlay._settingsClose = close;
 
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
+  if (!inline) {
+    overlay._settingsClose = close;
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
+    document.addEventListener("keydown", onKeydown, true);
+  }
   overlay.querySelector(".settings-modal-close")?.addEventListener("click", close);
   overlay.querySelector(".settings-modal-cancel")?.addEventListener("click", close);
-  document.addEventListener("keydown", onKeydown, true);
 
   overlay.querySelector("[data-editor-reauth]")?.addEventListener("click", () => {
     close();
     openAddServerModal(conn.provider, { existingBaseUrl: conn.baseUrl || "" });
-  });
-
-  overlay.querySelector("[data-editor-copy-webhook]")?.addEventListener("click", async () => {
-    const input = overlay.querySelector("[data-editor-webhook-url]");
-    if (!input) return;
-    try {
-      await navigator.clipboard.writeText(input.value);
-      setStatus("Webhook URL copied.", "success");
-    } catch {
-      input.select();
-      setStatus("Select the webhook URL and copy it.", "muted");
-    }
   });
 
   overlay.querySelector("[data-editor-watchlist]")?.addEventListener("change", async (event) => {
@@ -872,7 +934,7 @@ export function openServerEditor(connectionId) {
       const response = await fetch("/api/config", {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ connections: { [conn.connectionId]: connPatch } }),
+        body: JSON.stringify({ connections: { ...collectShareConnectionPatches(overlay), [conn.connectionId]: connPatch } }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -889,11 +951,21 @@ export function openServerEditor(connectionId) {
     }
   });
 
-  document.body.appendChild(overlay);
+  host.appendChild(overlay);
+  if (!onboarding) mountServerPluginSection(overlay);
   const libHost = overlay.querySelector("[data-editor-libraries]");
   if (libHost) {
-    renderLibraryMonitoringForConnection(libHost, conn.connectionId, config, { autoLoad: true, mode: "disclosure" });
+    // The Libraries section contains the checklist directly.
+    if (onboarding) libHost.setAttribute("data-library-monitoring-autosave", "");
+    renderLibraryMonitoringForConnection(libHost, conn.connectionId, config, { autoLoad: true, mode: "inline" });
   }
-  const firstControl = dialog.querySelector("[data-editor-field], .settings-modal-cancel, .settings-modal-close");
-  firstControl?.focus?.({ preventScroll: true });
+  const sharesHost = overlay.querySelector("[data-editor-plex-shares]");
+  if (sharesHost) {
+    void renderPlexSharesSection(sharesHost, {
+      syncRoleOptions: SYNC_ROLE_OPTIONS,
+      reloadConfig: () => reloadSettingsConfig?.(),
+      onDisconnect: (shareId) => confirmAndDisconnect(shareId),
+    });
+  }
+  if (!inline) dialog.querySelector(".settings-modal-close")?.focus({ preventScroll: true });
 }

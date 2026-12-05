@@ -19,6 +19,7 @@ What syncs with Emby, in which direction and how you sign in, is in the
 | `server/src/scheduled.js` | `syncRecentlyResumableFromEmby`, `syncRecentlyNextUpFromEmby` - catch-up polling |
 | `server/src/utils/liveSessions.js` | Polls `/Sessions` for Now Playing |
 | `public/modules/help-content.js` | `embyCredentialGuide()`, `embyWebhookSetup()` - in-app setup guides |
+| `public/modules/server-plugin-webhook.js` | Each Emby card's **Plugin & webhook** section: plugin status, update notice, Recheck, webhook URL, shared secret, setup guide |
 
 ## Emby plugin
 
@@ -31,8 +32,8 @@ and runtime-tested on Emby Server 4.10.1.0; other server versions are unverified
 1. Download `Emby.Plugin.Plekt.dll` from [Releases](https://github.com/Lasikiewicz/emby-plugin-plekt/releases).
 2. Copy it into Emby's `plugins` folder (`/config/plugins` inside the linuxserver.io Docker
    container; otherwise the plugins folder in Emby's program data directory), then restart Emby Server.
-3. Open **Settings → Plugins → Plekt**, paste the complete webhook address from
-   **Plekt → Settings → Media Servers → Webhooks**, including its token, and save.
+3. Open **Settings → Plugins → Plekt**, paste the complete webhook address from that server's
+   **Plugin & webhook** section in **Plekt → Settings → Media servers**, including its token, and save.
 4. In Docker, use Plekt's reachable LAN address or hostname, not `localhost` or `127.0.0.1`.
 5. Disable any built-in Emby webhook posting to the same Plekt server to avoid duplicate events.
 
@@ -40,7 +41,7 @@ If you added someone in Plekt through **Settings → Users → Add from server**
 
 For someone using their own Plekt webhook, choose their Emby user in an **Additional user** field (up to five) and paste their full Plekt webhook URL into the matching **webhook address** field. Each additional URL receives only the selected user's events. This requires a plugin build containing multi-user support.
 
-**Plugin update notice.** The Plekt Emby plugin reports its version with each event (plugin v0.1.2 and later). Plekt compares it against the newest release on GitHub, checked at most once a day. When the plugin is older, or when a server confirmed as **Plugin - Connected** sends events too old to carry a version, Plekt shows **Emby Plugin Update Available** in the sidebar above the sync status (**Emby / Jellyfin Plugin Updates Available** when both are behind), which opens **Settings > Webhooks**. That page and the Emby card in **Settings > Media Servers** show the update with a **View release** link and a **Plugin Update Guide** link to [plekt.net/docs/update-emby-jellyfin-plugin](https://plekt.net/docs/update-emby-jellyfin-plugin/), and opening **Settings > Webhooks** checks for new plugin releases straight away. The setup rows on **Settings > Webhooks** show the installed version from the latest event, for example **Plugin v0.1.2 - Connected**. When no event has reported a version yet, opening **Settings > Webhooks** asks the connected server which plugin version it has loaded. After updating, select **Recheck** on the notice: Plekt asks the server which plugin version it has loaded and clears the notice if it is current (restart the server first, since a replaced plugin loads only on restart). Otherwise the notice clears on the next event from the updated plugin. Dismissing the sidebar notice hides it until the next plugin release. Webhook setups that do not use the plugin never see it.
+**Plugin update notice.** The Plekt Emby plugin reports its version with each event (plugin v0.1.2 and later). Plekt compares it against the newest release on GitHub, checked at most once a day. When a connected server reports an installed version older than the published release, Plekt shows **Emby Plugin Update Available** in the sidebar above the sync status (**Emby / Jellyfin Plugin Updates Available** when both are behind). The current event-feed version takes precedence over older webhook reports for that server. The notice opens **Settings → Media servers**. Each Emby row shows its installed version when known. Open the server and expand **Plugin & webhook** to see whether an update applies to that server, with the **View release** and [Plugin Update Guide](https://plekt.net/docs/update-emby-jellyfin-plugin/) links. Opening Media servers checks for releases and refreshes each connected server's installed version at most once every five minutes. After updating and restarting Emby Server, select **Recheck** in that server's section for an immediate check; it asks only that server, and the row label updates with the result. Plekt clears the notice when the loaded version is current, or on the next event from the updated plugin. Dismissing the sidebar notice hides it until the next plugin release. Webhook setups that do not use the plugin never see it.
 
 Each release includes a SHA-256 file for download verification. The plugin is not in Emby's
 plugin catalog, so installation and updates are manual. To update, replace the DLL and restart
@@ -137,7 +138,7 @@ already marked watched. See [webhooks.md](webhooks.md#rewatch-detection).
 Unlike Plex, Emby **does** send mark-unplayed events, so unwatch propagation works
 purely through the webhook - no extra listener is needed.
 
-To check that a manual mark reaches Plekt, use the Test button next to "Plugin configured" or "Webhook configured" in Settings > Webhooks
+To check that a manual mark reaches Plekt, use **Test** in the setup guide inside the Emby server's **Plugin & webhook** section under **Settings → Media servers**
 (see [webhooks.md](webhooks.md#webhook-delivery-test)). It works with either sender. Jellyfin has the same test.
 
 ## Inbound: scheduler polling
@@ -148,7 +149,23 @@ per-server backoff and a 5-minute `403` cooldown so restricted or unreachable se
 stall other connections. Set up the plugin or playback
 webhooks for prompt detection; idle polling is a fallback for missed activity, whether
 or not a plugin/webhook is configured (and is the primary live path for friend-shared
-servers without webhooks). The dashboard refreshes its cached view every 10 seconds.
+servers without webhooks). While a dashboard is open, a connection that delivered no plugin or
+webhook event to this Plekt user in the last 7 days (for example a server shared with you, whose owner's
+plugin posts only to the owner's Plekt) is checked every 30 seconds while idle instead of
+every 5 minutes; other connections keep the 5-minute idle check. The dashboard refreshes its
+cached view every 10 seconds.
+When the server's Plekt plugin has the user event feed (Emby plugin 0.1.3 or later, not yet released),
+Plekt instead long-polls `/Plekt/Events` with this connection's own sign-in and processes
+the events like webhooks, so a shared server reports playback within seconds with no
+setup by its owner; connections whose webhooks already reach this Plekt keep using them.
+A server without the feed (`404`) or with it turned off by the owner keeps the polling
+above and is checked again every 30 minutes. On a `404` Plekt also checks whether the
+plugin is installed at all: `GET /web/ConfigurationPages` with the connection's token lists
+the Plekt plugin by its PluginId `b4cf9a7c-ddb5-46b0-8223-ab2048d33e0b` (by the name Plekt only
+for an entry without a PluginId) for any signed-in user, without its version. Settings then
+shows **Plugin installed by owner - update needed** or **Polling** (see
+[settings.md](settings.md) "How updates arrive"). See [now-playing.md](now-playing.md)
+"Plugin event feed".
 Plugins and playback webhooks can report activity sooner; polling remains enabled to
 recover missed events and reconcile session state. See
 [Now Playing](now-playing.md). The separate catch-up sync

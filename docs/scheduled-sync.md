@@ -115,7 +115,7 @@ An exception after a recovery snapshot also finishes failed. Cancellation stays 
 
 Force Sync is a canonical replay from Plekt history. It never imports a watched item
 that exists only on a connected server, and it never writes to a server whose watched
-library scan failed. Source-only and monitor-only sync roles are scanned for information
+library scan failed. **Send only** and **Monitor only** sync roles are scanned for information
 but are excluded from outbound writes. Force Sync, Full Sync Watchstates, backup restore,
 and rebuild operations use one owner-scoped SQLite operation marker, so they cannot run
 concurrently. Inbound callbacks received during an authoritative operation are suppressed
@@ -304,7 +304,7 @@ membership and selection revision before dispatch.
 
 ## What it does each run
 
-1. **Live session tracking** (this feeds Now Playing) - **runs independently of the minute scheduler**, every 10 seconds while active, 5 minutes while idle, or 30 seconds after a failed poll. Plugins/playback webhooks provide prompt events; idle polling recovers missed activity without continuous requests:
+1. **Live session tracking** (this feeds Now Playing) - **runs independently of the minute scheduler**, every 10 seconds while active, 5 minutes while idle, or 30 seconds after a failed poll. While a dashboard is open, Emby/Jellyfin connections that delivered no plugin or webhook event to that user in 7 days are also checked every 30 seconds while idle ([now-playing.md](now-playing.md)). Plugins/playback webhooks provide prompt events; idle polling recovers missed activity without continuous requests:
    - `fetchLiveSessions(config)` polls the configured servers for what's playing now.
    - `buildCacheRow()` shapes each session; `upsertLiveTrackingCache()` writes them
      to the `live_tracking_cache` SQLite table.

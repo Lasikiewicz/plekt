@@ -46,7 +46,8 @@ test("held scan stays visible on refresh, escapes titles, and sends the reviewed
     assert.match(rows.innerHTML, /Approve these removals/);
     assert.match(rows.innerHTML, /Dismiss and keep ratings/);
     assert.match(rows.innerHTML, /&lt;img/);
-    assert.doesNotMatch(rows.innerHTML, /<img/);
+    // The only images allowed are the provider icons; titles stay text.
+    assert.doesNotMatch(rows.innerHTML, /<img(?! class="settings-service-icon" )/);
     assert.match(rows.innerHTML, /Simkl/);
     assert.match(rows.innerHTML, /Held: would add watched history/);
     assert.match(rows.innerHTML, /Watch date changed/);

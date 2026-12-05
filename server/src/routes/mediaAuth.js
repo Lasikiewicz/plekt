@@ -3,8 +3,10 @@ import { isSameOriginBrowserRequest, requireAdmin } from "../utils/auth.js";
 import { db, parseJson, toJson, writeAuditLog } from "../db.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
-import { disableStoredLegacyCredential, loadMediaConfig, mediaAccountAuthEnabled } from "../utils/configStore.js";
-import { assertSafeOutboundUrl, fetchWithTimeout } from "../utils/outbound.js";
+import { disableStoredLegacyCredential, loadMediaConfig, mediaAccountAuthEnabled, saveConnectionLibraryMonitoring } from "../utils/configStore.js";
+import { getProviderLibrarySelection, validateLibrarySelectionSave } from "../utils/librarySelection.js";
+import { discoverPlexResourceLibraries, plexLibraryConfig, plexResourceId, verifyPlexServer } from "../utils/plexServerLibraries.js";
+import { fetchWithTimeout } from "../utils/outbound.js";
 import {
   authoriseAuthFlow,
   completeAuthFlow,
@@ -20,11 +22,13 @@ import {
   getPlexPrivateKey,
   getReusableAuthorisedAuthFlow,
   listMediaConnections,
+  refreshMediaConnectionCredentials,
   resolveDefaultConnectionId,
   saveMediaConnection,
 } from "../utils/mediaConnectionRepo.js";
 import { createPlexPin, plexAuthUrl, plexClientHeaders, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
+import { plexAccountConflict, plexAccountConflictMessage } from "../utils/plexAccountLayout.js";
 import { authenticateEmbyLike, initiateJellyfinQuickConnect, jellyfinQuickConnectEnabled, logoutEmbyLike, pollJellyfinQuickConnect } from "../utils/embyLikeAuth.js";
 import { clearEmptyAppLinksCache } from "./admin.js";
 import { clearSeerrMediaStatusCache } from "../utils/mediaAppLinks.js";
@@ -68,45 +72,80 @@ function connectedPlexServerIds() {
   )];
 }
 
-function publicServers(resources, connectedIds = []) {
-  const connectedSet = new Set(connectedIds);
-  return resources
-    .map((server) => {
-      const machineIdentifier = String(server.clientIdentifier || server.machineIdentifier || "");
-      return {
-        machineIdentifier,
-        name: String(server.name || "Plex Media Server"),
-        owned: Boolean(server.owned),
-        alreadyConnected: connectedSet.has(machineIdentifier),
-      };
-    })
-    .filter((server) => server.machineIdentifier);
+// One Plex account per Plekt user: a sign-in with another Plex account is
+// refused; the same account re-authenticating is allowed.
+function rejectOtherPlexAccount(res, accountId) {
+  const conflict = plexAccountConflict(listMediaConnections({ provider: "plex" }), accountId);
+  if (!conflict) return false;
+  sendJson(res, { error: plexAccountConflictMessage(conflict), code: "PLEX_ACCOUNT_MISMATCH" }, 409);
+  return true;
 }
 
-function connectionUris(server) {
-  const connections = server.connections || server.Connection || [];
-  return connections.map((item) => String(item.uri || "")).filter(Boolean).sort((a, b) => {
-    const rank = (uri) => (uri.startsWith("https:") ? 0 : 1);
-    return rank(a) - rank(b);
+// Re-authenticating the same Plex account updates that server's existing
+// connection in place (decision 18), so its id, settings, library selection
+// and history stay attached. Matches on server and plex.tv account id.
+export function existingPlexConnectionId(serverId, accountId) {
+  const match = listMediaConnections({ provider: "plex" })
+    .find((conn) => conn.serverId === String(serverId || "") && String(conn.remoteUserId) === String(accountId || ""));
+  return match?.id || undefined;
+}
+
+// On re-auth, every other connection of the same Plex account (shares not
+// ticked in the picker) gets the fresh account credential, and its server
+// token when plex.tv returned one.
+export function refreshPlexAccountShares({ accountId, savedIds, resources, credential, authKind, accessTokenExpiresAt, remoteUsername }) {
+  for (const conn of listMediaConnections({ provider: "plex" })) {
+    if (String(conn.remoteUserId) !== String(accountId) || savedIds.has(conn.id)) continue;
+    const resource = resources.find((server) => String(server.clientIdentifier || server.machineIdentifier || "") === conn.serverId);
+    const serverToken = String(resource?.accessToken || resource?.access_token || "");
+    refreshMediaConnectionCredentials(conn.id, { credential, serverCredential: serverToken || null, authKind, accessTokenExpiresAt, remoteUsername });
+  }
+}
+
+// Decision 19: the sign-in dialog lists every server on the account with its
+// libraries. Servers this account already has connected carry their current
+// library selection so the dialog can pre-tick it. Owned servers come first.
+export async function plexPickerServers(resources, accountId, accountToken) {
+  const config = await loadMediaConfig();
+  const servers = await Promise.all(resources.map(async (server) => {
+    const machineIdentifier = plexResourceId(server);
+    if (!machineIdentifier) return null;
+    const connectionId = existingPlexConnectionId(machineIdentifier, accountId) || "";
+    const discovered = await discoverPlexResourceLibraries(server, accountToken);
+    const selectedIds = connectionId ? getProviderLibrarySelection(config, connectionId).selectedIds.map(String) : [];
+    return {
+      machineIdentifier,
+      name: String(server.name || "Plex Media Server"),
+      owned: Boolean(server.owned),
+      ownerName: server.owned ? "" : String(server.sourceTitle || "").trim(),
+      alreadyConnected: Boolean(connectionId),
+      connectionId,
+      libraries: discovered.libraries,
+      selectedIds,
+      error: discovered.error,
+    };
+  }));
+  return servers.filter(Boolean).sort((a, b) => {
+    if (a.owned !== b.owned) return a.owned ? -1 : 1;
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.machineIdentifier.localeCompare(b.machineIdentifier);
   });
 }
 
-export async function verifyPlexServer(server, token) {
-  const expected = String(server.clientIdentifier || server.machineIdentifier || "");
-  let lastError = new Error("Plex server has no usable connection URI");
-  for (const uri of connectionUris(server)) {
-    try {
-      const baseUrl = assertSafeOutboundUrl(uri, { label: "Plex server URL" }).toString().replace(/\/$/, "");
-      const response = await fetchWithTimeout(`${baseUrl}/identity`, { headers: { Accept: "application/json", "X-Plex-Token": token } });
-      if (!response.ok) { lastError = new Error(`Plex identity check failed with HTTP ${response.status}`); continue; }
-      const body = await response.json();
-      const actual = String(body?.MediaContainer?.machineIdentifier || body?.machineIdentifier || "");
-      if (actual !== expected) { lastError = new Error("Plex server identity did not match the selected machine"); continue; }
-      return { baseUrl, serverId: actual, serverName: String(server.name || "Plex Media Server") };
-    } catch (error) { lastError = error; }
+// Normalizes the dialog's per-server library choices: Map(machineIdentifier ->
+// selected library ids), or null when the request uses plain server ids.
+function normalizeSelections(raw) {
+  if (!Array.isArray(raw)) return null;
+  const map = new Map();
+  for (const entry of raw) {
+    const id = String(entry?.machineIdentifier || "").trim();
+    if (!id || !Array.isArray(entry?.selectedIds)) continue;
+    map.set(id, [...new Set(entry.selectedIds.map((value) => String(value ?? "").trim()).filter(Boolean))]);
   }
-  throw lastError;
+  return map;
 }
+
+// Moved to utils/plexServerLibraries.js; re-exported for existing importers.
+export { verifyPlexServer };
 
 function readRawProviderSection(provider) {
   const row = db.prepare("SELECT data FROM settings WHERE id = ?").get(SETTINGS_ID);
@@ -273,10 +312,11 @@ export async function handlePlexAuth(req, res, path) {
       if (!authoriseAuthFlow(flow.id, fingerprint, token)) return sendJson(res, { error: "Authentication flow could not be authorised" }, 409);
     }
     const [account, resources] = await Promise.all([plexAccount(device, token), plexResources(device, token)]);
+    if (rejectOtherPlexAccount(res, account.id)) return;
     return sendJson(res, {
       status: "authorised",
       account: { id: account.id, username: account.username },
-      servers: publicServers(resources, connectedServerIds),
+      servers: await plexPickerServers(resources, account.id, token),
       connectedServerIds,
     });
   }
@@ -284,15 +324,22 @@ export async function handlePlexAuth(req, res, path) {
   if (req.method !== "POST") return methodNotAllowed(res);
   if (flow.status !== "authorised") return sendJson(res, { error: "Plex authentication is not complete" }, 409);
   const body = await readJson(req);
-  const requestedIds = Array.isArray(body.machineIdentifiers)
+  const selections = normalizeSelections(body.selections);
+  let requestedIds = Array.isArray(body.machineIdentifiers)
     ? [...new Set(body.machineIdentifiers.map((id) => String(id || "").trim()).filter(Boolean))]
     : (String(body.machineIdentifier || "").trim() ? [String(body.machineIdentifier).trim()] : []);
-  if (!requestedIds.length) {
+  if (!selections && !requestedIds.length) {
     return sendJson(res, { error: "At least one Plex server machineIdentifier is required" }, 400);
   }
 
   const device = flow.flowKind === "plex_legacy_pin" ? getPlexLegacyAuthDevice() : getOrCreatePlexAuthDevice();
   const [account, resources] = await Promise.all([plexAccount(device, flow.secret), plexResources(device, flow.secret)]);
+  if (selections) {
+    // Saved: servers this account already has connected (their selection may be
+    // empty, decision 13) and other servers with at least one library ticked.
+    requestedIds = [...selections].filter(([id, ids]) => ids.length || existingPlexConnectionId(id, account.id)).map(([id]) => id);
+    if (!requestedIds.length) return sendJson(res, { error: "Tick at least one library to connect a Plex server." }, 400);
+  }
   const selectedServers = [];
   for (const machineIdentifier of requestedIds) {
     const selected = resources.find((server) => String(server.clientIdentifier || server.machineIdentifier || "") === machineIdentifier);
@@ -304,10 +351,27 @@ export async function handlePlexAuth(req, res, path) {
   for (const selected of selectedServers) {
     const serverCredential = String(selected.accessToken || selected.access_token || flow.secret);
     const verified = await verifyPlexServer(selected, serverCredential);
+    // Library ids are checked against the live server before anything is saved.
+    let librarySelection = null;
+    if (selections) {
+      try {
+        ({ selection: librarySelection } = await validateLibrarySelectionSave({
+          provider: "plex",
+          providerConfig: plexLibraryConfig(verified, serverCredential),
+          requestedIds: selections.get(plexResourceId(selected)) || [],
+          currentMonitoring: {},
+          expectedServerId: verified.serverId,
+        }));
+      } catch (error) {
+        const status = Number(error?.status) || 502;
+        return sendJson(res, { error: `${verified.serverName}: ${error?.message || "could not check its libraries"}`, ...(error?.code ? { code: error.code } : {}) }, status);
+      }
+    }
     verifiedServers.push({
       selected,
       serverCredential,
       verified,
+      librarySelection,
     });
   }
 
@@ -317,11 +381,17 @@ export async function handlePlexAuth(req, res, path) {
     writeAuditLog("media-auth.plex.shared-account-blocked", { ip: req.ip || req.socket?.remoteAddress, detail: { flowId: flow.id } });
     return sendJson(res, { error: "This Plex account is already connected to another Plekt user. Each Plekt user needs their own Plex account, otherwise their watch history would mix." }, 409);
   }
+  if (rejectOtherPlexAccount(res, account.id)) {
+    writeAuditLog("media-auth.plex.second-account-blocked", { ip: req.ip || req.socket?.remoteAddress, detail: { flowId: flow.id } });
+    return;
+  }
 
   const keepFlowOpen = body.keepFlowOpen === true;
   const connections = [];
   db.transaction(() => {
     const prior = captureExistingPrimary("plex", legacyConfig.plex);
+    // Looked up before the legacy row below can supersede a same-server row.
+    const reuseIds = new Map(verifiedServers.map(({ verified }) => [verified.serverId, existingPlexConnectionId(verified.serverId, account.id)]));
     if (legacyConfig.plex?.token && verifiedServers[0]) {
       const firstVerified = verifiedServers[0].verified;
       saveMediaConnection({
@@ -340,8 +410,9 @@ export async function handlePlexAuth(req, res, path) {
     }
     const managedJwt = flow.secret.split(".").length === 3;
     const expiresAt = managedJwt ? plexTokenExpiresAt(flow.secret) : null;
-    for (const { selected, serverCredential, verified } of verifiedServers) {
+    for (const { selected, serverCredential, verified, librarySelection } of verifiedServers) {
       const connection = saveMediaConnection({
+        id: reuseIds.get(verified.serverId),
         provider: "plex",
         ...verified,
         authDeviceId: flow.authDeviceId,
@@ -354,12 +425,22 @@ export async function handlePlexAuth(req, res, path) {
         serverOwned: typeof selected.owned === "boolean" ? selected.owned : null,
         lastValidatedAt: Date.now(),
       });
+      if (librarySelection) saveConnectionLibraryMonitoring(connection.id, librarySelection, { provider: "plex" });
       connections.push(connection);
       writeAuditLog("media-auth.plex.connected", {
         ip: req.ip || req.socket?.remoteAddress,
         detail: { connectionId: connection.id, serverId: connection.serverId },
       });
     }
+    refreshPlexAccountShares({
+      accountId: account.id,
+      savedIds: new Set(connections.map((conn) => conn.id)),
+      resources,
+      credential: flow.secret,
+      authKind: managedJwt ? "plex_jwt" : "plex_legacy",
+      accessTokenExpiresAt: expiresAt,
+      remoteUsername: account.username,
+    });
     finalizePrimaryAfterSave("plex", { legacySection: legacyConfig.plex, prior, savedConnections: connections });
     if (!keepFlowOpen) completeAuthFlow(flow.id, fingerprint);
   }).immediate();

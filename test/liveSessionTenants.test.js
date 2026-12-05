@@ -95,7 +95,7 @@ test("a failing tenant does not stop another tenant's live refresh", async () =>
     },
   });
   assert.deepEqual(seen, ["friend"]);
-  assert.deepEqual(result, { hasActiveSession: true, failed: true });
+  assert.deepEqual(result, { hasActiveSession: true, failed: true, viewerConnections: 0 });
 });
 
 test("missing-session confirmation counts stay separate even for identical session keys", async () => {

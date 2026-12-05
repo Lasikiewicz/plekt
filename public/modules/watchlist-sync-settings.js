@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml } from "./utils.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { escapeHtml, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
 
 // Plex-only: Emby and Jellyfin have no watchlist concept, so they were retired
 // from this projection. See the note on WATCHLIST_SYNC_PROVIDERS in configStore.js.
@@ -74,7 +74,7 @@ function renderProviderRows(config = currentConfig()) {
     const syncState = !entry.configured ? "Not connected" : !config.enabled ? "Available" : capability;
     return `<div class="personal-watchlist-sync-provider">
       <div class="personal-watchlist-sync-provider-copy">
-        <strong>${escapeHtml(PROVIDER_LABELS[provider] || provider)}</strong>
+        <strong>${serviceIconMarkup(provider)}${escapeHtml(PROVIDER_LABELS[provider] || provider)}</strong>
         <small>${entry.configured ? `${escapeHtml(connectionLabel(entry))} · ` : ""}${escapeHtml(syncState)}${pending ? ` · ${pending} queued` : ""}${Number(entry.unavailable || 0) ? ` · ${Number(entry.unavailable)} unmatched` : ""}</small>
       </div>
     </div>`;

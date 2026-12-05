@@ -18,6 +18,7 @@ import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calenda
 import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handleMaintenanceStub, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
 import { handleWipeDataPreview, handleWipeData } from "./routes/wipeData.js";
 import { handleEmbyLikeAuth, handleMediaConnections, handlePlexAuth } from "./routes/mediaAuth.js";
+import { handlePlexShares } from "./routes/plexShares.js";
 import { handleLibraryMonitoring } from "./routes/libraryMonitoring.js";
 import { handleTrackerAuth, handleTrackerConnections } from "./routes/trackerAuth.js";
 import { handleLiveUpdates } from "./routes/liveUpdates.js";
@@ -174,6 +175,7 @@ async function dispatch(req, res) {
     if (path === "auth/webhook-secret") return handleAuthWebhookSecret(req, res);
     if (path === "auth/sessions/revoke-all") return handleRevokeAllSessions(req, res);
     if (path === "auth/credentials") return handleAuthCredentials(req, res);
+    if (path === "media-auth/plex/shares" || path === "media-auth/plex/shares/connect") return handlePlexShares(req, res, path);
     if (path === "media-auth/plex/start" || /^media-auth\/plex\/[a-f\d-]+(?:\/(?:status|server))?$/i.test(path)) return handlePlexAuth(req, res, path);
     if (path === "media-auth/emby/login" || path === "media-auth/jellyfin/login" || path === "media-auth/jellyfin/quick-connect/start" || /^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i.test(path)) return handleEmbyLikeAuth(req, res, path);
     if (path === "media-connections" || /^media-connections\/[^/]+$/i.test(path)) return handleMediaConnections(req, res, path);

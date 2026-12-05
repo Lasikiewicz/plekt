@@ -481,6 +481,13 @@ function recordConnectionSuccess(key) {
   backoffByUser().delete(key);
 }
 
+// Ends one connection's per-server backoff for the active Plekt user, when something
+// else just proved the server reachable again (the plugin event feed answering after
+// an outage), so the next poll reconciles it instead of waiting out up to 5 minutes.
+export function clearLiveSessionBackoff(provider, connectionId) {
+  recordConnectionSuccess(backoffKeyFor(provider, { connectionId }));
+}
+
 function recordConnectionFailure(key, errorMessage = "", { now = Date.now(), forbidden403 = false } = {}) {
   const map = backoffByUser();
   const prev = map.get(key);
@@ -579,7 +586,7 @@ function stampSessionConnection(session = {}, provider = "", conn = null) {
   };
 }
 
-function effectiveConnectionsForSessions(config = {}, provider = "") {
+export function effectiveConnectionsForSessions(config = {}, provider = "") {
   const listed = listEffectiveServerConnections(config, { provider });
   if (listed.length) return listed;
   const section = config?.[provider];
@@ -799,8 +806,10 @@ async function pollConnectionWithBackoff(provider, conn, fetcher, { now, failedC
 // Returns { sessions, failedSources, failedConnections, skippedBackoffConnections,
 // totalConfiguredConnections, allConfiguredFailed }: failedConnections names each
 // connection that failed or is in per-server backoff, and failedSources names a
-// provider when all configured connections of that provider failed.
-export async function fetchLiveSessions(config, { plexSessions, now = Date.now() } = {}) {
+// provider when all configured connections of that provider failed. onlyConnections
+// (a Set of connection IDs) limits the poll to those Emby/Jellyfin connections and
+// skips Plex and every other connection without a request (viewer short ticks).
+export async function fetchLiveSessions(config, { plexSessions, now = Date.now(), onlyConnections = null } = {}) {
   const sessions = [];
   const failedSources = new Set();
   const failedConnections = new Set();
@@ -820,7 +829,12 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
 
   const tasks = [];
 
-  if (isLegacyPlexOverride) {
+  const skipConnection = (provider, conn) => Boolean(onlyConnections)
+    && !onlyConnections.has(String(conn.connectionId || `legacy:${provider}`).trim());
+
+  if (onlyConnections) {
+    // Plex keeps its own cadence and WebSocket poke; a viewer short tick never polls it.
+  } else if (isLegacyPlexOverride) {
     totalConfiguredConnections += 1;
     tasks.push((async () => {
       const value = await Promise.resolve(plexSessions);
@@ -859,6 +873,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
   }
 
   for (const conn of effectiveConnectionsForSessions(config, "emby")) {
+    if (skipConnection("emby", conn)) continue;
     totalConfiguredConnections += 1;
     tasks.push((async () => {
       const res = await pollConnectionWithBackoff(
@@ -872,6 +887,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
   }
 
   for (const conn of effectiveConnectionsForSessions(config, "jellyfin")) {
+    if (skipConnection("jellyfin", conn)) continue;
     totalConfiguredConnections += 1;
     tasks.push((async () => {
       const res = await pollConnectionWithBackoff(

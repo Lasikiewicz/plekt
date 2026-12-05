@@ -2,7 +2,7 @@ import { runForceSync } from "./utils/forceSyncRun.js";
 import { runScheduledSync } from "./scheduled.js";
 import { runTmdbMetadataRefreshJob, runTvdbMetadataRefreshJob } from "./routes/maintenance.js";
 import { PLAYSTATE_ALIAS_REPAIR_JOB, runPlaystateAliasRepairJob } from "./utils/playstateAliasRepair.js";
-import { runRetryAllSyncActivityJob } from "./routes/sync.js";
+import { handleWebhook, runRetryAllSyncActivityJob } from "./routes/sync.js";
 import { collectServerWatchedItems, buildForceSyncPlan } from "./utils/forceSyncPlanner.js";
 import { createSyncPlanRecord } from "./utils/syncPlans.js";
 import { getCachedHistory } from "./utils/dataRepo.js";
@@ -17,7 +17,9 @@ import {
   restartPlexAdaptivePoller,
   startLiveSessionPoller,
   stopLiveSessionPoller,
+  pokeLiveSessionPoller,
 } from "./scheduler.js";
+import { refreshPluginEventFeed, startPluginEventFeed, stopPluginEventFeed } from "./utils/pluginEventFeed.js";
 import { refreshUpcomingCalendarCache } from "./utils/upcomingCalendarCache.js";
 import { backfillUnknownShowTitles, backfillMissingEpisodeSeasons } from "./utils/dataRepo.js";
 import { UP_NEXT_AUTO_SYNC_JOB, UP_NEXT_PRIORITY_SYNC_JOB, requestUpNextAutoSync, runAutomaticUpNextSync } from "./utils/upNextAutoSync.js";
@@ -135,6 +137,7 @@ export function createWorkerCoordinator({ holderId, role }) {
         startPlexNotificationListener();
         startPlexAdaptivePoller();
         startLiveSessionPoller();
+        startPluginEventFeed({ handleWebhook, pokeLiveSessions: pokeLiveSessionPoller });
       };
       later(startProviderPollers, FIRST_TICK_MS);
       // The startup scan stays "active" (the sidebar's Scanning label and the
@@ -212,6 +215,7 @@ export function createWorkerCoordinator({ holderId, role }) {
     stopPlexNotificationListener();
     stopPlexAdaptivePoller();
     stopLiveSessionPoller();
+    stopPluginEventFeed();
   }
 
   async function maintainLease() {
@@ -231,6 +235,7 @@ export function createWorkerCoordinator({ holderId, role }) {
         if (lastSettingsUpdatedAt !== null && settingsUpdatedAt !== lastSettingsUpdatedAt) {
           restartPlexNotificationListener();
           restartPlexAdaptivePoller();
+          refreshPluginEventFeed().catch(() => null);
         }
         lastSettingsUpdatedAt = settingsUpdatedAt;
       }
@@ -439,6 +444,7 @@ export function createWorkerCoordinator({ holderId, role }) {
       stopPlexNotificationListener();
       stopPlexAdaptivePoller();
       stopLiveSessionPoller();
+      stopPluginEventFeed();
       const closingLease = lease;
       await Promise.allSettled([activeTickPromise, activeJobPromise, activeStartupScanPromise].filter(Boolean));
       if (closingLease) releaseSchedulerLease({ holderId, generation: closingLease.generation });

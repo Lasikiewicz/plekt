@@ -7,6 +7,7 @@ import { resolvePlexAccountId } from "./plexClient.js";
 import { fetchPlexSessions } from "./liveSessions.js";
 import { refreshLiveSessions } from "./liveSessionCompletion.js";
 import { listActiveTenants, resolveAdminUserName } from "./tenancy.js";
+import { isRecentNowPlayingViewer, recentNowPlayingViewers, viewerPollConnectionIds } from "./liveSessionViewers.js";
 import { runWithUserContext } from "./userContext.js";
 import { DATA_DIR } from "../paths.js";
 
@@ -71,11 +72,16 @@ export function routePlexSessions(entries, snapshots) {
   return routed;
 }
 
-async function readEntry(tenant) {
+async function readTenantConfig() {
   const runtime = await loadRuntimeState();
   const operation = activeSyncOperation(runtime);
   if (operation && operation.kind !== SYNC_OPERATION_SCHEDULED) return null;
-  const config = await loadMediaConfig();
+  return loadMediaConfig();
+}
+
+async function readEntry(tenant) {
+  const config = await readTenantConfig();
+  if (!config) return null;
   const effectivePlex = listEffectiveServerConnections(config, { provider: "plex" });
   const dbPlexById = new Map(listMediaConnections({ provider: "plex" }).map((row) => [row.id, row]));
   const plexConnections = [];
@@ -116,14 +122,44 @@ async function readEntry(tenant) {
   };
 }
 
+// Viewer short tick: polls only the viewer-poll connections (liveSessionViewers.js)
+// of Plekt users with an open dashboard. Plex and every other connection get no request.
+async function refreshViewerTenants({ logger, trace }, { tenants, viewerNames, readConfig, qualify, refresh }) {
+  let hasActiveSession = false;
+  let viewerConnections = 0;
+  for (const tenant of tenants) {
+    if (!isRecentNowPlayingViewer(tenant.name, viewerNames)) continue;
+    try {
+      await inTenant(tenant, async () => {
+        const config = await readConfig();
+        if (!config) return;
+        const onlyConnections = await qualify(config);
+        if (!onlyConnections.size) return;
+        viewerConnections += onlyConnections.size;
+        const result = await refresh(config, createLoopStore(), { logger, trace, onlyConnections });
+        hasActiveSession ||= result.currentRows.length > 0 || result.pendingConfirmations > 0;
+      });
+    } catch (error) {
+      logger(`Live session viewer check failed for ${tenant.name}: ${error?.message || error}`);
+    }
+  }
+  return { hasActiveSession, failed: false, viewerConnections };
+}
+
 // Only normalized session data is handed over. Owner tokens remain inside the
 // owner's context; all tracking/completion/writes use the receiving user's config.
-export async function refreshTenantLiveSessions({ logger = () => {}, trace = () => {} } = {}, {
+// viewerConnections counts viewer-poll connections of users with an open dashboard,
+// so the poller knows whether a 30-second idle check has anything to do.
+export async function refreshTenantLiveSessions({ logger = () => {}, trace = () => {}, viewerOnly = false } = {}, {
   tenants = [{ name: resolveAdminUserName(), role: "admin", dataDir: DATA_DIR }, ...listActiveTenants()],
   read = readEntry,
   fetchOwner = (entry, conn) => fetchPlexSessions(entry.config, { allUsers: true, connection: conn?.config || null }),
   refresh = refreshLiveSessions,
+  viewerNames = recentNowPlayingViewers(),
+  readConfig = readTenantConfig,
+  qualify = (config) => viewerPollConnectionIds(config),
 } = {}) {
+  if (viewerOnly) return refreshViewerTenants({ logger, trace }, { tenants, viewerNames, readConfig, qualify, refresh });
   const entries = [];
   let hasActiveSession = false;
   let failed = false;
@@ -171,5 +207,12 @@ export async function refreshTenantLiveSessions({ logger = () => {}, trace = () 
   if (!failed && tenantsWithConfiguredServers > 0 && tenantsWhereAllServersFailed >= tenantsWithConfiguredServers) {
     failed = true;
   }
-  return { hasActiveSession, failed };
+  let viewerConnections = 0;
+  if (!hasActiveSession) {
+    for (const entry of entries) {
+      if (!isRecentNowPlayingViewer(entry.tenant.name, viewerNames)) continue;
+      viewerConnections += await inTenant(entry.tenant, () => qualify(entry.config)).then((ids) => ids.size, () => 0);
+    }
+  }
+  return { hasActiveSession, failed, viewerConnections };
 }

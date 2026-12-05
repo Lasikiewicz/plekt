@@ -1,19 +1,19 @@
 // Plugin update notice for the Plekt Emby and Jellyfin server plugins.
 //
 // From v0.1.2 both plugins post their own version as `PluginVersion` with every
-// event. Plekt records the newest report per provider, compares it with the
-// newest GitHub release (pre-releases included, checked at most once a day) and
-// reports an update when the reported version is older. A reported version proves
-// the plugin is installed. An event without a version counts as an older plugin
-// only when the webhook connection is marked as the plugin ("Plugin - Connected").
-// The Recheck button, and opening Settings > Webhooks when no version is on
-// record, read the installed version from the server's /Plugins list.
+// event. Plekt compares each server's confirmed version with the newest GitHub
+// release (pre-releases included, checked at most once a day). The plugin event
+// feed supplies the loaded version for servers that use the feed.
+// The Recheck button and opening Media Servers refresh the installed version
+// from the server's /Plugins list.
 import { fetchWithTimeout } from "./outbound.js";
-import { loadRuntimeState, setRuntimeState } from "./configStore.js";
+import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStore.js";
+import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { getOnboardingState } from "./onboardingStore.js";
 import { getActiveDataDir } from "./userContext.js";
 import { getMediaConnection, getMediaConnectionById, listMediaConnections, resolveConnectedProviderConfig } from "./mediaConnectionRepo.js";
 import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
+import { FEED_STATES, pluginEventFeedStatus } from "./pluginEventFeed.js";
 
 export const PLUGIN_REPOS = Object.freeze({
   emby: "Lasikiewicz/emby-plugin-plekt",
@@ -25,11 +25,6 @@ const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FAILED_CHECK_RETRY_MS = 60 * 60 * 1000;
 const SEEN_WRITE_INTERVAL_MS = 60 * 60 * 1000;
 const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-// First plugin release that reports PluginVersion. A missing version only proves
-// the plugin is older than this, so it counts as outdated only once a release at
-// or past it exists.
-const FIRST_REPORTING_VERSION = "0.1.2";
-
 const releaseCache = new Map();
 const seenWrites = new Map();
 
@@ -163,7 +158,7 @@ async function fetchLatestRelease(provider) {
 }
 
 // Cached per provider for 24 hours (1 hour after a failure). Failures are silent.
-// `refresh` (opening Settings > Webhooks) re-checks early, at most once a minute.
+// `refresh` (opening Media Servers) re-checks early, at most once a minute.
 const REFRESH_MIN_INTERVAL_MS = 60 * 1000;
 
 export async function latestPluginRelease(provider, { now = Date.now(), fetchRelease = fetchLatestRelease, refresh = false } = {}) {
@@ -190,10 +185,8 @@ export function resetPluginReleaseCache() {
   installedLookups.clear();
 }
 
-// Opening Settings > Webhooks asks a connected server for the installed plugin
-// version when no event has reported one yet (for example right after upgrading
-// from a plugin that did not send PluginVersion). At most once per account and
-// provider every few minutes; failures and unlisted plugins are silent.
+// Opening Media Servers refreshes the installed version from each connected
+// server at most once every few minutes; failures and unlisted plugins are silent.
 const INSTALLED_LOOKUP_INTERVAL_MS = 5 * 60 * 1000;
 const installedLookups = new Map();
 
@@ -217,9 +210,27 @@ function isForbiddenPluginRead(result) {
   return Boolean(result && typeof result === "object" && (result.forbidden || result.status === "forbidden"));
 }
 
+function recentPluginReport(entry, now) {
+  return entry && now - Number(entry.seenAt || 0) < ACTIVE_WINDOW_MS ? entry : null;
+}
+
+function pluginReportForTarget(seen, provider, target, now, legacyReport) {
+  const server = target.serverId && recentPluginReport(seen[`${provider}:${target.serverId}`], now);
+  const connection = target.connectionId && recentPluginReport(seen[`${provider}:${target.connectionId}`], now);
+  if (server && connection) return server.seenAt >= connection.seenAt ? server : connection;
+  return server || connection || legacyReport;
+}
+
+function unambiguousLegacyReport(seen, provider, targets, now) {
+  const hasScopedReports = Object.keys(seen).some((key) => key.startsWith(`${provider}:`));
+  return targets.length <= 1 && !hasScopedReports ? recentPluginReport(seen[provider], now) : null;
+}
+
+function isFeedVersionState(state) {
+  return state === FEED_STATES.CONNECTED || state === FEED_STATES.DISABLED;
+}
+
 async function fillMissingPluginVersions({ now, connected, connections, readInstalled }) {
-  const state = await loadRuntimeState();
-  const seen = state?.pluginVersionsSeen || {};
   const found = {};
   for (const provider of Object.keys(PLUGIN_REPOS)) {
     const targets = listProviderTargets(provider, { connected, connections });
@@ -232,8 +243,6 @@ async function fillMissingPluginVersions({ now, connected, connections, readInst
     }
     for (const target of targets) {
       const scopedKey = pluginSeenScopeKey(provider, target);
-      const report = seen[scopedKey] || (target.isPrimary ? seen[provider] : null);
-      if (report?.version && now - Number(report.seenAt || 0) < ACTIVE_WINDOW_MS) continue;
       const lookupKey = `${getActiveDataDir()}|${scopedKey}`;
       if (now - Number(installedLookups.get(lookupKey) || 0) < INSTALLED_LOOKUP_INTERVAL_MS) continue;
       installedLookups.set(lookupKey, now);
@@ -287,17 +296,64 @@ export async function pluginUpdateStatus({
   connected = getMediaConnection,
   connections = listMediaConnections,
   readInstalled = readInstalledPluginVersion,
+  eventFeeds,
 } = {}) {
   if (refresh) await fillMissingPluginVersions({ now, connected, connections, readInstalled });
   const webhooks = getOnboardingState()?.acknowledgements?.webhooks || {};
   const state = await loadRuntimeState();
+  const feeds = eventFeeds ?? await pluginEventFeedStatus({ loadRuntime: async () => state });
   const seen = state?.pluginVersionsSeen || {};
   const dismissed = state?.pluginUpdateDismissed || {};
   const updates = [];
-  // Installed version per provider from the latest event or Recheck, shown on Settings > Webhooks.
+  const serverPlugins = {};
+  // Installed version per provider, kept for existing API consumers. Media Servers cards
+  // read serverPlugins (per connection) and the connectionId on each update instead.
   const installed = {};
+  let effectiveConnections;
   for (const provider of Object.keys(PLUGIN_REPOS)) {
-    const reports = reportsForProvider(seen, provider, now);
+    const targets = listProviderTargets(provider, { connected, connections });
+    let legacy;
+    if (!targets.length && connected === getMediaConnection && connections === listMediaConnections) {
+      // Manual and environment setups can still be configured without a row in
+      // media_connections. Their updates retain the legacy unscoped API shape.
+      effectiveConnections ??= listEffectiveServerConnections(await loadMediaConfig({ resolveConnections: false }));
+      legacy = effectiveConnections.find((entry) => entry.isLegacy && entry.provider === provider);
+      if (legacy) targets.push({ connectionId: "", serverId: legacy.serverId });
+    }
+    // A manual server without a stored ID uses the provider-wide copy written
+    // when its webhook reported a version.
+    const legacyReport = legacy && !legacy.serverId ? recentPluginReport(seen[provider], now)
+      : unambiguousLegacyReport(seen, provider, targets, now);
+    // The configuration can also expose a legacy connection with no database row.
+    const headerTargets = targets.length ? targets : [{ connectionId: "" }];
+    const method = targets.length <= 1 ? webhooks[provider]?.method : null;
+    const targetReports = [];
+    for (const target of headerTargets) {
+      // A shared server's feed identifies the loaded version even when /Plugins
+      // is restricted to the owner. Wait for a fresh answer at startup and when
+      // a previously working feed runs into an error.
+      const feed = targets.length ? feeds[target.connectionId || `legacy:${provider}`] : null;
+      const feedState = feed?.state === "checking" ? feed.previousState : feed?.state;
+      const feedVersion = normalizePluginVersion(feed?.pluginVersion);
+      const preferFeed = isFeedVersionState(feedState) || (feedState === FEED_STATES.ERROR && Boolean(feedVersion));
+      const report = isFeedVersionState(feed?.state) ? { version: feedVersion }
+        : preferFeed ? null : pluginReportForTarget(seen, provider, target, now, legacyReport);
+      const version = displayPluginVersion(report?.version);
+      if (report && targets.length) {
+        const serverId = report === legacyReport ? "" : (target.serverId || target.connectionId);
+        targetReports.push({ target, serverId, report });
+      }
+      if (!version && !report && method !== "plugin" && method !== "webhook") continue;
+      serverPlugins[target.connectionId || `legacy:${provider}`] = {
+        version,
+        method: method === "plugin" || method === "webhook" ? method : "",
+        active: Boolean(report),
+      };
+    }
+    // A server may have reports under both its server and connection IDs. Use
+    // the newest for each connected target so stale aliases cannot create an
+    // extra update after the plugin has been upgraded or rechecked.
+    const reports = targets.length ? targetReports : reportsForProvider(seen, provider, now);
     if (!reports.length) continue;
     const primary = getMediaConnection(provider);
     const primaryReport = (primary && reports.find((item) => item.serverId === primary.serverId || item.serverId === primary.id))
@@ -305,27 +361,25 @@ export async function pluginUpdateStatus({
       || reports[0];
     if (primaryReport?.report?.version) installed[provider] = displayPluginVersion(primaryReport.report.version);
 
+    if (!targetReports.length) continue;
     const latest = await latestRelease(provider, { now, refresh });
     if (!latest?.version) continue;
-    for (const { serverId, report } of reports) {
-      // A reported version proves the plugin is installed (built-in webhooks never send one),
-      // whatever connection method was saved. Without one, only a server confirmed as the
-      // plugin can be assumed to run an older plugin rather than a built-in webhook.
-      if (!report.version && webhooks[provider]?.method !== "plugin") continue;
-      if (report.version && comparePluginVersions(report.version, latest.version) >= 0) continue;
-      if (!report.version && comparePluginVersions(latest.version, FIRST_REPORTING_VERSION) < 0) continue;
+    for (const { target, serverId, report } of targetReports) {
+      const installedVersion = displayPluginVersion(report.version);
+      if (!installedVersion || comparePluginVersions(report.version, latest.version) >= 0) continue;
       updates.push({
         provider,
         ...(serverId ? { serverId } : {}),
+        ...(target.connectionId ? { connectionId: target.connectionId } : {}),
         title: `${PLUGIN_NAMES[provider]} Plugin Update Available`,
-        installedVersion: report.version ? displayPluginVersion(report.version) : null,
+        installedVersion,
         latestVersion: displayPluginVersion(latest.version),
         url: latest.url,
         dismissed: normalizePluginVersion(dismissed[provider]) === latest.version,
       });
     }
   }
-  return { updates, installed };
+  return { updates, installed, serverPlugins };
 }
 
 export async function dismissPluginUpdate(provider, version) {
@@ -363,11 +417,17 @@ export async function recheckInstalledPlugin(provider, {
   connections = listMediaConnections,
   readInstalled = readInstalledPluginVersion,
   status = pluginUpdateStatus,
+  connectionById = getMediaConnectionById,
 } = {}) {
   if (!PLUGIN_REPOS[provider]) return { error: "Unknown plugin" };
   const name = PLUGIN_NAMES[provider];
+  // A Media Servers card rechecks only its own server, and only one of this provider.
+  const row = connectionId ? connectionById(connectionId) : null;
+  if (connectionId && (!row || (row.provider && row.provider !== provider))) {
+    return { error: `That ${name} server is not connected, so Plekt cannot ask which plugin version is installed.` };
+  }
   const targets = connectionId
-    ? [{ connectionId, serverId: getMediaConnectionById(connectionId)?.serverId || "", isPrimary: true }]
+    ? [{ connectionId, serverId: String(row.serverId || ""), isPrimary: listProviderTargets(provider, { connected, connections })[0]?.connectionId === connectionId }]
     : listProviderTargets(provider, { connected, connections });
   if (!targets.length) {
     return { error: `Plekt is not connected to ${name}, so it cannot ask which plugin version is installed.` };
@@ -408,6 +468,7 @@ export async function recheckInstalledPlugin(provider, {
     foundEntries[scopedKey] = entry;
     if (target.isPrimary && scopedKey !== provider) foundEntries[provider] = entry;
     seenWrites.set(`${getActiveDataDir()}|${scopedKey}`, { version, at: now });
+    installedLookups.set(`${getActiveDataDir()}|${scopedKey}`, now);
     foundVersions.push(version);
   }
 

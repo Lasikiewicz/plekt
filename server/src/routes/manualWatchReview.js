@@ -509,6 +509,9 @@ async function propagateApprovedReview(media, config, watchRecordId, review, mod
       decisionMode: mode,
       watchedAt: media.watched_at,
       mediaKey: mediaKeyFor(media),
+      // Lets Sync Activity name the server the review came from (for example a Plex share).
+      originConnectionId: media.sourceConnectionId || media.connectionId || review.connection_id || "",
+      originServerId: media.sourceServerId || media.serverId || review.server_id || "",
       ...(existingWatchRecordId ? { existingWatchRecordId } : {}),
     },
   }).catch((error) => console.error("Failed to append manual review sync history", error));

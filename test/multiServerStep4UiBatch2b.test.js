@@ -175,13 +175,14 @@ test("onboarding sections render 3 starter cards, multi-server sub-rows, + Add a
     });
 
     const serversHtml = sections.renderServers();
-    assert.equal((serversHtml.match(/data-setup-server="/g) || []).length, 3, "keeps 3 starter platform cards");
-    assert.match(serversHtml, /Plex \(2 servers\)/);
+    assert.equal((serversHtml.match(/data-setup-server="/g) || []).length, 3, "one collapsible card per connected server");
     assert.match(serversHtml, /Home Plex/);
     assert.match(serversHtml, /Studio Plex/);
-    assert.match(serversHtml, /\+ Add another server/);
-    assert.match(serversHtml, /data-library-monitoring-connection="plex-home"/);
-    assert.match(serversHtml, /data-library-monitoring-connection="plex-studio"/);
+    assert.doesNotMatch(serversHtml, /\+ Add another Plex server/, "Plex takes one server per account");
+    assert.match(serversHtml, /\+ Add another Emby server/);
+    assert.match(serversHtml, /<details class="user-card-details" data-server-details="plex-home">/);
+    assert.match(serversHtml, /<details class="user-card-details" data-server-details="plex-studio">/);
+    assert.doesNotMatch(serversHtml, /data-library-monitoring-connection=/, "libraries live in each card's editor now");
     assert.match(serversHtml, /data-setup-import-toggle="plex-home"/);
     assert.match(serversHtml, /data-setup-import-toggle="plex-studio"/);
 

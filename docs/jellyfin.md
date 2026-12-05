@@ -20,6 +20,7 @@ which direction and how you sign in, is in the [support matrix](support-matrix.m
 | `server/src/scheduled.js` | `syncRecentlyResumableFromJellyfin`, `syncRecentlyNextUpFromJellyfin` - catch-up polling |
 | `server/src/utils/liveSessions.js` | Polls `/Sessions` for Now Playing |
 | `public/modules/help-content.js` | `jellyfinCredentialGuide()`, `jellyfinWebhookSetup()` - in-app setup guides |
+| `public/modules/server-plugin-webhook.js` | Each Jellyfin card's **Plugin & webhook** section: plugin status, update notice, Recheck, webhook URL, shared secret, setup guide |
 
 ## Related project: Jellyfin plugin
 
@@ -84,20 +85,22 @@ If you added someone in Plekt through **Settings → Users → Add from server**
 
 For someone using their own Plekt webhook, select **Add user** under **Additional users**, choose their Jellyfin user and paste their complete Plekt webhook address. Each additional address receives only its selected user's events. This requires a plugin build containing multi-user support.
 
-**Plugin update notice.** The Plekt Jellyfin plugin reports its version with each event (plugin v0.1.2 and later). Plekt compares it against the newest release on GitHub, checked at most once a day. When the plugin is older, or when a server confirmed as **Plugin - Connected** sends events too old to carry a version, Plekt shows **Jellyfin Plugin Update Available** in the sidebar above the sync status (**Emby / Jellyfin Plugin Updates Available** when both are behind), which opens **Settings > Webhooks**. That page and the Jellyfin card in **Settings > Media Servers** show the update with a **View release** link and a **Plugin Update Guide** link to [plekt.net/docs/update-emby-jellyfin-plugin](https://plekt.net/docs/update-emby-jellyfin-plugin/), and opening **Settings > Webhooks** checks for new plugin releases straight away. The setup rows on **Settings > Webhooks** show the installed version from the latest event, for example **Plugin v0.1.2 - Connected**. When no event has reported a version yet, opening **Settings > Webhooks** asks the connected server which plugin version it has loaded. After updating, select **Recheck** on the notice: Plekt asks the server which plugin version it has loaded and clears the notice if it is current (restart the server first, since a replaced plugin loads only on restart). Otherwise the notice clears on the next event from the updated plugin. Dismissing the sidebar notice hides it until the next plugin release. Webhook setups that do not use the plugin never see it.
+**Plugin update notice.** The Plekt Jellyfin plugin reports its version with each event (plugin v0.1.2 and later). Plekt compares it against the newest release on GitHub, checked at most once a day. When a connected server reports an installed version older than the published release, Plekt shows **Jellyfin Plugin Update Available** in the sidebar above the sync status (**Emby / Jellyfin Plugin Updates Available** when both are behind). The current event-feed version takes precedence over older webhook reports for that server. The notice opens **Settings → Media servers**. Each Jellyfin row shows its installed version when known. Open the server and expand **Plugin & webhook** to see whether an update applies to that server, with the **View release** and [Plugin Update Guide](https://plekt.net/docs/update-emby-jellyfin-plugin/) links. Opening Media servers checks for releases and refreshes each connected server's installed version at most once every five minutes. After updating and restarting Jellyfin Server, select **Recheck** in that server's section for an immediate check; it asks only that server, and the row label updates with the result. Plekt clears the notice when the loaded version is current, or on the next event from the updated plugin. Dismissing the sidebar notice hides it until the next plugin release. Webhook setups that do not use the plugin never see it.
 
 ## Inbound: webhooks
 
 The recommended sender is the **Plekt Jellyfin plugin** (see
 [Related project](#related-project-jellyfin-plugin)); it posts JSON to the complete webhook
-address from Plekt's Settings → Media Servers → Webhooks (including `?server=<connectionId>`
-when multiple Jellyfin servers are configured; Plekt also routes by `ServerId` — see
+address in that server's **Plugin & webhook** section under **Settings → Media servers**. When
+multiple Jellyfin servers are configured, each server's address carries its own `server=<connectionId>`
+parameter. Plekt also routes by `ServerId` (see
 [webhooks.md](webhooks.md)). The Jellyfin **Webhook plugin** still
 works as an alternative and posts JSON to the same `/api/webhook?token=<webhookSecret>`.
 Friend-shared Jellyfin servers lack owner webhooks and the Plekt plugin unless the server
 owner explicitly configures them for your user (for example, under **Additional users** in
 the plugin); otherwise Plekt relies on `/Sessions` and library/unwatched polling for those
-servers.
+servers, or on the plugin's user event feed when the server runs a plugin version with it
+(next release; see [now-playing.md](now-playing.md) "Plugin event feed").
 `parseJellyfinWebhook` (`parsers.js`) derives the phase:
 
 - `PlaybackStart` / `PlaybackProgress` / `PlaybackPause` → `active`
@@ -116,8 +119,8 @@ manifest URL in copy blocks and the webhook address in its last step, and a coll
 **Jellyfin Webhooks** box, which holds the webhook address and the Webhook plugin's notification
 types.
 
-To check that a manual mark reaches Plekt, use the Test button next to "Plugin configured" or "Webhook configured"
-in Settings > Webhooks (see [webhooks.md](webhooks.md#webhook-delivery-test)). It works with either
+To check that a manual mark reaches Plekt, use **Test** in the setup guide inside the Jellyfin server's
+**Plugin & webhook** section under **Settings → Media servers** (see [webhooks.md](webhooks.md#webhook-delivery-test)). It works with either
 sender, and the test mark is held out of history, review and the scheduled scan.
 
 ## Inbound: scheduler polling
@@ -128,7 +131,22 @@ per-server backoff and a 5-minute `403` cooldown so restricted or unreachable se
 stall other connections. Set up the plugin or playback
 webhooks for prompt detection; idle polling is a fallback for missed activity, whether
 or not a plugin/webhook is configured (and is the primary live path for friend-shared
-servers without webhooks). The dashboard refreshes its cached view every 10 seconds.
+servers without webhooks). While a dashboard is open, a connection that delivered no plugin or
+webhook event to this Plekt user in the last 7 days (for example a server shared with you, whose owner's
+plugin posts only to the owner's Plekt) is checked every 30 seconds while idle instead of
+every 5 minutes; other connections keep the 5-minute idle check. The dashboard refreshes its
+cached view every 10 seconds.
+When the server's Plekt plugin has the user event feed (the next Jellyfin plugin release, not yet released),
+Plekt instead long-polls `/Plekt/Events` with this connection's own sign-in and processes
+the events like webhooks, so a shared server reports playback within seconds with no
+setup by its owner; connections whose webhooks already reach this Plekt keep using them.
+A server without the feed (`404`) or with it turned off by the owner keeps the polling
+above and is checked again every 30 minutes. On a `404` Plekt also checks whether the
+plugin is installed at all: `GET /web/ConfigurationPage?name=Plekt` answers 200 when it is
+(404 when not), for any user, without its version (`/web/ConfigurationPages` needs an
+administrator). Settings then shows **Plugin installed by owner - update needed** or
+**Polling** (see [settings.md](settings.md) "How updates arrive"). See
+[now-playing.md](now-playing.md) "Plugin event feed".
 Plugin/webhook playback events can arrive sooner; polling remains a fallback for missed
 events and reconciles session state. See
 [Now Playing](now-playing.md). The separate catch-up sync

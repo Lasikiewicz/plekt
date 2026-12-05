@@ -8,9 +8,9 @@
 // Link Plex flow uses /api/users/:name/plex/link. settings-users.js renders an
 // empty [data-user-setup-card] slot in each card and calls refreshUserSetupCards().
 
-import { escapeAttribute, escapeHtml, platformIconMarkup } from "./utils.js?v=2.4.0.2.2";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.4.0.2.2";
-import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.2.2";
+import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.4.0.2.3";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.4.0.2.3";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;
@@ -54,7 +54,7 @@ function linkRow(name, provider, link, personal = "none") {
   const useLink = personal === "same_server" ? `<button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-use-link="${provider}">${confirming ? "Replace their connection" : "Use link"}</button>` : "";
   return `
     <div class="link-row">
-      <span class="link-provider">${label}</span>
+      <span class="link-provider">${serviceIconMarkup(provider)}${label}</span>
       <span class="link-remote">${remote}${state}</span>
       <span class="link-actions">${useLink}<button class="link-button" type="button" data-setup-unlink="${provider}"${serverIdAttr}>Unlink</button></span>
     </div>`;
@@ -73,7 +73,7 @@ function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
     : otherServer ? `<span class="message" data-tone="muted" role="status">${escapeHtml(name)} also has their own ${label} connection to another server; both stay active side-by-side.</span>` : "";
   const pickerMatches = picker?.provider === provider && (!serverId || !picker.serverId || picker.serverId === serverId);
   if (!pickerMatches) {
-    return `<div class="link-row"><span class="link-provider">${label}</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-link="${provider}">Link ${label}</button></div>`;
+    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup(provider)}${label}</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-link="${provider}">Link ${label}</button></div>`;
   }
   let body;
   if (picker.status === "loading") body = `<span class="message" role="status">Looking for people on your ${label} server...</span>`;
@@ -92,7 +92,7 @@ function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
   }
   return `
       <div class="link-row">
-        <span class="link-provider">${label}</span>
+        <span class="link-provider">${serviceIconMarkup(provider)}${label}</span>
         <span class="link-remote is-empty">Not linked</span>
         <button class="button-ghost button-small sync-action-btn" type="button" data-setup-link-cancel>Cancel</button>
         <div class="link-pending link-picker">${body}
@@ -105,12 +105,12 @@ function plexRow(name, link, plexSetup) {
   const state = plexRowState(link, flow, plexSetup);
   const cancel = `<button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="cancel">Cancel</button>`;
   if (state.kind === "starting" || state.kind === "saving") {
-    return `<div class="link-row"><span class="link-provider">Plex</span><span class="link-remote"><span class="status-dot is-warning">${state.kind === "saving" ? "Saving Plex link..." : "Starting Plex sign-in..."}</span></span>${cancel}</div>`;
+    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup("plex")}Plex</span><span class="link-remote"><span class="status-dot is-warning">${state.kind === "saving" ? "Saving Plex link..." : "Starting Plex sign-in..."}</span></span>${cancel}</div>`;
   }
   if (state.kind === "waiting") {
     return `
       <div class="link-row">
-        <span class="link-provider">Plex</span>
+        <span class="link-provider">${serviceIconMarkup("plex")}Plex</span>
         <span class="link-remote"><span class="status-dot is-warning">Waiting for ${escapeHtml(name)} to sign in to Plex</span></span>
         ${cancel}
         <div class="link-pending">
@@ -124,15 +124,15 @@ function plexRow(name, link, plexSetup) {
       </div>`;
   }
   if (state.kind === "error") {
-    return `<div class="link-row"><span class="link-provider">Plex</span><span class="link-remote"><span class="message" data-tone="error" role="alert">${escapeHtml(state.text)}</span></span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="start">Try again</button></div>`;
+    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup("plex")}Plex</span><span class="link-remote"><span class="message" data-tone="error" role="alert">${escapeHtml(state.text)}</span></span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="start">Try again</button></div>`;
   }
   if (state.kind === "linked") {
-    return `<div class="link-row"><span class="link-provider">Plex</span><span class="link-remote">${escapeHtml(state.text)} <span class="status-dot is-ok">Signed in</span></span><button class="link-button" type="button" data-setup-unlink="plex">Unlink</button></div>`;
+    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup("plex")}Plex</span><span class="link-remote">${escapeHtml(state.text)} <span class="status-dot is-ok">Signed in</span></span><button class="link-button" type="button" data-setup-unlink="plex">Unlink</button></div>`;
   }
   if (state.kind === "needs_relink") {
-    return `<div class="link-row"><span class="link-provider">Plex</span><span class="link-remote">${escapeHtml(state.text)} <span class="status-dot is-warning">Needs Link Plex again</span></span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="start">Link Plex</button><button class="link-button" type="button" data-setup-unlink="plex">Unlink</button></div>`;
+    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup("plex")}Plex</span><span class="link-remote">${escapeHtml(state.text)} <span class="status-dot is-warning">Needs Link Plex again</span></span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="start">Link Plex</button><button class="link-button" type="button" data-setup-unlink="plex">Unlink</button></div>`;
   }
-  return `<div class="link-row"><span class="link-provider">Plex</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="start">Link Plex</button></div>`;
+  return `<div class="link-row"><span class="link-provider">${serviceIconMarkup("plex")}Plex</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button" data-setup-plex="start">Link Plex</button></div>`;
 }
 
 // The row's server address as a muted line under the account name: inserted at
@@ -211,7 +211,7 @@ function renderPersonalConnectionsGroup(name, connections = []) {
             const account = entry.account ? `${entry.account} (${ownership})` : ownership;
             const hostLine = entry.address && entry.address !== serverLabel ? `${serverLabel} (${entry.address})` : serverLabel;
             return `<div class="link-row">
-              <span class="link-provider">${escapeHtml(providerLabel)}</span>
+              <span class="link-provider">${serviceIconMarkup(entry.provider)}${escapeHtml(providerLabel)}</span>
               <span class="link-remote">${escapeHtml(account)}<span class="link-server">${escapeHtml(hostLine)}</span></span>
               <span class="status-dot is-ok">Active</span>
             </div>`;

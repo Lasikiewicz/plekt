@@ -102,10 +102,11 @@ Only `/media/posters/` and `/media/backdrops/` URLs are treated as "cached"
 ## "Webhook returns 401"
 
 - The webhook secret is missing or wrong. Media-server setup usually uses the
-  `?token=` URL from **Settings → Media servers → Webhooks**; automation can send
+  `?token=` URL from the server's **Plugin & webhook** section in **Settings → Media servers**. Automation can send
   `X-Plembfin-Webhook-Secret` or `Authorization: Bearer <secret>`.
-- If you rotated the webhook secret ("Rotate Secret" button), all media servers need
-  to be updated with the new URL or header value.
+- If you rotated the webhook secret ("Rotate secret" in any server's **Plugin & webhook**
+  section), all media servers need to be updated with the new URL or header value, because
+  one secret is shared by all of them.
 
 ## "Scheduler / background sync not running"
 

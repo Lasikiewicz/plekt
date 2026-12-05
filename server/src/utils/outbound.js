@@ -360,7 +360,10 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
   const host = safeUrl.hostname.toLowerCase();
   const metadataHost = /themoviedb|thetvdb|fanart|omdbapi|youtube|googlevideo/i.test(host);
   const lane = options.lane || (metadataHost ? "enrichment" : "sync");
-  const releaseSlot = await acquireOutboundSlot(safeUrl.hostname, { lane, signal: options.signal });
+  // longPoll: a request the server deliberately holds open (the plugin event feed's
+  // 25-second wait) takes no per-host slot and leaves the host's 429 cooldown alone,
+  // so it never blocks ordinary requests to that server.
+  const releaseSlot = options.longPoll ? () => {} : await acquireOutboundSlot(safeUrl.hostname, { lane, signal: options.signal });
   trackOutbound(safeUrl);
   const controller = new AbortController();
   const upstreamSignal = options.signal;
@@ -380,9 +383,9 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
 
   let responseBodyOwnsTimeout = false;
   try {
-    const { lane: _lane, allowDemoAnalytics: _allowDemoAnalytics, ...fetchOptions } = options;
+    const { lane: _lane, allowDemoAnalytics: _allowDemoAnalytics, longPoll, ...fetchOptions } = options;
     const response = await fetchFollowingSafeRedirects(safeUrl, { ...fetchOptions, signal: controller.signal });
-    noteOutboundResponse(safeUrl.hostname, response.status, response.headers.get("retry-after") || "");
+    if (!longPoll) noteOutboundResponse(safeUrl.hostname, response.status, response.headers.get("retry-after") || "");
     if (!response.body) return response;
 
     // Preserve streaming: a caller may use text/json, a reader, or clone().

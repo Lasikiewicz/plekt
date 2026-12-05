@@ -3,19 +3,20 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { createOnboardingSections } from "./onboarding-sections.js?v=2.4.0.2.2";
-import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.4.0.2.2";
-import { state, elements } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.4.0.2.2";
-import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.4.0.2.2";
-import { openServiceEditModal } from "./settings-services.js?v=2.4.0.2.2";
-import { claimAdminAccount } from "./auth.js?v=2.4.0.2.2";
-import { renderLibraryMonitoringPanels } from "./library-monitoring.js?v=2.4.0.2.2";
-import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.4.0.2.2";
+import { createOnboardingSections } from "./onboarding-sections.js?v=2.4.0.2.3";
+import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.4.0.2.3";
+import { state, elements } from "./state.js?v=2.4.0.2.3";
+import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.4.0.2.3";
+import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.4.0.2.3";
+import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.4.0.2.3";
+import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.4.0.2.3";
+import { claimAdminAccount } from "./auth.js?v=2.4.0.2.3";
+import { mountServerEditor } from "./settings-servers.js?v=2.4.0.2.3";
+import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.4.0.2.3";
 import {
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.4.0.2.2";
-import { formatServerLabel } from "./server-disambiguation.js?v=2.4.0.2.2";
+} from "./plex-history-policy.js?v=2.4.0.2.3";
+import { formatServerLabel } from "./server-disambiguation.js?v=2.4.0.2.3";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -31,10 +32,37 @@ export function initOnboarding(callbacks = {}) {
     // A connection can be finished from Settings directly, outside the wizard
     // - always refresh so the sidebar onboarding CTA (and the wizard itself,
     // if it happens to be open behind a Settings modal) reflect it.
-    loadSetupStatus().catch(() => {});
+    loadSetupStatus({ preserveInlineEditors: true }).catch(() => {});
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && state.activeView === "setup") trackers.checkFlows();
+  });
+  // toggle does not bubble, so listen in the capture phase. Opening a server card
+  // mounts the same editor Settings uses; closing it removes the editor again.
+  document.addEventListener("toggle", handleServerCardToggle, true);
+  onPluginStatusChange(updateSetupPluginLabels);
+}
+
+function handleServerCardToggle(event) {
+  const details = event.target;
+  if (!(details instanceof HTMLDetailsElement)) return;
+  if (!elements.setupPageRoot?.contains(details)) return;
+  if (details.dataset.setupServiceDetails) {
+    if (details.open) mountInlineServiceEditor(details.querySelector("[data-setup-service-editor]"), details.dataset.setupServiceDetails);
+    return;
+  }
+  if (!details.dataset.serverDetails) return;
+  if (details.open) mountServerEditor(details.dataset.serverDetails, details, { onboarding: true });
+  else details.querySelector("[data-server-editor-host]")?.replaceChildren();
+}
+
+function updateSetupPluginLabels() {
+  elements.setupPageRoot?.querySelectorAll("[data-setup-plugin-status]").forEach((label) => {
+    const id = label.dataset.setupPluginStatus;
+    const detected = id ? serverPluginLabel(id) : "Plugin not confirmed";
+    const text = detected === "Plugin not confirmed" ? label.dataset.setupPluginFallback : detected;
+    label.textContent = text;
+    label.classList.toggle("badge-success", /^(Plugin v|Plugin connected|Plugin - Connected|Webhook connected|Webhook - Connected|Configured)/i.test(text));
   });
 }
 
@@ -94,8 +122,8 @@ const STEPS = [
   { id: "trackers", label: "Trackers" },
   { id: "metadata", label: "Metadata" },
   { id: "servers", label: "Media Servers" },
-  { id: "webhooks", label: "Webhooks" },
-  { id: "seerr", label: "Seerr" },
+  { id: "webhooks", label: "Plugins" },
+  { id: "seerr", label: "Connections" },
   { id: "backup", label: "Backup" },
   { id: "imports", label: "Import & sync" },
   { id: "options", label: "Options" },
@@ -106,8 +134,8 @@ const STEP_TITLES = {
   overview: "Set up Plekt",
   servers: "Connect media servers",
   metadata: "Add metadata",
-  webhooks: "Enable reliable updates",
-  seerr: "Connect Seerr",
+  webhooks: "Plugins and webhooks",
+  seerr: "Connections",
   trackers: "Connect watch trackers",
   imports: "Import progress",
   options: "Choose your options",
@@ -201,7 +229,7 @@ async function api(url, options = {}) {
   return data;
 }
 
-export async function loadSetupStatus() {
+export async function loadSetupStatus({ preserveInlineEditors = false } = {}) {
   if (isDemoMode()) {
     cachedStatus = null;
     elements.sidebarOnboardingCta?.classList.add("hidden");
@@ -216,7 +244,11 @@ export async function loadSetupStatus() {
   statusLoading = api("/api/setup/status")
     .then((data) => {
       cachedStatus = data;
-      renderSetupPage();
+      if (preserveInlineEditors && state.activeView === "setup" && elements.setupPageRoot?.querySelector("[data-setup-service-details][open]")) {
+        updateSetupServiceLabels();
+      } else {
+        renderSetupPage();
+      }
       renderSidebarOnboardingCta();
       return data;
     })
@@ -235,6 +267,32 @@ export async function loadSetupStatus() {
     })
     .finally(() => { statusLoading = null; });
   return statusLoading;
+}
+
+function updateSetupServiceLabels() {
+  const statuses = {
+    tmdb: cachedStatus.metadata?.tmdbConfigured ? "Configured" : "Not configured",
+    tvdb: cachedStatus.metadata?.builtInAvailable?.tvdb ? "Using built-in access" : "Not configured",
+    fanart: cachedStatus.metadata?.builtInAvailable?.fanart ? "Using built-in access" : "Not configured",
+    omdb: state.savedConfig?.omdb?.configured ? "Configured" : "Not configured",
+    youtube: state.savedConfig?.youtube?.configured ? "Configured" : "Not configured",
+    seerr: cachedStatus.seerr?.configured || state.savedConfig?.seerr?.configured ? "Configured" : "Not configured",
+  };
+  elements.setupPageRoot?.querySelectorAll("[data-setup-service-details]").forEach((row) => {
+    const label = row.querySelector(".setup-metadata-provider-status");
+    if (!label) return;
+    label.textContent = statuses[row.dataset.setupServiceDetails] || "Not configured";
+    label.classList.toggle("status-dot", label.textContent !== "Not configured");
+    label.classList.toggle("status-ready", label.textContent !== "Not configured");
+  });
+  const step = currentStep();
+  const next = elements.setupPageRoot?.querySelector('[data-setup-action="continue"]');
+  if (next && (step === "metadata" || step === "seerr")) {
+    const done = stepDone(step);
+    next.textContent = done ? "Continue" : "Skip for now";
+    next.classList.toggle("button-primary", done);
+    next.classList.toggle("button-ghost", !done);
+  }
 }
 
 // Compact setup reminder in the sidebar. The detailed task list is no longer
@@ -307,7 +365,7 @@ const sections = createOnboardingSections({
     if (restoreView === "remote") await loadWatchBackups({ force: true }).catch(() => {});
   },
 });
-const { renderOverview, renderServers, renderMetadata, renderWebhooks, renderSeerr, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer } = sections;
+const { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer } = sections;
 const trackers = createOnboardingTrackers({ getStatus: () => cachedStatus, api, renderSetupPage, loadSetupStatus, setMessage });
 
 function savedWatchImportMode() {
@@ -441,7 +499,7 @@ function stepDone(id) {
   if (id === "servers") return testedServers.length > 0 && !serversMissingLibraries().length;
   if (id === "metadata") return Boolean(metadata.tmdbConfigured);
   if (id === "webhooks") return testedServers.filter((s) => webhookSetupRequired(s.provider)).every((s) => Boolean(webhookAckForServer(onboarding.acknowledgements.webhooks, s, testedServers)));
-  if (id === "seerr") return Boolean(seerr?.configured || state.savedConfig?.seerr?.configured);
+  if (id === "seerr") return Boolean(seerr?.configured || state.savedConfig?.seerr?.configured || state.savedConfig?.tautulli?.configured);
   if (id === "trackers") return trackers.some((tracker) => tracker.connected) || onboarding.acknowledgements.trackersSkipped;
   if (id === "imports") return true;
   if (id === "options") return Boolean(state.savedConfig?.tuning?.watchImportMode || cachedStatus.options?.watchImportMode);
@@ -469,9 +527,44 @@ function missingLibrariesNote(missing) {
   return `Save at least one monitored library for ${escapeHtml(joined)} to continue.`;
 }
 
+// Wizard surfaces swap tone at every nesting level, like Settings. CSS cannot
+// count how deep a box sits, so each box and field is marked with its tone and
+// styles.css colours the two values. A new kind of box only needs adding here.
+const SETUP_SURFACE_BOXES = [
+  ".settings-card:not(.setup-server-row .settings-card)", "details", ".setup-group",
+  ".settings-modal-field", ".settings-choice-option", ".settings-segmented-control",
+  ".setup-claim-panel", ".setup-import-row", ".setup-review-list", ".setup-review-lead",
+  ".setup-tracker-choice-box", ".service-card", ".library-monitoring-item", ".copy-block",
+  ".webhook-secret-box", ".webhook-endpoint-container", ".backup-type-card", ".restore-upload-panel",
+  ".drop-zone", ".watch-backup-row", ".setup-webhook-confirmation",
+  ".tautulli-step", ".tautulli-review-panel", ".netflix-file-picker", ".guide-callout:not(.warning-callout)",
+].join(", ");
+const SETUP_SURFACE_FIELDS = '.field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])';
+
+function markSetupSurfaces(body) {
+  for (const element of body.querySelectorAll(`${SETUP_SURFACE_BOXES}, ${SETUP_SURFACE_FIELDS}`)) {
+    let depth = 0;
+    for (let parent = element.parentElement; parent && parent !== body; parent = parent.parentElement) {
+      if (parent.matches(SETUP_SURFACE_BOXES)) depth += 1;
+    }
+    element.setAttribute("data-setup-surface", depth % 2 ? "menu" : "main");
+  }
+}
+
+// Editors, library lists and borrowed Settings cards arrive after the first
+// paint, so re-mark whenever the step body gains elements. The observer goes
+// away with the body on the next render.
+function watchSetupSurfaces(root) {
+  const body = root.querySelector?.(".setup-step-body");
+  if (!body || typeof MutationObserver === "undefined") return;
+  markSetupSurfaces(body);
+  new MutationObserver(() => markSetupSurfaces(body)).observe(body, { childList: true, subtree: true });
+}
+
 export function renderSetupPage() {
   const root = elements.setupPageRoot;
   if (!root) return;
+  const openServices = new Set([...root.querySelectorAll("[data-setup-service-details][open]")].map((node) => node.dataset.setupServiceDetails));
   clearTimeout(importStatusPollTimer);
   importStatusPollTimer = null;
   // #restore-local/#restore-remote and #oneTimeImportsContent are the exact
@@ -487,7 +580,7 @@ export function renderSetupPage() {
     root.innerHTML = `<div class="settings-content"><p class="muted-copy">Loading setup...</p></div>`;
     return;
   }
-  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.4.0.2.2" : "/plekt_header_logo_dark.png?v=2.4.0.2.2";
+  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.4.0.2.3" : "/plekt_header_logo_dark.png?v=2.4.0.2.3";
   if (restoreView) {
     renderRestoreView(root, logoSrc);
     return;
@@ -542,9 +635,14 @@ export function renderSetupPage() {
       </div>
     </section>
     ${setupSwitchMarkup()}`;
+  watchSetupSurfaces(root);
+  root.querySelectorAll("[data-setup-service-details]").forEach((details) => {
+    if (openServices.has(details.dataset.setupServiceDetails)) details.open = true;
+  });
+  if (step === "webhooks") loadPluginUpdates({ refresh: true });
   if (step === "overview" && isPreClaim) mountClaimPanel();
   if (step === "imports") mountOneTimeImports();
-  if (step === "servers") renderLibraryMonitoringPanels();
+  if (step === "seerr") mountConnections();
   if (step === "backup") {
     mountBackupDestinations();
     updateBackupContinueAction();
@@ -566,12 +664,20 @@ function homeRestoreSections() {
   if (remote && remote.parentElement !== home) home.appendChild(remote);
 }
 
-// Same borrow pattern as restore: Import & sync reuses Settings → Connections
-// → One Time Imports (Tautulli + Netflix) rather than duplicating fixed IDs.
+// Same borrow pattern as restore: Connections reuses the Tautulli live card and
+// Import & sync reuses One-time imports (Tautulli + Netflix) from Settings
+// rather than duplicating fixed IDs.
+const BORROWED_IMPORT_PARTS = [
+  ["oneTimeImportsHome", "oneTimeImportsContent", "setupOneTimeImportsHost"],
+  ["tautulliLiveHome", "tautulliLiveContent", "setupTautulliLiveHost"],
+];
+
 function homeOneTimeImports() {
-  const home = document.getElementById("oneTimeImportsHome");
-  const content = document.getElementById("oneTimeImportsContent");
-  if (home && content && content.parentElement !== home) home.appendChild(content);
+  for (const [homeId, contentId] of BORROWED_IMPORT_PARTS) {
+    const home = document.getElementById(homeId);
+    const content = document.getElementById(contentId);
+    if (home && content && content.parentElement !== home) home.appendChild(content);
+  }
 }
 
 function mountOneTimeImports() {
@@ -579,13 +685,29 @@ function mountOneTimeImports() {
   const content = document.getElementById("oneTimeImportsContent");
   if (!host || !content) return;
   host.appendChild(content);
-  // Tautulli is the administrator's: a non-admin view gets Netflix only
-  // (the Tautulli card is hidden by the html.non-admin-user CSS rule).
+  // The Tautulli connection is the administrator's: a non-admin view gets
+  // Netflix only (the Tautulli cards are hidden by the html.non-admin-user CSS
+  // rule, and renderImports() leaves out the live connection host).
   if (isNonAdminView()) {
     loadRouteModule("netflix-import").catch(() => {});
     return;
   }
   Promise.all([loadRouteModule("tautulli-import"), loadRouteModule("netflix-import")])
+    .then(() => {
+      loadedRouteModule("tautulli-import")?.refreshTautulliImport?.();
+    })
+    .catch(() => {});
+}
+
+// Connections step: the Tautulli live connection (the same card as Settings →
+// Connections → Tautulli). The one-time Tautulli import reads it from there.
+function mountConnections() {
+  if (isNonAdminView()) return;
+  const host = document.getElementById("setupTautulliLiveHost");
+  const content = document.getElementById("tautulliLiveContent");
+  if (!host || !content) return;
+  host.appendChild(content);
+  loadRouteModule("tautulli-import")
     .then(() => {
       loadedRouteModule("tautulli-import")?.refreshTautulliImport?.();
     })
@@ -647,6 +769,7 @@ function renderRestoreView(root, logoSrc) {
     </section>`;
   const body = document.getElementById("setupRestoreBody");
   if (!body) return;
+  watchSetupSurfaces(root);
   if (restoreView === "local") {
     const local = document.getElementById("restore-local");
     if (local) body.appendChild(local);
@@ -678,7 +801,7 @@ function renderStep(step, hasTestedServer) {
   if (step === "servers") return renderServers();
   if (step === "metadata") return renderMetadata();
   if (step === "webhooks") return renderWebhooks();
-  if (step === "seerr") return renderSeerr();
+  if (step === "seerr") return renderConnections();
   if (step === "trackers") return trackers.render();
   if (step === "imports") return renderImports();
   if (step === "options") return renderOptions();

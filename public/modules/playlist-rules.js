@@ -3,9 +3,9 @@
 // label, the rule error and held check, and the Options menu's Info, Refresh
 // now, and Stop updating. playlists.js owns the dialogs and passes its
 // injected helpers in.
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.2.2";
-import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.4.0.2.3";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.4.0.2.3";
 
 const APP_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const SOURCE_LABELS ={ library: "From your libraries", catalogue: "From the whole TMDB catalogue" };

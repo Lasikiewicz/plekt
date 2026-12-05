@@ -175,6 +175,32 @@ export function saveMediaConnection(input, { vaultOptions = {} } = {}) {
   return getMediaConnectionById(id, { includeDisabled: true });
 }
 
+// Re-authentication of a Plex account: refresh the account credential (and the
+// per-server token when plex.tv returned one) on a connection in place, keeping
+// its id, settings and history. Only enabled rows are touched.
+export function refreshMediaConnectionCredentials(connectionId, input = {}, { vaultOptions = {} } = {}) {
+  const id = String(connectionId || "").trim();
+  if (!id) return false;
+  if (input.authKind && !AUTH_KINDS.has(input.authKind)) throw new Error("Unsupported media authentication kind");
+  const encrypted = encryptCredential(input.credential, vaultOptions);
+  const encryptedServer = input.serverCredential ? encryptCredential(input.serverCredential, vaultOptions) : null;
+  const now = Date.now();
+  const result = db.prepare(`UPDATE media_connections SET credential_ciphertext=@ciphertext,credential_iv=@iv,credential_tag=@tag,token_version=@version,
+    server_credential_ciphertext=CASE WHEN @serverCiphertext IS NULL THEN server_credential_ciphertext ELSE @serverCiphertext END,
+    server_credential_iv=CASE WHEN @serverCiphertext IS NULL THEN server_credential_iv ELSE @serverIv END,
+    server_credential_tag=CASE WHEN @serverCiphertext IS NULL THEN server_credential_tag ELSE @serverTag END,
+    server_token_version=CASE WHEN @serverCiphertext IS NULL THEN server_token_version ELSE @serverVersion END,
+    auth_kind=COALESCE(@authKind, auth_kind),remote_username=COALESCE(@username, remote_username),
+    access_token_expires_at=@expiresAt,refresh_failure_count=0,status='connected',last_validated_at=@now,updated_at=@now
+    WHERE id=@id AND ${ENABLED_STATUS_SQL}`).run({
+    id, ciphertext: encrypted.ciphertext, iv: encrypted.iv, tag: encrypted.tag, version: encrypted.version,
+    serverCiphertext: encryptedServer?.ciphertext ?? null, serverIv: encryptedServer?.iv ?? null, serverTag: encryptedServer?.tag ?? null, serverVersion: encryptedServer?.version ?? 1,
+    authKind: input.authKind || null, username: input.remoteUsername ? String(input.remoteUsername) : null,
+    expiresAt: input.accessTokenExpiresAt ?? null, now,
+  });
+  return result.changes > 0;
+}
+
 export function disableMediaConnection(target, options = {}) {
   const isObjectTarget = Boolean(target && typeof target === "object");
   const explicitConnectionId = String((isObjectTarget ? target.connectionId : null) || options.connectionId || "").trim();

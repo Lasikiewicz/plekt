@@ -7,7 +7,7 @@ import path from "node:path";
 import "./domStubs.js";
 
 const { parseSettingsRoute } = await import("../public/modules/settings-shell.js?v=2.4.0.0.7");
-const { linkedServicePanelOptions, settingsViewer, userRoleSectionAllowed } = await import("../public/modules/user-role-settings.js?v=2.4.0.0.7");
+const { linkedServicePanelOptions, ownWebhookSetupAllowed, settingsViewer, userRoleSectionAllowed } = await import("../public/modules/user-role-settings.js?v=2.4.0.0.7");
 const { importCardHtml, importCardModel } = await import("../public/modules/dashboard-import-card.js?v=2.4.0.0.7");
 
 function withClasses(names, run) {
@@ -24,7 +24,7 @@ function withClasses(names, run) {
 // A signed-in user's session carries both classes (auth.js).
 const USER = ["non-admin-user", "user-role-session"];
 const HIDDEN_FOR_USERS = [
-  "one-time-imports", "setup-guides", "webhook-secret", "webhooks", "seerr", "metadata", "metadata-providers",
+  "one-time-imports", "seerr", "tautulli-live", "metadata", "metadata-providers",
   "sync", "sync-tuning", "sync-tools", "sync-history", "backup", "backup-local", "backup-remote",
   "restore", "restore-local", "restore-remote", "tools", "logs", "users", "storage", "system-integrity",
 ];
@@ -66,37 +66,47 @@ test("hidden sections redirect a signed-in user to the Settings overview", () =>
   });
 });
 
-test("a user with their own Emby/Jellyfin server keeps Setup Guides and Webhook Secret", () => {
-  withClasses([...USER, "own-webhook-user"], () => {
-    assert.equal(parseSettingsRoute("/settings/setup-guides").kind, "task");
-    assert.equal(parseSettingsRoute("/settings/webhook-secret").kind, "task");
-    assert.equal(parseSettingsRoute("/settings/webhooks").kind, "task");
-    assert.equal(parseSettingsRoute("/settings/one-time-imports").kind, "overview");
-    assert.equal(parseSettingsRoute("/settings/backup").kind, "overview");
-  });
+test("old Webhooks links take every viewer to Media Servers, where own-webhook users keep their per-server setup", () => {
+  for (const classes of [USER, [...USER, "own-webhook-user"]]) {
+    withClasses(classes, () => {
+      for (const url of ["/settings/setup-guides", "/settings/webhook-secret", "/settings/webhooks"]) {
+        const route = parseSettingsRoute(url);
+        assert.equal(route.kind, "task", url);
+        assert.equal(route.path, "/settings/media-servers", url);
+      }
+      assert.equal(parseSettingsRoute("/settings/one-time-imports").kind, "overview");
+      assert.equal(parseSettingsRoute("/settings/backup").kind, "overview");
+    });
+  }
+  const classList = (names) => ({ contains: (name) => names.includes(name) });
+  assert.equal(ownWebhookSetupAllowed(classList(USER)), false, "a user on the administrator's servers needs no webhook setup");
+  assert.equal(ownWebhookSetupAllowed(classList([...USER, "own-webhook-user"])), true, "a user with their own server sees its Plugin & webhook section");
+  assert.equal(ownWebhookSetupAllowed(classList(["admin-session"])), true);
+  assert.equal(ownWebhookSetupAllowed(classList(["admin-session", "non-admin-user", "supervised-child"])), true);
   assert.equal(userRoleSectionAllowed("setup-guides"), false);
-  assert.equal(userRoleSectionAllowed("setup-guides", { ownWebhook: true }), true);
-  assert.equal(userRoleSectionAllowed("logs", { ownWebhook: true }), false);
+  assert.equal(userRoleSectionAllowed("logs"), false);
 });
 
-test("the install administrator keeps every section and Netflix stays inside One Time Imports", () => {
+test("the install administrator keeps every section and Netflix stays inside One-time imports", () => {
   withClasses(["admin-session"], () => {
     assert.equal(settingsViewer(globalThis.document.documentElement.classList), "admin");
-    for (const section of ["one-time-imports", "seerr", "logs", "tools", "backup", "users", "sync-tuning", "setup-guides"]) {
+    for (const section of ["one-time-imports", "seerr", "tautulli-live", "logs", "tools", "backup", "users", "sync-tuning"]) {
       assert.equal(parseSettingsRoute(`/settings/${section}`).kind, "task", section);
     }
-    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports", "seerr"]);
+    assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports", "seerr", "tautulli-live"]);
   });
 });
 
 test("an administrator's Open view of a user is unchanged", () => {
   withClasses(["admin-session", "non-admin-user", "supervised-child"], () => {
     assert.equal(settingsViewer(globalThis.document.documentElement.classList), "supervised");
-    for (const section of ["one-time-imports", "seerr", "setup-guides", "webhook-secret", "sync-history", "backup", "restore"]) {
+    for (const section of ["one-time-imports", "seerr", "sync-history", "backup", "restore"]) {
       assert.equal(parseSettingsRoute(`/settings/${section}`).kind, "task", section);
     }
     assert.equal(parseSettingsRoute("/settings/logs").kind, "overview");
     assert.equal(parseSettingsRoute("/settings/netflix-import").kind, "overview");
+    // The Tautulli connection is the install administrator's own.
+    assert.equal(parseSettingsRoute("/settings/tautulli-live").kind, "overview");
     assert.deepEqual(parseSettingsRoute("/settings/connections").subPanels, ["tools-migration", "tools-one-time-imports", "seerr"]);
   });
 });

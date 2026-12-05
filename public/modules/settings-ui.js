@@ -3,7 +3,7 @@
 // Test / Cancel / Save footer. Consumers describe fields declaratively; secret
 // fields are never prefilled - a "Configured" placeholder stands in for the
 // stored credential (redacted-config semantics).
-import { escapeHtml, escapeAttribute, trapDialogKey } from "./utils.js?v=2.4.0.2.2";
+import { escapeHtml, escapeAttribute, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.4.0.2.3";
 
 const CONFIGURED_PLACEHOLDER = "Configured - enter a new key to replace it";
 
@@ -79,7 +79,7 @@ export function renderFieldRow(field, options = {}) {
           <input type="radio" name="settings-choice-${escapeAttribute(field.key)}" value="${escapeAttribute(optionValue)}"
             data-modal-field="${escapeAttribute(field.key)}" ${String(value) === String(optionValue) ? "checked" : ""} />
           <span class="settings-choice-option-body${optionBodyClass}">
-            <span class="settings-choice-option-title">${escapeHtml(optionLabel)}</span>
+            <span class="settings-choice-option-title">${serviceIconMarkup(option.icon)}${escapeHtml(optionLabel)}</span>
             ${optionInlineDescription ? `<span class="settings-choice-option-description settings-choice-option-description--inline">${escapeHtml(optionInlineDescription)}</span>` : ""}
             ${descriptionHtml}
           </span>
@@ -157,6 +157,7 @@ const collectValues = collectFieldValues;
 //   enabledKey             - key of a checkbox field that gates the other fields;
 //                            unchecking disables them and relabels Save
 //   helpHtml               - trusted HTML rendered inside a "Setup help" disclosure
+//   hideSave               - omit the Save button (account-only flows with no manual form)
 export function openSettingsEditModal({
   title = "Edit",
   fields = [],
@@ -171,6 +172,7 @@ export function openSettingsEditModal({
   enabledKey = "",
   helpHtml = "",
   optionalFieldsLabel = "",
+  hideSave = false,
 } = {}) {
   closeSettingsModals();
   const opener = document.activeElement;
@@ -217,7 +219,7 @@ export function openSettingsEditModal({
         <div class="settings-modal-actions">
           ${onTest ? `<button class="button-ghost settings-modal-test" type="button">${escapeHtml(testLabel)}</button>` : ""}
           <button class="button-ghost settings-modal-cancel" type="button">Cancel</button>
-          <button class="button-primary settings-modal-save" type="button">${escapeHtml(saveLabel)}</button>
+          ${hideSave ? "" : `<button class="button-primary settings-modal-save" type="button">${escapeHtml(saveLabel)}</button>`}
         </div>
       </footer>
     </div>
@@ -257,7 +259,7 @@ export function openSettingsEditModal({
     dialog.querySelectorAll("[data-modal-field]").forEach((input) => {
       if (input.dataset.modalField !== enabledKey) input.disabled = !active;
     });
-    if (saveDisabledLabel) saveButton.textContent = active ? saveLabel : saveDisabledLabel;
+    if (saveDisabledLabel && saveButton) saveButton.textContent = active ? saveLabel : saveDisabledLabel;
   };
 
   overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
@@ -270,7 +272,7 @@ export function openSettingsEditModal({
     syncEnabledState();
   }
 
-  saveButton.addEventListener("click", async () => {
+  saveButton?.addEventListener("click", async () => {
     if (typeof onSave !== "function") return close();
     setBusy(true);
     setStatus("Saving...", "muted");
@@ -526,7 +528,7 @@ export function openSettingsPickerModal({ title = "Add", intro = "", items = [],
         <div class="settings-card-grid settings-picker-grid">
           ${items.map((item) => `
             <button class="service-card" type="button" data-picker-id="${escapeAttribute(item.id)}">
-              <b>${escapeHtml(item.name)}</b>
+              <b>${serviceIconMarkup(item.icon)}${escapeHtml(item.name)}</b>
               ${item.description ? `<span class="service-card-desc">${escapeHtml(item.description)}</span>` : ""}
             </button>
           `).join("")}
@@ -570,7 +572,7 @@ export function renderServiceCardGrid(container, { items = [], onSelect, onAdd, 
   container.innerHTML = `
     ${items.map((item) => `
       <button class="service-card" type="button" data-service-id="${escapeAttribute(item.id)}">
-        <b>${escapeHtml(item.name)}</b>
+        <b>${serviceIconMarkup(item.icon)}${escapeHtml(item.name)}</b>
         ${item.description ? `<span class="service-card-desc">${escapeHtml(item.description)}</span>` : ""}
         <span class="service-card-badges">${badgeMarkup(item.badges)}</span>
       </button>

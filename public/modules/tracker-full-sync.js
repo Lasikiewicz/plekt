@@ -2,7 +2,7 @@
 // watched date preference and the optional compare-then-confirm full sync.
 // Rendered from the connection the server returns, so a reload or another tab
 // shows the same durable state.
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.4.0.2.3";
 
 let request = async () => ({});
 const timers = new Map();
@@ -129,7 +129,7 @@ export function renderTrackerFullSync(provider, connection, options = {}) {
   // Status is a finished-event note; the date preference is an ongoing setting.
   // Keep them separate so the checkbox is not read as part of the first-check box.
   const showCompare = !options.setupImportOnly && view.compare;
-  root.innerHTML = `${options.setupImportOnly ? `<div class="setup-tracker-choice-box">${connection.importHistoryLabel ? `<label class="field-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${connection.importHistorySelected !== false ? "checked" : ""} />${escapeHtml(connection.importHistoryLabel)}</label>` : ""}${showCompare ? `<div class="settings-actions setup-import-review-action"><button class="button-ghost sync-action-btn sync-tool-button" type="button" data-full-sync-compare>${escapeHtml(options.compareLabel || "Compare with Plekt")}</button></div>` : ""}</div>` : status ? `<p class="muted-copy tracker-initial-sync" role="status">${escapeHtml(status)}</p>` : ""}
+  root.innerHTML = `${options.setupImportOnly ? `<div class="setup-tracker-choice-box">${connection.importHistoryLabel ? `<label class="checkbox-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${connection.importHistorySelected !== false ? "checked" : ""} />${escapeHtml(connection.importHistoryLabel)}</label>` : ""}${showCompare ? `<div class="settings-actions setup-import-review-action"><button class="button-ghost sync-action-btn sync-tool-button" type="button" data-full-sync-compare>${escapeHtml(options.compareLabel || "Compare with Plekt")}</button></div>` : ""}</div>` : status ? `<p class="muted-copy tracker-initial-sync" role="status">${escapeHtml(status)}</p>` : ""}
     <div class="setup-tracker-choice-box tracker-date-preference-box"><label class="checkbox-label tracker-date-preference"><input type="checkbox" data-tracker-date ${connection.preferEarlierWatchedDate !== false ? "checked" : ""}><span>Prefer ${escapeHtml(name)}'s earlier watch date when Plex, Emby or Jellyfin later report the same title</span></label></div>
     ${!options.setupImportOnly || previewMarkup || options.completionText || view.running ? `<div class="tracker-full-sync${options.setupImportOnly ? " setup-import-preview-section" : ""}" role="group" aria-label="${escapeAttribute(name)} ${options.setupImportOnly ? "import preview" : "full sync"}">
       ${options.setupImportOnly ? `<b>${previewMarkup ? "Import preview" : "Import status"}</b>` : `<b>Full sync</b><p class="muted-copy" role="status" aria-live="polite">${escapeHtml(preview ? 'Review missing watches below. Existing watches and dates are preserved.' : view.text)}</p>`}

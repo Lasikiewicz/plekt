@@ -89,7 +89,7 @@ export async function runForceSync(logger = console.log, {
     }
 
     if (activeConnectionList.length === 0) {
-      logger("Force Sync: all configured servers are source-only or disabled for receiving state; no remote writes are permitted.");
+      logger("Force Sync: all configured servers are set to Send only or disabled for receiving state; no remote writes are permitted.");
       return { success: true, activeTargets, activeConnections, stats: { totalWatchedFoundAcrossServers: 0, addedToHistory: 0, deletedFromHistory: 0, propagatedUpdates: 0 } };
     }
 

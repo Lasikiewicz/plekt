@@ -13,7 +13,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `anidb-settings.js`: renderAnidbSettings
 - `app-events.js`: closeMobileMenu, initAppEvents, setMobileMenuState
 - `appearance.js`: APPEARANCE_DEFAULTS, ART_TOGGLES, ART_TOGGLE_EVENT, applyAppearanceToBody, applyTextScale and 3 more
-- `auth.js`: buildAuthHeaders, buildNowPlayingUrl, claimAdminAccount, currentUser, getWebhookPath and 9 more
+- `auth.js`: WEBHOOK_SECRET_CHANGED_EVENT, buildAuthHeaders, buildNowPlayingUrl, claimAdminAccount, currentUser and 10 more
 - `backup-destinations.js`: DESTINATION_FORMS, destinationLabel, openBackupDestinationModal, openBackupDestinationPicker, renderBackupDestinationAccordions and 4 more
 - `backup-sections.js`: BACKUP_SECTION_LABELS, backupSectionsLine, backupSectionsText, queueSectionsSave, readUserBackupSections and 3 more
 - `calendar-picker.js`: calendarStateFromIso, formatCalendarDisplay, mountCalendarPicker, renderCalendarPickerHtml
@@ -70,16 +70,20 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `playlist-rules.js`: bindRuleEditor, choiceCardHtml, handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml and 7 more
 - `playlists.js`: PLAYLIST_PROVIDER_LABELS, bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog and 15 more
 - `plex-history-policy.js`: PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_HELP_HTML, PLEX_HISTORICAL_SYNC_LABEL, PLEX_HISTORICAL_SYNC_OFF_CONSEQUENCES, PROVIDER_DATE_NOTE_HTML and 4 more
-- `plugin-update-notice.js`: installedPluginVersion, loadPluginUpdates, pluginStatusLabel, startPluginUpdateNotice, stopPluginUpdateNotice
+- `plex-shares.js`: collectShareConnectionPatches, isPlexMainConnection, isPlexShareConnection, monitoredLibraryNames, plexAccountConnected and 8 more
+- `plugin-update-notice.js`: PLUGIN_UPDATE_GUIDE_URL, feedDeliveryStatus, loadPluginUpdates, onPluginStatusChange, pluginRecheckMessage and 7 more
 - `poster-menu.js`: closePosterOverflowMenu, initPosterOverflowMenu, setPosterOverflowMenuActionPending
 - `rating-sync-settings.js`: applyRatingSyncConfig, initRatingSyncSettings, refreshRatingSyncStatus, resumeRatingSyncSettings, runRatingSyncNow and 1 more
+- `review-card-exit.js`: animateReviewCardOut, cancelReviewCardExit
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES and 14 more
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-posters-panel.js`: createSeasonPostersPanel
 - `server-disambiguation.js`: MEDIA_SERVER_PROVIDERS, PROVIDER_LABELS, connectionOwnershipTag, connectionSyncRoleLabel, countConnectionsByProvider and 8 more
+- `server-plugin-webhook.js`: mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible, serverWebhookUrl, webhookAckFor and 1 more
+- `server-source-badge.js`: serverSourceBadgeHtml, serverSourceLabel
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
-- `settings-servers.js`: connectJellyfinAccount, connectPlexAccount, disconnectServerConnection, initSettingsServers, loginEmbyLikeAccount and 5 more
-- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, openAddServerPicker and 11 more
+- `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, disconnectServerConnection and 10 more
+- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 12 more
 - `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareHelpReadMore and 4 more
 - `settings-ui.js`: collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow, renderInlineServicePanel and 1 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
@@ -111,11 +115,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `up-next.js`: UP_NEXT_DISMISSED_KEY, addShowToUpNext, chooseUpNextRemovalScope, initUpNext, loadUpNext and 19 more
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, renderUpcoming
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
-- `user-role-settings.js`: OWN_WEBHOOK_SECTIONS, USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedConnectionCardNote, linkedServiceNoteText and 4 more
+- `user-role-settings.js`: USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedConnectionCardNote, linkedServiceNoteText, linkedServicePanelOptions and 4 more
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
 - `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, addButtonLabel and 17 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
-- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 63 more
+- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 64 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
 - `watchlist-sync-settings.js`: applyWatchlistSyncConfig, initWatchlistSyncSettings, refreshWatchlistSyncStatus, resumeWatchlistSyncSettings, runWatchlistSyncNow and 1 more
-- `webhook-test.js`: WEBHOOK_TEST_PROVIDERS, webhookTestButton, webhookTestFailureAdvice, webhookTestFailureLabel
+- `webhook-test.js`: WEBHOOK_TEST_PROVIDERS, webhookTestButton, webhookTestFailureAdvice, webhookTestFailureLabel, webhookTestPassedText

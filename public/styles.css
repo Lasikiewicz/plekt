@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.4.0.2.2") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.4.0.2.3") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.4.0.2.2") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.4.0.2.3") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.4.0.2.2") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.4.0.2.3") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.4.0.2.2") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.4.0.2.3") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -571,8 +571,7 @@ html.light-mode .settings-disclosure {
   padding-bottom: var(--space-4);
 }
 
-.settings-help-body > .guide-callout + .guide-callout,
-.webhook-setup-guides > .guide-callout + .guide-callout {
+.settings-help-body > .guide-callout + .guide-callout {
   margin-top: var(--space-3);
 }
 
@@ -1547,7 +1546,7 @@ a.media-fact-chip:hover {
     align-self: center !important;
     padding: 0 !important;
   }
-}
+
   .media-detail-page .immersive-header,
   .media-detail-page .immersive-header:has(.media-facts-rail--sidebar) {
     grid-template-columns: auto minmax(0, 1fr);
@@ -5620,7 +5619,6 @@ details[open] .tool-accordion-chevron::before {
 #syncMatchReportContent,
 #syncIssuesContainer,
 .sync-issues-empty,
-#webhookSetupGuides,
 #rebuildsContent,
 #databaseRepairsContent,
 #diagnosticsContent,
@@ -5628,7 +5626,6 @@ details[open] .tool-accordion-chevron::before {
 #plexServerContent,
 #embyServerContent,
 #jellyfinServerContent,
-#webhookSecretContent,
 #metadataProviderContent,
 #syncTuningContent,
 #syncToolsContent,
@@ -6310,27 +6307,6 @@ details.sync-tool-details[open] > summary {
   font-size: 0.78rem;
   color: var(--muted);
   line-height: 1.45;
-}
-
-.webhook-secret-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: 0.78rem;
-  margin-top: 0.15rem;
-}
-
-.webhook-secret-line code {
-  color: var(--text);
-  word-break: break-all;
-  padding: 0.15rem 0.45rem;
-}
-
-.webhook-setup-guides {
-  display: grid;
-  gap: var(--space-3);
 }
 
 .drop-zone {
@@ -24933,7 +24909,6 @@ html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
 @media (max-width: 900px) {
   .settings-row {
     flex-direction: column;
-    gap: 1.5rem;
   }
   .settings-row-main,
   .settings-row-help {
@@ -26270,15 +26245,19 @@ details.sync-match-report > summary {
 .setup-step-body,
 .setup-step-body > *,
 .setup-server-rows > * { min-width: 0; }
-.setup-step-body .settings-card-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); }
-.setup-step-body .setup-tracker-grid { grid-template-columns: minmax(0, 1fr); }
-.setup-step-body .settings-card { padding: var(--space-4); gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
-.setup-step-body .settings-card b { font-size: 1.05rem; }
+.setup-step-body .settings-card-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-3); }
+/* Option tile standard: 12px padding, 12px between tiles. */
+.setup-step-body .settings-choice-grid { gap: var(--space-3); }
+.setup-step-body .settings-choice-option { padding: var(--space-3); }
+.setup-step-body .setup-tracker-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+/* Setup card standard matches measured Settings cards: 12px body padding, 8px gap between blocks, 12px between cards, 0.94rem semibold title. */
+.setup-step-body .settings-card { padding: var(--space-3) !important; gap: var(--space-2) !important; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); }
+.setup-step-body .settings-card b { font-size: 0.94rem; font-weight: 600; }
 /* Overrides .settings-card's shared justify-content: space-between, which
    pushes each card's paragraph down to the bottom of the row's tallest
    sibling - with these one-line taglines that left a floating gap between
    the heading and the text on every shorter card in the row. */
-.setup-overview-item { justify-content: flex-start; gap: var(--space-2); }
+.setup-overview-item { justify-content: flex-start; }
 .setup-overview-item-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .setup-overview-item p { margin: 0; }
 .setup-overview-intro { text-align: center; }
@@ -26286,12 +26265,13 @@ details.sync-match-report > summary {
 .setup-overview-claim-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .setup-overview-claim-heading h3 { margin: 0; font-size: 1.08rem; }
 .setup-overview-claim-intro { margin: 0; max-width: none; text-align: left; }
+.setup-claim-claimed .setup-overview-claim-intro { text-align: center; }
 .setup-overview-claim .setup-claim-panel { width: 100%; }
 .setup-options-fields { display: grid; gap: var(--space-3); }
 .setup-step-body .setup-options-card {
   min-height: 0;
   justify-content: flex-start;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .setup-options-heading { display: grid; gap: var(--space-1); }
 .setup-options-heading b { font-size: 1.05rem; }
@@ -26387,8 +26367,8 @@ details.sync-match-report > summary {
 .setup-step-body .setup-step-intro.setup-step-intro--nowrap { max-width: none; width: 100%; white-space: nowrap; }
 .setup-server-name-group {display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .setup-server-type-icon { width: 1.25rem; height: 1.25rem; object-fit: contain; flex: 0 0 auto; }
-.setup-step-body .setup-server-rows { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.setup-step-body .setup-server-row { padding: var(--space-4) !important; gap: var(--space-3) !important; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.setup-step-body .setup-server-rows { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.setup-step-body .setup-server-row { padding: 0 !important; gap: var(--space-3) !important; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html .setup-step-body .setup-server-row > * { margin-top: 0 !important; margin-bottom: 0 !important; }
 html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top: var(--space-1) !important; }
 .setup-step-body .setup-server-row > * { grid-column: 1 / -1; }
@@ -26400,9 +26380,8 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-step-body .setup-server-row .setup-server-detail + .setup-server-detail { margin-left: var(--space-3); }
 .setup-step-body .setup-server-row .guide-callout { margin: 0 !important; padding: var(--space-2) !important; }
 .setup-step-body .setup-server-row .setup-server-row-title .badge-success { border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--green); }
-.setup-step-body .setup-server-row .setup-import-status-line { justify-self: end; }
 .setup-step-body .setup-server-row .setup-server-toggles { grid-column: 1 / -1; }
-.setup-step-body .setup-server-row :is(.setup-server-detail, .setup-import-status-line) { font-size: 0.9rem !important; line-height: 1.35 !important; }
+.setup-step-body .setup-server-row .setup-server-detail { font-size: 0.9rem !important; line-height: 1.35 !important; }
 .setup-step-body .setup-server-row .guide-callout { margin-top: var(--space-2) !important; padding: var(--space-2) var(--space-3) !important; }
 .setup-step-body .setup-server-row .guide-callout b { margin-bottom: 0 !important; font-size: 0.85rem !important; }
 .setup-step-body .setup-server-row .guide-callout p { font-size: 0.82rem !important; line-height: 1.4 !important; }
@@ -26416,6 +26395,7 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-step-body .setup-server-row .setup-toggle-box .settings-choice-option-title { font-size: 0.82rem !important; line-height: 1.3 !important; }
 .setup-step-body .setup-server-row .setup-toggle-box .settings-choice-option-description { margin: 0; font-size: 0.75rem !important; line-height: 1.35 !important; }
 .setup-server-row-actions .setup-import-status-line { margin: 0; }
+.setup-step-body .setup-server-row .setup-toggle-box .setup-import-status-line { display: block; margin-top: var(--space-1); font-size: 0.75rem; line-height: 1.35; }
 .setup-server-name { text-transform: capitalize; font-size: 1.15rem; }
 .setup-server-detail { font-size: 0.95rem; overflow-wrap: anywhere; }
 .setup-import-toggle-label { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
@@ -26426,9 +26406,9 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-claim-form-host { width: 100%; max-width: none; margin: 0; }
 .setup-claim-panel {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   width: 100%;
-  padding: var(--space-5);
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel-2);
@@ -26445,8 +26425,8 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-claim-password-help { margin: 0; font-size: 0.82rem; line-height: 1.45; }
 .setup-claim-panel .message { margin: 0; }
 .setup-claim-panel .button-primary { min-height: 2.6rem; font-size: 0.85rem; }
-.setup-claim-summary { gap: var(--space-5); }
-.setup-claim-summary-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: var(--space-4) 0 0; border-top: 1px solid var(--line); }
+.setup-claim-summary { gap: var(--space-3); }
+.setup-claim-summary-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line); }
 .setup-claim-summary-list > div { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
 .setup-claim-summary-list dt { color: var(--muted); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
 .setup-claim-summary-list dd { display: grid; gap: 0.3rem; min-width: 0; margin: 0; color: var(--text); font-size: 0.9rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
@@ -26458,8 +26438,8 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-claim-complete-mark { display: inline-grid; place-items: center; flex: 0 0 2.25rem; width: 2.25rem; height: 2.25rem; border: 1px solid color-mix(in srgb, var(--green), transparent 45%); border-radius: 50%; color: var(--green); font-size: 1.15rem; font-weight: 800; }
 .setup-claim-complete b { font-size: 1.05rem; }
 .setup-claim-complete p { margin: var(--space-1) 0 0; }
-.setup-webhook-rows { display: grid; gap: var(--space-2); }
-.setup-webhook-row { width: 100%; padding: var(--space-3) !important; gap: var(--space-3) !important; }
+.setup-webhook-rows { display: grid; gap: var(--space-3); }
+.setup-webhook-row { width: 100%; padding: var(--space-4) !important; gap: var(--space-3) !important; }
 .setup-webhook-row-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .setup-webhook-title { display: inline-flex; align-items: baseline; min-width: 0; color: var(--muted); }
 .setup-webhook-title b { color: var(--text); font-size: 1.05rem !important; }
@@ -26469,8 +26449,23 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-webhook-accordion > summary { cursor: pointer; list-style: none; }
 .setup-webhook-accordion > summary::-webkit-details-marker { display: none; }
 .setup-webhook-summary-main { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.setup-webhook-chevron { color: var(--muted); font-size: 1.4rem; line-height: 1; transition: transform 150ms ease; }
-.setup-webhook-accordion[open] .setup-webhook-chevron { transform: rotate(90deg); }
+.setup-webhook-summary-main .user-card-server-icon { width: 18px; height: 18px; flex: none; }
+.setup-service-rows { display: grid; gap: var(--space-3); }
+.setup-step-body .setup-service-row { display: block; min-height: 0; width: 100%; padding: 0 !important; }
+.setup-service-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); cursor: pointer; list-style: none; }
+.setup-service-summary::-webkit-details-marker { display: none; }
+.setup-service-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* The icon slot stays for a service without artwork, so the names line up. */
+.setup-service-icon { display: flex; flex: none; justify-content: center; width: 18px; }
+.setup-service-icon .settings-service-icon { width: 18px; height: 18px; margin: 0; }
+.setup-service-title { display: grid; gap: 0; min-width: 0; }
+.setup-shell .setup-service-title .muted-copy { font-size: 0.75rem; line-height: 1.35; }
+.setup-service-summary-end { display: inline-flex; align-items: center; gap: var(--space-3); flex-shrink: 0; }
+.setup-service-body { padding: var(--space-4) var(--space-3) var(--space-3); }
+@media (max-width: 600px) {
+  .setup-service-summary { align-items: flex-start; }
+  .setup-service-summary-end { flex-wrap: wrap; justify-content: flex-end; }
+}
 .setup-webhook-accordion-body { display: grid; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); }
 .setup-webhook-confirmation { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line-subtle); font-size: 0.95rem; font-weight: 600; }
 /* In the setup row both controls sit on the right: the Test button, then the confirmation styled as a toggle button (the radio stays in the DOM, visually hidden). */
@@ -26574,16 +26569,31 @@ html.light-mode .webhook-test-success-icon { color: #fff; }
 .setup-webhook-accordion-body .webhook-instruction-list code { font-size: 0.95rem; }
 /* Onboarding canvas matches the left menu; the Webhooks cards follow the Settings card shell (docs/frontend.md). */
 .setup-shell { background: var(--brand-menu) !important; }
-/* Setup follows the Settings surface depth: the wizard shell is the parent (left-menu tone),
-   its cards are children (main tone), and fields inside those cards flip back to the left-menu tone. */
-html .setup-shell :is(.settings-card, .settings-modal-field, .setup-claim-panel, .setup-import-list, .setup-import-row, .setup-review-list, .setup-review-lead, .setup-one-time-imports-host .sync-tool-details) {
-  background: var(--brand-main) !important;
-  background-image: none !important;
-}
-html .setup-shell :is(.settings-choice-option, .settings-segmented-control, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
-  background: var(--brand-menu) !important;
-  background-image: none !important;
-}
+/* A server's Settings card is only a wrapper inside the server row: no outline, padding or box of its own,
+   so the server's own panel (details.user-card-details) is the one box for that server. */
+html .setup-shell .setup-step-body .setup-server-row .settings-card { background: transparent !important; background-image: none !important; border: 0 !important; padding: 0 !important; }
+html .setup-shell .setup-step-body .setup-server-row details.user-card-details { border-radius: var(--radius); overflow: hidden; }
+/* Collapsed server sections were stretched to the tallest sibling (Settings cards use min-height: 100% and space-between). */
+html .setup-shell .setup-step-body .setup-server-row details { min-height: 0; justify-content: flex-start; }
+/* Collapsible sections are flex columns, so a closed one still adds its gap under the summary. */
+html .setup-shell details:not([open]) { gap: 0 !important; }
+/* An open server editor section is header, one rule, content, as in Settings. */
+html .setup-shell details.server-editor-box { gap: 0 !important; }
+html .setup-shell .plex-shares-section { border-top: 0; }
+/* Server editor section headers centre their title, as in Settings, so no blank strip sits under it. */
+html .setup-shell .user-options-details > summary.accordion-header { align-items: center !important; }
+/* The server editor's Connection area is one box, the group: no box around it and none around its table. */
+html .setup-shell .setup-server-row .user-setup-links { padding: 0; border: 0; }
+html .setup-shell .setup-server-row .user-setup-links > .setup-group { padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+html .setup-shell .setup-server-row .setup-group .link-list { background: transparent; border: 0; border-radius: 0; }
+html .setup-shell .setup-server-row .setup-group .link-row { padding-inline: 0; }
+html .setup-shell .setup-server-row .setup-group .link-row:first-child { padding-top: 0; }
+html .setup-shell .setup-server-row .setup-group .link-row:last-child { padding-bottom: 0; }
+/* Tone alternates by nesting, like Settings (measured). The step frame (.setup-shell) is --brand-menu and is the
+   main box. Boxes directly inside it are --brand-main, then the tone flips at every level, to any depth.
+   Fields take the tone opposite their nearest box. onboarding.js (markSetupSurfaces) works out each tone. */
+html .setup-shell .setup-step-body [data-setup-surface="main"] { background: var(--brand-main) !important; background-image: none !important; }
+html .setup-shell .setup-step-body [data-setup-surface="menu"] { background: var(--brand-menu) !important; background-image: none !important; }
 .setup-webhook-row.setup-webhook-accordion {
   background: var(--brand-main) !important;
   border: 1px solid var(--line-strong) !important;
@@ -26612,21 +26622,23 @@ details.sync-tool-details:has(.webhook-guide-content)[open] > summary,
 .webhook-option-list { display: grid; gap: var(--space-2); margin-top: var(--space-2); padding-left: 1.25rem; }
 .webhook-option-list li { padding-left: var(--space-1); }
 .webhook-option-list code { font-weight: 700; }
-.setup-metadata-card { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.setup-metadata-card { display: grid; gap: var(--space-3); }
 .setup-metadata-actions a.button-ghost { text-decoration: none; font-weight: 700; }
 .setup-metadata-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .setup-metadata-badges { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .setup-metadata-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 0; }
-.setup-metadata-optional { margin-top: var(--space-3); width: 100%; }
+.setup-metadata-optional { margin-top: 0; width: 100%; }
 .setup-metadata-optional-intro { margin-top: var(--space-2); max-width: 75ch; font-size: 0.92rem; }
-.setup-metadata-optional-grid { margin-top: var(--space-2); width: 100%; }
-.setup-metadata-provider-desc { font-size: 0.88rem; }
-.setup-metadata-provider-status { font-size: 0.95rem; }
+.setup-metadata-optional-grid { margin-top: 0; width: 100%; }
+.setup-metadata-provider-desc { font-size: 0.9rem; }
+.setup-shell .setup-metadata-provider-status { font-size: 0.78rem !important; font-weight: 600 !important; line-height: 1.3 !important; }
 .setup-metadata-titlerow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .setup-metadata-provider-status { color: var(--muted); }
 .setup-metadata-provider-status.is-ok { color: var(--green); }
 .setup-step-body .setup-metadata-core-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.setup-step-body .setup-metadata-optional-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.setup-step-body .setup-metadata-optional-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.setup-step-body .settings-modal-field { gap: var(--space-3); }
+.setup-metadata-provider-desc { margin: 0; }
 .setup-step-body .setup-seerr-grid { grid-template-columns: minmax(0, 1fr); }
 html .setup-shell .settings-choice-option:has(input:checked) {
   border-color: color-mix(in srgb, var(--blue), transparent 40%);
@@ -26643,7 +26655,7 @@ html .setup-shell .settings-choice-option:has(input:checked) {
 .setup-step-body .setup-metadata-optional-grid > .settings-card {
   display: grid;
   align-content: start;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 .setup-step-body .setup-metadata-optional-grid .button-ghost { width: 100%; justify-content: center; text-align: center; box-sizing: border-box; }
@@ -26675,6 +26687,9 @@ html .setup-shell .settings-choice-option:has(input:checked) {
 .setup-trakt-card .tracker-full-sync .settings-actions { justify-content: flex-end; margin-top: var(--space-1); }
 .setup-trakt-card .tracker-full-sync .tracker-completion-status { margin-right: auto; }
 .setup-trakt-heading { display: flex; justify-content: space-between; align-items: center; }
+.setup-tracker-title { display: inline-flex; align-items: center; gap: 12px; }
+.setup-borrowed-service-icon { display: inline-block; width: 1.05rem; height: 1.05rem; flex: none; object-fit: contain; }
+.setup-shell .setup-borrowed-service-icon { display: inline-block; width: 18px; height: 18px; flex: none; }
 .setup-trakt-card:has([data-setup-tracker-connect]) .setup-trakt-date-pref { grid-column: 1 / -1; }
 .setup-trakt-card [data-setup-tracker-connect] { grid-column: 1 / -1; justify-self: end; width: auto; min-width: 10rem; }
 @media (max-width: 640px) {
@@ -26691,14 +26706,23 @@ html .setup-shell .settings-choice-option:has(input:checked) {
 .setup-trakt-sync-note { font-size: 0.92rem; }
 .webhook-option-list span { color: var(--muted); }
 .setup-import-note { font-size: 0.92rem; text-align: center; }
-.setup-one-time-imports { display: grid; gap: var(--space-3); margin-top: var(--space-4); width: 100%; }
+.setup-plex-refresh-notice { display: block; margin: 0; border-color: color-mix(in srgb, var(--yellow), transparent 55%); background: color-mix(in srgb, var(--yellow), transparent 92%); font-size: 0.85rem; text-align: center; }
+.setup-plex-refresh-notice b { display: inline; color: var(--yellow); }
+.setup-one-time-imports { display: grid; gap: var(--space-3); margin-top: 0; width: 100%; }
 .setup-one-time-imports-host { display: block; width: 100%; min-width: 0; }
+/* The One-time imports and Tautulli copy runs the full card width, not the 75ch
+   reading measure used by other setup headings, so it no longer wraps early. */
+.setup-one-time-imports .setup-options-heading p { max-width: none; }
+.setup-server-options { display: grid; gap: var(--space-2); }
+.setup-shell .setup-server-rows { display: grid; gap: var(--space-3); }
+.setup-shell .setup-server-rows .settings-row { margin: 0; }
+.setup-server-add-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 0; }
 /* #oneTimeImportsContent is the single borrowed Settings wrapper, so the
    side-by-side card grid has to live on it — not on the host. */
 .setup-one-time-imports-host #oneTimeImportsContent {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   width: 100%;
   align-items: start;
 }
@@ -26711,8 +26735,6 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details {
   padding: 0 !important;
   border: 1px solid var(--line) !important;
   border-radius: var(--radius);
-  background: var(--brand-main) !important;
-  background-image: none !important;
   overflow: hidden;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details[open] {
@@ -26720,31 +26742,31 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details[open] {
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details > summary.accordion-header {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   grid-template-areas:
-    "title status"
-    "desc desc"
-    "action action";
+    "icon title status"
+    "icon desc status";
   align-items: center !important;
+  align-content: center;
   justify-content: stretch !important;
-  gap: var(--space-3) !important;
-  padding: var(--space-4) !important;
+  gap: 0 var(--space-3) !important;
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-3) !important;
   background: transparent !important;
   background-image: none !important;
   border: 0 !important;
+  cursor: pointer;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-summary-title {
-  grid-area: title;
-  min-width: 0;
-  font-size: 1.05rem !important;
-  font-weight: 700 !important;
+  display: contents !important;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-summary-title b {
-  font-size: 1.05rem !important;
+  grid-area: title;
+  min-width: 0;
+  font-size: 0.94rem !important;
+  font-weight: 600 !important;
 }
-html .setup-shell .setup-one-time-imports-host .accordion-chevron {
-  display: none !important;
-}
+html .setup-shell .setup-one-time-imports-host .setup-borrowed-service-icon { grid-area: icon; align-self: center; justify-self: center; width: 1.05rem; height: 1.05rem; }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details > summary.accordion-header > .status-pill {
   grid-area: status;
   justify-self: end;
@@ -26754,7 +26776,7 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details > summary.acco
   border-radius: 0 !important;
   background: transparent !important;
   color: var(--muted) !important;
-  font-size: 0.95rem !important;
+  font-size: 0.82rem !important;
   font-weight: 600 !important;
   line-height: 1.2 !important;
 }
@@ -26767,66 +26789,24 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details > summary.acco
   grid-area: desc;
   margin: 0;
   color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-html .setup-shell .setup-one-time-imports-host .sync-tool-details:not([open]) > summary.accordion-header::after {
-  grid-area: action;
-  content: "Open";
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 2.4rem;
-  padding: 0.45rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--brand-menu);
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 700;
-  box-sizing: border-box;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  text-align: left;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details[open] > summary.accordion-header {
   border-bottom: 1px solid var(--line-subtle) !important;
-}
-html .setup-shell .setup-one-time-imports-host .sync-tool-details[open] > summary.accordion-header::after {
-  content: "Hide";
-  grid-area: action;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 2.4rem;
-  padding: 0.45rem 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--brand-menu);
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 700;
-  box-sizing: border-box;
 }
 html .setup-shell .setup-one-time-imports-host .sync-tool-details .tool-item-row,
 html .setup-shell .setup-one-time-imports-host .sync-tool-details .tautulli-import-panel {
   background: transparent !important;
   background-image: none !important;
 }
-html .setup-shell .setup-one-time-imports-host .sync-tool-details .field,
-html .setup-shell .setup-one-time-imports-host .sync-tool-details select,
-html .setup-shell .setup-one-time-imports-host .sync-tool-details textarea,
-html .setup-shell .setup-one-time-imports-host .sync-tool-details input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]) {
-  background: var(--brand-menu) !important;
-  background-image: none !important;
-}
-@media (max-width: 760px) {
-  .setup-one-time-imports-host #oneTimeImportsContent { grid-template-columns: minmax(0, 1fr); }
-}
-.setup-import-list { display: grid; border: 1px solid var(--line-subtle); border-radius: var(--radius); overflow: hidden; }
-.setup-import-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3); background: var(--panel-2); }
-.setup-import-row + .setup-import-row { border-top: 1px solid var(--line-subtle); }
-.setup-import-source { display: inline-flex; align-items: baseline; min-width: 0; color: var(--muted); }
-.setup-import-source b { color: var(--text); font-size: 1rem; }
+.setup-import-list { display: grid; gap: var(--space-3); }
+.setup-import-row { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); min-height: 3.75rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
+.setup-import-icon { display: flex; justify-content: center; }
+.setup-import-source { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.setup-import-source b { color: var(--text); font-size: 0.94rem; font-weight: 600; line-height: 1.3; }
+.setup-import-source span { color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
 .setup-import-result { display: grid; gap: var(--space-2); min-width: 12rem; text-align: right; }
 .setup-import-result-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
 .setup-import-result .muted-copy { margin: 0; font-size: 0.88rem; }
@@ -26844,17 +26824,19 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details input:not([typ
 .setup-backup-card { border: 1px solid var(--line) !important; background: var(--panel-2) !important; }
 .setup-backup-section { gap: var(--space-3) !important; }
 .setup-backup-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.setup-backup-heading p { margin: var(--space-1) 0 0; font-size: 0.88rem; }
+.setup-backup-heading > div { flex: 1 1 auto; min-width: 0; }
+.setup-backup-heading b { font-size: 0.94rem; }
+.setup-backup-heading p { margin: 0; font-size: 0.74rem; line-height: 1.4; }
 .setup-backup-fields { display: grid; grid-template-columns: minmax(9rem, 0.7fr) minmax(9rem, 0.7fr) minmax(18rem, 2fr); gap: var(--space-3); align-items: start; }
 .setup-backup-security { display: grid; gap: var(--space-2); }
 .setup-backup-label-line { display: inline-flex; align-items: baseline; gap: 0.25em; white-space: nowrap; }
 .setup-backup-passphrase .muted-copy { font-size: 0.78rem; font-weight: 400; }
 .setup-backup-remember { min-height: 1.25rem; }
 .setup-step-body details.settings-card.setup-backup-remote,
-.setup-step-body .settings-card.setup-backup-card { display: block; min-height: 0; padding: var(--space-4) var(--space-5) !important; }
-.setup-backup-remote > summary { padding: var(--space-1) 0 !important; cursor: pointer; list-style: none; }
-html .setup-shell .setup-backup-remote .setup-backup-remote { background: var(--brand-menu) !important; background-image: none !important; }
-html .setup-shell .setup-backup-remote .setup-backup-remote :is(.field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) { background: var(--brand-main) !important; background-image: none !important; }
+.setup-step-body .settings-card.setup-backup-card { display: block; min-height: 0; }
+html .setup-shell .setup-step-body details.settings-card.setup-backup-card { padding: var(--space-2) var(--space-3) !important; }
+.setup-step-body details.settings-card.setup-backup-card:has(> summary:hover) { border-color: var(--blue) !important; }
+html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 2.75rem; padding: 0 !important; cursor: pointer; list-style: none; }
 .setup-backup-heading .badge-success { border: 0 !important; background: transparent !important; padding: 0 !important; color: var(--green); }
 .setup-backup-remote > summary::-webkit-details-marker { display: none; }
 .setup-backup-remote-body { display: grid; gap: var(--space-3); padding-top: 0; margin-top: var(--space-3); }
@@ -26871,7 +26853,7 @@ html .setup-shell .setup-backup-remote .setup-backup-remote :is(.field, select, 
 .setup-backblaze-toggles { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .setup-backblaze-actions { display: flex; gap: var(--space-2); padding-top: var(--space-2); }
 .setup-field-error { padding: var(--space-2); margin: calc(var(--space-2) * -1); border-radius: var(--radius); border: 1px solid var(--red); background: color-mix(in srgb, var(--red), transparent 92%); }
-.setup-review-lead { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.setup-review-lead { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
 .setup-review-mark { display: inline-grid; place-items: center; flex: 0 0 2.25rem; width: 2.25rem; height: 2.25rem; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: 1.15rem; font-weight: 800; }
 .setup-review-lead.is-ready .setup-review-mark { color: var(--green); border-color: color-mix(in srgb, var(--green), transparent 45%); background: color-mix(in srgb, var(--green), transparent 92%); }
 .setup-review-lead.is-optional .setup-review-mark { color: var(--yellow); border-color: color-mix(in srgb, var(--yellow), transparent 45%); background: color-mix(in srgb, var(--yellow), transparent 92%); }
@@ -26946,10 +26928,9 @@ html .setup-shell .setup-backup-remote .setup-backup-remote :is(.field, select, 
   .setup-claim-panel-heading { flex-direction: column; gap: var(--space-2); }
   .setup-claim-password-grid { grid-template-columns: minmax(0, 1fr); }
   .setup-claim-summary-list { grid-template-columns: minmax(0, 1fr); }
-  .setup-import-row { align-items: flex-start; flex-direction: column; gap: var(--space-2); }
-  .setup-import-result { width: 100%; min-width: 0; text-align: left; }
+  .setup-import-row { grid-template-columns: 1.25rem minmax(0, 1fr); row-gap: var(--space-2); }
+  .setup-import-result { grid-column: 2; min-width: 0; text-align: left; }
   .setup-import-result-head { justify-content: flex-start; flex-wrap: wrap; }
-  .setup-backup-heading { align-items: flex-start; }
   .setup-backup-fields, .setup-backblaze-stage { grid-template-columns: minmax(0, 1fr); }
   .setup-backblaze-stage { gap: var(--space-3); }
   .setup-review-row { align-items: flex-start; }
@@ -27234,17 +27215,6 @@ html.light-mode .settings-modal-head {
   .settings-inline-footer {
     flex-wrap: wrap !important;
   }
-}
-
-.webhook-secret-box {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: var(--space-3);
-  background: color-mix(in srgb, #1a1a1a, white 10%);
-}
-
-html.light-mode .webhook-secret-box {
-  background: var(--panel);
 }
 
 .settings-modal-status {
@@ -27891,10 +27861,10 @@ html.light-mode .settings-help-body code {
 .settings-pane .settings-row-main #refreshMetadataContent,
 .settings-pane .settings-row-main #diagnosticsContent,
 .settings-pane .settings-row-main #imageCacheContent,
+.settings-pane .settings-row-main #installCheckContent,
 .settings-pane .settings-row-main #plexServerContent,
 .settings-pane .settings-row-main #embyServerContent,
 .settings-pane .settings-row-main #jellyfinServerContent,
-.settings-pane .settings-row-main #webhookSecretContent,
 .settings-pane .settings-row-main #metadataProviderContent,
 .settings-pane .settings-row-main #migrationContent,
 .settings-pane .settings-row-main #databaseRepairsContent,
@@ -27907,7 +27877,6 @@ html.light-mode .settings-help-body code {
 .settings-pane .settings-row-main #oneTimeImportsContent,
 .settings-pane .settings-row-main #seerrContent,
 .settings-pane .settings-row-main #accountContent,
-.settings-pane .settings-row-main #webhookSetupGuides,
 .settings-pane .settings-row-main #syncTuningFields {
   margin-top: 0 !important;
   padding: var(--space-3) !important;
@@ -34896,28 +34865,43 @@ body #statsTopbarControls .stats-filter-field .field {
   background: var(--brand-main);
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-menu) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-main) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-menu) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-main) !important;
   background-image: none !important;
 }
 
-html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
   background: var(--brand-menu) !important;
+  background-image: none !important;
+}
+
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+  background: var(--brand-main) !important;
+  background-image: none !important;
+}
+
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+  background: var(--brand-menu) !important;
+  background-image: none !important;
+}
+
+html #settings-view :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel, .tool-section-card, .settings-group-section, .service-card, .media-server-card, .media-servers-empty, .personal-rating-sync-panel, .personal-rating-sync-provider, .library-monitoring-item, .about-page-card, .backup-type-card, .restore-upload-panel, .backup-sections, .backup-dest-status-row, .remote-restore-group, .restore-clear-mode, .drop-zone, .webhook-secret-box, .webhook-endpoint-container, .copy-block, .settings-disclosure, .settings-help-disclosure, details.settings-modal-optional-fields, details.issue-category, details.sync-match-report, details.sync-tool-details, .sync-history-card, .sync-issue-card, .sync-job-card, .watch-backup-row, .settings-modal-field:not(#syncTuningFields .settings-modal-field), .admin-credentials-grid > .field-label, .settings-choice-option, .settings-segmented-control, .sync-health-metric, .sync-health-dest-row, .sync-preview-warning-card, .diagnostic-result-card, .tracker-full-sync-preview, .tracker-preview-metric, .tracker-preview-group, .tracker-preview-item, .user-card-body, .users-stat, .setup-list, .setup-summary, .user-setup-links, .link-list, .user-option, .field, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])) {
+  background: var(--brand-main) !important;
   background-image: none !important;
 }
 
@@ -39110,7 +39094,6 @@ html:not(.backup-status-only) [data-backup-status-only] {
   padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--brand-menu);
   min-width: 0;
 }
 
@@ -40579,7 +40562,9 @@ details.user-card-details[open] > summary.user-card-summary {
   overflow-wrap: anywhere;
 }
 
-.user-card-body {
+/* Media Server bodies share the spacing and inherit their inset card's surface. */
+.user-card-body,
+.media-server-card-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -40663,9 +40648,10 @@ html.light-mode :is(#usersList, #userSetupPanel) .message[data-tone="warning"] {
 }
 
 /* Minimal Settings for a signed-in user ("Add users from your server").
-   Tautulli is the administrator's, so One Time Imports shows only the Netflix
-   importer to any non-admin view (a user's own sign-in or the administrator's
-   Open view of a user), in Settings and in the setup wizard's Import & sync. */
+   The Tautulli connection belongs to the install administrator, so One-time
+   imports shows only the Netflix importer, and the Tautulli live connection is
+   hidden, for any non-admin view (a user's own sign-in or the administrator's
+   Open view of a user), in Settings and in the setup wizard's Connections and Import & sync steps. */
 .one-time-imports-row .user-role-imports-title,
 .one-time-imports-row .user-role-imports-note { display: none; }
 html.non-admin-user .one-time-imports-row .user-role-imports-title,
@@ -40673,6 +40659,8 @@ html.non-admin-user .one-time-imports-row .user-role-imports-note { display: rev
 html.non-admin-user .one-time-imports-row .sync-heading-title > p:not(.user-role-imports-title),
 html.non-admin-user .one-time-imports-row .admin-imports-note,
 html.non-admin-user #tautulliImportDetails,
+html.non-admin-user #tautulli-live,
+html.non-admin-user #tautulliLiveDetails,
 html.non-admin-user .one-time-imports-row .tautulli-help-item,
 html.user-role-session #sidebarOnboardingCta,
 html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
@@ -40722,7 +40710,9 @@ html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
    rounded pill. The dot takes its colour from the meaning: success/ready green,
    warning/pending amber, error/danger red, anything else muted. Pills outside
    Settings (Dashboard, History, media pages, navbar) keep their own styles.
-   :not(#settings-status-dot) lifts these above per-section pill rules. */
+   The setup wizard shares this style for its status badges (not the Overview
+   card tags). :not(#settings-status-dot) lifts these above per-section pill rules. */
+html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot, [hidden]),
 html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot, [hidden]) {
   display: inline-flex;
   align-items: center !important;
@@ -40747,6 +40737,7 @@ html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action
   overflow-wrap: anywhere;
 }
 
+html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot)::before,
 html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot)::before {
   content: "" !important;
   display: block !important;
@@ -40757,18 +40748,22 @@ html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action
   background: var(--muted) !important;
 }
 
+html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):is(.status-ready, .status-success, .status-ok, .is-ok, [data-status="success"], [data-status="ok"], .badge-success)::before,
 html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-ready, .status-success, .status-ok, .is-ok, [data-status="success"], [data-status="ok"])::before {
   background: var(--green) !important;
 }
 
+html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):is(.status-warning, .status-pending, .is-warning, [data-status="pending"], [data-status="warning"], [data-status="partial"], .badge-warning)::before,
 html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-warning, .status-pending, .is-warning, [data-status="pending"], [data-status="warning"], [data-status="partial"])::before {
   background: var(--yellow) !important;
 }
 
+html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):is(.status-error, .status-danger, .is-error, [data-status="error"], [data-status="failed"], .badge-error)::before,
 html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-error, .status-danger, .is-error, [data-status="error"], [data-status="failed"])::before {
   background: var(--red) !important;
 }
 
+html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):empty,
 html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):empty {
   display: none !important;
 }
@@ -40810,7 +40805,7 @@ html #settings-view .user-option-copy > b {
 }
 
 /* ==========================================================================
-   Multi-server Settings cards, server editor modal, Plex multi-select picker,
+   Media Servers cards, connection editor, Plex multi-select picker,
    per-connection Rating Sync rows, and multi-server User Setup
    ========================================================================== */
 
@@ -40822,130 +40817,111 @@ html #settings-view .user-option-copy > b {
   flex-wrap: wrap;
 }
 
+.media-servers-heading .sync-heading-title > p {
+  margin: 0;
+}
+
 .media-servers-heading-actions {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   margin-left: auto;
+  min-width: 0;
+}
+
+.media-servers-heading-actions > span {
+  min-width: 0;
+  text-align: right;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.media-servers-heading-actions > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* The shared sync-static-heading rules stretch both halves to 100% width, which
+   pushed the description and button onto their own row. Keep the title and the
+   actions on one line, like the Account and other settings headers. */
+.media-servers-heading > .sync-heading-title,
+.media-servers-heading > .media-servers-heading-actions {
+  width: auto !important;
+  flex: 0 1 auto !important;
 }
 
 .media-servers-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
 }
 
 .media-servers-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr));
-  gap: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .media-server-card {
+  container: media-server-card / inline-size;
+}
+
+.media-server-card .user-card-head {
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto 8.5rem auto;
+  min-height: 2.75rem;
+}
+
+.media-server-card-plugin {
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.media-server-card-identity {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
   min-width: 0;
-}
-
-.media-server-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.media-server-card-title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.media-server-card-icon-wrap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex: 0 0 auto;
-}
-
-.media-server-card-icon {
-  width: 1.35rem;
-  height: 1.35rem;
-  display: block;
-}
-
-.media-server-card-titles {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .media-server-card-name {
-  margin: 0;
+  color: var(--text);
   font-size: 0.94rem;
   font-weight: 600;
   line-height: 1.3;
-  overflow-wrap: anywhere;
 }
 
-.media-server-card-meta,
-.media-server-card-summary {
+.media-server-card-meta {
   color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.media-server-card-details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.media-server-card-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   line-height: 1.4;
 }
 
-.media-server-card-status {
-  margin: 0;
-  font-size: 0.8rem;
-}
-
-.media-server-card-status:empty {
-  display: none;
-}
-
-.media-server-card-actions {
+.media-server-card-provider {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: auto;
+  justify-content: center;
 }
 
-.media-server-readonly-tag {
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 600;
-  margin-right: auto;
+@container media-server-card (max-width: 32rem) {
+  .media-server-card .user-card-head {
+    grid-template-columns: 1.25rem minmax(0, 1fr) fit-content(7rem) auto;
+    column-gap: var(--space-2);
+  }
+
+  .media-server-card-plugin {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: left;
+    white-space: normal;
+  }
+}
+
+.server-editor-share-line {
+  display: block;
 }
 
 .media-servers-empty {
-  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -41035,63 +41011,44 @@ html.light-mode .plex-server-option {
   margin-top: var(--space-2);
 }
 
-/* Per-server editor modal */
-.server-editor-modal {
-  width: min(680px, 95vw);
-}
-
-.server-editor-head-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+/* The editor mounts inside the server card or in a guided setup dialog. */
+.server-editor-inline {
   min-width: 0;
 }
 
-.server-editor-head-title h3 {
-  margin: 0;
+.server-editor-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.server-editor-subtitle {
-  color: var(--muted);
-  font-size: 0.8rem;
+.server-editor-modal.settings-modal {
+  width: min(680px, 95vw);
 }
 
-.server-editor-body {
+.server-editor-body,
+.server-editor-sections {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
 }
 
-.server-editor-meta-box {
+.server-editor-inline .server-editor-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  margin-top: var(--space-3);
 }
 
-.server-editor-meta-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
+.server-editor-actions .settings-modal-actions {
+  justify-content: flex-end;
 }
 
-.server-editor-meta-item {
-  color: var(--muted);
+.server-editor-status {
   font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
-.server-editor-linked-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.4;
 }
 
 .server-editor-section {
@@ -41100,11 +41057,58 @@ html.light-mode .plex-server-option {
   gap: var(--space-2);
 }
 
-.server-editor-toggles .settings-modal-field--checkbox {
+.server-editor-box > :not(summary) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  min-width: 0;
+}
+
+/* Field title on the left, its help text right aligned on the same line;
+   both stack, left aligned, on phones. */
+.server-editor-body .settings-modal-field-label {
   flex-direction: row !important;
-  align-items: flex-start !important;
+  flex-wrap: wrap !important;
+  align-items: baseline !important;
   justify-content: space-between !important;
+  gap: 0.2rem var(--space-3) !important;
+  min-width: 0;
+  padding-top: 0;
+  text-align: left;
+}
+
+.server-editor-body .settings-modal-field-title {
+  flex: 0 0 auto;
+}
+
+.server-editor-body .settings-field-help {
+  flex: 1 1 18rem;
+  min-width: 0;
+  text-align: right !important;
+  margin-left: 0 !important;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .server-editor-body .settings-modal-field-label {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  .server-editor-body .settings-field-help {
+    flex: 0 1 auto;
+    text-align: left !important;
+  }
+}
+
+/* Toggles: checkbox on the left, level with the name; help under the name. */
+.server-editor-toggles .settings-modal-field--checkbox {
+  flex-direction: row-reverse !important;
+  align-items: flex-start !important;
+  justify-content: flex-end !important;
   gap: var(--space-3) !important;
+  cursor: pointer;
 }
 
 .server-editor-toggles .settings-modal-field--checkbox .settings-modal-field-label {
@@ -41115,7 +41119,8 @@ html.light-mode .plex-server-option {
 .server-editor-toggles .settings-modal-field--checkbox .settings-modal-field-control {
   width: auto !important;
   flex: 0 0 auto !important;
-  align-self: center !important;
+  align-self: flex-start !important;
+  padding-top: 0.1rem;
 }
 
 .server-editor-webhook {
@@ -41124,12 +41129,257 @@ html.light-mode .plex-server-option {
   border-radius: var(--radius);
 }
 
-.server-editor-libraries {
+/* Per-server Plugin & webhook (Emby/Jellyfin) or Notifications (Plex) section
+   in each Media Servers card editor (server-plugin-webhook.js). */
+.server-editor-box--plugin > .accordion-header .status-pill {
+  margin-left: auto;
+}
+
+.server-plugin-status,
+.server-webhook-secret {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   min-width: 0;
+}
+
+/* Long delivery labels ("Plugin installed by owner - update needed") go under the
+   title on phones instead of squeezing it. */
+@media (max-width: 760px) {
+  .settings-pane .settings-row-main details.server-editor-box--plugin > summary.accordion-header:has(> .status-pill) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .settings-pane .settings-row-main details.server-editor-box--plugin > summary.accordion-header > .status-pill {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    justify-self: start !important;
+    margin-left: 0;
+  }
+}
+
+.server-plugin-status-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.server-plugin-status-row .settings-modal-field-label {
+  flex: 1 1 auto;
+}
+
+.server-plugin-status-row > button {
+  flex: 0 0 auto;
+}
+
+.server-plugin-status .plugin-update-notice,
+.server-plugin-status .plugin-update-recheck-result {
+  margin: 0;
+}
+
+.server-plugin-status .plugin-update-recheck-result.hidden,
+.server-plugin-status .plugin-update-notice.hidden {
+  display: none;
+}
+
+.server-webhook-secret-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.server-webhook-secret-value {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  color: var(--text);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.server-webhook-secret-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.server-plugin-message {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.server-plugin-message:empty {
+  display: none;
+}
+
+.server-webhook-guide {
+  min-width: 0;
+}
+
+/* Plex: one always-visible line, first in the editor. */
+.server-editor-box.server-plex-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.server-editor-box.server-plex-notice > * {
+  display: inline;
+  flex-direction: row;
+  gap: 0;
+  padding: 0;
+}
+
+.server-plex-notice > b {
+  font-size: 0.9rem;
+}
+
+.server-plex-notice-text {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.server-plex-notice-text b {
+  color: var(--text);
+}
+
+/* Library lists sit in a field box, like the sync settings fields. */
+.server-editor-libraries,
+.plex-share-libraries {
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.server-editor-plex-shares .plex-shares-section {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .server-editor-disconnect {
   margin-right: auto;
+}
+
+/* Plex sign-in dialog: servers with their libraries (decision 19) */
+.plex-picker-servers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-height: min(28rem, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Plex sign-in picker on tablets and phones (decision 20): the dialog body is
+   the only scroll container, so the server list does not scroll on its own. */
+@media (max-width: 980px) {
+  .plex-picker-servers {
+    max-height: none;
+    overflow-y: visible;
+    overscroll-behavior: auto;
+  }
+}
+
+/* Plex shares nested in the main Plex server's Configure */
+.plex-shares-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.plex-shares-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.plex-share-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.plex-share-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plex-share-group-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+.plex-share-group-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plex-share-group-meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.plex-share-libraries,
+.plex-share-settings {
+  min-width: 0;
+}
+
+/* Each share in the Plex editor mirrors a main server: a card whose header is
+   the share name and status, with Libraries and Sync settings boxes inside. */
+.server-editor-plex-shares {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.plex-share-card > summary .plex-share-group-titles {
+  flex: 0 1 auto;
+}
+
+.plex-share-card .plex-share-settings .server-editor-section {
+  gap: var(--space-2);
+}
+
+.plex-share-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.plex-share-status {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.plex-share-status:empty {
+  display: none;
 }
 
 /* Per-connection Rating Sync rows */
@@ -41187,22 +41437,16 @@ html.light-mode .plex-server-option {
   }
 
   .media-servers-heading-actions {
-    width: 100%;
+    flex-wrap: wrap;
     margin-left: 0;
     justify-content: space-between;
   }
 
+  .media-servers-heading-actions > span {
+    text-align: left;
+  }
+
   #addMediaServerBtn {
-    width: 100%;
-    min-height: 2.75rem;
-  }
-
-  .media-servers-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .media-server-card-actions button {
-    flex: 1 1 auto;
     min-height: 2.75rem;
   }
 
@@ -41215,18 +41459,76 @@ html.light-mode .plex-server-option {
     min-height: 2.75rem;
   }
 
-  .server-editor-modal .settings-modal-foot {
+  .server-editor-panel .settings-modal-foot {
     flex-direction: column-reverse;
     align-items: stretch;
   }
 
-  .server-editor-modal .settings-modal-foot button {
+  .server-editor-panel .settings-modal-foot button {
     width: 100%;
     min-height: 2.75rem;
   }
 
+  .server-editor-inline .server-editor-actions button {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+  }
+
+  .server-editor-actions .settings-modal-actions {
+    flex: 1 1 auto;
+  }
+
   .server-editor-disconnect {
     margin-right: 0;
+  }
+
+  /* Plugin & webhook section: status above Recheck, secret actions full width. */
+  .server-plugin-status-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .server-plugin-status-row > button,
+  .server-webhook-secret-actions > button {
+    min-height: 2.75rem;
+  }
+
+  .server-webhook-secret-value {
+    flex-basis: 100%;
+  }
+
+  .server-webhook-secret-actions {
+    width: 100%;
+  }
+
+  .server-webhook-secret-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .server-editor-box--plugin > .accordion-header {
+    flex-wrap: wrap;
+  }
+
+  .plex-share-group {
+    padding: var(--space-2);
+  }
+
+  .plex-share-checklist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plex-share-checklist .library-monitoring-item {
+    min-height: 2.75rem;
+  }
+
+  .plex-share-actions button {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+
+  .plex-share-settings select.field {
+    width: 100%;
+    min-height: 2.75rem;
   }
 
   .personal-rating-sync-providers {
@@ -41236,4 +41538,338 @@ html.light-mode .plex-server-option {
   #settings-view .personal-rating-sync-select {
     min-height: 2.75rem;
   }
+}
+
+/* Media Servers editor: non-field content (library lists, plugin, webhook URL
+   and secret) reuses the field box surface, but keeps full-width content. */
+.server-editor-body .settings-modal-field.server-editor-field-box {
+  align-items: stretch !important;
+  gap: var(--space-2) !important;
+}
+
+.server-editor-body .server-editor-field-box > * {
+  min-width: 0;
+}
+
+.plex-share-card .plex-share-group-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+/* Plugin box header in each server's setup guide: Configured pill and Recheck on the right. */
+.settings-pane .settings-row-main details.sync-tool-details > summary > span.server-plugin-summary-actions {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: auto;
+}
+
+.server-plugin-summary-actions .status-pill {
+  position: static !important;
+}
+
+.server-plugin-notices:not(:has(:not(.hidden))) {
+  display: none;
+}
+
+.server-webhook-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* No empty slots above the setup guide warning. */
+[data-server-plugin-parking],
+.server-plugin-message:empty {
+  display: none !important;
+}
+
+.server-webhook-guide > .webhook-guide-content {
+  padding-top: 0 !important;
+}
+
+/* ── Guided setup (/setup) text matches Settings ───────────────────────────
+   Measured on Settings → General (card titles and descriptions) and Settings →
+   Backup (field labels, buttons, muted copy). Reference values:
+   card title 15.04px / 600 / --text; description 14.4px / 400 / --muted, line
+   height 1.4; muted copy 14px; field label 11.2px / 700 / --muted uppercase;
+   buttons 12.48px / 800; settings tabs 11.84px / 700; body 14px. */
+.setup-shell {
+  font-size: 0.875rem;
+}
+.setup-shell .setup-step-body {
+  font-size: 0.875rem;
+}
+.setup-shell h2,
+.setup-shell .section-heading h2,
+.setup-shell h3 {
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.setup-shell .setup-step-intro,
+.setup-shell .section-heading span,
+.setup-shell .setup-options-heading p,
+.setup-shell .setup-options-toggle-copy span,
+.setup-shell .setup-claim-panel-heading p,
+.setup-shell .setup-webhook-automatic-copy,
+.setup-shell .service-card-desc,
+.setup-shell .service-card-add-text,
+.setup-shell .setup-options-provider-note,
+.setup-shell .setup-metadata-provider-desc {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.setup-shell .muted-copy {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.setup-shell .setup-options-heading b,
+.setup-shell .setup-options-toggle-copy b,
+.setup-shell .setup-webhook-title b,
+.setup-shell .setup-claim-complete b,
+.setup-shell .settings-card b {
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.setup-shell .field-label,
+.setup-shell .setup-backup-label-line {
+  color: var(--muted);
+  font-size: var(--fs-field-label);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.setup-shell .button-primary,
+.setup-shell .button-ghost {
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.setup-shell .setup-progress-step {
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.setup-shell .setup-step-body .service-card-add-text {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.setup-shell .status-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.setup-shell .badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+/* Bold row titles and card headlines in the wizard use the Settings card title size and weight. */
+.setup-shell b {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.setup-shell .setup-metadata-actions a.button-ghost {
+  font-weight: 800;
+}
+.setup-shell .setup-step-body label > span:not([class]) {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+/* Narrow screens: the ten step tabs keep the Settings size and scroll sideways instead of clipping, and the intro may wrap. */
+@media (max-width: 760px) {
+  .setup-shell .setup-progress {
+    grid-template-columns: repeat(10, max-content);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+  .setup-shell .setup-progress-step {
+    white-space: nowrap;
+  }
+  .setup-shell .setup-step-intro.setup-step-intro--nowrap {
+    white-space: normal;
+  }
+  .setup-shell .badge {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+}
+/* Webhook guide text is enlarged in the wizard above; Settings renders the same guide at body size. */
+.setup-shell .setup-webhook-accordion-body .webhook-plugin-setup,
+.setup-shell .setup-webhook-accordion-body .webhook-plugin-setup li,
+.setup-shell .setup-webhook-accordion-body .webhook-instruction-list,
+.setup-shell .setup-webhook-accordion-body .webhook-instruction-list li,
+.setup-shell .setup-webhook-accordion-body .webhook-instruction-list code,
+.setup-shell .setup-webhook-accordion-body .webhook-plugin-setup code {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.setup-shell .setup-webhook-accordion-body b {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+/* Onboarding uses the media-server row as its type scale: titles and copy. */
+.setup-shell .setup-step-body {
+  font-size: 0.74rem;
+}
+.setup-shell .setup-step-body :is(
+  p, li, .muted-copy, .setup-step-intro, .setup-options-toggle-copy span,
+  .setup-claim-panel-heading p, .setup-webhook-automatic-copy,
+  .service-card-desc, .service-card-add-text, .setup-options-provider-note,
+  .setup-metadata-provider-desc, .setup-review-copy span,
+  .setup-backup-heading p, .setup-tracker-choice-box .setup-import-toggle-label,
+  .setup-tracker-choice-box .tracker-date-preference,
+  .setup-webhook-accordion-body .webhook-plugin-setup,
+  .setup-webhook-accordion-body .webhook-instruction-list,
+  .setup-webhook-accordion-body .webhook-instruction-list code,
+  .setup-webhook-accordion-body .webhook-plugin-setup code,
+  label > span:not([class])
+) {
+  font-size: 0.74rem !important;
+  line-height: 1.4;
+}
+.setup-shell .setup-step-body :is(p, li, .muted-copy, .setup-review-copy span) b {
+  font-size: inherit;
+}
+.setup-shell .setup-step-body :is(.setup-review-lead b, .setup-review-copy b, .setup-backup-heading b) {
+  font-size: 0.94rem !important;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Settings disclosures -----------------------------------------------------
+   Every collapsible header on a Settings page, in a Settings dialog or in the
+   setup wizard keeps its chevron at the right edge, as on the Media Servers
+   cards: pointing right when closed and down when open. Inline .accordion-chevron icons are moved
+   there; a summary without one gets the same chevron drawn after it. */
+html:root :is(#settings-view, #setup-view, .settings-modal-overlay) details:not(.settings-static-details) > summary:not(.user-card-summary),
+html:root #settings-view .settings-card[data-user-card] .user-card-head {
+  position: relative;
+  padding-right: calc(var(--space-3) * 2 + 1rem) !important;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary) .accordion-chevron,
+#settings-view .settings-card[data-user-card] summary.user-card-summary > .accordion-chevron {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: var(--space-3);
+  margin: 0;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron)) {
+  list-style: none;
+  cursor: pointer;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron))::-webkit-details-marker {
+  display: none;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron))::after,
+:is(#settings-view, #setup-view) .tracker-preview-chevron::before {
+  content: "";
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid var(--muted);
+  border-right: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron))::after {
+  position: absolute;
+  top: calc(50% - 3px);
+  right: calc(var(--space-3) + 7px);
+  transition: transform 0.2s ease;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron)):hover::after {
+  border-color: var(--text);
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details[open] > summary:not(.user-card-summary):not(:has(.accordion-chevron))::after {
+  transform: rotate(135deg);
+}
+
+/* A closed disclosure inside an open one keeps its chevron pointing right. */
+:is(#settings-view, #setup-view, .settings-modal-overlay) details:not([open]) > summary .accordion-chevron {
+  transform: none !important;
+}
+
+/* A header with a status puts its description on a second row, so its chevron
+   centres on the title and status row. With no top offset, the absolute chevron
+   keeps the centred position its title flexbox gives it. */
+#settings-view .settings-pane .settings-row-main details:is(.sync-tool-details, .sync-match-report, .issue-category) > summary:has(> .status-pill:not(.hidden), > .server-plugin-summary-actions, > .sync-tool-summary-title > .status-pill) > .sync-tool-summary-title > .accordion-chevron {
+  top: auto;
+}
+
+/* The wizard's backup cards pad themselves, so their header adds no inset. */
+html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading {
+  padding-right: calc(var(--space-3) + 1rem) !important;
+}
+
+#setup-view details.setup-backup-remote > summary.setup-backup-heading::after {
+  right: 7px;
+}
+
+/* The tracker full-sync preview groups are buttons, not details. */
+:is(#settings-view, #setup-view) .tracker-preview-group-toggle {
+  grid-template-columns: minmax(0, 1fr) auto 1rem;
+}
+
+:is(#settings-view, #setup-view) .tracker-preview-chevron {
+  order: 1;
+  align-items: center;
+  font-size: 0;
+}
+
+@media (max-width: 760px) {
+  :is(#settings-view, #setup-view) .tracker-preview-group-toggle {
+    grid-template-columns: minmax(0, 1fr) 1rem;
+  }
+
+  :is(#settings-view, #setup-view) .tracker-preview-group-toggle small {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  :is(#settings-view, #setup-view) .tracker-preview-chevron {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Settings service icons: the Media Servers card artwork and size beside each
+   service named in a header, list or picker, in Settings and the setup wizard. */
+.settings-service-icon {
+  display: inline-block;
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-right: 0.4rem;
+  object-fit: contain;
+  vertical-align: -0.22em;
+}
+
+.sync-tool-summary-title > .settings-service-icon {
+  margin-right: 0;
+}
+
+/* Restore file rows: the destination label is small and spaces its own children. */
+.watch-backup-copy .status-pill > .settings-service-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-right: 0;
 }

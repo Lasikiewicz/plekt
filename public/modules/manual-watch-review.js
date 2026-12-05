@@ -1,15 +1,15 @@
-import { state } from "./state.js?v=2.4.0.2.2"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.4.0.2.2";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.4.0.2.2";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.2.2";
-import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.4.0.2.2";
+import { state } from "./state.js?v=2.4.0.2.3"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.4.0.2.3"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.4.0.2.3"; import { state as appState } from "./state.js?v=2.4.0.2.3";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.4.0.2.3";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.4.0.2.3";
+import { animateReviewCardOut, cancelReviewCardExit } from "./review-card-exit.js?v=2.4.0.2.3"; import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.4.0.2.3";
 import {
   clearBulkReviewSelection, executeBulkSelectionAction,
   getInlineReviewDecisionItem, handleBulkSelectionChange, handleBulkSelectionClick,
   pruneBulkReviewSelection, renderBulkReviewBar, renderInlineReviewDecisionBarHtml,
   reviewSelectCheckboxHtml, runSequentialReviewBatch, syncIndeterminateCheckboxes,
   syncInlineReviewItems, triggerBulkSelectionWorkflow, validateInlineDecision,
-} from "./manual-watch-review-bulk.js?v=2.4.0.2.2";
+} from "./manual-watch-review-bulk.js?v=2.4.0.2.3";
 
 let _cb = {};
 let _openConfirmDialog = async () => false;
@@ -700,7 +700,7 @@ function manualWatchReviewEventHtml(episode = {}) {
     return `
       <span class="manual-watch-review-episode-event manual-watch-review-episode-event--pending">
         <span class="manual-watch-review-episode-event-date">${escapeHtml(`Marked watched${detectedLabel}`)}</span>
-        ${sources.map((source) => sourceBadgeHtml(source)).join("")}
+        ${sources.map((source) => serverSourceBadgeHtml(appState.savedConfig, source, pendingReviews.find((review) => (review.source || review.media?.source) === source))).join("")}
       </span>
     `;
   }
@@ -782,7 +782,7 @@ function renderReviewCard(review, { eagerPoster = true } = {}) {
           </div>
         </div>
         ${renderInlineReviewDecisionBarHtml([review], `
-          ${reviewFactHtml("Marked watched", sourceBadgeHtml(review.source || review.media?.source || "app"), { rawValue: true })}
+          ${reviewFactHtml("Marked watched", serverSourceBadgeHtml(state.savedConfig, review.source || review.media?.source || "app", review), { rawValue: true })}
           ${reviewFactHtml("Detected", detected)}
           ${reviewFactHtml("Released", releaseDay)}
           ${review.observed_watched_at ? reviewFactHtml("Source date", dateLabel(review.observed_watched_at)) : ""}
@@ -864,7 +864,7 @@ function renderReviewEpisodeRow(review = null, episode = null) {
     : "";
   const pendingSources = isPending ? manualWatchReviewPendingSources({ ...displayEpisode, pendingReview }) : [];
   const pendingSourceBadges = pendingSources.length
-    ? pendingSources.map((source) => sourceBadgeHtml(source)).join("")
+    ? pendingSources.map((source) => serverSourceBadgeHtml(appState.savedConfig, source, reviews.find((item) => (item.source || item.media?.source) === source) || pendingReview)).join("")
     : escapeHtml(groupSourceLabel(reviews));
   return `
     <article class="manual-watch-review-episode-row${isPending ? " is-pending" : ""}" ${pendingAttributes} data-manual-watch-review-episode-key="${escapeAttribute(displayEpisode.key || reviewEpisodeStateKey(displayEpisode))}">
@@ -1719,10 +1719,10 @@ function setReviewBusy(element, busy) {
 }
 
 async function handleReviewAction(id, action, mode, card, watchedAt = "") {
-  const buttons = [...(card?.querySelectorAll("button") || [])];
-  buttons.forEach((button) => { button.disabled = true; });
+  const buttons = [...(card?.querySelectorAll("button") || [])]; buttons.forEach((button) => { button.disabled = true; });
   setReviewBusy(card, true);
   const review = currentManualWatchReviews().find((item) => String(item.id) === String(id));
+  if (review && action !== "defer") await animateReviewCardOut(card);
   const optimistic = action === "defer" || !review ? [] : optimisticallyRemoveReviews([review]);
   if (optimistic.length) {
     renderManualWatchReviewPage();
@@ -1746,7 +1746,7 @@ async function handleReviewAction(id, action, mode, card, watchedAt = "") {
       "success",
     );
   } catch (error) {
-    if (optimistic.length) {
+    cancelReviewCardExit(card); if (optimistic.length) {
       restoreOptimisticReviews(optimistic);
       renderManualWatchReviewPage();
     }
@@ -1767,11 +1767,11 @@ async function handleReviewAction(id, action, mode, card, watchedAt = "") {
 async function runScopedReviewBatch(reviews, { action, mode, element, watchedAt = "", optimisticText, scope, affectedMedia, seasonKey = "", sourceApps, failPrefix, successMessage }) {
   const records = Array.isArray(reviews) ? reviews : [];
   if (!records.length) return;
-  const buttons = [...(element?.querySelectorAll("button") || [])];
-  buttons.forEach((button) => { button.disabled = true; });
+  const buttons = [...(element?.querySelectorAll("button") || [])]; buttons.forEach((button) => { button.disabled = true; });
   setReviewBusy(element, true);
   let result;
   try {
+    if (action !== "defer") await animateReviewCardOut(element);
     result = await runSequentialReviewBatch(records, {
       action,
       mode,
@@ -1790,7 +1790,7 @@ async function runScopedReviewBatch(reviews, { action, mode, element, watchedAt 
       onRestoreFailed: (unresolved) => { restoreOptimisticReviews(unresolved); renderManualWatchReviewPage(); },
     });
   } finally {
-    setReviewBusy(element, false);
+    cancelReviewCardExit(element); setReviewBusy(element, false);
     buttons.forEach((button) => { button.disabled = false; });
   }
   if (result.failed.length) {

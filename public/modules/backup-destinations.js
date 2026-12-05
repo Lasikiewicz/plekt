@@ -2,16 +2,16 @@
 // status-card grid (/setup), edit modal, and built-in Dropbox PKCE OAuth flow.
 // Shared by Settings → Backup → Remote (`tools-backups.js`) and `/setup`
 // (`onboarding-backups.js`, `onboarding.js`).
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.2";
-import { state } from "./state.js?v=2.4.0.2.2";
-import { escapeHtml, escapeAttribute, formatDate } from "./utils.js?v=2.4.0.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
+import { state } from "./state.js?v=2.4.0.2.3";
+import { escapeHtml, escapeAttribute, formatDate, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
 import {
   collectFieldValues,
   openSettingsEditModal,
   openSettingsPickerModal,
   renderServiceCardGrid,
-} from "./settings-ui.js?v=2.4.0.2.2";
-import { backupSectionsLine, renderBackupSectionsSettings } from "./backup-sections.js?v=2.4.0.2.2";
+} from "./settings-ui.js?v=2.4.0.2.3";
+import { backupSectionsLine, renderBackupSectionsSettings } from "./backup-sections.js?v=2.4.0.2.3";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
@@ -298,7 +298,7 @@ export function renderBackupDestinationHelpGuides(container) {
       ${Object.entries(DESTINATION_FORMS).map(([type, form]) => `
         <details class="sync-tool-details backup-help-guide-item" data-help-dest="${escapeAttribute(type)}">
           <summary class="accordion-header">
-            <div class="sync-tool-summary-title">${chevron}<b>${escapeHtml(form.label)}</b></div>
+            <div class="sync-tool-summary-title">${chevron}${serviceIconMarkup(type)}<b>${escapeHtml(form.label)}</b></div>
           </summary>
           <div class="settings-help-body backup-dest-guide-body">${form.helpHtml || ""}</div>
         </details>
@@ -426,7 +426,7 @@ export function openBackupDestinationPicker(callbacks = {}) {
   openSettingsPickerModal({
     title: "Add Backup Destination",
     intro: "Choose where Plekt should mirror scheduled backups.",
-    items: Object.entries(DESTINATION_FORMS).map(([id, form]) => ({ id, name: form.label, description: form.description })),
+    items: Object.entries(DESTINATION_FORMS).map(([id, form]) => ({ id, icon: id, name: form.label, description: form.description })),
     onPick: (type) => openBackupDestinationModal({ type }, callbacks),
   });
 }
@@ -445,6 +445,7 @@ export function renderBackupDestinationCardGrid(container, {
   renderServiceCardGrid(container, {
     items: destinations.map((destination) => ({
       id: destination.id,
+      icon: destination.type,
       name: destinationLabel(destination),
       description: DESTINATION_FORMS[destination.type]?.description || "Remote backup destination",
       badges: destinationBadges(destination, statusMap[destination.id]),
@@ -524,7 +525,7 @@ export function renderSharedBackupStatus(container, { destinations = [], statusM
     return `
       <div class="backup-dest-status-row" data-shared-dest-id="${escapeAttribute(destination.id)}">
         <div>
-          <b>${escapeHtml(destination.label || form?.label || destination.type)}</b>
+          <b>${serviceIconMarkup(destination.type)}${escapeHtml(destination.label || form?.label || destination.type)}</b>
           ${formatTypeRuntime(runtime, true)}
         </div>
         <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-shared-backup-now>Back Up Now</button>
@@ -656,7 +657,7 @@ export function renderBackupDestinationAccordions(container, {
         <summary class="accordion-header">
           <div class="sync-tool-summary-title">
             ${chevron}
-            <b>${escapeHtml(destinationLabel(destination))}</b>
+            ${serviceIconMarkup(type)}<b>${escapeHtml(destinationLabel(destination))}</b>
           </div>
           <span class="status-pill status-${escapeAttribute(pill.tone)}">${escapeHtml(pill.label)}</span>
           <span>${escapeHtml(subtitle)}</span>
@@ -901,7 +902,7 @@ export function renderRemoteRestoreGroups({
     const body = group.error
       ? `<div class="empty-log"><b style="color: var(--red);">Could not list backups</b><span>${escapeHtml(group.error)}</span></div>`
       : (group.files.length ? renderGroupFiles(group.files) : emptyForGroup(group));
-    return `<section class="remote-restore-group"><header class="remote-restore-group-head"><div class="remote-restore-group-title"><b>${escapeHtml(group.destLabel)}</b><span class="muted-copy">${escapeHtml(provider)}</span></div>${badge}</header>${body}</section>`;
+    return `<section class="remote-restore-group"><header class="remote-restore-group-head"><div class="remote-restore-group-title"><b>${serviceIconMarkup(group.destType)}${escapeHtml(group.destLabel)}</b><span class="muted-copy">${escapeHtml(provider)}</span></div>${badge}</header>${body}</section>`;
   }).join("");
   return toolbar + preambleHtml + sections;
 }

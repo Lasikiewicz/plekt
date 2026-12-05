@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { parseSettingsRoute, settingsHelpLayout, settingsPathForLegacy, SETTINGS_SECTIONS } from "../public/modules/settings-shell.js";
+import { parseSettingsRoute, prepareHelpReadMore, settingsHelpLayout, settingsPathForLegacy, SETTINGS_SECTIONS } from "../public/modules/settings-shell.js";
 
 
 // The shared Settings depth rule that paints --brand-menu, found by plain string search
@@ -32,8 +32,13 @@ test("settings routes resolve flat sections and panels", () => {
   assert.equal(parseSettingsRoute("/settings/force-sync").panel, "sync");
   assert.deepEqual(parseSettingsRoute("/settings/force-sync").subPanels, ["sync-tools"]);
   const oneTimeImportsRoute = parseSettingsRoute("/settings/connections#one-time-imports");
-  assert.equal(oneTimeImportsRoute.title, "One Time Imports");
+  assert.equal(oneTimeImportsRoute.title, "One-time imports");
   assert.ok(oneTimeImportsRoute.subPanels.includes("tools-one-time-imports"));
+  assert.ok(oneTimeImportsRoute.subPanels.includes("tautulli-live"), "the Tautulli live connection shows on the Connections page");
+  const liveRoute = parseSettingsRoute("/settings/connections#tautulli-live");
+  assert.equal(liveRoute.section, "tautulli-live");
+  assert.equal(liveRoute.title, "Tautulli live");
+  // Old #tautulli links were for the importer, so they still open it.
   assert.equal(parseSettingsRoute("/settings/connections#tautulli").section, "one-time-imports");
   assert.equal(settingsPathForLegacy("tautulli"), "/settings/connections#one-time-imports");
   assert.equal(parseSettingsRoute("/settings/tautulli").path, "/settings/connections");
@@ -75,6 +80,92 @@ test("Settings Read more is based on clipped help copy, not the whole card's hei
   assert.match(source, /document\.addEventListener\("toggle",[\s\S]*?prepareHelpReadMore\(\);/);
   assert.doesNotMatch(source, /const fullHelpHeight = Math\.round\(article\.getBoundingClientRect\(\)\.height\)/);
   assert.match(styles, /\.settings-pane \.settings-row-help \.help-read-more\.hidden\s*\{\s*display:\s*none\s*!important;/);
+});
+
+function fakeElement(extra = {}) {
+  const classes = new Set();
+  const style = {
+    setProperty(name, value) { this[name] = value; },
+    removeProperty(name) { delete this[name]; },
+  };
+  return {
+    classList: {
+      add: (...names) => names.forEach((name) => classes.add(name)),
+      remove: (...names) => names.forEach((name) => classes.delete(name)),
+      contains: (name) => classes.has(name),
+    },
+    style,
+    setAttribute() {},
+    ...extra,
+  };
+}
+
+test("opening a box inside a help card releases the matched height so nothing is clipped", () => {
+  const original = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+  let opened = false;
+  let onToggle = null;
+  const main = { querySelector: () => ({ offsetHeight: 300 }) };
+  const row = fakeElement({ querySelector: () => main });
+  const button = fakeElement({ addEventListener() {} });
+  const article = fakeElement({
+    scrollHeight: 280,
+    closest: () => row,
+    querySelector: (selector) => {
+      if (selector === ":scope > .help-content") return {};
+      if (selector === ":scope > .help-read-more") return button;
+      if (selector === "details[open]:not(.settings-static-details)") return opened ? {} : null;
+      return null;
+    },
+  });
+  globalThis.document = {
+    addEventListener: (type, listener) => { if (type === "toggle") onToggle = listener; },
+    querySelectorAll: (selector) => (selector.includes(".settings-row-help > article") ? [article] : []),
+  };
+  globalThis.getComputedStyle = () => ({ height: "300px" });
+  const toggle = (open) => {
+    opened = open;
+    onToggle({ target: { matches: () => true, closest: (selector) => (selector.includes(".settings-row-help") ? row : null) } });
+  };
+  try {
+    prepareHelpReadMore();
+    assert.equal(article.style.height, "300px", "closed help matches the main card");
+    toggle(true);
+    assert.equal(article.style.height, "");
+    assert.equal(article.style.maxHeight, "");
+    assert.equal(article.style.minHeight, "300px", "the card still never ends above the main card");
+    toggle(false);
+    assert.equal(article.style.height, "300px");
+
+    article.scrollHeight = 900;
+    prepareHelpReadMore();
+    assert.ok(article.classList.contains("help-collapsed"));
+    toggle(true);
+    assert.ok(!article.classList.contains("help-collapsed"), "an open box is never left under Read more");
+    assert.ok(button.classList.contains("hidden"));
+
+    article.classList.add("help-expanded");
+    prepareHelpReadMore();
+    toggle(false);
+    assert.ok(article.classList.contains("help-expanded"), "a Read more expansion survives opening a box");
+  } finally {
+    globalThis.document = original.document;
+    globalThis.getComputedStyle = original.getComputedStyle;
+  }
+});
+
+test("the stylesheet braces stay balanced and plain backup boxes take the shared Settings tone", () => {
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  const bare = styles.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, "");
+  let depth = 0;
+  for (const brace of bare.match(/[{}]/g)) {
+    depth += brace === "{" ? 1 : -1;
+    assert.ok(depth >= 0, "a stray closing brace drops the rule that follows it");
+  }
+  assert.equal(depth, 0);
+  const depthRule = settingsDepthRule(styles);
+  for (const surface of [".backup-sections", ".backup-dest-status-row", ".remote-restore-group", ".restore-clear-mode"]) {
+    assert.ok(depthRule[0].includes(`${surface},`), `${surface} is in the shared depth list`);
+  }
 });
 
 test("every section produces a routable canonical path with visible content", () => {
@@ -186,7 +277,7 @@ test("legacy and invalid settings routes normalize safely", () => {
   assert.equal(parseSettingsRoute("/settings/account/login").path, "/settings/account");
   assert.equal(parseSettingsRoute("/settings/apps").path, "/settings/media-servers");
   assert.equal(parseSettingsRoute("/settings/connections/plex").path, "/settings/media-servers");
-  assert.equal(parseSettingsRoute("/settings/connections/webhooks").path, "/settings/webhooks");
+  assert.equal(parseSettingsRoute("/settings/connections/webhooks").path, "/settings/media-servers");
   assert.equal(parseSettingsRoute("/settings/metadata/tmdb").path, "/settings/metadata");
   assert.equal(parseSettingsRoute("/settings/data/backups").path, "/settings/backup");
   assert.equal(parseSettingsRoute("/settings/backup-restore").path, "/settings/backup");
@@ -204,6 +295,30 @@ test("legacy and invalid settings routes normalize safely", () => {
   assert.equal(parseSettingsRoute("/settings/changelog").title, "Changelog");
   assert.equal(parseSettingsRoute("/settings/changelog").panel, "changelog");
   assert.equal(parseSettingsRoute("/settings/not-a-section").path, "/settings");
+});
+
+test("old Webhooks URLs land on Media Servers with an anchor for the first server's Plugin & webhook section", () => {
+  for (const [url, anchor] of [
+    ["/settings/webhooks", "setup-guides"],
+    ["/settings/connections/webhooks", "setup-guides"],
+    ["/settings/setup-guides", "setup-guides"],
+    ["/settings/webhook-guides", "setup-guides"],
+    ["/settings/webhook-secret", "webhook-secret"],
+    ["/settings#webhook-secret", "webhook-secret"],
+    ["/settings/media-servers#setup-guides", "setup-guides"],
+    ["/settings/media-servers#webhook-secret-row", "webhook-secret"],
+  ]) {
+    const route = parseSettingsRoute(url);
+    assert.equal(route.path, "/settings/media-servers", url);
+    assert.equal(route.section, "media-servers", url);
+    assert.equal(route.anchor, anchor, url);
+    assert.deepEqual(route.subPanels, ["media-servers-unified"], `${url} shows only the server list`);
+  }
+  assert.equal(settingsPathForLegacy("/settings/webhooks"), "/settings/media-servers#setup-guides");
+  assert.equal(settingsPathForLegacy("/settings/webhook-secret"), "/settings/media-servers#webhook-secret");
+  assert.equal(SETTINGS_SECTIONS["setup-guides"], undefined, "no shared setup guides section remains");
+  assert.equal(SETTINGS_SECTIONS["webhook-secret"], undefined, "no shared webhook secret section remains");
+  assert.equal(parseSettingsRoute("/settings/media-servers").anchor, undefined);
 });
 
 test("forced password changes always resolve to account", () => {
@@ -251,13 +366,15 @@ test("administrator viewing a user's workspace gets the same restricted settings
   }
 });
 
-test("One Time Imports groups Tautulli and Netflix with contextual help", () => {
+test("One-time imports groups Tautulli and Netflix with contextual help", () => {
   const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
   const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
   const row = html.match(/<div class="settings-row one-time-imports-row hidden" data-sub-panel="tools-one-time-imports">([\s\S]*?)<\/div>\s*<div class="settings-row hidden" id="seerr"/);
-  assert.ok(row, "shared One Time Imports Settings row exists before Seerr");
-  assert.match(row[1], /<p style="margin: 0;">One Time Imports<\/p>[\s\S]*<div id="oneTimeImportsContent">[\s\S]*<details id="tautulliImportDetails"[\s\S]*<details id="netflixImportDetails" class="sync-tool-details">[\s\S]*<b>Netflix<\/b>[\s\S]*id="netflixImportFileStatus"[\s\S]*class="settings-row-help"[\s\S]*One Time Imports - Help[\s\S]*Tautulli[\s\S]*Netflix/);
-  assert.equal((row[1].match(/One Time Imports - Help/g) || []).length, 1, "importers share one contextual help card");
+  assert.ok(row, "shared One-time imports Settings row exists before Seerr");
+  assert.match(row[1], /<p style="margin: 0;">One-time imports<\/p>[\s\S]*<div id="oneTimeImportsContent">[\s\S]*<details id="tautulliImportDetails"[\s\S]*<details id="netflixImportDetails" class="sync-tool-details">[\s\S]*<b>Netflix<\/b>[\s\S]*id="netflixImportFileStatus"[\s\S]*class="settings-row-help"[\s\S]*One-time imports - Help[\s\S]*Tautulli[\s\S]*Netflix/);
+  assert.equal((row[1].match(/One-time imports - Help/g) || []).length, 1, "importers share one contextual help card");
+  assert.doesNotMatch(row[1], /id="tautulliApiKey"|id="tautulliConfigForm"/, "the one-time import reuses the live connection's form");
+  assert.match(row[1], /id="tautulliUserId"[\s\S]*id="tautulliLoadUsersButton"/, "the import keeps its own user choice");
   assert.equal((row[1].match(/id="netflixCsvFile"/g) || []).length, 1, "Netflix form appears once inside the shared section");
   assert.equal((html.match(/data-sub-panel="tools-one-time-imports"/g) || []).length, 1, "both importers share one parent section");
   assert.match(html, /id="netflixImportSummary"[^>]*hidden><\/div>/);
@@ -266,6 +383,17 @@ test("One Time Imports groups Tautulli and Netflix with contextual help", () => 
   assert.doesNotMatch(row[1], /Before committing, Plekt creates a local watch-history backup/);
   assert.match(styles, /\.settings-row\.one-time-imports-row\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*3fr\)\s+minmax\(280px,\s*2fr\);/);
   assert.match(styles, /#netflixImportStatus\[hidden\][\s\S]*display:\s*none !important/);
+});
+
+test("Tautulli has a live connection card on Connections that owns the only credential form", () => {
+  const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
+  const row = html.match(/<div class="settings-row hidden" id="tautulli-live" data-sub-panel="tautulli-live">([\s\S]*?)<!-- Database Repairs Tab -->/);
+  assert.ok(row, "Tautulli live connection row follows Seerr");
+  assert.match(row[1], /Tautulli - Live connection[\s\S]*<div id="tautulliLiveHome">\s*<div id="tautulliLiveContent">[\s\S]*<details id="tautulliLiveDetails"[\s\S]*id="tautulliStatus"[\s\S]*<form id="tautulliConfigForm"[\s\S]*id="tautulliBaseUrl"[\s\S]*id="tautulliApiKey"[\s\S]*id="tautulliTestButton"[\s\S]*id="tautulliSaveButton"/);
+  assert.match(row[1], /Tautulli - Help[\s\S]*Add from server[\s\S]*Plex watch reviews/);
+  for (const id of ["tautulliConfigForm", "tautulliBaseUrl", "tautulliApiKey", "tautulliTestButton", "tautulliSaveButton"]) {
+    assert.equal((html.match(new RegExp(`id="${id}"`, "g")) || []).length, 1, `${id} appears once`);
+  }
 });
 
 test("Multi-user stats is a settings-row card like the other Users sections, with tiles on the shared depth rules", () => {

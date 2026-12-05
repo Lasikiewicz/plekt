@@ -109,9 +109,8 @@ and mobile use the **Settings section** select control for the full settings cat
 | Group (parent) | Parent route | Child sections | Child routes |
 | --- | --- | --- | --- |
 | General | `/settings/general` | Account, System Integrity Check, Storage & Cache | `/settings/general#account`, `/settings/general#system-integrity`, `/settings/general#storage` |
-| Media servers | `/settings/media-servers` | Dynamic server cards + `+ Add Media Server` (Plex, Emby, Jellyfin) | - |
-| Webhooks | `/settings/webhooks` | Setup Guides, Webhook Secret | `/settings/webhooks#setup-guides`, `/settings/webhooks#webhook-secret` |
-| Connections | `/settings/connections` | External trackers (Trakt and Simkl), One Time Imports (Tautulli and Netflix), Seerr | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr` |
+| Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
+| Connections | `/settings/connections` | External trackers (Trakt and Simkl), One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
 | Sync | `/settings/sync` | Sync Tuning, Sync Tools (Repair Recent Items, Full Sync Watchstates, Force Sync, Personal Rating Sync, Plex Watchlist Sync), Sync History | `/settings/sync#sync-tuning`, `/settings/sync#sync-tools`, `/settings/sync#sync-history` |
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
@@ -185,21 +184,23 @@ kept, and a later Link Plex saves a fresh connection for the same or a different
 
 A user signed in with their own login (`role: "user"`) gets minimal Settings: Account (password
 and sessions), Media servers (`/settings/media-servers`), External trackers (Trakt and Simkl), **Netflix import**
-(`/settings/netflix-import`, the Netflix importer from One Time Imports on its own) and
-Changelog. Everything else (One Time Imports with Tautulli, Webhooks, Seerr, Metadata, Sync
+(`/settings/netflix-import`, the Netflix importer from One-time imports on its own) and
+Changelog. Everything else (One-time imports with Tautulli, Tautulli live, Seerr, Metadata, Sync
 Tuning/Tools/History, Backup, Restore, Tools, Users and Logs) is left out of the sidebar, the
 overview and the section select, and a direct link to it opens the Settings overview instead.
 Anything the user already set up there (their own Tautulli, Seerr or backups) keeps running; only
-the screens are hidden. Exception: a user whose own Emby or Jellyfin connection points at a server
-that isn't the administrator's also keeps Webhooks (Setup Guides and Webhook Secret), because
-their plays arrive on their own webhook. The server works this out and reports only
+the screens are hidden. A user whose own Emby or Jellyfin connection points at a server
+that isn't the administrator's also sees the **Plugin & webhook** section (webhook URL, webhook
+secret, and setup guide) in each of their own Emby and Jellyfin server cards, because their plays
+arrive on their own webhook (`ownWebhookSetupAllowed()` in `public/modules/user-role-settings.js`).
+Other signed-in users see no such section, and admin-linked cards never show one. The server reports only
 `needsOwnWebhook: true|false` in `GET /api/auth/status`.
 
 When the administrator linked the user's Emby, Jellyfin, or Plex account (Settings → Users → Add from
 server), that server appears on **Settings → Media servers** as a read-only **Admin-linked** card
 showing **Linked by your administrator** with the linked account name and no server address, key,
 Save, or Test controls (only **Libraries** to inspect/adjust library monitoring). The user can still
-add their own personal or friend-shared servers on other servers of the same platform side-by-side
+add their own personal or friend-shared servers on other servers of the same platform
 using **+ Add Media Server**, or sign in on the administrator's server directly to replace the link.
 In the administrator's Open view of that user, the same linked card reads **Linked by you** with the
 linked account name, read-only (no address, key, sign-in, or add-server controls).
@@ -207,7 +208,7 @@ linked account name, read-only (no address, key, sign-in, or add-server controls
 When the administrator opens a user's account from Settings → Users, the Settings list is
 unchanged from before: the General parent route contains only that user's Account section; the
 sidebar, Settings overview, and route aggregation omit shared installation settings and
-maintenance sections; personal media-server and connection settings, One Time Imports, Seerr,
+maintenance sections; personal media-server and connection settings, One-time imports (Netflix only), Seerr,
 webhook setup, sync history, the user's backups, appearance, and Changelog remain available.
 
 The administrator's signed-in account appears in the sidebar footer above Version. Selecting it
@@ -269,17 +270,34 @@ asks only for the initial-sync policy and then displays a Trakt authorization co
 rotation or a private deployment. The advanced personal-app fields remain a fallback
 for Trakt VIP developers and their values are encrypted at rest.
 
-Connections includes a **One Time Imports** parent card containing Tautulli and Netflix
+Tautulli appears twice on Connections, with one saved connection behind both:
+
+- **Tautulli - Live connection** (`#tautulli-live`, row `data-sub-panel="tautulli-live"`) holds
+  the only Tautulli URL and API key form, with **Test connection** and **Save connection**. Once
+  saved, Plekt keeps using it while it runs and only reads from Tautulli: the Plex users in
+  Tautulli are listed at Settings → Users → Add from server and their past Plex history is brought
+  in when they are added, and pending Plex watch reviews are checked against Tautulli's completed
+  plays (below). The URL and key are stored separately from the Plex connection.
+- **One-time imports → Tautulli** copies one Tautulli user's past completed movies and episodes
+  into Plekt once. Step 1 uses the saved live connection: **Load users** fills the user list
+  (the live card's Test connection fills it too) and the chosen user is remembered with the
+  connection. Its status pill reads **Connect Tautulli first** until the live connection is
+  saved, then **Ready**.
+
+Connections includes a **One-time imports** parent card containing Tautulli and Netflix
 accordion sections in the same compact content group, with one combined help card beside the parent.
-`#oneTimeImportsContent` is also borrowed by the guided-setup **Import & sync** step
-(`onboarding.js`); `applySettingsRoute()` re-parents it under `#oneTimeImportsHome` when
-Connections → One Time Imports is opened directly. Tautulli is the administrator's (linked users
-get their Plex history through it at Settings → Users → Add from server), so any non-admin view
-(`html.non-admin-user`: a user's own sign-in or the administrator's Open view of a user) shows
-only the Netflix importer, headed **Netflix import**, both here and in the setup wizard's
-**Import & sync** step. The Netflix accordion shows
+`#oneTimeImportsContent` and `#tautulliLiveContent` are also borrowed by the guided-setup
+setup wizard (`onboarding.js`): the Tautulli live card on its **Connections** step and the one-time
+imports on **Import & sync**. `applySettingsRoute()` re-parents them under
+`#oneTimeImportsHome` and `#tautulliLiveHome` when Connections is opened. The Tautulli connection
+belongs to the install administrator (linked users get their Plex history through it at
+Settings → Users → Add from server), so any non-admin view
+(`html.non-admin-user`: a user's own sign-in or the administrator's Open view of a user) hides
+Tautulli live and shows only the Netflix importer, headed **Netflix import**, both here and in
+the setup wizard's **Connections** and **Import & sync** steps. Old `/settings/tautulli` links and `#tautulli` anchors
+still open the one-time import. The Netflix accordion shows
 whether a CSV is needed or selected. The Tautulli importer
-stores its URL and API key separately from the Plex connection, scopes each request to one
+scopes each request to one
 selected Tautulli user, and previews completed movies and episodes before writing. Each
 imported play keeps Tautulli's history row id (`item_id`) and the played item's own Plex
 ratingKey (`plex_rating_key`) in its watch provenance, so poster lookups can read that exact
@@ -450,23 +468,41 @@ already represented, incomplete, reviewed-and-merged, reviewed-and-imported,
 reviewed-and-skipped, still undecided, unresolved, and rejected.
 See [backups.md](backups.md) for the full importer behaviour.
 
-**Media servers** (`/settings/media-servers`) replaces the fixed three-provider layout with a
-unified card grid supporting multiple owned and friend-shared Plex, Emby, and Jellyfin servers
-per user, plus a **+ Add Media Server** picker:
+**Media servers** (`/settings/media-servers`) lists multiple owned and friend-shared Plex,
+Emby, and Jellyfin servers per user in expandable rows, with a **+ Add Media Server** picker.
 
 - **Adding servers:** Use **+ Add Media Server** to pick Plex, Emby, or Jellyfin. Account setup
   is the default, with manual credentials as an optional fallback. Plex signs in through Plex,
-  lets you pick one or more owned or shared servers, and stores an encrypted account/server
+  lists every server on the account with its libraries so you tick servers and libraries
+  together (at least one library on a first sign-in; on Re-authenticate your connected
+  servers and libraries are pre-ticked and saving refreshes the sign-in for all of them), and stores an encrypted account/server
   token pair. Emby exchanges a server URL, username, and password for an encrypted user-scoped
   token without storing the password. Jellyfin prefers Quick Connect and also supports a
   one-time username/password exchange when Quick Connect is disabled. Manual mode accepts the
   traditional token/API-key fields, and only one auth mode is active per connection.
-- **Per-server configuration:** Each server card offers **Configure**, **Test**, and
-  **Disconnect** (plus **Re-authenticate** inside the editor). All per-server sync options live
-  inside each server's editor modal rather than in global Sync Tuning:
-  - **Display name** (used when 2+ servers share the same platform)
-  - **Sync role** (`Bidirectional` by default — including for friend-shared servers — or
-    `Source only`, `Destination only`, or `Monitor only`)
+- **One Plex account, shares inside its card:** Each Plekt user connects one Plex account.
+  Once Plex is connected, Plex leaves **+ Add Media Server**, the manual Plex URL and token form
+  is no longer offered (**Re-authenticate** signs in with the Plex account only), and a sign-in
+  with a different Plex account is rejected with a message naming the connected one. Other
+  servers the account can reach, friend shares and other owned servers, are listed under the main
+  Plex server's **Shared Libraries**, one group per server
+  (for example "Shared by Lasikie"); they can also be ticked in the Plex sign-in dialog. Ticking a library on a server that is not connected yet
+  adds that server and saves the selection; unticking every library keeps it connected with
+  nothing monitored. The main Plex server's connection summary lists connected shares and their
+  monitored library names (for example "Lasikie: 3D Movies, Anime"). Each share's sync role, Fast Local-Network
+  Sync, historical watched sync, Continue Watching mirror, Seerr inclusion and **Disconnect**
+  are in its section under **Shared Libraries**, saved with the editor's **Save**. The
+  main server is the owned one, otherwise the earliest connected (see
+  [plex.md](plex.md#one-plex-account-a-main-server-and-its-shares)).
+- **Per-server configuration:** Expand a server row to see its connection summary and controls.
+  Per-server sync options are in **This server** and the monitored-library checklist is in
+  **Libraries**. The main Plex server also has a **Shared Libraries** section. The editable
+  server settings include these fields:
+  - **Display name** (shown in the server row and used to distinguish multiple servers of the same platform in detail and sync views)
+  - **Sync role** (**Two-way** by default, including for friend-shared servers: watched,
+    unwatched and progress sync both ways; **Send only**: they go out from the server into
+    Plekt and nothing comes in to the server; **Receive only**: they come in to the server from
+    Plekt and nothing goes out; or **Monitor only**: nothing syncs in either direction)
   - **Fast Local-Network Sync** (removes most outbound pacing delays for that server during bulk sync)
   - **Sync historical watched items to Plex** (Plex servers only)
   - **Mirror Continue Watching / Next Up** (`Mirror Plex Continue Watching`,
@@ -474,17 +510,43 @@ per user, plus a **+ Add Media Server** picker:
   - **Include in Seerr "Available" checks** (on by default for owned servers; off by default
     for non-owned/shared servers)
   - **Sync Watchlist with Plekt** (Plex servers)
-  - **Webhook URL** (Emby/Jellyfin; includes `?server=<connectionId>` when 2+ servers share
-    the platform)
   - **Monitored libraries** (`/api/library-monitoring/:connectionId`)
-- **Server display disambiguation:** When only one server of a platform is connected, Plekt
-  displays the plain platform label (`Plex`, `Emby`, or `Jellyfin`) across Settings, detail
-  pages, and sync views. When two or more servers of the same platform are connected, Plekt
-  shows each server's display name alongside its platform icon and a tooltip with platform,
-  server name, and ownership tag (`Owned`, `Shared`, or `Admin-linked`).
-- **Admin-linked coexistence:** On non-admin accounts, read-only **Admin-linked** server cards
-  coexist side-by-side with the user's own personal or friend-shared servers on other servers of
-  the same platform.
+  - **Plugin & webhook** (Emby/Jellyfin: plugin status and Recheck, webhook URL with
+    `?server=<connectionId>` when 2+ servers share the platform, shared webhook secret, setup
+    guide) or **Notifications** (Plex), described below
+- **Server row summary:** The platform icon comes before the configured server name and
+  address, with status at the right. The platform name is the fallback for unnamed servers,
+  and addresses are hidden for read-only **Admin-linked** connections. The main Plex server
+  shows its connected share count and automatic notifications even when collapsed. Emby and
+  Jellyfin rows show their Plekt plugin version or webhook state when known. Opening Media servers
+  refreshes installed versions at most once every five minutes; that server's **Recheck** checks
+  immediately. Open the row's **Plugin & webhook** section to see whether an update applies.
+- **How updates arrive (Emby/Jellyfin):** When no webhook reaches this Plekt for a server (for
+  example a server shared with you), the row label and the **Plugin & webhook** pill show the
+  real path from the plugin event feed state (`eventFeeds` in `GET /api/plugin-updates`):
+  **Plugin - Connected** (the feed delivers events), **Plugin installed by owner - update
+  needed** (the feed answers `404` but the server lists the Plekt plugin; no version is shown,
+  because a non-admin cannot read it), **Plugin feed turned off by owner**, **Polling** (no
+  plugin found, or the feed could not be read), or **Checking plugin...** (grey, no hint: state
+  `checking`, a saved state from before the feed has answered since this Plekt started). The section adds one line: "Ask the server owner
+  to install or update the Plekt plugin for instant updates." (or "...to update...") for shared
+  servers, the error reason for a feed that failed, and nothing extra on a server the
+  connection's own user administers, which keeps its setup guide (its update-needed label reads
+  **Plugin installed - update needed**). Servers whose webhooks reach Plekt keep the labels
+  above. The sidebar **Plugin Update Available** notice compares each connected server's
+  known plugin version with the published release. A current version reported by the event feed
+  takes precedence over historical webhook reports for the same server. Logic: `feedDeliveryStatus()` in
+  `public/modules/plugin-update-notice.js`. An added (non-admin) Plekt user sees these labels for
+  their own connections only: their `GET /api/plugin-updates` answer is limited to their own
+  connection ids (`updates`, `serverPlugins`, `eventFeeds`; no `installed`, no admin-linked
+  entries; `scopePluginStatusForUser()` in `server/src/routes/pluginUpdates.js`).
+- **Server display disambiguation:** In detail pages and sync views, Plekt displays the plain
+  platform label (`Plex`, `Emby`, or `Jellyfin`) for a single server of that platform. When two
+  or more servers of the same platform are connected, Plekt shows each server's display name
+  alongside its platform icon and a tooltip with platform, server name, and ownership tag
+  (`Owned`, `Shared`, or `Admin-linked`).
+- **Admin-linked coexistence:** On non-admin accounts, read-only **Admin-linked** servers
+  appear in the same list as the user's personal or friend-shared servers.
 
 After its initial baseline or full-history import, the Trakt connection reads the complete
 watched snapshot every minute. Added watches, timestamp changes (rewatches), and removed
@@ -522,14 +584,12 @@ supported decision in bulk. Any rows that cannot be processed remain pending.
 
 ### Media servers: monitored libraries
 
-In **Settings → Media servers**, each connected Plex, Emby, or Jellyfin server card has its own
-**Monitored libraries** disclosure inside its server editor (`/api/library-monitoring/:connectionId`). Its summary row shows the
-title and the monitoring status; the description, the library checklist and, bottom-right below
-it, the **Refresh libraries** / **Save libraries** buttons are in its body. It starts collapsed and opens
-on its own when no library is selected (monitoring paused), the connected server changed, there
-are unsaved changes, or an error is shown, and it stays open while you keep it open. A linked
-user's "Using your administrator's library choice" note is in the body too. Select the libraries
-Plekt should monitor, then save. The setup wizard's Media servers step keeps the open checklist.
+In **Settings → Media servers**, expand a connected Plex, Emby, or Jellyfin server and open
+**Libraries** to see the monitored-library checklist (`/api/library-monitoring/:connectionId`).
+It shows the monitored count or paused status and the **Refresh libraries** / **Save libraries**
+buttons. A linked user's "Using your administrator's library choice" note is shown there too.
+Select the libraries Plekt should monitor, then save. The setup wizard's Media servers step
+shows the checklist directly.
 
 - **Opt-in by default (fresh installs and upgrades):** Plekt starts with no libraries selected
   and shows a persistent app-wide banner linking to **Settings → Media servers** until every
@@ -645,9 +705,8 @@ wraps into a one-item `views` array automatically):
 | Group | Views |
 | --- | --- |
 | General | `general` panel's Account, System Integrity (`tools-diagnostics`), Privacy (`install-check`), and Image Cache (`cache`) rows |
-| Media servers | `apps` panel's unified `media-servers-unified` view |
-| Webhooks | `general` panel's Setup Guides (`general-endpoints-guides`) and Webhook Secret (`general-endpoints`) rows |
-| Connections | `tools` panel's Trakt (`tools-migration`), One Time Imports (`tools-one-time-imports`, containing Tautulli and Netflix), and Seerr rows |
+| Media servers | `apps` panel's unified `media-servers-unified` view (each server's Plugin & webhook section lives inside its card) |
+| Connections | `tools` panel's Trakt (`tools-migration`), One-time imports (`tools-one-time-imports`, containing Tautulli and Netflix), Seerr, and Tautulli live (`tautulli-live`, admin only) rows |
 
 `applySettingsRoute()` iterates every view in the route and reveals each one's panel and
 sub-panel rows; for the shared `backups` panel it also accumulates every requested
@@ -684,14 +743,14 @@ itself never scrolls.
 
 ## Card and modal workflows
 
-**Media servers** uses a dynamic card grid with a **+ Add Media Server** picker button. Each
-configured server renders as a card with status badges, ownership/sync-role summary, and
-**Configure**, **Test**, and **Disconnect** actions (or a read-only **Admin-linked** card with
-**Libraries**). Selecting **+ Add Media Server** opens a platform picker (Plex, Emby, Jellyfin)
-and sign-in/manual setup dialog; selecting **Configure** opens that server's editor modal with
-per-server settings, monitored libraries (`/api/library-monitoring/:connectionId`),
-**Re-authenticate**, **Test Connection** (plus **Test Plex Notifications** for Plex), and
-**Disconnect**.
+**Media servers** has a **+ Add Media Server** picker button and a list of expandable server
+rows. Expanding a row opens its connection summary, settings, and monitored libraries
+(`/api/library-monitoring/:connectionId`) inline. Editable connections offer **Re-authenticate**,
+**Test Connection** (plus **Test Plex Notifications** for Plex), and **Disconnect**. Read-only
+**Admin-linked** connections offer **Libraries**. The main Plex server also lists the account's
+other servers under **Shared Libraries**, with their libraries and settings per connected share.
+Selecting **+ Add Media Server** opens the platform picker (Plex until a Plex account is
+connected, Emby, Jellyfin) and sign-in/manual setup dialog.
 
 **Sync Tuning is the exception**: its watched-flag policy, five numeric fields
 (watched threshold, minimum resume position, active-session TTL, outbound request timeout, watch
@@ -702,9 +761,27 @@ behind a card + edit modal. The redundant global toggles for **Fast Local-Networ
 mirroring were removed from Sync Tuning and now live inside each server's editor on
 **Settings → Media servers**.
 
-Webhooks shows the current secret, complete webhook URL (with `?server=<connectionId>` hints per
-Emby/Jellyfin server inside each server's editor when multiple servers share a platform), and
-separate Plex, Emby, and Jellyfin setup guides.
+Webhook and plugin setup is per server. Open an Emby or Jellyfin row on **Media servers** and
+expand **Plugin & webhook** (`public/modules/server-plugin-webhook.js`). For that server only it
+shows:
+
+- **Plekt plugin**: the installed plugin version or connection state (the same label as the row
+  header), an update notice with **View release** and **Plugin Update Guide** links when that
+  server's plugin is behind, and **Recheck**, which asks only that server
+  (`POST /api/plugin-updates/recheck` with `{ provider, connectionId }`) and shows the result in
+  that card. The row header label updates afterwards.
+- **Webhook URL** with the secret already in it. When two or more servers share a platform the
+  URL adds a `server=<connectionId>` parameter.
+- **Webhook secret** with **Show**, **Copy**, and **Rotate secret**. One secret is shared by all
+  your servers, so rotating it from any card refreshes the URL and secret in every card.
+- **Setup guide**: a "Set up one, not both" warning above two either/or boxes, **Plugin (Recommended)**
+  and **Webhook**; the confirmed one shows a Configured pill. Each has the delivery **Test** and
+  the "Plugin configured" / "Webhook configured" confirmation. With two or more servers of a
+  platform the confirmation is saved per server (keyed by `connectionId`, as in the setup
+  wizard); with one it is saved per platform.
+
+The Plex row instead opens with an always-visible one-line **Notifications** box: Plex needs no webhook setup, and it warns to
+turn off Plex's **Refresh library metadata periodically** task. Admin-linked rows show neither.
 
 Backup and Restore each render their Local and Remote children as their own top-level
 boxed card (`#backup-local`/`#backup-remote` and `#restore-local`/`#restore-remote` in
@@ -731,7 +808,8 @@ footer visible while the body scrolls, and collapse to stacked fields on mobile.
 | --- | --- |
 | `public/modules/settings-shell.js` | Hierarchical section/group registry, multi-view aggregation, legacy aliases, landing list, sidebar, mobile selector, panel visibility, section-scoped scrolling, and tools disclosures |
 | `public/modules/settings-ui.js` | Shared edit modal, picker modal, service-card grid, and the `renderFieldRow`/`collectFieldValues` primitives reused by both modal and inline forms |
-| `public/modules/settings-servers.js` | Unified Media servers card grid, `+ Add Media Server` picker, multi-server Plex OAuth picker, and per-server editor modal |
+| `public/modules/settings-servers.js` | Expandable Media servers rows with inline editors, `+ Add Media Server` picker, and multi-server Plex OAuth picker |
+| `public/modules/plex-shares.js` | Plex shares in the main server's connection summary and Shared Libraries section |
 | `public/modules/server-disambiguation.js` | Multi-server normalization, ownership tags, and platform/server-name label disambiguation |
 | `public/modules/settings-services.js` | Metadata provider definitions, config saves, connection tests, cards/dialogs, and the inline Sync Tuning form |
 | `public/modules/rating-sync-settings.js` | Personal Rating Sync on/off control, per-server/tracker rows, Sync now, and status polling |
@@ -743,6 +821,7 @@ footer visible while the body scrolls, and collapse to stacked fields on mobile.
 | `public/modules/tools-maintenance.js` | Diagnostics, cross-platform match reporting, repairs, backfills, and cache behavior |
 | `public/modules/tools-wipe-data.js` | Wipe data: Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, and Wipe All / Fresh Start, each behind two confirm dialogs |
 | `public/modules/help-content.js` | Credential, webhook, migration, and account setup guides |
+| `public/modules/server-plugin-webhook.js` | Each server row's Plugin & webhook (Emby/Jellyfin) or Notifications (Plex) section |
 | `public/modules/logs.js` / `public/modules/sync.js` | Logs and sync rendering/loaders |
 | `public/app.js` | SPA routing, per-view data-loader gating across `route.views`, element binding, and module callback injection |
 
@@ -755,7 +834,8 @@ Old bookmarks are normalized with `history.replaceState`:
 | `/settings/account/login` | `/settings/account` (UI: `/settings/general#account`) |
 | `/settings/apps`, `/settings/plex`, `/settings/emby`, `/settings/jellyfin`, `/settings/connections/:provider` (plex/emby/jellyfin), and `#plex`/`#emby`/`#jellyfin` hashes on `/settings` or `/settings/media-servers` | `/settings/media-servers` |
 | `/settings/api-keys`, `/settings/metadata/:provider` | `/settings/metadata` |
-| `/settings/connections/webhooks` | `/settings/webhooks` |
+| `/settings/webhooks`, `/settings/connections/webhooks`, `/settings/setup-guides`, `/settings/webhook-guides` | `/settings/media-servers#setup-guides` (opens the first Emby/Jellyfin row's Plugin & webhook section, or just the page when there is none) |
+| `/settings/webhook-secret`, `/settings/webhooks#webhook-secret` | `/settings/media-servers#webhook-secret` (scrolls to the first Emby/Jellyfin row's webhook secret) |
 | `/settings/connections/seerr` | `/settings/seerr` (UI: `/settings/connections#seerr`) |
 | `/settings/connections#tautulli` | `/settings/connections#one-time-imports` |
 | `/settings/tautulli` | `/settings/connections` |
@@ -764,7 +844,6 @@ Old bookmarks are normalized with `history.replaceState`:
 | `/settings/backup-restore`, `/settings/backup-restore-group` | `/settings/backup` |
 | `/settings/data/import`, `/settings/import` | `/settings/trakt` (UI: `/settings/connections#trakt`) |
 | `/settings/system`, `/settings/system/health`, `/settings/health` | `/settings/system-integrity` (UI: `/settings/general#system-integrity`) |
-| `/settings/webhook-guides` | `/settings/setup-guides` (UI: `/settings/webhooks#setup-guides`) |
 | `/settings/system/advanced` | `/settings/database-repairs` (UI: `/settings/tools#database-repairs`) |
 | `/sync` | `/settings/sync` |
 | `/settings/sync/issues`, `/settings/sync-issues`, `/settings/system/sync` | `/sync-activity` |
@@ -989,12 +1068,13 @@ All settings pages follow the standard layout established on `/settings/metadata
    - Description is right-aligned on the right side of the card header (`color: var(--muted); font-size: 0.78rem; text-align: right; flex: 0 1 auto;`).
 
 2. **Card Inner Spacing & Layout**:
-   - `.settings-pane` and `.settings-content` use `gap: var(--space-5);` (1.5rem / 24px) vertical spacing between stacked settings rows.
-   - All settings cards (`.settings-card`, `.tool-section-card`, `.settings-row-help > article`) use `gap: var(--space-5) !important;` (1.5rem / 24px) inner spacing between title and card content.
+   - `.settings-pane` and `.settings-content` use `gap: var(--space-3);` (12px) vertical spacing between stacked settings rows and cards. Rows add no margin of their own on top of that gap.
+   - Section cards have a 1px 8% white border and a 10px radius. The heading and the card body each use `var(--space-3)` (12px) padding, split by the heading divider, and blocks inside the body sit `var(--space-2)` (8px) apart. Help cards use 12px padding and a 12px gap.
    - Card content elements have `margin-top: 0 !important;` to avoid doubling the flex gap.
 
 3. **Help Card Height Constraint (`prepareHelpReadMore`)**:
    - `.settings-row` uses `align-items: flex-start;` so main sections and help boxes size tightly to content without creating empty vertical space.
    - `prepareHelpReadMore()` keeps each help box at least as tall as its matching left settings card. It shows "Read more" only when meaningful additional help is clipped; expanded help can grow past the left card.
-   - Accordion status labels in Settings and `/setup` render as plain coloured text (no pill chrome), right-aligned in the summary row.
-   - A `ResizeObserver` monitors main card height changes and updates help box collapse states dynamically.
+   - While any expandable box inside a help card is open (such as a remote setup guide, at any depth), the card grows to its full content with no Read more control, so nothing is clipped. Closing it restores the matched height, or the earlier "Read more" expansion.
+   - Accordion status labels in Settings and `/setup` render as a small coloured dot plus plain muted text (no pill chrome), right-aligned in the summary row. See [`docs/frontend.md`](frontend.md) for the shared status style.
+   - A `ResizeObserver` monitors main card height and help copy size changes and updates help box collapse states dynamically.

@@ -34,39 +34,63 @@ password directly.
 After claiming the account (or signing into a fresh environment-managed install), the app
 opens `/setup`: a step flow whose Overview step holds the account claim form or claimed
 summary at the top, then cards for the remaining steps. Later steps cover optional watch
-trackers, media servers, metadata, webhooks, Seerr, background imports (including optional
-Tautulli and Netflix one-time imports), sync options, and a final review. Every action in
+trackers, metadata, media servers, plugins and webhooks, connections (Seerr and Tautulli),
+backup, background imports (including the one-time Tautulli and Netflix imports), sync
+options, and a final review. Every action in
 it calls the exact same endpoints and Settings dialogs used elsewhere in the app - there is
 no separate setup-only configuration path.
 
 The sync options step presents Fast Local-Network Sync and Sync Up Next to media apps
 as side-by-side checkbox cards in one Other options section, stacking on mobile.
 
-- **Media servers** - reuses the same Plex/Emby/Jellyfin connect-and-test modal shown from
-  Settings → Media Servers. No server is actually required - Plekt also works from
-  manually marking titles watched (via search), so this step can be skipped like any other
-  optional one. Each connected server shows the same **Monitored libraries** checklist as
-  Settings → Media Servers, except that each tick saves straight away (no Save button),
-  and Continue stays disabled until every connected server has at
-  least one saved library, because server imports only read selected libraries. The app-wide
-  "No libraries selected" banner is hidden while the wizard is open.
-- **Metadata** - TMDB save/test, plus a note on which providers (TheTVDB, Fanart.tv) are
-  already available through Plekt's built-in project keys.
-- **Webhooks** - the same per-provider setup instructions and webhook URL shown in
+The wizard follows the Settings surface rules. The step frame uses `--brand-menu`; boxes
+alternate between `--brand-main` and `--brand-menu` at every nesting level, to any depth, and
+fields take the tone opposite their nearest box. `markSetupSurfaces()` in `onboarding.js` marks
+each box and field with `data-setup-surface` (re-marking when content loads), and two rules in
+`styles.css` colour them: add a new kind of box to its list instead of writing a background rule.
+Cards use 12px padding with 8px between blocks and 12px between cards, a collapsed section hugs
+its header, and status badges use the Settings dot-and-text style. Every collapsible header, at
+any depth, keeps its chevron at the right, and named services show their icons, as in Settings
+([`frontend.md`](frontend.md) "Settings Disclosures and Service Icons").
+
+- **Media servers** - each connected server is a collapsible card laid out like Settings →
+  Media Servers: the same summary, and the same editor when opened (display name, sync role,
+  libraries, Seerr check and the other per-server options). Set up or add a Plex, Emby or
+  Jellyfin server with the same connect-and-test modal. Plex takes one server per Plex
+  account, so the **+ Add another Plex server** button is hidden once a Plex server is connected
+  (shared Plex libraries are added inside that server's card); Emby and Jellyfin keep theirs. No
+  server is actually required - Plekt also works from manually marking titles watched (via
+  search), so this step can be skipped like any other optional one. Each card's **Monitored libraries** checklist saves each tick
+  straight away (no Save button), and Continue stays disabled until every connected server has
+  at least one saved library, because server imports only read selected libraries. A tested
+  server also offers **Import watched status from** its name; that choice starts when you press
+  Continue on **Import & sync**. The app-wide "No libraries selected" banner is hidden while
+  the wizard is open. The card editor leaves out the Plugin & webhook section, which lives on
+  the Plugins step.
+- **Metadata** - expand a provider row to edit its key inline using the same controls as
+  Settings. TheTVDB and Fanart.tv show when Plekt's built-in keys are available.
+- **Plugins** - the same per-provider setup instructions and webhook URL shown in
   Settings. Emby and Jellyfin each ask you to confirm either the Plekt plugin or the
-  webhook path inside that box (only one at a time); the row status shows
-  **Plugin - Connected** or **Webhook - Connected**. Jellyfin's guide leads with the
+  webhook path inside that box (only one at a time); each row checks and displays the
+  server's plugin or webhook status, with its platform icon. Jellyfin's guide leads with the
   expanded Plekt Jellyfin plugin box and keeps the Webhooks plugin in its own collapsed
-  box, the same as Settings. See [`docs/webhooks.md`](webhooks.md) for the full guide.
+  box, the same as Settings. When two or more Emby or Jellyfin servers share a platform, each
+  server's row shows its server-specific webhook URL (with `server=<connectionId>`) in both
+  the plugin box and the webhooks box, where it is also labelled with the server name. See
+  [`docs/webhooks.md`](webhooks.md) for the full guide.
 - **Trackers** (optional) - one step lists all trackers enabled for sync, using the
   same device-authorization flow as Settings → Import. Connect none, one, or several;
   connecting any tracker satisfies the dashboard reminder. Simkl stays out of this grid
   while its sync safety gate is closed, even if its auth-only Settings connection exists.
   Selecting **Import watch history** imports eligible missing watches after you press
   Continue; setup does not ask for a separate preview.
-- **Seerr** (optional) - its own skippable wizard step after webhooks. Reuses the same
-  connect modal as Settings → Connections → Seerr. Skipping leaves the dashboard
-  **Configure Seerr** checklist item until a connection is saved later.
+- **Connections** (optional) - its own skippable wizard step after Plugins. Expand Seerr
+  to edit and test its connection inline using the Settings controls. Tautulli (administrator
+  only) is the same **Tautulli live connection** card as Settings → Connections → Tautulli:
+  the Tautulli URL and API key Plekt keeps using to list Plex users when you add people,
+  bring in their Plex history and check Plex watch reviews. The one-time Tautulli import on
+  **Import & sync** uses this connection. Skipping leaves the dashboard **Configure Seerr**
+  checklist item until a connection is saved later.
 - **Background imports** - once a server passes its connection test, Plekt
   automatically starts pulling its watched status in the background (the same "Import
   Watched Status" pull already offered from Settings → Sync → Force Sync, scoped to that
@@ -74,12 +98,13 @@ as side-by-side checkbox cards in one Other options section, stacking on mobile.
   marks it opted-out; re-checking it starts a fresh pull. These pulls run concurrently
   across servers and continue in the background even after setup is closed - none of them
   push anything outward, so they don't take the same lock a full Force Sync push does.
-  The **Import & sync** step also hosts Settings → Connections → **One Time Imports**
-  (Tautulli and Netflix) in place, so those optional inbound importers run from the
-  wizard without a separate Settings detour. In a non-admin view (a user's own data,
-  including the administrator's Open view of a user) only Netflix is offered: Tautulli
-  belongs to the administrator, and a linked user's Plex history already came through it
-  at Settings → Users → Add from server.
+  The **Import & sync** step also hosts the **One-time imports** card (Tautulli and Netflix)
+  from Settings → Connections in place, so those run from the wizard without a separate
+  Settings detour. The one-time Tautulli import uses the Tautulli live connection saved on
+  the Connections step. In a non-admin view (a user's own data, including the
+  administrator's Open view of a user) only Netflix is offered: Tautulli belongs to the
+  administrator, and a linked user's Plex history already came through it at Settings →
+  Users → Add from server.
 - **Tracker baseline imports** - same idea, using each provider's first-sync path
   once a connection's baseline snapshot isn't complete yet. An import is only
   started by an explicit onboarding choice, an import request for a newly connected

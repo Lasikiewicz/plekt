@@ -9,6 +9,9 @@ let cachedWebhookToken = "";
 let cachedWebhookPath = "/api/webhook";
 let cachedUser = null;
 
+// Fired on document after the webhook secret is rotated.
+export const WEBHOOK_SECRET_CHANGED_EVENT = "plekt:webhook-secret-changed";
+
 function userFrom(username) {
   const name = username || "admin";
   return { email: name, uid: name, username: name };
@@ -194,6 +197,8 @@ export async function rotateWebhookSecret() {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Failed to rotate webhook secret");
   if (data.webhookToken) cachedWebhookToken = data.webhookToken;
+  // One secret serves every server: each Media Servers card refreshes its URL and secret.
+  if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent(WEBHOOK_SECRET_CHANGED_EVENT));
   return data.webhookToken || "";
 }
 

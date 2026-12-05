@@ -9,8 +9,8 @@ changes reach Plekt and how you sign in. Each provider has its own section, so a
 - **One record.** Plekt keeps your watch history once, locally. Every connected server and
   tracker is brought in line with that record.
 - **Multiple servers per user.** Connect multiple owned and/or friend-shared Plex, Emby, and
-  Jellyfin servers under one canonical history, each with its own sync role (`Bidirectional` by
-  default, or `Source only`, `Destination only`, or `Monitor only`) and monitored libraries.
+  Jellyfin servers under one canonical history, each with its own sync role (**Two-way** by
+  default, or **Send only**, **Receive only**, or **Monitor only**) and monitored libraries.
 - **No pairs.** You do not set up "Plex to Trakt" or "Emby to Jellyfin" links. Connect each
   server or tracker once and a change on any of them reaches all the others.
 - **Every connected service in sync.** A watch, unwatch, rating or resume position made on one
@@ -25,7 +25,7 @@ changes reach Plekt and how you sign in. Each provider has its own section, so a
 | Jellyfin | Media server | [Jellyfin](#jellyfin) |
 | Trakt | Watch tracker | [Trakt](#trakt) |
 | Simkl | Watch tracker | [Simkl](#simkl) |
-| Tautulli | One-time history import | [Tautulli](#tautulli) |
+| Tautulli | Plex history source | [Tautulli](#tautulli) |
 | Seerr | Requests | [Seerr](#seerr) |
 | TMDB, TheTVDB, Fanart.tv, OMDb, YouTube, AniDB | Metadata | [Metadata sources](#metadata-sources) |
 
@@ -36,11 +36,11 @@ test fails when they drift from the code.
 
 ## Plex
 
-Supports multiple owned and/or friend-shared Plex servers per user.
+Supports multiple owned and/or friend-shared Plex servers per user, all from one Plex account.
 
 | | |
 | --- | --- |
-| Direction | Both ways (configurable per server: Bidirectional default, Source only, Destination only, or Monitor only) |
+| Direction | Both ways (configurable per server: Two-way default, Send only, Receive only, or Monitor only) |
 | Sign-in | Plex authorization with a PIN tied to a device key Plekt generates (select one or more owned or shared servers), or a manual server URL, token and account name |
 | Changes arrive by | Owned: Plex webhooks (needs Plex Pass), Plex notification WebSocket, `/status/sessions` polling, and scheduled catch-up/unwatched polling. Friend-shared: Plex notification WebSocket (live Now Playing & playback) and scheduled library/unwatched polling |
 
@@ -69,9 +69,9 @@ Supports multiple owned and/or friend-shared Emby servers per user.
 
 | | |
 | --- | --- |
-| Direction | Both ways (configurable per server: Bidirectional default, Source only, Destination only, or Monitor only) |
+| Direction | Both ways (configurable per server: Two-way default, Send only, Receive only, or Monitor only) |
 | Sign-in | Emby server URL, username and password (separate login per server; Plekt keeps only the token), or a manual server URL, API key and user ID |
-| Changes arrive by | Owned (or granted): the Plekt Emby plugin or Emby's built-in webhook (`?server=<connectionId>` when multiple Emby servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: `/Sessions` polling and scheduled library/unwatched polling |
+| Changes arrive by | Owned (or granted): the Plekt Emby plugin or Emby's built-in webhook (`?server=<connectionId>` when multiple Emby servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: the Plekt Emby plugin event feed (plugin 0.1.3 or later), `/Sessions` polling and scheduled library/unwatched polling |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ Supports multiple owned and/or friend-shared Emby servers per user.
 **Non-admin / friend-shared Emby server capabilities and limits:**
 
 - **Separate login & identity fallback:** Sign in with your account on that Emby server; when `/System/Info` returns `403`, Plekt falls back to `/System/Info/Public` to verify server identity.
-- **Inbound:** Uses `/Sessions` polling for live Now Playing and scheduled library/unwatched polling for watched/unwatched changes. Plugin-version checks that return `403` are ignored cleanly; owner webhooks are unavailable unless the server owner grants or configures webhook delivery for you.
+- **Inbound:** With Plekt plugin 0.1.3 or later on the server, Plekt pulls your own playback events from it with your sign-in. Live Now Playing also uses `/Sessions` polling, and scheduled library/unwatched polling picks up watched/unwatched changes. Plugin-version checks that return `403` are ignored cleanly; owner webhooks are unavailable unless the server owner grants or configures webhook delivery for you.
 - **Outbound:** Watched/unwatched writes (including historical watch dates via `DatePlayed`), resume positions, and playlists work normally.
 - **Known rating limitation:** Emby 4.9.5.0, 4.10.1.0 and 4.10.2.0 return HTTP `204` while leaving the numeric personal rating unset. Plekt reads the item back, flags the failed delivery and retains the rating locally. [Emby integration](emby.md)
 
@@ -98,9 +98,9 @@ Supports multiple owned and/or friend-shared Jellyfin servers per user.
 
 | | |
 | --- | --- |
-| Direction | Both ways (configurable per server: Bidirectional default, Source only, Destination only, or Monitor only) |
+| Direction | Both ways (configurable per server: Two-way default, Send only, Receive only, or Monitor only) |
 | Sign-in | Quick Connect, or Jellyfin server URL, username and password (separate login per server; Plekt keeps only the token), or a manual server URL, API key and user ID |
-| Changes arrive by | Owned (or granted): the Plekt Jellyfin plugin or the Jellyfin Webhook plugin (`?server=<connectionId>` when multiple Jellyfin servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: `/Sessions` polling and scheduled library/unwatched polling |
+| Changes arrive by | Owned (or granted): the Plekt Jellyfin plugin or the Jellyfin Webhook plugin (`?server=<connectionId>` when multiple Jellyfin servers are connected), `/Sessions` polling, and scheduled catch-up/unwatched polling. Non-admin / friend-shared: the Plekt Jellyfin plugin event feed (plugin 0.1.3 or later), `/Sessions` polling and scheduled library/unwatched polling |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ Supports multiple owned and/or friend-shared Jellyfin servers per user.
 **Non-admin / friend-shared Jellyfin server capabilities and limits:**
 
 - **Separate login & identity fallback:** Sign in with Quick Connect or your account on that Jellyfin server; when `/System/Info` returns `403`, Plekt falls back to `/System/Info/Public` to verify server identity.
-- **Inbound:** Uses `/Sessions` polling for live Now Playing and scheduled library/unwatched polling for watched/unwatched changes. Plugin-version checks that return `403` are ignored cleanly; owner webhooks are unavailable unless the server owner grants or configures webhook delivery for you.
+- **Inbound:** With Plekt plugin 0.1.3 or later on the server, Plekt pulls your own playback events from it with your sign-in. Live Now Playing also uses `/Sessions` polling, and scheduled library/unwatched polling picks up watched/unwatched changes. Plugin-version checks that return `403` are ignored cleanly; owner webhooks are unavailable unless the server owner grants or configures webhook delivery for you.
 - **Outbound:** Watched/unwatched writes (including historical watch dates via `datePlayed`), resume positions, ratings, and playlists work normally.
 
 Details: [jellyfin.md](jellyfin.md), [personal-ratings.md](personal-ratings.md),
@@ -191,15 +191,17 @@ previous non-Completed list on un-drop. See [personal-ratings.md](personal-ratin
 | | |
 | --- | --- |
 | Direction | Into Plekt only |
-| Sign-in | Tautulli server URL and API key, stored separately from the Plex connection |
-| Changes arrive by | A one-time import you start yourself, with a preview before anything is written |
+| Sign-in | Tautulli server URL and API key, saved once as the Tautulli live connection and stored separately from the Plex connection |
+| Changes arrive by | A one-time import you start yourself, with a preview before anything is written; the history of each Plex user you add from your server; and a check for a completed play when a Plex watch waits for review |
 
 | What syncs | Status | Item types |
 | --- | --- | --- |
 | Watch history import | Yes, one time | movies, episodes |
+| Plex users and their past history when you add them | Yes | movies, episodes |
+| Settling Plex watches waiting in Manual Watch Review | Yes | movies, episodes |
 | Anything sent back to Tautulli | No | - |
 
-A local watch-history backup is made before a confirmed import. See [settings.md](settings.md).
+A local watch-history backup is made before a confirmed one-time import. See [settings.md](settings.md).
 
 ## Seerr
 
