@@ -7,10 +7,10 @@
 // card shows its automatic-notifications note in the same section style.
 // Admin-linked connections show no section. A signed-in user sees the Emby or
 // Jellyfin section only when they need their own webhook (user-role-settings.js).
-import { state } from "./state.js?v=2.4.0.2.3";
-import { WEBHOOK_SECRET_CHANGED_EVENT, buildAuthHeaders, getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.2.3";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.3";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.3";
+import { state } from "./state.js?v=2.4.0.2.4";
+import { WEBHOOK_SECRET_CHANGED_EVENT, buildAuthHeaders, getWebhookPath, getWebhookToken } from "./auth.js?v=2.4.0.2.4";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.4.0.2.4";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.4";
 import {
   PLUGIN_UPDATE_GUIDE_URL,
   onPluginStatusChange,
@@ -20,9 +20,9 @@ import {
   pluginUpdateNoticeText,
   recheckServerPlugin,
   serverPluginLabel,
-} from "./plugin-update-notice.js?v=2.4.0.2.3";
-import { ownWebhookSetupAllowed } from "./user-role-settings.js?v=2.4.0.2.3";
-import { hasMultipleConnectionsForProvider, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.3";
+} from "./plugin-update-notice.js?v=2.4.0.2.4";
+import { ownWebhookSetupAllowed } from "./user-role-settings.js?v=2.4.0.2.4";
+import { hasMultipleConnectionsForProvider, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.4";
 
 const CHEVRON_SVG = '<svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
 const SECRET_MASK = "••••••••••••••••";

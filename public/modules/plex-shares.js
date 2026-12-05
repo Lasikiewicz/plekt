@@ -5,12 +5,12 @@
 // its own: the main Plex card shows a Shares row, and each share's settings
 // and Disconnect live in its section here.
 
-import { state } from "./state.js?v=2.4.0.2.3";
-import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.3";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.4.0.2.3";
-import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.2.3";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.2.3";
-import { listConfiguredConnections } from "./server-disambiguation.js?v=2.4.0.2.3";
+import { state } from "./state.js?v=2.4.0.2.4";
+import { buildAuthHeaders } from "./auth.js?v=2.4.0.2.4";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.4.0.2.4";
+import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.4.0.2.4";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.4.0.2.4";
+import { listConfiguredConnections } from "./server-disambiguation.js?v=2.4.0.2.4";
 
 const SHARE_CHEVRON_SVG = '<svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
 

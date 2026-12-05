@@ -1,15 +1,15 @@
-import { state, elements } from "./state.js?v=2.4.0.2.3";
-import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.4.0.2.3";
-import { getWebhookToken } from "./auth.js?v=2.4.0.2.3";
-import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.2.3";
-import { renderFieldRow } from "./settings-ui.js?v=2.4.0.2.3";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.3";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.2.3";
-import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.3";
-import { renderServerSummary } from "./settings-servers.js?v=2.4.0.2.3";
-import { isPlexShareConnection } from "./plex-shares.js?v=2.4.0.2.3";
+import { state, elements } from "./state.js?v=2.4.0.2.4";
+import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.4.0.2.4";
+import { getWebhookToken } from "./auth.js?v=2.4.0.2.4";
+import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.4.0.2.4";
+import { renderFieldRow } from "./settings-ui.js?v=2.4.0.2.4";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.4.0.2.4";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.4.0.2.4";
+import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.4.0.2.4";
+import { renderServerSummary } from "./settings-servers.js?v=2.4.0.2.4";
+import { isPlexShareConnection } from "./plex-shares.js?v=2.4.0.2.4";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.2.3";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.4.0.2.4";
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);
@@ -508,7 +508,7 @@ function importProgressBar(status) {
 const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl", "tautulli", "netflix"]);
 
 function importIcon(provider) {
-  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.4.0.2.3" alt="" />` : "";
+  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.4.0.2.4" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 
