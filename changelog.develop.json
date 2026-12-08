@@ -1,7 +1,27 @@
 {
-  "version": "2.5.0.0.0",
-  "build": 0,
+  "version": "2.5.0.0.1",
+  "build": 1,
   "resetCommit": "9ca495dd4cf3b49105155cbb129e3a7ca486c23e",
-  "updatedAt": "2026-12-05T14:41:34.652Z",
-  "entries": []
+  "updatedAt": "2026-12-08T07:29:09.099Z",
+  "entries": [
+    {
+      "build": 1,
+      "date": "2026-12-08T07:29:09.099Z",
+      "commit": "0d759d44f0d5840df8ccbd784029a34ff02201fd",
+      "message": "Feature - Add Silo media server sync",
+      "author": "Lasikiewicz",
+      "details": [
+        "Connect Silo with profile or account keys, choose monitored libraries, and preview and import watch history with review and backups.",
+        "Sync Silo movie and episode watches, unwatches and resume progress, recover missed playback, and show scoped sessions in Now Playing.",
+        "Configure timestamped Silo writeback, verify delivery, and protect newer visible state from stale writes.",
+        "Deliver Silo watches to trackers using the originating connection and monitored libraries.",
+        "Repair Silo watch state with title, season and full-library Force Sync, and run initial outward sync after a reviewed setup import.",
+        "Link household profiles with separate credentials, history and library selections.",
+        "Sync confirmed Continue Watching removals and newer playback across connected servers while preserving watch history and retrying failed destinations.",
+        "Remove blocked Manual Watch reviews individually or in bulk without changing watch state.",
+        "Show compact provider badges and tooltips on dashboard cards, and exclude Silo from Seerr availability checks.",
+        "Update Undici to address published security vulnerabilities."
+      ]
+    }
+  ]
 }

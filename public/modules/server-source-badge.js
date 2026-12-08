@@ -1,8 +1,8 @@
 // Source badge that names the server when two or more servers of the same
 // platform are connected (Decision A4), as Sync Activity does. Used by the
 // Manual Watch review cards.
-import { escapeAttribute, escapeHtml, platformIconMarkup, sourceBadgeHtml, sourceClass } from "./utils.js?v=2.5.0.0.0";
-import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.5.0.0.0";
+import { escapeAttribute, escapeHtml, platformIconMarkup, sourceBadgeHtml, sourceClass } from "./utils.js?v=2.5.0.0.1";
+import { MEDIA_SERVER_PROVIDERS, formatServerLabel, formatServerTooltip, hasMultipleConnectionsForProvider } from "./server-disambiguation.js?v=2.5.0.0.1";
 
 function reviewConnectionRef(source, review = {}) {
   const media = review.media || {};

@@ -1,4 +1,4 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.5.0.0.0";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.5.0.0.1";
 
 // Status comes from the server registry. No separate frontend provider list
 // can expose a tracker whose synchronization is still gated off.
@@ -19,7 +19,7 @@ export function createOnboardingTrackers({ getStatus, api, renderSetupPage, load
         const flow = flows.get(provider);
         const info = importState(provider);
         return `<section class="settings-card setup-trakt-card" data-setup-server="${escapeAttribute(provider)}">
-          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.5.0.0.0" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
+          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.5.0.0.1" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
           ${connected ? `
             <div class="setup-tracker-options">
               <div class="setup-tracker-choice-box"><label class="checkbox-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${selected(provider) ? "checked" : ""} />Import watch history from ${escapeHtml(label)}</label></div>
