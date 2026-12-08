@@ -164,7 +164,7 @@ const {
   resetUpNext,
   restoreDismissedUpNextItems,
 } = await import("../public/modules/up-next.js");
-const { openConfirmDialog } = await import("../public/modules/utils.js");
+const { openConfirmDialog, trapDialogKey } = await import("../public/modules/utils.js");
 const { chooseUpNextAddOptions } = await import("../public/modules/up-next-shared.js");
 const { handleConfig } = await import("../server/src/routes/admin.js");
 const { signSession, sessionCookieName, resolveSessionTenantContext } = await import("../server/src/utils/auth.js");
@@ -589,6 +589,60 @@ test("openConfirmDialog and chooseUpNextAddOptions enforce ARIA dialog role, Esc
     assert.deepEqual(await addPromise, { targetSeason: 2 });
     assert.equal(globalThis.document.activeElement, opener);
   } finally {
+    globalThis.document.createElement = prevCreate;
+  }
+});
+
+test("openConfirmDialog on top of another dialog using trapDialogKey handles Escape and Tab without invoking underlying onEscape", async () => {
+  const prevCreate = globalThis.document.createElement;
+  const underlyingOverlay = createMockElement("div");
+  underlyingOverlay.className = "edit-dialog-overlay settings-modal-overlay";
+  const underlyingBtn = createMockElement("button");
+  underlyingOverlay._queryOverride = (sel) => (sel.includes("button:not(:disabled)") ? [underlyingBtn] : []);
+  let underlyingEscaped = 0;
+  const onUnderlyingKey = (event) => trapDialogKey(event, underlyingOverlay, () => {
+    underlyingEscaped += 1;
+  });
+
+  let confirmOverlay = null;
+  let confirmControls = {};
+  globalThis.document.createElement = (tag) => {
+    const el = createMockElement(tag);
+    if (tag === "div") {
+      const confirmBtn = createMockElement("button");
+      const cancelBtn = createMockElement("button");
+      confirmControls = { confirmBtn, cancelBtn };
+      el._queryOverride = (sel) => {
+        if (sel === ".confirm-dialog-confirm") return [confirmBtn];
+        if (sel === ".confirm-dialog-cancel") return [cancelBtn];
+        if (sel.includes("button:not(:disabled)")) return [cancelBtn, confirmBtn];
+        return [];
+      };
+      confirmOverlay = el;
+    }
+    return el;
+  };
+
+  globalThis.document.addEventListener("keydown", onUnderlyingKey, true);
+  try {
+    const confirmPromise = openConfirmDialog({ title: "Stacked Confirm", body: "Confirm action?", danger: true });
+    assert.equal(confirmOverlay.className.includes("confirm-dialog-overlay"), true);
+    assert.equal(globalThis.document.activeElement, confirmControls.cancelBtn);
+
+    // Tab wraps within confirm dialog without underlying modal stealing focus.
+    confirmControls.confirmBtn.focus();
+    const tabRes = dispatchDocKey("Tab");
+    assert.equal(tabRes.prevented, true);
+    assert.equal(globalThis.document.activeElement, confirmControls.cancelBtn);
+
+    // Escape closes the confirm dialog without firing the underlying dialog's onEscape.
+    const escRes = dispatchDocKey("Escape");
+    assert.equal(escRes.prevented, true);
+    assert.equal(escRes.stopped, true);
+    assert.equal(await confirmPromise, false);
+    assert.equal(underlyingEscaped, 0);
+  } finally {
+    globalThis.document.removeEventListener("keydown", onUnderlyingKey, true);
     globalThis.document.createElement = prevCreate;
   }
 });

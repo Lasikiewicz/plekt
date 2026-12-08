@@ -29,10 +29,16 @@ function progressFromEvent(event, { standalone = false } = {}) {
   const labelKey = standalone ? "label" : "syncLabel";
   if (activeKey in event) progress.active = event[activeKey] === true;
   if (labelKey in event) progress.label = String(event[labelKey] || "");
-  const currentItemKey = standalone && !("currentItemLabel" in event)
-    ? "syncCurrentItemLabel"
-    : standalone ? "currentItemLabel" : "syncCurrentItemLabel";
-  if (currentItemKey in event) progress.currentItemLabel = String(event[currentItemKey] || "");
+  for (const [plainKey, syncKey] of [
+    ["currentItemLabel", "syncCurrentItemLabel"],
+    ["operationTitle", "syncOperationTitle"],
+    ["operationDetail", "syncOperationDetail"],
+    ["targetPath", "syncTargetPath"],
+    ["targetLabel", "syncTargetLabel"],
+  ]) {
+    const key = standalone && !(plainKey in event) ? syncKey : standalone ? plainKey : syncKey;
+    if (key in event) progress[plainKey] = String(event[key] || "");
+  }
   const startupKey = standalone && !("startupScanActive" in event)
     ? "syncStartupScanActive"
     : standalone ? "startupScanActive" : "syncStartupScanActive";
@@ -122,7 +128,7 @@ export function startLiveUpdates({ authHeaders, isAuthenticated, onHistoryVersio
         const progress = progressFromEvent(event, { standalone: true });
         latestSnapshot.syncTotal = progress.total;
         latestSnapshot.syncCompleted = progress.completed;
-        for (const field of ["active", "label", "currentItemLabel", "startupScanActive"]) {
+        for (const field of ["active", "label", "currentItemLabel", "operationTitle", "operationDetail", "targetPath", "targetLabel", "startupScanActive"]) {
           if (field in progress) latestSnapshot[`sync${field[0].toUpperCase()}${field.slice(1)}`] = progress[field];
         }
       }

@@ -89,3 +89,15 @@ export function getMediaForceSyncActivity(id) {
   pruneActivities();
   return activitySnapshot(activitiesByUser().get(String(id || "")));
 }
+
+export function getActiveMediaForceSyncActivity(type = "") {
+  pruneActivities();
+  const wantedType = String(type || "");
+  let latest = null;
+  for (const activity of activitiesByUser().values()) {
+    if (activity.status !== "running") continue;
+    if (wantedType && String(activity.meta?.type || "") !== wantedType) continue;
+    if (!latest || activity.updatedAt >= latest.updatedAt) latest = activity;
+  }
+  return activitySnapshot(latest);
+}

@@ -1,14 +1,14 @@
 {
-  "version": "2.5.0.0.1",
-  "build": 1,
+  "version": "2.5.0.0.2",
+  "build": 2,
   "resetCommit": "9ca495dd4cf3b49105155cbb129e3a7ca486c23e",
-  "updatedAt": "2026-12-08T07:29:09.099Z",
+  "updatedAt": "2026-12-08T08:48:09.537Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-12-08T07:29:09.099Z",
-      "commit": "0d759d44f0d5840df8ccbd784029a34ff02201fd",
-      "message": "Feature - Add Silo media server sync",
+      "build": 2,
+      "date": "2026-12-08T08:48:09.537Z",
+      "commit": "8b258cf83e30b3f19ca3f1687622e6b2a29d4e04",
+      "message": "This update includes add Silo media server sync and keep initial server sync confirmation visible and surface active sync progress.",
       "author": "Lasikiewicz",
       "details": [
         "Connect Silo with profile or account keys, choose monitored libraries, and preview and import watch history with review and backups.",
@@ -20,7 +20,15 @@
         "Sync confirmed Continue Watching removals and newer playback across connected servers while preserving watch history and retrying failed destinations.",
         "Remove blocked Manual Watch reviews individually or in bulk without changing watch state.",
         "Show compact provider badges and tooltips on dashboard cards, and exclude Silo from Seerr availability checks.",
-        "Update Undici to address published security vulnerabilities."
+        "Update Undici to address published security vulnerabilities.",
+        "Layer confirmation dialogs above settings modals and prevent underlying modals from stealing Escape or Tab while a confirmation prompt is open",
+        "Prevent closing the Initial Watch-State Sync modal from starting an orphaned sync after dismissal, and keep the modal open with its live progress terminal when confirmed",
+        "Add an active Initial Watch-State Sync status banner with live logs and cancellation on Settings -> Media servers that persists across navigation and reloads",
+        "Show descriptive Initial Watch-State Sync progress text (such as \"Sending Plekt watch state to Silo\") and a View on Media Servers link in Sync Activity's Currently syncing panel"
+      ],
+      "messageFragments": [
+        "Feature - Add Silo media server sync",
+        "Fix - Keep initial server sync confirmation visible and surface active sync progress"
       ]
     }
   ]

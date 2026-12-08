@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.1";
-import { state, elements } from "./state.js?v=2.5.0.0.1";
-import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.5.0.0.1";
-import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.5.0.0.1";
-import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.5.0.0.1";
-import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.5.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
+import { state, elements } from "./state.js?v=2.5.0.0.2";
+import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.5.0.0.2";
+import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.5.0.0.2";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.5.0.0.2";
+import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.5.0.0.2";
 
 const REVIEW_POLL_MS = 30000;
 
@@ -94,8 +94,65 @@ export function renderSyncActivityStatus() {
   renderSidebarSyncAttention();
 }
 
-export function setSyncActivityProgress({ total = 0, completed = 0, active = false, label = "", currentItemLabel = "", startupScanActive = false } = {}) {
-  const progress = { total, completed, active, label, currentItemLabel, startupScanActive };
+export function normalizeSyncProgress({
+  total = 0,
+  completed = 0,
+  active = false,
+  label = "",
+  currentItemLabel = "",
+  operationTitle = "",
+  operationDetail = "",
+  targetPath = "",
+  targetLabel = "",
+  startupScanActive = false,
+} = {}) {
+  const normalizedTotal = Math.max(Number(total) || 0, 0);
+  const normalizedCompleted = Math.max(Number(completed) || 0, 0);
+  return {
+    total: normalizedTotal,
+    completed: normalizedCompleted,
+    active: Boolean(active) || (normalizedTotal > 0 && normalizedCompleted < normalizedTotal),
+    label: String(label || ""),
+    currentItemLabel: String(currentItemLabel || ""),
+    operationTitle: String(operationTitle || ""),
+    operationDetail: String(operationDetail || ""),
+    targetPath: String(targetPath || ""),
+    targetLabel: String(targetLabel || ""),
+    startupScanActive: Boolean(startupScanActive),
+  };
+}
+
+export function currentSyncDisplayState(progress = {}) {
+  const total = Math.max(Number(progress.total) || 0, 0);
+  const completed = Math.min(Math.max(Number(progress.completed) || 0, 0), total || Number.MAX_SAFE_INTEGER);
+  const active = Boolean(progress.active) || (total > 0 && completed < total);
+  const determinate = total > 0;
+  const percent = determinate ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+  const currentItemLabel = String(progress.currentItemLabel || "").trim();
+  const operationTitle = String(progress.operationTitle || "").trim();
+  const operationDetail = String(progress.operationDetail || "").trim();
+  const countLabel = determinate ? `${completed} of ${total} items` : "";
+  const headingBase = operationTitle
+    ? (currentItemLabel ? `${operationTitle} - ${currentItemLabel}` : operationTitle)
+    : (currentItemLabel ? `${countLabel || "Syncing"} - ${currentItemLabel}` : String(progress.label || "Working"));
+  const label = active ? headingBase : "No sync running";
+  const meta = active
+    ? (operationDetail || (currentItemLabel ? "Sending this item to connected media apps." : determinate ? `${completed} of ${total} items` : "Working through the current sync"))
+    : (determinate && completed >= total ? `${completed} of ${total} items complete` : "Waiting for a sync to start.");
+  return { total, completed, active, determinate, percent, label, meta };
+}
+
+export function applyCurrentSyncTargetLink(active, progress = {}) {
+  const link = elements.syncActivityTargetLink || (typeof document !== "undefined" ? document.querySelector("#syncActivityTargetLink") : null);
+  if (!link) return;
+  const targetPath = active ? String(progress.targetPath || "").trim() : "";
+  link.classList.toggle("hidden", !targetPath);
+  link.dataset.settingsPath = targetPath;
+  link.textContent = String(progress.targetLabel || "").trim() || "View on Media Servers";
+}
+
+export function setSyncActivityProgress(input = {}) {
+  const progress = normalizeSyncProgress(input);
   state.syncProgress = progress;
   state.syncActivityProgress = progress;
   renderSyncActivityStatus();

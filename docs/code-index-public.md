@@ -79,7 +79,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-posters-panel.js`: createSeasonPostersPanel
 - `server-disambiguation.js`: MEDIA_SERVER_PROVIDERS, PROVIDER_LABELS, connectionOwnershipTag, connectionSyncRoleLabel, countConnectionsByProvider and 8 more
-- `server-initial-sync.js`: initialSyncOptionDefinitions, openInitialServerSyncModal
+- `server-initial-sync.js`: initialSyncOptionDefinitions, openInitialServerSyncModal, refreshInitialServerSyncBanner
 - `server-plugin-webhook.js`: mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible, serverWebhookUrl, webhookAckFor and 1 more
 - `server-source-badge.js`: serverSourceBadgeHtml, serverSourceLabel
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
@@ -95,7 +95,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `silo-writeback-settings.js`: formatSiloWritebackStatus, openSiloWritebackSettingsModal
 - `state.js`: ACTIVE_SETTINGS_TAB_KEY, ACTIVE_VIEW_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES and 16 more
 - `stats.js`: busiestMonth, formatListDate, futureListDate, initStats, loadStats and 24 more
-- `status-indicators.js`: loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary, renderSyncActivityStatus, setSyncActivityProgress and 3 more
+- `status-indicators.js`: applyCurrentSyncTargetLink, currentSyncDisplayState, loadManualWatchReviewSummary, loadSyncAttentionSummary, normalizeSyncProgress and 6 more
 - `supervisor-switch.js`: initSupervisorSwitch, refreshSwitchUsers, setupSwitchMarkup
 - `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, canonicalShowKey, clearClientAttention and 48 more
 - `sync-attention-cards.js`: bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview and 2 more
@@ -122,7 +122,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
 - `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, addButtonLabel and 17 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
-- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 64 more
+- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 65 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
 - `watchlist-sync-settings.js`: applyWatchlistSyncConfig, initWatchlistSyncSettings, refreshWatchlistSyncStatus, resumeWatchlistSyncSettings, runWatchlistSyncNow and 1 more
 - `webhook-test.js`: WEBHOOK_TEST_PROVIDERS, webhookTestButton, webhookTestFailureAdvice, webhookTestFailureLabel, webhookTestPassedText

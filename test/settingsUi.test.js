@@ -139,3 +139,310 @@ test("initial server watch-state sync modal defines warned, confirmed choices an
   assert.match(serversSrc, /promptInitialServerSyncForNewConnections/);
   assert.match(serversSrc, /loadRouteModule\("server-initial-sync"\)/);
 });
+
+function createSettingsMockEnv() {
+  const docListeners = new Map();
+  const makeEl = (tag = "div") => {
+    const listeners = new Map();
+    const attrs = new Map();
+    const classes = new Set();
+    const children = [];
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      _className: "",
+      get className() { return this._className; },
+      set className(val) {
+        this._className = String(val || "");
+        classes.clear();
+        for (const c of this._className.split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      classList: {
+        add(...names) { names.forEach((n) => classes.add(n)); el._className = [...classes].join(" "); },
+        remove(...names) { names.forEach((n) => classes.delete(n)); el._className = [...classes].join(" "); },
+        toggle(name, force) {
+          const on = force === undefined ? !classes.has(name) : Boolean(force);
+          if (on) classes.add(name);
+          else classes.delete(name);
+          el._className = [...classes].join(" ");
+        },
+        contains(name) { return classes.has(name); },
+      },
+      _innerHTML: "",
+      get innerHTML() { return this._innerHTML; },
+      set innerHTML(html) {
+        this._innerHTML = String(html || "");
+        this._onInnerHtml?.(this._innerHTML);
+      },
+      textContent: "",
+      disabled: false,
+      hidden: false,
+      checked: false,
+      value: "",
+      scrollTop: 0,
+      scrollHeight: 0,
+      dataset: {},
+      parentNode: null,
+      isConnected: true,
+      children,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+      dispatch(type, event = {}) {
+        for (const fn of [...(listeners.get(type) || [])]) fn({ target: el, ...event });
+      },
+      focus() { doc.activeElement = el; },
+      appendChild(child) {
+        child.parentNode = el;
+        child.isConnected = true;
+        children.push(child);
+        return child;
+      },
+      remove() {
+        if (el.parentNode) {
+          const idx = el.parentNode.children.indexOf(el);
+          if (idx >= 0) el.parentNode.children.splice(idx, 1);
+          el.parentNode = null;
+        }
+        el.isConnected = false;
+      },
+      closest() { return null; },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) { return this._queryOverride ? this._queryOverride(sel) : []; },
+    };
+    return el;
+  };
+  const body = makeEl("body");
+  const selectors = new Map();
+  const doc = {
+    body,
+    activeElement: null,
+    createElement: (tag) => makeEl(tag),
+    querySelector: (sel) => selectors.get(sel) || null,
+    querySelectorAll: () => [],
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) { docListeners.get(type)?.delete(fn); },
+  };
+  const dispatchDocKey = (key) => {
+    let prevented = false;
+    let stopped = false;
+    const event = { key, shiftKey: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } };
+    for (const fn of [...(docListeners.get("keydown") || [])]) fn(event);
+    return { prevented, stopped };
+  };
+  return { doc, makeEl, selectors, dispatchDocKey };
+}
+
+test("openInitialServerSyncModal guards close while confirm dialog is active and aborts POST if closed while pending", async (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevHist = globalThis.history;
+  const prevFetch = globalThis.fetch;
+  const prevLocalStorage = globalThis.localStorage;
+
+  const { doc, makeEl, dispatchDocKey } = createSettingsMockEnv();
+  const createdDivs = [];
+  let modalDialog = null;
+  let confirmOverlay = null;
+  const modalControls = {};
+  const confirmControls = {};
+
+  doc.createElement = (tag) => {
+    const el = makeEl(tag);
+    if (tag === "div") {
+      createdDivs.push(el);
+      el._onInnerHtml = (html) => {
+        if (html.includes("initial-sync-modal-body")) {
+          modalDialog = el;
+          modalControls.closeBtn = makeEl("button");
+          modalControls.skipBtn = makeEl("button");
+          modalControls.runBtn = makeEl("button");
+          modalControls.runBtn.disabled = true;
+          modalControls.cancelOpBtn = makeEl("button");
+          modalControls.statusEl = makeEl("p");
+          modalControls.confirmBox = makeEl("input");
+          modalControls.combineRadio = makeEl("input");
+          modalControls.combineRadio.value = "combine";
+          el._queryOverride = (sel) => {
+            if (sel === ".settings-modal-close") return [modalControls.closeBtn];
+            if (sel === "[data-initial-sync-skip]") return [modalControls.skipBtn];
+            if (sel === "[data-initial-sync-run]") return [modalControls.runBtn];
+            if (sel === "[data-initial-sync-cancel-op]") return [modalControls.cancelOpBtn];
+            if (sel === "[data-initial-sync-status]") return [modalControls.statusEl];
+            if (sel === "[data-initial-sync-confirm-box]") return [modalControls.confirmBox];
+            if (sel === 'input[name="initialSyncMode"]') return [modalControls.combineRadio];
+            if (sel.includes("button:not(:disabled)")) return [modalControls.closeBtn, modalControls.skipBtn, modalControls.runBtn];
+            return [];
+          };
+        } else if (html.includes("confirm-dialog-confirm")) {
+          confirmOverlay = el;
+          confirmControls.confirmBtn = makeEl("button");
+          confirmControls.cancelBtn = makeEl("button");
+          el._queryOverride = (sel) => {
+            if (sel === ".confirm-dialog-confirm") return [confirmControls.confirmBtn];
+            if (sel === ".confirm-dialog-cancel") return [confirmControls.cancelBtn];
+            if (sel.includes("button:not(:disabled)")) return [confirmControls.cancelBtn, confirmControls.confirmBtn];
+            return [];
+          };
+        }
+      };
+    }
+    return el;
+  };
+
+  const fetchCalls = [];
+  globalThis.document = doc;
+  globalThis.window = { location: { origin: "http://localhost:5055" } };
+  globalThis.history = globalThis.history || { state: null };
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.fetch = async (url, init = {}) => {
+    fetchCalls.push({ url: String(url), method: init.method || "GET" });
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  const { state } = await import("../public/modules/state.js");
+  const prevConfig = state.savedConfig;
+  const prevToken = state.token;
+  state.token = "test-token";
+  state.savedConfig = {
+    connections: {
+      "conn-jf-1": {
+        connectionId: "conn-jf-1",
+        provider: "jellyfin",
+        serverName: "My Jellyfin",
+        libraryMonitoring: { selectedIds: ["lib-1"] },
+      },
+    },
+  };
+
+  t.after(() => {
+    state.savedConfig = prevConfig;
+    state.token = prevToken;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.history = prevHist;
+    globalThis.fetch = prevFetch;
+    globalThis.localStorage = prevLocalStorage;
+  });
+
+  const { openInitialServerSyncModal } = await import("../public/modules/server-initial-sync.js");
+  const modal = openInitialServerSyncModal([state.savedConfig.connections["conn-jf-1"]]);
+  assert.ok(modal?.overlay);
+  assert.ok(modalDialog);
+
+  // Choose "combine" and tick the warning confirmation checkbox.
+  modalControls.combineRadio.checked = true;
+  modalControls.combineRadio.dispatch("change");
+  modalControls.confirmBox.checked = true;
+  modalControls.confirmBox.dispatch("change");
+  assert.equal(modalControls.runBtn.disabled, false);
+
+  // Trigger runBtn -> opens confirm dialog and sets confirmOpen = true.
+  modalControls.runBtn.dispatch("click");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(confirmOverlay?.isConnected);
+
+  // Close button and skip button on the underlying initial-sync modal are ignored while confirmOpen is true.
+  modalControls.closeBtn.dispatch("click");
+  modalControls.skipBtn.dispatch("click");
+  assert.equal(modal.overlay.isConnected, true);
+
+  // Tab while confirm dialog is active stays in confirm dialog and never triggers underlying modal close.
+  dispatchDocKey("Tab");
+  assert.equal(modal.overlay.isConnected, true);
+
+  // Closing the modal programmatically while confirm dialog is pending dismisses confirm and aborts POST.
+  modal.close();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(confirmOverlay.isConnected, false);
+  assert.equal(modal.overlay.isConnected, false);
+  assert.deepEqual(
+    fetchCalls.filter((c) => c.url.includes("/api/server-initial-sync")),
+    [],
+  );
+});
+
+test("refreshInitialServerSyncBanner renders running sync banner with cancel button from status?active=1", async (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevHist = globalThis.history;
+  const prevFetch = globalThis.fetch;
+  const prevLocalStorage = globalThis.localStorage;
+
+  const { doc, makeEl, selectors } = createSettingsMockEnv();
+  const host = makeEl("div");
+  const bannerEls = {};
+  host._onInnerHtml = (html) => {
+    if (!html) return;
+    bannerEls.card = makeEl("div");
+    bannerEls.cancelBtn = makeEl("button");
+    bannerEls.terminal = makeEl("pre");
+    host._queryOverride = (sel) => {
+      if (sel === ".initial-sync-active-banner") return [bannerEls.card];
+      if (sel === "[data-initial-sync-banner-cancel]") return [bannerEls.cancelBtn];
+      if (sel === "[data-initial-sync-banner-terminal]") return [bannerEls.terminal];
+      return [];
+    };
+  };
+  selectors.set("#serverInitialSyncBannerHost", host);
+
+  const fetchCalls = [];
+  globalThis.document = doc;
+  globalThis.window = { location: { origin: "http://localhost:5055" } };
+  globalThis.history = globalThis.history || { state: null };
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.fetch = async (url, init = {}) => {
+    const urlStr = String(url);
+    fetchCalls.push({ url: urlStr, method: init.method || "GET", body: init.body || "" });
+    if (urlStr.includes("/api/server-initial-sync/status?active=1")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          active: true,
+          activity: {
+            id: "op-banner-1",
+            status: "running",
+            meta: { title: "Living Room Jellyfin", mode: "combine", type: "initial_sync" },
+            lines: [{ at: 1700000000000, level: "info", text: "Scanning watched items..." }],
+            cancellationRequested: false,
+          },
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+
+  t.after(() => {
+    host.isConnected = false;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.history = prevHist;
+    globalThis.fetch = prevFetch;
+    globalThis.localStorage = prevLocalStorage;
+  });
+
+  const { refreshInitialServerSyncBanner } = await import("../public/modules/server-initial-sync.js");
+  const banner = await refreshInitialServerSyncBanner({ reloadConfig: async () => {}, onToast: () => {} });
+  assert.ok(banner);
+  assert.match(host.innerHTML, /Initial Watch-State Sync — Living Room Jellyfin/);
+  assert.match(host.innerHTML, /Combine Watched States/);
+  assert.match(host.innerHTML, /data-initial-sync-banner-cancel/);
+  assert.match(host.innerHTML, /Cancel operation/);
+  assert.match(bannerEls.terminal.textContent, /Scanning watched items\.\.\./);
+
+  // Clicking cancel triggers POST /api/server-initial-sync/cancel with operation id.
+  bannerEls.cancelBtn.dispatch("click");
+  await new Promise((r) => setTimeout(r, 0));
+  const cancelCall = fetchCalls.find((c) => c.url.includes("/api/server-initial-sync/cancel"));
+  assert.ok(cancelCall);
+  assert.equal(cancelCall.method, "POST");
+  assert.deepEqual(JSON.parse(cancelCall.body), { id: "op-banner-1" });
+});

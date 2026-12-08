@@ -140,7 +140,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `mediaArtwork.js`: canonicalMediaArtworkCacheKey, getCanonicalPosterUrl, getCanonicalSeasonPosterUrls, mediaArtworkIdentityKeys, saveCanonicalPoster and 2 more
 - `mediaConnectionRepo.js`: authoriseAuthFlow, completeAuthFlow, consumeAuthFlow, createAuthFlow, deleteExpiredAuthFlows and 17 more
 - `mediaForceSync.js`: canonicalStateForShowHistoryRow, collectMediaForceSyncItems, earliestTrackerWatchedAt, earliestTraktWatchedAt, forceSyncMediaState and 5 more
-- `mediaForceSyncActivity.js`: appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getMediaForceSyncActivity, isMediaForceSyncCancellationRequested and 1 more
+- `mediaForceSyncActivity.js`: appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getActiveMediaForceSyncActivity, getMediaForceSyncActivity and 2 more
 - `netflixCatalogue.js`: createNetflixCatalogue, getNetflixCatalogue
 - `netflixCsv.js`: NETFLIX_MIN_WATCH_SECONDS, netflixCsvProfiles, parseNetflixCsv, parseNetflixDate, parseNetflixEpisodePart and 2 more
 - `netflixEpisodeAliases.js`: getNetflixEpisodeAliases, resolveNetflixVerifiedRow

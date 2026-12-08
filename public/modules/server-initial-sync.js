@@ -1,12 +1,264 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.1";
-import { state } from "./state.js?v=2.5.0.0.1";
-import { escapeAttribute, escapeHtml, openConfirmDialog, trapDialogKey } from "./utils.js?v=2.5.0.0.1";
-import { closeSettingsModals } from "./settings-ui.js?v=2.5.0.0.1";
-import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.5.0.0.1";
-import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.5.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
+import { state } from "./state.js?v=2.5.0.0.2";
+import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, trapDialogKey } from "./utils.js?v=2.5.0.0.2";
+import { closeSettingsModals } from "./settings-ui.js?v=2.5.0.0.2";
+import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.5.0.0.2";
+import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.5.0.0.2";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
+}
+
+const INITIAL_SYNC_MODE_LABELS = {
+  skip: "Skip initial backfill",
+  plekt_source_of_truth: "Set Plekt as Source of Truth",
+  combine: "Combine Watched States",
+  server_source_of_truth: "Set Server as Source of Truth",
+};
+
+function initialSyncModeLabel(mode = "") {
+  return INITIAL_SYNC_MODE_LABELS[mode] || mode || "Initial sync";
+}
+
+function formatTerminalLines(lines = []) {
+  return (Array.isArray(lines) ? lines : []).map((line) => {
+    const stamp = line?.at ? new Date(line.at).toLocaleTimeString() : "--:--:--";
+    return `[${stamp}] ${line?.text || ""}`;
+  }).join("\n");
+}
+
+function waitPollInterval(ms = 1200) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer?.unref?.();
+  });
+}
+
+const bannerState = {
+  operationId: "",
+  title: "",
+  mode: "",
+  status: "",
+  lines: [],
+  error: "",
+  cancelling: false,
+  ownedByModal: false,
+  pollingId: "",
+  dismissedId: "",
+  reloadConfig: null,
+  onToast: null,
+};
+const handledCompletionIds = new Set();
+let activeStatusCheckPromise = null;
+
+function bannerStatusText() {
+  if (bannerState.status === "running") {
+    return bannerState.cancelling ? "Cancelling initial sync…" : "Running in background…";
+  }
+  if (bannerState.status === "completed") return "Initial watch-state sync complete.";
+  if (bannerState.status === "cancelled") return bannerState.error || "Initial sync was cancelled.";
+  if (bannerState.status === "error") return bannerState.error || "Initial sync failed.";
+  return "";
+}
+
+function renderInitialServerSyncBanner() {
+  if (typeof document === "undefined" || typeof document.querySelector !== "function") return null;
+  const host = document.querySelector("#serverInitialSyncBannerHost");
+  if (!host) return null;
+  if (!bannerState.operationId || bannerState.dismissedId === bannerState.operationId) {
+    host.innerHTML = "";
+    return null;
+  }
+  const serverLabel = bannerState.title || "Connected server";
+  const status = bannerState.status || "running";
+  const running = status === "running";
+  host.innerHTML = `
+    <div class="initial-sync-active-banner" data-status="${escapeAttribute(status)}">
+      <div class="initial-sync-active-banner-head">
+        <div class="initial-sync-active-banner-copy">
+          <h4 class="initial-sync-active-banner-title">Initial Watch-State Sync — ${escapeHtml(serverLabel)}</h4>
+          <p class="initial-sync-active-banner-meta">${escapeHtml(initialSyncModeLabel(bannerState.mode))}</p>
+          <p class="initial-sync-active-banner-status" data-initial-sync-banner-status>${escapeHtml(bannerStatusText())}</p>
+        </div>
+        <div class="initial-sync-active-banner-actions">
+          ${running
+            ? `<button class="button-ghost button-small" type="button" data-initial-sync-banner-cancel ${bannerState.cancelling ? "disabled" : ""}>${bannerState.cancelling ? "Cancelling…" : "Cancel operation"}</button>`
+            : `<button class="button-ghost button-small" type="button" data-initial-sync-banner-dismiss>Dismiss</button>`}
+        </div>
+      </div>
+      <pre class="initial-sync-terminal" data-initial-sync-banner-terminal></pre>
+    </div>
+  `;
+  const terminal = host.querySelector("[data-initial-sync-banner-terminal]");
+  if (terminal) {
+    terminal.textContent = formatTerminalLines(bannerState.lines);
+    terminal.scrollTop = terminal.scrollHeight;
+  }
+  host.querySelector("[data-initial-sync-banner-cancel]")?.addEventListener("click", async () => {
+    const opId = bannerState.operationId;
+    if (!opId || bannerState.cancelling || bannerState.status !== "running") return;
+    bannerState.cancelling = true;
+    renderInitialServerSyncBanner();
+    await fetch("/api/server-initial-sync/cancel", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ id: opId }),
+    }).catch(() => null);
+  });
+  host.querySelector("[data-initial-sync-banner-dismiss]")?.addEventListener("click", () => {
+    bannerState.dismissedId = bannerState.operationId;
+    bannerState.operationId = "";
+    bannerState.pollingId = "";
+    renderInitialServerSyncBanner();
+  });
+  return host.querySelector(".initial-sync-active-banner");
+}
+
+function syncBannerWithModalOperation({
+  operationId = "",
+  title = "",
+  mode = "",
+  activity = null,
+  ownedByModal = true,
+  handledCompletion = false,
+} = {}) {
+  if (!operationId) return null;
+  if (handledCompletion) handledCompletionIds.add(operationId);
+  bannerState.operationId = operationId;
+  bannerState.dismissedId = "";
+  if (title) bannerState.title = title;
+  if (mode) bannerState.mode = mode;
+  bannerState.ownedByModal = Boolean(ownedByModal);
+  if (activity) {
+    bannerState.status = activity.status || bannerState.status || "running";
+    if (Array.isArray(activity.lines)) bannerState.lines = activity.lines;
+    bannerState.error = activity.error || "";
+    bannerState.cancelling = Boolean(activity.cancellationRequested);
+    if (!title && activity.meta?.title) bannerState.title = activity.meta.title;
+    if (!mode && activity.meta?.mode) bannerState.mode = activity.meta.mode;
+  } else {
+    bannerState.status = "running";
+    bannerState.lines = [];
+    bannerState.error = "";
+    bannerState.cancelling = false;
+  }
+  return renderInitialServerSyncBanner();
+}
+
+async function pollBannerOperation(operationId) {
+  if (!operationId || bannerState.pollingId === operationId || bannerState.ownedByModal) return;
+  bannerState.pollingId = operationId;
+  try {
+    while (
+      bannerState.operationId === operationId
+      && !bannerState.ownedByModal
+      && bannerState.status === "running"
+    ) {
+      const host = typeof document !== "undefined" && typeof document.querySelector === "function"
+        ? document.querySelector("#serverInitialSyncBannerHost")
+        : null;
+      if (!host || host.isConnected === false) break;
+      await waitPollInterval(1200);
+      if (bannerState.operationId !== operationId || bannerState.ownedByModal) break;
+      const hostAfter = typeof document !== "undefined" && typeof document.querySelector === "function"
+        ? document.querySelector("#serverInitialSyncBannerHost")
+        : null;
+      if (!hostAfter || hostAfter.isConnected === false) break;
+      const stRes = await fetch(`/api/server-initial-sync/status?id=${encodeURIComponent(operationId)}`, {
+        headers: authHeaders(),
+        cache: "no-store",
+      });
+      if (!stRes.ok) {
+        if (stRes.status === 404) break;
+        continue;
+      }
+      const activity = await stRes.json().catch(() => null);
+      if (!activity) continue;
+      bannerState.status = activity.status || bannerState.status;
+      if (Array.isArray(activity.lines)) bannerState.lines = activity.lines;
+      bannerState.error = activity.error || "";
+      bannerState.cancelling = Boolean(activity.cancellationRequested);
+      if (activity.meta?.title) bannerState.title = activity.meta.title;
+      if (activity.meta?.mode) bannerState.mode = activity.meta.mode;
+      renderInitialServerSyncBanner();
+      if (activity.status && activity.status !== "running") {
+        if (!handledCompletionIds.has(operationId)) {
+          handledCompletionIds.add(operationId);
+          if (activity.status === "completed") {
+            bannerState.onToast?.(
+              `${initialSyncModeLabel(bannerState.mode)} finished for ${bannerState.title || "Connected server"}.`,
+              "success",
+            );
+            await bannerState.reloadConfig?.();
+          } else {
+            const errMsg = activity.error
+              || (activity.status === "cancelled" ? "Initial sync was cancelled." : "Initial sync failed.");
+            bannerState.onToast?.(errMsg, "error");
+            await bannerState.reloadConfig?.();
+          }
+        }
+        break;
+      }
+    }
+  } finally {
+    if (bannerState.pollingId === operationId) bannerState.pollingId = "";
+  }
+}
+
+export async function refreshInitialServerSyncBanner({ reloadConfig, onToast } = {}) {
+  if (typeof reloadConfig === "function") bannerState.reloadConfig = reloadConfig;
+  if (typeof onToast === "function") bannerState.onToast = onToast;
+  if (typeof document === "undefined" || typeof document.querySelector !== "function") return null;
+  const host = document.querySelector("#serverInitialSyncBannerHost");
+  if (!host) return null;
+
+  if (bannerState.ownedByModal && bannerState.operationId && bannerState.status === "running") {
+    return renderInitialServerSyncBanner();
+  }
+  if (bannerState.pollingId && bannerState.operationId === bannerState.pollingId && bannerState.status === "running") {
+    return renderInitialServerSyncBanner();
+  }
+  if (activeStatusCheckPromise) return activeStatusCheckPromise;
+
+  activeStatusCheckPromise = (async () => {
+    try {
+      const res = await fetch("/api/server-initial-sync/status?active=1", {
+        headers: authHeaders(),
+        cache: "no-store",
+      });
+      if (!res.ok) return renderInitialServerSyncBanner();
+      const body = await res.json().catch(() => ({}));
+      const activity = body?.active && body?.activity?.id ? body.activity : null;
+      if (activity) {
+        if (bannerState.dismissedId === activity.id) return null;
+        bannerState.operationId = activity.id;
+        bannerState.title = activity.meta?.title || bannerState.title || "Connected server";
+        bannerState.mode = activity.meta?.mode || bannerState.mode || "";
+        bannerState.status = activity.status || "running";
+        bannerState.lines = Array.isArray(activity.lines) ? activity.lines : [];
+        bannerState.error = activity.error || "";
+        bannerState.cancelling = Boolean(activity.cancellationRequested);
+        const bannerEl = renderInitialServerSyncBanner();
+        if (bannerState.status === "running" && !bannerState.ownedByModal && bannerState.pollingId !== activity.id) {
+          void pollBannerOperation(activity.id);
+        }
+        return bannerEl;
+      }
+      if (bannerState.operationId && bannerState.status === "running" && !bannerState.ownedByModal) {
+        bannerState.operationId = "";
+        bannerState.status = "";
+        bannerState.lines = [];
+        bannerState.error = "";
+        bannerState.cancelling = false;
+      }
+      return renderInitialServerSyncBanner();
+    } catch {
+      return renderInitialServerSyncBanner();
+    } finally {
+      activeStatusCheckPromise = null;
+    }
+  })();
+  return activeStatusCheckPromise;
 }
 
 function serverDisplayName(conn = {}, config = state.savedConfig) {
@@ -109,6 +361,7 @@ export function openInitialServerSyncModal(connections = [], {
   let libsLoaded = false;
   let libsLoading = false;
   let activeOperationId = "";
+  let confirmOpen = false;
   let cancelled = false;
   let closed = false;
 
@@ -120,12 +373,17 @@ export function openInitialServerSyncModal(connections = [], {
   overlay.appendChild(dialog);
 
   const onKeydown = (event) => trapDialogKey(event, overlay, () => {
-    if (!activeOperationId) close();
+    if (!activeOperationId && !confirmOpen) close();
   });
 
   function close() {
     if (closed) return;
     closed = true;
+    if (confirmOpen) dismissActiveConfirmDialog();
+    if (activeOperationId) {
+      bannerState.ownedByModal = false;
+      void refreshInitialServerSyncBanner({ reloadConfig, onToast });
+    }
     document.removeEventListener("keydown", onKeydown, true);
     overlay.remove();
     if (opener && opener.isConnected !== false) opener.focus?.();
@@ -286,9 +544,10 @@ export function openInitialServerSyncModal(connections = [], {
     };
 
     dialog.querySelector(".settings-modal-close")?.addEventListener("click", () => {
-      if (!activeOperationId) close();
+      if (!activeOperationId && !confirmOpen) close();
     });
     skipBtn?.addEventListener("click", async () => {
+      if (activeOperationId || confirmOpen) return;
       try {
         if (needsLibSelection && selectedLibIds.size > 0) {
           await persistSelectedLibrariesIfNeeded();
@@ -302,7 +561,7 @@ export function openInitialServerSyncModal(connections = [], {
     dialog.querySelectorAll("[data-initial-sync-conn]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const next = list.find((c) => c.connectionId === btn.dataset.initialSyncConn);
-        if (!next || activeOperationId) return;
+        if (!next || activeOperationId || confirmOpen) return;
         activeConn = next;
         selectedMode = "skip";
         loadServerLibrariesIfNeeded();
@@ -340,17 +599,23 @@ export function openInitialServerSyncModal(connections = [], {
     });
 
     runBtn?.addEventListener("click", async () => {
-      if (runBtn.disabled || activeOperationId) return;
+      if (runBtn.disabled || activeOperationId || confirmOpen) return;
       const opt = options.find((o) => o.id === selectedMode);
       if (!opt || opt.id === "skip") return;
-      const ok = await openConfirmDialog({
-        title: `Confirm: ${opt.title}`,
-        body: `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
-        confirmLabel: `Yes, run ${opt.title}`,
-        cancelLabel: "Back",
-        danger: opt.danger,
-      });
-      if (!ok) return;
+      let ok = false;
+      confirmOpen = true;
+      try {
+        ok = await openConfirmDialog({
+          title: `Confirm: ${opt.title}`,
+          body: `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
+          confirmLabel: `Yes, run ${opt.title}`,
+          cancelLabel: "Back",
+          danger: opt.danger,
+        });
+      } finally {
+        confirmOpen = false;
+      }
+      if (!ok || closed) return;
 
       runBtn.disabled = true;
       skipBtn.disabled = true;
@@ -377,6 +642,11 @@ export function openInitialServerSyncModal(connections = [], {
         }
 
         activeOperationId = startBody.operationId;
+        syncBannerWithModalOperation({
+          operationId: activeOperationId,
+          title: serverName,
+          mode: opt.id,
+        });
         const progressBox = dialog.querySelector("[data-initial-sync-progress]");
         const progressState = dialog.querySelector("[data-initial-sync-progress-state]");
         const terminal = dialog.querySelector("[data-initial-sync-terminal]");
@@ -390,11 +660,18 @@ export function openInitialServerSyncModal(connections = [], {
           });
           const activity = await stRes.json().catch(() => ({}));
           if (terminal && Array.isArray(activity.lines)) {
-            terminal.textContent = activity.lines.map((line) => {
-              const stamp = line.at ? new Date(line.at).toLocaleTimeString() : "--:--:--";
-              return `[${stamp}] ${line.text || ""}`;
-            }).join("\n");
+            terminal.textContent = formatTerminalLines(activity.lines);
             terminal.scrollTop = terminal.scrollHeight;
+          }
+          if (activity && (activity.status || Array.isArray(activity.lines))) {
+            syncBannerWithModalOperation({
+              operationId: activeOperationId,
+              title: serverName,
+              mode: opt.id,
+              activity,
+              ownedByModal: !activity.status || activity.status === "running",
+              handledCompletion: Boolean(activity.status && activity.status !== "running"),
+            });
           }
           if (activity.status && activity.status !== "running") {
             activeOperationId = "";
@@ -420,7 +697,7 @@ export function openInitialServerSyncModal(connections = [], {
             }
             break;
           }
-          await new Promise((r) => setTimeout(r, 1200));
+          await waitPollInterval(1200);
         }
       } catch (error) {
         activeOperationId = "";

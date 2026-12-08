@@ -1,9 +1,10 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.1";
-import { state, elements } from "./state.js?v=2.5.0.0.1";
-import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.5.0.0.1";
-import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.5.0.0.1";
-import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.1";
-import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.5.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
+import { state, elements } from "./state.js?v=2.5.0.0.2";
+import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.5.0.0.2";
+import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.5.0.0.2";
+import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.2";
+import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.5.0.0.2";
+import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.5.0.0.2";
 
 const REFRESH_MS = 15000;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -278,10 +279,10 @@ function isActive() {
 // dispatch as Plex here. Sync activity names trackers as well as servers, so it
 // resolves platforms itself.
 const PLATFORMS = {
-  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.5.0.0.1" },
-  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.5.0.0.1" },
-  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.5.0.0.1" },
-  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.5.0.0.1" },
+  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.5.0.0.2" },
+  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.5.0.0.2" },
+  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.5.0.0.2" },
+  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.5.0.0.2" },
   plembfin: { name: "Plekt", icon: "" },
 };
 
@@ -1487,26 +1488,13 @@ function renderCurrentSyncProgress() {
   const container = elements.syncActivityCurrentProgress;
   if (!container) return;
   const progress = pausedProgressSnapshot || state.syncActivityProgress || {};
-  const total = Math.max(Number(progress.total) || 0, 0);
-  const completed = Math.min(Math.max(Number(progress.completed) || 0, 0), total || Number.MAX_SAFE_INTEGER);
-  const active = Boolean(progress.active) || (total > 0 && completed < total);
-  const determinate = total > 0;
-  const percent = determinate ? Math.min(100, Math.round((completed / total) * 100)) : 0;
-  const currentItemLabel = String(progress.currentItemLabel || "").trim();
-  const countLabel = determinate ? `${completed} of ${total} items` : "";
-  const label = active
-    ? (currentItemLabel ? `${countLabel || "Syncing"} - ${currentItemLabel}` : String(progress.label || "Working"))
-    : "No sync running";
+  const { active, determinate, percent, label, meta } = currentSyncDisplayState(progress);
 
   container.dataset.syncState = active ? "active" : "idle";
   container.dataset.indeterminate = active && !determinate ? "true" : "false";
   container.dataset.paused = state.syncActivityPaused ? "true" : "false";
   if (elements.syncActivityCurrentProgressLabel) elements.syncActivityCurrentProgressLabel.textContent = label;
-  if (elements.syncActivityCurrentProgressMeta) {
-    elements.syncActivityCurrentProgressMeta.textContent = active
-      ? (currentItemLabel ? "Sending this item to connected media apps." : determinate ? `${completed} of ${total} items` : "Working through the current sync")
-      : (determinate && completed >= total ? `${completed} of ${total} items complete` : "Waiting for a sync to start.");
-  }
+  if (elements.syncActivityCurrentProgressMeta) elements.syncActivityCurrentProgressMeta.textContent = meta;
   if (elements.syncActivityCurrentProgressTrack) {
     elements.syncActivityCurrentProgressTrack.setAttribute("aria-valuenow", String(percent));
     elements.syncActivityCurrentProgressTrack.setAttribute("aria-valuetext", active ? label : "No sync running");
@@ -1514,6 +1502,7 @@ function renderCurrentSyncProgress() {
   if (elements.syncActivityCurrentProgressFill) {
     elements.syncActivityCurrentProgressFill.style.width = `${percent}%`;
   }
+  applyCurrentSyncTargetLink(active, progress);
   if (elements.syncActivityPause) {
     elements.syncActivityPause.textContent = state.syncActivityPaused ? "Resume page updates" : "Pause page updates";
     elements.syncActivityPause.setAttribute("aria-pressed", state.syncActivityPaused ? "true" : "false");
@@ -2577,17 +2566,8 @@ export async function retrySyncAttentionShow(id, showKey) {
   };
 }
 
-export function setSyncActivityProgress({ total = 0, completed = 0, active = false, label = "", currentItemLabel = "", startupScanActive = false } = {}) {
-  const normalizedTotal = Math.max(Number(total) || 0, 0);
-  const normalizedCompleted = Math.max(Number(completed) || 0, 0);
-  state.syncActivityProgress = {
-    total: normalizedTotal,
-    completed: normalizedCompleted,
-    active: Boolean(active) || (normalizedTotal > 0 && normalizedCompleted < normalizedTotal),
-    label: String(label || ""),
-    currentItemLabel: String(currentItemLabel || ""),
-    startupScanActive: Boolean(startupScanActive),
-  };
+export function setSyncActivityProgress(input = {}) {
+  state.syncActivityProgress = normalizeSyncProgress(input);
   renderSyncActivityStatus();
 }
 

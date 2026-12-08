@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plekt-server-initial-sync-");
+process.env.API_KEY = "initial-sync-test-key-1234567890";
 
 const {
   executeServerInitialSync,
@@ -10,6 +11,13 @@ const {
   preflightServerInitialSync,
 } = await import("../server/src/utils/serverInitialSync.js");
 const repo = await import("../server/src/utils/dataRepo.js");
+const {
+  appendMediaForceSyncActivity,
+  createMediaForceSyncActivity,
+  finishMediaForceSyncActivity,
+  getActiveMediaForceSyncActivity,
+} = await import("../server/src/utils/mediaForceSyncActivity.js");
+const { handleServerInitialSyncStatus } = await import("../server/src/routes/sync.js");
 
 const BASE_CONFIG = {
   libraryMonitoring: true,
@@ -318,4 +326,87 @@ test("initial Plekt source plans history-only watches and respects current unwat
   assert.equal(plan.actions.some((a) => a.media.title === aliasUnwatch.title && a.kind === "mark_played"), false);
   assert.ok(plan.actions.some((a) => a.media.title === aliasUnwatch.title && a.kind === "mark_unplayed"));
   assert.ok(plan.actions.some((a) => a.media.title === stateOnlyUnwatch.title && a.kind === "mark_unplayed"));
+});
+
+test("getActiveMediaForceSyncActivity returns newest running activity of requested type and null when idle or finished", async () => {
+  assert.equal(getActiveMediaForceSyncActivity("initial_sync"), null);
+
+  const otherId = createMediaForceSyncActivity({ title: "Other Sync", type: "media_force_sync" });
+  assert.equal(getActiveMediaForceSyncActivity("initial_sync"), null);
+
+  const firstId = createMediaForceSyncActivity({ title: "First Initial", type: "initial_sync", mode: "combine", target: "silo-1" });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const secondId = createMediaForceSyncActivity({ title: "Second Initial", type: "initial_sync", mode: "combine", target: "silo-1" });
+  assert.equal(getActiveMediaForceSyncActivity("initial_sync")?.id, secondId);
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  appendMediaForceSyncActivity(firstId, "Still progressing");
+  assert.equal(getActiveMediaForceSyncActivity("initial_sync")?.id, firstId);
+
+  finishMediaForceSyncActivity(firstId, { ok: true });
+  assert.equal(getActiveMediaForceSyncActivity("initial_sync")?.id, secondId);
+
+  finishMediaForceSyncActivity(secondId, { ok: true });
+  assert.equal(getActiveMediaForceSyncActivity("initial_sync"), null);
+
+  finishMediaForceSyncActivity(otherId, { ok: true });
+});
+
+test("handleServerInitialSyncStatus supports ?active=1 lookup while preserving ?id= validation and responses", async () => {
+  const invokeStatus = async (query = {}) => {
+    const capture = { headers: {} };
+    const req = {
+      method: "GET",
+      path: "/api/initial-sync/status",
+      query,
+      headers: { "x-api-key": process.env.API_KEY },
+      get(name) { return this.headers[String(name || "").toLowerCase()] || ""; },
+    };
+    const res = {
+      status(code) { capture.status = code; return this; },
+      set(headers, value) {
+        if (typeof headers === "string") capture.headers[headers] = value;
+        else Object.assign(capture.headers, headers || {});
+        return this;
+      },
+      send(body) { capture.body = JSON.parse(body); return this; },
+    };
+    await handleServerInitialSyncStatus(req, res);
+    return capture;
+  };
+
+  const missing = await invokeStatus({});
+  assert.equal(missing.status, 400);
+  assert.deepEqual(missing.body, { ok: false, error: "id is required" });
+
+  const idle = await invokeStatus({ active: "1" });
+  assert.equal(idle.status, 200);
+  assert.deepEqual(idle.body, { ok: true, active: false, activity: null });
+
+  const operationId = createMediaForceSyncActivity({
+    title: "Silo Box",
+    type: "initial_sync",
+    mode: "combine",
+    target: "silo-1",
+  });
+
+  const active = await invokeStatus({ active: "1" });
+  assert.equal(active.status, 200);
+  assert.equal(active.body.ok, true);
+  assert.equal(active.body.active, true);
+  assert.equal(active.body.activity?.id, operationId);
+  assert.equal(active.body.activity?.status, "running");
+
+  const byId = await invokeStatus({ id: operationId, active: "1" });
+  assert.equal(byId.status, 200);
+  assert.equal(byId.body.ok, true);
+  assert.equal(byId.body.id, operationId);
+
+  const notFound = await invokeStatus({ id: "missing-op" });
+  assert.equal(notFound.status, 404);
+
+  finishMediaForceSyncActivity(operationId, { ok: true });
+  const afterFinish = await invokeStatus({ active: "1" });
+  assert.equal(afterFinish.status, 200);
+  assert.deepEqual(afterFinish.body, { ok: true, active: false, activity: null });
 });

@@ -7,17 +7,17 @@
 // card's plugin status, webhook URL, shared secret, and setup guide live in its
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.5.0.0.1";
-import { loadRouteModule } from "./route-modules.js?v=2.5.0.0.1";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.5.0.0.1";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.5.0.0.1";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.5.0.0.1";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.5.0.0.1";
-import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.5.0.0.1";
-import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, siloCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.5.0.0.1";
-import { serverPluginLabel } from "./plugin-update-notice.js?v=2.5.0.0.1";
-import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.5.0.0.1";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.5.0.0.1";
+import { state } from "./state.js?v=2.5.0.0.2";
+import { loadRouteModule } from "./route-modules.js?v=2.5.0.0.2";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.5.0.0.2";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.5.0.0.2";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.5.0.0.2";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.5.0.0.2";
+import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.5.0.0.2";
+import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, siloCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.5.0.0.2";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.5.0.0.2";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.5.0.0.2";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.5.0.0.2";
 import {
   connectionOwnershipTag,
   findConnection,
@@ -25,7 +25,7 @@ import {
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.5.0.0.1";
+} from "./server-disambiguation.js?v=2.5.0.0.2";
 import {
   collectShareConnectionPatches,
   isPlexMainConnection,
@@ -40,7 +40,7 @@ import {
   monitoredLibraryNames,
   plexSharesLines,
   renderPlexSharesSection,
-} from "./plex-shares.js?v=2.5.0.0.1";
+} from "./plex-shares.js?v=2.5.0.0.2";
 
 const SYNC_ROLE_OPTIONS = [
   { value: "bidirectional", label: "Two-way (watched, unwatched and progress sync both ways)" },
@@ -221,8 +221,8 @@ export function renderUnifiedMediaServers() {
   const list = document.querySelector("#mediaServersList");
   const addButton = document.querySelector("#addMediaServerBtn");
   if (!list) return;
-
   const supervised = isSupervisedView();
+  if (!supervised && document.querySelector("#serverInitialSyncBannerHost")) void loadRouteModule("server-initial-sync").then((mod) => mod?.refreshInitialServerSyncBanner?.({ reloadConfig: () => reloadSettingsConfig?.(), onToast: (message, tone) => setMessage(message, tone) }));
   if (addButton) {
     addButton.classList.toggle("hidden", supervised);
     if (!addButton.dataset.bound) {

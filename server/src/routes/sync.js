@@ -48,7 +48,7 @@ import {
 import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { forceSyncMediaState, normalizeMediaForceSyncRequest } from "../utils/mediaForceSync.js";
 import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js"; import { acquireKeyedLock } from "../utils/keyedLock.js"; import { outboundStateLeaseIdentity } from "../utils/syncOrchestrator.js"; import { forceSyncLibraryState, normalizeLibraryForceSyncRequest } from "../utils/libraryForceSync.js";
-import { appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getMediaForceSyncActivity, isMediaForceSyncCancellationRequested, requestMediaForceSyncCancellation } from "../utils/mediaForceSyncActivity.js";
+import { appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getActiveMediaForceSyncActivity, getMediaForceSyncActivity, isMediaForceSyncCancellationRequested, requestMediaForceSyncCancellation } from "../utils/mediaForceSyncActivity.js";
 import { dispatchTrackerWatchBatch } from "../utils/trackerBulkDispatch.js"; import { checkTrackersAfterMediaEvent } from "../utils/trackerSync.js";
 import { buildWatchProvenance, provenanceTelemetryLines } from "../utils/watchProvenance.js";
 import { storePlexPersonalWatch } from "../utils/plexPersonalWatch.js";
@@ -1973,8 +1973,8 @@ export async function handleServerInitialSyncStatus(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
   if (!(await requireAdmin(req, res))) return;
-
-  const operationId = String(req.query.id || "").trim();
+  const operationId = String(req.query?.id || "").trim();
+  if (!operationId && String(req.query?.active || "") === "1") { const activity = getActiveMediaForceSyncActivity("initial_sync"); return sendJson(res, { ok: true, active: Boolean(activity), activity: activity || null }, 200, { "Cache-Control": "no-store" }); }
   if (!operationId) return sendJson(res, { ok: false, error: "id is required" }, 400);
   const activity = getMediaForceSyncActivity(operationId);
   if (!activity) return sendJson(res, { ok: false, error: "Initial server sync operation not found" }, 404);

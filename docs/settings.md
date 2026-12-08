@@ -585,6 +585,8 @@ Right after adding a new media server (Plex, Emby, Jellyfin, or Silo), Plekt ope
 - **Combine Watched States**: warns that missing watched items from the connected server will be added to Plekt while Plekt's watched items and resume positions are pushed out (without unmarking watches on either side), and requires confirmation before running.
 - **Set \<Server> as Source of Truth**: warns that a pre-run Plekt recovery backup is created first, then items not watched on the connected server are marked unwatched in Plekt while items watched on the server are marked watched in Plekt, and requires confirmation before running.
 
+While an initial watch-state sync is running, its live progress and **Cancel operation** control also appear at the top of **Settings → Media servers**, and **Sync Activity** links directly there.
+
 ### Silo watch sync
 
 Open **Settings → Media servers → + Add Media Server → Silo** and enter the

@@ -12,6 +12,7 @@ import { syncAttentionState } from "../utils/syncAttention.js";
 import { trackerWriteAttentionItems } from "../utils/trackerWriteIntents.js";
 import { simklObservationAttentionItems } from "../utils/trackers/simklObservations.js";
 import { getBackgroundJobLogs, getLatestBackgroundJob } from "../utils/backgroundJobs.js";
+import { getActiveMediaForceSyncActivity, getMediaForceSyncActivity } from "../utils/mediaForceSyncActivity.js";
 
 const POLL_MS = 250;
 const HEARTBEAT_MS = 15_000;
@@ -68,6 +69,31 @@ function retryAllSyncProgress() {
   };
 }
 
+function initialSyncOperationDetails(operation) {
+  if (operation?.kind !== "force_sync") {
+    return { operationTitle: "", operationDetail: "", targetPath: "", targetLabel: "" };
+  }
+  const activity = (operation.ownerId ? getMediaForceSyncActivity(operation.ownerId) : null)
+    || getActiveMediaForceSyncActivity("initial_sync");
+  if (activity?.status !== "running" || activity?.meta?.type !== "initial_sync") {
+    return { operationTitle: "", operationDetail: "", targetPath: "", targetLabel: "" };
+  }
+  const serverName = String(activity.meta.title || "").trim() || "media server";
+  const titlesByMode = {
+    plekt_source_of_truth: `Sending Plekt watch state to ${serverName}`,
+    combine: `Combining watch states with ${serverName}`,
+    server_source_of_truth: `Importing watch state from ${serverName}`,
+  };
+  const operationTitle = titlesByMode[activity.meta.mode] || `Initial watch-state sync with ${serverName}`;
+  const operationDetail = String(activity.lines?.at?.(-1)?.text || "").trim() || "Initial watch-state sync in progress";
+  return {
+    operationTitle,
+    operationDetail,
+    targetPath: "/settings/media-servers",
+    targetLabel: "View on Media Servers",
+  };
+}
+
 // The original progress counter tracks outbound dispatch bursts. Initial
 // library imports and the scheduled library scan can be doing real work while
 // that counter is empty, so the dashboard needs the broader operation state as
@@ -87,12 +113,17 @@ async function loadSyncStatus() {
   const startupScanActive = runtime.startupScanActive === true;
   const active = retryAll?.active || importing || startupScanActive || Boolean(operation) || dispatchActive;
   const attention = syncAttentionState({ ...runtime, trackerWriteAttention: [...trackerWriteAttentionItems(), ...simklObservationAttentionItems()] }, getOnboardingState());
+  const initialSync = initialSyncOperationDetails(operation);
   return {
     total: retryAll ? retryAll.total : total,
     completed: retryAll ? retryAll.completed : completed,
     active,
     label: retryAll?.label || (importing ? "Importing" : startupScanActive ? "Scanning" : labelForSyncOperation(operation) || (dispatchActive ? "Syncing" : "")),
     currentItemLabel: retryAll?.currentItemLabel || String(progress.currentItemLabel || ""),
+    operationTitle: initialSync.operationTitle,
+    operationDetail: initialSync.operationDetail,
+    targetPath: initialSync.targetPath,
+    targetLabel: initialSync.targetLabel,
     startupScanActive,
     attentionCount: attention.count,
     attentionStatus: attention.status,
@@ -106,6 +137,10 @@ function syncEventFields(status) {
     syncActive: status.active,
     syncLabel: status.label,
     syncCurrentItemLabel: status.currentItemLabel,
+    syncOperationTitle: String(status.operationTitle || ""),
+    syncOperationDetail: String(status.operationDetail || ""),
+    syncTargetPath: String(status.targetPath || ""),
+    syncTargetLabel: String(status.targetLabel || ""),
     syncStartupScanActive: status.startupScanActive,
     syncAttentionCount: status.attentionCount,
     syncAttentionStatus: status.attentionStatus,
@@ -224,6 +259,11 @@ export async function handleLiveUpdates(req, res) {
           || syncStatus.completed !== lastSyncStatus.completed
           || syncStatus.active !== lastSyncStatus.active
           || syncStatus.label !== lastSyncStatus.label
+          || syncStatus.currentItemLabel !== lastSyncStatus.currentItemLabel
+          || syncStatus.operationTitle !== lastSyncStatus.operationTitle
+          || syncStatus.operationDetail !== lastSyncStatus.operationDetail
+          || syncStatus.targetPath !== lastSyncStatus.targetPath
+          || syncStatus.targetLabel !== lastSyncStatus.targetLabel
           || syncStatus.attentionCount !== lastSyncStatus.attentionCount
           || syncStatus.attentionStatus !== lastSyncStatus.attentionStatus;
         if (syncProgressChanged) lastSyncStatus = syncStatus;

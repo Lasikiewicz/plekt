@@ -8,10 +8,11 @@ makeTempDataDir("plembfin-live-updates-");
 
 const { db, getDataVersion, getProgressVersion, bumpDataVersion, getUpNextVersion, bumpUpNextVersion } = await import("../server/src/db.js");
 const { AUTH } = await import("../server/src/appConfig.js");
-const { BACKGROUND_SYNC_PROGRESS_STALE_MS, loadRuntimeState, setRuntimeState } = await import("../server/src/utils/configStore.js");
+const { BACKGROUND_SYNC_PROGRESS_STALE_MS, SYNC_OPERATION_FORCE, claimSyncOperation, loadRuntimeState, releaseSyncOperation, setRuntimeState } = await import("../server/src/utils/configStore.js");
 const { getOnboardingState, saveOnboardingState } = await import("../server/src/utils/onboardingStore.js");
 const { enqueueManualWatchReview } = await import("../server/src/utils/manualWatchReview.js");
 const { appendBackgroundJobLog, enqueueBackgroundJob } = await import("../server/src/utils/backgroundJobs.js");
+const { appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity } = await import("../server/src/utils/mediaForceSyncActivity.js");
 const { handleLiveUpdates } = await import("../server/src/routes/liveUpdates.js");
 const { startLiveUpdates, stopLiveUpdates } = await import("../public/modules/live-updates.js");
 
@@ -695,5 +696,92 @@ test("client live-updates drops a silent stream and reconnects to catch up", asy
   } finally {
     stopLiveUpdates();
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("liveUpdates emits descriptive fields for active initial watch-state sync and forwards them on client", async () => {
+  const activityId = createMediaForceSyncActivity({
+    title: "Silo",
+    type: "initial_sync",
+    mode: "plekt_source_of_truth",
+    target: "plex-silo",
+  });
+  const claim = await claimSyncOperation({
+    kind: SYNC_OPERATION_FORCE,
+    ownerId: activityId,
+    activeField: "forceSyncActive",
+  });
+  assert.equal(claim.ok, true);
+
+  const { req, res, getOutput } = createMockReqRes({
+    method: "GET",
+    headers: { "x-api-key": AUTH.apiKey },
+  });
+
+  try {
+    await handleLiveUpdates(req, res);
+    appendMediaForceSyncActivity(activityId, "Marked 12 movies watched on Silo");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    finishMediaForceSyncActivity(activityId, { ok: true });
+    await releaseSyncOperation({ kind: SYNC_OPERATION_FORCE, ownerId: activityId, activeField: "forceSyncActive" });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    const events = getOutput()
+      .split("\n\n")
+      .map((block) => block.split("\n").find((line) => line.startsWith("data:"))?.slice(5).trim())
+      .filter(Boolean)
+      .map((data) => JSON.parse(data));
+
+    const ready = events.find((event) => event.type === "ready");
+    assert.equal(ready?.syncActive, true);
+    assert.equal(ready?.syncLabel, "Syncing");
+    assert.equal(ready?.syncOperationTitle, "Sending Plekt watch state to Silo");
+    assert.equal(ready?.syncOperationDetail, "Operation started.");
+    assert.equal(ready?.syncTargetPath, "/settings/media-servers");
+    assert.equal(ready?.syncTargetLabel, "View on Media Servers");
+
+    const updated = events.find((event) => event.type === "sync-progress" && event.syncOperationDetail === "Marked 12 movies watched on Silo");
+    assert.ok(updated);
+    assert.equal(updated.syncOperationTitle, "Sending Plekt watch state to Silo");
+    assert.equal(updated.syncTargetPath, "/settings/media-servers");
+    assert.equal(updated.syncTargetLabel, "View on Media Servers");
+
+    const cleared = events.find((event) => event.type === "sync-progress" && event.syncActive === false);
+    assert.ok(cleared);
+    assert.equal(cleared.syncOperationTitle, "");
+    assert.equal(cleared.syncOperationDetail, "");
+    assert.equal(cleared.syncTargetPath, "");
+    assert.equal(cleared.syncTargetLabel, "");
+
+    const received = [];
+    const mockStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(ready)}\n\n`));
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(updated)}\n\n`));
+        controller.close();
+      },
+    });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: true, status: 200, body: mockStream });
+    try {
+      startLiveUpdates({
+        authHeaders: () => ({}),
+        onSyncProgress: (progress) => received.push(progress),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.equal(received[0]?.operationTitle, "Sending Plekt watch state to Silo");
+      assert.equal(received[0]?.operationDetail, "Operation started.");
+      assert.equal(received[0]?.targetPath, "/settings/media-servers");
+      assert.equal(received[0]?.targetLabel, "View on Media Servers");
+      assert.equal(received[1]?.operationDetail, "Marked 12 movies watched on Silo");
+    } finally {
+      stopLiveUpdates();
+      globalThis.fetch = originalFetch;
+    }
+  } finally {
+    finishMediaForceSyncActivity(activityId, { ok: true });
+    await releaseSyncOperation({ kind: SYNC_OPERATION_FORCE, ownerId: activityId, activeField: "forceSyncActive" });
+    res.close();
   }
 });

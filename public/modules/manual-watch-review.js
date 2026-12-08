@@ -1,16 +1,16 @@
-import { state } from "./state.js?v=2.5.0.0.1"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.5.0.0.1"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.5.0.0.1"; import { state as appState } from "./state.js?v=2.5.0.0.1";
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.1";
-import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.5.0.0.1";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.5.0.0.1";
-import { animateReviewCardOut, cancelReviewCardExit } from "./review-card-exit.js?v=2.5.0.0.1"; import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.5.0.0.1";
+import { state } from "./state.js?v=2.5.0.0.2"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.5.0.0.2"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.5.0.0.2"; import { state as appState } from "./state.js?v=2.5.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
+import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.5.0.0.2";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.5.0.0.2";
+import { animateReviewCardOut, cancelReviewCardExit } from "./review-card-exit.js?v=2.5.0.0.2"; import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.5.0.0.2";
 import {
   clearBulkReviewSelection, executeBulkSelectionAction,
   getInlineReviewDecisionItem, handleBulkSelectionChange, handleBulkSelectionClick,
   pruneBulkReviewSelection, renderBulkReviewBar, renderInlineReviewDecisionBarHtml,
   reviewSelectCheckboxHtml, runSequentialReviewBatch, syncIndeterminateCheckboxes,
   syncInlineReviewItems, triggerBulkSelectionWorkflow, validateInlineDecision,
-} from "./manual-watch-review-bulk.js?v=2.5.0.0.1";
-import { renderManualWatchReviewDecisionBanner } from "./library-monitoring.js?v=2.5.0.0.1";
+} from "./manual-watch-review-bulk.js?v=2.5.0.0.2";
+import { renderManualWatchReviewDecisionBanner } from "./library-monitoring.js?v=2.5.0.0.2";
 
 let _cb = {};
 let _openConfirmDialog = async () => false;
