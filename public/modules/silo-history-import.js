@@ -1,8 +1,8 @@
 // Silo Media Server watch history preview & import modal (Step 3).
 // Opened on demand from the Silo server editor via loadRouteModule("silo-history-import").
-import { state } from "./state.js?v=2.5.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
-import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.5.0.0.2";
+import { state } from "./state.js?v=2.5.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
+import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.5.0.0.3";
 
 const POLL_INTERVAL_MS = 750;
 const POLL_TIMEOUT_MS = 12 * 60 * 1000;

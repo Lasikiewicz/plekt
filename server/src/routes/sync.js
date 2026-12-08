@@ -76,6 +76,7 @@ import { getOmdbRating } from "../utils/omdbGateway.js";
 import { getCanonicalPosterUrl } from "../utils/mediaArtwork.js";
 import { mediaIsUpNextRailSeed } from "../utils/upNextSeedLedger.js";
 import { DISMISSED_TRAKT_NOT_FOUND_DETAIL } from "../utils/traktDismissals.js";
+import { buildSyncActivityDismissalUpdate } from "../utils/syncActivityDismissal.js";
 import { extractTargetStates, parseDispatchTelemetry, rewriteTargetTelemetry } from "../utils/syncHistoryTelemetry.js";
 import { traceLog } from "../utils/logVerbose.js";
 import { buildSyncMatchReport, unresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
@@ -1251,7 +1252,7 @@ function retryableSyncActivityTargets(entry = {}) {
   return [...new Set((entry.targetStates || [])
     .filter((target) => ["error", "failed"].includes(String(target.status || "").toLowerCase()))
     .map((target) => String(target.target || "").trim().toLowerCase())
-    .filter((target) => ["plex", "emby", "jellyfin", "trakt", "simkl"].includes(target)))];
+    .filter((target) => ["plex", "emby", "jellyfin", "silo", "trakt", "simkl"].includes(target)))];
 }
 
 // Recomputes an entry's overall status from its per-target results, the same
@@ -1293,9 +1294,9 @@ async function persistDismissedTraktTelemetry(entry = {}) {
   await updateWatchTelemetry(record.id, rewritten);
 }
 
-// Mark only the Trakt not_found target as intentionally skipped. This keeps
-// the audit row and any unrelated target failures intact, but removes the
-// permanent Trakt mismatch from the current-issue count.
+// Mark a current sync activity issue as dismissed/skipped while preserving
+// the audit row and local watch state. Trakt episode not_found keeps its
+// targeted skip so unrelated target failures stay actionable.
 export async function dismissSyncActivityEntry(rawId, { scope = "item" } = {}) {
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; sync activity changes are paused until it completes."), { status: 409, code: "RESTORE_ACTIVE" });
@@ -1303,7 +1304,7 @@ export async function dismissSyncActivityEntry(rawId, { scope = "item" } = {}) {
   const id = String(rawId == null ? "" : rawId).trim();
   if (!id) throw Object.assign(new Error("Missing required field: id"), { status: 400 });
   if (id.startsWith("queued:")) {
-    throw Object.assign(new Error("Queued sync activity has no durable Trakt error to dismiss"), { status: 409 });
+    throw Object.assign(new Error("Queued sync activity has no durable error to dismiss"), { status: 409 });
   }
 
   const entry = await getSyncHistoryById(id);
@@ -1312,53 +1313,31 @@ export async function dismissSyncActivityEntry(rawId, { scope = "item" } = {}) {
   if (latest && String(latest.id) !== String(entry.id)) {
     throw Object.assign(new Error("This sync activity entry has been superseded by a newer result for the same item"), { status: 409 });
   }
-  if (!isTraktNotFoundSyncActivityEntry(entry)) {
-    throw Object.assign(new Error("This entry does not contain a dismissible Trakt not-found error"), { status: 409 });
-  }
 
-  const dismissedAt = Date.now();
-  const dismissalScope = String(scope || "").trim().toLowerCase() === "show" ? "show" : "item";
-  const targetStates = (entry.targetStates || []).map((target) => {
-    const targetName = String(target?.target || "").trim().toLowerCase();
-    const status = String(target?.status || "").trim().toLowerCase();
-    const detail = `${target?.detail || ""} ${entry.details || ""}`;
-    if (targetName !== "trakt" || !["error", "failed"].includes(status) || !/not[_ -]?found/i.test(detail)) {
-      return target;
-    }
-    return { ...target, target: "trakt", status: "skipped", detail: DISMISSED_TRAKT_NOT_FOUND_DETAIL };
+  const update = buildSyncActivityDismissalUpdate(entry, {
+    scope,
+    isTraktNotFound: isTraktNotFoundSyncActivityEntry(entry),
+    statusFromTargetStates,
   });
-  const remainingFailures = targetStates
-    .filter((target) => ["error", "failed"].includes(String(target?.status || "").trim().toLowerCase()))
-    .map((target) => String(target?.target || "").trim().toLowerCase())
-    .filter(Boolean);
-  const details = `Trakt match error dismissed: Trakt does not have this show.${remainingFailures.length ? ` Remaining failed targets: ${[...new Set(remainingFailures)].join(", ")}.` : ""}`;
-  const previousDismissals = Array.isArray(entry.rawPayloadDebug?.dismissalHistory)
-    ? entry.rawPayloadDebug.dismissalHistory
-    : [];
-
   await updateSyncHistoryStatus(entry.id, {
-    status: statusFromTargetStates(targetStates),
-    details,
+    status: update.status,
+    details: update.details,
     action: entry.action,
-    targetStates,
-    rawPayloadDebug: {
-      ...entry.rawPayloadDebug,
-      dismissalHistory: [
-        ...previousDismissals,
-        { timestamp: dismissedAt, target: "trakt", reason: "not_found", scope: dismissalScope },
-      ].slice(-10),
-    },
+    targetStates: update.targetStates,
+    rawPayloadDebug: update.rawPayloadDebug,
   });
-  await persistDismissedTraktTelemetry(entry).catch((error) => {
-    console.error("Failed to update watch telemetry after dismissing Trakt error", error);
-  });
+  if (update.isTraktNotFound) {
+    await persistDismissedTraktTelemetry(entry).catch((error) => {
+      console.error("Failed to update watch telemetry after dismissing Trakt error", error);
+    });
+  }
 
   return {
     id: String(entry.id),
     title: entry.title,
-    status: statusFromTargetStates(targetStates),
-    details,
-    dismissedTarget: "trakt",
+    status: update.status,
+    details: update.details,
+    dismissedTarget: update.dismissedTarget,
   };
 }
 

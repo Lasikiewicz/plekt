@@ -5,8 +5,8 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.5.0.0.2";
-import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.5.0.0.2";
+import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.5.0.0.3";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.5.0.0.3";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};

@@ -48,7 +48,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `media-detail-context.js`: authHeaders, bumpMediaRenderToken, clearMediaDetailState, closeDebugModal, closeMediaDetail and 25 more
 - `media-detail-events.js`: applyLiveHistoryChanges, attachMediaDetailEvents, initLibraryForceSyncPanel, initMediaDetailEvents, refreshActiveDetailView
 - `media-detail-movie.js`: fetchWatchedMovieByTmdb, openMovieImmersiveModalByTmdbId, patchMovieWatchedState, renderMovieImmersiveModalContent, syncMovieWatchActionControls and 1 more
-- `media-detail-shared.js`: episodeResolutionPillHtml, fetchSeerrMediaStatus, hydrateDeferredCastDisclosure, hydrateMediaAppLinks, initialMediaAppLinksContent and 29 more
+- `media-detail-shared.js`: episodeResolutionPillHtml, fetchSeerrMediaStatus, hydrateDeferredCastDisclosure, hydrateMediaAppLinks, initialMediaAppLinksContent and 30 more
 - `media-detail-show.js`: ensureAllShowEpisodeDetailsForWatch, mergeShowWithLoadedHistory, openShowImmersiveModalByTitle, openShowImmersiveModalByTmdbId, openShowImmersiveModalByTvdbId and 9 more
 - `media-detail.js`: clearMediaDetailState, closeDebugModal, closeMediaDetail, closeMediaInfoModal, ensureAllShowEpisodeDetailsForWatch and 33 more
 - `media-info-summary.js`: auditEventsForRecord, infoSyncSummary, infoSyncTargetStates, infoWatchDetails, mediaInfoGlanceEntries and 1 more
@@ -98,7 +98,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `status-indicators.js`: applyCurrentSyncTargetLink, currentSyncDisplayState, loadManualWatchReviewSummary, loadSyncAttentionSummary, normalizeSyncProgress and 6 more
 - `supervisor-switch.js`: initSupervisorSwitch, refreshSwitchUsers, setupSwitchMarkup
 - `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, canonicalShowKey, clearClientAttention and 48 more
-- `sync-attention-cards.js`: bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview and 2 more
+- `sync-attention-cards.js`: bindTrackerWriteReview, dismissIssueButtonMarkup, handleSimklEpisodeOrderReviewClick, handleSyncActivityDismissIssueClick, handleSyncActivityRetryClick and 4 more
 - `sync-preview.js`: initSyncPreview, renderSyncPreviewMarkup, renderSyncPreviewSummaryByConnection, renderSyncScopePicker
 - `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus, getSyncStatusTone and 46 more
 - `tautulli-import.js`: initTautulliImport, refreshTautulliImport

@@ -7,12 +7,14 @@ import { isConnectionSeerrIncluded, listEffectiveServerConnections } from "./con
 import { findPlexItem, fetchPlexSeriesEpisodes } from "./plexClient.js";
 import { findEmbyItems, fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { findJellyfinItems, fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
+import { findSiloItem } from "./siloSyncClient.js";
 import { getTmdbDetails } from "./tmdbGateway.js";
 
 const PROVIDER_LABELS = Object.freeze({
   plex: "Plex",
   emby: "Emby",
   jellyfin: "Jellyfin",
+  silo: "Silo",
 });
 
 function trimTrailingSlash(value = "") {
@@ -365,12 +367,18 @@ function jellyfinWebUrl(config = {}, item = {}) {
   return `${trimTrailingSlash(config.baseUrl)}/web/#/details?id=${encodeURIComponent(item.Id)}`;
 }
 
+function siloWebUrl(config = {}, item = {}) {
+  const contentId = String(item?.contentId || item?.content_id || item?.id || "").trim();
+  if (!config.baseUrl || !contentId) return "";
+  return `${trimTrailingSlash(config.baseUrl)}/item/${encodeURIComponent(contentId)}`;
+}
+
 // Bundled locally rather than hotlinked from the media server: favicon.ico isn't
 // reliably served at that path across Plex/Emby/Jellyfin versions and self-hosted
 // TLS setups, which left the "Open in" pills showing text only, with no icon.
 function appIconUrl(config = {}, target = "") {
   if (!config.baseUrl) return "";
-  if (target === "plex" || target === "emby" || target === "jellyfin") return `/icons/${target}.svg`;
+  if (target === "plex" || target === "emby" || target === "jellyfin" || target === "silo") return `/icons/${target}.svg`;
   return "";
 }
 
@@ -382,6 +390,7 @@ export async function lookupAppLink(target, config = {}, media = {}, conn = null
     connectionId: String(conn?.connectionId || serverConfig.connectionId || `legacy:${provider}`),
     serverId: String(conn?.serverId || serverConfig.serverId || ""),
     serverName: String(conn?.serverName || serverConfig.serverName || ""),
+    profileName: String(conn?.profileName || serverConfig.profileName || ""),
     serverOwned: conn?.serverOwned ?? serverConfig.serverOwned ?? null,
     label: providerLabel(provider),
   };
@@ -399,6 +408,11 @@ export async function lookupAppLink(target, config = {}, media = {}, conn = null
   if (provider === "jellyfin") {
     const items = await findJellyfinItems(serverConfig, media);
     const url = jellyfinWebUrl(serverConfig, items?.[0]);
+    return url ? { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) } : null;
+  }
+  if (provider === "silo") {
+    const item = await findSiloItem(serverConfig, media);
+    const url = siloWebUrl(serverConfig, item);
     return url ? { ...meta, url, iconUrl: appIconUrl(serverConfig, provider) } : null;
   }
   return null;

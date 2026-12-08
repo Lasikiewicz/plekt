@@ -13,7 +13,7 @@ const SYNC_ROLE_LABELS = Object.freeze({
   bidirectional: "Two-way", source_only: "Send only",
   destination_only: "Receive only", monitor: "Monitor only", custom: "Custom",
 });
-const RETRYABLE_TARGETS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl"]);
+const RETRYABLE_TARGETS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
 const SETTLED_STATUSES = new Set(["success", "skipped", "loop", "cancelled"]);
 const cleanStr = (value) => String(value ?? "").trim();
 const isObj = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -253,7 +253,7 @@ export function normalizeAppLinksList(config, links) {
     const peerRef = { provider, target, connectionId, serverId, serverName, profileName, serverOwned, linkedViaAdmin: link.linkedViaAdmin ?? conn?.linkedViaAdmin };
     normalized.push({
       key, target, provider, connectionId, serverId, serverName, serverOwned, url: cleanStr(link.url),
-      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) && provider !== "silo" ? `/icons/${provider}.svg?v=2.5.0.0.2` : ""),
+      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.5.0.0.3` : ""),
       label: cleanStr(link.label) || providerDisplayName(provider),
       displayLabel: formatServerLabel(config, peerRef, { peerTargets: validLinks }),
       tooltip: formatServerTooltip(config, peerRef),

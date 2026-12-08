@@ -361,7 +361,7 @@ test("mobile TV show summaries sit below the logo without moving progress", () =
   );
   assert.match(stylesSource, /\.media-detail-page\.media-detail-show-page \.immersive-overview \{[^}]*text-align: center;/);
   assert.match(stylesSource, /\.media-fact-table-value--rich \{\s+display: flex;\s+align-items: center;\s+min-width: 0;\s+flex-wrap: wrap;/);
-  assert.match(stylesSource, /\.media-detail-page\.media-detail-show-page \.media-fact-table-row--watch-now \.media-app-link-row \{\s+gap: 0\.25rem;/);
+  assert.match(stylesSource, /\.media-detail-page\.media-detail-show-page \.media-fact-table-row--watch-now \.media-app-link-row \{\s+gap: 0\.5rem;/);
   assert.doesNotMatch(stylesSource, /\.media-detail-page\.media-detail-show-page \.media-facts-bottom-group/);
   assert.match(
     stylesSource,

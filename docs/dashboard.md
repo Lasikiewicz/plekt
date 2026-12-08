@@ -534,7 +534,7 @@ the expanded group. Only the newest event for each movie or episode gets that bu
 older duplicate results are audit-only. `POST /api/sync-history/retry`
 reconstructs the media identity from the activity record (including a fresh Plex
 metadata lookup when a native rating key is available) and retries only the failed
-destinations (Plex, Emby, Jellyfin, Trakt, and Simkl). A Simkl write that was never sent
+destinations (Plex, Emby, Jellyfin, Silo, Trakt, and Simkl). A Simkl write that was never sent
 because its identity or date was missing is reopened with the resolved IDs and joins the
 next Simkl batch; a write that was ever attempted stays held for review. The retried row is updated in place - a target that now succeeds
 shows success, a target with nowhere to dispatch to (no server configured for it) shows
@@ -551,10 +551,16 @@ what the queued row is rendered from.
 current-item selection and retry logic to every failed episode in that group. The
 operation is sequential and returns per-entry results, so the UI can report how many
 episodes succeeded, remain failed, were skipped, or could not be processed. `POST
-/api/sync-history/dismiss` accepts one `id` or a batch of current episode ids and
-rewrites the matching Trakt target to an intentional skip. A later retry still reaches
-Trakt, but a repeated episode `not_found` is folded back into the intentional skip;
-superseded audit rows and non-Trakt failures cannot be dismissed.
+/api/sync-history/dismiss` accepts one `id` or a batch of current issue `ids`. For Trakt
+episode `not_found` errors, it rewrites the matching Trakt target to an intentional skip;
+a later retry still reaches Trakt, and a repeated episode `not_found` is folded back into
+the intentional skip. For any other current issue — including failed destination targets
+(Plex, Emby, Jellyfin, Silo, Simkl, or non-`not_found` Trakt errors) and pre-dispatch
+`mapping` errors with no target responses — it marks any failed targets (or the entry
+itself) as dismissed/skipped while keeping local watch history and audit logs intact, and
+clears the item from the current issue count (current cards show **Dismiss issue** inside
+the expanded group). Superseded audit rows, `queued:` entries, and entries without an
+active issue cannot be dismissed.
 
 When an authoritative watch-history restore is blocked, retained media-server projection
 failures appear in the Sync - Attention Needed panel grouped by show. A show can be

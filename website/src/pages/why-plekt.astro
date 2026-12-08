@@ -26,7 +26,7 @@ const mediaServerOptions = [
         <p class="simple-eyebrow">YOUR MEDIA / YOUR SETUP</p>
         <h1 id="why-plekt-title">See how your Plekt would work.</h1>
         <p>
-          Choose the history you want to bring in and the servers you use. See how Plekt can keep your watch state together and ready to restore.
+          Choose the history you want to bring in and the server apps you use. See how Plekt can keep your watch state together and ready to restore.
         </p>
       </div>
     </header>
@@ -86,7 +86,7 @@ const mediaServerOptions = [
 
           <fieldset class="simple-why-builder-options">
             <legend>2. Which media servers?</legend>
-            <p class="simple-why-builder-help">Select all that apply.</p>
+            <p class="simple-why-builder-help">Select all that apply. You can connect multiple servers of the same app, including shared servers.</p>
             <div class="simple-why-option-list">
               {mediaServerOptions.map((option) => (
                 <button
@@ -124,6 +124,22 @@ const mediaServerOptions = [
       <ol class="simple-why-explanation-steps" data-stack-explanation-steps>
         <li>Search for a title in Plekt and record a watch yourself, including its date.</li>
         <li>Keep the watch history in your local Plekt archive, ready to use as your setup grows.</li>
+      </ol>
+    </section>
+
+    <section class="simple-why-explanation" aria-labelledby="your-household-title">
+      <div class="simple-why-explanation-copy">
+        <p class="simple-eyebrow">SERVERS &amp; HOUSEHOLDS</p>
+        <h2 id="your-household-title">Make it yours, together.</h2>
+        <p class="simple-why-explanation-intro">One Plekt installation can serve your whole household and bring owned and shared servers together.</p>
+        <div class="simple-backup-links">
+          <a class="simple-text-link" href="/docs/multi-server/">Explore multiple servers <span aria-hidden="true">→</span></a>
+          <a class="simple-text-link" href="/docs/multi-user-setup/">Set up household users <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <ol class="simple-why-explanation-steps">
+        <li>Each household member gets their own isolated watch history, server connections, settings, and Trakt or Simkl accounts, so everyone’s progress stays separate.</li>
+        <li>Connect your own Plex, Emby, and Jellyfin servers alongside servers shared by friends. Add more than one server of the same app and choose how each one syncs.</li>
       </ol>
     </section>
 

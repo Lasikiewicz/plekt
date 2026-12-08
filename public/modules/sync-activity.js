@@ -1,10 +1,10 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
-import { state, elements } from "./state.js?v=2.5.0.0.2";
-import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.5.0.0.2";
-import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.5.0.0.2";
-import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.2";
-import { bindTrackerWriteReview, handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.5.0.0.2";
-import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.5.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
+import { state, elements } from "./state.js?v=2.5.0.0.3";
+import { escapeHtml, escapeAttribute, formatDate, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showTitleFrom, platformName, platformIconMarkup } from "./utils.js?v=2.5.0.0.3";
+import { syncHistoryTone, syncHistoryActionLabel } from "./sync.js?v=2.5.0.0.3";
+import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.3";
+import { bindTrackerWriteReview, dismissIssueButtonMarkup, handleSimklEpisodeOrderReviewClick, handleSyncActivityDismissIssueClick, handleSyncActivityRetryClick, renderSyncAttentionItem, renderTrackerWriteReview, simklEpisodeOrderGuidance, syncActivityResultSummary } from "./sync-attention-cards.js?v=2.5.0.0.3";
+import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.5.0.0.3";
 
 const REFRESH_MS = 15000;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -279,10 +279,10 @@ function isActive() {
 // dispatch as Plex here. Sync activity names trackers as well as servers, so it
 // resolves platforms itself.
 const PLATFORMS = {
-  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.5.0.0.2" },
-  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.5.0.0.2" },
-  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.5.0.0.2" },
-  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.5.0.0.2" },
+  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.5.0.0.3" },
+  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.5.0.0.3" },
+  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.5.0.0.3" },
+  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.5.0.0.3" },
   plembfin: { name: "Plekt", icon: "" },
 };
 
@@ -571,7 +571,7 @@ function syncActivityEntryActionMarkup(entry = {}, groupKey = "") {
     ${canFixMatch ? `<button class="button-ghost sync-activity-fix-match" type="button" data-sync-activity-fix-match="${escapeAttribute(id)}" data-sync-activity-fix-match-title="${escapeAttribute(showTitle)}" data-sync-activity-fix-match-current-tvdb="${escapeAttribute(activityTvdbId(entry))}" data-sync-activity-fix-match-source-season="${escapeAttribute(activityCoordinate(entry, "season"))}" data-sync-activity-fix-match-source-episode="${escapeAttribute(activityCoordinate(entry, "episode"))}" title="Choose the Trakt show/season mapping, then retry the episode">Fix show match</button>` : ""}
     ${canDismiss ? `<button class="button-ghost sync-activity-dismiss" type="button" data-sync-activity-dismiss="${escapeAttribute(id)}" data-sync-activity-dismiss-title="${escapeAttribute(showTitle)}" title="Mark the Trakt not-found error as intentionally skipped">Dismiss Trakt error</button>` : ""}
     ${canRetry ? `<button class="button-ghost sync-activity-retry" type="button" data-sync-activity-retry="${escapeAttribute(id)}" data-retry-info="${escapeAttribute(JSON.stringify(retryInfo))}" aria-haspopup="dialog" ${retryingActivityIds.has(id) ? "disabled" : ""}>${retryingActivityIds.has(id) ? "Retrying..." : "Retry failed…"}</button>` : ""}
-  `;
+    ${dismissIssueButtonMarkup(entry, { id, matchIssue, awaitingRetry, groupRetrying, failed: isFailedSyncActivityEntry(entry) })}`;
 }
 
 function syncActivityCurrentResultRow(entry = {}) {
@@ -650,7 +650,7 @@ function activityGroupRow(group = {}) {
   const failedOnly = Boolean(state.syncActivityFailedOnly);
   const awaitingRetry = isAwaitingBulkRetryGroup(group);
   const tone = awaitingRetry ? "pending" : groupTone(group);
-  const mediaType = String(group.mediaType || latest.mediaType || "").toLowerCase() === "movie" ? "Movie" : "Show";
+  const mediaType = String(group.mediaType || latest.mediaType || "").toLowerCase() === "movie" ? "Movie" : "TV Show";
   const statusClass = statusClassForTone(tone);
   const groupKey = String(group.groupKey || latest.activityGroupKey || "");
   const title = group.title || latest.title || "Unknown media";
@@ -705,9 +705,9 @@ function activityGroupRow(group = {}) {
   `;
   return `
     <article class="sync-activity-row sync-activity-group-row${awaitingClass}" data-tone="${tone}" data-activity-group-key="${escapeAttribute(groupKey)}" role="button" tabindex="0" aria-expanded="false" title="Open current results and failed audit history for ${escapeAttribute(title)}"${awaitingAttributes}>
-      <span class="sync-status-dot sync-status-dot--${tone}" aria-hidden="true"></span>
       <div class="sync-activity-group-main">
         <div class="sync-activity-group-heading">
+          <span class="sync-status-dot sync-status-dot--${tone}" aria-hidden="true"></span>
           <button class="sync-activity-row-title sync-activity-group-title" type="button" data-media-href="${escapeAttribute(mediaHrefFor(latest))}" title="Open ${escapeAttribute(title)}">${escapeHtml(title)}</button>
           <span class="sync-activity-inline-targets">${failedGroupHint || targetResults(latest, { failedOnly })}</span>
           <span class="sync-activity-type">${escapeHtml(mediaType)}</span>
@@ -944,8 +944,8 @@ export async function dismissSyncActivity(id) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `Dismiss failed with ${response.status}`);
 
-  setActivityFeedback(key, { text: body.details || "Trakt error dismissed.", tone: "muted" });
-  appendActivityNote(key, body.details || "Trakt error dismissed.");
+  setActivityFeedback(key, { text: body.details || "Issue dismissed.", tone: "muted" });
+  appendActivityNote(key, body.details || "Issue dismissed.");
   for (const [cacheKey, cached] of groupEventCache.entries()) {
     if ((cached.events || []).some((entry) => String(entry.id) === key)) groupEventCache.delete(cacheKey);
   }
@@ -3337,7 +3337,7 @@ export function initSyncActivityEvents(callbacks = {}) {
       return;
     }
 
-    if (handleSimklEpisodeOrderReviewClick(event, callbacks) || handleSyncActivityRetryClick(event, callbacks)) return;
+    if (handleSimklEpisodeOrderReviewClick(event, callbacks) || handleSyncActivityRetryClick(event, callbacks) || handleSyncActivityDismissIssueClick(event, callbacks)) return;
 
     const older = event.target.closest("[data-sync-activity-group-more]");
     if (older) {

@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
-import { state } from "./state.js?v=2.5.0.0.2";
-import { platformIconUrl } from "./utils.js?v=2.5.0.0.2";
-import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
+import { state } from "./state.js?v=2.5.0.0.3";
+import { platformIconUrl } from "./utils.js?v=2.5.0.0.3";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.3";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const esc = (value) => String(value ?? "").replace(/[&<>\"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));

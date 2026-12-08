@@ -155,6 +155,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `outboundStateLease.js`: runWithOutboundStateLease
 - `parsers.js`: buildPlexMediaFromMetadata, decodeHtmlEntities, isPlexLocalOnly, normalizeProviderIds, parseCustomWebhook and 6 more
 - `pendingDispatchGuard.js`: acquirePendingDispatch
+- `pendingLibraryDeferrals.js`: deferPendingLibraryWatch, isLibraryDeferred, pendingLibraryDeferrals
 - `perUserState.js`: createPerUserState
 - `personCreditWatchRows.js`: getPersonCreditWatchRows
 - `personalBackupSections.js`: PERSONAL_BACKUP_SECTIONS, backupSectionsStatus, collectPersonalSections, finishPersonalRestore, loadSharedBackupSections and 7 more
@@ -234,7 +235,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `siloPlaybackSync.js`: SILO_PLAYBACK_INITIAL_LOOKBACK_MS, SILO_PLAYBACK_MAX_PAGES, SILO_PLAYBACK_OVERLAP_MS, SILO_PLAYBACK_PAGE_LIMIT, SILO_REPLACED_CHAIN_WINDOW_MS and 4 more
 - `siloRealtimeListener.js`: buildSiloWebSocketUrl, createSiloRealtimeLaneListener, createSiloRealtimeListenerPool
 - `siloStateReconciler.js`: buildSiloMediaFromItem, extractSiloUserState, handleSiloUserStateEvent, reconcileSiloState, reconcileSiloStateForConnection and 2 more
-- `siloSyncClient.js`: buildSiloWebhookPayload, clearSiloResumePosition, extractSiloItemLibraryMembership, fetchAllSiloProgress, fetchSiloAdminPlaybackHistory and 20 more
+- `siloSyncClient.js`: buildSiloWebhookPayload, clearSiloResumePosition, extractSiloItemLibraryMembership, fetchAllSiloProgress, fetchSiloAdminPlaybackHistory and 21 more
 - `siloSyncRepo.js`: clearSiloPlaybackCheckpointCursor, createSiloWritebackDelivery, deleteSiloSyncDataForConnection, deleteSiloWritebackConfig, findOpenUncertainSiloDelivery and 20 more
 - `siloWriteback.js`: FUTURE_CLOCK_SKEW_TOLERANCE_MS, autoProvisionSiloWriteback, clearSiloProgressForConnection, clearSiloWriteback, defaultSiloExternalUserId and 8 more
 - `simklAppConfig.js`: BUNDLED_SIMKL_CLIENT_ID
@@ -243,6 +244,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `statsPayload.js`: statsPayloadForPeriod
 - `storageCompaction.js`: compactSharedMetadataStore, compactSharedMetadataStoreAsync, compactUserDatabase, compactUserDatabaseAsync, countUncompactedSharedRows and 5 more
 - `storageUpgrade.js`: getPublicUpgradeStatus, getStorageStatus, hasPendingDatabaseUpgrade, isDatabaseUpgradeActive, markArtworkOptimizationComplete and 8 more
+- `syncActivityDismissal.js`: buildSyncActivityDismissalUpdate, isSyncActivityProblem
 - `syncActivityIdentity.js`: activityGroupCoordinates, activityGroupKeyFor, activityGroupMediaType, activityGroupTitleFromRecord, activityItemKeyFor
 - `syncActivityRetention.js`: SYNC_ACTIVITY_PAYLOAD_RETENTION_MS, countPrunableSyncActivityPayloads, pruneSyncActivityPayloads, pruneSyncActivityPayloadsIfDue
 - `syncAttention.js`: buildSyncAttentionItems, syncAttentionFailureReason, syncAttentionItemIsAuthoritativeRestore, syncAttentionState, trackerForRejection and 1 more

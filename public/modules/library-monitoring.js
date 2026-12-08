@@ -1,10 +1,10 @@
 // Per-user, per-server library monitoring checklist (keyed by connectionId or
 // legacy provider key) and the persistent app-wide warning banner when any
 // connected server has zero selected libraries.
-import { state } from "./state.js?v=2.5.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.5.0.0.2";
-import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.5.0.0.2";
+import { state } from "./state.js?v=2.5.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.5.0.0.3";
+import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.5.0.0.3";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "silo"];
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };

@@ -575,7 +575,9 @@ test("handleWebhook and handleManualWatchReview enforce explicit library selecti
   assert.equal(await syncPendingManualDispatches(await loadMediaConfig(), createLoopStore(), () => {}), 0);
   const retry = db.prepare("SELECT sync_retry_count, sync_next_retry_at FROM watch_history WHERE id = ?").get(held.id);
   assert.equal(retry.sync_retry_count, 0);
-  assert.ok(retry.sync_next_retry_at > before);
+  assert.equal(retry.sync_next_retry_at, 0);
+  const deferral = db.prepare("SELECT retry_at FROM pending_library_deferrals WHERE record_id = ?").get(held.id);
+  assert.ok(deferral.retry_at > before);
   assert.deepEqual(writes, ["/Users/u1/PlayedItems/dup-selected"]);
 });
 

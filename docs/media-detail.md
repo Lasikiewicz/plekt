@@ -63,6 +63,9 @@ Opening a show without a season deep link expands its latest regular season once
 metadata is ready, while leaving the page at the top. Specials are used only when no
 regular season exists. Later refreshes preserve a season the user has collapsed.
 
+Season rows omit the tall row poster when no episodes are listed yet so the compact card
+fits beside the empty-state detail box.
+
 Season 1 deep links expand Season 1 and start at the top of the page. Other season
 deep links wait for the details to load and smoothly scroll to the named season.
 
@@ -389,10 +392,10 @@ of a premature "no episodes" message.
   standard and 4K counts render as one compact summary (e.g. "8 1080p · 8 4K") in the
   Seasons section header, to the right of the season count, instead of under the ratings
   row.
-- **App links** - "open in Plex/Emby/Jellyfin" deep links via
+- **App links** - "open in Plex/Emby/Jellyfin/Silo" deep links via
   `GET /api/media-app-links`. The last known links per title are persisted in
-  localStorage (`plembfin:appLinksCache:v1`) and rendered instantly; a background
-  refresh (at most once per 5 minutes per title) updates the buttons only on change.
+  localStorage (`plekt:appLinksCache:v2`) and rendered instantly; a background
+  refresh (at most once per 5 minutes per title) updates the icons only on change.
   That window is read from the persisted entry's own timestamp, which is rewritten
   on every successful check including one that found nothing changed, so it holds
   across a page reload. For a series the lookup enumerates every episode from each
@@ -413,10 +416,12 @@ of a premature "no episodes" message.
   found" and HTTP errors do not. While a server is skipped or its lookup failed, the
   answer carries `partial: true`: the server does not remember it as an empty
   result, the browser refreshes it after 60 seconds instead of 5 minutes, and that
-  server's pill is simply absent (the same look as not found). This state is
+  server's icon is simply absent (the same look as not found). This state is
   private to app links and never affects sync or health reporting.
-  The pills render (`mediaAppLinksHtml` in `media-detail-shared.js`) as their own
-  "Watch Now" row inside the Media facts panel, the last row on the page.
+  The links render (`mediaAppLinksHtml` in `media-detail-shared.js`) as icon-only
+  buttons in the "Watch Now" row inside the Media facts panel, one icon per app.
+  When an app has multiple matching servers, clicking its icon opens a server
+  picker (`openAppLinkServerPicker`) to choose which server to open.
 - **One show lookup per page.** A detail page resolves its show through several
   paths - by TMDB id, by TVDB id, and by title - which previously meant up to four
   identical `GET /api/show` calls for one page. A resolved show is now indexed

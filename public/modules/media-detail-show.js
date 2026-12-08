@@ -1,14 +1,14 @@
-import { state, elements } from "./state.js?v=2.5.0.0.2";
-import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, safeCssBackgroundUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, seasonLabel, formatSeasonTitle, sourceBadgeHtml, platformSourceValues, normalizePlatformSource, actualWatchHistory, tvShowTmdbHref, tvShowTvdbHref, isDemoMode } from "./utils.js?v=2.5.0.0.2";
-import { posterUrlFor, tmdbImage, tmdbPoster, episodeStillUrl, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, isLocalArtworkUrl } from "./images.js?v=2.5.0.0.2";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml, renderSyncStatusDot } from "./sync.js?v=2.5.0.0.2";
-import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.5.0.0.2";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.5.0.0.2";
-import { renderWatchDatePrompt, seasonUnwatchButtonHtml, showUnwatchButtonHtml, savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.5.0.0.2";
-import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.5.0.0.2";
-import { personalRatingPillHtml, personalEpisodeRatingButtonHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.5.0.0.2"; import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.5.0.0.2";
-import { upNextShowActionHtml } from "./up-next-shared.js?v=2.5.0.0.2";
-import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.5.0.0.2"; import { episodeOrderButtonHtml, episodeReviewNoticeHtml } from "./episode-order.js?v=2.5.0.0.2";
+import { state, elements } from "./state.js?v=2.5.0.0.3";
+import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, safeCssBackgroundUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, seasonLabel, formatSeasonTitle, sourceBadgeHtml, platformSourceValues, normalizePlatformSource, actualWatchHistory, tvShowTmdbHref, tvShowTvdbHref, isDemoMode } from "./utils.js?v=2.5.0.0.3";
+import { posterUrlFor, tmdbImage, tmdbPoster, episodeStillUrl, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, isLocalArtworkUrl } from "./images.js?v=2.5.0.0.3";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml, renderSyncStatusDot } from "./sync.js?v=2.5.0.0.3";
+import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.5.0.0.3";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.5.0.0.3";
+import { renderWatchDatePrompt, seasonUnwatchButtonHtml, showUnwatchButtonHtml, savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.5.0.0.3";
+import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.5.0.0.3";
+import { personalRatingPillHtml, personalEpisodeRatingButtonHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.5.0.0.3"; import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.5.0.0.3";
+import { upNextShowActionHtml } from "./up-next-shared.js?v=2.5.0.0.3";
+import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.5.0.0.3"; import { episodeOrderButtonHtml, episodeReviewNoticeHtml } from "./episode-order.js?v=2.5.0.0.3";
 import {
   renderCastSection, renderTrailersSection, renderReviewsSection, renderRelatedShowsSection,
   renderMediaFacts, renderMediaImagesSection, renderExternalRatingPills, ratingPillHtml,
@@ -16,7 +16,7 @@ import {
   refreshActiveMediaDetailAfterSeerrStatus, episodeResolutionPillHtml,
   hydrateMediaAppLinks, mediaAppLinksHtml,
   markDetailPrimaryReady,
-} from "./media-detail-shared.js?v=2.5.0.0.2";
+} from "./media-detail-shared.js?v=2.5.0.0.3";
 
 let _playbackProgressRows = [];
 let _playbackProgressLoaded = false;
@@ -1816,11 +1816,16 @@ export function renderShowModalContent(show, {
       : tmdbPoster(rawPath, tmdbData?.id || show.tmdb_id, "tv");
   };
 
+  const hasSeasonLookup = Boolean(showSeasonLookupId(tmdbData));
   const seasonsAccordionParts = seasonsList.map((season, index) => {
     const seasonNumber = Number(season.season_number);
-    const rowPosterUrl = seasonRowPosterUrl(season, seasonNumber);
     const seasonEpisodes = episodeRows.filter((episode) => episode.seasonNumber === seasonNumber);
     const { watchedInSeason, seasonTotal, nextAiringText, totalWatches } = showSeasonSummary(seasonNumber, seasonEpisodes, season, showTitle, tmdbData, seasonDetailsByNumber);
+    const seasonDataPending = !loading && hasSeasonLookup && !seasonDetailsByNumber?.has(seasonNumber);
+    // Omit the tall row poster when a season has no episodes listed so the
+    // compact card stays shorter than the empty-state detail box beside it.
+    const hasListedEpisodes = seasonTotal > 0 && (loading || seasonDataPending || seasonEpisodes.length > 0);
+    const rowPosterUrl = hasListedEpisodes ? seasonRowPosterUrl(season, seasonNumber) : "";
     const isActive = allSeasonsExpanded || seasonNumber === selectedSeasonNumber;
     const panelId = `seasonAccordionPanel${seasonNumber}`;
     const episodeCountText = `${seasonTotal || "?"} episode${seasonTotal === 1 ? "" : "s"}`;

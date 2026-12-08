@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./domStubs.js";
-const { handleSimklEpisodeOrderReviewClick, handleSyncActivityRetryClick, simklEpisodeOrderGuidance, syncActivityResultSummary } = await import("../public/modules/sync-attention-cards.js");
+const { handleSimklEpisodeOrderReviewClick, handleSyncActivityDismissIssueClick, handleSyncActivityRetryClick, simklEpisodeOrderGuidance, syncActivityResultSummary } = await import("../public/modules/sync-attention-cards.js");
 
 test("retry explains the failed destination and dispatches only after confirmation", async () => {
   const button = { disabled: false, dataset: {
@@ -31,7 +31,7 @@ test("retry explains the failed destination and dispatches only after confirmati
         return { status: "error", targetStates: [{ target: "trakt", status: "error", detail: "Connection timed out" }] };
       },
     }), true);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(button.disabled, false);
     assert.deepEqual(calls, confirmed ? ["42"] : []);
   }
@@ -156,7 +156,7 @@ test("Simkl review queues only the selected watches after confirmation", async (
           if (confirmed) assert.match(await runOnConfirm(), /Queued 1 watch for Simkl/);
         },
       }), true);
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 10));
       assert.equal(button.disabled, false);
       assert.deepEqual(errors, []);
       assert.deepEqual(calls, [
@@ -217,4 +217,89 @@ test("current issue markup shows every destination response and targeted Trakt a
   assert.match(markup, /Fix show match/);
   assert.match(markup, /Dismiss Trakt error/);
   assert.doesNotMatch(markup, /data-sync-activity-retry/);
+  assert.doesNotMatch(markup, /data-sync-activity-dismiss-issue/);
+});
+
+const { syncHistoryActionLabel } = await import("../public/modules/sync.js");
+
+test("Silo failure targets are retryable and render both Retry failed and Dismiss issue", () => {
+  const entry = {
+    id: "silo-1",
+    mediaType: "movie",
+    title: "Arrival",
+    status: "partial",
+    action: "watched",
+    timestamp: Date.parse("2026-09-18T12:00:00.000Z"),
+    isLatestForItem: true,
+    targetStates: [
+      { target: "plex", status: "success", detail: "200 OK" },
+      { target: "silo", status: "error", detail: "Silo HTTP 503" },
+    ],
+  };
+
+  assert.equal(hasRetryableActivityTarget(entry), true);
+  assert.equal(isFailedSyncActivityEntry(entry), true);
+  assert.equal(isRetryableActivity(entry), true);
+
+  const markup = syncActivityIssueMarkup(entry, "movie|title:arrival");
+  assert.match(markup, /data-sync-activity-retry="silo-1"/);
+  assert.match(markup, /Retry failed/);
+  assert.match(markup, /data-sync-activity-dismiss-issue="silo-1"/);
+  assert.match(markup, /data-sync-activity-dismiss-title="Arrival"/);
+  assert.match(markup, /Dismiss issue/);
+
+  assert.doesNotMatch(syncActivityIssueMarkup({ ...entry, isLatestForItem: false }, "movie|title:arrival"), /data-sync-activity-dismiss-issue/);
+  assert.doesNotMatch(syncActivityIssueMarkup({ ...entry, id: "queued:12" }, "movie|title:arrival"), /data-sync-activity-dismiss-issue/);
+});
+
+test("mapping errors render Episode Mapping Failed and Dismiss issue without Retry failed", () => {
+  assert.equal(syncHistoryActionLabel({ action: "mapping" }), "Episode Mapping");
+  const entry = {
+    id: "mapping-1",
+    mediaType: "episode",
+    title: "Futurama - S02E06",
+    status: "error",
+    action: "mapping",
+    details: "DVD order mapping warning: could not verify episode mapping",
+    timestamp: Date.parse("2026-09-18T12:05:00.000Z"),
+    isLatestForItem: true,
+    targetStates: [],
+  };
+
+  assert.equal(isFailedSyncActivityEntry(entry), true);
+  assert.equal(isRetryableActivity(entry), false);
+  const markup = syncActivityIssueMarkup(entry, "show|title:futurama");
+  assert.match(markup, /Episode Mapping Failed/);
+  assert.match(markup, /data-sync-activity-dismiss-issue="mapping-1"/);
+  assert.match(markup, /Dismiss issue/);
+  assert.doesNotMatch(markup, /data-sync-activity-retry/);
+});
+
+test("handleSyncActivityDismissIssueClick confirms and calls dismissSyncActivity", async () => {
+  const button = {
+    disabled: false,
+    isConnected: true,
+    dataset: { syncActivityDismissIssue: "77", syncActivityDismissTitle: "Arrival" },
+  };
+  const event = { target: { closest: (sel) => (sel === "[data-sync-activity-dismiss-issue]" ? button : null) } };
+  const calls = [];
+  const messages = [];
+  for (const confirmed of [false, true]) {
+    assert.equal(handleSyncActivityDismissIssueClick(event, {
+      openConfirmDialog: async ({ title, body, confirmLabel }) => {
+        assert.match(title, /Dismiss this sync issue/i);
+        assert.match(body, /local watch history stays unchanged/i);
+        assert.match(body, /dismissed\/skipped/i);
+        assert.match(body, /audit logs remain intact/i);
+        assert.equal(confirmLabel, "Dismiss issue");
+        return confirmed;
+      },
+      dismissSyncActivity: async (id) => { calls.push(id); },
+      setMessage: (text, tone) => { messages.push([text, tone]); },
+    }), true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(button.disabled, false);
+    assert.deepEqual(calls, confirmed ? ["77"] : []);
+    assert.deepEqual(messages, confirmed ? [["Dismissed the sync issue for Arrival.", "muted"]] : []);
+  }
 });

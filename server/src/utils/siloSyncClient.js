@@ -6,6 +6,7 @@ import { noteOutboundRetry } from "./outboundGovernor.js";
 import { retryAfterMs } from "./retryAfter.js";
 import { fetchSiloCatalogItems, fetchSiloUserLibraries, mapSiloLibraryType, normalizeSiloBaseUrl } from "./siloClient.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { nativeProviderItemIds } from "./providerItemIds.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_WEBHOOK_TIMEOUT_MS = 15_000;
@@ -1141,6 +1142,151 @@ export async function resolveSiloCatalogTarget({
     contentId, mediaType: "episode", libraryId: matchedLibId, seriesId, seasonNumber, episodeNumber,
     base: matchedEpisode, detail: detailRes.item, series: matchedSeries,
   });
+}
+
+function normalizeTitleForLookup(value = "") {
+  return cleanString(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export async function findSiloItem(config = {}, media = {}, {
+  fetchImpl = fetchWithTimeout,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+} = {}) {
+  const rawUrl = cleanString(config?.baseUrl);
+  const apiKey = cleanString(config?.apiKey || config?.credential || config?.monitoringApiKey || config?.serverCredential);
+  if (!rawUrl || !apiKey) return null;
+
+  const mediaType = cleanString(media?.type ?? media?.mediaType ?? media?.media_type).toLowerCase();
+  const isMovie = mediaType === "movie";
+  const isSeries = mediaType === "series" || mediaType === "show" || mediaType === "tv";
+  const isEpisode = mediaType === "episode";
+  if (!isMovie && !isSeries && !isEpisode) return null;
+
+  if (!media?.__skipDirectIds && (isMovie || isEpisode)) {
+    const [directId] = nativeProviderItemIds(media, "silo", {
+      connectionId: config?.connectionId,
+      serverId: config?.serverId,
+    });
+    if (directId) return { contentId: directId };
+  }
+
+  const baseUrl = normalizeSiloBaseUrl(rawUrl);
+  const profileId = cleanString(config?.profileId || config?.remoteUserId || config?.userId);
+  const libraries = await fetchSiloUserLibraries(baseUrl, apiKey, { profileId, timeoutMs, lane: "interactive", fetchImpl });
+  const allowed = config?.libraryRestrictionsEnabled && Array.isArray(config?.allowedLibraryIds)
+    ? new Set(config.allowedLibraryIds.map(cleanString).filter(Boolean))
+    : null;
+  const wantLibType = isMovie ? "movie" : "show";
+  const targetLibraryIds = libraries
+    .filter((lib) => {
+      if (allowed && allowed.size > 0 && !allowed.has(lib.id)) return false;
+      const libType = mapSiloLibraryType(lib.type || lib.rawType);
+      return libType === wantLibType || libType === "mixed";
+    })
+    .map((lib) => lib.id);
+  if (!targetLibraryIds.length) return null;
+
+  const ids = media?.ids || {};
+  const wanted = isMovie
+    ? {
+        tmdb: normalizeProviderId("tmdb", ids.tmdb ?? media?.tmdbId ?? media?.tmdb_id ?? ""),
+        imdb: normalizeProviderId("imdb", ids.imdb ?? media?.imdbId ?? media?.imdb_id ?? ""),
+        tvdb: normalizeProviderId("tvdb", ids.tvdb ?? media?.tvdbId ?? media?.tvdb_id ?? ""),
+      }
+    : {
+        tvdb: normalizeProviderId("tvdb", media?.showTvdbId ?? media?.show_tvdb_id ?? ids.tvdb ?? media?.tvdbId ?? media?.tvdb_id ?? ""),
+        tmdb: normalizeProviderId("tmdb", media?.showTmdbId ?? media?.show_tmdb_id ?? ids.tmdb ?? media?.tmdbId ?? media?.tmdb_id ?? ""),
+        imdb: normalizeProviderId("imdb", media?.showImdbId ?? media?.show_imdb_id ?? ids.imdb ?? media?.imdbId ?? media?.imdb_id ?? ""),
+      };
+  const hasAnyId = Boolean(wanted.tmdb || wanted.imdb || wanted.tvdb);
+  const idOrder = isMovie ? ["tmdb", "imdb", "tvdb"] : ["tvdb", "tmdb", "imdb"];
+  const searchQuery = cleanString(isEpisode ? (media?.showTitle || media?.show_title || media?.title) : media?.title);
+  const normalizedQuery = normalizeTitleForLookup(searchQuery);
+
+  const matchCatalogList = (items = []) => {
+    const filtered = items.filter((entry) => {
+      const entryType = cleanString(entry?.type ?? entry?.kind).toLowerCase();
+      if (isMovie) return !entryType || entryType === "movie";
+      return !entryType || entryType === "series" || entryType === "show";
+    });
+    if (hasAnyId) {
+      const byId = findByPriorityIds(filtered, wanted, idOrder);
+      if (byId) return byId;
+    }
+    if (!hasAnyId && normalizedQuery) {
+      return filtered.find((entry) => normalizeTitleForLookup(entry?.title ?? entry?.name) === normalizedQuery) || null;
+    }
+    return null;
+  };
+
+  let matched = null;
+  let matchedLibId = "";
+
+  if (searchQuery) {
+    for (const libId of targetLibraryIds) {
+      const { data } = await siloSyncRequest({
+        baseUrl,
+        path: "/api/v2/catalog",
+        apiKey,
+        profileId,
+        query: { library_id: libId, q: searchQuery, limit: 50 },
+        fetchImpl,
+        timeoutMs,
+        lane: "interactive",
+      });
+      const hit = matchCatalogList(extractPagePayload(data).items);
+      if (hit) {
+        matched = hit;
+        matchedLibId = libId;
+        break;
+      }
+    }
+  }
+
+  if (!matched && hasAnyId) {
+    for (const libId of targetLibraryIds) {
+      const items = await fetchSiloCatalogItems(baseUrl, apiKey, {
+        libraryIds: [libId],
+        profileId,
+        limit: 200,
+        timeoutMs,
+        fetchImpl,
+      });
+      const hit = matchCatalogList(items);
+      if (hit) {
+        matched = hit;
+        matchedLibId = libId;
+        break;
+      }
+    }
+  }
+
+  const contentId = cleanString(matched?.content_id ?? matched?.contentId ?? matched?.id);
+  if (!contentId) return null;
+  if (!isEpisode) return { contentId, libraryId: matchedLibId };
+
+  const seasonNumber = toNonNegativeInt(media?.season ?? media?.seasonNumber ?? media?.season_number);
+  const episodeNumber = toNonNegativeInt(media?.episode ?? media?.episodeNumber ?? media?.episode_number);
+  if (seasonNumber === null || episodeNumber === null) return null;
+
+  const seasonsRes = await fetchSiloSeriesSeasons({
+    baseUrl, apiKey, profileId, seriesId: contentId, libraryId: matchedLibId, fetchImpl, timeoutMs,
+  });
+  const hasSeason = (seasonsRes.items || []).some((s) => {
+    const num = toNonNegativeInt(s?.season_number ?? s?.seasonNumber ?? s?.number);
+    return num !== null ? num === seasonNumber : (seasonNumber === 0 && Boolean(s?.is_specials ?? s?.isSpecials));
+  });
+  if (!hasSeason) return null;
+
+  const episodesRes = await fetchSiloSeasonEpisodes({
+    baseUrl, apiKey, profileId, seriesId: contentId, seasonNumber, libraryId: matchedLibId, fetchImpl, timeoutMs,
+  });
+  const matchedEpisode = (episodesRes.items || []).find((ep) => (
+    toNonNegativeInt(ep?.season_number ?? ep?.seasonNumber ?? ep?.season) === seasonNumber
+    && toNonNegativeInt(ep?.episode_number ?? ep?.episodeNumber ?? ep?.episode) === episodeNumber
+  ));
+  const episodeContentId = cleanString(matchedEpisode?.content_id ?? matchedEpisode?.contentId ?? matchedEpisode?.id);
+  return episodeContentId ? { contentId: episodeContentId, seriesId: contentId, libraryId: matchedLibId } : null;
 }
 
 function matchesScopedSession(row = {}, profileId = "", accountId = "") {

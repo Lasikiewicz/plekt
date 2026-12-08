@@ -1,6 +1,6 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.5.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
-import { state } from "./state.js?v=2.5.0.0.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.5.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
+import { state } from "./state.js?v=2.5.0.0.3";
 
 function hasSimklEpisodeOrderSkip(entry) {
   return Array.isArray(entry?.targetStates) && entry.targetStates.some(({ target, status, detail }) =>
@@ -151,8 +151,42 @@ export function handleSyncActivityRetryClick(event, { openConfirmDialog, retrySy
   return true;
 }
 
+export function handleSyncActivityDismissIssueClick(event, { openConfirmDialog, dismissSyncActivity, setMessage } = {}) {
+  const button = event.target.closest("[data-sync-activity-dismiss-issue]");
+  if (!button) return false;
+  if (button.disabled || !openConfirmDialog) return true;
+  const activityId = String(button.dataset.syncActivityDismissIssue || "").trim();
+  const itemTitle = String(button.dataset.syncActivityDismissTitle || "").trim() || "this item";
+  if (!activityId) return true;
+  button.disabled = true;
+  void Promise.resolve().then(() => openConfirmDialog({
+    title: "Dismiss this sync issue?",
+    body: `Dismiss the sync issue for ${itemTitle}? Your local watch history stays unchanged, failed updates will be marked as dismissed/skipped, and audit logs remain intact.`,
+    confirmLabel: "Dismiss issue",
+    cancelLabel: "Not now",
+  })).then(async (accepted) => {
+    if (!accepted) return;
+    await dismissSyncActivity?.(activityId);
+    setMessage?.(`Dismissed the sync issue for ${itemTitle}.`, "muted");
+  }).catch((error) => {
+    setMessage?.(error.message || `Could not dismiss the sync issue for ${itemTitle}.`, "error");
+  }).finally(() => {
+    if (button.isConnected !== false) button.disabled = false;
+  });
+  return true;
+}
+
+export function dismissIssueButtonMarkup(entry = {}, { id = "", matchIssue = false, awaitingRetry = false, groupRetrying = false, failed = false } = {}) {
+  const key = String(id || (entry.id != null ? entry.id : "")).trim();
+  if (!key || key.startsWith("queued:") || matchIssue || !failed || entry.isLatestForItem === false || awaitingRetry || groupRetrying) {
+    return "";
+  }
+  const title = entry.title || "this item";
+  return `<button class="button-ghost sync-activity-dismiss" type="button" data-sync-activity-dismiss-issue="${escapeAttribute(key)}" data-sync-activity-dismiss-title="${escapeAttribute(title)}" title="Mark this sync issue as dismissed without changing local watch history">Dismiss issue</button>`;
+}
+
 function trackerLabel(target) {
-  return { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", simkl: "Simkl", trakt: "Trakt" }[target] || target || "Connected app";
+  return { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo", simkl: "Simkl", trakt: "Trakt" }[target] || target || "Connected app";
 }
 
 const trackerHistory = {

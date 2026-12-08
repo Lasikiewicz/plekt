@@ -1,0 +1,277 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { makeTempDataDir } from "./helpers.js";
+
+makeTempDataDir("plekt-sync-activity-dismissal-");
+process.env.API_KEY = "sync-activity-dismissal-test-key-1234567890";
+
+const {
+  appendSyncHistory,
+  getSyncActivityGroupEvents,
+  getSyncActivityGroupsPage,
+  getSyncHistoryById,
+  saveConnectionLibraryMonitoring,
+} = await import("../server/src/utils/configStore.js");
+const { insertWatchRecord } = await import("../server/src/utils/dataRepo.js");
+const { getOrCreateAuthDevice, saveMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
+const { saveManualSiloWriteback } = await import("../server/src/utils/siloWriteback.js");
+const { activityGroupKeyFor } = await import("../server/src/utils/syncActivityIdentity.js");
+const { dismissSyncActivityEntry, handleRetrySyncHistory } = await import("../server/src/routes/sync.js");
+
+function request(body) {
+  return {
+    method: "POST",
+    body,
+    get(name) {
+      return String(name).toLowerCase() === "x-api-key" ? process.env.API_KEY : "";
+    },
+  };
+}
+
+function responseCapture() {
+  const capture = { status: null, body: null };
+  const response = {
+    status(status) { capture.status = status; return response; },
+    set() { return response; },
+    send(body) { capture.body = JSON.parse(body); return response; },
+  };
+  return { capture, response };
+}
+
+test("retrySyncActivityEntry (via handleRetrySyncHistory) retries a library_force_sync Silo failure using currentWatchRecordForSyncActivity", async (t) => {
+  const siloDev = getOrCreateAuthDevice("silo", { deviceName: "Silo Retry Test" });
+  const silo = saveMediaConnection({
+    provider: "silo",
+    baseUrl: "http://192.0.2.50:8080",
+    serverId: "silo-retry-server",
+    serverName: "Silo Retry Test",
+    authDeviceId: siloDev.id,
+    accountId: "silo-acc",
+    remoteUserId: "silo-profile",
+    remoteUsername: "owner",
+    authKind: "silo_api_key",
+    credential: "silo-key",
+    isPrimary: true,
+  });
+  saveManualSiloWriteback({ connectionId: silo.id, baseUrl: "http://192.0.2.50:8080" }, {
+    webhookUrl: "http://192.0.2.50:8080/api/v2/webhook-sync/webhooks/test-hook",
+    externalUserId: "plekt:silo",
+  });
+  saveConnectionLibraryMonitoring(silo.id, {
+    serverId: "silo-retry-server",
+    serverName: "Silo Retry Test",
+    selectedIds: ["movies-1"],
+  });
+
+  await insertWatchRecord({
+    title: "Silo Retry Film",
+    type: "movie",
+    source: "manual",
+    ids: { tmdb: "9001" },
+    watched_at: "2026-12-01T12:00:00.000Z",
+  }, { id: "silo-retry-watch-1", prefetch: false });
+
+  await appendSyncHistory({
+    mediaType: "movie",
+    title: "Silo Retry Film",
+    source: "manual",
+    status: "error",
+    details: "Settings Force Sync: Silo failed (HTTP 503)",
+    action: "watched",
+    targetStates: [{ target: "silo", provider: "silo", status: "error", detail: "HTTP 503" }],
+    rawPayloadDebug: { event: "library_force_sync", phase: "completed", mode: "push" },
+  });
+
+  const retryGroup = await getSyncActivityGroupsPage({ search: "Silo Retry Film" });
+  const entry = retryGroup.groups[0]?.latest;
+  assert.ok(entry?.id);
+
+  const originalFetch = globalThis.fetch;
+  let webhookPosts = 0;
+  const requestedPaths = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    requestedPaths.push(`${init.method || "GET"} ${parsed.pathname}${parsed.search}`);
+    if (parsed.pathname === "/api/v2/user/libraries") {
+      return Response.json({ items: [{ id: "movies-1", type: "movie" }] });
+    }
+    if (parsed.pathname === "/api/v2/catalog") {
+      return Response.json({
+        items: [{ content_id: "silo-movie-9001", type: "movie", title: "Silo Retry Film", tmdb_id: "9001", library_id: "movies-1" }],
+      });
+    }
+    if (parsed.pathname === "/api/v2/catalog/items/silo-movie-9001") {
+      return Response.json({ content_id: "silo-movie-9001", type: "movie", title: "Silo Retry Film", user_state: { played: webhookPosts > 0 } });
+    }
+    if (parsed.pathname === "/api/v2/progress") {
+      return Response.json({ items: [] });
+    }
+    if (parsed.pathname === "/api/v2/webhook-sync/webhooks/test-hook" && init.method === "POST") {
+      webhookPosts += 1;
+      return Response.json({ ok: true });
+    }
+    if (parsed.pathname === "/api/v2/profile/export") {
+      return Response.json({
+        format: "silo-profile-export",
+        version: 2,
+        data: { watch_history: { history: webhookPosts > 0 ? [{ item: "silo-movie-9001", watched_at: "2026-12-01T12:00:00.000Z", completed: true }] : [] } },
+      });
+    }
+    return new Response(JSON.stringify({ error: "unexpected" }), { status: 404 });
+  };
+
+  const { capture, response } = responseCapture();
+  await handleRetrySyncHistory(request({ id: entry.id }), response);
+  assert.equal(capture.status, 200);
+  assert.equal(capture.body.ok, true);
+  assert.equal(capture.body.status, "success", JSON.stringify({ body: capture.body, requestedPaths }));
+  assert.equal(webhookPosts, 1);
+  const updated = await getSyncHistoryById(entry.id);
+  assert.equal(updated.status, "success");
+  assert.equal(updated.targetStates[0].status, "success");
+});
+
+test("dismissing a Silo/server target failure clears issue counts while keeping audit history and non-failed targets", async () => {
+  await appendSyncHistory({
+    mediaType: "movie",
+    title: "Dismissible Silo Failure",
+    source: "plex",
+    status: "partial",
+    details: "Synced to Plex; failed Silo",
+    action: "watched",
+    targetStates: [
+      { target: "plex", status: "success", detail: "200 OK" },
+      { target: "silo", status: "error", detail: "Silo HTTP 503" },
+    ],
+    rawPayloadDebug: { ids: { tmdb: "9002" } },
+  });
+
+  const beforeSummary = await getSyncActivityGroupsPage({ search: "Dismissible Silo Failure" });
+  assert.equal(beforeSummary.currentIssueCount, 1);
+  assert.equal(beforeSummary.groups[0].problemCount, 1);
+
+  const entryId = beforeSummary.groups[0].latest.id;
+  const dismissed = await dismissSyncActivityEntry(entryId);
+  assert.equal(dismissed.status, "partial");
+  assert.equal(dismissed.dismissedTarget, "silo");
+  assert.equal(dismissed.details, "Issue dismissed by user.");
+
+  const stored = await getSyncHistoryById(entryId);
+  assert.equal(stored.status, "partial");
+  assert.deepEqual(stored.targetStates, [
+    { target: "plex", status: "success", detail: "200 OK" },
+    { target: "silo", status: "skipped", detail: "Dismissed by user" },
+  ]);
+  assert.equal(stored.rawPayloadDebug.retryHistory.at(-1).previousStatus, "partial");
+  assert.equal(stored.rawPayloadDebug.dismissalHistory.at(-1).target, "silo");
+  assert.equal(stored.rawPayloadDebug.dismissalHistory.at(-1).reason, "user_dismissed");
+
+  const afterSummary = await getSyncActivityGroupsPage({ search: "Dismissible Silo Failure" });
+  assert.equal(afterSummary.currentIssueCount, 0);
+  assert.equal(afterSummary.currentIssueGroupCount, 0);
+  assert.equal(afterSummary.groups[0].problemCount, 0);
+});
+
+test("dismissing a pre-dispatch mapping error with empty targetStates clears issue counts and sets status skipped", async () => {
+  await appendSyncHistory({
+    mediaType: "episode",
+    title: "Mapping Warning Show - S01E03",
+    source: "plex",
+    status: "error",
+    details: "DVD order mapping warning: could not find episode mapping",
+    action: "mapping",
+    targetStates: [],
+    rawPayloadDebug: { showTitle: "Mapping Warning Show", season: 1, episode: 3 },
+  });
+
+  const beforeSummary = await getSyncActivityGroupsPage({ search: "Mapping Warning Show" });
+  assert.equal(beforeSummary.currentIssueCount, 1);
+  assert.equal(beforeSummary.groups[0].problemCount, 1);
+
+  const entryId = beforeSummary.groups[0].latest.id;
+  const dismissed = await dismissSyncActivityEntry(entryId);
+  assert.equal(dismissed.status, "skipped");
+  assert.equal(dismissed.dismissedTarget, "issue");
+
+  const stored = await getSyncHistoryById(entryId);
+  assert.equal(stored.status, "skipped");
+  assert.equal(stored.action, "mapping");
+  assert.deepEqual(stored.targetStates, []);
+  assert.equal(stored.rawPayloadDebug.retryHistory.at(-1).previousStatus, "error");
+  assert.equal(stored.rawPayloadDebug.dismissalHistory.at(-1).reason, "user_dismissed");
+
+  const afterSummary = await getSyncActivityGroupsPage({ search: "Mapping Warning Show" });
+  assert.equal(afterSummary.currentIssueCount, 0);
+  assert.equal(afterSummary.groups[0].problemCount, 0);
+});
+
+test("non-problem, superseded, and queued entries still reject with 409 on dismiss", async () => {
+  await assert.rejects(
+    dismissSyncActivityEntry("queued:99"),
+    (error) => error.status === 409,
+  );
+
+  await appendSyncHistory({
+    mediaType: "movie",
+    title: "Clean Success Movie",
+    source: "plex",
+    status: "success",
+    details: "Synced to Plex",
+    action: "watched",
+    targetStates: [{ target: "plex", status: "success", detail: "200 OK" }],
+    rawPayloadDebug: { ids: { tmdb: "9003" } },
+  });
+  const successGroup = await getSyncActivityGroupsPage({ search: "Clean Success Movie" });
+  await assert.rejects(
+    dismissSyncActivityEntry(successGroup.groups[0].latest.id),
+    (error) => error.status === 409,
+  );
+
+  await appendSyncHistory({
+    mediaType: "movie",
+    title: "Already Skipped Movie",
+    source: "plex",
+    status: "skipped",
+    details: "Skipped",
+    action: "watched",
+    targetStates: [{ target: "plex", status: "skipped", detail: "No matching item found" }],
+    rawPayloadDebug: { ids: { tmdb: "9004" } },
+  });
+  const skippedGroup = await getSyncActivityGroupsPage({ search: "Already Skipped Movie" });
+  await assert.rejects(
+    dismissSyncActivityEntry(skippedGroup.groups[0].latest.id),
+    (error) => error.status === 409,
+  );
+
+  const itemDebug = { ids: { tmdb: "9005" } };
+  await appendSyncHistory({
+    mediaType: "movie",
+    title: "Superseded Movie",
+    source: "plex",
+    status: "error",
+    details: "Old failure",
+    action: "watched",
+    targetStates: [{ target: "silo", status: "error", detail: "Timeout" }],
+    rawPayloadDebug: itemDebug,
+  });
+  const firstEvents = await getSyncActivityGroupEvents({
+    groupKey: activityGroupKeyFor({ mediaType: "movie", title: "Superseded Movie", rawPayloadDebug: itemDebug }),
+    limit: 10,
+  });
+  const olderId = firstEvents.events[0].id;
+  await appendSyncHistory({
+    mediaType: "movie",
+    title: "Superseded Movie",
+    source: "plex",
+    status: "error",
+    details: "Newer failure",
+    action: "watched",
+    targetStates: [{ target: "silo", status: "error", detail: "Timeout" }],
+    rawPayloadDebug: itemDebug,
+  });
+  await assert.rejects(
+    dismissSyncActivityEntry(olderId),
+    (error) => error.status === 409,
+  );
+});

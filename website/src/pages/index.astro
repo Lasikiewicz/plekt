@@ -22,7 +22,7 @@ const softwareApplication = {
   license: "https://www.gnu.org/licenses/agpl-3.0.html",
   downloadUrl: "https://plekt.net/docs/getting-started/",
   screenshot: "https://plekt.net/assets/app-captures/dashboard-home-dark.png",
-  featureList: ["Watch history sync", "Cross-platform resume progress", "Trakt and Simkl sync", "Netflix viewing history import", "Watch history backup and restore"],
+  featureList: ["Watch history sync", "Cross-platform resume progress", "Multiple media servers", "Separate household users", "Trakt and Simkl sync", "Netflix viewing history import", "Watch history backup and restore"],
   softwareRequirements: "Docker, Windows, or Node.js",
 };
 const website = {
@@ -111,6 +111,8 @@ const comparisonFeatures = [
   { name: "Connects to Plex", supported: [true, true, true, true, true, true, true] },
   { name: "Connects to Emby", supported: [true, true, true, false, true, true, true] },
   { name: "Connects to Jellyfin", supported: [true, true, true, false, true, true, true] },
+  { name: "Connects multiple servers of the same app", supported: [true, null, true, null, true, true, true] },
+  { name: "Separate users in one instance", supported: [true, true, true, false, true, true, true] },
   { name: "Syncs watch state across media servers", supported: [true, false, false, false, true, true, true] },
   { name: "Syncs resume progress across media servers", supported: [true, false, false, false, true, true, true] },
   { name: "Connects to or imports from Trakt", supported: [true, true, true, true, false, true, false] },
@@ -179,6 +181,28 @@ const comparisonFeatures = [
     <QuickstartSection />
     </div>
 
+    <section class="simple-home-app" aria-labelledby="household-title">
+      <div class="simple-section-heading">
+        <div>
+          <p class="simple-eyebrow">MULTI-SERVER &amp; MULTI-USER</p>
+          <h2 id="household-title">Your servers. Your people. One Plekt.</h2>
+        </div>
+        <p>Bring your own servers and shared libraries together, then give everyone their own space to keep watching in sync.</p>
+      </div>
+      <div class="simple-feature-grid">
+        <a class="simple-feature-item" href="/docs/multi-server/">
+          <span class="simple-number">01</span>
+          <span><strong>More servers, one history</strong><small>Connect multiple Plex, Emby, and Jellyfin servers, including servers friends share with you. Keep watched state and resume progress together, even across servers of the same app.</small></span>
+          <span class="simple-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="simple-feature-item" href="/docs/multi-user-setup/">
+          <span class="simple-number">02</span>
+          <span><strong>One home for the whole household</strong><small>Each person gets their own isolated watch history, server connections, settings, and Trakt or Simkl accounts. Their progress stays theirs.</small></span>
+          <span class="simple-arrow" aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+
     <section class="simple-home-comparison" aria-labelledby="comparison-title">
       <div class="simple-section-heading">
         <div>
@@ -206,7 +230,8 @@ const comparisonFeatures = [
                 <th scope="row">{feature.name}</th>
                 {feature.supported.map((supported, index) => (
                   <td class:list={{ "is-plekt": index === 0 }}>
-                    {supported && <span class="comparison-check" aria-label="Yes">✓</span>}
+                    {supported === true && <span class="comparison-check" aria-label="Yes">✓</span>}
+                    {supported === null && <span aria-label="Not verified">?</span>}
                   </td>
                 ))}
               </tr>
@@ -214,7 +239,7 @@ const comparisonFeatures = [
           </tbody>
         </table>
       </div>
-      <p class="simple-home-comparison-note">* Ticks mark each app’s documented core capabilities, accurate as of 5 December 2026. Other projects release updates often, so check their documentation for the latest.</p>
+      <p class="simple-home-comparison-note">* Ticks mark documented capabilities; ? means not verified. Other projects release updates often, so check their documentation for the latest.</p>
     </section>
 
     <section class="simple-home-up-next" aria-labelledby="up-next-home-title">

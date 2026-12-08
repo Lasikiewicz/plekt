@@ -1,11 +1,11 @@
-import { state } from "./state.js?v=2.5.0.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.2";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode } from "./utils.js?v=2.5.0.0.2";
-import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.5.0.0.2";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.5.0.0.2";
-import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.5.0.0.2";
-import { hydrateDeferredCastDisclosure, renderCastActor } from "./cast-disclosure.js?v=2.5.0.0.2";
-import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.2";
+import { state } from "./state.js?v=2.5.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.5.0.0.3";
+import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.5.0.0.3";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.5.0.0.3";
+import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.5.0.0.3";
+import { hydrateDeferredCastDisclosure, renderCastActor } from "./cast-disclosure.js?v=2.5.0.0.3";
+import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.3";
 
 export { movieById, movieBySlugOrId, nowPlayingHref, hydrateDeferredCastDisclosure };
 
@@ -31,7 +31,7 @@ function authHeaders() {
 // actually changed since the last visit.
 
 const SEERR_STATUS_CACHE_KEY = "plembfin:seerrStatusCache:v1";
-const APP_LINKS_CACHE_KEY = "plembfin:appLinksCache:v1";
+const APP_LINKS_CACHE_KEY = "plekt:appLinksCache:v2";
 const AVAILABILITY_CACHE_LIMIT = 150;
 const APP_LINKS_REFRESH_TTL_MS = 5 * 60 * 1000;
 // A partial answer (a media server was down and skipped) is refreshed after
@@ -774,7 +774,10 @@ const APP_LINK_TARGETS = [
   ["plex", "Plex"],
   ["emby", "Emby"],
   ["jellyfin", "Jellyfin"],
+  ["silo", "Silo"],
 ];
+
+const APP_LINK_LABELS = new Map(APP_LINK_TARGETS);
 
 function appLinkTargetEntries(targets = null) {
   const requested = Array.isArray(targets)
@@ -788,7 +791,10 @@ function appLinkTargetEntries(targets = null) {
     : APP_LINK_TARGETS;
 }
 
-function appLinkPlaceholders(targetList = APP_LINK_TARGETS) {
+function appLinkPlaceholders(targetList = APP_LINK_TARGETS, { iconOnly = false } = {}) {
+  if (iconOnly) {
+    return targetList.map(([target, label]) => ({ key: target, target, connectionId: "", displayLabel: label, tooltip: label }));
+  }
   const allowed = new Set(targetList.map(([target]) => target));
   const configured = listConfiguredConnections(state.savedConfig).filter((c) => allowed.has(c.provider));
   const counts = {};
@@ -803,59 +809,142 @@ function appLinkPlaceholders(targetList = APP_LINK_TARGETS) {
   return targetList.map(([target, label]) => ({ key: target, target, connectionId: "", displayLabel: label, tooltip: label }));
 }
 
-function appLinkHtml(link, { disabled = false, checking = false, label = "", pillStyle = "" } = {}) {
+function appLinkHtml(link, { disabled = false, checking = false, label = "", pillStyle = "", iconOnly = false } = {}) {
   const target = link?.target || link?.provider || "";
   const displayLabel = link?.displayLabel || link?.label || label || target;
   const tooltip = link?.tooltip || "";
   const useSourceBadgeStyle = pillStyle === "source-badge";
   const pillClasses = useSourceBadgeStyle
     ? ["source-badge", "source-badge--icon", disabled ? "source-badge--disabled" : "source-badge--link", checking ? "source-badge--checking" : ""]
-    : ["media-app-link", disabled ? "media-app-link--disabled" : ""];
+    : ["media-app-link", iconOnly ? "media-app-link--icon-only" : "", disabled ? "media-app-link--disabled" : ""];
   pillClasses.push(`media-app-link--${target}`);
   const iconClass = useSourceBadgeStyle ? "source-badge-icon" : "media-app-link-logo";
   const connAttr = link?.connectionId ? ` data-connection-id="${escapeAttribute(link.connectionId)}"` : "";
+  const iconSrc = platformIconUrl(target);
+  const labelMarkup = iconOnly && iconSrc ? "" : `<span>${escapeHtml(displayLabel)}</span>`;
+  const iconMarkup = (disabled || link?.iconUrl !== "") && iconSrc
+    ? `<img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(iconSrc)}" alt="" loading="eager" decoding="async" data-err="${iconOnly ? "hide" : "hide-show-next"}" />`
+    : "";
   if (disabled) {
     const availabilityLabel = checking ? `Checking ${displayLabel}...` : `${displayLabel} unavailable`;
     const disabledTitle = tooltip && tooltip !== displayLabel ? `${tooltip} (${checking ? "checking" : "unavailable"})` : availabilityLabel;
-    return `<span class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} title="${escapeAttribute(disabledTitle)}" aria-label="${escapeAttribute(availabilityLabel)}" aria-disabled="true"><img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(platformIconUrl(target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" /><span>${escapeHtml(displayLabel)}</span></span>`;
+    return `<span class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} title="${escapeAttribute(disabledTitle)}" aria-label="${escapeAttribute(availabilityLabel)}" aria-disabled="true">${iconMarkup}${labelMarkup}</span>`;
   }
   const openTitle = tooltip || `Open in ${displayLabel}`;
-  return `<a class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttribute(openTitle)}" aria-label="${escapeAttribute(`Open in ${displayLabel}`)}">${link.iconUrl !== "" ? `<img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(platformIconUrl(target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" />` : ""}<span>${escapeHtml(displayLabel)}</span></a>`;
+  return `<a class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}"${connAttr} href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttribute(openTitle)}" aria-label="${escapeAttribute(`Open in ${displayLabel}`)}">${iconMarkup}${labelMarkup}</a>`;
+}
+
+function appLinkPickerHtml(target, group = [], { pillStyle = "" } = {}) {
+  const platformLabel = APP_LINK_LABELS.get(target) || group[0]?.label || target;
+  const iconSrc = platformIconUrl(target);
+  const useSourceBadgeStyle = pillStyle === "source-badge";
+  const pillClasses = useSourceBadgeStyle
+    ? ["source-badge", "source-badge--icon", "source-badge--link", `media-app-link--${target}`]
+    : ["media-app-link", "media-app-link--icon-only", `media-app-link--${target}`];
+  const iconClass = useSourceBadgeStyle ? "source-badge-icon" : "media-app-link-logo";
+  const choices = group.map((link) => ({
+    url: link.url,
+    label: link.displayLabel || link.label || platformLabel,
+    tooltip: link.tooltip || "",
+    serverName: link.serverName || "",
+  }));
+  const titleText = `Open in ${platformLabel} (${group.length} servers)`;
+  const iconMarkup = iconSrc
+    ? `<img class="${escapeAttribute(iconClass)}" src="${escapeAttribute(iconSrc)}" alt="" loading="eager" decoding="async" data-err="hide" />`
+    : `<span>${escapeHtml(platformLabel)}</span>`;
+  return `<button class="${pillClasses.filter(Boolean).map(escapeAttribute).join(" ")}" type="button" data-app-link-picker="${escapeAttribute(JSON.stringify(choices))}" data-app-link-target="${escapeAttribute(target)}" data-app-link-platform="${escapeAttribute(platformLabel)}" title="${escapeAttribute(titleText)}" aria-label="${escapeAttribute(`${titleText} — choose server`)}" aria-haspopup="dialog">${iconMarkup}</button>`;
+}
+
+export function openAppLinkServerPicker({ platformLabel = "Server", target = "", choices = [] } = {}) {
+  const validChoices = (Array.isArray(choices) ? choices : [])
+    .map((choice) => ({ ...choice, safeUrl: safeHttpUrl(choice?.url) }))
+    .filter((choice) => Boolean(choice.safeUrl));
+  if (!validChoices.length) return;
+  if (validChoices.length === 1) {
+    window.open(validChoices[0].safeUrl, "_blank", "noopener,noreferrer");
+    return;
+  }
+
+  const opener = document.activeElement;
+  const overlay = document.createElement("div");
+  overlay.className = "edit-dialog-overlay confirm-dialog-overlay";
+  const finish = () => {
+    if (!releaseConfirmDialog(finish)) return;
+    document.removeEventListener("keydown", onKeydown, true);
+    overlay.remove();
+    if (opener && opener.isConnected !== false) opener.focus?.();
+  };
+  const onKeydown = (event) => trapDialogKey(event, overlay, finish);
+  registerConfirmDialog(finish);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(); });
+
+  const iconSrc = platformIconUrl(target);
+  const titleText = `Open in ${platformLabel}`;
+  const optionsHtml = validChoices.map((choice) => {
+    const label = choice.label || platformLabel;
+    const subtext = choice.tooltip && choice.tooltip !== label ? choice.tooltip : "";
+    return `
+      <a class="app-link-picker-option" href="${escapeAttribute(choice.safeUrl)}" target="_blank" rel="noopener noreferrer" data-app-link-choice>
+        ${iconSrc ? `<img class="app-link-picker-icon" src="${escapeAttribute(iconSrc)}" alt="" loading="eager" data-err="hide" />` : ""}
+        <span class="app-link-picker-copy">
+          <strong>${escapeHtml(label)}</strong>
+          ${subtext ? `<small>${escapeHtml(subtext)}</small>` : ""}
+        </span>
+      </a>
+    `;
+  }).join("");
+
+  overlay.innerHTML = `
+    <div class="edit-dialog confirm-dialog app-link-picker-dialog" role="dialog" aria-modal="true" aria-label="${escapeAttribute(titleText)}">
+      <div class="confirm-dialog-header"><h3>${escapeHtml(titleText)}</h3></div>
+      <div class="confirm-dialog-content">
+        <p class="confirm-dialog-body">Which ${escapeHtml(platformLabel)} server do you want to open?</p>
+        <div class="app-link-picker-list">${optionsHtml}</div>
+      </div>
+      <div class="edit-dialog-actions confirm-dialog-actions">
+        <button class="button-ghost confirm-dialog-cancel" type="button">Cancel</button>
+      </div>
+    </div>
+  `;
+
+  overlay.querySelector(".confirm-dialog-cancel")?.addEventListener("click", finish);
+  for (const option of overlay.querySelectorAll("[data-app-link-choice]")) {
+    option.addEventListener("click", () => finish());
+  }
+  document.body.appendChild(overlay);
+  document.addEventListener("keydown", onKeydown, true);
+  overlay.querySelector("[data-app-link-choice]")?.focus();
 }
 
 function appLinkRowHtml(links = [], { includeUnavailable = false, checking = false, pillStyle = "", targetList = APP_LINK_TARGETS } = {}) {
+  const iconOnly = pillStyle !== "source-badge";
   const allowedTargets = new Set(targetList.map(([target]) => target));
   const normalized = normalizeAppLinksList(state.savedConfig, links)
     .filter((link) => allowedTargets.has(link.target) || (link.connectionId && allowedTargets.has(link.connectionId)));
-  let activeLinkHtml = "";
-  if (includeUnavailable) {
-    const byConn = new Map(normalized.filter((l) => l.connectionId).map((l) => [l.connectionId, l]));
-    const byTarget = new Map();
-    for (const l of normalized) {
-      if (!byTarget.has(l.target)) byTarget.set(l.target, []);
-      byTarget.get(l.target).push(l);
-    }
-    const rendered = [];
-    const used = new Set();
-    for (const slot of appLinkPlaceholders(targetList)) {
-      const match = (slot.connectionId && byConn.get(slot.connectionId)) || (!slot.connectionId && byTarget.get(slot.target)?.[0]);
-      if (match && !used.has(match.key)) {
-        used.add(match.key);
-        rendered.push(appLinkHtml(match, { pillStyle }));
-        if (!slot.connectionId) {
-          for (const extra of (byTarget.get(slot.target) || []).slice(1)) {
-            if (!used.has(extra.key)) { used.add(extra.key); rendered.push(appLinkHtml(extra, { pillStyle })); }
-          }
-        }
-      } else {
-        rendered.push(appLinkHtml(slot, { disabled: true, checking, pillStyle }));
-      }
-    }
-    for (const l of normalized) { if (!used.has(l.key)) rendered.push(appLinkHtml(l, { pillStyle })); }
-    activeLinkHtml = rendered.join("");
-  } else {
-    activeLinkHtml = normalized.map((link) => appLinkHtml(link, { pillStyle })).join("");
+  const byTarget = new Map();
+  for (const l of normalized) {
+    if (!byTarget.has(l.target)) byTarget.set(l.target, []);
+    byTarget.get(l.target).push(l);
   }
+  const rendered = [];
+  const handledTargets = new Set();
+  for (const [target, label] of targetList) {
+    handledTargets.add(target);
+    const group = byTarget.get(target) || [];
+    if (group.length > 1 && iconOnly) {
+      rendered.push(appLinkPickerHtml(target, group, { pillStyle }));
+    } else if (group.length >= 1) {
+      for (const match of group) rendered.push(appLinkHtml(match, { pillStyle, iconOnly }));
+    } else if (includeUnavailable) {
+      rendered.push(appLinkHtml({ key: target, target, connectionId: "", displayLabel: label, tooltip: label }, { disabled: true, checking, pillStyle, iconOnly }));
+    }
+  }
+  for (const [target, group] of byTarget) {
+    if (handledTargets.has(target)) continue;
+    if (group.length > 1 && iconOnly) rendered.push(appLinkPickerHtml(target, group, { pillStyle }));
+    else for (const match of group) rendered.push(appLinkHtml(match, { pillStyle, iconOnly }));
+  }
+  const activeLinkHtml = rendered.join("");
   if (!activeLinkHtml) return "";
   return `<b class="media-app-link-row">${activeLinkHtml}</b>`;
 }
@@ -882,7 +971,7 @@ export async function hydrateMediaAppLinks(root = document, { allowNetwork = tru
     const pillStyle = container.dataset.appLinkStyle === "source-badge" ? "source-badge" : "";
     const greyedOutHtml = pillStyle === "source-badge"
       ? appLinkRowHtml([], { includeUnavailable: true, checking: true, pillStyle, targetList })
-      : `<b class="media-app-link-row">${appLinkPlaceholders(targetList).map((slot) => `<a class="media-app-link media-app-link--${escapeAttribute(slot.target)} media-app-link--disabled" title="${escapeAttribute(`Checking ${slot.displayLabel}...`)}" aria-label="${escapeAttribute(`Checking ${slot.displayLabel}...`)}" style="opacity: 0.4; cursor: not-allowed;"><img class="media-app-link-logo" src="${escapeAttribute(platformIconUrl(slot.target))}" alt="" loading="eager" decoding="async" data-err="hide-show-next" /><span>${escapeHtml(slot.displayLabel)}</span></a>`).join("")}</b>`;
+      : `<b class="media-app-link-row">${appLinkPlaceholders(targetList, { iconOnly: true }).map((slot) => `<span class="media-app-link media-app-link--icon-only media-app-link--${escapeAttribute(slot.target)} media-app-link--disabled" title="${escapeAttribute(`Checking ${slot.displayLabel}...`)}" aria-label="${escapeAttribute(`Checking ${slot.displayLabel}...`)}" aria-disabled="true" style="opacity: 0.4; cursor: not-allowed;"><img class="media-app-link-logo" src="${escapeAttribute(platformIconUrl(slot.target))}" alt="" loading="eager" decoding="async" data-err="hide" /></span>`).join("")}</b>`;
 
     // Render the last known links instantly; fall back to greyed placeholders
     // only when this lookup has never succeeded before.
@@ -960,7 +1049,7 @@ export function tvdbSeriesUrl(tvdbId) {
   return `https://thetvdb.com/dereferrer/series/${encodeURIComponent(id)}`;
 }
 
-const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.5.0.0.2", TVDB: "/icons/tvdb.svg?v=2.5.0.0.2", IMDb: "/icons/imdb.svg?v=2.5.0.0.2" };
+const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.5.0.0.3", TVDB: "/icons/tvdb.svg?v=2.5.0.0.3", IMDb: "/icons/imdb.svg?v=2.5.0.0.3" };
 
 export function ratingPillHtml({ label, value = "View", href = "", title = "" } = {}) {
   if (!label || !href) return "";

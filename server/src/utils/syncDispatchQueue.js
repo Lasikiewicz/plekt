@@ -14,6 +14,7 @@ import { trackerProviderIds } from "./trackers/registry.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
 import { createPerUserState } from "./perUserState.js";
 import { authorizeQueuedLibraryWatch } from "./queuedLibraryMonitoring.js";
+import { deferPendingLibraryWatch, isLibraryDeferred, pendingLibraryDeferrals } from "./pendingLibraryDeferrals.js";
 
 // Automatic re-dispatch backoff for records whose sync targets keep failing.
 // Attempt N waits SYNC_RETRY_BACKOFF_MS[N-1] (last entry repeats) before the
@@ -199,7 +200,6 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
       return 0;
     }
   let syncedCount = await syncPendingTrackerWriteIntents(logger);
-  let heldForLibrary = false;
   try {
     // History is already cached in memory. Inspect the complete canonical set
     // so older imports are repaired too; the outbound batch limit below still
@@ -213,8 +213,9 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     // would not (an interrupted send, or an intent-recorded transient failure).
     const intentRetryIds = includeTrakt ? trackerRetryRecordIds() : new Set();
     const now = Date.now();
+    const libraryDeferrals = pendingLibraryDeferrals(now);
     const toRetry = pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection)
-      .filter((row) => syncRetryEligible(row, now));
+      .filter((row) => syncRetryEligible(row, now) && !isLibraryDeferred(row, libraryDeferrals, now));
     if (!toRetry.length) return syncedCount;
 
     // A bulk historical import (e.g. the onboarding Trakt reconcile) can queue
@@ -285,8 +286,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
       const isLibraryCurrent = await authorizeQueuedLibraryWatch(media, config);
       if (!isLibraryCurrent) {
         if (stillCurrent()) {
-          await updateWatchSyncRetry(id, row.sync_retry_count, Date.now() + syncRetryDelayMs(2), { skipInvalidate: true });
-          heldForLibrary = true;
+          deferPendingLibraryWatch(row, Date.now() + syncRetryDelayMs(2));
         }
         continue;
       }
@@ -373,7 +373,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
   } catch (error) {
     logger(`Pending Queue dispatcher failed: ${error.message}`);
   }
-  if (syncedCount || heldForLibrary) await invalidateHistoryDerivedCaches("syncPendingManualDispatches").catch(() => null);
+  if (syncedCount) await invalidateHistoryDerivedCaches("syncPendingManualDispatches").catch(() => null);
   return syncedCount;
   } finally {
     sweep.inFlight = false;

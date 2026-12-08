@@ -1,9 +1,9 @@
-import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.5.0.0.2";
-import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.5.0.0.2";
-import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.5.0.0.2";
-import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.5.0.0.2";
-import { movieBySlugOrId } from "./media-routing.js?v=2.5.0.0.2";
-import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.5.0.0.2";
+import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.5.0.0.3";
+import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.5.0.0.3";
+import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.5.0.0.3";
+import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.5.0.0.3";
+import { movieBySlugOrId } from "./media-routing.js?v=2.5.0.0.3";
+import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.5.0.0.3";
 
 // This module wires document-wide handlers that the dashboard and library
 // pages use too, so it loads with the shell. Its route modules are therefore
@@ -24,6 +24,7 @@ const closeWatchDatePrompt = ifLoaded("watch-action", "closeWatchDatePrompt"), t
 const watchActionFromButton = ifLoaded("watch-action", "watchActionFromButton", null);
 const renderExplorer = ifLoaded("explorer", "renderExplorer"), renderHistoryView = ifLoaded("explorer", "renderHistoryView"), refreshMovieExplorerInPlace = ifLoaded("explorer", "refreshMovieExplorerInPlace"), refreshHistoryViewInPlace = ifLoaded("explorer", "refreshHistoryViewInPlace");
 const openShowInlineDetail = lazyExport("media-detail", "openShowInlineDetail"), ensureAllShowEpisodeDetailsForWatch = lazyExport("media-detail", "ensureAllShowEpisodeDetailsForWatch"), openHistoryDebugModal = lazyExport("media-detail", "openHistoryDebugModal"), openMediaInfoModal = lazyExport("media-detail", "openMediaInfoModal");
+const openAppLinkServerPicker = lazyExport("media-detail-shared", "openAppLinkServerPicker");
 const closeMediaDetail = ifLoaded("media-detail", "closeMediaDetail"), renderImmersiveShowModal = ifLoaded("media-detail", "renderImmersiveShowModal"), renderShowModalContent = ifLoaded("media-detail", "renderShowModalContent"), patchShowModalEpisodeFromLive = ifLoaded("media-detail", "patchShowModalEpisodeFromLive"), scrollSeasonAccordionIntoView = ifLoaded("media-detail", "scrollSeasonAccordionIntoView"), renderMovieImmersiveModalContent = ifLoaded("media-detail", "renderMovieImmersiveModalContent"), patchMovieWatchedState = ifLoaded("media-detail", "patchMovieWatchedState");
 const fetchWatchedMovieByTmdb = lazyExport("media-detail-movie", "fetchWatchedMovieByTmdb"), syncRewatchHistoryToggle = ifLoaded("media-detail-movie", "syncRewatchHistoryToggle");
 const lazyPersonal = (name) => lazyExport("personal-media", name);
@@ -1503,6 +1504,19 @@ export function attachMediaDetailEvents() {
     const deleteMediaButton = event.target.closest("[data-delete-media-id]");
     if (deleteMediaButton) {
       confirmAndDeleteMedia(deleteMediaButton).catch((error) => setMessage(error.message, "error"));
+      return;
+    }
+
+    const appLinkPickerBtn = event.target.closest("[data-app-link-picker]");
+    if (appLinkPickerBtn) {
+      event.preventDefault();
+      let choices = [];
+      try { choices = JSON.parse(appLinkPickerBtn.dataset.appLinkPicker || "[]"); } catch { choices = []; }
+      openAppLinkServerPicker({
+        platformLabel: appLinkPickerBtn.dataset.appLinkPlatform || "Server",
+        target: appLinkPickerBtn.dataset.appLinkTarget || "",
+        choices,
+      });
       return;
     }
 

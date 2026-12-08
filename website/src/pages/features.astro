@@ -9,6 +9,28 @@ import release from "../generated/release.json";
 // all groups so the page reads as one inventory.
 const featureGroups = [
   {
+    id: "servers-and-users",
+    label: "SERVERS AND USERS",
+    summary: "One Plekt installation brings your servers and household together while keeping each person's history their own.",
+    items: [
+      {
+        title: "Multiple media servers",
+        text: "Connect owned and shared Plex, Emby, and Jellyfin servers, including several of the same app, and keep your watch history and resume progress together.",
+        href: "/docs/multi-server/",
+      },
+      {
+        title: "A separate space for everyone",
+        text: "Each household member has an isolated history, connections, settings, backups, and their own Trakt or Simkl accounts.",
+        href: "/docs/multi-user-setup/",
+      },
+      {
+        title: "Control each server",
+        text: "Choose whether each server sends, receives, does both, or is monitored without syncing.",
+        href: "/docs/multi-server/#decide-what-each-server-does",
+      },
+    ],
+  },
+  {
     id: "sync",
     label: "SYNC AND HISTORY",
     summary: "Plekt holds the canonical watch state and distributes it, keeping a result for every destination.",
@@ -137,7 +159,7 @@ const featureGroups = [
   {
     id: "operate",
     label: "RUN IT YOUR WAY",
-    summary: "One process, one SQLite file, guided setup, backups, and a hardened default posture.",
+    summary: "One process, local SQLite storage, guided setup, backups, and a hardened default posture.",
     items: [
       {
         title: "Self-hosted and private",
@@ -222,7 +244,7 @@ const proofScreens = [
         <h1 id="features-title">Everything your watch<br />history needs.</h1>
       </div>
       <p class="simple-home-lede">
-        Plekt keeps the important parts of your media stack together: the event, the local record, the next thing to watch, and the sync that follows.
+        Bring multiple servers and household members together in one Plekt installation. Each person has their own local history, next thing to watch, and sync connections.
       </p>
       <p>Sync with <a href="/docs/trakt/">Trakt</a> and <a href="/docs/simkl/">Simkl</a>, or <a href="/docs/import-netflix-viewing-history/">import Netflix viewing history</a>. Each Plekt user can connect a separate Trakt account, with no Trakt VIP or Plex Pass required.</p>
       <p>Plekt is free and open source under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a>. Self-host it with Docker, Docker Compose, Portainer, Unraid Community Apps, the Windows installer, or Node.js.</p>
