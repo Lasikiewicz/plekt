@@ -186,6 +186,18 @@ recover missed events and reconcile session state. See
   time, and without it an older explicit unwatch outranks the part-watch (decision 35).
   Episode rows include series provider IDs so cross-server lookup can resolve the
   series before selecting the matching season and episode.
+  - **Continue Watching removal detection & outbound hide (verified on Emby 4.10.2.0)** -
+    Native `HideFromResume?Hide=true` removes an item from `Items/Resume` while keeping
+    positive `PlaybackPositionTicks` in `UserData` / `IsResumable` and preserving
+    `Played` and `PlayCount`. When `upNextSync.enabled` is on, Plekt records a baseline
+    only from complete `/Users/{id}/Items/Resume` snapshots (preserving Decision 22's
+    `Filters=IsResumable` fallback for discovery without letting that fallback authorize
+    removals), corroborates disappeared items via per-item `UserData`
+    (`PlaybackPositionTicks > 0` without a new completion), records an `item`-scoped
+    dismissal preserving watch history, and hides Emby destinations via
+    `HideFromResume?Hide=true`. Refining Decision 51, `HideFromResume?Hide=false` is
+    sent only when writing a verified newer positive playback position that supersedes
+    any active dismissal.
 - **Next Up** - `fetchEmbyNextUpItems` (`/Shows/NextUp`, scoped to the configured user)
   records released episode observations for the unified dashboard queue. Resume and
   Next Up responses are generation-based source snapshots: a failed or partial response
@@ -236,7 +248,8 @@ platform that reported them.
 | --- | --- |
 | `findEmbyItems` | Locates library items by provider ID (`AnyProviderIdEquals` with `imdb.` / `tmdb.` / `tvdb.` terms), falling back to title/year search; episodes resolved through the series. An exact episode miss during a mutation refreshes the cached series index once before returning a skip. A title search that matches two items with different ids or years (two shows or films of the same name, such as "Scrubs" 2001 and 2026) finds nothing rather than both ([decision 40](decisions.md)) |
 | `markEmbyPlayed` / `markEmbyUnplayed` | `POST` / `DELETE` on `/Users/<userId>/PlayedItems/<itemId>` |
-| `setEmbyProgress` | Writes a resume position via the item's UserData, retaining the source progress date so Emby's Continue Watching feed can order and include it |
+| `setEmbyProgress` | Writes a resume position via the item's UserData, retaining the source progress date so Emby's Continue Watching feed can order and include it; lifts `HideFromResume?Hide=false` when storing a verified newer positive position |
+| `hideEmbyFromResume` | `POST /Users/<userId>/Items/<itemId>/HideFromResume?Hide=true` to remove an item from Continue Watching while keeping `PlaybackPositionTicks`, `Played`, and `PlayCount` |
 | `markEmbyUnplayedById` | Unplay by item ID (used by unwatch propagation) |
 | `fetchEmbySeriesEpisodes` / `fetchEmbyEpisodes` | Episode lists for season-level operations |
 | `fetchEmbyWatchedItems` / `fetchEmbyResumableItems` / `fetchEmbyNextUpItems` | Watched, resume, and Next Up feeds for catch-up sync |

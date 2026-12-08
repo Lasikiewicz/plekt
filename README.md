@@ -96,10 +96,11 @@ None of these talk to each other - they all talk to Plekt.
 - **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from **Settings → Media servers** (`+ Add Media Server`). Each row shows the platform icon, server name, address when available, and status. The main Plex server also shows how many shares are connected. Expand a server to see its connection details and settings. Each user connects one Plex account and can add its other owned and friend-shared servers by ticking their libraries under the main Plex server's **Shared Libraries**. Each server has its own sync role (**Two-way** by default, **Send only** from that server, **Receive only** to that server, or **Monitor only**), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync
 - **Canonical sync** - Seamless two-way sync keeps watched state aligned across every connected app with intelligent auto-reconciliation
 - **Force Sync** - Flexible on-demand sync per-title (with season scoping) or library-wide with per-server targeting checkboxes and comprehensive live progress logging; Plex watched scans page every section and report failures in the preview. Confirmed plans report partially applied results with missing titles instead of counting unmatched items as done. Library replay uses four workers while keeping each item's order; cancellation also stops preview scans between pages. Title pushes finish local media servers before draining a paced, retrying Trakt queue
+- **Silo watch sync** - Connect Silo with a profile-scoped key or an account key and profile selection, then select movie and TV libraries. Finalized playback recovery uses `admin:monitor:read` on the main API key or a separate monitoring key. Silo writeback requires its timestamped webhook. Queued tracker writes are checked against the source profile's monitored libraries. Seerr availability checks cover Plex, Emby and Jellyfin. See the [Silo setup and capability limits](docs/settings.md#silo-watch-sync) for watched state, resume and history import.
 - **Instant state restoration** - Automatically synchronizes watch history to newly added media and rebuilt server libraries
 - **Cross-platform resume** - Pause playback on one server and pick up right where you left off on another
 - **Up Next quick settings** - The dashboard cog includes **Sync Up Next to media apps**, five queue orders, and a separate **Part watched first** toggle. **Closest to finishing** counts released, unwatched episodes in the current season. **Custom** order is saved per account.
-- **Up Next sync** - Manual pushes use the current server queue. Plex, Emby and Jellyfin receive resume or rail updates only after a successful feed read. Jellyfin rail refresh updates the predecessor's play date while preserving watched state, play count and resume position.
+- **Up Next sync** - Manual pushes use the current server queue. Plex, Emby and Jellyfin receive resume or rail updates only after a successful feed read. Jellyfin rail refresh updates the predecessor's play date while preserving watched state, play count and resume position. Continue Watching removals sync bidirectionally across Plex, Emby, Jellyfin, Silo, and Plekt with live corroboration, durable per-connection retries, and verified newer-play revival while keeping watch history intact.
 - **Up Next overrides and Mirror** - Choose **Latest released** or pin a show's queue placement. Preview and opt in to Mirror per app. Plex and Emby can hide eligible items and Jellyfin is order only.
 - **Theme-aware interface** - Dark mode uses Plekt's logo green for navigation and settings accents.
 
@@ -537,12 +538,17 @@ continue in the background, so you do not need to wait on this page. Trakt runs 
 selected server imports may show **Waiting** until it finishes. The optional one-time Tautulli
 and Netflix imports are on this step too; the Tautulli connection they use is set up under
 **Connections**.
+For Silo, open the profile's watch-history preview and commit the plays you want to import.
+Continue runs initial outward sync after the import finishes.
 
 **9. Options.** Choose how app-marked watched flags are dated or sent to Manual Watch
 Review, and whether to enable **Sync Up Next to media apps**. In Manual Watch Review,
 each pending movie or episode shows its metadata and proposed watch date alongside
 clickable date options, with **Dismiss (mark unwatched)** at the top right and **Confirm
-watched** at the bottom right, so you can confirm items individually or tick multiple
+watched** at the bottom right. If a review's server or monitored library is unavailable,
+use **Remove review** to clear it without changing watch history or writing to a media
+server. Select multiple blocked reviews to remove them together. Confirm and ordinary
+Dismiss still require the source to be validated. You can also tick multiple eligible
 items (including shows or seasons) and confirm or dismiss them together from the top bar
 without a second date pop-up. Up Next sync is enabled by
 default; when enabled, Plekt keeps its Up Next queue in sync with Plex and Emby's Continue
@@ -798,6 +804,8 @@ connect their own Plex account; account sign-in blocks a Plex account already co
 to another Plekt user to prevent shared watch history.
 Under **Settings → Users → Add from server**, the install administrator can expand **Show people on your servers**
 to create accounts from Emby, Jellyfin or Tautulli (the Tautulli live connection under Settings → Connections) and import each person's watched history.
+For Silo, choose a household profile and enter that member's profile API key.
+The member can select libraries and preview a history import in **Media servers**.
 If someone uses different names on different servers, select their accounts and enter the same
 **Plekt username** on each selected row to create one user.
 Set their password on their user card, where **Link Emby** or **Link Jellyfin** also links an existing user to their account and imports its history once. For new Plex plays, use **Link Plex** there to connect their own Plex account;

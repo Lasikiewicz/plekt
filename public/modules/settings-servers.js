@@ -8,12 +8,13 @@
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
 import { state } from "./state.js?v=2.5.0.0.0";
+import { loadRouteModule } from "./route-modules.js?v=2.5.0.0.0";
 import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.5.0.0.0";
 import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.5.0.0.0";
 import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.5.0.0.0";
 import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.5.0.0.0";
-import { monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.5.0.0.0";
-import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.5.0.0.0";
+import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.5.0.0.0";
+import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, siloCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.5.0.0.0";
 import { serverPluginLabel } from "./plugin-update-notice.js?v=2.5.0.0.0";
 import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.5.0.0.0";
 import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.5.0.0.0";
@@ -52,6 +53,7 @@ const ADD_SERVER_ITEMS = [
   { id: "plex", icon: "plex", name: "Plex", description: "Sign in with Plex and pick one or more owned or shared servers" },
   { id: "emby", icon: "emby", name: "Emby", description: "Connect an Emby server with your URL and account" },
   { id: "jellyfin", icon: "jellyfin", name: "Jellyfin", description: "Connect a Jellyfin server with Quick Connect or account sign-in" },
+  { id: "silo", icon: "silo", name: "Silo", description: "Connect a Silo server with a profile or account API key" },
 ];
 
 let _cb = {};
@@ -70,6 +72,16 @@ const saveLegacyServiceConfig = (...args) => _cb.saveServiceConfig?.(...args);
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
+}
+
+async function promptInitialServerSyncForNewConnections(connections = []) {
+  const list = (Array.isArray(connections) ? connections : [connections]).filter((c) => c && c.connectionId);
+  if (!list.length || typeof document === "undefined") return;
+  const mod = await loadRouteModule("server-initial-sync");
+  mod?.openInitialServerSyncModal?.(list, {
+    reloadConfig: () => reloadSettingsConfig?.(),
+    onToast: (message, tone) => setMessage(message, tone),
+  });
 }
 
 function settingsSessionKey() {
@@ -124,33 +136,61 @@ export function renderServerSummary(conn, config) {
     : null;
   const identityDetails = [
     serverSummaryAddress(conn),
+    conn.provider === "silo" && conn.profileName ? `Profile: ${conn.profileName}` : "",
+    conn.provider === "silo" && conn.serverVersion ? `v${conn.serverVersion}` : "",
     shareCount === null ? "" : `${shareCount} connected ${shareCount === 1 ? "share" : "shares"}`,
   ].filter(Boolean).join(" · ");
   const tooltip = formatServerTooltip(config, conn);
   const status = serverStatusBadge(conn, config);
   const plugin = conn.provider === "plex" ? "Automatic notifications"
+    : conn.provider === "silo" ? (conn.monitoringViaPrimaryKey ? "Included via API key" : (conn.hasSeparateMonitoringKey || conn.hasMonitoringKey ? "Configured" : "Not configured"))
     : conn.linkedViaAdmin ? "" : serverPluginLabel(conn.connectionId);
+  const providerIcon = conn.provider === "silo"
+    ? `<span class="user-card-server-icon" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:0.75rem;border-radius:6px;background:var(--surface-2,rgba(255,255,255,0.08));color:var(--text);">S</span>`
+    : platformIconMarkup(conn.provider, "user-card-server-icon");
   return `
-    <span class="media-server-card-provider" ${platform === label ? 'aria-hidden="true"' : `role="img" aria-label="${escapeAttribute(platform)}"`} title="${escapeAttribute(platform)}">${platformIconMarkup(conn.provider, "user-card-server-icon")}</span>
+    <span class="media-server-card-provider" ${platform === label ? 'aria-hidden="true"' : `role="img" aria-label="${escapeAttribute(platform)}"`} title="${escapeAttribute(platform)}">${providerIcon}</span>
     <span class="media-server-card-identity">
       <span class="media-server-card-name" title="${escapeAttribute(tooltip)}">${escapeHtml(label)}</span>
       ${identityDetails ? `<span class="media-server-card-meta"><span class="media-server-card-address">${escapeHtml(identityDetails)}</span></span>` : ""}
     </span>
-    <span class="media-server-card-plugin"${conn.provider === "plex" || !plugin ? "" : ` data-media-server-plugin="${escapeAttribute(conn.connectionId)}"`}>${escapeHtml(plugin)}</span>
+    <span class="media-server-card-plugin"${conn.provider === "plex" || conn.provider === "silo" || !plugin ? "" : ` data-media-server-plugin="${escapeAttribute(conn.connectionId)}"`}>${escapeHtml(plugin)}</span>
     <span class="media-server-card-state"><span class="status-dot ${status.tone}">${escapeHtml(status.label)}</span></span>
     ${SERVER_CHEVRON_SVG}`;
+}
+
+function siloWritebackInfo(conn) {
+  const raw = conn?.raw || {};
+  const meta = raw.connection || {};
+  const configured = Boolean(conn?.writebackConfigured ?? raw.writebackConfigured ?? meta.writebackConfigured);
+  return {
+    configured,
+    mode: conn?.writebackMode ?? raw.writebackMode ?? meta.writebackMode ?? null,
+    webhookConnectionId: conn?.writebackWebhookConnectionId ?? raw.writebackWebhookConnectionId ?? meta.writebackWebhookConnectionId ?? null,
+    externalUserId: conn?.writebackExternalUserId ?? raw.writebackExternalUserId ?? meta.writebackExternalUserId ?? null,
+    provisionedAt: conn?.writebackProvisionedAt ?? raw.writebackProvisionedAt ?? meta.writebackProvisionedAt ?? null,
+    lastVerifiedAt: conn?.writebackLastVerifiedAt ?? raw.writebackLastVerifiedAt ?? meta.writebackLastVerifiedAt ?? null,
+    lastError: conn?.writebackLastError ?? raw.writebackLastError ?? meta.writebackLastError ?? null,
+  };
 }
 
 function renderServerConnectionRows(conn, config) {
   const libs = librarySummaryText(conn, config);
   const shares = isPlexMainConnection(conn) ? plexSharesLines(config, conn.connectionId) : [];
   const address = conn.linkedViaAdmin ? "" : conn.baseUrl;
+  const wb = conn.provider === "silo" ? siloWritebackInfo(conn) : null;
+  const wbLabel = wb ? (wb.configured && wb.mode === "auto" ? "Auto-configured" : (wb.configured && wb.mode === "manual" ? "Manual webhook configured" : "Not configured (read-only)")) : "";
+  const siloRows = conn.provider === "silo" ? `
+    ${conn.profileName || conn.serverVersion ? `<div class="link-row"><span class="link-provider">Profile</span><span class="link-remote">${escapeHtml([conn.profileName, conn.serverVersion ? `Silo v${conn.serverVersion}` : ""].filter(Boolean).join(" · "))}</span></div>` : ""}
+    <div class="link-row"><span class="link-provider">Monitoring key</span><span class="link-remote">${conn.monitoringViaPrimaryKey ? "Included via API key" : (conn.hasSeparateMonitoringKey || conn.hasMonitoringKey ? "Configured" : "Not configured")}</span></div>
+    <div class="link-row"><span class="link-provider">Outbound writeback</span><span class="link-remote">${escapeHtml(wbLabel)}${wb.lastError ? `<span class="link-server">${escapeHtml(wb.lastError)}</span>` : ""}</span>${conn.linkedViaAdmin ? "" : '<button type="button" class="link-button" data-silo-writeback-configure>Configure</button>'}</div>` : "";
   return `
     <div class="link-row">
       <span class="link-provider">${serviceIconMarkup(conn.provider)}${escapeHtml(providerDisplayName(conn.provider))}</span>
       <span class="link-remote">${escapeHtml(conn.remoteUsername || conn.serverName || providerDisplayName(conn.provider))}${address ? `<span class="link-server">${escapeHtml(address)}</span>` : ""}</span>
       <span class="user-card-meta">${escapeHtml(connectionOwnershipTag(conn))}</span>
     </div>
+    ${siloRows}
     ${libs ? `<div class="link-row"><span class="link-provider">Libraries</span><span class="link-remote">${escapeHtml(libs)}</span></div>` : ""}
     ${shares.length ? `<div class="link-row"><span class="link-provider">Plex shares</span><span class="link-remote">${shares.map((item) => `<span class="server-editor-share-line">${escapeHtml(item)}</span>`).join("")}</span></div>` : ""}`;
 }
@@ -218,7 +258,7 @@ export function renderUnifiedMediaServers() {
     list.innerHTML = `
       <div class="media-servers-empty">
         <p class="media-servers-empty-title">No media servers connected yet</p>
-        <p class="media-servers-empty-copy">Connect your Plex, Emby, or Jellyfin servers to synchronize watch history, ratings, and Up Next queues.</p>
+        <p class="media-servers-empty-copy">Connect your Plex, Emby, Jellyfin, or Silo servers to synchronize watch history, ratings, and Up Next queues.</p>
         ${supervised ? "" : `<button type="button" class="button-primary sync-action-btn sync-tool-button" data-add-first-server>+ Add Media Server</button>`}
       </div>
     `;
@@ -248,9 +288,10 @@ export function renderUnifiedMediaServers() {
   rows.forEach((row) => row.remove());
 }
 
-async function testConnectionById(provider, connectionId, overrides = {}) {
+async function testConnectionById(provider, connectionId, overrides = {}, { onProfiles, onVerified } = {}) {
   const payload = {
     type: provider,
+    provider,
     ...(connectionId && !connectionId.startsWith("legacy:") ? { connectionId } : {}),
     ...overrides,
   };
@@ -261,6 +302,27 @@ async function testConnectionById(provider, connectionId, overrides = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (response.ok && body.ok) {
+    if (provider === "silo") {
+      if (body.needsProfileSelection && Array.isArray(body.profiles)) {
+        onProfiles?.(body.profiles);
+        return `✔ ${body.detail || "API key verified — choose a Silo profile and click Connect Silo"}`;
+      }
+      onVerified?.(body);
+      const parts = [
+        body.serverName || "Silo",
+        body.profileName ? `profile ${body.profileName}` : "",
+        body.serverVersion ? `v${body.serverVersion}` : "",
+        body.hasMonitoringKey
+          ? (body.monitoringOk === false ? "monitoring key check failed" : (body.monitoringViaPrimaryKey ? "monitoring included via API key" : "monitoring key OK"))
+          : "no monitoring key",
+      ].filter(Boolean);
+      const wbNote = body.writebackAutoAvailable === true
+        ? " · auto writeback ready"
+        : body.writebackAutoAvailable === false && body.writebackCheckReason === "forbidden"
+          ? " · manual webhook needed for writeback"
+          : "";
+      return `✔ ${body.detail || parts.join(" · ")}${wbNote}${body.elapsedMs ? ` in ${body.elapsedMs}ms` : ""}`;
+    }
     return `✔ ${body.detail || "Server identity verified"} in ${body.elapsedMs || 0}ms (HTTP ${body.status || response.status})`;
   }
   const statusText = body.status ? `HTTP ${body.status}` : `HTTP ${response.status}`;
@@ -400,6 +462,12 @@ export function renderPlexServerPicker(ui, flowId, account, servers = []) {
           : count > 1 ? `Connected ${count} Plex servers as ${who}.` : `Connected Plex (${body.connection?.serverName || "server"}) as ${who}.`,
         "success",
       );
+      if (!reauth) {
+        const added = Array.isArray(body.connections) && body.connections.length
+          ? body.connections
+          : (body.connection ? [body.connection] : []);
+        await promptInitialServerSyncForNewConnections(added);
+      }
     } catch (error) {
       ui.setStatus(error?.message || "Plex server verification failed.", "error");
       syncButton();
@@ -479,6 +547,9 @@ export async function loginEmbyLikeAccount(ui, provider, values = ui.collect()) 
   if (settingsSessionKey() !== sessionKey) return;
   ui.close();
   setMessage(`Connected ${name} as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
+  if (body.connection?.connectionId) {
+    await promptInitialServerSyncForNewConnections([body.connection]);
+  }
 }
 
 export async function connectJellyfinAccount(ui) {
@@ -519,6 +590,9 @@ export async function connectJellyfinAccount(ui) {
       await reloadSettingsConfig?.();
       ui.close();
       setMessage(`Connected Jellyfin as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
+      if (body.connection?.connectionId) {
+        await promptInitialServerSyncForNewConnections([body.connection]);
+      }
       return;
     }
   }
@@ -559,9 +633,403 @@ export function openAddServerPicker() {
   });
 }
 
-export function openAddServerModal(provider, { existingBaseUrl = "" } = {}) {
+function populateSiloProfilePicker(ui, profiles = [], preferredId = "") {
+  const dialog = ui?.dialog;
+  if (!dialog || !Array.isArray(profiles) || !profiles.length) return;
+  const row = dialog.querySelector('[data-field-key="profileId"]');
+  const select = dialog.querySelector('[data-modal-field="profileId"]');
+  if (!row || !select) return;
+  const defaultId = (preferredId && profiles.some((p) => p.id === preferredId) && preferredId)
+    || profiles.find((p) => p.isPrimary)?.id
+    || profiles[0]?.id
+    || "";
+  select.innerHTML = profiles.map((p) => {
+    const label = `${p.name || p.id}${p.isPrimary ? " (Primary)" : ""}`;
+    return `<option value="${escapeAttribute(p.id)}"${p.id === defaultId ? " selected" : ""}>${escapeHtml(label)}</option>`;
+  }).join("");
+  select.value = defaultId;
+  row.hidden = false;
+  row.classList.remove("hidden");
+}
+
+export async function connectSiloServer(values = {}, { existingConn = null, ui = null } = {}) {
+  const sessionKey = settingsSessionKey();
+  const isReconnect = Boolean(existingConn?.connectionId);
+  if (!values.url) throw new Error("Enter your Silo server URL.");
+  if (!isReconnect && !values.apiKey) throw new Error("Enter your Silo API key.");
+  const selectedLibraryIds = Array.isArray(values.selectedLibraryIds) ? values.selectedLibraryIds : null;
+  const syncPreset = String(values.syncPreset || "").trim();
+  const webhookUrl = String(values.webhookUrl || "").trim();
+  const externalUserId = String(values.externalUserId || "").trim();
+  const payload = {
+    url: values.url,
+    ...(values.apiKey ? { apiKey: values.apiKey } : {}),
+    ...(values.profileId ? { profileId: values.profileId } : {}),
+    ...(values.monitoringApiKey ? { monitoringApiKey: values.monitoringApiKey } : {}),
+    ...(values.clearMonitoringKey ? { clearMonitoringKey: true } : {}),
+    ...(values.serverName ? { serverName: values.serverName } : {}),
+    ...(syncPreset ? { syncPreset } : {}),
+    ...(typeof values.fastLocal === "boolean" ? { fastLocal: values.fastLocal } : {}),
+    ...(selectedLibraryIds !== null ? { selectedLibraryIds } : {}),
+    ...(webhookUrl ? { webhookUrl } : {}),
+    ...(externalUserId ? { externalUserId } : {}),
+    ...(isReconnect ? { connectionId: existingConn.connectionId } : {}),
+  };
+  const response = await fetch("/api/media-auth/silo/connect", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (settingsSessionKey() !== sessionKey) return false;
+  if (response.status === 400 && body.code === "SILO_PROFILE_REQUIRED" && Array.isArray(body.profiles)) {
+    populateSiloProfilePicker(ui, body.profiles, values.profileId || "");
+    ui?.setStatus?.("API key verified — choose a Silo profile and click Connect Silo", "success");
+    return false;
+  }
+  if (!response.ok || !body.ok) throw new Error(body.error || "Could not connect Silo server.");
+  await reloadSettingsConfig?.();
+  if (settingsSessionKey() !== sessionKey) return false;
+  const serverLabel = body.connection?.serverName || "Silo";
+  const profileName = body.profile?.profileName || body.connection?.profileName || "";
+  const libCount = selectedLibraryIds ? selectedLibraryIds.length : null;
+  const libSummary = libCount === null
+    ? ""
+    : (libCount === 0
+      ? " No libraries selected (monitoring paused)."
+      : ` Monitoring ${libCount} ${libCount === 1 ? "library" : "libraries"}.`);
+  const needsWriteback = !webhookUrl && Boolean(body.writeback?.fallbackToManual) && ["bidirectional", "destination_only", ""].includes(syncPreset);
+  const writebackNote = body.writeback?.configured
+    ? " Outbound writeback configured."
+    : needsWriteback
+      ? " Outbound writeback needs a manual Webhook Sync URL (open Outbound writeback → Configure on the server card)."
+      : "";
+  setMessage(
+    isReconnect
+      ? `Updated ${serverLabel}${profileName ? ` (${profileName})` : ""}.`
+      : `Connected ${serverLabel}${profileName ? ` as profile ${profileName}` : ""}.${libSummary}${writebackNote}`,
+    "success",
+  );
+  if (!isReconnect && body.connection?.connectionId) {
+    setTimeout(() => {
+      void promptInitialServerSyncForNewConnections([body.connection]);
+    }, 0);
+  }
+  return body;
+}
+
+export function openAddServerModal(provider, { existingBaseUrl = "", existingConn = null } = {}) {
   const normalized = String(provider || "").toLowerCase();
   const label = providerDisplayName(normalized);
+  if (normalized === "silo") {
+    const isReconnect = Boolean(existingConn?.connectionId);
+    const hasSeparateMonitoringKey = Boolean(existingConn?.hasSeparateMonitoringKey);
+    const monitoringViaPrimaryKey = Boolean(existingConn?.monitoringViaPrimaryKey);
+    // getRandomValues is available on local HTTP installs as well as on HTTPS.
+    const externalUserIdBytes = !isReconnect
+      ? globalThis.crypto?.getRandomValues?.(new Uint8Array(16))
+      : null;
+    const defaultExternalUserId = externalUserIdBytes
+      ? `plekt:${Array.from(externalUserIdBytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`
+      : "";
+    const fields = [
+      { key: "url", label: "Server URL", type: "url", value: existingBaseUrl || existingConn?.baseUrl || "", placeholder: "http://192.168.1.50:8080", help: "Address of your Silo server." },
+      { key: "apiKey", label: "API key", type: "password", secret: true, configured: isReconnect && Boolean(existingConn?.raw?.hasApiKey ?? existingConn?.configured), placeholder: "catalog:read, watch:read, admin:monitor:read", help: "Include admin:monitor:read (and watch:write for auto writeback)." },
+      {
+        key: "profileId",
+        label: "Select Silo user / profile",
+        type: "select",
+        value: existingConn?.profileId || "",
+        options: existingConn?.profileId
+          ? [{ value: existingConn.profileId, label: existingConn.profileName || existingConn.profileId }]
+          : [],
+        help: "Target Silo profile for this connection.",
+      },
+      ...(!isReconnect ? [
+        { key: "webhookUrl", label: "Outbound Writeback Webhook URL", type: "password", secret: true, placeholder: "Paste Jellyfin webhook URL from Silo", help: "Required for two-way sync: in Silo Settings → Webhook Sync, create a Jellyfin connection and paste its URL." },
+        { key: "externalUserId", label: "External User ID", type: "text", value: defaultExternalUserId, placeholder: defaultExternalUserId, help: "Required: map this ID to your profile under that Webhook Sync connection in Silo." },
+        { key: "serverName", label: "Display name", type: "text", optionalGroup: true, value: "", placeholder: "Silo", help: "Name shown in Plekt." },
+        { key: "syncPreset", label: "Sync role", type: "select", optionalGroup: true, value: "bidirectional", options: SYNC_ROLE_OPTIONS, help: "Sync direction for this server." },
+        { key: "fastLocal", label: "Fast Local-Network Sync", type: "checkbox", optionalGroup: true, value: false, help: "Skip bulk-sync delays on LAN." },
+      ] : []),
+      { key: "monitoringApiKey", label: "Separate Monitoring key", type: "password", secret: true, optional: true, optionalGroup: !isReconnect, configured: isReconnect && hasSeparateMonitoringKey, placeholder: monitoringViaPrimaryKey ? "Included via main API key" : "Only if main key lacks admin:monitor:read", help: "Only needed if your main API key lacks admin:monitor:read." },
+      ...(isReconnect && hasSeparateMonitoringKey ? [{ key: "clearMonitoringKey", label: "Clear saved monitoring key", type: "checkbox", value: false, help: "Remove the stored admin:monitor:read key from this connection." }] : []),
+    ];
+
+    const siloSetup = { ready: false, signature: "", selectedIds: new Set(), libraries: [], needsManualWebhook: false };
+    const syncNeedsWriteback = (preset) => ["bidirectional", "destination_only", ""].includes(String(preset || "bidirectional").trim());
+    const credentialSignature = (values = {}) => [
+      String(values.url || "").trim(),
+      String(values.apiKey || "").trim(),
+      String(values.profileId || "").trim(),
+      String(values.monitoringApiKey || "").trim(),
+    ].join("|");
+
+    let modalUi = null;
+    const setFieldVisible = (key, visible) => {
+      const row = modalUi?.dialog?.querySelector(`[data-field-key="${key}"]`);
+      if (!row) return;
+      row.hidden = !visible;
+      row.classList.toggle("hidden", !visible);
+    };
+    const setSetupOptionsVisible = (visible, { showManualWebhook = false, writebackBannerHtml = "" } = {}) => {
+      if (!modalUi?.dialog) return;
+      setFieldVisible("siloLibraries", visible);
+      setFieldVisible("webhookUrl", visible && showManualWebhook);
+      setFieldVisible("externalUserId", visible && showManualWebhook);
+      const wbBanner = modalUi.dialog.querySelector("[data-silo-writeback-banner]");
+      if (wbBanner) {
+        const showBanner = visible && !showManualWebhook && Boolean(writebackBannerHtml);
+        wbBanner.innerHTML = showBanner ? writebackBannerHtml : "";
+        wbBanner.hidden = !showBanner;
+        wbBanner.classList.toggle("hidden", !showBanner);
+      }
+    };
+    const renderLibrariesChecklist = (libraries = []) => {
+      const listHost = modalUi?.dialog?.querySelector("[data-silo-add-libraries-list]");
+      if (!listHost) return;
+      const validIds = new Set(libraries.map((lib) => String(lib.id)));
+      for (const id of [...siloSetup.selectedIds]) {
+        if (!validIds.has(id)) siloSetup.selectedIds.delete(id);
+      }
+      if (!libraries.length) {
+        listHost.innerHTML = `<p class="muted-copy">No video libraries were returned by Silo for this profile.</p>`;
+        return;
+      }
+      listHost.innerHTML = `<div class="library-monitoring-checklist" role="group" aria-label="Silo monitored libraries">${libraries.map((lib) => {
+        const checked = siloSetup.selectedIds.has(String(lib.id));
+        const subtitle = formatLibraryDisambiguator(lib);
+        return `
+          <label class="library-monitoring-item">
+            <input type="checkbox" data-silo-add-library value="${escapeAttribute(lib.id)}" ${checked ? "checked" : ""} />
+            <span class="library-monitoring-item-copy">
+              <span class="library-monitoring-item-name">${escapeHtml(lib.name)}</span>
+              <span class="library-monitoring-item-meta">${escapeHtml(subtitle)}</span>
+            </span>
+          </label>
+        `;
+      }).join("")}</div>`;
+      listHost.querySelectorAll("[data-silo-add-library]").forEach((checkbox) => {
+        checkbox.addEventListener("change", () => {
+          const id = String(checkbox.value || "");
+          if (checkbox.checked) siloSetup.selectedIds.add(id);
+          else siloSetup.selectedIds.delete(id);
+        });
+      });
+    };
+    const applyVerifiedBody = (body, values) => {
+      if (isReconnect) return;
+      const libs = Array.isArray(body?.libraries) ? body.libraries : [];
+      siloSetup.libraries = libs;
+      siloSetup.ready = true;
+      siloSetup.signature = credentialSignature(values);
+      const nameInput = modalUi?.dialog?.querySelector('[data-modal-field="serverName"]');
+      if (nameInput && !nameInput.value.trim() && body?.serverName) {
+        nameInput.value = body.serverName;
+      }
+      const needsManualWebhook = body?.writebackAutoAvailable === false && body?.writebackCheckReason === "forbidden";
+      siloSetup.needsManualWebhook = needsManualWebhook;
+      const showManualNow = needsManualWebhook && syncNeedsWriteback(modalUi?.collect?.().syncPreset);
+      let writebackBannerHtml = "";
+      if (body?.writebackAutoAvailable === true) {
+        writebackBannerHtml = `<span class="status-dot status-ready">Outbound writeback</span><span>This key supports automatic Webhook Sync — Plekt will configure it automatically when you connect.</span>`;
+      } else if (body?.writebackAutoAvailable === false && body?.writebackCheckReason !== "forbidden") {
+        writebackBannerHtml = `<span class="status-dot status-muted">Outbound writeback unavailable</span><span>Silo Webhook Sync is not enabled on this server (inbound sync only).</span>`;
+      }
+      renderLibrariesChecklist(libs);
+      setSetupOptionsVisible(true, { showManualWebhook: showManualNow, writebackBannerHtml });
+    };
+    const probeSiloSetup = async (values, ui) => {
+      let sawProfiles = false;
+      let verifiedBody = null;
+      const msg = await testConnectionById("silo", isReconnect ? existingConn.connectionId : "", {
+        url: values.url,
+        ...(values.apiKey ? { apiKey: values.apiKey } : {}),
+        ...(values.profileId ? { profileId: values.profileId } : {}),
+        ...(values.monitoringApiKey ? { monitoringApiKey: values.monitoringApiKey } : {}),
+      }, {
+        onProfiles: (profiles) => {
+          sawProfiles = true;
+          populateSiloProfilePicker(ui, profiles, values.profileId || "");
+        },
+        onVerified: (body) => {
+          verifiedBody = body;
+          applyVerifiedBody(body, values);
+        },
+      });
+      if (!isReconnect && sawProfiles) {
+        const nextValues = ui.collect();
+        if (nextValues.profileId) {
+          const secondMsg = await testConnectionById("silo", "", {
+            url: nextValues.url,
+            ...(nextValues.apiKey ? { apiKey: nextValues.apiKey } : {}),
+            profileId: nextValues.profileId,
+            ...(nextValues.monitoringApiKey ? { monitoringApiKey: nextValues.monitoringApiKey } : {}),
+          }, {
+            onVerified: (body) => {
+              verifiedBody = body;
+              applyVerifiedBody(body, nextValues);
+            },
+          });
+          return { msg: secondMsg, sawProfiles: true, verifiedBody };
+        }
+      }
+      return { msg, sawProfiles, verifiedBody };
+    };
+
+    const setInlineTestBusy = (busy) => {
+      const btn = modalUi?.dialog?.querySelector("[data-silo-inline-test]");
+      if (btn) btn.disabled = Boolean(busy);
+    };
+    modalUi = openSettingsEditModal({
+      title: isReconnect ? "Reconnect / Update Silo Server" : "Add Silo Server",
+      fields,
+      optionalFieldsLabel: isReconnect ? "" : "Optional settings",
+      saveLabel: isReconnect ? "Update Silo" : "Connect Silo",
+      onTest: async (values, ui) => {
+        setInlineTestBusy(true);
+        try {
+          const { msg } = await probeSiloSetup(values, ui);
+          return msg;
+        } finally {
+          setInlineTestBusy(false);
+        }
+      },
+      onSave: async (values, ui) => {
+        if (!isReconnect) {
+          if (!values.url) throw new Error("Enter your Silo server URL.");
+          if (!values.apiKey) throw new Error("Enter your Silo API key.");
+          const currentSig = credentialSignature(values);
+          if (!siloSetup.ready || siloSetup.signature !== currentSig) {
+            setInlineTestBusy(true);
+            try {
+              const { sawProfiles } = await probeSiloSetup(values, ui);
+              ui?.setStatus?.(
+                sawProfiles
+                  ? "API key verified — choose your Silo profile, outbound writeback, and libraries below, then click Connect Silo."
+                  : "API key verified — complete outbound writeback (if shown) and select libraries below, then click Connect Silo.",
+                "success",
+              );
+              return false;
+            } finally {
+              setInlineTestBusy(false);
+            }
+          }
+          if (siloSetup.needsManualWebhook && syncNeedsWriteback(values.syncPreset)) {
+            if (!String(values.webhookUrl || "").trim()) {
+              modalUi?.dialog?.querySelector('[data-modal-field="webhookUrl"]')?.focus();
+              throw new Error("Enter the Outbound Writeback Webhook URL from Silo Settings → Webhook Sync (or set Sync role to Send only / Monitor only under Optional settings).");
+            }
+            if (!String(values.externalUserId || "").trim()) {
+              modalUi?.dialog?.querySelector('[data-modal-field="externalUserId"]')?.focus();
+              throw new Error("Enter the External User ID to map in Silo Settings → Webhook Sync.");
+            }
+          }
+          const selectedLibraryIds = [...siloSetup.selectedIds];
+          return connectSiloServer({ ...values, selectedLibraryIds }, { existingConn, ui });
+        }
+        return connectSiloServer(values, { existingConn, ui });
+      },
+      helpHtml: isReconnect ? `${siloCredentialGuide()}${savedCredentialNote()}` : siloCredentialGuide(),
+    });
+    const profileRow = modalUi?.dialog?.querySelector('[data-field-key="profileId"]');
+    const profileSelect = modalUi?.dialog?.querySelector('[data-modal-field="profileId"]');
+    if (profileRow && !isReconnect) profileRow.classList.add("settings-modal-field--full");
+    if (modalUi?.dialog) {
+      const fieldsHost = modalUi.dialog.querySelector(".settings-modal-fields");
+      const anchorField = isReconnect
+        ? (modalUi.dialog.querySelector('[data-field-key="clearMonitoringKey"]')
+          || modalUi.dialog.querySelector('[data-field-key="monitoringApiKey"]'))
+        : modalUi.dialog.querySelector('[data-field-key="apiKey"]');
+      if (fieldsHost && anchorField) {
+        const inlineTestRow = document.createElement("div");
+        inlineTestRow.className = "silo-inline-test-row settings-modal-field--full";
+        inlineTestRow.innerHTML = `
+          <button type="button" class="button-primary" data-silo-inline-test>${isReconnect ? "Test Connection" : "Test & Load Libraries"}</button>
+          <span class="settings-field-help">${isReconnect ? "Verify the server and API key before saving." : "Verifies your key and loads user selection, writeback status, and libraries below."}</span>
+        `;
+        anchorField.insertAdjacentElement("afterend", inlineTestRow);
+        inlineTestRow.querySelector("[data-silo-inline-test]")?.addEventListener("click", () => {
+          modalUi.dialog.querySelector(".settings-modal-test")?.click();
+        });
+      }
+    }
+    if (!isReconnect && modalUi?.dialog) {
+      modalUi.dialog.classList.add("settings-modal--silo-setup");
+      const fieldsHost = modalUi.dialog.querySelector(".settings-modal-fields");
+      if (fieldsHost) {
+        fieldsHost.classList.add("settings-modal-fields--two-col");
+        if (profileRow) {
+          const wbBanner = document.createElement("div");
+          wbBanner.className = "settings-modal-field settings-modal-field--full silo-writeback-banner hidden";
+          wbBanner.dataset.siloWritebackBanner = "";
+          wbBanner.hidden = true;
+          profileRow.insertAdjacentElement("afterend", wbBanner);
+        }
+        const libRow = document.createElement("div");
+        libRow.className = "settings-modal-field settings-modal-field--full hidden";
+        libRow.dataset.fieldKey = "siloLibraries";
+        libRow.hidden = true;
+        libRow.innerHTML = `
+          <span class="settings-modal-field-label">
+            <span class="settings-modal-field-title">Monitored libraries</span>
+            <span class="settings-field-help">Only checked libraries are monitored. Unchecked and newly created libraries stay ignored.</span>
+          </span>
+          <div class="settings-modal-field-control" data-silo-add-libraries-list></div>
+        `;
+        const optionalSection = fieldsHost.querySelector(".settings-modal-optional-fields");
+        if (optionalSection) optionalSection.insertAdjacentElement("beforebegin", libRow);
+        else fieldsHost.appendChild(libRow);
+      }
+      setSetupOptionsVisible(false);
+    }
+    const hideProfilePicker = () => {
+      if (profileSelect) profileSelect.innerHTML = "";
+      if (profileRow) {
+        profileRow.hidden = true;
+        profileRow.classList.add("hidden");
+      }
+    };
+    if (!existingConn?.profileId) {
+      hideProfilePicker();
+    }
+    if (!isReconnect && modalUi?.dialog) {
+      const invalidateSetup = () => {
+        siloSetup.ready = false;
+        siloSetup.signature = "";
+        siloSetup.needsManualWebhook = false;
+        setSetupOptionsVisible(false);
+      };
+      modalUi.dialog.querySelector('[data-modal-field="syncPreset"]')?.addEventListener("change", (event) => {
+        if (!siloSetup.ready || !siloSetup.needsManualWebhook) return;
+        const showManual = syncNeedsWriteback(event.target?.value);
+        setFieldVisible("webhookUrl", showManual);
+        setFieldVisible("externalUserId", showManual);
+      });
+      ["url", "apiKey"].forEach((key) => {
+        modalUi.dialog.querySelector(`[data-modal-field="${key}"]`)?.addEventListener("input", () => {
+          hideProfilePicker();
+          invalidateSetup();
+        });
+      });
+      modalUi.dialog.querySelector('[data-modal-field="monitoringApiKey"]')?.addEventListener("input", invalidateSetup);
+      profileSelect?.addEventListener("change", async () => {
+        const nextValues = modalUi.collect();
+        if (!nextValues.url || !nextValues.apiKey || !nextValues.profileId) return;
+        modalUi.setBusy(true);
+        modalUi.setStatus("Loading profile libraries…", "muted");
+        try {
+          await probeSiloSetup(nextValues, modalUi);
+          modalUi.setStatus("Profile libraries loaded — choose your options and libraries below.", "success");
+        } catch (error) {
+          modalUi.setStatus(`✘ ${error?.message || "Could not load libraries for this profile."}`, "error");
+        } finally {
+          modalUi.setBusy(false);
+        }
+      });
+    }
+    return;
+  }
   const accountFlow = Boolean(state.savedConfig?.mediaAuthEnabled);
   const guide = normalized === "plex"
     ? plexCredentialGuide()
@@ -634,6 +1102,10 @@ export function openAddServerModal(provider, { existingBaseUrl = "" } = {}) {
         if (!values.baseUrl || !values.apiKey) throw new Error(`Use Connect ${label} above, or enter a manual Server URL and API key.`);
         await saveLegacyServiceConfig?.(normalized, { baseUrl: values.baseUrl, apiKey: values.apiKey, userId: values.userId, disabled: false, authMode: "manual" });
       }
+      setTimeout(() => {
+        const added = listConfiguredConnections(state.savedConfig).find((c) => c.provider === normalized);
+        if (added) void promptInitialServerSyncForNewConnections([added]);
+      }, 0);
     },
     helpHtml: `${accountFlow ? `<p class="tool-accordion-desc"><b>Recommended:</b> Connect ${normalized === "emby" ? "an" : "a"} ${label} account to verify the remote user and support multiple servers cleanly.</p>` : ""}${guide}${savedCredentialNote()}`,
   });
@@ -670,6 +1142,14 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
   const platformLabel = providerDisplayName(conn.provider);
   const readOnly = Boolean(conn.linkedViaAdmin);
   const supervised = isSupervisedView();
+  const isSilo = conn.provider === "silo";
+  const caps = conn.capabilities || {};
+  const supportsWatchedSync = isSilo ? Boolean(caps.watchedSync) : true;
+  const supportsHistoryImport = isSilo && Boolean(caps.historyExportImport);
+  const supportsHistoricalSync = conn.provider === "plex" && caps.historicalWatchedSync !== false;
+  const supportsUpNextMirror = !isSilo;
+  const supportsSeerrCheck = !isSilo;
+  const supportsWatchlistSync = conn.provider === "plex";
   const fastLocalChecked = conn.pacing?.fastLocal === true
     || (conn.pacing?.fastLocal == null && conn.pacing?.profile === "fast");
   const historicalChecked = conn.historicalWatchedSync !== null
@@ -699,7 +1179,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
           <div class="setup-group">
             <div class="setup-group-head">
               <b>Connection</b>
-              ${readOnly ? `<span>${linkedConnectionCardNote(conn, { supervised })}</span>` : `<button type="button" class="link-button" data-editor-reauth>Re-authenticate</button>`}
+              ${readOnly ? `<span>${linkedConnectionCardNote(conn, { supervised })}</span>` : `<button type="button" class="link-button" data-editor-reauth>${isSilo ? "Reconnect / Update keys" : "Re-authenticate"}</button>`}
             </div>
             <div class="link-list" data-server-connection-rows>${renderServerConnectionRows(conn, config)}</div>
           </div>
@@ -722,6 +1202,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
               </span>
             </label>
 
+            ${supportsWatchedSync ? `
             <label class="settings-modal-field">
               <span class="settings-modal-field-label">
                 <span class="settings-modal-field-title">Sync role</span>
@@ -732,10 +1213,12 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
                   ${SYNC_ROLE_OPTIONS.map((opt) => `<option value="${escapeAttribute(opt.value)}"${(conn.sync?.preset || "bidirectional") === opt.value ? " selected" : ""}>${escapeHtml(opt.label)}</option>`).join("")}
                 </select>
               </span>
-            </label>
+            </label>` : `<p class="settings-field-help">Ongoing Silo watched-state, progress, playlist, and ratings sync is not enabled yet. You can connect your profile, test the connection, rename this server, and choose monitored libraries now.</p>`}
           </div>
 
+          ${supportsWatchedSync || supportsHistoricalSync || supportsUpNextMirror || supportsSeerrCheck || supportsWatchlistSync ? `
           <div class="server-editor-section server-editor-toggles">
+            ${supportsWatchedSync ? `
             <label class="settings-modal-field settings-modal-field--checkbox">
               <span class="settings-modal-field-label">
                 <span class="settings-modal-field-title">Fast Local-Network Sync</span>
@@ -744,9 +1227,9 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
               <span class="settings-modal-field-control">
                 <input type="checkbox" data-editor-field="fastLocal" ${fastLocalChecked ? "checked" : ""} />
               </span>
-            </label>
+            </label>` : ""}
 
-            ${conn.provider === "plex" ? `
+            ${supportsHistoricalSync ? `
               <label class="settings-modal-field settings-modal-field--checkbox">
                 <span class="settings-modal-field-label">
                   <span class="settings-modal-field-title">Sync historical watched items to Plex</span>
@@ -758,6 +1241,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
               </label>
             ` : ""}
 
+            ${supportsUpNextMirror ? `
             <label class="settings-modal-field settings-modal-field--checkbox">
               <span class="settings-modal-field-label">
                 <span class="settings-modal-field-title">${escapeHtml(mirrorLabel)}</span>
@@ -766,8 +1250,9 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
               <span class="settings-modal-field-control">
                 <input type="checkbox" data-editor-field="upNextMirror" ${mirrorChecked ? "checked" : ""} />
               </span>
-            </label>
+            </label>` : ""}
 
+            ${supportsSeerrCheck ? `
             <label class="settings-modal-field settings-modal-field--checkbox">
               <span class="settings-modal-field-label">
                 <span class="settings-modal-field-title">Include in Seerr "Available" checks</span>
@@ -776,9 +1261,9 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
               <span class="settings-modal-field-control">
                 <input type="checkbox" data-editor-field="seerrInclude" ${seerrChecked ? "checked" : ""} />
               </span>
-            </label>
+            </label>` : ""}
 
-            ${conn.provider === "plex" ? `
+            ${supportsWatchlistSync ? `
               <label class="settings-modal-field settings-modal-field--checkbox">
                 <span class="settings-modal-field-label">
                   <span class="settings-modal-field-title">Sync Watchlist with Plekt</span>
@@ -789,7 +1274,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
                 </span>
               </label>
             ` : ""}
-          </div>
+          </div>` : ""}
           </div>
           </details>
         ` : ""}
@@ -811,6 +1296,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
         ${readOnly ? "" : `<button class="button-danger sync-action-btn sync-tool-button server-editor-disconnect" type="button" data-editor-disconnect>Disconnect</button>`}
         <div class="settings-modal-actions">
           ${readOnly ? "" : `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-editor-test>Test Connection</button>`}
+          ${!readOnly && supportsHistoryImport ? `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-silo-history-import>Import Watch History</button>` : ""}
           ${!readOnly && conn.provider === "plex" ? `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-editor-test-plex-ws>Test Plex Notifications</button>` : ""}
           <button class="button-ghost sync-action-btn sync-tool-button settings-modal-cancel" type="button">${readOnly ? "Close" : "Cancel"}</button>
           ${readOnly ? "" : `<button class="button-primary sync-action-btn sync-tool-button" type="button" data-editor-save>Save</button>`}
@@ -826,11 +1312,13 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
     statusEl.dataset.tone = tone;
   };
   const setBusy = (busy) => {
-    dialog.querySelectorAll("[data-editor-save], [data-editor-test], [data-editor-test-plex-ws], [data-editor-disconnect], [data-editor-reauth]")
+    dialog.querySelectorAll("[data-editor-save], [data-editor-test], [data-editor-test-plex-ws], [data-silo-history-import], [data-silo-writeback-configure], [data-editor-disconnect], [data-editor-reauth]")
       .forEach((btn) => { btn.disabled = busy; });
   };
 
-  const onKeydown = (event) => trapDialogKey(event, overlay, close);
+  const onKeydown = (event) => {
+    if (!document.activeElement?.closest(".silo-writeback-overlay")) trapDialogKey(event, overlay, close);
+  };
   function close() {
     if (!inline) document.removeEventListener("keydown", onKeydown, true);
     const wasMounted = overlay.isConnected;
@@ -853,7 +1341,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
 
   overlay.querySelector("[data-editor-reauth]")?.addEventListener("click", () => {
     close();
-    openAddServerModal(conn.provider, { existingBaseUrl: conn.baseUrl || "" });
+    openAddServerModal(conn.provider, { existingBaseUrl: conn.baseUrl || "", existingConn: conn });
   });
 
   overlay.querySelector("[data-editor-watchlist]")?.addEventListener("change", async (event) => {
@@ -896,6 +1384,44 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
     }
   });
 
+  overlay.querySelector("[data-silo-history-import]")?.addEventListener("click", async () => {
+    try {
+      const mod = await loadRouteModule("silo-history-import");
+      mod.openSiloHistoryImportModal({
+        connectionId: conn.connectionId,
+        connectionLabel: label,
+        profileName: conn.profileName || conn.remoteUsername || "",
+        serverUrl: conn.baseUrl || "",
+        selectedLibraries: monitoredLibraryNames(state.savedConfig || config, conn.connectionId),
+      });
+    } catch (error) {
+      setStatus(error?.message || "Could not open Silo history import.", "error");
+    }
+  });
+
+  if (isSilo && !readOnly) {
+    overlay.addEventListener("click", async (event) => {
+      const btn = event.target instanceof Element ? event.target.closest("[data-silo-writeback-configure]") : null;
+      if (!btn) return;
+      const currentConfig = state.savedConfig || config;
+      const liveConn = findConnection(currentConfig, conn.connectionId) || conn;
+      try {
+        const mod = await loadRouteModule("silo-writeback-settings");
+        if (!overlay.isConnected) return;
+        mod.openSiloWritebackSettingsModal({
+          connectionId: liveConn.connectionId,
+          connectionLabel: formatServerLabel(currentConfig, liveConn),
+          profileName: liveConn.profileName || liveConn.remoteUsername || "",
+          serverUrl: liveConn.baseUrl || "",
+          writeback: siloWritebackInfo(liveConn),
+          onSaved: () => reloadSettingsConfig?.(),
+        });
+      } catch (error) {
+        setStatus(error?.message || "Could not open Silo outbound writeback settings.", "error");
+      }
+    });
+  }
+
   overlay.querySelector("[data-editor-disconnect]")?.addEventListener("click", async () => {
     const disconnected = await confirmAndDisconnect(conn.connectionId);
     if (disconnected) close();
@@ -903,12 +1429,11 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
 
   overlay.querySelector("[data-editor-save]")?.addEventListener("click", async () => {
     const serverName = String(overlay.querySelector('[data-editor-field="serverName"]')?.value || "").trim();
-    const syncPreset = String(overlay.querySelector('[data-editor-field="syncPreset"]')?.value || "bidirectional").trim();
-    const fastLocal = Boolean(overlay.querySelector('[data-editor-field="fastLocal"]')?.checked);
-    const upNextMirror = Boolean(overlay.querySelector('[data-editor-field="upNextMirror"]')?.checked);
-    const seerrInclude = Boolean(overlay.querySelector('[data-editor-field="seerrInclude"]')?.checked);
+    const syncPresetEl = overlay.querySelector('[data-editor-field="syncPreset"]');
+    const fastLocalEl = overlay.querySelector('[data-editor-field="fastLocal"]');
+    const upNextMirrorEl = overlay.querySelector('[data-editor-field="upNextMirror"]');
+    const seerrIncludeEl = overlay.querySelector('[data-editor-field="seerrInclude"]');
     const historicalEl = overlay.querySelector('[data-editor-field="historicalWatchedSync"]');
-    const historicalWatchedSync = historicalEl ? Boolean(historicalEl.checked) : conn.historicalWatchedSync;
 
     setBusy(true);
     setStatus("Saving server settings…", "muted");
@@ -916,11 +1441,11 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
       const connPatch = {
         provider: conn.provider,
         ...(serverName ? { serverName } : {}),
-        sync: { preset: syncPreset },
-        pacing: { profile: fastLocal ? "fast" : "standard", fastLocal },
-        upNextMirror,
-        seerrInclude,
-        ...(conn.provider === "plex" ? { historicalWatchedSync } : {}),
+        ...(syncPresetEl ? { sync: { preset: String(syncPresetEl.value || "bidirectional").trim() } } : {}),
+        ...(fastLocalEl ? { pacing: { profile: fastLocalEl.checked ? "fast" : "standard", fastLocal: Boolean(fastLocalEl.checked) } } : {}),
+        ...(upNextMirrorEl ? { upNextMirror: Boolean(upNextMirrorEl.checked) } : {}),
+        ...(seerrIncludeEl ? { seerrInclude: Boolean(seerrIncludeEl.checked) } : {}),
+        ...(supportsHistoricalSync && historicalEl ? { historicalWatchedSync: Boolean(historicalEl.checked) } : {}),
       };
       if (serverName && serverName !== conn.serverName && conn.connectionId && !conn.connectionId.startsWith("legacy:")) {
         const patchRes = await fetch(`/api/media-connections/${encodeURIComponent(conn.connectionId)}`, {
@@ -931,15 +1456,19 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
         const patchBody = await patchRes.json().catch(() => ({}));
         if (!patchRes.ok) throw new Error(patchBody.error || "Could not rename server");
       }
-      const response = await fetch("/api/config", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ connections: { ...collectShareConnectionPatches(overlay), [conn.connectionId]: connPatch } }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const detail = Array.isArray(body.details) && body.details.length ? `: ${body.details.join("; ")}` : "";
-        throw new Error(`${body.error || `Save failed with ${response.status}`}${detail}`);
+      const sharePatches = collectShareConnectionPatches(overlay);
+      const hasConfigFields = Object.keys(connPatch).length > (serverName ? 2 : 1) || Object.keys(sharePatches).length > 0;
+      if (hasConfigFields) {
+        const response = await fetch("/api/config", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({ connections: { ...sharePatches, [conn.connectionId]: connPatch } }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = Array.isArray(body.details) && body.details.length ? `: ${body.details.join("; ")}` : "";
+          throw new Error(`${body.error || `Save failed with ${response.status}`}${detail}`);
+        }
       }
       await reloadSettingsConfig?.();
       setMessage(`Saved settings for ${serverName || label}.`, "success");

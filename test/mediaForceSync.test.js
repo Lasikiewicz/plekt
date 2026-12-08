@@ -85,13 +85,15 @@ test("normalizes target-specific push and pull operations", () => {
     },
   );
   assert.equal(normalizeMediaForceSyncRequest({ title: "The Acolyte", type: "show", mode: "pull_from", pull_from: "plex" }).mode, "pull");
+  assert.equal(normalizeMediaForceSyncRequest({ title: "The Acolyte", type: "show", mode: "push_to", push_to: "silo" }).target, "silo");
+  assert.equal(normalizeMediaForceSyncRequest({ title: "The Acolyte", type: "show", mode: "pull_from", pull_from: "silo" }).source, "silo");
   assert.equal(
     normalizeMediaForceSyncRequest({ title: "The Acolyte", type: "show", mode: "push_to", push_to: "trakt" }).target,
     "trakt",
   );
   assert.throws(
     () => normalizeMediaForceSyncRequest({ title: "The Acolyte", type: "show", mode: "pull_from", pull_from: "trakt" }),
-    /source must be plex, emby, or jellyfin/,
+    /source must be plex, emby, jellyfin, or silo/,
   );
 });
 
@@ -124,7 +126,9 @@ test("normalizes the Settings library Force Sync options", () => {
     "emby",
   );
   assert.equal(normalizeLibraryForceSyncRequest({ mode: "push_to", push_to: "trakt" }).target, "trakt");
-  assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "pull_from", pull_from: "trakt" }), /source must be plex, emby, or jellyfin/);
+  assert.equal(normalizeLibraryForceSyncRequest({ mode: "push_to", push_to: "silo" }).target, "silo");
+  assert.equal(normalizeLibraryForceSyncRequest({ mode: "pull_from", pull_from: "silo" }).source, "silo");
+  assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "pull_from", pull_from: "trakt" }), /source must be plex, emby, jellyfin, or silo/);
   assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "full_sync" }), /mode must be push or pull/);
 });
 

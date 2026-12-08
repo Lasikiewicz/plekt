@@ -54,12 +54,16 @@ function renderCell(row, column) {
   if (reason) return `<span class="setup-cell is-blocked">${label}<small>${escapeHtml(cellReason(person, reason))}</small></span>`;
   const key = escapeAttribute(personKey(person));
   const account = escapeAttribute(person.remoteUsername || person.remoteUserId);
+  const accountLabel = person.provider === "silo" && person.accountName
+    ? `<small class="setup-account-label">${escapeHtml(person.accountName)}</small>` : "";
   const note = cellNote(person);
   return `
-        <label class="setup-cell" title="${escapeAttribute(column.title)}: ${account}">
+        <div class="setup-cell">
+          <label class="setup-cell-tick" title="${escapeAttribute(column.title)}: ${account}">
           <input type="checkbox" data-setup-tick="${key}" aria-label="Add ${account} from ${escapeAttribute(column.title)}" />
-          ${label}${note ? `<small>${escapeHtml(note)}</small>` : ""}
-        </label>`;
+          ${label}${accountLabel}${note ? `<small>${escapeHtml(note)}</small>` : ""}
+          </label>${person.provider === "silo" ? `<label class="setup-profile-key hidden" data-setup-key-wrap="${key}">Profile API key<input class="field" type="password" data-setup-profile-key="${key}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Silo profile API key for ${account}" /></label>` : ""}
+        </div>`;
 }
 
 function renderRow(row, columns) {
@@ -110,7 +114,7 @@ function renderPeople(root) {
   _rows = groupPeopleByName(_people, columns);
   const body = errors + renderList(columns);
   root.querySelector("[data-setup-body]").innerHTML = `
-    ${body || `<p class="message">Connect Emby, Jellyfin or Tautulli in Settings first to add people from them.</p>`}
+    ${body || `<p class="message">Connect Emby, Jellyfin, Silo or Tautulli in Settings first to add people from them.</p>`}
     <div class="setup-summary hidden" aria-live="polite" data-setup-summary></div>
     <div class="setup-notes">
       <p>Linked people don't need Additional user rows in the Emby or Jellyfin plugin.</p>
@@ -129,12 +133,22 @@ function renderPeople(root) {
 function currentSelection(root) {
   const ticked = new Set([...root.querySelectorAll("[data-setup-tick]:checked")].map((tick) => tick.getAttribute("data-setup-tick")));
   const usernameOf = (row) => root.querySelector(`[data-setup-name="${CSS.escape(row.id)}"]`)?.value || "";
-  return selectionFromRows(_rows, (key) => ticked.has(key), usernameOf);
+  return selectionFromRows(_rows, (key) => ticked.has(key), usernameOf).map((entry) => {
+    if (entry.person.provider !== "silo") return entry;
+    const key = personKey(entry.person);
+    const profileApiKey = root.querySelector(`[data-setup-profile-key="${CSS.escape(key)}"]`)?.value || "";
+    return { ...entry, person: { ...entry.person, profileApiKey } };
+  });
 }
 
 function updateSelection(root) {
   const selection = currentSelection(root);
   const plan = buildAddPayload(selection, { existingNames: existingUserNames() });
+  for (const entry of selection) {
+    if (entry.person.provider === "silo" && !entry.person.profileApiKey.trim()) {
+      plan.errors.push({ username: String(entry.username || "").trim().toLowerCase(), key: personKey(entry.person), message: `Enter a profile API key for ${entry.person.remoteUsername || "this Silo profile"}.` });
+    }
+  }
   root.querySelectorAll("[data-setup-row]").forEach((row) => {
     row.classList.toggle("is-ticked", Boolean(row.querySelector("[data-setup-tick]:checked")));
   });
@@ -215,6 +229,8 @@ async function addUsers(root) {
   if (!plan.users.length || plan.errors.length) return;
   const button = root.querySelector('[data-setup-action="add"]');
   const cancel = root.querySelector('[data-setup-action="cancel"]');
+  const submittedKeys = [...root.querySelectorAll("[data-setup-profile-key]")].map((input) => input.value).filter(Boolean);
+  const redact = (message) => submittedKeys.reduce((text, secret) => text.split(secret).join("[redacted]"), String(message || ""));
   _adding = true;
   if (button) button.disabled = true;
   if (cancel) cancel.disabled = true;
@@ -228,17 +244,18 @@ async function addUsers(root) {
           if (input.value.trim().toLowerCase() === body.username) input.setAttribute("aria-invalid", "true");
         });
       }
-      setStatus(root, setupErrorMessage(body, "Could not add these users."), "error");
+      setStatus(root, redact(setupErrorMessage(body, "Could not add these users.")), "error");
       return;
     }
     const result = describeResult(body);
     await _onUsersAdded();
     _people = null;
     _rows = [];
-    renderLoadAction(root, result.text, result.tone, "Refresh people");
+    renderLoadAction(root, redact(result.text), result.tone, "Refresh people");
   } catch (error) {
-    setStatus(root, error.message || "Could not add these users.", "error");
+    setStatus(root, redact(error.message || "Could not add these users."), "error");
   } finally {
+    clearProfileKeys(root);
     _adding = false;
     if (cancel) cancel.disabled = false;
     updateSelection(root);
@@ -273,11 +290,12 @@ function renderShell(root) {
       <article class="glass-panel p-section settings-card">
         <div class="section-heading"><p>Add from server - Help</p></div>
         <div class="settings-help-content"><div><ul>
-          <li><b>Who is listed</b><span>The users on your connected Emby and Jellyfin servers, and the Plex users in your Tautulli. People already linked to a Plekt user can't be ticked again.</span></li>
-          <li><b>One row per person</b><span>Accounts with the same name on Emby, Jellyfin and Plex share a row, with a tick for each server. Tick the servers to bring in and check the Plekt username. A dash means they aren't on that server; a short note means that account can't be added. Rows with the same Plekt username still become one user with every link.</span></li>
+          <li><b>Who is listed</b><span>The users on your connected Emby and Jellyfin servers, pre-created profiles on Silo, and the Plex users in your Tautulli. People already linked to a Plekt user can't be ticked again.</span></li>
+          <li><b>One row per person</b><span>Accounts with the same name on Emby, Jellyfin and Plex share a row, with a tick for each server. Silo profiles stay separate and show their account label. Tick the accounts to bring in and check the Plekt username. A dash means they aren't on that server; a short note means that account can't be added. Rows with the same Plekt username still become one user with every link.</span></li>
+          <li><b>Silo profile keys</b><span>Enter the API key for each selected Silo profile. Plekt clears each key when you deselect it, close this panel or finish adding users.</span></li>
           <li><b>Past history</b><span>Plekt backs up the new user, then imports their watched history from Emby or Jellyfin, and their Plex history from Tautulli. Nothing is sent on to Trakt, Simkl or other servers.</span></li>
           <li><b>New plays</b><span>Your webhook receives plays for linked Emby and Jellyfin users. Leave those people out of Additional users in the plugin. For Plex, choose Link Plex on their card and send them the sign-in link. Their Plex account needs access to your server.</span></li>
-          <li><b>Existing users</b><span>To link someone who already has a Plekt user, open their card and choose Link Emby or Link Jellyfin in Links. Their past history from that account is imported once, the same way.</span></li>
+          <li><b>Existing users</b><span>Open the user's card and choose Link Emby, Link Jellyfin or Link Silo. For Silo, enter the profile's API key and preview past plays from that user's Media servers settings.</span></li>
           <li><b>Passwords</b><span>Added users have no password and can't sign in until you set one on their card.</span></li>
         </ul></div></div>
       </article>
@@ -289,6 +307,7 @@ function bindEvents(root) {
   const body = root.querySelector("[data-setup-body]");
   details.addEventListener("toggle", () => {
     if (details.open && !body.hasChildNodes()) loadPeople(root);
+    if (!details.open) clearProfileKeys(root);
   });
   root.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("[data-setup-action]") : null;
@@ -296,6 +315,7 @@ function bindEvents(root) {
     const action = button.getAttribute("data-setup-action");
     if (action === "load") loadPeople(root);
     else if (action === "cancel") {
+      clearProfileKeys(root);
       _people = null;
       _rows = [];
       root.querySelector("[data-setup-ticked]")?.classList.add("hidden");
@@ -305,7 +325,17 @@ function bindEvents(root) {
     } else if (action === "add") addUsers(root);
   });
   root.addEventListener("change", (event) => {
-    if (event.target instanceof Element && event.target.matches("[data-setup-tick]")) updateSelection(root);
+    if (event.target instanceof Element && event.target.matches("[data-setup-tick]")) {
+      const key = event.target.getAttribute("data-setup-tick");
+      const wrapper = root.querySelector(`[data-setup-key-wrap="${CSS.escape(key)}"]`);
+      const input = wrapper?.querySelector("[data-setup-profile-key]");
+      if (wrapper) wrapper.classList.toggle("hidden", !event.target.checked);
+      if (!event.target.checked && input) input.value = "";
+      updateSelection(root);
+    }
+  });
+  root.addEventListener("input", (event) => {
+    if (event.target instanceof Element && event.target.matches("[data-setup-profile-key]")) updateSelection(root);
   });
   root.addEventListener("input", (event) => {
     if (event.target instanceof Element && event.target.matches("[data-setup-name]")) {
@@ -313,6 +343,10 @@ function bindEvents(root) {
       updateSelection(root);
     }
   });
+}
+
+function clearProfileKeys(root) {
+  root.querySelectorAll("[data-setup-profile-key]").forEach((input) => { input.value = ""; });
 }
 
 // Shows the panel for the install administrator only; called each time the

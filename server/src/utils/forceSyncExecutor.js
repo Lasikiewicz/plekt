@@ -2,6 +2,7 @@ import { getCachedHistory, deleteWatchRecordById, insertWatchRecord, mediaToWatc
 import { markPlexPlayed, markPlexUnplayed } from "./plexClient.js";
 import { markEmbyPlayed, markEmbyUnplayed } from "./embyClient.js";
 import { markJellyfinPlayed, markJellyfinUnplayed } from "./jellyfinClient.js";
+import { markSiloPlayed, markSiloUnplayed } from "./siloWriteback.js";
 import { recordOutboundPlayedMarks, recordOutboundUnplayedMarks } from "./syncOrchestrator.js";
 import { createLoopStore } from "./loopStore.js";
 import { collectServerFingerprintCounts, planStaleness } from "./forceSyncPlanner.js";
@@ -23,7 +24,7 @@ const unplayed = { plex: markPlexUnplayed, emby: markEmbyUnplayed, jellyfin: mar
 const FORCE_SYNC_CONCURRENCY = 6;
 
 function targetDisplayName(target, serverName = "") {
-  const labels = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
+  const labels = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
   const base = labels[target] || target;
   return serverName ? `${base} (${serverName})` : base;
 }
@@ -82,6 +83,12 @@ function ensureConnectionBucket(result, action) {
 }
 
 async function remoteWrite(action, config) {
+  if (action.target === "silo") {
+    const connection = action.connectionId ? getConnectionConfig(config, action.connectionId) : config.silo;
+    if (!connection?.writebackConfigured) return { status: "skipped" };
+    const write = action.kind === "mark_played" ? markSiloPlayed : markSiloUnplayed;
+    return write(action.media, connection, { config });
+  }
   const fn = action.kind === "mark_played" ? played[action.target] : unplayed[action.target];
   if (!fn) throw new Error(`Unsupported Force Sync target ${action.target}`);
   return fn(resolveActionConfig(action, config), action.media);
@@ -148,7 +155,7 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
         if (action.kind === "mark_played" || action.kind === "mark_unplayed") {
           const marker = action.kind === "mark_played" ? recordOutboundPlayedMarks : recordOutboundUnplayedMarks;
           const markerTarget = actionMarkerTarget(action);
-          await marker(action.media, [markerTarget], loopStore).catch(() => null);
+          if (action.target !== "silo") await marker(action.media, [markerTarget], loopStore).catch(() => null);
           if (isAuthoritativeRestoreActive() || await shouldCancel()) {
             cancelled = true;
             return;
@@ -166,11 +173,12 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
             });
             return;
           }
-          if (remoteResult?.status === "skipped_by_policy") {
+          if (["skipped_by_policy", "skipped", "deferred"].includes(remoteResult?.status)) {
             result.skippedActions = (result.skippedActions || 0) + 1;
             if (bucket) bucket.skipped += 1;
             return;
           }
+          if (remoteResult?.status === "error") throw new Error(remoteResult.error || "Remote write failed");
           if (remoteResult?.status !== "not_found") {
             const itemIds = Array.isArray(remoteResult?.itemIds) && remoteResult.itemIds.length
               ? remoteResult.itemIds

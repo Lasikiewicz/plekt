@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { adminDb } from "../db.js";
 import { normalizeUserName } from "./tenancy.js";
 
-export const LINK_PROVIDERS = Object.freeze(["emby", "jellyfin", "plex"]);
+export const LINK_PROVIDERS = Object.freeze(["emby", "jellyfin", "plex", "silo"]);
 
 function clean(value) {
   return String(value ?? "").trim();
@@ -26,6 +26,7 @@ function rowToLink(row) {
     serverId: row.server_id,
     remoteUserId: row.remote_user_id,
     remoteUsername: row.remote_username || "",
+    ...(row.provider === "silo" ? { remoteAccountId: row.remote_account_id || "" } : {}),
     createdAt: row.created_at,
   };
 }
@@ -33,12 +34,16 @@ function rowToLink(row) {
 // Validates and trims a link from a request. Throws a 400 error on bad input.
 export function normalizeLink(input = {}) {
   const provider = clean(input.provider).toLowerCase();
-  if (!LINK_PROVIDERS.includes(provider)) throw linkError("Choose Emby, Jellyfin or Plex for the link.", 400, "INVALID_PROVIDER");
+  if (!LINK_PROVIDERS.includes(provider)) throw linkError("Choose Emby, Jellyfin, Plex or Silo for the link.", 400, "INVALID_PROVIDER");
   const serverId = clean(input.serverId);
   const remoteUserId = clean(input.remoteUserId);
   if (!serverId || serverId.length > 200) throw linkError("The link needs a server ID.", 400, "INVALID_SERVER_ID");
   if (!remoteUserId || remoteUserId.length > 200) throw linkError("The link needs a remote user ID.", 400, "INVALID_REMOTE_USER");
-  return { provider, serverId, remoteUserId, remoteUsername: clean(input.remoteUsername).slice(0, 200) };
+  const remoteAccountId = clean(input.remoteAccountId);
+  if (provider === "silo" && (!remoteAccountId || remoteAccountId.length > 200)) {
+    throw linkError("The link needs a Silo account ID.", 400, "INVALID_REMOTE_ACCOUNT");
+  }
+  return { provider, serverId, remoteUserId, remoteUsername: clean(input.remoteUsername).slice(0, 200), ...(provider === "silo" ? { remoteAccountId } : {}) };
 }
 
 export function listLinks() {
@@ -74,10 +79,16 @@ export function addLink(username, input) {
     if (existing && existing.username !== name) {
       throw linkError(`This ${link.provider} user is already linked to the Plekt user ${existing.username}.`, 409, "LINK_TAKEN", { linkedUser: existing.username });
     }
-    if (existing) { result = { added: false, link: existing }; return; }
+    if (existing) {
+      if (link.provider === "silo" && existing.remoteAccountId !== link.remoteAccountId) {
+        throw linkError("This Silo profile is linked to another Silo account.", 409, "SILO_ACCOUNT_MISMATCH");
+      }
+      result = { added: false, link: existing };
+      return;
+    }
     const id = crypto.randomUUID();
-    adminDb.prepare(`INSERT INTO user_server_links (id,plekt_user,provider,server_id,remote_user_id,remote_username,created_at)
-      VALUES (?,?,?,?,?,?,?)`).run(id, name, link.provider, link.serverId, link.remoteUserId, link.remoteUsername, Date.now());
+    adminDb.prepare(`INSERT INTO user_server_links (id,plekt_user,provider,server_id,remote_user_id,remote_username,remote_account_id,created_at)
+      VALUES (?,?,?,?,?,?,?,?)`).run(id, name, link.provider, link.serverId, link.remoteUserId, link.remoteUsername, link.remoteAccountId || null, Date.now());
     result = { added: true, link: rowToLink(adminDb.prepare("SELECT * FROM user_server_links WHERE id=?").get(id)) };
   }).immediate();
   return result;

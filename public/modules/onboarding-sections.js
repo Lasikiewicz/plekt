@@ -81,11 +81,11 @@ const OVERVIEW_STEPS = [
   },
   {
     title: "Media Servers", tag: "Recommended",
-    detail: "Connect a Plex, Emby, or Jellyfin server for automatic tracking, or skip and mark watches manually.",
+    detail: "Connect a Plex, Emby, Jellyfin, or Silo server for tracking, or skip and mark watches manually.",
   },
   {
     title: "Plugins", tag: "Recommended",
-    detail: "Plex is automatic; Emby and Jellyfin use the Plekt plugin or webhooks for prompt updates.",
+    detail: "Plex is automatic; Emby and Jellyfin use the Plekt plugin or webhooks for prompt updates. Silo has no mandatory plugin or webhook step.",
   },
   {
     title: "Connections", tag: "Optional",
@@ -97,7 +97,7 @@ const OVERVIEW_STEPS = [
   },
   {
     title: "Import & sync", tag: "Optional",
-    detail: "Import tracker and server history, plus optional one-time Tautulli or Netflix imports.",
+    detail: "Import tracker and server history, plus optional Silo, Tautulli, or Netflix imports.",
   },
   {
     title: "Options", tag: "Recommended",
@@ -214,7 +214,9 @@ function renderSetupServerCard(conn, config, peers, status) {
             <summary class="user-card-head user-card-summary">${renderServerSummary(conn, config)}</summary>
             <div class="media-server-card-body">
               <div class="setup-server-options">
-                ${tested ? `
+                ${tested && provider === "silo" ? `
+                  <p class="muted-copy setup-server-detail">Silo history is imported with a profile-specific preview on the Import &amp; sync step.</p>
+                ` : tested ? `
                   <label class="settings-choice-option setup-toggle-box">
                     <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${serverImportPending(toggleKey, provider) ? "checked" : ""} />
                     <span class="settings-choice-option-body">
@@ -300,9 +302,7 @@ function webhookSetupRequired(provider) {
 }
 
 function webhookProviderName(provider) {
-  if (provider === "plex") return "Plex";
-  if (provider === "emby") return "Emby";
-  return "Jellyfin";
+  return providerDisplayName(provider) || String(provider || "");
 }
 
 function renderWebhooks() {
@@ -340,8 +340,8 @@ function renderWebhooks() {
         <section class="settings-card setup-webhook-row setup-webhook-row--automatic" data-setup-webhook-provider="${escapeHtml(server.provider)}"${server.connectionId ? ` data-setup-webhook-connection-id="${escapeAttribute(server.connectionId)}"` : ""}>
           <div class="setup-webhook-row-heading">
             ${title}
-            <p class="setup-webhook-automatic-copy"><b>No webhook setup required.</b> Plekt watches Plex automatically.</p>
-            <span class="badge badge-success">Automatic</span>
+            <p class="setup-webhook-automatic-copy"><b>No webhook setup required.</b> ${server.provider === "silo" ? "Silo uses its monitoring key for live playback updates; no plugin or webhook setup is needed." : "Plekt watches Plex automatically."}</p>
+            <span class="badge badge-success">${server.provider === "silo" ? "No setup needed" : "Automatic"}</span>
           </div>
         </section>`;
     }
@@ -365,7 +365,7 @@ function renderWebhooks() {
       </details>`;
   }).join("");
   return `
-    <p class="muted-copy setup-step-intro">Plex is automatic. For prompt updates from Emby or Jellyfin, expand its box below and set up the Plekt plugin or webhooks.</p>
+    <p class="muted-copy setup-step-intro">Plex is automatic. For prompt updates from Emby or Jellyfin, expand its box below and set up the Plekt plugin or webhooks. Silo needs no mandatory plugin or webhook setup.</p>
     <div class="guide-callout warning-callout setup-plex-refresh-notice"><b>Turn off "Refresh library metadata periodically"</b> in Plex under Settings &rarr; Scheduled Tasks, or its nightly run can reset watched items to unwatched.</div>
     <div class="setup-webhook-rows">${cards}</div>`;
 }
@@ -390,6 +390,7 @@ function renderImports() {
   const rows = [];
   for(const entry of Object.values(getStatus().onboarding.backgroundImports.oneTime||{})) {
     if(entry.enabled===false||entry.status!=='failed')continue;
+    if (entry.source === "silo") continue;
     const source=entry.source==='netflix'?'Netflix':'Tautulli';
     rows.push(`<div class="setup-import-row">${importIcon(entry.source)}<div class="setup-import-source"><b>${source}</b></div><div class="setup-import-result"><p class="is-error">Import failed. Retry below, or <button type="button" class="button-ghost" data-setup-one-time-skip="${escapeAttribute(entry.source)}">Skip failed import</button> to let initial sync continue.</p></div></div>`);
   }
@@ -398,6 +399,7 @@ function renderImports() {
   }
   const testedServers = setupConnections(getStatus()).filter((c) => c.tested);
   for (const server of testedServers) {
+    if (server.provider === "silo") continue;
     const info = importState(server.provider, server.connectionId);
     const choiceKey = serverChoiceKey(server);
     const label = formatServerLabel(state.savedConfig, server, { peerTargets: testedServers })
@@ -406,6 +408,28 @@ function renderImports() {
     // The coordinator persists the shared tracker wait server-side. A selected
     // import can have no item count until the media-server pull begins.
     rows.push(importProgressRow(server.provider, label, info, serverImportPending(choiceKey, server.provider), server.connectionId));
+  }
+  const siloConnections = testedServers.filter((server) => server.provider === "silo");
+  const siloImports = Object.values(getStatus().onboarding.backgroundImports.oneTime || {}).filter((entry) => entry.source === "silo");
+  const latestSiloImport = siloImports[siloImports.length - 1];
+  if (latestSiloImport?.enabled !== false && latestSiloImport?.status && latestSiloImport.status !== "not_started") {
+    const status = latestSiloImport.status;
+    const badge = status === "complete" ? "<span class=\"badge badge-success\">Complete</span>"
+      : status === "failed" ? "<span class=\"badge badge-error\">Failed</span>"
+        : status === "importing" ? "<span class=\"badge badge-warning\">Importing</span>"
+          : `<span class="badge">${escapeHtml(status)}</span>`;
+    const detail = status === "failed"
+      ? `${escapeHtml(latestSiloImport.error || "The import could not be completed.")} <button type="button" class="button-ghost" data-setup-one-time-skip="silo">Skip failed import</button>`
+      : status === "complete"
+        ? `${latestSiloImport.itemCount == null ? "Watch history import finished." : `${escapeHtml(latestSiloImport.itemCount)} items imported.`}`
+        : status === "importing" ? "Silo history is being imported." : "";
+    rows.push(`<div class="setup-import-row" data-setup-silo-import-status>${importIcon("silo")}<div class="setup-import-source"><b>Silo history</b><span>One-time import</span></div><div class="setup-import-result"><div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>${importProgressBar(status)}</div></div>`);
+  }
+  if (!isNonAdminView()) {
+    for (const server of siloConnections) {
+      const label = formatServerLabel(state.savedConfig, server, { peerTargets: siloConnections }) || server.serverName || "Silo";
+      rows.push(`<div class="setup-import-row" data-setup-silo-import-connection="${escapeAttribute(server.connectionId)}">${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><button type="button" class="button-ghost" data-setup-silo-history-import="${escapeAttribute(server.connectionId)}">Preview and import history</button></div></div>`);
+    }
   }
   // The Tautulli connection belongs to the install administrator; a user's Plex
   // history already came through it at Settings > Users > Add from server, so
@@ -416,9 +440,9 @@ function renderImports() {
     : "Optionally import from Tautulli or a Netflix viewing-activity CSV below (Tautulli uses the connection from the Connections step)";
   const oneTimeCopy = nonAdmin
     ? "Optional. Import completed plays from your Netflix viewing activity. Skip it if you do not use Netflix."
-    : "Optional. Copy past completed plays from Tautulli or Netflix viewing activity once. Skip either if you do not use them.";
+    : "Optional. Copy past completed plays from Tautulli or Netflix viewing activity once. Skip either if you do not use them. You can also preview history from each connected Silo profile.";
   return `
-    <p class="muted-copy setup-step-intro">Import watch history from connected trackers and media servers. ${optionalImports}. Background imports keep running if you continue.</p>
+    <p class="muted-copy setup-step-intro">Import watch history from connected trackers and media servers. ${optionalImports}. Silo imports open a profile-specific preview for review before importing. Background imports keep running if you continue.</p>
     <div class="guide-callout setup-import-note">${nonAdmin
       ? "Continue moves on to the next step. New plays sync automatically to your connected apps."
       : "Continue starts initial sync after your selected imports finish. Plekt adds missing watches to your connected trackers and media servers. Progress stays available above Sync / Idle."}</div>
@@ -554,6 +578,7 @@ function renderReview(hasTestedServer) {
   const imports = [
     ...Object.values(s.onboarding.backgroundImports.servers || {}),
     ...Object.values(s.onboarding.backgroundImports.trackers || {}),
+    ...Object.values(s.onboarding.backgroundImports.oneTime || {}).filter((entry) => entry?.source === "silo"),
   ].filter((entry) => entry?.enabled !== false && entry?.status !== "not_started");
   const completedImports = imports.filter((entry) => entry.status === "complete").length;
   const runningImports = imports.filter((entry) => entry.status === "importing").length;
@@ -570,7 +595,11 @@ function renderReview(hasTestedServer) {
       status: s.metadata.tmdbConfigured ? "Configured" : "Not configured", tone: s.metadata.tmdbConfigured ? "success" : "muted",
     },
     {
-      label: "Updates", detail: webhooksReady ? "Plex automatic updates and configured server webhooks are ready" : "An Emby or Jellyfin webhook still needs confirmation",
+      label: "Updates", detail: webhooksReady
+        ? (testedServers.some((server) => server.provider === "silo") && !testedServers.some((server) => server.provider === "plex" || webhookSetupRequired(server.provider))
+          ? "Silo live playback uses its monitoring key; no plugin or webhook setup is required"
+          : "Plex automatic updates and configured server webhooks are ready")
+        : "An Emby or Jellyfin webhook still needs confirmation",
       status: webhooksReady ? "Ready" : "Setup pending", tone: webhooksReady ? "success" : "warning",
     },
     {

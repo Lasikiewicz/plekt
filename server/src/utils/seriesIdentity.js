@@ -219,16 +219,29 @@ export async function withSeriesIdentity(media, config, options = {}) {
   if (!seriesIds) return media;
 
   const current = media.ids || {};
+  const mergedIds = { ...current, ...seriesIds };
   const alreadyCorrect = ["imdb", "tmdb", "tvdb"].every((provider) => !seriesIds[provider] || current[provider] === seriesIds[provider]);
-  if (alreadyCorrect) return media;
+  const showFieldsMissing = (seriesIds.imdb && !media.show_imdb_id)
+    || (seriesIds.tmdb && !media.show_tmdb_id)
+    || (seriesIds.tvdb && !media.show_tvdb_id);
+  if (alreadyCorrect && !showFieldsMissing) return media;
 
-  console.log("Series identity resolved for episode", {
-    source,
-    title: media.title,
-    seriesItemId,
-    episodeIds: { imdb: current.imdb, tmdb: current.tmdb, tvdb: current.tvdb },
-    seriesIds,
-  });
+  if (!alreadyCorrect) {
+    console.log("Series identity resolved for episode", {
+      source,
+      title: media.title,
+      seriesItemId,
+      episodeIds: { imdb: current.imdb, tmdb: current.tmdb, tvdb: current.tvdb },
+      seriesIds,
+    });
+  }
 
-  return { ...media, ids: { ...current, ...seriesIds } };
+  return {
+    ...media,
+    ids: mergedIds,
+    showIds: { ...(media.showIds || {}), ...seriesIds },
+    show_imdb_id: seriesIds.imdb || media.show_imdb_id || undefined,
+    show_tmdb_id: seriesIds.tmdb || media.show_tmdb_id || undefined,
+    show_tvdb_id: seriesIds.tvdb || media.show_tvdb_id || undefined,
+  };
 }

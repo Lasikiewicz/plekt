@@ -23,6 +23,7 @@ import { armInitialSync } from '../utils/initialOutwardSync.js';
 import { assertInitialImportsOpen } from '../utils/initialSyncStore.js';
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
+const CONNECTION_PROVIDERS = [...MEDIA_SERVERS, "silo"];
 
 function serverSummary(provider, config) {
   const section = config[provider] || {};
@@ -79,7 +80,7 @@ function connectionSummaries(config = {}) {
   const connections = [];
   const coveredProviders = new Set();
   for (const [id, entry] of Object.entries(config?.connections || {})) {
-    if (!entry || !MEDIA_SERVERS.includes(entry.provider)) continue;
+    if (!entry || !CONNECTION_PROVIDERS.includes(entry.provider)) continue;
     const connectionId = String(entry.connectionId || id).trim();
     if (!connectionId) continue;
     const active = activeById.get(connectionId) || null;
@@ -116,7 +117,7 @@ function connectionSummaries(config = {}) {
     });
   }
   connections.sort((a, b) => (
-    MEDIA_SERVERS.indexOf(a.provider) - MEDIA_SERVERS.indexOf(b.provider)
+    CONNECTION_PROVIDERS.indexOf(a.provider) - CONNECTION_PROVIDERS.indexOf(b.provider)
     || a.serverName.localeCompare(b.serverName)
     || a.connectionId.localeCompare(b.connectionId)
   ));
@@ -260,7 +261,7 @@ export async function handleSetupImport(req, res) {
     try {assertInitialImportsOpen();}
     catch(error) {return sendJson(res,{error:error.message,code:error.code},error.status);}
   }
-  if(['netflix','tautulli'].includes(target)&&action==='cancel') {
+  if(['netflix','tautulli','silo'].includes(target)&&action==='cancel') {
     const state=getOnboardingState(),oneTime=state.backgroundImports.oneTime||{};
     saveOnboardingState({backgroundImports:{...state.backgroundImports,oneTime:Object.fromEntries(
       Object.entries(oneTime).map(([key,entry])=>[key,entry.source===target&&entry.status==='failed'?{...entry,enabled:false,status:'cancelled'}:entry]))}});

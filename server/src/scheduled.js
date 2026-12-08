@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { shouldSyncResumeProgress, syncMediaProgress } from "./utils/syncOrchestrator.js";
 import { mediaIsUpNextRailSeed } from "./utils/upNextSeedLedger.js";
 import { isPlexLocalOnly, parsePlexMediaIds } from "./utils/parsers.js";
@@ -18,10 +19,23 @@ import { runDueUnwatchedPolls } from "./utils/unwatchedStatusPoll.js";
 import { UP_NEXT_FAILED_FEED_RETRY_INTERVAL_MS } from "./utils/liveSessionCompletion.js";
 import { buildProgressTelemetry, recordSyncHistory } from "./utils/syncHistoryTelemetry.js";
 import { syncRecentlyWatchedFromPlex, syncRecentlyWatchedFromEmby, syncRecentlyWatchedFromJellyfin } from "./utils/recentWatchImport.js";
+import { syncSiloPlaybackHistory } from "./utils/siloPlaybackSync.js";
+import { reconcileSiloState } from "./utils/siloStateReconciler.js";
+import { flushDeferredSiloWritebacks } from "./utils/siloWriteback.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./utils/librarySelection.js";
 import { listEffectiveServerConnections } from "./utils/connectionConfig.js";
 import { attachNativeProviderItemId } from "./utils/providerItemIds.js";
 import { syncPendingManualDispatches } from "./utils/syncDispatchQueue.js";
+import { createUpNextRemovalSnapshotRecorder, fetchWithUpNextRemovalSnapshot } from "./utils/upNextRemovalScan.js";
+import { resetAllUpNextRemovalSnapshotContinuity, resetUpNextRemovalSnapshotContinuity } from "./utils/upNextRemovalSnapshots.js";
+import { corroborateRemovalCandidates, extractSnapshotItemMeta } from "./utils/upNextRemovalCorroboration.js";
+import {
+  applyConfirmedContinueWatchingRemoval,
+  guardPlaybackProgressAgainstDismissal,
+  processPendingUpNextRemovalJobs,
+  runSerializedForUpNextItem,
+  wasHiddenOnConnectionAfter,
+} from "./utils/upNextRemovalPropagation.js";
 import {
   playstateBlocksStoredResumeProgress,
   resumePositionUnchanged,
@@ -68,7 +82,7 @@ function effectiveScheduledConnections(config = {}, provider = "") {
   if (!section || section.disabled || !section.baseUrl) return [];
   if (provider === "plex") {
     if (!section.token) return [];
-  } else if (!((section.apiKey || section.api_key || section.token) && section.userId)) {
+  } else if (!((section.apiKey || section.api_key || section.token) && (section.userId || section.profileId))) {
     return [];
   }
   const connId = String(section.connectionId || `legacy:${provider}`).trim();
@@ -139,6 +153,10 @@ export function mediaFromPlexResumableItem(item = {}, conn = null) {
     // prefer the grandparent (series) guid so resume progress keys on the
     // same show identity every other ingestion path resolves.
     ids: parsePlexMediaIds(item, type),
+    ...(type === "episode" ? {
+      showTitle: item.grandparentTitle || item.parentTitle || null,
+      show_title: item.grandparentTitle || item.parentTitle || null,
+    } : {}),
     episodeTitle: type === "episode" ? item.title : null,
     providerItemId: item.ratingKey || null,
     providerItems: { plex: item.ratingKey ? [String(item.ratingKey)] : [] },
@@ -197,6 +215,10 @@ export function mediaFromEmbyLikeResumableItem(item = {}, source = "emby", norma
       tmdb: ids.tmdb || undefined,
       tvdb: ids.tvdb || undefined,
     },
+    ...(type === "episode" ? {
+      showTitle: item.SeriesName || item.ParentName || null,
+      show_title: item.SeriesName || item.ParentName || null,
+    } : {}),
     episodeTitle: type === "episode" ? item.Name : null,
     providerItemId: item.Id || null,
     providerItems: { [source]: item.Id ? [String(item.Id)] : [] },
@@ -271,77 +293,88 @@ async function syncResumableMedia(media, config, loopStore, logger = console.log
     return false;
   }
 
-  const [existingPlaystate, existingProgress] = await Promise.all([
-    getPlaystateForMedia(media).catch(() => null),
-    getPlaybackProgressForMedia(media).catch(() => null),
-  ]);
-  const incomingResumeUpdatedAt = Number(media.updatedAt || 0);
-  const resumeUpdatedAt = resumeProgressAuthorityTimestamp(existingProgress, media);
+  return runSerializedForUpNextItem(media, async () => {
+    const [existingPlaystate, existingProgress] = await Promise.all([
+      getPlaystateForMedia(media).catch(() => null),
+      getPlaybackProgressForMedia(media).catch(() => null),
+    ]);
+    const incomingResumeUpdatedAt = Number(media.updatedAt || 0);
+    const resumeUpdatedAt = resumeProgressAuthorityTimestamp(existingProgress, media);
 
-  // After an authoritative restore, ignore resume positions whose app-side timestamp predates
-  // the restore â€” they are pre-restore state the backup has already superseded.
-  const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
-  if (lastRestoreAt && incomingResumeUpdatedAt > 0 && incomingResumeUpdatedAt <= lastRestoreAt) {
-    logResumeSkip(logger, media, "pre-restore resume position");
-    return false;
-  }
-
-  const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, resumeUpdatedAt);
-  if (playstateBlockReason) {
-    // Reject this stale candidate, but do not let it erase a newer position
-    // already stored in Plembfin. Only canonical state that also outranks the
-    // stored row is allowed to clear that row.
-    if (isAuthoritativeRestoreActive()) return false;
-    if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
-      await deletePlaybackProgress(media).catch(() => null);
+    // After an authoritative restore, ignore resume positions whose app-side timestamp predates
+    // the restore — they are pre-restore state the backup has already superseded.
+    const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
+    if (lastRestoreAt && incomingResumeUpdatedAt > 0 && incomingResumeUpdatedAt <= lastRestoreAt) {
+      logResumeSkip(logger, media, "pre-restore resume position");
+      return false;
     }
-    logResumeSkip(logger, media, playstateBlockReason);
-    return false;
-  }
 
-  const progressUpdatedAt = Number(existingProgress?.updated_at || 0);
+    const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, resumeUpdatedAt);
+    if (playstateBlockReason) {
+      // Reject this stale candidate, but do not let it erase a newer position
+      // already stored in Plembfin. Only canonical state that also outranks the
+      // stored row is allowed to clear that row.
+      if (isAuthoritativeRestoreActive()) return false;
+      if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
+        await deletePlaybackProgress(media).catch(() => null);
+      }
+      logResumeSkip(logger, media, playstateBlockReason);
+      return false;
+    }
 
-  if (existingProgress && incomingResumeUpdatedAt <= 0 && resumePositionUnchanged(existingProgress, media)) {
-    logResumeSkip(logger, media, "unchanged resume progress without timestamp");
-    return false;
-  }
+    const progressUpdatedAt = Number(existingProgress?.updated_at || 0);
 
-  if (existingProgress && incomingResumeUpdatedAt > 0 && progressUpdatedAt >= incomingResumeUpdatedAt) {
-    logResumeSkip(logger, media, "stale resume progress");
-    return false;
-  }
+    if (existingProgress && incomingResumeUpdatedAt <= 0 && resumePositionUnchanged(existingProgress, media)) {
+      logResumeSkip(logger, media, "unchanged resume progress without timestamp");
+      return false;
+    }
 
-  const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
-  if (isAuthoritativeRestoreActive()) return false;
-  await upsertPlaybackProgress({
-    ...progressRecord,
-    sync_dispatch_telemetry: buildProgressTelemetry(media, {
-      skipped: false,
-      status: "pending",
-      details: "Resume propagation queued from server continue-watching list",
-      targetStates: [],
-    }),
-  }).catch((error) => {
-    logger(`Resume Sync: failed to store progress for ${media.title}: ${error.message}`);
+    if (existingProgress && incomingResumeUpdatedAt > 0 && progressUpdatedAt >= incomingResumeUpdatedAt) {
+      logResumeSkip(logger, media, "stale resume progress");
+      return false;
+    }
+
+    const dismissalGuard = guardPlaybackProgressAgainstDismissal(media, {
+      sourceUpdatedAt: incomingResumeUpdatedAt,
+      hasRealProgress: true,
+    });
+    if (!dismissalGuard.allowed) {
+      logResumeSkip(logger, media, `dismissed (${dismissalGuard.reason})`);
+      return false;
+    }
+
+    const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
+    if (isAuthoritativeRestoreActive()) return false;
+    await upsertPlaybackProgress({
+      ...progressRecord,
+      sync_dispatch_telemetry: buildProgressTelemetry(media, {
+        skipped: false,
+        status: "pending",
+        details: "Resume propagation queued from server continue-watching list",
+        targetStates: [],
+      }),
+    }).catch((error) => {
+      logger(`Resume Sync: failed to store progress for ${media.title}: ${error.message}`);
+    });
+
+    let summary;
+    try {
+      summary = await syncMediaProgress(media, config, loopStore);
+    } catch (error) {
+      summary = {
+        status: "error",
+        details: `Resume propagation failed: ${error.message || String(error)}`,
+        skipped: false,
+        targetStates: [],
+      };
+    }
+
+    await updatePlaybackProgressTelemetry(progressRecord, buildProgressTelemetry(media, summary)).catch(() => null);
+    await recordSyncHistory(media, summary, "progress");
+    clearResumeOutcome(media);
+    logger(`Resume Sync: ${media.title} from ${media.source} -> ${summary.status}`);
+    return summary.status === "success" || summary.status === "partial";
   });
-
-  let summary;
-  try {
-    summary = await syncMediaProgress(media, config, loopStore);
-  } catch (error) {
-    summary = {
-      status: "error",
-      details: `Resume propagation failed: ${error.message || String(error)}`,
-      skipped: false,
-      targetStates: [],
-    };
-  }
-
-  await updatePlaybackProgressTelemetry(progressRecord, buildProgressTelemetry(media, summary)).catch(() => null);
-  await recordSyncHistory(media, summary, "progress");
-  clearResumeOutcome(media);
-  logger(`Resume Sync: ${media.title} from ${media.source} -> ${summary.status}`);
-  return summary.status === "success" || summary.status === "partial";
 }
 
 function providerLibraryEnforced(config = {}, provider = "", conn = null) {
@@ -402,7 +435,56 @@ async function fetchCombinedProviderFeed(provider, feedKind, connections, config
   return { entries, providerConfig: firstSuccessConn || connections[0] || config?.[provider] };
 }
 
-async function syncRecentlyResumableFromPlex(config, loopStore, logger = console.log) {
+async function processRemovalCandidateBatches(batches, config, logger = console.log) {
+  if (!batches.length || config?.upNextSync?.enabled === false || isAuthoritativeRestoreActive()) return;
+  for (const { provider, conn, candidates } of batches) {
+    const { confirmed } = await corroborateRemovalCandidates({ provider, conn, candidates, config }).catch(() => ({ confirmed: [] }));
+    for (const item of confirmed) {
+      await applyConfirmedContinueWatchingRemoval({ ...item, config, logger, dispatchNow: true, lane: "sync" })
+        .catch((error) => logger(`Continue watching removal sync error (${provider}): ${error?.message || error}`));
+    }
+  }
+}
+
+async function withScheduledNativeResumeSnapshot(provider, conn, config, endpoint, fetchItems, { onCandidates = null } = {}) {
+  if (config?.upNextSync?.enabled === false) return fetchItems(null);
+  const providerConfig = conn || config?.[provider] || {};
+  const library = providerLibrarySelectionForConn(config, provider, providerConfig);
+  let accountId = provider === "plex"
+    ? String(providerConfig.accountId || providerConfig.remoteUserId || "")
+    : String(providerConfig.userId || providerConfig.profileId || providerConfig.remoteUserId || "");
+  if (provider === "plex" && !accountId) {
+    try {
+      const { resolvePlexAccountId } = await import("./utils/plexClient.js");
+      accountId = String(await resolvePlexAccountId(providerConfig) ?? "");
+    } catch { /* use the token fingerprint below when account resolution is unavailable */ }
+  }
+  if (provider === "plex" && !accountId) {
+    accountId = `token:${crypto.createHash("sha256").update(String(providerConfig.token || "")).digest("hex")}`;
+  }
+  let server = String(providerConfig.serverId || "");
+  if (!server) {
+    try {
+      const url = new URL(String(providerConfig.baseUrl || ""));
+      server = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+    } catch { server = "unknown-server"; }
+  }
+  return fetchWithUpNextRemovalSnapshot({
+    provider,
+    connectionId: String(providerConfig.connectionId || `legacy:${provider}`),
+    scope: {
+      accountId: accountId || "unknown-account",
+      server,
+      librarySelection: [...(library.selectedIds || [])].map(String).sort(),
+      endpoint,
+    },
+    fetchItems,
+    extractItemMeta: (rawItem) => extractSnapshotItemMeta(provider, rawItem),
+    onCandidates,
+  });
+}
+
+async function syncRecentlyResumableFromPlex(config, loopStore, logger = console.log, { waitForPropagationGate = null } = {}) {
   if (!watchedPlayedSyncEnabled()) {
     logger("Plex resume library sync is disabled.");
     return 0;
@@ -414,6 +496,7 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
   try {
     const { fetchPlexContinueWatchingItems } = await import("./utils/plexClient.js");
     let combinedEntries = [];
+    const pendingCandidateBatches = [];
     await fetchAndRecordUpNextFeed(
       "plex",
       "resume",
@@ -423,15 +506,26 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
           "resume",
           connections,
           config,
-          async (conn) => (await fetchPlexContinueWatchingItems(conn, { limit: 0 })).filter((item) => !isPlexLocalOnly(item)),
+          async (conn) => withScheduledNativeResumeSnapshot(
+            "plex",
+            conn,
+            config,
+            "/hubs/continueWatching",
+            (onNativeSnapshot) => fetchPlexContinueWatchingItems(conn, { limit: 0, onNativeSnapshot }),
+            { onCandidates: (candidates) => pendingCandidateBatches.push({ provider: "plex", conn, candidates }) },
+          )
+            .then((items) => items.filter((item) => !isPlexLocalOnly(item))),
           logger,
         );
         combinedEntries = result.entries;
+        await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
         return combinedEntries.map((entry) => entry.item);
       },
       logger,
       connections[0],
     );
+    await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
+    if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
     const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Plex: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     for (const { item, conn } of propagationItems) {
@@ -444,7 +538,7 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
   return syncedCount;
 }
 
-async function syncRecentlyResumableFromEmby(config, loopStore, logger = console.log) {
+async function syncRecentlyResumableFromEmby(config, loopStore, logger = console.log, { waitForPropagationGate = null } = {}) {
   if (!watchedPlayedSyncEnabled()) {
     logger("Emby resume library sync is disabled.");
     return 0;
@@ -457,6 +551,7 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
     const { fetchEmbyResumableItems } = await import("./utils/embyClient.js");
     const { normalizeProviderIds } = await import("./utils/parsers.js");
     let combinedEntries = [];
+    const pendingCandidateBatches = [];
     await fetchAndRecordUpNextFeed(
       "emby",
       "resume",
@@ -466,15 +561,33 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
           "resume",
           connections,
           config,
-          (conn) => fetchEmbyResumableItems(conn, { limit: 0 }),
+          (conn) => withScheduledNativeResumeSnapshot(
+            "emby",
+            conn,
+            config,
+            `/Users/${conn.userId}/Items/Resume`,
+            (onNativeSnapshot) => fetchEmbyResumableItems(conn, { limit: 0, onNativeSnapshot }),
+            { onCandidates: (candidates) => pendingCandidateBatches.push({ provider: "emby", conn, candidates }) },
+          ),
           logger,
         );
         combinedEntries = result.entries;
+        await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
+        combinedEntries = combinedEntries.filter(({ item, conn }) => {
+          if (!item?._plektFromEmbyFallback) return true;
+          const media = mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds, conn);
+          const connId = conn?.connectionId || "legacy:emby";
+          if (!wasHiddenOnConnectionAfter("emby", connId, media, Number(media?.updatedAt || 0))) return true;
+          logger(`Emby: skipping stale IsResumable fallback ghost for "${media?.title || item?.Name || item?.Id}" (hidden after last play).`);
+          return false;
+        });
         return combinedEntries.map((entry) => entry.item);
       },
       logger,
       connections[0],
     );
+    await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
+    if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
     const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Emby: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     for (const { item, conn } of propagationItems) {
@@ -487,7 +600,7 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
   return syncedCount;
 }
 
-async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = console.log) {
+async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = console.log, { waitForPropagationGate = null } = {}) {
   if (!watchedPlayedSyncEnabled()) {
     logger("Jellyfin resume library sync is disabled.");
     return 0;
@@ -500,6 +613,7 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
     const { fetchJellyfinResumableItems } = await import("./utils/jellyfinClient.js");
     const { normalizeProviderIds } = await import("./utils/parsers.js");
     let combinedEntries = [];
+    const pendingCandidateBatches = [];
     await fetchAndRecordUpNextFeed(
       "jellyfin",
       "resume",
@@ -509,15 +623,25 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
           "resume",
           connections,
           config,
-          (conn) => fetchJellyfinResumableItems(conn, { limit: 0 }),
+          (conn) => withScheduledNativeResumeSnapshot(
+            "jellyfin",
+            conn,
+            config,
+            `/Users/${conn.userId}/Items/Resume`,
+            (onNativeSnapshot) => fetchJellyfinResumableItems(conn, { limit: 0, onNativeSnapshot }),
+            { onCandidates: (candidates) => pendingCandidateBatches.push({ provider: "jellyfin", conn, candidates }) },
+          ),
           logger,
         );
         combinedEntries = result.entries;
+        await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
         return combinedEntries.map((entry) => entry.item);
       },
       logger,
       connections[0],
     );
+    await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
+    if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
     const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Jellyfin: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     for (const { item, conn } of propagationItems) {
@@ -624,13 +748,19 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   }
   await setRuntimeState({ lastCronExecution: Date.now() }).catch(() => null);
   const config = await loadMediaConfig();
+  if (config?.upNextSync?.enabled === false) {
+    try {
+      resetAllUpNextRemovalSnapshotContinuity();
+    } catch { /* snapshot continuity reset must not interrupt scheduled sync */ }
+  }
   const loopStore = createLoopStore();
 
   const plexActive = effectiveScheduledConnections(config, "plex").length > 0;
   const embyActive = effectiveScheduledConnections(config, "emby").length > 0;
   const jellyfinActive = effectiveScheduledConnections(config, "jellyfin").length > 0;
+  const siloActive = effectiveScheduledConnections(config, "silo").length > 0;
 
-  const hasConfiguredSources = plexActive || embyActive || jellyfinActive;
+  const hasConfiguredSources = plexActive || embyActive || jellyfinActive || siloActive;
 
   if (!hasConfiguredSources) {
     logger("Scheduled Sync: skipped; no active configured media servers were found.");
@@ -642,13 +772,36 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   let plexSynced = 0;
   let embySynced = 0;
   let jellyfinSynced = 0;
+  let siloSynced = 0;
   let plexResumeSynced = 0;
   let embyResumeSynced = 0;
   let jellyfinResumeSynced = 0;
+  let siloResumeSynced = 0;
+  let siloWritebacksFlushed = 0;
+  let siloReconciled = 0;
   let embyNextUpFetched = 0;
   let jellyfinNextUpFetched = 0;
   let availabilityRepairs = 0;
   let manualSynced = 0;
+
+  if (siloActive) {
+    try {
+      const flushRes = await flushDeferredSiloWritebacks(config);
+      siloWritebacksFlushed = Number(flushRes?.uncertainConfirmed || 0)
+        + Number(flushRes?.uncertainRetried || 0)
+        + Number(flushRes?.deferredReplayed || 0);
+    } catch (error) {
+      logger(`Scheduled Sync ERROR: Silo writeback flush failed: ${error.message}`);
+    }
+    try {
+      trace("Scheduled Sync: checking Silo playback history...");
+      const playbackRes = await syncSiloPlaybackHistory(config, loopStore, { logger });
+      siloSynced += Number(playbackRes?.recorded || 0);
+      siloResumeSynced += Number(playbackRes?.partialProgress || 0);
+    } catch (error) {
+      logger(`Scheduled Sync ERROR: Silo playback sync failed: ${error.message}`);
+    }
+  }
 
   const cadence = catchupCadence();
   const shouldRunCatchup = forceCatchup || !cadence.lastCatchupSyncAt || (Date.now() - cadence.lastCatchupSyncAt >= CATCHUP_SYNC_INTERVAL_MS);
@@ -703,6 +856,54 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           logger(`Scheduled Sync ERROR: Jellyfin sync failed: ${error.message}`);
         }
       })() : Promise.resolve(),
+      siloActive ? (async () => {
+        try {
+          trace("Scheduled Sync: reconciling Silo profile watch state...");
+          const reconcileRes = await reconcileSiloState(config, loopStore, {
+            logger,
+            processRemovalCandidates: config?.upNextSync?.enabled !== false,
+            ...(config?.upNextSync?.enabled === false ? {} : {
+              onNativeResumeSnapshotStart: ({ connectionId, serverId, baseUrl, profileId, scopedLibraryIds, homeSectionId, onCandidates }) => {
+                let server = String(serverId || "");
+                if (!server) {
+                  try {
+                    const url = new URL(String(baseUrl || ""));
+                    server = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+                  } catch { server = "unknown-server"; }
+                }
+                return createUpNextRemovalSnapshotRecorder({
+                  provider: "silo",
+                  connectionId: String(connectionId || ""),
+                  scope: {
+                    accountId: String(profileId || "unknown-profile"),
+                    server,
+                    librarySelection: [...(scopedLibraryIds || [])].map(String).sort(),
+                    homeSectionId: String(homeSectionId || "unresolved"),
+                    endpoint: homeSectionId && homeSectionId !== "unresolved"
+                      ? `/api/v2/home/sections/${encodeURIComponent(String(homeSectionId))}/items`
+                      : "/api/v2/home/layout",
+                  },
+                  extractItemMeta: (rawItem) => extractSnapshotItemMeta("silo", rawItem),
+                  onCandidates,
+                });
+              },
+            }),
+          });
+          for (const entry of Array.isArray(reconcileRes?.connections) ? reconcileRes.connections : []) {
+            if (entry?.ok === false && config?.upNextSync?.enabled !== false) {
+              try { resetUpNextRemovalSnapshotContinuity({ provider: "silo", connectionId: entry.connectionId }); }
+              catch { /* removal snapshot bookkeeping must not interrupt scheduled reconciliation */ }
+            }
+            siloReconciled += Number(entry?.stats?.watchedApplied || 0)
+              + Number(entry?.stats?.unwatchedApplied || 0)
+              + Number(entry?.stats?.reviewsQueued || 0);
+            siloResumeSynced += Number(entry?.stats?.progressUpdated || 0)
+              + Number(entry?.stats?.progressCleared || 0);
+          }
+        } catch (error) {
+          logger(`Scheduled Sync ERROR: Silo state reconcile failed: ${error.message}`);
+        }
+      })() : Promise.resolve(),
     ]);
 
     // A bulk library refresh usually creates provider items with an unplayed
@@ -726,21 +927,47 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
       }
     }
 
+    // Phase barrier: let every active provider finish reading its native
+    // Continue Watching / Resume rail and committing confirmed removals before
+    // any provider propagates positive resume progress (preventing a faster
+    // peer feed from re-pushing stale progress and unhiding a just-removed item).
+    let releaseResumePropagation = () => {};
+    const resumePropagationGate = new Promise((resolve) => { releaseResumePropagation = resolve; });
+    const resumeDetectionDone = { plex: !plexActive, emby: !embyActive, jellyfin: !jellyfinActive };
+    const markResumeDetectionDone = (providerKey) => {
+      resumeDetectionDone[providerKey] = true;
+      if (resumeDetectionDone.plex && resumeDetectionDone.emby && resumeDetectionDone.jellyfin) {
+        releaseResumePropagation();
+      }
+    };
+    const waitForAllResumeRemovals = (providerKey) => {
+      markResumeDetectionDone(providerKey);
+      return resumePropagationGate;
+    };
+
     await Promise.all([
       plexActive ? (async () => {
         try {
           trace("Scheduled Sync: checking Plex continue watching...");
-          plexResumeSynced = await syncRecentlyResumableFromPlex(config, loopStore, logger);
+          plexResumeSynced = await syncRecentlyResumableFromPlex(config, loopStore, logger, {
+            waitForPropagationGate: () => waitForAllResumeRemovals("plex"),
+          });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Plex resume sync failed: ${error.message}`);
+        } finally {
+          markResumeDetectionDone("plex");
         }
       })() : Promise.resolve(),
       embyActive ? (async () => {
         try {
           trace("Scheduled Sync: checking Emby continue watching...");
-          embyResumeSynced = await syncRecentlyResumableFromEmby(config, loopStore, logger);
+          embyResumeSynced = await syncRecentlyResumableFromEmby(config, loopStore, logger, {
+            waitForPropagationGate: () => waitForAllResumeRemovals("emby"),
+          });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Emby resume sync failed: ${error.message}`);
+        } finally {
+          markResumeDetectionDone("emby");
         }
         try {
           trace("Scheduled Sync: checking Emby next up...");
@@ -752,9 +979,13 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
       jellyfinActive ? (async () => {
         try {
           trace("Scheduled Sync: checking Jellyfin continue watching...");
-          jellyfinResumeSynced = await syncRecentlyResumableFromJellyfin(config, loopStore, logger);
+          jellyfinResumeSynced = await syncRecentlyResumableFromJellyfin(config, loopStore, logger, {
+            waitForPropagationGate: () => waitForAllResumeRemovals("jellyfin"),
+          });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Jellyfin resume sync failed: ${error.message}`);
+        } finally {
+          markResumeDetectionDone("jellyfin");
         }
         try {
           trace("Scheduled Sync: checking Jellyfin Next Up...");
@@ -773,6 +1004,14 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     logger(`Scheduled Sync ERROR: Manual queue sync failed: ${error.message}`);
   }
 
+  if (config?.upNextSync?.enabled !== false) {
+    try {
+      await processPendingUpNextRemovalJobs(config, { logger, forceRetry: forceCatchup, lane: "sync" });
+    } catch (error) {
+      logger(`Scheduled Sync ERROR: Continue watching removal retry failed: ${error.message}`);
+    }
+  }
+
   // Live-session polling itself (fetch Plex/Emby/Jellyfin sessions, reconcile against
   // live_tracking_cache, process any session that dropped out) now runs continuously on
   // its own faster, activity-adaptive timer - liveSessionPoller.js, started alongside
@@ -781,7 +1020,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   // benefit, so this tick only reads the cache it already keeps current for bookkeeping.
   const liveSessionSnapshot = await loadLiveTrackingCache({ includeCompleted: false }).catch(() => []);
 
-  const totalSynced = plexSynced + embySynced + jellyfinSynced + availabilityRepairs + plexResumeSynced + embyResumeSynced + jellyfinResumeSynced + embyNextUpFetched + jellyfinNextUpFetched + manualSynced;
+  const totalSynced = plexSynced + embySynced + jellyfinSynced + siloSynced + siloReconciled + siloWritebacksFlushed + availabilityRepairs + plexResumeSynced + embyResumeSynced + jellyfinResumeSynced + siloResumeSynced + embyNextUpFetched + jellyfinNextUpFetched + manualSynced;
   const hasActivity = totalSynced > 0 || liveSessionSnapshot.length > 0 || shouldRunCatchup || upNextFailedFeedsRetried > 0;
 
   if (totalSynced > 0) {
@@ -789,7 +1028,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   }
 
   if (hasActivity) {
-    logger(`Scheduled Sync complete! Synced Plex: ${plexSynced}, Emby: ${embySynced}, Jellyfin: ${jellyfinSynced}, Library availability repairs: ${availabilityRepairs}, Resume Plex: ${plexResumeSynced}, Resume Emby: ${embyResumeSynced}, Resume Jellyfin: ${jellyfinResumeSynced}, Next Up Emby: ${embyNextUpFetched}, Next Up Jellyfin: ${jellyfinNextUpFetched}, Failed Up Next feeds retried: ${upNextFailedFeedsRetried}, Manual: ${manualSynced}`);
+    logger(`Scheduled Sync complete! Synced Plex: ${plexSynced}, Emby: ${embySynced}, Jellyfin: ${jellyfinSynced}, Silo: ${siloSynced} (reconciled: ${siloReconciled}, writebacks flushed: ${siloWritebacksFlushed}), Library availability repairs: ${availabilityRepairs}, Resume Plex: ${plexResumeSynced}, Resume Emby: ${embyResumeSynced}, Resume Jellyfin: ${jellyfinResumeSynced}, Resume Silo: ${siloResumeSynced}, Next Up Emby: ${embyNextUpFetched}, Next Up Jellyfin: ${jellyfinNextUpFetched}, Failed Up Next feeds retried: ${upNextFailedFeedsRetried}, Manual: ${manualSynced}`);
   }
   return {
     didWork: hasActivity,
@@ -801,10 +1040,14 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     plexHistorySynced: plexSynced,
     embyHistorySynced: embySynced,
     jellyfinHistorySynced: jellyfinSynced,
+    siloHistorySynced: siloSynced,
+    siloReconciled,
+    siloWritebacksFlushed,
     availabilityRepairs,
     plexResumeSynced,
     embyResumeSynced,
     jellyfinResumeSynced,
+    siloResumeSynced,
     embyNextUpFetched,
     jellyfinNextUpFetched,
     upNextFailedFeedsRetried,

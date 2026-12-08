@@ -24,7 +24,12 @@ import {
 import { createLoopStore } from "../utils/loopStore.js";
 import { syncMediaPlaystate } from "../utils/syncOrchestrator.js";
 import { applyUnwatchedTransition } from "../utils/watchStateTransitions.js";
-import { buildLibrarySkipDiagnostic, LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "../utils/librarySelection.js";
+import {
+  buildLibrarySkipDiagnostic,
+  LIBRARY_MONITORING_PROVIDERS,
+  resolveItemLibraryMembership,
+  summarizeManualWatchReviewLibraryBlocks,
+} from "../utils/librarySelection.js";
 import { buildWatchProvenance, provenanceTelemetryLines } from "../utils/watchProvenance.js";
 import { isoDateTime, resolveWatchImportDate } from "../utils/watchDates.js";
 import {
@@ -54,6 +59,17 @@ function visiblePendingReviews(reviews = []) {
   return reviews.filter((review) => !inFlightBulkReviewIds.has(String(review.id)));
 }
 
+function libraryDecisionBlock(review, config) {
+  return summarizeManualWatchReviewLibraryBlocks([review], config)[0] || null;
+}
+
+function reviewWithDecisionBlock(review, config) {
+  const block = libraryDecisionBlock(review, config);
+  return block
+    ? { ...review, decision_blocked: true, decision_block_status: block.status, decision_block_reason: block.reason }
+    : { ...review, decision_blocked: false };
+}
+
 function enqueueBulkReviewBatch(entries = []) {
   for (const entry of entries) inFlightBulkReviewIds.add(String(entry.id));
   const run = bulkReviewQueueTail.catch(() => {}).then(async () => {
@@ -63,6 +79,10 @@ function enqueueBulkReviewBatch(entries = []) {
         const current = getManualWatchReview(key);
         if (!current || current.status !== "pending") continue;
         if (current.review_kind === "episode_order_conflict") continue;
+        if (entry.action === "remove") {
+          setManualWatchReviewStatus(key, "dismissed", "orphaned_source_removed");
+          continue;
+        }
         if (current.review_kind === "source_mismatch") {
           if (entry.action === "dismiss") setManualWatchReviewStatus(key, "dismissed", "source_mismatch");
           continue;
@@ -757,6 +777,11 @@ export async function handleManualWatchReview(req, res, path) {
     const pendingReviews = visiblePendingReviews(forceRefresh
       ? listPendingManualWatchReviews({ includeWatchContext: !summaryOnly })
       : listPendingManualWatchReviewsCached({ includeWatchContext: !summaryOnly }));
+    const config = summaryOnly ? null : await loadMediaConfig();
+    const decisionBlocks = summaryOnly
+      ? []
+      : summarizeManualWatchReviewLibraryBlocks(pendingReviews, config);
+    const annotatedReviews = summaryOnly ? [] : pendingReviews.map((review) => reviewWithDecisionBlock(review, config));
     return sendJson(res, {
       ok: true,
       // `count` is the number of logical decisions shown in the UI. Keep the
@@ -770,7 +795,8 @@ export async function handleManualWatchReview(req, res, path) {
       // the ids to subtract only those the server still reports, otherwise a
       // decided review cancels out a newly flagged one.
       ...(summaryOnly ? { ids: pendingReviews.map((review) => String(review.id)) } : {}),
-      reviews: summaryOnly ? [] : pendingReviews,
+      reviews: annotatedReviews,
+      decisionBlocks,
     }, 200, { "Cache-Control": "no-store" });
   }
   if (req.method !== "POST") return methodNotAllowed(res);
@@ -783,7 +809,7 @@ export async function handleManualWatchReview(req, res, path) {
     }
     const body = await readJson(req);
     const defaultAction = String(body.action || "approve").trim().toLowerCase();
-    if (!["approve", "dismiss"].includes(defaultAction)) {
+    if (!["approve", "dismiss", "remove"].includes(defaultAction)) {
       return sendJson(res, { ok: false, error: "Bulk review action is invalid" }, 400);
     }
     const rawItems = Array.isArray(body.items) ? body.items : [];
@@ -795,17 +821,21 @@ export async function handleManualWatchReview(req, res, path) {
     }
     const seen = new Set();
     const entries = [];
+    const reviewConfig = defaultAction === "remove" || rawItems.some((item) => String(item?.action || "").trim().toLowerCase() === "remove")
+      ? await loadMediaConfig()
+      : null;
     for (const raw of rawItems) {
       const itemId = String(raw?.id || "").trim();
       if (!itemId || seen.has(itemId)) continue;
       seen.add(itemId);
       const itemAction = String(raw?.action || defaultAction).trim().toLowerCase();
-      if (!["approve", "dismiss"].includes(itemAction)) {
+      if (!["approve", "dismiss", "remove"].includes(itemAction)) {
         return sendJson(res, { ok: false, error: "Bulk review item action is invalid" }, 400);
       }
       const review = getManualWatchReview(itemId);
       if (!review || review.status !== "pending") continue;
       if (review.review_kind === "episode_order_conflict") continue;
+      if (itemAction === "remove" && !libraryDecisionBlock(review, reviewConfig)) continue;
       entries.push({
         id: itemId,
         action: itemAction,
@@ -825,10 +855,25 @@ export async function handleManualWatchReview(req, res, path) {
       reviewCount: pendingReviews.length,
     }, 202, { "Cache-Control": "no-store" });
   }
-  if (!id || !["approve", "dismiss", "defer", "episode-order-preview", "episode-order-repair"].includes(action)) return sendJson(res, { error: "Review action is invalid" }, 400);
+  if (!id || !["approve", "dismiss", "remove", "defer", "episode-order-preview", "episode-order-repair"].includes(action)) return sendJson(res, { error: "Review action is invalid" }, 400);
 
   const review = getManualWatchReview(id);
   if (!review) return sendJson(res, { error: "Manual watch review not found" }, 404);
+  if (action === "remove") {
+    if (review.status !== "pending") return sendJson(res, { error: "Only pending reviews can be removed." }, 409);
+    if (review.review_kind === "episode_order_conflict") return sendJson(res, { error: "Episode-order reviews cannot be removed here." }, 400);
+    const config = await loadMediaConfig();
+    const block = libraryDecisionBlock(review, config);
+    if (!block) return sendJson(res, { error: "This review is not blocked by its current library selection, so it cannot be removed." }, 409);
+    const current = getManualWatchReview(id);
+    if (!current || current.status !== "pending") return sendJson(res, { error: "This review has already been decided." }, 409);
+    const updated = setManualWatchReviewStatus(id, "dismissed", "orphaned_source_removed");
+    const pendingReviews = visiblePendingReviews(listPendingManualWatchReviews({ includeWatchContext: false }));
+    return sendJson(res, {
+      ok: true, id, status: "dismissed", action: "removed", review: updated,
+      count: countPendingManualWatchReviewItems(pendingReviews), reviewCount: pendingReviews.length,
+    }, 200, { "Cache-Control": "no-store" });
+  }
   if (review.review_kind === "episode_order_conflict") {
     try {
       const { previewEpisodeOrderConflict, repairEpisodeOrderConflict } = await import("../utils/episodeOrderConflict.js");

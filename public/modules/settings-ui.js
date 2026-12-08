@@ -7,7 +7,7 @@ import { escapeHtml, escapeAttribute, serviceIconMarkup, trapDialogKey } from ".
 
 const CONFIGURED_PLACEHOLDER = "Configured - enter a new key to replace it";
 
-function closeSettingsModals() {
+export function closeSettingsModals() {
   document.querySelectorAll(".settings-modal-overlay").forEach((el) => {
     if (typeof el._settingsClose === "function") el._settingsClose();
     else el.remove();

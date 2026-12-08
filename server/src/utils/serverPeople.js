@@ -3,6 +3,7 @@
 // server". Always reads the administrator's own configuration, whatever user
 // context is active. Results never carry a URL, key or token; errors are
 // replaced with fixed, plain messages so a raw upstream error cannot leak one.
+import { randomBytes, scryptSync } from "node:crypto";
 import { loadMediaConfig } from "./configStore.js";
 import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { fetchWithTimeout } from "./outbound.js";
@@ -10,13 +11,18 @@ import { jellyfinAuthHeaders } from "./jellyfinAuth.js";
 import { createTautulliClient } from "./tautulliClient.js";
 import { runAsAdmin } from "./userContext.js";
 import { listLinks } from "./userLinks.js";
+import { fetchSiloPaged, fetchSiloServerIdentity } from "./siloClient.js";
 
 const PROVIDER_LABELS = { emby: "Emby", jellyfin: "Jellyfin" };
 let fetcher = fetchWithTimeout;
+const siloDirectories = new Map();
+const siloDirectoryFingerprintKey = randomBytes(32);
+const SILO_DIRECTORY_TTL_MS = 60_000;
 
 // Test hook: replace the outbound fetch used here.
 export function __setServerPeopleFetcher(fn) {
   fetcher = fn || fetchWithTimeout;
+  siloDirectories.clear();
 }
 
 function peopleError(code, message) {
@@ -107,6 +113,16 @@ export async function loadAdminServerConfig() {
 
   const embyServers = embyLikeList("emby");
   const jellyfinServers = embyLikeList("jellyfin");
+  const siloServers = effective.filter((entry) => entry.provider === "silo" && entry.configured && entry.serverId)
+    .map((entry) => ({
+      configured: true,
+      connectionId: entry.connectionId,
+      baseUrl: entry.baseUrl,
+      serverId: entry.serverId,
+      serverName: entry.serverName,
+      ownUserId: entry.profileId,
+      monitoringApiKey: entry.monitoringApiKey,
+    }));
   const tautulli = config?.tautulli || {};
   return {
     emby: embyServers[0] || emptyAdminEmbyLike("emby"),
@@ -116,10 +132,64 @@ export async function loadAdminServerConfig() {
       emby: embyServers,
       jellyfin: jellyfinServers,
       plex: plexList,
+      silo: siloServers,
     },
     tautulli: { configured: Boolean(tautulli.baseUrl && tautulli.apiKey && !tautulli.disabled), baseUrl: tautulli.baseUrl || "", apiKey: tautulli.apiKey || "" },
     publicBaseUrl: config?.publicBaseUrl || "",
   };
+}
+
+async function listSiloPeople(section, ownProfiles, linksByKey) {
+  const { connectionId, serverId, serverName, baseUrl, monitoringApiKey } = section;
+  const column = { configured: true, connectionId, serverId, serverName, people: [] };
+  if (!monitoringApiKey) {
+    return { ...column, error: peopleError("NEEDS_SILO_MONITORING_KEY", "Add a Silo monitoring key to list household profiles.") };
+  }
+  const opts = { fetchImpl: fetcher, lane: "interactive" };
+  const signature = scryptSync(`${baseUrl}\0${monitoringApiKey}`, siloDirectoryFingerprintKey, 32).toString("hex");
+  const applyLocalLinks = (people) => people.map((person) => ({
+    ...person,
+    connectionId,
+    serverName,
+    ownConnection: ownProfiles.has(person.remoteUserId),
+    linkedUser: linksByKey.get(`silo\0${serverId}\0${person.remoteUserId}`)?.username || "",
+  }));
+  const cached = siloDirectories.get(serverId);
+  if (cached?.signature === signature && cached.expiresAt > Date.now()) {
+    return { ...column, people: applyLocalLinks(cached.people) };
+  }
+  try {
+    const identity = await fetchSiloServerIdentity(baseUrl, monitoringApiKey, opts);
+    if (identity.serverId !== serverId) {
+      return { ...column, error: peopleError("SERVER_ID_CHANGED", "Reconnect this Silo server before listing profiles.") };
+    }
+    const accounts = await fetchSiloPaged(baseUrl, monitoringApiKey, { ...opts, path: "/api/v2/admin/users", query: { limit: 200 } });
+    for (const account of accounts.items) {
+      const remoteAccountId = String(account?.id || "");
+      if (!remoteAccountId) continue;
+      const { items } = await fetchSiloPaged(baseUrl, monitoringApiKey, { ...opts, path: `/api/v2/admin/users/${encodeURIComponent(remoteAccountId)}/profiles` });
+      for (const profile of items) {
+        const remoteUserId = String(profile?.id || "");
+        if (!remoteUserId) continue;
+        column.people.push({
+          provider: "silo", serverId, remoteUserId, remoteAccountId,
+          remoteUsername: String(profile.name || remoteUserId),
+          accountName: String(account.username || remoteAccountId),
+          disabled: account.disabled === true || account.is_disabled === true || account.enabled === false,
+        });
+      }
+    }
+    siloDirectories.set(serverId, { signature, people: column.people, expiresAt: Date.now() + SILO_DIRECTORY_TTL_MS });
+    return { ...column, people: applyLocalLinks(column.people) };
+  } catch (error) {
+    if (error?.status === 429) {
+      return { ...column, people: [], error: peopleError("SILO_RATE_LIMITED", "Silo is limiting directory requests. Wait a minute and try again.") };
+    }
+    const forbidden = error?.status === 401 || error?.status === 403;
+    return { ...column, people: [], error: forbidden
+      ? peopleError("NEEDS_SILO_MONITORING_KEY", "Reconnect Silo with a key that has monitoring access.")
+      : peopleError("UNREACHABLE", "Plekt could not list the profiles on your Silo server.") };
+  }
 }
 
 async function getJson(url, headers) {
@@ -242,17 +312,25 @@ export async function loadServerPeople() {
   const embyConfigs = admin.servers?.emby?.length ? admin.servers.emby : (admin.emby?.configured ? [admin.emby] : []);
   const jellyfinConfigs = admin.servers?.jellyfin?.length ? admin.servers.jellyfin : (admin.jellyfin?.configured ? [admin.jellyfin] : []);
   const plexConfigs = admin.servers?.plex?.length ? admin.servers.plex : (admin.plex?.serverId ? [admin.plex] : []);
+  const siloConfigs = admin.servers.silo || [];
+  const siloByServer = new Map();
+  for (const section of siloConfigs) {
+    if (!siloByServer.get(section.serverId)?.monitoringApiKey) siloByServer.set(section.serverId, section);
+  }
 
-  const [embyResults, jellyfinResults, tautulli] = await Promise.all([
+  const [embyResults, jellyfinResults, tautulli, siloResults] = await Promise.all([
     Promise.all(embyConfigs.map((section) => listEmbyLikePeople("emby", section, linksByKey))),
     Promise.all(jellyfinConfigs.map((section) => listEmbyLikePeople("jellyfin", section, linksByKey))),
     listTautulliPeople(admin.tautulli, plexConfigs, linksByKey),
+    Promise.all([...siloByServer.values()].map((section) => listSiloPeople(section,
+      new Set(siloConfigs.filter((entry) => entry.serverId === section.serverId).map((entry) => entry.ownUserId)), linksByKey))),
   ]);
   const emby = aggregateEmbyLikePlatform(embyResults);
   const jellyfin = aggregateEmbyLikePlatform(jellyfinResults);
   const servers = [
     ...embyResults.map((entry) => ({ provider: "emby", ...entry })),
     ...jellyfinResults.map((entry) => ({ provider: "jellyfin", ...entry })),
+    ...siloResults.map((entry) => ({ provider: "silo", ...entry })),
   ];
-  return { emby, jellyfin, tautulli, servers };
+  return { emby, jellyfin, tautulli, silo: aggregateEmbyLikePlatform(siloResults), servers };
 }

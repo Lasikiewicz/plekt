@@ -9,15 +9,20 @@ import { runWithConcurrency } from "./concurrency.js";
 import { withSeriesIdentity } from "./seriesIdentity.js";
 import {
   collectServerWatchedItems,
-  configuredSyncServers,
+  configuredSyncServers, SYNC_SERVERS,
 } from "./forceSyncPlanner.js";
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
 import { syncCanonicalPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
 import {
   countWatchedPlaystateRows,
+  dedupeHistory,
   findWatchedByAnyMediaKey,
+  getCachedHistory,
+  getPlaystateForMedia,
   insertWatchRecord,
   invalidateHistoryDerivedCaches,
+  isPlektTrackedEpisodeRow,
+  isPlektTrackedWatchRow,
   listPlaybackProgressRowsForReplay,
   listWatchedPlaystateRowsForReplay,
   progressRowToMedia,
@@ -27,7 +32,7 @@ import {
   watchRowToMedia,
 } from "./dataRepo.js";
 
-const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
+const MEDIA_SERVERS = SYNC_SERVERS;
 // See the identical comment in mediaForceSync.js - per-item outbound calls
 // already run in parallel across targets and are throttled per-host by the
 // outbound governor, so this only shortens wall-clock time on a large library.
@@ -58,8 +63,8 @@ export function normalizeLibraryForceSyncRequest(input = {}) {
   const target = targetValue === "all" ? "" : targetValue;
 
   if (!FORCE_SYNC_MODES.includes(mode)) throw new Error("mode must be push or pull");
-  if (source && !MEDIA_SERVERS.includes(source)) throw new Error("source must be plex, emby, or jellyfin");
-  if (target && ![...MEDIA_SERVERS, "trakt"].includes(target)) throw new Error("target must be plex, emby, jellyfin, or trakt");
+  if (source && !MEDIA_SERVERS.includes(source)) throw new Error("source must be plex, emby, jellyfin, or silo");
+  if (target && ![...MEDIA_SERVERS, "trakt"].includes(target)) throw new Error("target must be plex, emby, jellyfin, silo, or trakt");
 
   return { title: "All media", type: "library", mode, source, target };
 }
@@ -123,14 +128,68 @@ function canonicalRowToPlannerMedia(row = {}) {
   };
 }
 
-async function listCanonicalWatchedItems(logger = () => {}, isCancelled = () => false) {
+// History rows can describe the same movie under different provider keys.
+// Join only identities connected by an actual shared ID, including bridges
+// carrying more than one ID. Do not merge unrelated same-title remakes.
+function enrichHistoryAliases(rows) {
+  const parents = rows.map((_, index) => index);
+  const root = (index) => {
+    while (parents[index] !== index) index = parents[index] = parents[parents[index]];
+    return index;
+  };
+  const seen = new Map();
+  rows.forEach((row, index) => {
+    for (const field of ["imdb_id", "tmdb_id", "tvdb_id"]) {
+      if (!row[field]) continue;
+      const coordinates = row.media_type === "episode" ? `:${row.season}:${row.episode}` : "";
+      const key = `${row.media_type}:${field}:${String(row[field]).toLowerCase()}${coordinates}`;
+      if (seen.has(key)) parents[root(index)] = root(seen.get(key));
+      else seen.set(key, index);
+    }
+  });
+  const groups = new Map();
+  rows.forEach((row, index) => {
+    const key = root(index);
+    const group = groups.get(key);
+    if (!group) { groups.set(key, { ...row }); return; }
+    for (const field of ["imdb_id", "tmdb_id", "tvdb_id"]) if (!group[field] && row[field]) group[field] = row[field];
+  });
+  // Resolve transitions only after bridged aliases use the same dedupe key.
+  // Otherwise an older watch under a TMDB key could survive an unwatch under
+  // the same TMDB key plus an IMDb key.
+  return rows.map((row, index) => {
+    const group = groups.get(root(index));
+    return { ...row, imdb_id: group.imdb_id, tmdb_id: group.tmdb_id, tvdb_id: group.tvdb_id };
+  });
+}
+
+export async function listCanonicalWatchedItems(logger = () => {}, isCancelled = () => false) {
   const total = await countWatchedPlaystateRows();
   const items = [];
+  const includedKeys = new Set();
   for (let offset = 0; offset < total; offset += CANONICAL_PAGE_SIZE) {
-    if (isCancelled()) break;
+    if (await isCancelled()) break;
     const rows = await listWatchedPlaystateRowsForReplay({ limit: CANONICAL_PAGE_SIZE, offset });
-    items.push(...rows.map(canonicalRowToPlannerMedia).filter((item) => item.type === "movie" || item.type === "episode"));
+    for (const row of rows) {
+      const current = await getPlaystateForMedia(watchRowToMedia(row, "manual"));
+      if (current?.state !== "watched" || includedKeys.has(current.media_key)) continue;
+      includedKeys.add(current.media_key);
+      const item = canonicalRowToPlannerMedia(current);
+      if (item.type === "movie" || item.type === "episode") items.push(item);
+    }
     if (rows.length < CANONICAL_PAGE_SIZE) break;
+  }
+  // Older imports may have history without a playstate pointer. Resolve each
+  // history identity against all playstate aliases before replaying it: an
+  // explicit unwatch must win over an older history entry.
+  if (!await isCancelled()) {
+    const history = dedupeHistory(enrichHistoryAliases((await getCachedHistory()).filter(isPlektTrackedEpisodeRow))).filter(isPlektTrackedWatchRow);
+    for (const row of history) {
+      if (await isCancelled()) break;
+      if (await getPlaystateForMedia(watchRowToMedia(row, "manual"))) continue;
+      const item = canonicalRowToPlannerMedia(row);
+      if (item.type === "movie" || item.type === "episode") items.push(item);
+    }
   }
   logger(`Plekt: loaded ${items.length} canonical watched item${items.length === 1 ? "" : "s"}.`);
   return items;
@@ -368,7 +427,7 @@ async function appendLibraryForceSyncProgressHistory(media, summary, requested) 
   }).catch(() => null);
 }
 
-async function syncOneLibraryItem(media, requested, config, loopStore, logger, settledTelemetry = null) {
+async function syncOneLibraryItem(media, requested, config, loopStore, logger, settledTelemetry = null, catalogCache = null) {
   const canonicalState = "watched";
   let record = await findWatchedByAnyMediaKey(media).catch(() => null);
   let inserted = false;
@@ -411,14 +470,14 @@ async function syncOneLibraryItem(media, requested, config, loopStore, logger, s
     ...(requested.target ? { syncTargets: [requested.target] } : {}),
   };
   logger(`[${requested.mode}] ${media.title}: sending watched state to ${requested.target || "all connected servers"}.`);
-  const summary = await syncCanonicalPlaystate(syncMedia, config, loopStore, canonicalState);
+  const summary = await syncCanonicalPlaystate(syncMedia, config, loopStore, canonicalState, { catalogCache });
   for (const target of summary.targetStates || []) {
     logger(`[${requested.mode}] ${media.title}: ${target.target || "target"} -> ${target.status}${target.detail ? ` (${target.detail})` : ""}.`);
   }
   return { record, inserted, summary };
 }
 
-async function syncOneLibraryProgressItem(media, requested, config, loopStore, logger) {
+async function syncOneLibraryProgressItem(media, requested, config, loopStore, logger, catalogCache = null) {
   if (requested.target === "trakt") {
     const detail = "Trakt is available for watched-state Push only; it does not accept resume positions.";
     logger(`[${requested.mode}] ${media.title}: ${detail}`);
@@ -427,7 +486,7 @@ async function syncOneLibraryProgressItem(media, requested, config, loopStore, l
   const syncMedia = requested.target ? { ...media, syncTargets: [requested.target] } : media;
   const positionMs = Number(media.positionMs ?? media.offsetMs ?? 0);
   logger(`[${requested.mode}] ${media.title}: sending resume position ${Math.round(positionMs / 1000)}s to ${requested.target || "all connected servers"}.`);
-  const summary = await syncMediaProgress(syncMedia, config, loopStore);
+  const summary = await syncMediaProgress(syncMedia, config, loopStore, { catalogCache });
   for (const target of summary.targetStates || []) {
     logger(`[${requested.mode}] ${media.title}: ${target.target || "target"} resume -> ${target.status}${target.detail ? ` (${target.detail})` : ""}.`);
   }
@@ -470,6 +529,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
     ? await collectPushItems(logger, now, isCancelled)
     : await collectLibraryItems(resolvedConfig, requested, now, logger);
   const loopStore = createLoopStore();
+  const siloCatalogCache = new Map();
   const results = [];
   let cancelled = Boolean(isCancelled()) || isAuthoritativeRestoreActive();
   let itemsCancellationLogged = false;
@@ -484,7 +544,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
       return;
     }
     try {
-      const { record, inserted, summary } = await syncOneLibraryItem(media, requested, resolvedConfig, loopStore, logger, settledTelemetry);
+      const { record, inserted, summary } = await syncOneLibraryItem(media, requested, resolvedConfig, loopStore, logger, settledTelemetry, siloCatalogCache);
       if (record?.id) {
         if (isAuthoritativeRestoreActive()) {
           cancelled = true;
@@ -536,7 +596,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
         return;
       }
       try {
-        const summary = await syncOneLibraryProgressItem(media, requested, resolvedConfig, loopStore, logger);
+        const summary = await syncOneLibraryProgressItem(media, requested, resolvedConfig, loopStore, logger, siloCatalogCache);
         if (isAuthoritativeRestoreActive()) {
           cancelled = true;
           return;

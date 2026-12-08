@@ -64,10 +64,12 @@ function makeMultiPlexConfig() {
 }
 
 test("provider labels and single-server vs multi-server Decision A4 labels", () => {
-  assert.deepEqual(MEDIA_SERVER_PROVIDERS, ["plex", "emby", "jellyfin"]);
+  assert.deepEqual(MEDIA_SERVER_PROVIDERS, ["plex", "emby", "jellyfin", "silo"]);
+  assert.equal(PROVIDER_LABELS.silo, "Silo");
   assert.equal(PROVIDER_LABELS.trakt, "Trakt");
   assert.equal(PROVIDER_LABELS.mdblist, "MDBList");
   assert.equal(providerDisplayName("jellyfin"), "Jellyfin");
+  assert.equal(providerDisplayName("silo"), "Silo");
   assert.equal(providerDisplayName("simkl"), "Simkl");
 
   const singleConfig = {
@@ -82,7 +84,7 @@ test("provider labels and single-server vs multi-server Decision A4 labels", () 
   assert.equal(formatServerLabel(singleConfig, { target: "jellyfin", connectionId: "jf-1", serverName: "Home JF" }), "Jellyfin");
 
   const multiConfig = makeMultiPlexConfig();
-  assert.deepEqual(countConnectionsByProvider(multiConfig), { plex: 2, emby: 1, jellyfin: 0 });
+  assert.deepEqual(countConnectionsByProvider(multiConfig), { plex: 2, emby: 1, jellyfin: 0, silo: 0 });
   assert.equal(hasMultipleConnectionsForProvider(multiConfig, "plex"), true);
   assert.equal(hasMultipleConnectionsForProvider(multiConfig, "emby"), false);
   assert.equal(formatServerLabel(multiConfig, "plex-home"), "Home Plex");
@@ -227,4 +229,65 @@ test("normalizeTargetDispatchStates parses sync_dispatch_json (object & string) 
 
   assert.deepEqual(normalizeTargetDispatchStates(multiConfig, null), []);
   assert.deepEqual(normalizeTargetDispatchStates(multiConfig, { sync_dispatch_json: "{invalid" }), []);
+});
+
+test("silo connections disambiguate multiple profiles on the same server and preserve metadata", () => {
+  const singleSilo = {
+    connections: {
+      "silo-1": {
+        connectionId: "silo-1",
+        provider: "silo",
+        url: "http://192.168.1.50:8080",
+        serverId: "silo-srv-1",
+        serverName: "Home Silo",
+        profileId: "prof-alice",
+        profileName: "Alice",
+        serverVersion: "0.9.4",
+        hasApiKey: true,
+        hasMonitoringKey: true,
+        capabilities: { watchedSync: false, supportsMonitoringKey: true },
+      },
+    },
+  };
+  assert.deepEqual(countConnectionsByProvider(singleSilo), { plex: 0, emby: 0, jellyfin: 0, silo: 1 });
+  assert.equal(formatServerLabel(singleSilo, "silo-1"), "Silo");
+  assert.equal(formatServerTooltip(singleSilo, "silo-1"), "Silo · Home Silo · Alice (Owned)");
+  const norm = findConnection(singleSilo, "silo-1");
+  assert.equal(norm?.baseUrl, "http://192.168.1.50:8080");
+  assert.equal(norm?.profileName, "Alice");
+  assert.equal(norm?.hasMonitoringKey, true);
+
+  const dualProfileSilo = {
+    connections: {
+      "silo-alice": {
+        connectionId: "silo-alice",
+        provider: "silo",
+        url: "http://192.168.1.50:8080",
+        serverId: "silo-srv-1",
+        serverName: "Home Silo",
+        profileId: "prof-alice",
+        profileName: "Alice",
+        hasApiKey: true,
+      },
+      "silo-kids": {
+        connectionId: "silo-kids",
+        provider: "silo",
+        url: "http://192.168.1.50:8080",
+        serverId: "silo-srv-1",
+        serverName: "Home Silo",
+        profileId: "prof-kids",
+        profileName: "Kids",
+        hasApiKey: true,
+      },
+    },
+  };
+  assert.equal(hasMultipleConnectionsForProvider(dualProfileSilo, "silo"), true);
+  assert.equal(formatServerLabel(dualProfileSilo, "silo-alice"), "Home Silo · Alice");
+  assert.equal(formatServerLabel(dualProfileSilo, "silo-kids"), "Home Silo · Kids");
+  assert.equal(formatServerLabel(dualProfileSilo, "silo-alice", { includeProviderPrefix: true }), "Silo (Home Silo · Alice)");
+  const links = normalizeAppLinksList(dualProfileSilo, [
+    { target: "silo", connectionId: "silo-alice", serverName: "Home Silo", profileName: "Alice", url: "http://192.168.1.50:8080" },
+    { target: "silo", connectionId: "silo-kids", serverName: "Home Silo", profileName: "Kids", url: "http://192.168.1.50:8080" },
+  ]);
+  assert.deepEqual(links.map((l) => l.displayLabel), ["Home Silo · Alice", "Home Silo · Kids"]);
 });

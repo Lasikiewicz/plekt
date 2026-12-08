@@ -70,6 +70,20 @@ settings.
 | Sync the account watchlist | ☑ One Watchlist per Plex account, shared across its servers | ☐ Available in Plekt | ☐ Available in Plekt |
 | Receive owner-configured webhooks | ☑ Owned server with Plex Pass | ☑ Server owner enables delivery | ☑ Server owner enables delivery |
 
+Silo supports personal profile-key connections and household profiles linked by
+the install administrator in **Settings → Users → Add from server**.
+The [Silo support matrix](support-matrix.md#silo) lists the features exposed
+in Plekt and the endpoint behavior verified on Silo build `build-3330`.
+For Continue Watching removal sync (verified on Silo `b21744ba`, API v2), a native UI
+dismissal hides an item from the Home Continue Watching section while keeping its
+positive position in `/api/v2/progress?status=in_progress` (API dismissal endpoints
+return `403` for Plekt's API key), while explicit `DELETE /api/v2/progress/{id}/position`
+clears both and preserves `played=true`. Plekt detects removals from complete scoped
+Home Continue Watching section snapshots corroborated with `in_progress`/catalog detail
+(accepting both native Home dismissals and explicit position clears when not completed),
+records an `item`-scoped dismissal, and clears Silo destinations via
+`DELETE /api/v2/progress/{id}/position`.
+
 ### What changes on a shared server
 
 - **Plex.** Shared connections get live playback through the notification

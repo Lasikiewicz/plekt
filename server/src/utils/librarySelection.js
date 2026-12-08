@@ -6,9 +6,10 @@ import { fetchPlexWithRefresh } from "./plexFetch.js";
 import { jellyfinAuthHeaders, jellyfinCredential } from "./jellyfinAuth.js";
 import { createPerUserState } from "./perUserState.js";
 import { traceLog } from "./logVerbose.js";
+import { fetchSiloServerIdentity, fetchSiloUserLibraries } from "./siloClient.js";
 
-export const LIBRARY_MONITORING_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin"]);
-export const PROVIDER_LABELS = Object.freeze({ plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" });
+export const LIBRARY_MONITORING_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin", "silo"]);
+export const PROVIDER_LABELS = Object.freeze({ plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" });
 
 // Non-video types dropped before any external Ancestors or metadata API call.
 const NON_VIDEO_MEDIA_TYPES = new Set([
@@ -184,6 +185,7 @@ export function normalizeLibraryMonitoringSection(section = {}) {
     plex: normalizeLibraryMonitoringProvider(raw.plex),
     emby: normalizeLibraryMonitoringProvider(raw.emby),
     jellyfin: normalizeLibraryMonitoringProvider(raw.jellyfin),
+    silo: normalizeLibraryMonitoringProvider(raw.silo),
   };
 }
 
@@ -516,6 +518,9 @@ export async function fetchProviderServerIdentity(provider, providerConfig = {},
       serverId,
       serverName: String(mc.friendlyName || providerConfig.serverName || "Plex Media Server").trim(),
     };
+  } else if (normalized === "silo") {
+    const info = await fetchSiloServerIdentity(baseUrl, providerConfig.apiKey || providerConfig.credential, { lane });
+    value = { serverId: info.serverId, serverName: info.serverName || providerConfig.serverName || "Silo" };
   } else {
     let body = null;
     const publicUrl = new URL(`${baseUrl}/System/Info/Public`);
@@ -591,6 +596,9 @@ export async function discoverProviderLibraries(provider, providerConfig = {}, {
           serverId: identity.serverId,
         };
       });
+  } else if (normalized === "silo") {
+    const libs = await fetchSiloUserLibraries(baseUrl, providerConfig.apiKey || providerConfig.credential, { lane, profileId: providerConfig.profileId || providerConfig.userId || providerConfig.remoteUserId || "" });
+    libraries = libs.map((lib) => ({ ...lib, serverId: identity.serverId }));
   } else {
     const userId = cleanId(providerConfig.userId);
     const token = normalized === "jellyfin" ? jellyfinCredential(providerConfig) : String(providerConfig.apiKey || "").trim();
@@ -955,8 +963,11 @@ export async function resolveItemLibraryMembership(provider, config, itemOrMedia
   }
 
   const cacheServerKey = expectedServerId || trimTrailingSlash(providerConfig.baseUrl) || normalized;
+  const explicitSiloScope = normalized === "silo"
+    ? `${cleanId(itemOrMedia.librarySectionId ?? itemOrMedia.librarySectionID ?? itemOrMedia.libraryId ?? itemOrMedia.library_id)}:${cleanId(itemOrMedia.mediaFileId || itemOrMedia.media_file_id)}`
+    : "";
   const cacheKey = itemId
-    ? `${normalized}|${cacheServerKey}|${itemId}|rev:${selection.revision}|sel:${selection.selectedIds.join(",")}`
+    ? `${normalized}|${cacheServerKey}|${itemId}${explicitSiloScope && explicitSiloScope !== ":" ? `|${explicitSiloScope}` : ""}|rev:${selection.revision}|sel:${selection.selectedIds.join(",")}`
     : "";
   if (cacheKey && !options.bypassCache) {
     const cached = getMembershipCacheEntry(cacheKey);
@@ -1012,6 +1023,114 @@ export async function resolveItemLibraryMembership(provider, config, itemOrMedia
       libraryId: sectionId,
       revision: selection.revision,
       reason: allowed ? "" : `Plex library ${sectionId} is not selected`,
+    };
+    if (cacheKey) {
+      setMembershipCacheEntry(cacheKey, {
+        provider: normalized,
+        serverId: expectedServerId,
+        result,
+        ttlMs: allowed ? POSITIVE_MEMBERSHIP_TTL_MS : NEGATIVE_MEMBERSHIP_TTL_MS,
+      });
+    }
+    return result;
+  }
+
+  if (normalized === "silo") {
+    let libraryId = cleanId(
+      itemOrMedia.librarySectionId
+      ?? itemOrMedia.librarySectionID
+      ?? itemOrMedia.libraryId
+      ?? itemOrMedia.library_id,
+    );
+    let evidenceOrigin = "silo_library_id";
+
+    if (!libraryId && itemId && !options.skipApiLookup) {
+      const extractLibId = (detail) => {
+        if (!detail || typeof detail !== "object") return "";
+        const target = detail.item && typeof detail.item === "object" ? detail.item : detail;
+        const direct = cleanId(target.library_id ?? target.libraryId);
+        if (direct) return direct;
+        const fileId = cleanId(itemOrMedia.mediaFileId || itemOrMedia.media_file_id);
+        const versions = Array.isArray(target.versions) ? target.versions : [];
+        if (fileId && versions.length) {
+          const mv = versions.find((v) => cleanId(v?.file_id ?? v?.fileId) === fileId);
+          const mvLib = cleanId(mv?.library_id ?? mv?.libraryId);
+          if (mvLib) return mvLib;
+        }
+        const libIds = Array.isArray(target.library_ids) ? target.library_ids.map(cleanId).filter(Boolean) : [];
+        if (libIds.length === 1) return libIds[0];
+        if (libIds.length > 1 && libIds.every((id) => selection.selectedIdSet.has(id))) return libIds[0];
+        return "";
+      };
+      const fetchSiloCatalogItem = options.fetchSiloCatalogItem || (async () => {
+        const baseUrl = trimTrailingSlash(providerConfig.baseUrl || "");
+        const apiKey = String(providerConfig.apiKey || providerConfig.credential || "").trim();
+        const profileId = String(providerConfig.profileId || providerConfig.userId || providerConfig.remoteUserId || "").trim();
+        if (!baseUrl || !apiKey) return null;
+        const headers = {
+          Accept: "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          ...(profileId ? { "X-Profile-Id": profileId } : {}),
+        };
+        const adminUrl = `${baseUrl}/api/v2/admin/catalog/items?content_ids=${encodeURIComponent(itemId)}&limit=10`;
+        const adminResp = await fetchWithTimeout(adminUrl, { headers, lane }).catch(() => null);
+        if (adminResp?.ok) {
+          const payload = await adminResp.json().catch(() => null);
+          const list = Array.isArray(payload?.items) ? payload.items : [];
+          const hit = list.find((row) => cleanId(row?.content_id ?? row?.contentId ?? row?.id) === itemId) || list[0] || null;
+          if (hit) return hit;
+        }
+        const url = `${baseUrl}/api/v2/catalog/items/${encodeURIComponent(itemId)}`;
+        const response = await fetchWithTimeout(url, { headers, lane });
+        if (response.status === 404) return null;
+        if (!response.ok) {
+          const error = new Error(`Request failed with ${response.status}`);
+          error.status = response.status;
+          throw error;
+        }
+        return response.json().catch(() => null);
+      });
+      try {
+        const detail = await fetchSiloCatalogItem(providerConfig, itemId, lane);
+        libraryId = extractLibId(detail);
+        evidenceOrigin = "silo_catalog_api";
+      } catch (error) {
+        traceLog("Silo library membership lookup failed", { itemId, error: error.message });
+        return {
+          allowed: false,
+          provider: normalized,
+          status: error?.status === 401 || error?.status === 403 ? "permissions_denied" : "error",
+          evidenceOrigin: "silo_catalog_api",
+          libraryId: "",
+          revision: selection.revision,
+          reason: `Could not verify Silo library membership: ${error.message}`,
+        };
+      }
+    }
+
+    if (!libraryId) {
+      const result = {
+        allowed: false,
+        provider: normalized,
+        status: "unresolved",
+        evidenceOrigin,
+        libraryId: "",
+        revision: selection.revision,
+        reason: "Silo library_id is missing and could not be resolved",
+      };
+      if (cacheKey) setMembershipCacheEntry(cacheKey, { provider: normalized, serverId: expectedServerId, result, ttlMs: NEGATIVE_MEMBERSHIP_TTL_MS });
+      return result;
+    }
+
+    const allowed = selection.selectedIdSet.has(libraryId);
+    const result = {
+      allowed,
+      provider: normalized,
+      status: allowed ? "selected" : "unselected",
+      evidenceOrigin,
+      libraryId,
+      revision: selection.revision,
+      reason: allowed ? "" : `Silo library ${libraryId} is not selected`,
     };
     if (cacheKey) {
       setMembershipCacheEntry(cacheKey, {
@@ -1187,4 +1306,87 @@ export function buildLibrarySkipDiagnostic(provider, decision = {}, title = "") 
     default:
       return `Skipped ${label} activity${subject}: library membership could not be verified.`;
   }
+}
+
+function reviewLibraryConnectionId(review = {}, media = {}) {
+  return cleanId(
+    review.connectionId
+      || review.connection_id
+      || media.sourceConnectionId
+      || media.source_connection_id
+      || media.connectionId
+      || media.connection_id,
+  );
+}
+
+function reviewLibraryServerId(review = {}, media = {}) {
+  return cleanId(
+    review.serverId
+      || review.server_id
+      || media.sourceServerId
+      || media.source_server_id
+      || media.serverId
+      || media.server_id
+      || extractPayloadServerId(media),
+  );
+}
+
+// Cheap, no-network preview of the same library-membership failures Confirm /
+// Dismiss hit before writing. Used by Manual Watch review so the page can
+// explain why actions will stay pending.
+export function summarizeManualWatchReviewLibraryBlocks(reviews = [], config = {}) {
+  const list = Array.isArray(reviews) ? reviews : [];
+  const blocks = new Map();
+
+  for (const review of list) {
+    const media = review?.media && typeof review.media === "object" ? review.media : {};
+    const provider = normalizeProvider(review?.source || media.source);
+    if (!provider) continue;
+
+    const connectionId = reviewLibraryConnectionId(review, media);
+    const connEntry = connectionId && config?.connections?.[connectionId]
+      ? config.connections[connectionId]
+      : null;
+    const selection = getProviderLibrarySelection(config, connEntry ? connectionId : provider);
+    const reviewServerId = reviewLibraryServerId(review, media);
+    const expectedServerId = cleanId(selection.serverId || selection.connectionServerId);
+
+    let status = "";
+    let reason = "";
+    if (!selection.hasSelectedLibraries) {
+      status = selection.reason || "not_configured";
+      reason = selection.reason === "server_mismatch"
+        ? `${PROVIDER_LABELS[provider]} server identity changed; re-select monitored libraries`
+        : selection.reason === "provider_disabled"
+          ? `${PROVIDER_LABELS[provider]} connection is disabled`
+          : `No libraries selected for ${PROVIDER_LABELS[provider]}`;
+    } else if (reviewServerId && expectedServerId && reviewServerId !== expectedServerId) {
+      status = "server_mismatch";
+      reason = connectionId && !connEntry
+        ? `These ${PROVIDER_LABELS[provider]} reviews came from a server that is no longer the active monitored connection`
+        : `Event server ID does not match configured ${PROVIDER_LABELS[provider]} server`;
+    } else {
+      continue;
+    }
+
+    const key = [provider, status, expectedServerId || "", reviewServerId || "", connectionId || ""].join("|");
+    const existing = blocks.get(key);
+    if (existing) {
+      existing.affectedCount += 1;
+      continue;
+    }
+    blocks.set(key, {
+      provider,
+      status,
+      reason,
+      connectionId: connectionId || "",
+      reviewServerId: reviewServerId || "",
+      monitoredServerId: expectedServerId || "",
+      monitoredServerName: selection.serverName || "",
+      affectedCount: 1,
+      diagnostic: buildLibrarySkipDiagnostic(provider, { status }, ""),
+    });
+  }
+
+  return [...blocks.values()];
 }

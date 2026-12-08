@@ -400,6 +400,16 @@ the scheduler's own catch-up sync separately pulls per `connectionId`:
   context. If that hub is unavailable, Plekt falls back to the existing configured
   library-section scan. The result is recorded in the provider source ledger for the
   unified dashboard queue; it does not overwrite canonical local watch state.
+- **Continue Watching removal detection & outbound hide (verified on Plex 1.43.5.11079)** -
+  Native `PUT /actions/removeFromContinueWatching` removes an item from
+  `/hubs/continueWatching` (and `/library/onDeck`) while keeping `viewOffset > 0`,
+  `viewCount`, and `lastViewedAt`. When `upNextSync.enabled` is on, Plekt takes a
+  complete inner-hub `/hubs/continueWatching` snapshot (`more === false`) per
+  connection, corroborates any disappeared item against `/library/metadata/{id}`
+  (`viewOffset > 0`, excluding expired items and Next Up entries), records an
+  `item`-scoped dismissal preserving watch history, and hides Plex destinations via
+  `PUT /actions/removeFromContinueWatching`. Verified newer positive playback revives
+  the item.
 
 Every minute, **unwatched reconciliation** (`checkPlexUnwatchedStatus`) verifies items
 Plekt thinks are watched are still watched on Plex, as a backstop for unwatches
@@ -464,6 +474,7 @@ Used by the sync orchestrator and manual watch actions:
 | `findPlexItem` | Locates a library item by provider GUID (tmdb/tvdb/imdb), falling back to title/year search; episodes resolved through the series' leaves. When the show search returns several title matches (a year-less "Scrubs" matches both "Scrubs" and "Scrubs (2026)"), it reads each candidate's Guids and takes the first that shares an id with the request, else the first title match. A candidate whose TMDB or TVDB id differs from the request's explicit show id is skipped even when it is the only match, so a show that no library holds does not resolve to a same-title show (the Jellyfin and Emby series title searches apply the same rule). `/library/all?guid=` finds nothing on the tested server, so this search is the usual path |
 | `markPlexPlayed` / `markPlexUnplayed` | `/:/scrobble` and `/:/unscrobble` with the resolved account |
 | `setPlexProgress` | `/:/progress` to set a resume position; clearing progress (position `0`) calls `/:/unscrobble` because `/:/progress?time=0&state=stopped` leaves `viewOffset` set on shared Plex connections |
+| `hidePlexFromContinueWatching` | `PUT /actions/removeFromContinueWatching` to hide an item from Continue Watching while preserving `viewOffset`, `viewCount`, and `lastViewedAt` |
 | `markPlexUnplayedByRatingKey` | Unscrobble by ratingKey (used by unwatch propagation) |
 | `fetchPlexMetadataItem` | `/library/metadata/<ratingKey>` lookup (used by the WebSocket callback) |
 | `hydratePlexEpisodeMetadata` | Follows an episode's native grandparent rating key and adds the exact series GUIDs needed for cross-platform matching |

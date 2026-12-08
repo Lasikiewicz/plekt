@@ -19,6 +19,7 @@ const {
   isNonVideoMediaType,
   normalizeLibraryMonitoringSection,
   resolveItemLibraryMembership,
+  summarizeManualWatchReviewLibraryBlocks,
   validateLibrarySelectionSave,
 } = await import("../server/src/utils/librarySelection.js");
 const { parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } = await import("../server/src/utils/parsers.js");
@@ -26,7 +27,12 @@ globalThis.history = globalThis.history || { state: {} };
 globalThis.window = globalThis.window || globalThis;
 globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.document = globalThis.document || { querySelector: () => null, dispatchEvent() {} };
-const { formatLibraryDisambiguator, formatLibraryTypeLabel, formatUnselectedBannerCopy } = await import("../public/modules/library-monitoring.js");
+const {
+  formatLibraryDisambiguator,
+  formatLibraryTypeLabel,
+  formatManualWatchReviewBlockCopy,
+  formatUnselectedBannerCopy,
+} = await import("../public/modules/library-monitoring.js");
 
 test.after(() => {
   try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* Windows SQLite lock until exit */ }
@@ -321,7 +327,8 @@ test("UI library label helpers distinguish Personal Media and duplicate names wi
 
 const { AUTH } = await import("../server/src/appConfig.js");
 const { db } = await import("../server/src/db.js");
-const { saveMediaConfig, saveProviderLibraryMonitoring } = await import("../server/src/utils/configStore.js");
+const { saveConnectionLibraryMonitoring, saveMediaConfig, saveProviderLibraryMonitoring } = await import("../server/src/utils/configStore.js");
+const { disableMediaConnection, getOrCreateAuthDevice, saveMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
 const { handleLibraryMonitoring } = await import("../server/src/routes/libraryMonitoring.js");
 const { handleWebhook } = await import("../server/src/routes/sync.js");
 const { authorizeQueuedLibraryWatch } = await import("../server/src/utils/queuedLibraryMonitoring.js");
@@ -570,6 +577,53 @@ test("handleWebhook and handleManualWatchReview enforce explicit library selecti
   assert.equal(retry.sync_retry_count, 0);
   assert.ok(retry.sync_next_retry_at > before);
   assert.deepEqual(writes, ["/Users/u1/PlayedItems/dup-selected"]);
+});
+
+test("queued Silo watches verify the originating profile's currently selected library", async (t) => {
+  const serverId = "silo-queued-server";
+  const authDeviceId = getOrCreateAuthDevice("silo").id;
+  const connect = (profile) => saveMediaConnection({
+    provider: "silo", authKind: "silo_api_key", authDeviceId, serverId,
+    baseUrl: "http://silo-queued.test:8090", remoteUserId: profile, credential: `${profile}-key`,
+  });
+  const source = connect("source-profile");
+  const sibling = connect("sibling-profile");
+  t.after(() => { disableMediaConnection(source.id); disableMediaConnection(sibling.id); });
+  saveConnectionLibraryMonitoring(source.id, { serverId, selectedIds: ["movies"] });
+  saveConnectionLibraryMonitoring(sibling.id, { serverId, selectedIds: ["tv"] });
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const catalogRequests = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input);
+    const profileId = new Headers(init.headers).get("x-profile-id");
+    assert.equal(url.hostname, "silo-queued.test");
+    assert.equal(profileId, "source-profile");
+    if (url.pathname === "/api/v2/admin/catalog/items") return new Response(null, { status: 403 });
+    if (url.pathname === "/api/v2/catalog/items/movie-tmdb-123") {
+      return Response.json({ content_id: "movie-tmdb-123", title: "Scoped Movie" });
+    }
+    assert.equal(url.pathname, "/api/v2/catalog");
+    catalogRequests.push(url.searchParams.get("library_id"));
+    return Response.json({ items: [{ content_id: "movie-tmdb-123" }] });
+  };
+
+  const media = {
+    source: "silo", sourceConnectionId: source.id, sourceServerId: serverId,
+    libraryId: "movies", itemId: "movie-tmdb-123", title: "Scoped Movie", type: "movie",
+  };
+  const isCurrent = await authorizeQueuedLibraryWatch(media);
+  assert.equal(isCurrent?.(), true);
+  assert.equal(await authorizeQueuedLibraryWatch({ ...media, sourceConnectionId: sibling.id }), null);
+  assert.equal(await authorizeQueuedLibraryWatch({ ...media, sourceServerId: "different-server" }), null);
+  assert.deepEqual(catalogRequests, ["movies"]);
+
+  saveConnectionLibraryMonitoring(sibling.id, { serverId, selectedIds: ["movies"] });
+  assert.equal(isCurrent(), true);
+  saveConnectionLibraryMonitoring(source.id, { serverId, selectedIds: [] });
+  assert.equal(isCurrent(), false);
+  assert.equal(await authorizeQueuedLibraryWatch(media), null);
 });
 
 test("Step 2c: malformed, forged, contradictory, ambiguous, and unrelated-item plugin LibraryContext never bypasses API verification", async () => {
@@ -1039,4 +1093,72 @@ test("Settings shows Monitored libraries as a collapsed disclosure that opens wh
   const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
   assert.doesNotMatch(styles, /\.settings-pane \.library-monitoring-section \{[^}]*background/, "the disclosure takes its tone from the shared depth rules");
   assert.match(styles, /\.library-monitoring-body-actions \{\s*justify-content: flex-end;\s*margin-left: auto;/);
+});
+
+test("Manual Watch review summarizes library blocks when the review server no longer matches monitoring", () => {
+  const config = attachProviderLibraryMonitoring({
+    emby: { baseUrl: "http://emby-active.local:8096", apiKey: "ekey", userId: "u1", serverId: "emby-active" },
+    libraryMonitoring: {
+      emby: { serverId: "emby-active", serverName: "Active Emby", revision: 3, selectedIds: ["movies"] },
+    },
+    connections: {
+      "emby-active-conn": {
+        provider: "emby",
+        baseUrl: "http://emby-active.local:8096",
+        apiKey: "ekey",
+        userId: "u1",
+        serverId: "emby-active",
+        libraryMonitoring: { serverId: "emby-active", revision: 3, selectedIds: ["movies"] },
+      },
+    },
+  });
+
+  const reviews = [
+    {
+      id: "r1",
+      source: "emby",
+      connection_id: "missing-old-conn",
+      server_id: "emby-old",
+      media: { source: "emby", title: "Finding You", serverId: "emby-old" },
+    },
+    {
+      id: "r2",
+      source: "emby",
+      connection_id: "missing-old-conn",
+      server_id: "emby-old",
+      media: { source: "emby", title: "Wicked", serverId: "emby-old" },
+    },
+    {
+      id: "r3",
+      source: "emby",
+      connection_id: "emby-active-conn",
+      server_id: "emby-active",
+      media: { source: "emby", title: "Ok Movie", serverId: "emby-active" },
+    },
+  ];
+
+  const blocks = summarizeManualWatchReviewLibraryBlocks(reviews, config);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].provider, "emby");
+  assert.equal(blocks[0].status, "server_mismatch");
+  assert.equal(blocks[0].affectedCount, 2);
+  assert.equal(blocks[0].reviewServerId, "emby-old");
+  assert.equal(blocks[0].monitoredServerId, "emby-active");
+
+  const copy = formatManualWatchReviewBlockCopy(blocks[0]);
+  assert.match(copy.title, /Confirm and Dismiss will fail/i);
+  assert.match(copy.title, /2 items from Emby/);
+  assert.match(copy.text, /Settings → Media Servers/);
+  assert.match(copy.text, /remove a blocked review/i);
+  assert.match(copy.text, /without changing watch state/i);
+});
+
+test("Manual Watch review block copy covers missing library selection", () => {
+  const copy = formatManualWatchReviewBlockCopy({
+    provider: "plex",
+    status: "not_configured",
+    affectedCount: 1,
+  });
+  assert.match(copy.title, /until Plex libraries are selected/i);
+  assert.match(copy.text, /1 item waiting here needs monitored Plex libraries/i);
 });

@@ -12,14 +12,14 @@ function fixture(status = {}, { nonAdmin = false } = {}) {
     connections: [],
     metadata: { tmdbConfigured: false, builtInAvailable: { tvdb: false, fanart: false } },
     seerr: { configured: false },
-    onboarding: { acknowledgements: { webhooks: {} }, backgroundImports: { servers: {}, trackers: {} } },
+    onboarding: { acknowledgements: { webhooks: {} }, backgroundImports: { servers: {}, trackers: {}, oneTime: {} } },
     options: {},
     ...status,
   };
   return createOnboardingSections({
     getStatus: () => base,
     getBackupData: () => null,
-    MEDIA_SERVERS: ["plex", "emby", "jellyfin"],
+    MEDIA_SERVERS: ["plex", "emby", "jellyfin", "silo"],
     WATCH_IMPORT_MODES: [],
     isPreClaimSetup: () => false,
     serverImportPending: () => false,
@@ -138,7 +138,24 @@ test("Media Servers with no connection offers a setup button per provider", () =
     assert.match(html, /Set up Plex/);
     assert.match(html, /Set up Emby/);
     assert.match(html, /Set up Jellyfin/);
+    assert.match(html, /Set up Silo/);
     assert.doesNotMatch(html, /data-server-details=/);
+  });
+});
+
+test("Silo onboarding uses its profile preview flow and skips mandatory plugin setup", () => {
+  const silo = { connectionId: "silo-profile-a", provider: "silo", serverName: "Alex", remoteUsername: "alex", tested: true, connected: true };
+  withSavedConfig({ connections: { [silo.connectionId]: { ...silo, configured: true } } }, () => {
+    const servers = fixture({ connections: [silo] }).renderServers();
+    assert.match(servers, /Add another Silo server/);
+    assert.match(servers, /Silo history is imported with a profile-specific preview/);
+    assert.doesNotMatch(servers, /data-setup-import-toggle="silo-profile-a"/);
+    const imports = fixture({ connections: [silo] }).renderImports();
+    assert.match(imports, /data-setup-silo-history-import="silo-profile-a"/);
+    assert.match(imports, /Preview and import history/);
+    assert.doesNotMatch(imports, /data-setup-import-retry/);
+    assert.match(fixture({ connections: [silo] }).renderWebhooks(), /Silo needs no mandatory plugin or webhook setup/);
+    assert.match(fixture({ connections: [silo] }).renderReview(true), /Silo/);
   });
 });
 
@@ -165,7 +182,7 @@ test("Import & sync hosts One-time imports for Tautulli and Netflix, without the
   assert.match(html, /One-time imports/);
   assert.doesNotMatch(html, /One Time Imports/);
   assert.match(html, /Tautulli or Netflix/);
-  assert.match(html, /Optional\. Copy past completed plays from Tautulli or Netflix viewing activity once\. Skip either if you do not use them\./);
+  assert.match(html, /Optional\. Copy past completed plays from Tautulli or Netflix viewing activity once\. Skip either if you do not use them\. You can also preview history from each connected Silo profile\./);
   assert.doesNotMatch(html, /—/, "no em dashes");
   assert.match(html, /Continue starts initial sync after your selected imports finish/);
   assert.doesNotMatch(html, /setup-one-time-imports--netflix-only/);

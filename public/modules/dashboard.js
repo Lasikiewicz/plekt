@@ -2,7 +2,6 @@ import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.0";
 import { state, elements } from "./state.js?v=2.5.0.0.0";
 import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.5.0.0.0";
 import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.5.0.0.0";
-import { initialMediaAppLinksContent } from "./media-detail-shared.js?v=2.5.0.0.0";
 import { dedupeMediaRecords } from "./media-records.js?v=2.5.0.0.0";
 import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.5.0.0.0";
 import { cardArtAttribute } from "./card-art.js?v=2.5.0.0.0";
@@ -235,8 +234,8 @@ export function mergeDashboardHistoryEntries(entries = []) {
     .sort((left, right) => String(right.watched_at || "").localeCompare(String(left.watched_at || "")));
 }
 
-function historySourceBadges(entry = {}) {
-  return platformSourceValues(entry).map((source) => sourceBadgeHtml(source)).join(" ") || "None";
+function historySourceBadges(entry = {}, options = {}) {
+  return platformSourceValues(entry).map((source) => sourceBadgeHtml(source, options)).join(" ") || "None";
 }
 
 export function renderHistoryCard(entry) {
@@ -404,9 +403,10 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
   }
 
   const sources = platformSourceValues(entry);
+  const iconOnlyBadges = !options.explorer;
   const sourceBadge = isPartWatched
-    ? (sources.map((source) => renderPartWatchedAppBadge(source, entry, isEpisode ? displayTitle : entry.title)).join(" ") || "None")
-    : historySourceBadges(entry);
+    ? (sources.map((source) => renderPartWatchedAppBadge(source, entry, isEpisode ? displayTitle : entry.title, { iconOnly: iconOnlyBadges })).join(" ") || "None")
+    : historySourceBadges(entry, { iconOnly: iconOnlyBadges });
   const isInteractive = isPartWatched || isUpNext;
   const posterLabel = `View ${displayTitle || "media"}`;
   // Playback-progress rows use their stable media key as the identity that
@@ -481,33 +481,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
           <button class="button-ghost part-watched-action-btn" type="button" data-action-unwatch="${escapeAttribute(entry.media_key || "")}" data-title="${escapeAttribute(entry.title || displayTitle)}">Clear</button>
         </div>
       ` : "";
-  const watchNowFooter = isUpNext ? `
-        <div class="history-card-footer history-card-footer--watch-now">
-          <span class="meta-label">Watch now</span>
-          <div class="history-card-apps media-app-links up-next-app-links" data-media-app-links
-            data-media-type="${isEpisode ? "episode" : "movie"}"
-            data-app-link-style="source-badge"
-            data-all-apps="true"
-            data-tmdb-id="${escapeAttribute(isEpisode ? (entry.show_tmdb_id || "") : (entry.tmdb_id || ""))}"
-            data-imdb-id="${escapeAttribute(isEpisode ? (entry.show_imdb_id || "") : (entry.imdb_id || ""))}"
-            data-tvdb-id="${escapeAttribute(isEpisode ? (entry.show_tvdb_id || "") : (entry.tvdb_id || ""))}"
-            data-season="${escapeAttribute(isEpisode ? (entry.season ?? "") : "")}"
-            data-episode="${escapeAttribute(isEpisode ? (entry.episode ?? "") : "")}"
-            data-provider-items="${escapeAttribute(JSON.stringify(entry.provider_items || entry.providerItems || {}))}"
-            data-title="${escapeAttribute(isEpisode ? (displayTitle || "") : (entry.title || ""))}">${initialMediaAppLinksContent({
-              mediaType: isEpisode ? "episode" : "movie",
-              appLinkStyle: "source-badge",
-              allApps: true,
-              tmdbId: isEpisode ? (entry.show_tmdb_id || "") : (entry.tmdb_id || ""),
-              imdbId: isEpisode ? (entry.show_imdb_id || "") : (entry.imdb_id || ""),
-              tvdbId: isEpisode ? (entry.show_tvdb_id || "") : (entry.tvdb_id || ""),
-              season: isEpisode ? (entry.season ?? "") : "",
-              episode: isEpisode ? (entry.episode ?? "") : "",
-              providerItems: entry.provider_items || entry.providerItems || {},
-              title: isEpisode ? (displayTitle || "") : (entry.title || ""),
-            })}</div>
-        </div>
-      ` : `
+  const footerHtml = `
         <div class="history-card-footer">
           <span class="meta-label">${sources.length > 1 ? "Apps Used:" : "App Used:"}</span>
           <span class="history-card-apps">${sourceBadge}</span>
@@ -537,7 +511,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
   const metaHtml = metaRows.length ? `<div class="history-card-meta">${metaRows.join("")}
         </div>` : "";
 
-  // Up next cards show the progress bar above the "Watch now" apps.
+  // Up next cards show the progress bar above the "App Used" footer.
   const remainingText = showProgress
     ? formatRemainingDuration(entry.position_ms ?? entry.positionMs, entry.duration_ms ?? entry.durationMs)
     : "";
@@ -570,7 +544,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
         </div>
         ${metaHtml}
         ${isUpNext ? progressHtml : ""}
-        ${watchNowFooter}
+        ${footerHtml}
         ${isUpNext ? "" : progressHtml}
         ${partActions}
         ${isUpNext ? entry.orderControls || "" : ""}
@@ -735,9 +709,6 @@ function dashboardCardRenderSignature(card) {
 
   const poster = dashboardCardPosterElement(clone);
   if (poster) poster.replaceWith(document.createTextNode("__poster__"));
-  for (const appLinks of clone.querySelectorAll("[data-media-app-links]")) {
-    appLinks.replaceChildren(document.createTextNode("__media_links__"));
-  }
   for (const progressFill of clone.querySelectorAll(".part-watched-progress-fill, .now-card-progress-fill")) {
     progressFill.style.width = "__progress__";
   }
@@ -1019,11 +990,13 @@ export function renderPartWatchedCard(entry) {
   }, { partWatched: true });
 }
 
-function renderPartWatchedAppBadge(source, entry, mediaTitle) {
+function renderPartWatchedAppBadge(source, entry, mediaTitle, { iconOnly = false } = {}) {
   const target = normalizePlatformSource(source);
   const label = platformBadge(source);
+  const icon = platformIconMarkup(source);
+  const iconOnlyBadge = iconOnly && Boolean(icon);
   return `
-    <button class="source-badge source-badge--icon ${sourceClass(source)} part-watched-app-badge" type="button"
+    <button class="source-badge source-badge--icon${iconOnlyBadge ? " source-badge--icon-only" : ""} ${sourceClass(source)} part-watched-app-badge" type="button"
       data-part-watched-app-target="${escapeAttribute(target)}"
       data-part-watched-app-type="${entry.media_type === "episode" ? "tv" : "movie"}"
       data-part-watched-app-title="${escapeAttribute(mediaTitle || "")}"
@@ -1032,8 +1005,8 @@ function renderPartWatchedAppBadge(source, entry, mediaTitle) {
       data-part-watched-app-tvdb="${escapeAttribute(entry.tvdb_id || "")}"
       aria-label="Open ${escapeAttribute(label)}"
       title="Open in ${escapeAttribute(label)}">
-      ${platformIconMarkup(source)}
-      <span>${escapeHtml(label)}</span>
+      ${icon}${iconOnlyBadge ? "" : `
+      <span>${escapeHtml(label)}</span>`}
     </button>
   `;
 }

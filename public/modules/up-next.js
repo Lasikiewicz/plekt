@@ -2,7 +2,6 @@ import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.0";
 import { state, elements } from "./state.js?v=2.5.0.0.0";
 import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.5.0.0.0";
 import { hydratePosters } from "./images.js?v=2.5.0.0.0";
-import { hydrateMediaAppLinks } from "./media-detail-shared.js?v=2.5.0.0.0";
 import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.5.0.0.0";
 import {
   manualShowMatches, isShowInUpNext, provenDifferentShow, upNextShowActionHtml, chooseUpNextAddOptions,
@@ -1625,7 +1624,6 @@ export function renderUpNext({ exitIds = [] } = {}) {
   })).join("");
   commitPanel(refreshError + html, () => {
     hydratePosters(panel, { allowNetwork: false });
-    hydrateMediaAppLinks(panel, { allowNetwork: true }).catch(() => { });
   });
 }
 

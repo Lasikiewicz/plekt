@@ -1767,3 +1767,87 @@ server of the same platform coexist side-by-side instead of one shadowing the ot
 same-server replacement (`replacePersonal: true` when matching the administrator's server,
 and `409 PERSONAL_OTHER_SERVER` when `replacePersonal: true` targets a different server)
 remains enforced in `replacePersonalConnection` (`server/src/routes/userSetup.js`).
+
+### 71. Confirmed cross-server Continue Watching removal sync preserves Decision 36 and refines Decision 51
+**Date:** 2026-12-07  |  **Status:** Active
+
+**Context:** Users who dismiss an item from Continue Watching directly inside Plex, Emby,
+Jellyfin, or Silo (rather than from Plekt's dashboard) expected that removal to reach
+Plekt and their other connected servers instead of leaving the item behind or having
+Plekt push the old resume position back. Simply hiding anything missing from a provider
+feed or missing from Plekt's filtered Up Next projection is unsafe: Decision 36 forbids
+omission-based hides from the projection, and an item can drop out of a native Continue
+Watching feed for benign reasons (an incomplete or fallback scan, a completed watch,
+Plex's 15-week expiry window, a Next Up entry rather than a resume entry, or a library
+outside the monitored scope). In addition, when a user removes a stale item in an app
+during the same polling interval that they start watching it on another server, polling
+only knows the `[window_start_at, window_end_at]` interval rather than an exact event
+timestamp, and an inbound Continue Watching dismissal should not wipe watch history or
+hide unrelated episodes of the same show.
+
+**Decision:**
+- **Baseline + complete scoped snapshot + corroboration (preserving Decision 36):**
+  The Up Next push (`syncUpNextToProviders`) continues to add only and never hides
+  native rail entries merely absent from Plekt's projection. Cross-server Continue Watching
+  removals originate either from an explicit Plekt dismissal or from a confirmed
+  disappearance between two consecutive **complete**, scope-matched native Continue
+  Watching snapshots in `up_next_removal_snapshots` (`continuity_valid = 1`, scoped by
+  account/profile, server, selected libraries, and endpoint; Silo also scopes the
+  resolved Home Continue Watching section ID). Never-seen items, incomplete/partial/error
+  reads, and Emby `Filters=IsResumable` fallback reads never trigger removal candidates.
+  Every candidate must pass live per-provider corroboration
+  (`corroborateRemovalCandidates` in `upNextRemovalCorroboration.js`) before acting:
+  - **Emby (verified 4.10.2.0):** `HideFromResume?Hide=true` removes from `Items/Resume`
+    while keeping `PlaybackPositionTicks > 0` in `UserData` / `IsResumable` and
+    preserving `Played`/`PlayCount`; corroboration confirms positive
+    `PlaybackPositionTicks` and no new completion.
+  - **Plex (verified 1.43.5.11079):** `PUT /actions/removeFromContinueWatching` removes
+    from `/hubs/continueWatching` (and `/library/onDeck`) while keeping `viewOffset > 0`,
+    `viewCount`, and `lastViewedAt`; corroboration requires complete inner-hub snapshots
+    (`more === false`) plus `/library/metadata/{id}` confirming `viewOffset > 0` and
+    excluding expired/Next Up items.
+  - **Jellyfin (verified 12.4.0):** Has no `HideFromResume` endpoint; explicit resume
+    clear (`{ PlaybackPositionTicks: 0 }` alone) removes from `Items/Resume` while
+    preserving `Played`, `PlayCount`, `LastPlayedDate`, and `/Shows/NextUp`;
+    corroboration confirms `PlaybackPositionTicks === 0` with unchanged `Played`,
+    `PlayCount`, and `LastPlayedDate`.
+  - **Silo (verified `b21744ba`, API v2):** Native UI dismissal hides from the Home
+    Continue Watching section while keeping positive position in
+    `/api/v2/progress?status=in_progress` (API dismissal endpoints return `403` for
+    Plekt's API key), while explicit `DELETE /api/v2/progress/{id}/position` clears both
+    and preserves `played=true`; corroboration uses complete scoped Home Continue
+    Watching snapshots plus `in_progress`/catalog detail, accepting either native Home
+    dismissal or explicit position clear when not completed.
+- **Item-scoped inbound dismissals:** Inbound Continue Watching removals record
+  `dismissal_scope = 'item'` in `up_next_dismissals` (rather than `'show'` or `'season'`)
+  and clear stored `playback_progress` without altering `watch_history` or `playstate`,
+  preserving watched history and unrelated episodes' Next Up entries.
+- **Polling-interval playback precedence & verified newer-play revival (refining Decision 51):**
+  `up_next_dismissals` stores `event_at`, `window_start_at`, `window_end_at`,
+  `detected_at`, and `prior_source_updated_at`. Playback with real progress (`position > 0`)
+  and a verified `sourceUpdatedAt` inside `[window_start_at, window_end_at]` and newer
+  than `prior_source_updated_at` (or strictly after `event_at` when an explicit event
+  time is known) suppresses or retires the dismissal, cancels pending
+  `up_next_removal_jobs`, and revives the item (`guardPlaybackProgressAgainstDismissal`).
+  Undated or stale positions cannot revive a dismissed item. Emby's
+  `HideFromResume?Hide=false` (Decision 51) therefore only lifts when Plekt writes a
+  verified newer positive playback position that passes this dismissal guard.
+- **Durable per-destination retry queue and `upNextSync.enabled` gate:** Confirmed
+  removals enqueue per-connection rows in `up_next_removal_jobs` across all eligible
+  primary and secondary connections (Plex `PUT /actions/removeFromContinueWatching`,
+  Emby `HideFromResume?Hide=true`, Jellyfin `{ PlaybackPositionTicks: 0 }`, Silo
+  `DELETE /api/v2/progress/{id}/position`). Disabling `upNextSync.enabled` skips
+  snapshot capture, candidate corroboration, and job dispatch, and resets snapshot
+  continuity so re-enabling starts with a fresh baseline.
+
+**Rejected:** Inferring removals from absence in Plekt's projection or from Emby's
+`IsResumable` fallback (breaks Decision 36 and causes false hides); show-scoped
+dismissals for inbound Continue Watching removals (hides unrelated Next Up episodes);
+letting undated progress lift Emby hides or retire dismissals (re-introduces ping-pong
+revivals).
+
+**Enforced by:** `server/src/utils/upNextRemovalSnapshots.js`,
+`server/src/utils/upNextRemovalScan.js`, `server/src/utils/upNextRemovalCorroboration.js`,
+`server/src/utils/upNextRemovalPropagation.js`, `server/src/utils/upNextDismissals.js`,
+`server/src/scheduled.js`, `server/src/utils/siloStateReconciler.js`, and migration 73 in
+`server/src/db.js`.

@@ -12,7 +12,7 @@
 // Per-provider `provider_items` entries are always safe - they are already
 // keyed by provider - and so are explicitly named aliases like `emby_id`.
 // Only the unqualified field needs the source check.
-const PROVIDERS = ["plex", "emby", "jellyfin"];
+const PROVIDERS = ["plex", "emby", "jellyfin", "silo"];
 
 function extractIdStrings(raw) {
   const values = Array.isArray(raw) ? raw : raw ? [raw] : [];

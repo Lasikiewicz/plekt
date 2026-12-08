@@ -499,7 +499,7 @@ function openMediaForceSyncDialog(button) {
   elements.modal.querySelector("[data-media-force-sync-run=push]")?.focus();
 }
 
-function prepareLibraryForceSyncSession() {
+function prepareLibraryForceSyncSession({ resetTargets = false } = {}) {
   if (mediaForceSyncSession?.running) return mediaForceSyncSession;
   const elements = libraryForceSyncElements();
   if (!elements.container) {
@@ -511,9 +511,11 @@ function prepareLibraryForceSyncSession() {
   }
   const payload = { type: "library", title: "All media" };
   mediaForceSyncSession = { button: null, payload, elements, running: false, operationId: "", cancelRequested: false, cancelling: false };
-  if (elements.pushTarget) elements.pushTarget.value = "all";
-  if (elements.pullSource) elements.pullSource.value = "all";
-  resetMediaForceSyncActivity(elements);
+  if (resetTargets) {
+    if (elements.pushTarget) elements.pushTarget.value = "all";
+    if (elements.pullSource) elements.pullSource.value = "all";
+    resetMediaForceSyncActivity(elements);
+  }
   setMediaForceSyncControlsBusy(elements, false);
   return mediaForceSyncSession;
 }
@@ -522,12 +524,12 @@ export function initLibraryForceSyncPanel() {
   const elements = libraryForceSyncElements();
   if (!elements.container || elements.container.dataset.bound === "1") return;
   elements.container.dataset.bound = "1";
-  prepareLibraryForceSyncSession();
+  prepareLibraryForceSyncSession({ resetTargets: true });
   elements.container.addEventListener("click", (event) => {
     const button = event.target.closest(elements.runSelector);
     if (!button || mediaForceSyncSession?.running) return;
     event.preventDefault();
-    prepareLibraryForceSyncSession();
+    prepareLibraryForceSyncSession({ resetTargets: false });
     confirmAndRunMediaForceSync(button.dataset.libraryForceSyncRun).catch((error) => setMessage(error.message, "error"));
   });
 }

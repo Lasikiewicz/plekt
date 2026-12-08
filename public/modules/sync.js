@@ -1,6 +1,6 @@
 import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.5.0.0.0";
 import { state, elements } from "./state.js?v=2.5.0.0.0";
-import { escapeHtml, escapeAttribute, platformBadge, platformIconUrl, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.5.0.0.0";
+import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.5.0.0.0";
 import { hydratePosters, posterMarkup } from "./images.js?v=2.5.0.0.0";
 import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.0";
 
@@ -936,9 +936,11 @@ export function renderActiveSessions() {
       const sessionRef = { provider: session.source, connectionId: session.connectionId || session.connection_id || "", serverId: session.serverId || session.server_id || "", serverName: session.serverName || session.server_name || "" };
       const sessionLabel = formatServerLabel(state.savedConfig, sessionRef);
       const sessionTip = formatServerTooltip(state.savedConfig, sessionRef);
-      const sessionAppBadge = sessionLabel && sessionLabel !== platformBadge(session.source)
-        ? `<span class="source-badge source-badge--icon ${sourceClass(session.source)}" title="${escapeAttribute(sessionTip)}"><img class="source-badge-icon" src="${escapeAttribute(platformIconUrl(session.source))}" alt="" loading="lazy" decoding="async" /><span>${escapeHtml(sessionLabel)}</span></span>`
-        : sourceBadgeHtml(session.source);
+      const sessionAppBadge = sourceBadgeHtml(session.source, {
+        iconOnly: true,
+        title: sessionTip || sessionLabel || platformBadge(session.source),
+        label: sessionLabel && sessionLabel !== platformBadge(session.source) ? sessionLabel : "",
+      });
       return `
         <button class="now-card-large live-now-card" type="button" data-now-playing-card-id="${escapeAttribute(nowPlayingCardIdentity(session))}" data-now-playing-static-key="${escapeAttribute(nowPlayingCardStaticIdentity(session))}" data-now-playing-href="${escapeAttribute(href)}" aria-label="Open ${escapeAttribute(session.title)} details">
           <span class="now-poster-large-wrapper">

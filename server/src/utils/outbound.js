@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import { Agent, Dispatcher1Wrapper } from "undici";
+import { Agent, Dispatcher1Wrapper, WebSocket } from "undici";
 import { outboundTimeoutMs } from "./tuning.js";
 import { acquireOutboundSlot, noteOutboundResponse, configureOutboundGovernor } from "./outboundGovernor.js";
 import { isDemoMode } from "./demoMode.js";
@@ -276,6 +276,36 @@ function createPinnedDispatcher(addresses) {
       },
     },
   }));
+}
+
+export const OUTBOUND_SOCKET_OPEN = WebSocket.OPEN;
+
+export async function openOutboundWebSocket(value, protocols) {
+  if (isDemoMode()) throw outboundPolicyError("Outbound web sockets are disabled in the public demo", OUTBOUND_POLICY_CODES.DEMO_DISABLED);
+  const socketUrl = new URL(value);
+  if (socketUrl.protocol !== "ws:" && socketUrl.protocol !== "wss:") {
+    throw outboundPolicyError("WebSocket URL must use ws or wss", OUTBOUND_POLICY_CODES.UNSUPPORTED_SCHEME);
+  }
+  const httpUrl = new URL(socketUrl);
+  httpUrl.protocol = socketUrl.protocol === "wss:" ? "https:" : "http:";
+  assertSafeOutboundUrl(httpUrl, { label: "WebSocket URL" });
+  const addresses = await resolveAndCheckOutboundHost(httpUrl, { label: "WebSocket URL" });
+  if (!addresses?.length && !net.isIP(httpUrl.hostname.replace(/^\[|\]$/g, ""))) {
+    throw new Error("WebSocket host could not be resolved");
+  }
+  const dispatcher = createPinnedDispatcher(addresses);
+  try {
+    const socket = new WebSocket(socketUrl, { protocols, ...(dispatcher ? { dispatcher } : {}) });
+    if (dispatcher) {
+      const close = () => { void dispatcher.destroy().catch(() => {}); };
+      socket.addEventListener("close", close, { once: true });
+      socket.addEventListener("error", close, { once: true });
+    }
+    return socket;
+  } catch (error) {
+    if (dispatcher) void dispatcher.destroy().catch(() => {});
+    throw error;
+  }
 }
 
 async function fetchFollowingSafeRedirects(url, options) {

@@ -30,7 +30,8 @@ import {
   withUpNextFeedSeriesIdentity,
 } from "./upNextRepository.js";
 import { getPlaystateForMediaSync } from "./dataRepo.js";
-import { createUpNextDismissalFilter } from "./upNextDismissals.js";
+import { evaluatePlaybackAgainstDismissal } from "./upNextDismissals.js";
+import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentity.js";
 import { createLoopStore } from "./loopStore.js";
@@ -459,6 +460,7 @@ function mediaFromRequestedItem(item = {}) {
     offsetMs: positionMs,
     durationMs,
     progress,
+    updatedAt: Number(item.updated_at || item.updatedAt || 0),
     isValid: Boolean(title && mediaType),
     syncTargets: PUSH_PROVIDERS,
   };
@@ -567,10 +569,17 @@ async function propagateKnownProgress(items, config, { isStale = null, feeds = [
   const skipped = (media, details) => ({ id: media.media_key || media.title, title: media.title, status: "skipped", targetStates: [], details });
   if (isStale?.()) return progressItems.map((media) => skipped(media, "Canonical state changed after the queue was built"));
   const loopStore = createLoopStore();
-  return Promise.all(progressItems.map(async ({ queueItem, ...media }) => {
+  return Promise.all(progressItems.map(({ queueItem, ...media }) => runSerializedForUpNextItem(queueItem, async () => {
     // Rechecked per item at write time: a dismissal or a connection switch
     // since the queue was built must not reach the provider.
-    if (createUpNextDismissalFilter().isDismissed(queueItem) || createDroppedTitleFilter().isDropped(queueItem)) {
+    if (createDroppedTitleFilter().isDropped(queueItem)) {
+      return skipped(media, "The item was removed from the queue before the write.");
+    }
+    const dismissalGuard = guardPlaybackProgressAgainstDismissal(queueItem, {
+      sourceUpdatedAt: Number(queueItem.updated_at || queueItem.updatedAt || 0),
+      hasRealProgress: true,
+    });
+    if (!dismissalGuard.allowed) {
       return skipped(media, "The item was removed from the queue before the write.");
     }
     if (destinationCurrent) {
@@ -599,7 +608,15 @@ async function propagateKnownProgress(items, config, { isStale = null, feeds = [
         details: text(error?.message || error) || "Resume propagation failed",
       };
     }
-  }));
+  })));
+}
+
+function isCandidateDismissed(item) {
+  const evaluation = evaluatePlaybackAgainstDismissal(item, {
+    sourceUpdatedAt: Number(item?.updated_at || item?.updatedAt || 0),
+    hasRealProgress: Number(item?.position_ms || 0) > 0 || Number(item?.progress || 0) > 0,
+  });
+  return evaluation.dismissed && !evaluation.superseded;
 }
 
 // Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up are
@@ -760,7 +777,6 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
   // Native rails sort newest watched input first. Reverse the desired list so
   // the first Plembfin item receives the newest provider timestamp.
   let exclusionVersion = null;
-  let dismissals;
   let dropped;
   const orderEpoch = Date.now();
   let lastNativeMirrorWriteAt = 0;
@@ -780,10 +796,9 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     const currentVersion = getUpNextVersion();
     if (exclusionVersion !== currentVersion) {
       exclusionVersion = currentVersion;
-      dismissals = createUpNextDismissalFilter();
       dropped = createDroppedTitleFilter();
     }
-    if (dismissals.isDismissed(candidate.item) || dropped.isDropped(candidate.item)) {
+    if (isCandidateDismissed(candidate.item) || dropped.isDropped(candidate.item)) {
       outcomes[candidate.resultIndex] = { ...result, status: "skipped", reason: "The item was removed from the queue before the write." };
       continue;
     }
@@ -852,7 +867,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     try {
       const write = await runWithOutboundStateLease(leaseKey, "up-next-rail", async () => {
         if (isStale?.() || canonicalPredecessorUnwatched(refreshMedia)
-          || createUpNextDismissalFilter().isDismissed(candidate.item) || createDroppedTitleFilter().isDropped(candidate.item)) return false;
+          || isCandidateDismissed(candidate.item) || createDroppedTitleFilter().isDropped(candidate.item)) return false;
         const target = providerRailMedia(provider, candidate.item, candidate.targetEpisode, coordinateFrom(candidate.item));
         if (getPlaystateForMediaSync(target)?.state === "watched") return false;
         if (destinationCurrent && !(await destinationCurrent(provider).catch(() => false))) {

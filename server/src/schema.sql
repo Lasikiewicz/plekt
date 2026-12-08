@@ -268,6 +268,47 @@ CREATE TABLE IF NOT EXISTS up_next_provider_feed_state (
   PRIMARY KEY (provider, connection_id, feed_kind)
 );
 
+-- Native Continue Watching detector snapshots are isolated from projection
+-- feeds. Each row is scoped to one connection and stable native read scope.
+CREATE TABLE IF NOT EXISTS up_next_removal_snapshots (
+  provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin', 'silo')),
+  connection_id TEXT NOT NULL,
+  scope_key TEXT NOT NULL,
+  generation INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle', 'running', 'succeeded', 'failed', 'partial')),
+  continuity_valid INTEGER NOT NULL DEFAULT 0,
+  ids_json TEXT NOT NULL DEFAULT '[]',
+  items_json TEXT NOT NULL DEFAULT '{}',
+  scan_started_at INTEGER,
+  last_success_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, connection_id)
+);
+
+CREATE TABLE IF NOT EXISTS up_next_removal_jobs (
+  id TEXT PRIMARY KEY,
+  dismissal_id TEXT NOT NULL,
+  dismissal_at INTEGER NOT NULL,
+  media_key TEXT NOT NULL,
+  media_json TEXT NOT NULL,
+  source_provider TEXT NOT NULL DEFAULT '',
+  source_connection_id TEXT NOT NULL DEFAULT '',
+  target_provider TEXT NOT NULL,
+  target_connection_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NOT NULL DEFAULT '',
+  next_retry_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_up_next_removal_jobs_status_retry
+  ON up_next_removal_jobs(status, next_retry_at);
+CREATE INDEX IF NOT EXISTS idx_up_next_removal_jobs_dismissal
+  ON up_next_removal_jobs(dismissal_id);
+
 CREATE TABLE IF NOT EXISTS up_next_manual_shows (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -1430,6 +1471,7 @@ CREATE TABLE IF NOT EXISTS user_server_links (
   server_id TEXT NOT NULL,
   remote_user_id TEXT NOT NULL,
   remote_username TEXT NOT NULL DEFAULT '',
+  remote_account_id TEXT,
   created_at INTEGER NOT NULL,
   UNIQUE (provider, server_id, remote_user_id)
 );

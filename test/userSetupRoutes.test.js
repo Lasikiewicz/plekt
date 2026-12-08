@@ -11,7 +11,7 @@ const { runAsAdmin, runWithUserContext } = await import("../server/src/utils/use
 const { addUserAccount, findUser, setUserAdministrator, tenantDataDir } = await import("../server/src/utils/tenancy.js");
 const { handleAuthClaim, signSession, sessionCookieName } = await import("../server/src/utils/auth.js");
 const { saveMediaConfig } = await import("../server/src/utils/configStore.js");
-const { getOrCreatePlexAuthDevice, getMediaConnection, saveMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
+const { getOrCreateAuthDevice, getOrCreatePlexAuthDevice, getMediaConnection, saveMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
 const { __setOutboundDnsLookupForTest } = await import("../server/src/utils/outbound.js");
 const { addLink, findLinkByRemote, listLinksForUser, removeLink } = await import("../server/src/utils/userLinks.js");
 const { BACKUP_COLLECTIONS, BROWSER_BACKUP_COLLECTIONS, getFullBackup, importCollectionBatch } = await import("../server/src/utils/backup.js");
@@ -24,7 +24,7 @@ const { handleLibraryMonitoring } = await import("../server/src/routes/libraryMo
 const { loadMediaConfig, publicMediaConfig } = await import("../server/src/utils/configStore.js");
 const { db } = await import("../server/src/db.js");
 
-const SECRETS = ["EMBY-SECRET-KEY", "DAVE-OWN-KEY", "JF-SECRET-TOKEN", "TAUTULLI-SECRET", "ADMIN-PLEX-TOKEN", "CARA-PLEX-TOKEN", "CARA-SERVER-TOKEN"];
+const SECRETS = ["EMBY-SECRET-KEY", "DAVE-OWN-KEY", "JF-SECRET-TOKEN", "TAUTULLI-SECRET", "ADMIN-PLEX-TOKEN", "CARA-PLEX-TOKEN", "CARA-SERVER-TOKEN", "SILO-MONITOR-TEST-KEY", "SILO-PROFILE-TEST-KEY"];
 const HOST = "localhost:5055";
 
 function json(body, status = 200) {
@@ -33,8 +33,22 @@ function json(body, status = 200) {
 
 const realFetch = globalThis.fetch;
 __setOutboundDnsLookupForTest(async () => { throw new Error("no dns in tests"); });
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, options = {}) => {
   const url = new URL(String(input));
+  if (url.hostname === "silo.example.test") {
+    const headers = new Headers(options.headers);
+    const monitoring = headers.get("authorization") === "Bearer SILO-MONITOR-TEST-KEY";
+    if (url.pathname === "/api/v2/system/identity") return json({ server_id: "home-silo", server_name: "Home Silo" });
+    if (url.pathname === "/api/v2/system/info") return json({ api_major: 2 });
+    if (url.pathname === "/api/v2/admin/users") return monitoring ? json({ items: [{ id: "family", username: "Family" }] }) : json({}, 403);
+    if (url.pathname === "/api/v2/admin/users/family/profiles") {
+      return monitoring ? json({ items: [{ id: "parent", name: "Parent" }, { id: "tv-only", name: "TV" }] }) : json({}, 403);
+    }
+    if (url.pathname === "/api/v2/account/me") return json({ id: "family", username: "Family" });
+    if (url.pathname === "/api/v2/profiles") return json({ items: [{ id: "tv-only", name: "TV", library_restrictions_enabled: true, allowed_library_ids: ["5"] }] });
+    if (url.pathname === "/api/v2/progress") return json({ items: [] });
+    if (url.pathname === "/api/v2/user/libraries") return json({ items: [{ id: "5", name: "TV", type: "tv" }] });
+  }
   if (url.hostname === "emby.example.test") {
     if (url.pathname === "/System/Info/Public") return json({ Id: "emby-server-1", ServerName: "Home Emby" });
     if (url.pathname === "/Users") {
@@ -787,4 +801,46 @@ test("setup-status lists the media servers each user's plays come from, and the 
   assert.deepEqual(byName.jo.mediaServers, [{ provider: "emby", account: "", address: "other-emby.example.test" }], "their own connection to another server");
   assert.deepEqual(byName.plexonly.mediaServers, [], "a Tautulli history import is not a media server");
   assert.deepEqual(byName.gail.mediaServers, [], "no links and no connections (her link was removed)");
+});
+
+test("Silo household directory and links isolate a restricted profile and keep credentials private", async () => {
+  runAsAdmin(() => {
+    const device = getOrCreateAuthDevice("silo");
+    saveMediaConnection({
+      provider: "silo", authDeviceId: device.id, authKind: "silo_api_key",
+      baseUrl: "https://silo.example.test", serverId: "home-silo", serverName: "Home Silo", serverOwned: true,
+      remoteUserId: "parent", credential: "SILO-ADMIN-PROFILE-TEST-KEY", serverCredential: "SILO-MONITOR-TEST-KEY",
+    });
+  });
+  const directory = await call("users/server-people");
+  const silo = directory.body.servers.find((entry) => entry.provider === "silo");
+  assert.deepEqual(silo.people.map((person) => [person.remoteAccountId, person.remoteUserId, person.ownConnection]), [
+    ["family", "parent", true], ["family", "tv-only", false],
+  ]);
+  assertNoSecrets(directory);
+
+  const selection = {
+    provider: "silo", serverId: "home-silo", remoteUserId: "tv-only", remoteAccountId: "family",
+    remoteUsername: "TV", profileApiKey: "SILO-PROFILE-TEST-KEY",
+  };
+  const context = { name: "dave", role: "user", dataDir: tenantDataDir("dave", dataDir) };
+  const linked = await call("users/dave/links", { method: "POST", body: { action: "add", ...selection } });
+  assert.equal(linked.statusCode, 200, JSON.stringify(linked.body));
+  assertNoSecrets(linked, { allowServerHosts: true });
+  assert.equal(findLinkByRemote("silo", "home-silo", "tv-only").remoteAccountId, "family");
+  await runWithUserContext(context, async () => {
+    const stored = getMediaConnection("silo", { includeCredential: true });
+    assert.equal(stored.credential, selection.profileApiKey);
+    assert.equal(stored.serverCredential, "");
+    const config = await loadMediaConfig();
+    const runtime = config.connections[stored.id];
+    assert.equal(runtime.monitoringApiKey, "SILO-MONITOR-TEST-KEY");
+    assert.deepEqual(runtime.allowedLibraryIds, ["5"]);
+    const publicConfig = JSON.stringify(publicMediaConfig(config));
+    assert.ok(!SECRETS.some((secret) => publicConfig.includes(secret)));
+  });
+  const removed = await call("users/dave/links", { method: "POST", body: { action: "remove", ...selection } });
+  assert.equal(removed.statusCode, 200, JSON.stringify(removed.body));
+  assert.equal(findLinkByRemote("silo", "home-silo", "tv-only"), null);
+  assert.equal(runWithUserContext(context, () => getMediaConnection("silo")), null);
 });

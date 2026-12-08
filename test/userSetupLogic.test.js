@@ -301,6 +301,33 @@ test("multi-server Add from server builds per-server columns and links accounts 
   assert.match(icons[0].label, /Plex \(2\): maya on Home Plex, maya on Studio Plex/);
 });
 
+test("Silo profiles with the same display name stay separate and carry their account and profile key into the link payload", () => {
+  const primary = { provider: "silo", serverId: "silo-1", remoteAccountId: "account-1", remoteUserId: "profile-1", remoteUsername: "Alex", accountName: "Primary" };
+  const sibling = { provider: "silo", serverId: "silo-1", remoteAccountId: "account-1", remoteUserId: "profile-2", remoteUsername: "Alex", accountName: "Sibling" };
+  const payload = {
+    silo: { configured: true, people: [primary, sibling] },
+    servers: [{ provider: "silo", serverId: "silo-1", configured: true, people: [primary, sibling] }],
+  };
+  const columns = buildServerColumns(payload).filter((column) => (payload[column.key] || column.serverData)?.configured);
+  const rows = groupPeopleByName(payload, columns);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map((row) => row.cells.silo.person.accountName), ["Primary", "Sibling"]);
+  const plan = buildAddPayload([
+    { person: { ...primary, profileApiKey: "primary-secret" }, username: "alex" },
+    { person: { ...sibling, profileApiKey: "sibling-secret" }, username: "alex" },
+  ]);
+  assert.deepEqual(plan.errors, []);
+  assert.deepEqual(plan.users[0].links, [
+    { provider: "silo", serverId: "silo-1", remoteUserId: "profile-1", remoteUsername: "Alex", remoteAccountId: "account-1", profileApiKey: "primary-secret" },
+    { provider: "silo", serverId: "silo-1", remoteUserId: "profile-2", remoteUsername: "Alex", remoteAccountId: "account-1", profileApiKey: "sibling-secret" },
+  ]);
+  const panel = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-panel.js"), "utf8");
+  const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
+  assert.match(panel, /type="password" data-setup-profile-key/);
+  assert.match(cards, /type="password" data-setup-silo-profile-key/);
+  assert.match(cards, /remoteAccountId: person\.remoteAccountId, profileApiKey/);
+});
+
 test("a link overridden by the user's own connection is explained on the card and can be replaced", () => {
   const failed = describeImport({ status: "failed", providers: { emby: { status: "failed", code: "PERSONAL_CONNECTION" }, jellyfin: { status: "failed", code: "PERSONAL_CONNECTION" } } });
   assert.deepEqual(failed, { tone: "warning", running: false, text: "Emby and Jellyfin not imported: their own Emby and Jellyfin connection overrides the link. Choose Use link to replace it." });

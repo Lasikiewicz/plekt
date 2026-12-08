@@ -21,11 +21,10 @@ artwork in `data/media/` and provider metadata caches and API keys in
 `data/shared-metadata.db`. There is no external database, no cloud functions, and no
 separate production environment.
 
-What the app does: it receives play/stop/scrobble **webhooks** from one or more
-Plex, Emby, and Jellyfin servers, records watch history, and **propagates
-watched/unwatched state and resume progress across every other configured server
-connection** (including sibling servers on the same platform, such as Plex A →
-Plex B) so all connected libraries stay in sync. On top of that it provides
+Plekt receives playback webhooks from Plex, Emby, and Jellyfin and reads Silo
+playback and profile state through its API and event streams. It records watch
+history and propagates watched, unwatched, and resume state among eligible
+connections, including sibling servers on the same platform. It also provides
 a dashboard (Now Playing + recent history), Movies/TV Shows library browsers, a stats
 page, an upcoming-episodes calendar, rich media detail pages (TMDB/TVDB metadata,
 cast, trailers, artwork), Jellyseerr/Overseerr requesting, and a backup system.
@@ -101,6 +100,7 @@ new metadata requests.
 | Plex API calls, URI failover, WebSocket listener & WS sessions | `server/src/utils/plexClient.js`, `plexFetch.js`, `plexConnectionFailover.js`, `plexNotificationListener.js`, `plexWsSessions.js` | [plex.md](plex.md) |
 | Emby API calls | `server/src/utils/embyClient.js` | [emby.md](emby.md) |
 | Jellyfin API calls | `server/src/utils/jellyfinClient.js` | [jellyfin.md](jellyfin.md) |
+| Silo profile sync and playback recovery | `server/src/utils/siloSyncClient.js`, `siloRealtimeListener.js`, `siloPlaybackSync.js`, `siloStateReconciler.js`, `siloWriteback.js` | [settings.md](settings.md#silo-watch-sync), [scheduled-sync.md](scheduled-sync.md) |
 | Background/scheduled sync, catch-up sync, per-connection pollers, provider Up Next feeds | `server/src/scheduler.js`, `server/src/scheduled.js`, `plexAdaptivePoller.js`, `recentWatchImport.js`, `unwatchedStatusPoll.js`, `server/src/utils/upNextRepository.js` | [scheduled-sync.md](scheduled-sync.md) |
 | Now Playing (dashboard live sessions) | `handleNowPlaying` in `server/src/routes/sync.js`, `server/src/utils/liveSessions.js`, `liveSessionPoller.js`, `activeSessions.js`, `plexWsSessions.js`, `public/modules/sync.js` | [now-playing.md](now-playing.md) |
 | Dashboard rendering | `public/modules/dashboard.js` | [dashboard.md](dashboard.md) |

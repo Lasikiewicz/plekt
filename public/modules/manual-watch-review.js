@@ -10,6 +10,7 @@ import {
   reviewSelectCheckboxHtml, runSequentialReviewBatch, syncIndeterminateCheckboxes,
   syncInlineReviewItems, triggerBulkSelectionWorkflow, validateInlineDecision,
 } from "./manual-watch-review-bulk.js?v=2.5.0.0.0";
+import { renderManualWatchReviewDecisionBanner } from "./library-monitoring.js?v=2.5.0.0.0";
 
 let _cb = {};
 let _openConfirmDialog = async () => false;
@@ -778,7 +779,7 @@ function renderReviewCard(review, { eagerPoster = true } = {}) {
             </div>
           </div>
           <div class="manual-watch-review-top-action manual-watch-review-actions">
-            <button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss (mark unwatched)</button>
+            ${review.decision_blocked ? '<button class="button-danger" type="button" data-manual-watch-review-action="remove">Remove review</button>' : '<button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss (mark unwatched)</button>'}
           </div>
         </div>
         ${renderInlineReviewDecisionBarHtml([review], `
@@ -804,7 +805,7 @@ function renderSourceMismatchCard(review) {
         <div class="manual-watch-review-heading"><div><h3>${escapeHtml(reviewShowTitle(review))}</h3><p class="manual-watch-review-episode">${escapeHtml(reviewEpisodeCode(review))} · ${escapeHtml(reviewEpisodeTitle(review))}</p></div><span class="status-pill status-warning">Fix Match Issue</span></div>
         <p class="manual-watch-review-copy">Incoming episode numbering differs from the stored episode. ${escapeHtml(otherSource)} matches the incoming episode.</p>
         <div class="manual-watch-review-meta"><span>Stored: S${String(stored.season ?? "?").padStart(2, "0")}E${String(stored.episode ?? "?").padStart(2, "0")}</span><span>Incoming: S${String(incoming.season ?? "?").padStart(2, "0")}E${String(incoming.episode ?? "?").padStart(2, "0")}</span></div>
-        <div class="manual-watch-review-actions"><a class="button-primary" href="${escapeAttribute(href)}" data-manual-watch-review-link="${escapeAttribute(href)}">Fix Match</a><button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss</button></div>
+        <div class="manual-watch-review-actions"><a class="button-primary" href="${escapeAttribute(href)}" data-manual-watch-review-link="${escapeAttribute(href)}">Fix Match</a>${review.decision_blocked ? '<button class="button-danger" type="button" data-manual-watch-review-action="remove">Remove review</button>' : '<button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss</button>'}</div>
       </div>
     </article>`;
 }
@@ -876,7 +877,7 @@ function renderReviewEpisodeRow(review = null, episode = null) {
             <h4>${escapeHtml(displayTitle || "Episode")}</h4>
             ${!isPending ? `<span class="manual-watch-review-episode-release">${escapeHtml(manualWatchReviewReleaseLabel(releaseDate))}</span>` : ""}
           </div>
-          ${isPending ? `<div class="manual-watch-review-top-action manual-watch-review-actions"><button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss (mark unwatched)</button></div>` : ""}
+          ${isPending ? `<div class="manual-watch-review-top-action manual-watch-review-actions">${reviews.some((item) => item.decision_blocked) ? `<button class="button-danger" type="button" data-manual-watch-review-action="remove">Remove selected reviews</button>` : ""}<button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss (mark unwatched)</button></div>` : ""}
         </div>
         ${isPending ? renderInlineReviewDecisionBarHtml(reviews, `
           ${reviewFactHtml("Marked watched", pendingSourceBadges, { rawValue: true })}
@@ -1366,22 +1367,35 @@ export function initManualWatchReview(callbacks = {}) {
       if (!reviews.length) return;
       const action = button.dataset.manualWatchReviewAction;
       const mode = button.dataset.manualWatchReviewMode || "";
-      const review = reviews[0];
+      const actionReviews = action === "remove" ? reviews.filter((item) => item.decision_blocked) : reviews;
+      const review = actionReviews[0];
+      if (!actionReviews.length) return;
       if (review.review_kind === "source_mismatch") {
-        handleReviewAction(review.id, action, mode, card)
-          .catch((error) => reportManualWatchReviewFailure(error));
+        confirmManualWatchReviewAction({
+          key: `review:${actionReviews.map((item) => item.id).join(",")}:${action}:`,
+          action,
+          mode,
+          title: reviewTitle(review),
+          count: actionReviews.length,
+          source: groupSourceLabel(actionReviews),
+        }).then((confirmed) => {
+          if (!confirmed) return;
+          if (actionReviews.length > 1) return handleEpisodeAction(actionReviews, action, mode, card);
+          return handleReviewAction(review.id, action, mode, card);
+        }).catch((error) => reportManualWatchReviewFailure(error));
         return;
       }
       confirmManualWatchReviewAction({
-        key: `review:${reviews.map((item) => item.id).join(",")}:${action}:${mode}`,
+        key: `review:${actionReviews.map((item) => item.id).join(",")}:${action}:${mode}`,
         action,
         mode,
         title: reviewTitle(review),
-        source: groupSourceLabel(reviews),
+        count: actionReviews.length,
+        source: groupSourceLabel(actionReviews),
       }).then((confirmed) => {
         if (!confirmed) return;
-        if (reviews.length > 1 || card?.dataset.manualWatchReviewIds) {
-          return handleEpisodeAction(reviews, action, mode, card);
+        if (actionReviews.length > 1 || card?.dataset.manualWatchReviewIds) {
+          return handleEpisodeAction(actionReviews, action, mode, card);
         }
         return handleReviewAction(review.id, action, mode, card);
       }).catch((error) => {
@@ -1412,6 +1426,7 @@ export function renderManualWatchReviewPage() {
   const status = document.querySelector("#manualWatchReviewStatus");
   const filterStatus = document.querySelector("#manualWatchReviewFilterStatus");
   if (!container) return;
+  renderManualWatchReviewDecisionBanner(state.manualWatchReviewDecisionBlocks);
   if (state.manualWatchReviewLoading && !state.manualWatchReviewLoaded) {
     container.innerHTML = `<div class="idle-state"><b>Loading Manual Watch review...</b></div>`;
     return;
@@ -1475,6 +1490,8 @@ export async function loadManualWatchReview({ summaryOnly = false, refresh = fal
     state.manualWatchReviews = [];
     state.manualWatchReviewCount = 0;
     state.manualWatchSourceMismatchCount = 0;
+    state.manualWatchReviewDecisionBlocks = [];
+    renderManualWatchReviewDecisionBanner([]);
     if (manualWatchReviewCatalogTimer) clearTimeout(manualWatchReviewCatalogTimer);
     manualWatchReviewCatalogTimer = null;
     manualWatchReviewCatalogRequestSerial += 1;
@@ -1553,6 +1570,7 @@ export async function loadManualWatchReview({ summaryOnly = false, refresh = fal
         !pendingManualWatchReviewActions.has(String(review.id))
         && !suppressedManualWatchReviewIds.has(String(review.id))
       ));
+      state.manualWatchReviewDecisionBlocks = Array.isArray(body.decisionBlocks) ? body.decisionBlocks : [];
       // A fresh server snapshot establishes the preferred newest-first order.
       // Single-item decisions keep any remaining show at its current position.
       manualWatchReviewGroupOrder = [];
@@ -1621,7 +1639,7 @@ async function postReviewAction(id, action, mode = "", watchedAt = "") {
     if (Array.isArray(body.targetStates)) error.targetStates = body.targetStates;
     throw error;
   }
-  if (["approve", "dismiss"].includes(action)) _cb.clearDerivedUiCaches?.();
+  if (["approve", "dismiss", "remove"].includes(action)) _cb.clearDerivedUiCaches?.();
   return body;
 }
 
@@ -1683,6 +1701,14 @@ export function manualWatchReviewConfirmation({ action = "approve", mode = "dete
   const subject = itemCount === 1
     ? `“${title}”`
     : `${itemCount} episodes from “${title}”`;
+  if (action === "remove") {
+    return {
+      title: itemCount === 1 ? "Remove review" : "Remove selected reviews",
+      body: `Remove ${itemCount === 1 ? subject : `${itemCount} reviews`} from Plekt's review list? Watch state will not change in any media app.`,
+      confirmLabel: itemCount === 1 ? "Remove review" : `Remove ${itemCount} reviews`,
+      danger: true,
+    };
+  }
   if (action === "dismiss") {
     // Worded like the media page's "Mark unwatched" dialog (watch-action.js).
     return {
@@ -1726,7 +1752,9 @@ async function handleReviewAction(id, action, mode, card, watchedAt = "") {
   const optimistic = action === "defer" || !review ? [] : optimisticallyRemoveReviews([review]);
   if (optimistic.length) {
     renderManualWatchReviewPage();
-    _cb.setMessage?.(review?.review_kind === "source_mismatch"
+    _cb.setMessage?.(action === "remove"
+      ? "Review removed; watch state was not changed."
+      : review?.review_kind === "source_mismatch"
       ? "Fix Match issue dismissed. Watch state was not changed."
       : "Decision removed from review; syncing in the background.", "muted");
   }
@@ -1736,7 +1764,9 @@ async function handleReviewAction(id, action, mode, card, watchedAt = "") {
       completeOptimisticReview(id);
     }
     _cb.setMessage?.(
-      action === "dismiss"
+      action === "remove"
+        ? "Review removed. Watch state was not changed."
+        : action === "dismiss"
         ? review?.review_kind === "source_mismatch"
           ? "Fix Match issue dismissed. No watch state was changed."
           : "Manual watch review dismissed; marked unwatched across connected media apps."
@@ -1804,13 +1834,15 @@ async function runScopedReviewBatch(reviews, { action, mode, element, watchedAt 
       progress: `${result.completed} of ${records.length} ${failPrefix}.`,
     }, failure);
   }
-  _cb.setMessage?.(successMessage, "success");
+  _cb.setMessage?.(action === "remove"
+    ? `Removed ${result.completed} review${result.completed === 1 ? "" : "s"}; watch state was not changed.`
+    : successMessage, "success");
 }
 
 async function handleEpisodeAction(reviews, action, mode, card, watchedAt = "") {
   return runScopedReviewBatch(reviews, {
     action, mode, element: card, watchedAt, scope: "episode", failPrefix: "provider records updated",
-    optimisticText: () => "Episode removed from review; syncing in the background.",
+    optimisticText: () => action === "remove" ? "Review removed; watch state was not changed." : "Episode removed from review; syncing in the background.",
     affectedMedia: (item) => (item ? reviewTitle(item) : "the selected episode"),
     successMessage: action === "dismiss" ? "Episode dismissed and marked unwatched across connected media apps." : `Episode watch decision saved (${policyLabel(mode)}); sync queued.`,
   });
@@ -1829,7 +1861,7 @@ async function postBulkReviewAction(action, items = []) {
     error.response = body;
     throw error;
   }
-  _cb.clearDerivedUiCaches?.();
+    _cb.clearDerivedUiCaches?.();
   return body;
 }
 

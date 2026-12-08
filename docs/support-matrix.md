@@ -23,6 +23,7 @@ changes reach Plekt and how you sign in. Each provider has its own section, so a
 | Plex | Media server | [Plex](#plex) |
 | Emby | Media server | [Emby](#emby) |
 | Jellyfin | Media server | [Jellyfin](#jellyfin) |
+| Silo | Media server | [Silo](#silo) |
 | Trakt | Watch tracker | [Trakt](#trakt) |
 | Simkl | Watch tracker | [Simkl](#simkl) |
 | Tautulli | Plex history source | [Tautulli](#tautulli) |
@@ -119,6 +120,36 @@ Supports multiple owned and/or friend-shared Jellyfin servers per user.
 
 Details: [jellyfin.md](jellyfin.md), [personal-ratings.md](personal-ratings.md),
 [personal-watchlist.md](personal-watchlist.md).
+
+## Silo
+
+Plekt binds each personal or household connection to one Silo server and one
+profile. Tests against shared Saltbox libraries covered profile history import,
+two-way movie and episode state with Jellyfin, and Silo playback delivery to
+Trakt and Simkl. Continue Watching removal and recovery were verified on Silo
+`b21744ba`.
+
+| | |
+| --- | --- |
+| Direction | Watched/unwatched and resume are routed by each connection's sync role; outbound writes require configured Silo Watch Sync webhook |
+| Sign-in | Silo server URL and API key; profile-scoped key or account key with profile selection. A read-only `admin:monitor:read` key enables finalized-playback recovery |
+| Changes arrive by | Monitoring-key real-time WebSocket session lifecycle (`session.started`, `session.paused`, `session.resumed`, `session.stopped`) with finalized-playback recovery and scheduled REST catch-up; profile reads reconcile watched and resume state. Outbound timestamped webhook plus profile readback |
+
+| What syncs | Plekt capability | Verification |
+| --- | --- | --- |
+| Watched and unwatched state | Yes, movies and episodes | Verified two-way movie and episode state with Jellyfin, including episode webhook writeback |
+| Resume position | Yes, movies and episodes | Verified two-way movie and episode resume with Jellyfin |
+| History import | Yes, explicit preview and import from profile export | Plekt imported a streamed movie and episode with their original export timestamps |
+| Personal ratings | Unavailable in Plekt for Silo | PUT/GET/DELETE passed for movies and series; episode ratings returned 404 |
+| Watchlist | Unavailable in Plekt for Silo | PUT/GET/DELETE passed for movies, series, and episodes. TMDB title requests were disabled on the test server |
+| Playlists | Not yet | No v2 playlist routes; requests returned 404 |
+| Continue Watching / Next Up | Continue Watching removals and newer playback sync. Full Up Next queue mirroring is unavailable | Verified removal and revival with Silo as a source and destination across Plex, Emby, Jellyfin and Plekt |
+| Now Playing | Yes, movies and episodes with a direct or inherited monitoring key. Household sessions also work when Silo grants the credential access | A regular scoped primary-profile key received 403 from household sessions on `b21744ba`. The primary profile's native Silo login returned 200 for the same endpoint |
+| Preserve original watch dates | Yes, through timestamped writeback | Distinct timestamps are supported; identical plays of one title in the exact same second collapse into one Silo history row |
+
+Plekt reads profile state before retrying an uncertain timestamped webhook
+delivery. Native Silo app links and Seerr availability checks are unavailable.
+See [Silo connection settings](settings.md#silo-watch-sync).
 
 ## Trakt
 

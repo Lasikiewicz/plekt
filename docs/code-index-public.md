@@ -31,18 +31,18 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `episode-order.js`: episodeOrderButtonHtml, episodeReviewNoticeHtml, initEpisodeOrder, preflightEpisodeOrderAction
 - `explorer-page-cache.js`: cachedExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows, isStaleExplorerPage, rememberExplorerPage
 - `explorer.js`: FILMOGRAPHY_PAGE_SIZE, applyListHeaderSort, cachedShowDetail, cachedShowDetailMiss, currentExplorerSort and 51 more
-- `help-content.js`: adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyCredentialGuide, embyWebhookSetup and 8 more
+- `help-content.js`: adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyCredentialGuide, embyWebhookSetup and 9 more
 - `history-day-view.js`: renderHistoryDayGroups
 - `history-poster-overlay.js`: historyPosterOverlay
 - `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 22 more
 - `initial-sync.js`: initialSyncDialogMarkup, loadInitialSyncSummary, openInitialSyncDialog, renderInitialSync, startInitialSyncUi and 1 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
-- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention, loadConnectionLibraries and 6 more
+- `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatManualWatchReviewBlockCopy, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention and 8 more
 - `live-updates.js`: startLiveUpdates, stopLiveUpdates
 - `logs-viewer.js`: createLogsViewer, filterLogLines
 - `logs.js`: DEBUG_LOGS_KEY, MAX_DEBUG_LOGS, appendDebugLog, clearDebugLogs, clearDiagnosticLogs and 7 more
-- `manual-watch-review-bulk.js`: BULK_REVIEW_BATCH_CAP, DEFAULT_BULK_REVIEW_MODE, buildBulkConfirmItems, bulkDismissConfirmation, bulkItemDecision and 29 more
+- `manual-watch-review-bulk.js`: BULK_REVIEW_BATCH_CAP, DEFAULT_BULK_REVIEW_MODE, buildBulkConfirmItems, bulkDismissConfirmation, bulkItemDecision and 30 more
 - `manual-watch-review.js`: buildManualWatchReviewEpisodeCatalog, filterManualWatchReviews, groupManualWatchReviews, groupReviewsByEpisode, groupReviewsBySeason and 16 more
 - `media-card.js`: mediaCardHref, normalizeMediaCardRecord, renderMediaCard
 - `media-detail-context.js`: authHeaders, bumpMediaRenderToken, clearMediaDetailState, closeDebugModal, closeMediaDetail and 25 more
@@ -79,17 +79,20 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-posters-panel.js`: createSeasonPostersPanel
 - `server-disambiguation.js`: MEDIA_SERVER_PROVIDERS, PROVIDER_LABELS, connectionOwnershipTag, connectionSyncRoleLabel, countConnectionsByProvider and 8 more
+- `server-initial-sync.js`: initialSyncOptionDefinitions, openInitialServerSyncModal
 - `server-plugin-webhook.js`: mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible, serverWebhookUrl, webhookAckFor and 1 more
 - `server-source-badge.js`: serverSourceBadgeHtml, serverSourceLabel
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
-- `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, disconnectServerConnection and 10 more
+- `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 11 more
 - `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 12 more
 - `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareHelpReadMore and 4 more
-- `settings-ui.js`: collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow, renderInlineServicePanel and 1 more
+- `settings-ui.js`: closeSettingsModals, collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow and 2 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
 - `settings.js`: connectionLabel
 - `show-season-source.js`: confirmationHtml, mountShowSeasonSource, traktConfirmationHtml
 - `sidebar-navigation.js`: attachSidebarMiddleClickNavigation, sidebarNavigationPath, sidebarUserPresentation
+- `silo-history-import.js`: openSiloHistoryImportModal
+- `silo-writeback-settings.js`: formatSiloWritebackStatus, openSiloWritebackSettingsModal
 - `state.js`: ACTIVE_SETTINGS_TAB_KEY, ACTIVE_VIEW_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES and 16 more
 - `stats.js`: busiestMonth, formatListDate, futureListDate, initStats, loadStats and 24 more
 - `status-indicators.js`: loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary, renderSyncActivityStatus, setSyncActivityProgress and 3 more

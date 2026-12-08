@@ -818,7 +818,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Per-show episode order selection (Aired or any TVDB alternate order) and reviewed links to aired episodes on the show detail page | `modules/episode-order.js`; TV show rendering and its menu entry in `modules/media-detail-show.js` |
 | Episode-order history conflict review | `modules/episode-order-conflict.js`, loaded by `modules/manual-watch-review.js` |
 | Manual Watch review multi-select, inline watch-date editing on each pending item, bulk "Set selected dates" bar, and shared sequential batch runner | `modules/manual-watch-review-bulk.js`, loaded by `modules/manual-watch-review.js` |
-| Explicit per-server library monitoring checklist (`Settings > Media Servers`) and persistent zero-library warning banner | `modules/library-monitoring.js`, loaded by `modules/settings-services.js` |
+| Explicit per-server library monitoring checklist (`Settings > Media Servers`), persistent zero-library warning banner, and Manual Watch review decision-block banner copy | `modules/library-monitoring.js`, loaded by `modules/settings-services.js` and `modules/manual-watch-review.js` |
 | Season Posters tab in Edit Images (season list, per-season options) | `modules/season-posters-panel.js` |
 | Manual watched/unwatched actions | `modules/watch-action.js` |
 | Shared calendar/time picker (used by edit dialogs and mark-watched prompts) | `modules/calendar-picker.js` |
@@ -826,6 +826,8 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Trailer playback and photo lightbox | `modules/media-lightbox.js` |
 | Trakt/CSV import and settings tools bridge | `modules/tools.js` |
 | Tautulli connection and one-time watch-history imports | `modules/settings-services.js`, `modules/tautulli-import.js`, `modules/netflix-import.js` |
+| Silo watch-history preview, review, and import modal (lazy-loaded from Silo server editor) | `modules/silo-history-import.js` |
+| Silo outbound writeback configuration modal (auto-provision, manual webhook fallback, and clear; lazy-loaded from Silo server editor) | `modules/silo-writeback-settings.js` |
 | Live Trakt connection/initial-sync controls and gated Simkl device sign-in | `modules/tracker-settings.js` |
 | Tracker card progress, date preference and optional full sync | `modules/tracker-full-sync.js` |
 | Authenticated live watch-state refresh stream | `modules/live-updates.js` |

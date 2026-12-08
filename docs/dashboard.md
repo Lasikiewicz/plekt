@@ -135,7 +135,7 @@ and 2026) keeps its own next-up card and cannot hold back or replace the other s
 one-card-per-show collapse of provider next-up rows splits on the same rule. A local fallback
 episode is included only when an active provider observation confirms that exact show and
 season/episode coordinate exists in a connected media-server library; local history and metadata
-alone do not create a Watch now card. Resume cards always come first and are ordered newest-first
+alone do not create an Up Next card. Resume cards always come first and are ordered newest-first
 by the parsed authoritative progress-update time, so the last part-watched item stays at the front
 even when a timestamp is stored as date text. Next-up cards then prioritize the show whose episode
 was watched most recently (or newest episode air date first when **Newly aired first** is
@@ -246,7 +246,7 @@ per show and follow the rewatch. Remove on a show with two cards asks whether to
 season (`dismissal_scope: "season"`, stored with season aliases only) or the whole show; the
 dismissed dialog lists a hidden season as its own entry.
 
-Resume cards show progress, source badges, app links, Watch now, Mark watched, and Clear
+Up Next cards show icon-only App Used / Apps Used badges with app-name tooltips (`Plekt` for local-only items or `None` when no sources exist); resume cards also show progress, Mark watched, and Clear
 progress when a positive playback position exists. The three-dot menu on all Up Next cards
 provides Mark watched, Rate, watchlist actions, Clear progress (only for resume items with
 real progress), and Remove from up next (to dismiss the card from the queue and clear progress
@@ -291,8 +291,7 @@ finished or superseded. The first 30 minutes are protected. Playing a hidden ite
 back. Jellyfin Mirror is order only. The sync control lists the latest hide outcomes.
 Jellyfin Continue Watching is read only to protect genuine part-watched progress; it is not the
 Jellyfin queue being reconciled. It never adds a card, but when it lists an episode that already
-has a resume card it gives that card its Jellyfin item, so Watch now can open the exact episode
-there. Clear progress and Remove from Up Next can also remove items from supported app rails.
+has a resume card it gives that card its Jellyfin item (used for clearing/removing on the server and media-detail app links). Clear progress and Remove from Up Next can also remove items from supported app rails.
 
 Use **Up Next options** on a show's page or card menu to select **Latest released**, **Pin to top**
 or **Push to bottom**. Placement applies within the part-watched group when that group is enabled.
@@ -377,10 +376,7 @@ cached in localStorage (`plembfin:dashboardHistory:v1`, 14 day TTL, revalidated 
 reload; the `X-Now-Playing-Refresh` header from the now-playing poll signals when to
 re-fetch.
 
-Each card shows poster, platform badge, sync-status pill, and links into the media
-detail page ([media-detail.md](media-detail.md)). On episode cards the Season/Ep line sits
-directly under the episode name, and "Last Played" sits directly above the app used. Up next
-cards show no availability line; a resume card's progress bar sits above its Watch now apps.
+Each card shows poster, icon-only platform badge (with an app-name tooltip across Now Playing, Up Next, and Recently Watched dashboard cards), sync-status pill, and links into the media detail page ([media-detail.md](media-detail.md)). On episode cards the Season/Ep line sits directly under the episode name, and "Last Played" sits directly above the app used. Up next cards show no availability line and use the same icon-only App Used / Apps Used footer; a resume card's progress bar sits above its App Used footer.
 When season artwork is cached, episode cards use the poster for their own season. The TV Shows
 library and the show detail header continue to use the shared series poster.
 The Explorer's cards (Movies and TV Shows pages, built by the same renderer) keep "Watched

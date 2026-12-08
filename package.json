@@ -49,7 +49,7 @@
     "morgan": "^1.12.0",
     "rotating-file-stream": "^4.0.0",
     "sharp": "^0.35.5",
-    "undici": "^8.13.0"
+    "undici": "^8.14.1"
   },
   "overrides": {
     "proxy-addr": "^2.0.8"

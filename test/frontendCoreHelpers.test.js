@@ -35,7 +35,8 @@ const { loadManualWatchReviewSummary, renderManualWatchReviewSummary } = await i
 const { hydratePersonalMetadata } = await import("../public/modules/personal-media-metadata.js");
 const { refreshRatingSyncStatus } = await import("../public/modules/rating-sync-settings.js");
 const { loadSyncHistory } = await import("../public/modules/sync.js");
-const { applyLiveHistoryChanges } = await import("../public/modules/media-detail-events.js");
+const { applyLiveHistoryChanges, initLibraryForceSyncPanel, initMediaDetailEvents } = await import("../public/modules/media-detail-events.js");
+const { initSyncPreview } = await import("../public/modules/sync-preview.js");
 
 function stubFetch(handler) {
   const calls = [];
@@ -613,5 +614,107 @@ test("chooseUpNextAddOptions defaults to earliest unwatched and lets multi-seaso
     assert.equal(await thirdPromise, null);
   } finally {
     globalThis.document = previousDoc;
+  }
+});
+
+test("Settings Force Sync keeps the chosen target on click and hides Target servers when preview is hidden", async () => {
+  const makeClassList = (initial = []) => {
+    const classes = new Set(initial);
+    return {
+      add: (...c) => c.forEach((n) => classes.add(n)),
+      remove: (...c) => c.forEach((n) => classes.delete(n)),
+      toggle: (n, force) => (force === undefined ? (classes.has(n) ? classes.delete(n) : classes.add(n)) : (force ? classes.add(n) : classes.delete(n))),
+      contains: (n) => classes.has(n),
+    };
+  };
+
+  // 1) initSyncPreview hides Target servers scope host when the preview button is hidden.
+  const prevDoc = globalThis.document;
+  const created = [];
+  const parentChildren = [];
+  const hiddenBtn = {
+    classList: makeClassList(["hidden"]),
+    closest: (sel) => (sel === ".hidden" ? hiddenBtn : null),
+    addEventListener() {},
+  };
+  const previewPanel = {
+    classList: makeClassList(["hidden"]),
+    innerHTML: "",
+    parentElement: {
+      querySelector: () => null,
+      insertBefore: (el) => { created.push(el); parentChildren.push(el); },
+    },
+  };
+  state.savedConfig = {
+    connections: {
+      c1: { provider: "plex", serverName: "Plex", forceSyncEnabled: true },
+      c2: { provider: "silo", serverName: "Silo", forceSyncEnabled: true },
+    },
+  };
+  globalThis.document = {
+    ...prevDoc,
+    createElement: () => ({ dataset: {}, classList: makeClassList(), innerHTML: "", querySelectorAll: () => [] }),
+    addEventListener() {},
+  };
+  try {
+    initSyncPreview({ button: hiddenBtn, panel: previewPanel });
+    assert.equal(created.length, 1);
+    assert.equal(created[0].classList.contains("hidden"), true);
+    assert.equal(created[0].innerHTML, "");
+  } finally {
+    globalThis.document = prevDoc;
+  }
+
+  // 2) Source-level & click behavior check: opening a detail modal then clicking Settings Push state must keep "silo".
+  assert.match(showDetailEventsSource, /prepareLibraryForceSyncSession\(\{\s*resetTargets:\s*true\s*\}\)/);
+  assert.match(showDetailEventsSource, /prepareLibraryForceSyncSession\(\{\s*resetTargets:\s*false\s*\}\)/);
+
+  const listeners = {};
+  const pushTarget = { value: "all", disabled: false };
+  const pullSource = { value: "all", disabled: false };
+  const runBtn = { dataset: { libraryForceSyncRun: "push" }, disabled: false, closest: () => runBtn };
+  const container = {
+    dataset: {},
+    querySelectorAll: () => [pushTarget, pullSource, runBtn],
+    addEventListener: (ev, fn) => { listeners[ev] = fn; },
+  };
+  const selectors = {
+    "#settingsForceSyncPanel": container,
+    "#settingsForceSyncPushTarget": pushTarget,
+    "#settingsForceSyncPullSource": pullSource,
+    "#settingsForceSyncActivity": { classList: makeClassList(["hidden"]) },
+    "#settingsForceSyncTerminal": { textContent: "" },
+    "#settingsForceSyncActivityState": { textContent: "" },
+    "#settingsForceSyncProgress": { classList: makeClassList(["hidden"]) },
+    "#settingsForceSyncProgressLabel": { textContent: "" },
+    "#settingsForceSyncProgressMeta": { textContent: "" },
+    "#settingsForceSyncProgressTrack": { setAttribute() {} },
+    "#settingsForceSyncProgressFill": { style: {} },
+    "#settingsForceSyncCancelButton": { classList: makeClassList(["hidden"]), disabled: false, textContent: "", removeAttribute() {} },
+  };
+  let confirmBody = "";
+  initMediaDetailEvents({
+    openConfirmDialog: async ({ body }) => {
+      confirmBody = body;
+      return false;
+    },
+  });
+  globalThis.document = {
+    ...prevDoc,
+    querySelector: (s) => selectors[s] || null,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  try {
+    initLibraryForceSyncPanel();
+    assert.equal(pushTarget.value, "all");
+    pushTarget.value = "silo";
+    listeners.click({ target: runBtn, preventDefault() {} });
+    assert.equal(pushTarget.value, "silo");
+    await new Promise((r) => setTimeout(r, 10));
+    assert.match(confirmBody, /to Silo\b/);
+  } finally {
+    initMediaDetailEvents({});
+    globalThis.document = prevDoc;
   }
 });

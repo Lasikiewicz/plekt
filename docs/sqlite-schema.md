@@ -24,7 +24,7 @@ identity. Mirror uses it to protect newly seen items.
 | Table | Purpose | Written by | Read by |
 | --- | --- | --- | --- |
 | `revoked_sessions` | Install-wide SHA-256 hashes of logged-out cookies with their original expiry; shared across tenant contexts and processes | logout (also prunes expired rows) | session verification |
-| `user_server_links` | Admin database only: links from a Plekt user to a person on the admin's Emby/Jellyfin/Plex server (unique per provider + server ID + remote user ID); no secrets; in the admin's backups (`userServerLinks`) | `utils/userLinks.js` via `routes/userSetup.js` | `routes/userSetup.js` |
+| `user_server_links` | Admin database only: links from a Plekt user to a person on the admin's Emby, Jellyfin, Plex or Silo server (unique per provider, server ID and remote user ID). For Silo, the remote user ID is the profile ID and `remote_account_id` records its account. Included in admin backups (`userServerLinks`). | `utils/userLinks.js` via `routes/userSetup.js` | `routes/userSetup.js` |
 | `watch_history` | Canonical watch records (one row per unique watched item), plus `source_connection_id`, `source_server_id`, and `sync_dispatch_json` | webhook `completed`/`unplayed`, scheduled catch-up, import | history endpoints, dashboard |
 | `live_tracking_cache` | Snapshot of currently-playing sessions from the scheduler, scoped with `connection_id` and `server_id` (`idx_live_tracking_connection`) | elected worker only | `handleNowPlaying` |
 | `active_sessions` | Live sessions from webhook `active` events (5-min TTL), scoped with `connection_id` and `server_id` (`idx_active_sessions_connection`) | webhook `active` phase | `handleNowPlaying`, `active-sessions` |
@@ -32,6 +32,9 @@ identity. Mirror uses it to protect newly seen items.
 | `split_episode_repair_log` | Undo log of Repair Split Episode Shows: one row per rekeyed `watch_history` row (`row_key` = row id) or `playback_progress` row (`row_key` = old `media_key`), with old and new ids and keys, the run's backup name, and `reverted_at` once undone | `applySplitEpisodeRepair` | `undoSplitEpisodeRepair`, `listSplitEpisodeRepairRuns` (`utils/splitEpisodeRepair.js`) |
 | `up_next_provider_items` | Latest generation of provider Resume/Continue Watching/Next Up observations, keyed by `(provider, connection_id, feed_kind, provider_item_id)` | scheduled provider feed sync | unified Up Next builder, source-ledger mutation lookup |
 | `up_next_provider_feed_state` | Per-connection `(provider, connection_id, feed_kind)` generation, completion, freshness, count, cursor, retry, and redacted error state | scheduled provider feed sync | Up Next cache/status response |
+| `up_next_dismissals` | Server-side Up Next dismissals with identity aliases, `dismissal_scope` (`show`, `season`, or `item`), source origin (`source_provider`, `source_connection_id`), and interval timestamps (`event_at`, `window_start_at`, `window_end_at`, `detected_at`, `prior_source_updated_at`) | `upNextDismissals.js`, `upNextRemovalPropagation.js` | Up Next projection filter, newer-play revival guard |
+| `up_next_removal_snapshots` | Internal per-connection `(provider, connection_id)` native Continue Watching baseline for `plex`, `emby`, `jellyfin`, and `silo`, scoped by `scope_key` (account/profile, server, endpoint, selected libraries, and Silo Home section); holds `ids_json` and `items_json` metadata | scheduled resume/Home reconciliation (`upNextRemovalSnapshots.js`) | removal candidate detection & corroboration |
+| `up_next_removal_jobs` | Durable per-destination Continue Watching removal outbox keyed by `${dismissal_id}\|${target_provider}\|${target_connection_id}` with attempt counts, exponential backoff (`next_retry_at`), and cancellation when a dismissal is retired or revived | `upNextRemovalPropagation.js`, `upNextDismissals.js` | scheduled retry & auto-sync dispatchers |
 | `up_next_library_items` | Last library answer per Up Next library lookup (30-day window), indexed by `(provider, connection_id)` (`idx_up_next_library_items_provider_connection`): the native item id, or an empty id for "not in this library", with `resolved_at` | Up Next library lookup and its background top-up | the same lookup in every process and after a restart; an answer past its 6-hour (found) or 2-hour (missing) TTL is still used while the top-up asks again, and while a provider cannot answer only a found id is kept |
 | `dropped_titles` | Shows and movies dropped on purpose: one row per title with show/movie id and title aliases, title snapshot and `dropped_at`. Permanent and uncapped (unlike Up Next dismissals); never changes watch history. Included in full and portable backups; cleared by the Watch History and factory wipes | `droppedTitles.js` | Up Next projection filter |
 | `dropped_title_tracker_state` | Per-provider dropped-title intents, un-drop tombstones, previous Simkl status and identity aliases; `sending` rows use `updated_at` as a heartbeated claim fenced by account/connection/action/state. Pending failures retain their one-hour retry clock across metadata refreshes and restarts | dropped-title tracker sync | conflict resolution and outbound retries |
@@ -211,6 +214,18 @@ provider to per-connection isolation identified by `connection_id`:
   `source_connection_id`, and `source_server_id` to `watch_history` and
   `playback_progress`.
 
+## Silo sync state (migration 69)
+
+`silo_playback_checkpoints` holds a scoped playback window and its continuation
+cursor. `silo_playback_receipts` binds a finalized session to its canonical watch
+or resume outcome. Both use the connection, Silo server and profile as part of
+the key. `silo_state_observations` tracks previously confirmed state per item.
+
+`silo_writeback_configs` stores the encrypted webhook URL and profile mapping.
+`silo_writeback_deliveries` records the exact source timestamp, request payload
+and confirmation state. Pending deliveries survive worker interruption so they
+can be checked against the bound Silo profile before retry.
+
 ## `watch_history` and `playback_progress` dispatch telemetry (`sync_dispatch_json`)
 
 `server/src/utils/syncHistoryTelemetry.js` writes structured v1 dispatch telemetry into
@@ -275,6 +290,37 @@ These two tables are cleared by tracked-data wipes and are intentionally rebuild
 portable watch-history backups do not need to include them. Restoring canonical
 `watch_history`, `playstate`, and `playback_progress` remains sufficient to recover the
 local queue, while the next scheduled provider catch-up repopulates source observations.
+
+## Up Next dismissal and Continue Watching removal tables (migrations 38, 71–73)
+
+- **`up_next_dismissals`:** Stores dismissed Up Next entries (capped at 500 rows) with
+  `aliases_json`, `media_key`, `media_type`, episode coordinates, `snapshot_json`, and
+  `dismissed_at`. Migration 73 adds `dismissal_scope` (`'show'`, `'season'`, or `'item'`;
+  inbound provider Continue Watching removals use `'item'` so watched history and
+  unrelated episodes' Next Up entries remain intact), `source_provider`,
+  `source_connection_id`, `event_at`, `window_start_at`, `window_end_at`, `detected_at`,
+  and `prior_source_updated_at`. Newer real playback (`position > 0`) inside
+  `[window_start_at, window_end_at]` and newer than `prior_source_updated_at` (or after
+  `event_at` when set) supersedes and deletes the dismissal while cancelling its pending
+  jobs; undated or stale positions cannot revive.
+- **`up_next_removal_snapshots`:** Primary key `(provider, connection_id)` for
+  `plex`, `emby`, `jellyfin`, and `silo` (rebuilt in migration 72 if an earlier legacy
+  shape existed; `items_json` added in migration 73). Tracks `scope_key`, `generation`,
+  `status` (`idle`, `running`, `succeeded`, `failed`, `partial`), `continuity_valid`,
+  `ids_json`, `items_json` (prior `isResume`, `positionMs`, `sourceUpdatedAt`, `played`,
+  `playCount`, and normalized `media`), `scan_started_at`, `last_success_at`, and
+  `updated_at`. Incomplete reads, interrupted attempts, scope changes, or disabling
+  `upNextSync.enabled` clear `continuity_valid` so a fresh baseline is required before
+  detecting disappearances.
+- **`up_next_removal_jobs`:** Migration 73 creates this durable per-destination retry
+  queue with `id`, `dismissal_id`, `dismissal_at`, `media_key`, `media_json`,
+  `source_provider`, `source_connection_id`, `target_provider`, `target_connection_id`,
+  `status` (`pending`, `failed`, `completed`, `cancelled`), `attempts`, `last_error`,
+  `next_retry_at`, `created_at`, `updated_at`, and `completed_at`, indexed by
+  `idx_up_next_removal_jobs_status_retry(status, next_retry_at)` and
+  `idx_up_next_removal_jobs_dismissal(dismissal_id)`. Both primary and secondary
+  eligible connections receive independent jobs; retries cap at 20 attempts with
+  exponential backoff from 30 seconds up to 1 hour.
 
 ## `live_tracking_cache`
 

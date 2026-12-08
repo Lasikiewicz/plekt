@@ -1,7 +1,7 @@
 // Live-session refresh, completed and stopped session handling, and session watch dispatch (split from scheduled.js).
 import { watchedThresholdPercent } from "./tuning.js";
 import { shouldSyncResumeProgress, syncMediaPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
-import { buildCacheRow, canInferLiveSessionCompletion, fetchLiveSessions, hydrateCachedSession, isStaleLiveSessionRow } from "./liveSessions.js";
+import { buildCacheRow, canInferLiveSessionCompletion, effectiveConnectionsForSessions, fetchLiveSessions, hydrateCachedSession, isStaleLiveSessionRow, siloConnectionHasMonitoringKey } from "./liveSessions.js";
 import { isAuthoritativeRestoreActive, setRuntimeState } from "./configStore.js";
 import { loadWatchBackupRuntime } from "./watchHistoryBackups.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
@@ -17,6 +17,7 @@ import { undropTitleForLivePlay } from "./droppedTitles.js";
 import { buildTelemetry, buildProgressTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "./librarySelection.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
+import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 
 function isRealConnectionId(provider = "", connectionId = "") {
   const clean = String(connectionId || "").trim();
@@ -321,100 +322,116 @@ async function processStoppedSessionProgress(row, config, loopStore) {
     serverId: media.sourceServerId || "",
   });
 
-  const [existingPlaystate, existingProgress] = await Promise.all([
-    getPlaystateForMedia(media).catch(() => null),
-    getPlaybackProgressForMedia(media).catch(() => null),
-  ]);
-  const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, row.updated_at);
-  if (playstateBlockReason) {
-    if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
-      await deletePlaybackProgress(media).catch(() => null);
+  return runSerializedForUpNextItem(media, async () => {
+    const [existingPlaystate, existingProgress] = await Promise.all([
+      getPlaystateForMedia(media).catch(() => null),
+      getPlaybackProgressForMedia(media).catch(() => null),
+    ]);
+    const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, row.updated_at);
+    if (playstateBlockReason) {
+      if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
+        await deletePlaybackProgress(media).catch(() => null);
+      }
+      console.log("Live tracking resume skipped because playstate is authoritative", {
+        title: media.title,
+        source: media.source,
+        playstateState: existingPlaystate.state,
+        playstateUpdatedAt: existingPlaystate.updated_at,
+        liveUpdatedAt: row.updated_at,
+        reason: playstateBlockReason,
+      });
+      return null;
     }
-    console.log("Live tracking resume skipped because playstate is authoritative", {
+    // A webhook stop can land between the last poll that saw this session and the poll that
+    // finds it gone. Its position is newer than this cached one, so writing the cache would
+    // move every target's resume point backwards.
+    const existingProgressUpdatedAt = Number(existingProgress?.updated_at || 0);
+    if (existingProgressUpdatedAt > Number(row.updated_at || 0)) {
+      console.log("Live tracking resume skipped because newer progress is stored", {
+        title: media.title,
+        source: media.source,
+        storedSource: existingProgress.source,
+        storedUpdatedAt: existingProgressUpdatedAt,
+        liveUpdatedAt: row.updated_at,
+      });
+      return null;
+    }
+
+    const dismissalGuard = guardPlaybackProgressAgainstDismissal(media, {
+      sourceUpdatedAt: Number(row.updated_at || 0),
+      hasRealProgress: true,
+    });
+    if (!dismissalGuard.allowed) {
+      console.log("Live tracking resume skipped because item is dismissed", {
+        title: media.title,
+        source: media.source,
+        liveUpdatedAt: row.updated_at,
+        reason: dismissalGuard.reason,
+      });
+      return null;
+    }
+
+    recordWatchAuditEvent({
+      eventType: "playback_ended",
+      timestamp: Number(row.updated_at || 0) || Date.now(),
+      action: "playback",
+      mediaKey: mediaKeyFor(media),
+      mediaType: media.type,
       title: media.title,
       source: media.source,
-      playstateState: existingPlaystate.state,
-      playstateUpdatedAt: existingPlaystate.updated_at,
-      liveUpdatedAt: row.updated_at,
-      reason: playstateBlockReason,
+      sourceEvent: media.event,
+      phase: "ended",
+      ids: media.ids,
+      season: media.season,
+      episode: media.episode,
+      itemId: media.itemId,
+      sessionId: row.session_id,
+      user: media.user,
+      device: media.device,
+      deviceId: media.deviceId,
+      client: media.clientName,
+      clientVersion: media.clientVersion,
+      status: "stopped",
+      details: "Live playback session ended before the watched threshold; resume progress was retained.",
+      payload: { progress: media.progress, offsetMs: media.offsetMs, durationMs: media.durationMs },
     });
-    return null;
-  }
-  // A webhook stop can land between the last poll that saw this session and the poll that
-  // finds it gone. Its position is newer than this cached one, so writing the cache would
-  // move every target's resume point backwards.
-  const existingProgressUpdatedAt = Number(existingProgress?.updated_at || 0);
-  if (existingProgressUpdatedAt > Number(row.updated_at || 0)) {
-    console.log("Live tracking resume skipped because newer progress is stored", {
-      title: media.title,
-      source: media.source,
-      storedSource: existingProgress.source,
-      storedUpdatedAt: existingProgressUpdatedAt,
-      liveUpdatedAt: row.updated_at,
-    });
-    return null;
-  }
 
-  recordWatchAuditEvent({
-    eventType: "playback_ended",
-    timestamp: Number(row.updated_at || 0) || Date.now(),
-    action: "playback",
-    mediaKey: mediaKeyFor(media),
-    mediaType: media.type,
-    title: media.title,
-    source: media.source,
-    sourceEvent: media.event,
-    phase: "ended",
-    ids: media.ids,
-    season: media.season,
-    episode: media.episode,
-    itemId: media.itemId,
-    sessionId: row.session_id,
-    user: media.user,
-    device: media.device,
-    deviceId: media.deviceId,
-    client: media.clientName,
-    clientVersion: media.clientVersion,
-    status: "stopped",
-    details: "Live playback session ended before the watched threshold; resume progress was retained.",
-    payload: { progress: media.progress, offsetMs: media.offsetMs, durationMs: media.durationMs },
-  });
-
-  const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
-  if (isAuthoritativeRestoreActive()) return null;
-  if (stoppedProgressBeforeWriteHook) await stoppedProgressBeforeWriteHook(media);
-  // Not caught here: a failed write must reach refreshLiveSessions so the cached row is kept for a retry.
-  await upsertPlaybackProgress({
-    ...progressRecord,
-    sync_dispatch_telemetry: buildProgressTelemetry(media, {
-      skipped: false,
-      status: "pending",
-      details: "Resume propagation queued",
-      targetStates: [],
-    }),
-  });
-
-  let syncSummary;
-  try {
+    const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
     if (isAuthoritativeRestoreActive()) return null;
-    syncSummary = await syncMediaProgress(media, config, loopStore);
-  } catch (error) {
-    console.error("Live tracking resume progress dispatch failed", { sessionId: row.session_id, error });
-    syncSummary = {
-      status: "error",
-      details: String(error?.message || error || "Resume progress sync failed"),
-      skipped: false,
-      targetStates: [],
-    };
-  }
+    if (stoppedProgressBeforeWriteHook) await stoppedProgressBeforeWriteHook(media);
+    // Not caught here: a failed write must reach refreshLiveSessions so the cached row is kept for a retry.
+    await upsertPlaybackProgress({
+      ...progressRecord,
+      sync_dispatch_telemetry: buildProgressTelemetry(media, {
+        skipped: false,
+        status: "pending",
+        details: "Resume propagation queued",
+        targetStates: [],
+      }),
+    });
 
-  const telemetry = buildProgressTelemetry(media, syncSummary);
-  await updatePlaybackProgressTelemetry(progressRecord, telemetry).catch((error) => {
-    console.error("Failed to update stopped session resume telemetry", { sessionId: row.session_id, error });
+    let syncSummary;
+    try {
+      if (isAuthoritativeRestoreActive()) return null;
+      syncSummary = await syncMediaProgress(media, config, loopStore);
+    } catch (error) {
+      console.error("Live tracking resume progress dispatch failed", { sessionId: row.session_id, error });
+      syncSummary = {
+        status: "error",
+        details: String(error?.message || error || "Resume progress sync failed"),
+        skipped: false,
+        targetStates: [],
+      };
+    }
+
+    const telemetry = buildProgressTelemetry(media, syncSummary);
+    await updatePlaybackProgressTelemetry(progressRecord, telemetry).catch((error) => {
+      console.error("Failed to update stopped session resume telemetry", { sessionId: row.session_id, error });
+    });
+    await recordSyncHistory(media, syncSummary, "progress");
+
+    return { media, telemetry, status: syncSummary.status };
   });
-  await recordSyncHistory(media, syncSummary, "progress");
-
-  return { media, telemetry, status: syncSummary.status };
 }
 
 // A session missing from one successful poll isn't trusted as "stopped" on its own - it
@@ -503,6 +520,19 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
       continue;
     }
     missingLiveSessionStreaks.delete(row.session_id);
+
+    // Monitoring-backed Silo connections finalize completed/partial playback via
+    // /api/v2/admin/playback-history (siloPlaybackSync.js), which owns end_reason
+    // ("replaced"), receipt dedupe, and exact completion timestamps.
+    if (rowSource === "silo") {
+      const rowConn = (rowHasRealConn ? config?.connections?.[rowConnId] : null)
+        || effectiveConnectionsForSessions(config, "silo").find((c) => c.connectionId === rowConnId)
+        || config?.silo;
+      if (siloConnectionHasMonitoringKey(rowConn)) {
+        staleIds.push(row.session_id);
+        continue;
+      }
+    }
 
     if (Number(row.last_progress || 0) >= watchedThresholdPercent()) {
       if (!canInferLiveSessionCompletion(row, now)) {

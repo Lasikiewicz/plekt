@@ -34,11 +34,13 @@ import {
   fetchJellyfinWatchedItems,
   listJellyfinLibraries,
 } from "./jellyfinClient.js";
+import { fetchSiloPaged, fetchSiloProfileExport, fetchSiloUserLibraries } from "./siloClient.js";
+import { fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons } from "./siloSyncClient.js";
 import { canReceiveState, syncRolesRevision } from "./syncRoles.js";
-import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
 
-export const SYNC_SERVERS = ["plex", "emby", "jellyfin"];
+export const SYNC_SERVERS = ["plex", "emby", "jellyfin", "silo"];
 export const PLAN_TTL_MS = 15 * 60 * 1000;
 
 // A plan whose destructive action count crosses either bound requires the
@@ -284,7 +286,7 @@ export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
 
 export function configuredSyncConnections(config = {}) {
   return listEffectiveServerConnections(config, { includeDisabled: false })
-    .filter((conn) => conn.forceSyncEnabled !== false)
+    .filter((conn) => conn.forceSyncEnabled !== false && providerSupportsWatchedSync(conn.provider))
     .map((conn) => {
       const isLegacy = Boolean(conn.isLegacy || String(conn.connectionId || "").startsWith("legacy:"));
       const connectionId = isLegacy ? "" : String(conn.connectionId || "");
@@ -311,16 +313,100 @@ export function configuredSyncServers(config = {}) {
 // Collection (read-only outbound traffic)
 // ---------------------------------------------------------------------------
 
+const toNonNegInt = (v) => (v !== undefined && v !== null && v !== "" && Number.isInteger(Number(v)) && Number(v) >= 0 ? Number(v) : null);
+const siloState = (item = {}) => ({ state: item?.user_state || item?.userState || {}, data: item?.user_data || item?.userData || {} });
+
+function siloIdsFrom(item = {}) {
+  const n = item?.provider_ids || item?.providerIds || {};
+  const imdb = item?.imdb_id || item?.imdbId || n.imdb || n.Imdb;
+  const tmdb = item?.tmdb_id || item?.tmdbId || n.tmdb || n.Tmdb;
+  const tvdb = item?.tvdb_id || item?.tvdbId || n.tvdb || n.Tvdb;
+  return normalizeProviderIds({ ...(imdb ? { imdb } : {}), ...(tmdb ? { tmdb } : {}), ...(tvdb ? { tvdb } : {}) });
+}
+
+function siloTimestampFrom(item = {}) {
+  const { state, data } = siloState(item);
+  const raw = state.last_played_at ?? state.lastPlayedAt ?? state.watched_at ?? state.watchedAt ?? data.last_played_at ?? data.lastPlayedAt ?? item?.last_played_at ?? item?.watched_at ?? "";
+  const date = raw ? new Date(raw) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+const siloAllowedSet = (cfg = {}) => (
+  cfg.libraryRestrictionsEnabled ? new Set((cfg.allowedLibraryIds || []).map(String)) : null
+);
+
+async function listSiloLibraries(connConfig = {}) {
+  const libs = await fetchSiloUserLibraries(connConfig.baseUrl, connConfig.apiKey || connConfig.credential, { profileId: connConfig.profileId || connConfig.userId || connConfig.remoteUserId || "" });
+  const allowed = siloAllowedSet(connConfig);
+  return allowed ? libs.filter((lib) => allowed.has(String(lib.id))) : libs;
+}
+
+async function fetchSiloWatchedItems(connConfig = {}, { libraryIds = null, isCancelled = async () => false, includeTimestamps = true } = {}) {
+  const baseUrl = connConfig.baseUrl, apiKey = connConfig.apiKey || connConfig.credential || "";
+  const profileId = String(connConfig.profileId || connConfig.userId || connConfig.remoteUserId || "").trim();
+  const allowed = siloAllowedSet(connConfig);
+  let targetLibs = Array.isArray(libraryIds) ? libraryIds.map(String).filter(Boolean) : (await listSiloLibraries(connConfig)).map((lib) => String(lib.id));
+  if (allowed) targetLibs = targetLibs.filter((id) => allowed.has(id));
+  const watched = [];
+  for (const libId of targetLibs) {
+    if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+    const { items } = await fetchSiloPaged(baseUrl, apiKey, { path: "/api/v2/catalog", query: { library_id: libId, limit: 200 }, profileId, isCancelled });
+    for (const item of items) {
+      const { state, data } = siloState(item);
+      const played = Boolean(state.played ?? data.played ?? item?.played ?? false);
+      const watchedCount = Number(state.watched_count ?? state.watchedCount ?? data.watched_count ?? data.watchedCount ?? item?.watched_count ?? 0);
+      const rawType = String(item?.type ?? item?.kind ?? item?.media_type ?? "").trim().toLowerCase();
+      if (rawType === "movie" || rawType === "movies") {
+        if (!played) continue;
+        const ids = siloIdsFrom(item);
+        watched.push({ contentId: String(item.content_id || item.id || ""), title: String(item?.title ?? item?.name ?? "").trim(), type: "movie", season: null, episode: null, imdb: ids.imdb || null, tmdb: ids.tmdb || null, tvdb: ids.tvdb || null, source: "silo", timestamp: siloTimestampFrom(item), timestampInferredFromRelease: false });
+      } else if (["series", "show", "tv", "tvshow"].includes(rawType) && (watchedCount > 0 || played)) {
+        const seriesId = String(item?.content_id ?? item?.contentId ?? item?.id ?? "").trim();
+        if (!seriesId) continue;
+        const seriesTitle = String(item?.title ?? item?.name ?? "").trim(), seriesIds = siloIdsFrom(item);
+        const seasonsRes = await fetchSiloSeriesSeasons({ baseUrl, apiKey, profileId, seriesId, libraryId: libId });
+        for (const season of seasonsRes.items || []) {
+          if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+          const seasonNum = toNonNegInt(season?.season_number ?? season?.seasonNumber ?? season?.number) ?? ((season?.is_specials || season?.isSpecials) ? 0 : null);
+          if (seasonNum === null) continue;
+          const episodesRes = await fetchSiloSeasonEpisodes({ baseUrl, apiKey, profileId, seriesId, seasonNumber: seasonNum, libraryId: libId });
+          for (const ep of episodesRes.items || []) {
+            const { state: epState, data: epData } = siloState(ep);
+            const epNum = toNonNegInt(ep?.episode_number ?? ep?.episodeNumber ?? ep?.episode);
+            if (!Boolean(epState.played ?? epData.played ?? ep?.played ?? false) || epNum === null) continue;
+            watched.push({
+              contentId: String(ep.content_id || ep.id || ""),
+              title: `${seriesTitle} - S${String(seasonNum).padStart(2, "0")}E${String(epNum).padStart(2, "0")}`,
+              type: "episode", season: seasonNum, episode: epNum,
+              imdb: seriesIds.imdb || null, tmdb: seriesIds.tmdb || null, tvdb: seriesIds.tvdb || null,
+              episodeTitle: String(ep?.title ?? ep?.name ?? "").trim() || null, source: "silo", timestamp: siloTimestampFrom(ep), timestampInferredFromRelease: false,
+            });
+          }
+        }
+      }
+    }
+  }
+  const needsDate = new Map(watched.filter(item => !item.timestamp && item.contentId).map(item => [item.contentId, item]));
+  if (includeTimestamps && needsDate.size) {
+    if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+    const { history } = await fetchSiloProfileExport(baseUrl, apiKey, { profileId });
+    if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+    for (const row of history) {
+      const item = needsDate.get(row.item);
+      if (!item || !row.completed || row.source !== "playback") continue;
+      const date = new Date(row.watched_at);
+      if (Number.isFinite(date.getTime()) && (!item.timestamp || date > item.timestamp)) item.timestamp = date;
+    }
+  }
+  return watched;
+}
+
+const countSiloWatchedItems = async (connConfig = {}, opts = {}) => (await fetchSiloWatchedItems(connConfig, { ...opts, includeTimestamps: false })).length;
+
 const DEFAULT_CLIENTS = {
-  fetchPlexWatchedItems,
-  fetchEmbyWatchedItems,
-  fetchJellyfinWatchedItems,
-  listPlexLibraries,
-  listEmbyLibraries,
-  listJellyfinLibraries,
-  countPlexWatchedItems,
-  countEmbyWatchedItems,
-  countJellyfinWatchedItems,
+  fetchPlexWatchedItems, fetchEmbyWatchedItems, fetchJellyfinWatchedItems, fetchSiloWatchedItems,
+  listPlexLibraries, listEmbyLibraries, listJellyfinLibraries, listSiloLibraries,
+  countPlexWatchedItems, countEmbyWatchedItems, countJellyfinWatchedItems, countSiloWatchedItems,
 };
 
 function connectionDisplayLabel(conn) {
@@ -339,6 +425,7 @@ async function verifyScopedLibraries(conn, config, scope, clients, logger) {
     plex: clients.listPlexLibraries,
     emby: clients.listEmbyLibraries,
     jellyfin: clients.listJellyfinLibraries,
+    silo: clients.listSiloLibraries,
   }[conn.provider];
   const available = await listFn(conn.config || config[conn.provider]);
   const availableIds = new Set(available.map((lib) => String(lib.id)));
@@ -365,13 +452,13 @@ function fingerprintFor(items = []) {
 
 // Inspects each configured, in-scope server connection and returns the mapped
 // watched items plus per-connection fingerprints for staleness checks. Read-only.
-export async function collectServerWatchedItems(config, { scope: rawScope, logger = () => {}, clients: clientOverrides, isCancelled = async () => false } = {}) {
+export async function collectServerWatchedItems(config, { scope: rawScope, logger = () => {}, clients: clientOverrides, isCancelled = async () => false, includeTimestamps = true } = {}) {
   const scope = normalizeScope(rawScope);
   const clients = { ...DEFAULT_CLIENTS, ...(clientOverrides || {}) };
   const configuredConnections = configuredSyncConnections(config);
   const configuredServers = [...new Set(configuredConnections.map((entry) => entry.provider))]
     .sort((a, b) => SYNC_SERVERS.indexOf(a) - SYNC_SERVERS.indexOf(b));
-  const itemsByServer = { plex: [], emby: [], jellyfin: [] };
+  const itemsByServer = { plex: [], emby: [], jellyfin: [], silo: [] };
   const itemsByConnection = {};
   const fingerprints = {};
   const scopeErrors = [];
@@ -436,6 +523,18 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
             ...(conn.serverId ? { serverId: conn.serverId } : {}),
             ...(conn.serverName ? { serverName: conn.serverName } : {}),
           }));
+        } else if (server === "silo") {
+          logger(`${label}: scanning Silo libraries...`);
+          rawItems = await clients.fetchSiloWatchedItems(connConfig, { libraryIds, isCancelled, includeTimestamps });
+          logger(`${label}: fetched ${rawItems.length} watched library items.`);
+          mapped = rawItems.map((item) => ({
+            ...item,
+            source: "silo",
+            targetKey,
+            ...(conn.connectionId ? { connectionId: conn.connectionId } : {}),
+            ...(conn.serverId ? { serverId: conn.serverId } : {}),
+            ...(conn.serverName ? { serverName: conn.serverName } : {}),
+          }));
         } else {
           logger(`${label}: querying played items...`);
           const fetchFn = server === "emby" ? clients.fetchEmbyWatchedItems : clients.fetchJellyfinWatchedItems;
@@ -476,6 +575,7 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
           serverId: conn.serverId,
           serverName: conn.serverName,
           serverOwned: conn.serverOwned,
+          ...(server === "silo" ? { writebackConfigured: Boolean(connConfig?.writebackConfigured) } : {}),
         });
       } catch (error) {
         logger(`${label} ERROR: failed to fetch watched items: ${error.message}`);
@@ -545,6 +645,7 @@ export async function collectServerFingerprintCounts(config, { scope: rawScope, 
         plex: clients.countPlexWatchedItems,
         emby: clients.countEmbyWatchedItems,
         jellyfin: clients.countJellyfinWatchedItems,
+        silo: clients.countSiloWatchedItems,
       }[server];
       try {
         const count = await countFn(conn.config || config[server], { libraryIds });
@@ -710,39 +811,48 @@ export function dropOpposingWrites(actions = [], skipped = []) {
   });
 }
 
+const SILO_READ_ONLY_REASON = "Silo outbound writeback webhook is not configured; Force Sync treats this Silo target as read-only.";
+
+function withSiloWritebackMeta(desc, config = {}, explicitWriteback = undefined) {
+  if (desc.provider !== "silo") return desc;
+  const connCfg = desc.connectionId ? config?.connections?.[desc.connectionId] : config?.silo;
+  const writebackConfigured = typeof explicitWriteback === "boolean" ? explicitWriteback : Boolean(connCfg?.writebackConfigured);
+  return { ...desc, writebackConfigured, ...(!writebackConfigured ? { readOnlyReason: SILO_READ_ONLY_REASON } : {}) };
+}
+
 function resolvePlanTargetDescriptors({ scannedConnections = null, scannedServers = [], itemsByConnection = null, config = {} } = {}) {
   if (Array.isArray(scannedConnections)) {
-    return scannedConnections.map((entry) => ({
+    return scannedConnections.map((entry) => withSiloWritebackMeta({
       targetKey: entry.targetKey || entry.connectionId || entry.provider,
       connectionId: String(entry.connectionId || ""),
       provider: entry.provider || entry.server,
       serverId: String(entry.serverId || ""),
       serverName: String(entry.serverName || ""),
       serverOwned: typeof entry.serverOwned === "boolean" ? entry.serverOwned : null,
-    }));
+    }, config, entry.writebackConfigured));
   }
   if (itemsByConnection && typeof itemsByConnection === "object" && Object.keys(itemsByConnection).length > 0 && !scannedServers.length) {
     return Object.keys(itemsByConnection).map((key) => {
       const conn = config?.connections?.[key];
       const provider = conn?.provider || (SYNC_SERVERS.includes(key) ? key : "");
-      return {
+      return withSiloWritebackMeta({
         targetKey: key,
         connectionId: conn ? key : "",
         provider,
         serverId: String(conn?.serverId || config?.[provider]?.serverId || ""),
         serverName: String(conn?.serverName || config?.[provider]?.serverName || ""),
         serverOwned: typeof conn?.serverOwned === "boolean" ? conn.serverOwned : (config?.[provider]?.serverOwned ?? null),
-      };
+      }, config, conn?.writebackConfigured);
     }).filter((entry) => SYNC_SERVERS.includes(entry.provider));
   }
-  return scannedServers.map((server) => ({
+  return scannedServers.map((server) => withSiloWritebackMeta({
     targetKey: server,
     connectionId: "",
     provider: server,
     serverId: String(config?.[server]?.serverId || ""),
     serverName: String(config?.[server]?.serverName || ""),
     serverOwned: typeof config?.[server]?.serverOwned === "boolean" ? config[server].serverOwned : null,
-  }));
+  }, config));
 }
 
 export function buildForceSyncPlan({
@@ -769,10 +879,18 @@ export function buildForceSyncPlan({
     : [...new Set(targetDescriptors.map((entry) => entry.provider))].sort((a, b) => SYNC_SERVERS.indexOf(a) - SYNC_SERVERS.indexOf(b));
 
   // Which server connections may receive each state type (per-connection direction).
-  const writeTargetsFor = (stateType) => targetDescriptors.filter((desc) => {
+  // Silo destinations require outbound writeback webhook configuration; without it,
+  // treat Silo as read-only so Force Sync never plans failing writes.
+  const canAcceptRole = (desc, stateType) => {
     const roleKey = desc.connectionId && config?.connections?.[desc.connectionId] ? desc.connectionId : desc.provider;
     return canReceiveState(config, roleKey, stateType);
-  });
+  };
+  const writeTargetsFor = (stateType) => targetDescriptors.filter((desc) => (
+    (desc.provider !== "silo" || desc.writebackConfigured === true) && canAcceptRole(desc, stateType)
+  ));
+  const readOnlySiloTargetsFor = (stateType) => targetDescriptors.filter((desc) => (
+    desc.provider === "silo" && desc.writebackConfigured !== true && canAcceptRole(desc, stateType)
+  ));
 
   const allWatchedItems = itemsByConnection && typeof itemsByConnection === "object" && Object.keys(itemsByConnection).length > 0
     ? Object.values(itemsByConnection).flat()
@@ -911,6 +1029,9 @@ export function buildForceSyncPlan({
           });
         }
       }
+      for (const desc of readOnlySiloTargetsFor("watched")) {
+        if (!isWatchedOnDesc(desc)) skipped.push({ mediaKey: key, title: mediaObj.title, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: SILO_READ_ONLY_REASON });
+      }
     } else if (newestState === "unwatched") {
       for (const desc of writeTargetsFor("unwatched")) {
         if (isWatchedOnDesc(desc)) {
@@ -923,6 +1044,9 @@ export function buildForceSyncPlan({
             reason: `Unwatched in Plekt;${targetLabel} still has it marked played.`,
           });
         }
+      }
+      for (const desc of readOnlySiloTargetsFor("unwatched")) {
+        if (isWatchedOnDesc(desc)) skipped.push({ mediaKey: key, title: mediaObj.title, target: desc.provider, ...(desc.connectionId ? { connectionId: desc.connectionId } : {}), reason: SILO_READ_ONLY_REASON });
       }
     } else {
       skipped.push({

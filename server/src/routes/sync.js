@@ -25,14 +25,15 @@ import {
   workerAvailable,
   BACKGROUND_JOB_STALE_MS,
 } from "../utils/backgroundJobs.js";
-import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, hidePlexFromContinueWatching, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes, listPlexLibraries } from "../utils/plexClient.js";
+import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes, listPlexLibraries } from "../utils/plexClient.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
 import { pokeLiveSessionPoller } from "../scheduler.js";
 import { isPluginFeedRequest, noteConnectionEventArrival, noteNowPlayingViewer } from "../utils/liveSessionViewers.js";
 import { withSeriesIdentity } from "../utils/seriesIdentity.js";
-import { isUpNextSeedDeviceId, markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, hideEmbyFromResume, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes, listEmbyLibraries } from "../utils/embyClient.js";
-import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, fetchJellyfinSeriesEpisodes, listJellyfinLibraries, findJellyfinItems, hideJellyfinFromResume } from "../utils/jellyfinClient.js";
+import { isUpNextSeedDeviceId, markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes, listEmbyLibraries } from "../utils/embyClient.js";
+import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, fetchJellyfinSeriesEpisodes, listJellyfinLibraries, findJellyfinItems } from "../utils/jellyfinClient.js";
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
+import { listEffectiveServerConnections } from "../utils/connectionConfig.js";
 import { buildPlexMediaFromMetadata, normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexMediaIds, parsePlexWebhook } from "../utils/parsers.js";
 import { clearOutboundPlayedMarks, completeDispatchTracking, dispatchProgressKey, finishDispatchTracking, getTargetsForSource, isRecentOutboundJellyfinNextUpNudge, isRecentOutboundRailRefresh,isRecentOutboundPlayedEcho, isRecentOutboundPlayedFlagEcho, isRecentOutboundProgressEcho, isRecentOutboundUnplayedFlagEcho, markReservedDispatchStarted, recordOutboundPlayedMarks, reserveDispatchBatch, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
 import { canReceiveState } from "../utils/syncRoles.js";
@@ -63,6 +64,7 @@ import {
   enqueueManualWatchReview,
 } from "../utils/manualWatchReview.js";
 import { applyUnwatchedTransition } from "../utils/watchStateTransitions.js";
+import { executeServerInitialSync, preflightServerInitialSync, serverInitialSyncModeLabel } from "../utils/serverInitialSync.js";
 import { auditSourceEventPayload, recordWatchAuditEvent, recordWatchAuditEvents } from "../utils/watchAudit.js";
 import { captureWebhookTestMark, discountEchoForWebhookTest, isHeldWebhookTestEvent, noteRejectedWebhookForTest, observeWebhookForTest } from "../utils/webhookTest.js"; import { ROUTED_WEBHOOK, routeLinkedWebhook, webhookUserMismatch } from "../utils/webhookUserRouting.js"; import { annotateWebhookMediaConnection, checkWebhookOutboundEcho, clearWebhookOutboundMarks, configForWebhookConnection, resolveWebhookConnection } from "../utils/webhookConnectionScope.js"; import { listAllSyncLibraries } from "../utils/syncConnectionRouting.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
@@ -79,6 +81,7 @@ import { traceLog } from "../utils/logVerbose.js";
 import { buildSyncMatchReport, unresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
 import { inRowNumbering } from "../utils/showSeasonTranslation.js"; import { keepOrderProvenance, preflightOrderRecords, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
 import { listUpNextDismissals, recordUpNextDismissal, restoreAllUpNextDismissals, restoreUpNextDismissalsForMedia, restoreUpNextDismissalsSupersededByUnwatch, restoreUpNextDismissal } from "../utils/upNextDismissals.js";
+import { guardPlaybackProgressAgainstDismissal, hideUpNextAcrossAllConnections } from "../utils/upNextRemovalPropagation.js";
 import { undropTitleForLivePlay } from "../utils/droppedTitles.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR, PUBLIC_DIR } from "../paths.js";
 import {
@@ -1915,6 +1918,84 @@ export async function handleForceSyncCancellation(req, res) {
   return sendJson(res, { ok: true, ...result }, 200, { "Cache-Control": "no-store" });
 }
 
+export async function handleServerInitialSync(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  if (req.method !== "POST") return methodNotAllowed(res);
+  if (!(await requireAdmin(req, res))) return;
+
+  try {
+    const body = await readJson(req);
+    if (isAuthoritativeRestoreActive()) {
+      return sendJson(res, { ok: false, code: "RESTORE_ACTIVE", error: "An authoritative watch-history restore is active; initial sync is paused until it completes." }, 409);
+    }
+    const config = await loadMediaConfig();
+    const preflight = preflightServerInitialSync(body, config);
+    const operationId = createMediaForceSyncActivity({
+      title: preflight.serverLabel,
+      type: "initial_sync",
+      mode: preflight.mode,
+      target: preflight.connectionId,
+    });
+    void (async () => {
+      try {
+        const result = await executeServerInitialSync(
+          { connectionId: preflight.connectionId, mode: preflight.mode, confirmed: true, operationOwnerId: operationId },
+          {
+            config: await loadMediaConfig(),
+            isCancelled: () => isMediaForceSyncCancellationRequested(operationId),
+            logger: (message) => {
+              appendMediaForceSyncActivity(operationId, message, "info");
+              console.log(`[Server Initial Sync ${operationId}] ${message}`);
+            },
+          },
+        );
+        finishMediaForceSyncActivity(operationId, result);
+      } catch (error) {
+        console.error("Server Initial Sync failed", error);
+        finishMediaForceSyncActivity(operationId, null, error.message || `${serverInitialSyncModeLabel(preflight.mode)} failed`);
+      }
+    })();
+    return sendJson(res, {
+      ok: true,
+      operationId,
+      status: "running",
+      connectionId: preflight.connectionId,
+      mode: preflight.mode,
+      serverLabel: preflight.serverLabel,
+    }, 202, { "Cache-Control": "no-store" });
+  } catch (error) {
+    console.error("Server Initial Sync request rejected", error);
+    return sendApiError(res, error, { ok: false, error: error.message || "Could not start initial server sync." }, Number(error?.status || 400));
+  }
+}
+
+export async function handleServerInitialSyncStatus(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  if (req.method !== "GET") return methodNotAllowed(res);
+  if (!(await requireAdmin(req, res))) return;
+
+  const operationId = String(req.query.id || "").trim();
+  if (!operationId) return sendJson(res, { ok: false, error: "id is required" }, 400);
+  const activity = getMediaForceSyncActivity(operationId);
+  if (!activity) return sendJson(res, { ok: false, error: "Initial server sync operation not found" }, 404);
+  return sendJson(res, { ok: true, ...activity }, 200, { "Cache-Control": "no-store" });
+}
+
+export async function handleServerInitialSyncCancel(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  if (req.method !== "POST") return methodNotAllowed(res);
+  if (!(await requireAdmin(req, res))) return;
+
+  let body = {};
+  try { body = await readJson(req); } catch { body = {}; }
+  const operationId = String(body.id || req.query.id || "").trim();
+  if (!operationId) return sendJson(res, { ok: false, error: "id is required" }, 400);
+
+  const result = requestMediaForceSyncCancellation(operationId);
+  if (!result.found) return sendJson(res, { ok: false, error: "Initial server sync operation not found" }, 404);
+  return sendJson(res, { ok: true, ...result }, 200, { "Cache-Control": "no-store" });
+}
+
 // Bounded item-level concurrency for bulk manual watch/unwatch dispatch, matching
 // the concurrency already used for Force Sync (mediaForceSync.js, libraryForceSync.js).
 // Outbound HTTP calls are still throttled per-host by the outbound governor, so this
@@ -2487,44 +2568,9 @@ export async function handlePlaybackProgressUnwatch(req, res) {
   }
 }
 
-function directUpNextProviderIds(body = {}, provider) {
-  const raw = body.provider_items?.[provider] ?? body.providerItems?.[provider];
-  const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
-  return [...new Set(values.map((value) => String(value || "").trim()).filter(Boolean))];
-}
-
-async function resolveUpNextProviderIds(provider, config, media, body, { lane = "sync" } = {}) {
-  const direct = directUpNextProviderIds(body, provider);
-  if (direct.length) return direct;
-  const lookupMedia = { ...media, lane };
-  if (provider === "plex") {
-    const item = await findPlexItem(config.plex, lookupMedia);
-    return item?.ratingKey ? [String(item.ratingKey)] : [];
-  }
-  if (provider !== "emby" && provider !== "jellyfin") return [];
-  const items = await (provider === "emby" ? findEmbyItems : findJellyfinItems)(config[provider], lookupMedia);
-  return [...new Set((items || []).map((item) => String(item?.Id || "").trim()).filter(Boolean))];
-}
-
-export async function hideUpNextAcrossProviders(config, media, body, { lane = "sync" } = {}) {
-  const definitions = [
-    { provider: "plex", configured: Boolean(config.plex?.baseUrl && config.plex?.token), hide: (id) => hidePlexFromContinueWatching(config.plex, id, { lane }) },
-    { provider: "emby", configured: Boolean(config.emby?.baseUrl && config.emby?.apiKey && config.emby?.userId), hide: (id) => hideEmbyFromResume(config.emby, id, { lane }) },
-    { provider: "jellyfin", configured: Boolean(config.jellyfin?.baseUrl && (config.jellyfin?.apiKey || config.jellyfin?.api_key || config.jellyfin?.token) && config.jellyfin?.userId), hide: (id) => hideJellyfinFromResume(config.jellyfin, id, { lane }) },
-  ].filter((entry) => entry.configured);
-
-  return Promise.all(definitions.map(async ({ provider, hide }) => {
-    try {
-      const ids = await resolveUpNextProviderIds(provider, config, media, body, { lane });
-      if (!ids.length) return { target: provider, status: "not_found", details: "No matching provider item was found" };
-      const results = await Promise.allSettled(ids.map((id) => hide(id)));
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed) return { target: provider, status: "failed", details: failed.reason?.message || "Provider removal failed" };
-      return { target: provider, status: "fulfilled", details: `Removed from ${provider === "plex" ? "Continue Watching" : "Resume"}` };
-    } catch (error) {
-      return { target: provider, status: "failed", details: error?.message || "Provider removal failed" };
-    }
-  }));
+export async function hideUpNextAcrossProviders(config, media, body, options = {}) {
+  const { results } = await hideUpNextAcrossAllConnections(config, media, body, options);
+  return results;
 }
 
 // Up Next removal combines Plembfin's canonical progress clear with Plex and
@@ -2554,16 +2600,9 @@ export async function handleUpNextRemove(req, res) {
       "",
       { includeSourcePlatform: true, force: true, lane: "interactive" },
     );
-    // Marking an episode unplayed can recreate a native "next up" entry from
-    // its watched predecessor. Hide it only after the canonical unwatch has
-    // propagated, otherwise the unplayed transition immediately undoes the
-    // provider dismissal.
-    const providerDismissals = await hideUpNextAcrossProviders(config, interactiveMedia, body, { lane: "interactive" });
-    // Record the dismissal after the unwatch and provider callbacks have
-    // settled. Those callbacks can echo the old resume position; recording
-    // earlier lets that echo look like a genuinely newer playback event and
-    // briefly resurrect the card during the next projection.
-    recordUpNextDismissal({ ...body, media_key: mediaKey || body.media_key });
+    const dismissalAt = Date.now();
+    const dismissalId = recordUpNextDismissal({ ...body, media_key: mediaKey || body.media_key }, { now: dismissalAt });
+    const providerDismissals = await hideUpNextAcrossProviders(config, interactiveMedia, body, { lane: "interactive", dismissalId, dismissalAt });
     await import("../utils/upNextCache.js").then(({ refreshUpNextAfterMutation }) => refreshUpNextAfterMutation(config, "handleUpNextRemove"));
     return sendJson(res, {
       ok: true,
@@ -2922,6 +2961,12 @@ export async function handleForceSyncPlan(req, res) {
   const path = String(req.path || "");
   const match = path.match(/\/force-sync\/plan\/([^/]+)$/);
   const id = decodeURIComponent(match?.[1] || "");
+
+  if (req.method === "GET" && !id && req.query.jobId) {
+    const job = getBackgroundJob(String(req.query.jobId));
+    if (!job || job.type !== "force_sync_plan") return sendJson(res, { error: "Preview job not found." }, 404);
+    return sendJson(res, { status: job.status, result: job.result, error: job.error }, 200, { "Cache-Control": "no-store" });
+  }
 
   if (req.method === "GET" && id) {
     const plan = getSyncPlanSummary(id);
@@ -3747,23 +3792,28 @@ export async function handleWebhook(req, res) {
           targetStates: [],
         };
       } else {
-        // Use one authority timestamp for persistence and every outbound write.
-        // Direct stop events without a source date use their receipt time;
-        // delayed generic UserData callbacks never receive fresh authority.
-        media.updatedAt = progressUpdatedAt;
-        const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
-        await upsertPlaybackProgress({
-          ...progressRecord,
-          sync_dispatch_telemetry: formatProgressTelemetry({ skipped: false, status: "pending", details: "Resume propagation queued", targetStates: [] }, media),
-        }).catch((error) => console.error("Failed to store resume progress", error));
-        progressSummary = await syncMediaProgress(media, config, loopStore).catch((error) => ({
-          skipped: false,
-          status: "error",
-          details: `Resume propagation failed: ${error.message || String(error)}`,
-          targetStates: [],
-        }));
-        await updatePlaybackProgressTelemetry(progressRecord, formatProgressTelemetry(progressSummary, media)).catch(() => null);
-        await recordSyncHistory(media, progressSummary, "progress");
+        const dismissalGuard = guardPlaybackProgressAgainstDismissal(media, { sourceUpdatedAt: incomingUpdatedAt, hasRealProgress: true });
+        if (!dismissalGuard.allowed) {
+          progressSummary = { skipped: true, status: "skipped", details: `Resume progress ignored (${dismissalGuard.reason})`, targetStates: [] };
+        } else {
+          // Use one authority timestamp for persistence and every outbound write.
+          // Direct stop events without a source date use their receipt time;
+          // delayed generic UserData callbacks never receive fresh authority.
+          media.updatedAt = progressUpdatedAt;
+          const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
+          await upsertPlaybackProgress({
+            ...progressRecord,
+            sync_dispatch_telemetry: formatProgressTelemetry({ skipped: false, status: "pending", details: "Resume propagation queued", targetStates: [] }, media),
+          }).catch((error) => console.error("Failed to store resume progress", error));
+          progressSummary = await syncMediaProgress(media, config, loopStore).catch((error) => ({
+            skipped: false,
+            status: "error",
+            details: `Resume propagation failed: ${error.message || String(error)}`,
+            targetStates: [],
+          }));
+          await updatePlaybackProgressTelemetry(progressRecord, formatProgressTelemetry(progressSummary, media)).catch(() => null);
+          await recordSyncHistory(media, progressSummary, "progress");
+        }
       }
     }
     return sendJson(res, {

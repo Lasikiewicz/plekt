@@ -47,6 +47,20 @@ already-issued media-server API call cannot make that remote call exactly-once;
 Plekt's persisted loop detection and idempotent watched/unwatched writes provide
 recovery protection.
 
+For Silo, the scheduler uses the monitoring key to read finalized sessions in
+overlapping windows. The bound account, profile and selected libraries scope
+both the read and the durable receipts. The sessions WebSocket prompts a read,
+and scheduled REST catch-up recovers missed notifications. Profile reads
+reconcile watched and resume state. Silo writeback uses timestamped webhook
+requests and reads the bound profile's state before retrying an uncertain
+delivery. See [Silo watch sync](settings.md#silo-watch-sync) for configuration
+and the history precision limit. Distinct outbound watch timestamps are kept,
+but two plays of one title sent in the exact same second collapse into one Silo
+history row. On Silo `build-3330`, Plekt recovered an episode rewatch through
+Scheduled Sync after a restart and preserved its source timestamp.
+Before sending a queued Silo watch to a tracker, Plekt verifies that the
+original profile connection still monitors a library that contains the item.
+
 The same logic runs on demand via:
 - `GET /api/cron-sync/status` - returns the last cron trigger/result as JSON for
   automation that needs a reliable success/failure signal after a streamed run.
@@ -86,6 +100,55 @@ This event-triggered push is disabled when **Up Next sync** is disabled in confi
 The scheduled provider-feed catch-up remains the 15-minute backstop described below,
 so an external provider change is still discovered even when no local queue mutation
 has occurred.
+
+### Confirmed Continue Watching removal sync & retry dispatch
+
+When `upNextSync.enabled` is enabled (the default), scheduled catch-up also detects and
+propagates confirmed native Continue Watching removals across Plex, Emby, Jellyfin, and
+Silo (both primary and secondary connections):
+
+1. **Scoped complete-snapshot baselines (`up_next_removal_snapshots`):** Each connection's
+   native Continue Watching / Resume read records a baseline only on a complete,
+   monitored-library-scoped response (`continuity_valid = 1`). Plex requires a complete
+   inner-hub `/hubs/continueWatching` response (`more === false`); Emby uses only
+   `/Users/{id}/Items/Resume` (its `Filters=IsResumable` discovery fallback never
+   authorizes removal candidates); Jellyfin uses `/Users/{id}/Items/Resume`; Silo uses
+   the resolved `/api/v2/home/sections/{id}/items` Continue Watching section paired with
+   complete catalog scope. Incomplete, partial, or failed scans invalidate continuity
+   without generating candidates.
+2. **Per-provider live corroboration (`corroborateRemovalCandidates`):** An item missing
+   between two consecutive complete scoped snapshots is verified live before dismissal:
+   - **Emby:** Confirms `UserData.PlaybackPositionTicks > 0` (native `HideFromResume?Hide=true`
+     removes from `Items/Resume` while keeping positive ticks and preserving `Played`/`PlayCount`)
+     and no new completion.
+   - **Plex:** Confirms `/library/metadata/{id}` still has `viewOffset > 0`, excluding
+     expired items (15-week window) and Next Up entries.
+   - **Jellyfin:** Confirms `PlaybackPositionTicks === 0` with unchanged `Played`,
+     `PlayCount`, and `LastPlayedDate` (distinguishing explicit resume clears from watches
+     or unwatches).
+   - **Silo:** Checks `/api/v2/progress?status=in_progress` and catalog detail, accepting
+     both native UI Home dismissals (positive position retained) and explicit position
+     clears (`position = 0` when not completed).
+3. **Interval playback precedence & `item`-scoped dismissal:** If Plekt already recorded
+   a verified newer positive playback position (`position > 0`) inside the detection
+   window `[window_start_at, window_end_at]` newer than `prior_source_updated_at`, or a
+   newer canonical watch/unwatch transition, the candidate is skipped. Otherwise
+   `applyConfirmedContinueWatchingRemoval` clears local `playback_progress` (preserving
+   watch history and unrelated Next Up episodes), writes an `item`-scoped row in
+   `up_next_dismissals`, and enqueues per-destination rows in `up_next_removal_jobs`.
+4. **Durable retry dispatch (`processPendingUpNextRemovalJobs`):** Runs at the end of
+   every scheduled tick (and after automatic Up Next sync passes), dispatching hides
+   independently per connection (`PUT /actions/removeFromContinueWatching` on Plex,
+   `HideFromResume?Hide=true` on Emby, `{ PlaybackPositionTicks: 0 }` on Jellyfin,
+   `DELETE /api/v2/progress/{id}/position` on Silo) with up to 20 attempts and backoff
+   from 30 seconds to 1 hour. Verified newer positive playback revives the item, retires
+   the dismissal, and cancels any pending/failed removal jobs; undated or stale positions
+   never revive.
+5. **`upNextSync.enabled` toggle & baseline reset:** Disabling `upNextSync.enabled`
+   skips native snapshot recording, candidate corroboration, and removal job dispatch, and
+   calls `resetAllUpNextRemovalSnapshotContinuity()` so re-enabling starts cleanly with
+   a new baseline instead of replaying stale intervals. Toggling `upNextSync.enabled` in
+   Settings also resets snapshot continuity immediately.
 
 Force Sync runs history reconciliation with four bounded workers. Its read-only preview
 checks cancellation between watched-library pages and does not save a cancelled plan.

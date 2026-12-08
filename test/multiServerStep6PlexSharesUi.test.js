@@ -52,9 +52,9 @@ test("the main Plex card summarises nested shares and Add Media Server hides Ple
   assert.deepEqual(cards.map((c) => c.connectionId), ["main"], "a share gets no card of its own");
 
   assert.equal(plexAccountConnected(config), true);
-  assert.deepEqual(addServerItems(config).map((item) => item.id), ["emby", "jellyfin"]);
+  assert.deepEqual(addServerItems(config).map((item) => item.id), ["emby", "jellyfin", "silo"]);
   assert.equal(plexAccountConnected({}), false);
-  assert.deepEqual(addServerItems({}).map((item) => item.id), ["plex", "emby", "jellyfin"]);
+  assert.deepEqual(addServerItems({}).map((item) => item.id), ["plex", "emby", "jellyfin", "silo"]);
   state.savedConfig = null;
 });
 

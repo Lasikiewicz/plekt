@@ -2,10 +2,10 @@
 // app links, and sync-target dispatch states. Zero module imports so core and
 // lazy route modules can share it without circular dependencies.
 
-export const MEDIA_SERVER_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin"]);
+export const MEDIA_SERVER_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin", "silo"]);
 
 export const PROVIDER_LABELS = Object.freeze({
-  plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", trakt: "Trakt",
+  plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo", trakt: "Trakt",
   simkl: "Simkl", letterboxd: "Letterboxd", mdblist: "MDBList", tautulli: "Tautulli",
 });
 
@@ -48,14 +48,22 @@ function normalizeConnectionRecord(raw, { providerHint = "", connectionIdHint = 
   const linkedViaAdmin = Boolean(entry.linkedViaAdmin || connectionId.startsWith("linked:"));
   const status = cleanStr(entry.status || meta?.status).toLowerCase();
   const disabled = Boolean(entry.disabled || status === "disabled");
-  const baseUrl = cleanStr(entry.baseUrl || meta?.baseUrl).replace(/\/+$/, "");
-  const configured = typeof entry.configured === "boolean" ? entry.configured : Boolean(baseUrl || linkedViaAdmin || entry.token || entry.apiKey || meta);
+  const baseUrl = cleanStr(entry.baseUrl || entry.url || meta?.baseUrl || meta?.url).replace(/\/+$/, "");
+  const configured = typeof entry.configured === "boolean" ? entry.configured : Boolean(baseUrl || linkedViaAdmin || entry.token || entry.apiKey || entry.hasApiKey || meta);
   const connected = typeof entry.connected === "boolean" ? entry.connected : Boolean(configured && !disabled && status !== "disconnected" && status !== "error");
+  const profileName = cleanStr(entry.profileName || meta?.profileName);
   return {
     connectionId, provider, serverOwned, linkedViaAdmin, connected, configured, baseUrl,
     serverId: cleanStr(entry.serverId || meta?.serverId), serverName: cleanStr(entry.serverName || meta?.serverName),
     isPrimary: typeof entry.isPrimary === "boolean" ? entry.isPrimary : (isLegacy ? !linkedViaAdmin : false),
-    remoteUsername: cleanStr(entry.remoteUsername || entry.linkedRemoteUsername || entry.username || meta?.remoteUsername),
+    remoteUsername: cleanStr(entry.remoteUsername || entry.linkedRemoteUsername || entry.username || profileName || meta?.remoteUsername),
+    profileId: cleanStr(entry.profileId || meta?.profileId),
+    profileName,
+    serverVersion: cleanStr(entry.serverVersion || meta?.serverVersion),
+    hasMonitoringKey: Boolean(entry.hasMonitoringKey ?? meta?.hasMonitoringKey),
+    hasSeparateMonitoringKey: Boolean(entry.hasSeparateMonitoringKey ?? meta?.hasSeparateMonitoringKey ?? ((entry.hasMonitoringKey ?? meta?.hasMonitoringKey) && !(entry.monitoringViaPrimaryKey ?? meta?.monitoringViaPrimaryKey))),
+    monitoringViaPrimaryKey: Boolean(entry.monitoringViaPrimaryKey ?? meta?.monitoringViaPrimaryKey),
+    capabilities: isObj(entry.capabilities) ? entry.capabilities : (isObj(meta?.capabilities) ? meta.capabilities : null),
     authMethod: cleanStr(entry.authMethod || entry.authKind || entry.authMode || meta?.authKind),
     sync: { preset: "bidirectional", ...(isObj(entry.sync) ? entry.sync : {}) },
     pacing: isObj(entry.pacing) ? entry.pacing : { profile: null, fastLocal: null },
@@ -104,7 +112,7 @@ export function listConfiguredConnections(config, { includeUnconfigured = false 
 
 /** Count configured, non-disabled media-server connections per provider. */
 export function countConnectionsByProvider(config) {
-  const counts = { plex: 0, emby: 0, jellyfin: 0 };
+  const counts = { plex: 0, emby: 0, jellyfin: 0, silo: 0 };
   for (const conn of listConfiguredConnections(config)) counts[conn.provider] += 1;
   return counts;
 }
@@ -166,26 +174,60 @@ function resolveTargetContext(config, target) {
   const targetObj = isObj(target) ? target : null;
   const conn = findConnection(config, target);
   const provider = normalizeProviderKey(targetObj?.provider || targetObj?.target || conn?.provider || (typeof target === "string" ? target : ""));
-  return { targetObj, conn, provider, platformLabel: providerDisplayName(provider), serverName: cleanStr(targetObj?.serverName || conn?.serverName) };
+  return {
+    targetObj, conn, provider,
+    platformLabel: providerDisplayName(provider),
+    serverName: cleanStr(targetObj?.serverName || targetObj?.server_name || conn?.serverName),
+    profileName: cleanStr(targetObj?.profileName || targetObj?.profile_name || conn?.profileName),
+  };
 }
 
-/** Format a server label per Decision A4: platform name alone when single, serverName when multi. */
+function hasDuplicateServerName(config, provider, serverName, peerList) {
+  const needle = cleanStr(serverName).toLowerCase();
+  if (!needle) return false;
+  const seenIds = new Set();
+  let matches = 0;
+  const inspect = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!isObj(item) || normalizeMediaProvider(item.provider || item.target) !== provider) continue;
+      const name = cleanStr(item.serverName || item.server_name).toLowerCase();
+      if (name !== needle) continue;
+      const id = cleanStr(item.connectionId || item.connection_id || item.id);
+      if (id && seenIds.has(id)) continue;
+      if (id) seenIds.add(id);
+      matches += 1;
+    }
+  };
+  if (!Array.isArray(config)) inspect(listConfiguredConnections(config));
+  inspect(peerList);
+  return matches >= 2;
+}
+
+/** Format a server label per Decision A4: platform name alone when single, serverName (plus profile for duplicate Silo servers) when multi. */
 export function formatServerLabel(config, target, { includeProviderPrefix = false, peerTargets = null } = {}) {
-  const { provider, platformLabel, serverName } = resolveTargetContext(config, target);
+  const { provider, platformLabel, serverName, profileName } = resolveTargetContext(config, target);
   if (!MEDIA_SERVER_PROVIDERS.includes(provider)) return platformLabel;
   const peerList = Array.isArray(peerTargets) ? peerTargets : (Array.isArray(config) ? config : null);
-  if (!hasMultipleConnectionsForProvider(config, provider, peerList) || !serverName) return platformLabel;
-  return includeProviderPrefix ? `${platformLabel} (${serverName})` : serverName;
+  if (!hasMultipleConnectionsForProvider(config, provider, peerList)) return platformLabel;
+  let disambiguator = serverName;
+  if (provider === "silo" && profileName) {
+    if (!serverName) disambiguator = profileName;
+    else if (hasDuplicateServerName(config, provider, serverName, peerList)) disambiguator = `${serverName} · ${profileName}`;
+  }
+  if (!disambiguator) return platformLabel;
+  return includeProviderPrefix ? `${platformLabel} (${disambiguator})` : disambiguator;
 }
 
-/** Format a rich tooltip including platform, server name, and ownership tag. */
+/** Format a rich tooltip including platform, server name, profile (for Silo), and ownership tag. */
 export function formatServerTooltip(config, target) {
-  const { targetObj, conn, provider, platformLabel, serverName } = resolveTargetContext(config, target);
+  const { targetObj, conn, provider, platformLabel, serverName, profileName } = resolveTargetContext(config, target);
   if (!MEDIA_SERVER_PROVIDERS.includes(provider)) return platformLabel;
   const hasOwnership = Boolean(conn || targetObj?.linkedViaAdmin !== undefined || targetObj?.serverOwned !== undefined);
   const tag = hasOwnership ? connectionOwnershipTag({ linkedViaAdmin: targetObj?.linkedViaAdmin ?? conn?.linkedViaAdmin, serverOwned: targetObj?.serverOwned ?? conn?.serverOwned }) : "";
-  if (serverName && tag) return `${platformLabel} · ${serverName} (${tag})`;
-  return serverName ? `${platformLabel} · ${serverName}` : (tag ? `${platformLabel} (${tag})` : platformLabel);
+  const detail = [serverName, provider === "silo" ? profileName : ""].filter(Boolean).join(" · ");
+  if (detail && tag) return `${platformLabel} · ${detail} (${tag})`;
+  return detail ? `${platformLabel} · ${detail}` : (tag ? `${platformLabel} (${tag})` : platformLabel);
 }
 
 /** Normalize /api/media-app-links entries while preserving sibling servers on the same platform. */
@@ -206,11 +248,12 @@ export function normalizeAppLinksList(config, links) {
 
     const serverId = cleanStr(link.serverId || link.server_id || conn?.serverId);
     const serverName = cleanStr(link.serverName || link.server_name || conn?.serverName);
+    const profileName = cleanStr(link.profileName || link.profile_name || conn?.profileName);
     const serverOwned = typeof link.serverOwned === "boolean" ? link.serverOwned : (conn?.serverOwned ?? null);
-    const peerRef = { provider, target, connectionId, serverId, serverName, serverOwned, linkedViaAdmin: link.linkedViaAdmin ?? conn?.linkedViaAdmin };
+    const peerRef = { provider, target, connectionId, serverId, serverName, profileName, serverOwned, linkedViaAdmin: link.linkedViaAdmin ?? conn?.linkedViaAdmin };
     normalized.push({
       key, target, provider, connectionId, serverId, serverName, serverOwned, url: cleanStr(link.url),
-      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.5.0.0.0` : ""),
+      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) && provider !== "silo" ? `/icons/${provider}.svg?v=2.5.0.0.0` : ""),
       label: cleanStr(link.label) || providerDisplayName(provider),
       displayLabel: formatServerLabel(config, peerRef, { peerTargets: validLinks }),
       tooltip: formatServerTooltip(config, peerRef),
@@ -269,15 +312,16 @@ export function normalizeTargetDispatchStates(config, entry) {
       key: item.kind === "progress" ? `${baseKey}:progress` : baseKey, connectionId, provider,
       serverId: cleanStr(item.serverId || item.server_id || conn?.serverId),
       serverName: cleanStr(item.serverName || item.server_name || conn?.serverName),
+      profileName: cleanStr(item.profileName || item.profile_name || conn?.profileName),
       serverOwned: item.serverOwned ?? conn?.serverOwned, linkedViaAdmin: item.linkedViaAdmin ?? conn?.linkedViaAdmin,
       status, reason: cleanStr(item.reason ?? item.detail ?? item.message),
       settled: typeof item.settled === "boolean" ? item.settled : (dispatchSettled || SETTLED_STATUSES.has(status)),
       retryable: typeof item.retryable === "boolean" ? item.retryable : (status === "error" && RETRYABLE_TARGETS.has(provider)),
     });
   }
-  return preliminary.map(({ serverOwned, linkedViaAdmin, ...rest }) => ({
+  return preliminary.map(({ serverOwned, linkedViaAdmin, profileName, ...rest }) => ({
     ...rest,
-    displayLabel: formatServerLabel(config, rest, { peerTargets: preliminary }),
-    tooltip: formatServerTooltip(config, { ...rest, serverOwned, linkedViaAdmin }),
+    displayLabel: formatServerLabel(config, { ...rest, profileName }, { peerTargets: preliminary }),
+    tooltip: formatServerTooltip(config, { ...rest, profileName, serverOwned, linkedViaAdmin }),
   }));
 }

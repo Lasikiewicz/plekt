@@ -1,4 +1,4 @@
-import { db, getDataVersion, getUpNextVersion } from "../db.js";
+import { db, getDataVersion, getUpNextVersion, refreshDataVersion } from "../db.js";
 import {
   isAuthoritativeRestoreActive,
   loadMediaConfig,
@@ -11,6 +11,7 @@ import { getUpNextCacheSnapshot } from "./upNextCache.js";
 import { refreshUpNextProviderFeeds, syncUpNextToProviders } from "./upNextProviderSync.js";
 import { listUpNextProviderFeedStates } from "./upNextRepository.js";
 import { createUpNextDestinationCheck, previewUpNextMirror } from "./upNextMirror.js";
+import { processPendingUpNextRemovalJobs } from "./upNextRemovalPropagation.js";
 
 export const UP_NEXT_AUTO_SYNC_JOB = "up_next_sync";
 // Media-detail actions are user intent and must be delivered before older
@@ -286,11 +287,14 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   if (config?.upNextSync?.enabled === false) return { status: "skipped", reason: "disabled" };
   if (isAuthoritativeRestoreActive()) return { status: "skipped", reason: "restore" };
   if (await isCancelled()) return { status: "skipped", aborted: true, reason: "cancelled" };
+  await processPendingUpNextRemovalJobs(config, { logger, lane: "sync" }).catch((error) => {
+    logger(`[up-next] removal job retry error: ${error?.message || error}`);
+  });
 
   const providers = configuredUpNextProviders(config);
   if (!providers.length) return { status: "skipped", reason: "no-configured-providers" };
 
-  const beforeDataVersion = getDataVersion();
+  const beforeDataVersion = refreshDataVersion();
   const beforeUpNextVersion = getUpNextVersion();
   // Read the shared snapshot rather than building a private projection: it is
   // served as is while current and waits for one deduplicated build when the

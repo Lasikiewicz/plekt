@@ -41,10 +41,11 @@ class FakeElement {
   }
 }
 
-function fakeNowPlayingTemplate(html) {
+function fakeNowPlayingTemplate(html, onHtml) {
   const template = { content: { children: [] } };
   Object.defineProperty(template, "innerHTML", {
     set(value) {
+      onHtml?.(String(value));
       template.content.children = [...String(value).matchAll(/<button\b([^>]*)>/g)].map((match) => {
         const card = new FakeElement("now-card-large live-now-card");
         card.dataset.nowPlayingCardId = match[1].match(/data-now-playing-card-id="([^"]*)"/)?.[1] || "";
@@ -160,9 +161,12 @@ test("now-playing reconciliation removes the empty placeholder when live cards a
   const originalSessions = state.activeSessions;
   const originalSessionKey = state.nowPlayingSessionKey;
   const grid = fakeNowPlayingGrid([new FakeElement("idle-state")]);
+  let renderedHtml = "";
   document.createElement = (tagName) => {
     assert.equal(tagName, "template");
-    return fakeNowPlayingTemplate("");
+    return fakeNowPlayingTemplate("", (html) => {
+      renderedHtml = html;
+    });
   };
 
   try {
@@ -183,6 +187,8 @@ test("now-playing reconciliation removes the empty placeholder when live cards a
     setActiveSessions([session]);
     assert.equal(grid.children.length, 1);
     assert.equal(grid.children[0].className, "now-card-large live-now-card");
+    assert.match(renderedHtml, /<span class="meta-label">App Used:<\/span> <span class="source-badge source-badge--icon source-badge--icon-only source-plex" title="Plex" aria-label="Plex">/);
+    assert.doesNotMatch(renderedHtml, />Plex<\/span>/);
 
     setActiveSessions([]);
     assert.equal(grid.children.length, 1);
@@ -191,6 +197,8 @@ test("now-playing reconciliation removes the empty placeholder when live cards a
     setActiveSessions([session]);
     assert.equal(grid.children.length, 1);
     assert.equal(grid.children[0].className, "now-card-large live-now-card");
+    assert.match(renderedHtml, /<span class="meta-label">App Used:<\/span> <span class="source-badge source-badge--icon source-badge--icon-only source-plex" title="Plex" aria-label="Plex">/);
+    assert.doesNotMatch(renderedHtml, />Plex<\/span>/);
   } finally {
     document.createElement = originalCreateElement;
     if (originalGrid === undefined) delete elements.nowPlayingGrid;

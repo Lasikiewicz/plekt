@@ -68,17 +68,46 @@ async function fetchJson(url, config, media = null) {
   return response.json();
 }
 
-async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false } = {}) {
+async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false, onSnapshot = null } = {}) {
   const requestedLimit = Number(limit) > 0 ? Math.max(1, Math.round(Number(limit))) : 0;
   const maximumPageSize = Math.min(Math.max(1, Math.round(Number(preferredPageSize) || 100)), 500);
   const pageSize = requestedLimit ? Math.min(requestedLimit, maximumPageSize) : maximumPageSize;
   const items = [];
   const seen = new Set();
+  const snapshotItems = [];
+  const snapshotIds = new Set();
+  let snapshotComplete = typeof onSnapshot === "function" && requestedLimit === 0;
+  let snapshotTotal = null;
+  let snapshotFinalized = false;
+  const finishSnapshot = async (complete) => {
+    if (typeof onSnapshot !== "function" || snapshotFinalized) return;
+    snapshotFinalized = true;
+    await onSnapshot({ items: snapshotItems, complete: Boolean(complete) });
+  };
   let duplicatePages = 0;
-  for (let start = 0; ;) {
+  try {
+    for (let start = 0; ;) {
     if (start > 10_000_000) throw new Error("Emby scan exceeded paging limit.");
     if (await isCancelled()) throw new Error("Emby scan cancelled.");
     const data = await fetchJson(buildUrl(start, pageSize), config);
+    if (typeof onSnapshot === "function") {
+      const rawPage = data?.Items;
+      if (!Array.isArray(rawPage)) snapshotComplete = false;
+      else {
+        snapshotItems.push(...rawPage);
+        const total = data?.TotalRecordCount;
+        if (!Number.isSafeInteger(total) || total < 0 || (snapshotTotal !== null && snapshotTotal !== total)) snapshotComplete = false;
+        else snapshotTotal = total;
+        for (const responseOffset of [data?.StartIndex, data?.startIndex]) {
+          if (responseOffset !== undefined && (!Number.isSafeInteger(responseOffset) || responseOffset !== start)) snapshotComplete = false;
+        }
+        for (const item of rawPage) {
+          const id = String(item?.Id ?? item?.id ?? "").trim();
+          if (!id || snapshotIds.has(id)) snapshotComplete = false;
+          else snapshotIds.add(id);
+        }
+      }
+    }
     const page = Array.isArray(data?.Items) ? data.Items : [];
     let newItems = 0;
     for (const item of page) {
@@ -87,7 +116,10 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
       if (id) seen.add(id);
       items.push(item);
       newItems += 1;
-      if (requestedLimit && items.length >= requestedLimit) return items.slice(0, requestedLimit);
+      if (requestedLimit && items.length >= requestedLimit) {
+        await finishSnapshot(false);
+        return items.slice(0, requestedLimit);
+      }
     }
     const total = Number(data?.TotalRecordCount || 0);
     if (page.length && !newItems) {
@@ -101,6 +133,14 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
     // Some Emby-compatible servers cap Limit below the requested size. Move
     // by the response length so a server-side cap cannot skip a range.
     start += page.length;
+    }
+  } catch (error) {
+    await finishSnapshot(false);
+    throw error;
+  }
+  if (typeof onSnapshot === "function") {
+    snapshotComplete = snapshotComplete && snapshotTotal !== null && snapshotItems.length === snapshotTotal;
+    await finishSnapshot(snapshotComplete);
   }
   return requestedLimit ? items.slice(0, requestedLimit) : items;
 }
@@ -920,7 +960,7 @@ export async function countEmbyWatchedItems(config, { libraryIds } = {}) {
   return total;
 }
 
-export async function fetchEmbyResumableItems(config, { limit = 0 } = {}) {
+export async function fetchEmbyResumableItems(config, { limit = 0, onNativeSnapshot } = {}) {
   requireEmbyConfig(config);
   const enforced = embyLibraryEnforced(config);
   if (enforced && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) return [];
@@ -961,23 +1001,76 @@ export async function fetchEmbyResumableItems(config, { limit = 0 } = {}) {
     enforced ? (await filterAuthorizedTargetItems("emby", config, items, { lane: "sync" })).allowed : items
   );
 
+  let rawSnapshot = null;
+  let snapshotEmitted = false;
+  const captureSnapshot = typeof onNativeSnapshot === "function"
+    ? (snapshot) => { rawSnapshot = snapshot; }
+    : null;
+  const emitNativeSnapshot = async (items, complete) => {
+    if (typeof onNativeSnapshot !== "function" || snapshotEmitted) return;
+    snapshotEmitted = true;
+    await onNativeSnapshot({ items, complete: Boolean(complete) });
+  };
+
+  let native;
   try {
-    const native = await fetchPagedFeed(config, buildNativeResumeUrl, limit);
-    if (native.length) return filterIfEnforced(native);
-    // Both queries exist on modern Emby and either one can come back empty
-    // depending on the server: the generic IsResumable filter returns nothing
-    // on some versions while Continue Watching is full, and on others
-    // /Items/Resume answers 200 with an empty list while IsResumable lists
-    // every resumable item - including genuine part-watches with a position
-    // over half an hour. An empty answer from one is therefore not evidence
-    // that there is nothing to resume, so ask the other before believing it.
-    return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
+    native = await fetchPagedFeed(config, buildNativeResumeUrl, limit, { onSnapshot: captureSnapshot });
   } catch (error) {
     // A real auth/upstream failure must stay visible to the caller; only a
     // missing route falls through to the legacy query.
-    if (Number(error?.status) !== 404) throw error;
+    if (Number(error?.status) !== 404) {
+      if (rawSnapshot) await emitNativeSnapshot(rawSnapshot.items || [], false);
+      throw error;
+    }
+    await emitNativeSnapshot([], false);
     return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
   }
+  if (native.length) {
+    let filtered;
+    try {
+      filtered = await filterIfEnforced(native);
+    } catch (error) {
+      await emitNativeSnapshot([], false);
+      throw error;
+    }
+    const snapshotItems = rawSnapshot?.complete
+      ? filtered
+      : (enforced ? await filterIfEnforced(rawSnapshot?.items || []).catch(() => []) : (rawSnapshot?.items || filtered));
+    await emitNativeSnapshot(snapshotItems, Boolean(rawSnapshot?.complete));
+    return filtered;
+  }
+  await emitNativeSnapshot([], Boolean(rawSnapshot?.complete));
+  // Both queries exist on modern Emby and either one can come back empty
+  // depending on the server: the generic IsResumable filter returns nothing
+  // on some versions while Continue Watching is full, and on others
+  // /Items/Resume answers 200 with an empty list while IsResumable lists
+  // every resumable item - including genuine part-watches with a position
+  // over half an hour. An empty answer from one is therefore not evidence
+  // that there is nothing to resume, so ask the other before believing it.
+  const fallbackItems = await filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
+  for (const item of fallbackItems) {
+    if (item && typeof item === "object") {
+      Object.defineProperty(item, "_plektFromEmbyFallback", { value: true, enumerable: false, configurable: true });
+    }
+  }
+  return fallbackItems;
+}
+
+export async function fetchEmbyItemState(config, itemId, { lane = "sync" } = {}) {
+  requireEmbyConfig(config);
+  const id = String(itemId || "").trim();
+  if (!id) return null;
+  const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${encodeURIComponent(config.userId)}/Items/${encodeURIComponent(id)}`);
+  url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,UserDataLastPlayedDate,PremiereDate,ProductionYear,RunTimeTicks");
+  url.searchParams.set("api_key", config.apiKey);
+  const response = await fetchWithTimeout(url, { headers: authHeaders(config), lane });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const error = new Error(`Emby request failed with status ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
 }
 
 export async function fetchEmbyNextUpItems(config, { limit = 0 } = {}) {

@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./domStubs.js";
 
-const { tvShowBaseHrefFromEpisode, tvShowHrefFromEpisode } = await import("../public/modules/utils.js");
+const { tvShowBaseHrefFromEpisode, tvShowHrefFromEpisode, sourceClass } = await import("../public/modules/utils.js");
 const { mediaCardHref } = await import("../public/modules/media-card.js");
-const { renderDashboardHistoryPageCard } = await import("../public/modules/dashboard.js");
+const { renderDashboardHistoryPageCard, renderDashboardUpNextCard } = await import("../public/modules/dashboard.js");
 const { tmdbLookupIdsFromShow } = await import("../public/modules/explorer.js");
 
 const episodeWithLeafIds = {
@@ -33,13 +33,48 @@ test("episode links never promote leaf provider ids into a TV show route", () =>
   assert.doesNotMatch(html, /data-prefetch-tmdb="6278773"/);
 });
 
-test("Up Next Watch now links include Jellyfin with the other media apps", () => {
-  const html = renderDashboardHistoryPageCard(episodeWithLeafIds, { upNext: true });
+test("Up Next cards render icon-only App Used / Apps Used from item sources instead of Watch now", () => {
+  const singleHtml = renderDashboardHistoryPageCard(episodeWithLeafIds, { upNext: true });
+  assert.doesNotMatch(singleHtml, /Watch now/);
+  assert.doesNotMatch(singleHtml, /up-next-app-links/);
+  assert.match(singleHtml, /<div class="history-card-footer">[\s\S]*?<span class="meta-label">App Used:<\/span>[\s\S]*?<span class="history-card-apps">[\s\S]*?source-badge--icon-only[\s\S]*?source-emby[\s\S]*?title="Emby"[\s\S]*?aria-label="Emby"/);
+  assert.doesNotMatch(singleHtml, />Emby<\/span>/);
 
-  assert.doesNotMatch(html, /data-targets="plex,emby"/);
-  assert.match(html, /media-app-link--plex/);
-  assert.match(html, /media-app-link--emby/);
-  assert.match(html, /media-app-link--jellyfin/);
+  const plektClass = sourceClass("manual");
+  const localOnlyHtml = renderDashboardUpNextCard({
+    ...episodeWithLeafIds,
+    source: undefined,
+    sources: ["local"],
+  });
+  assert.doesNotMatch(localOnlyHtml, /Watch now/);
+  assert.match(localOnlyHtml, new RegExp(`<span class="meta-label">App Used:</span>[\\s\\S]*?source-badge--icon-only[\\s\\S]*?${plektClass}[\\s\\S]*?title="Plekt"`));
+  assert.doesNotMatch(localOnlyHtml, />Plekt<\/span>/);
+  assert.doesNotMatch(localOnlyHtml, />Plex<\/span>/);
+
+  const mixedLocalHtml = renderDashboardUpNextCard({
+    ...episodeWithLeafIds,
+    source: undefined,
+    sources: ["emby", "local"],
+  });
+  assert.match(mixedLocalHtml, /<span class="meta-label">App Used:<\/span>[\s\S]*?source-badge--icon-only[\s\S]*?source-emby[\s\S]*?title="Emby"/);
+  assert.doesNotMatch(mixedLocalHtml, />Emby<\/span>/);
+  assert.doesNotMatch(mixedLocalHtml, new RegExp(plektClass));
+
+  const multiHtml = renderDashboardUpNextCard({
+    ...episodeWithLeafIds,
+    source: undefined,
+    sources: ["emby", "jellyfin"],
+  });
+  assert.match(multiHtml, /<span class="meta-label">Apps Used:<\/span>[\s\S]*?source-emby[\s\S]*?title="Emby"[\s\S]*?source-jellyfin[\s\S]*?title="Jellyfin"/);
+  assert.doesNotMatch(multiHtml, />Emby<\/span>/);
+  assert.doesNotMatch(multiHtml, />Jellyfin<\/span>/);
+
+  const noneHtml = renderDashboardUpNextCard({
+    ...episodeWithLeafIds,
+    source: undefined,
+    sources: [],
+  });
+  assert.match(noneHtml, /<span class="meta-label">App Used:<\/span>\s*<span class="history-card-apps">None<\/span>/);
 });
 
 test("episode links prefer explicit series identities", () => {
@@ -97,8 +132,13 @@ test("Library show cards carry no Season/Ep label; dashboard episode cards keep 
   const libraryHtml = renderDashboardHistoryPageCard(history, { explorer: true, explorerSummary: "" });
   assert.doesNotMatch(libraryHtml, /Season\/Ep/);
   assert.doesNotMatch(libraryHtml, />\s*S01E05\s*</);
+  assert.match(libraryHtml, />Emby<\/span>/);
+  assert.doesNotMatch(libraryHtml, /source-badge--icon-only/);
 
-  assert.match(renderDashboardHistoryPageCard(history), /Season\/Ep:[\s\S]*S01E05/);
+  const dashboardHistoryHtml = renderDashboardHistoryPageCard(history);
+  assert.match(dashboardHistoryHtml, /Season\/Ep:[\s\S]*S01E05/);
+  assert.match(dashboardHistoryHtml, /source-badge--icon-only[\s\S]*?title="Emby"/);
+  assert.doesNotMatch(dashboardHistoryHtml, />Emby<\/span>/);
   assert.match(renderDashboardHistoryPageCard(episodeWithLeafIds, { upNext: true }), /Season\/Ep:[\s\S]*S01E05/);
 });
 

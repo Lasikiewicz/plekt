@@ -87,6 +87,7 @@ const initialState = {
   manualWatchReviews: [],
   manualWatchReviewCount: 0,
   manualWatchSourceMismatchCount: 0,
+  manualWatchReviewDecisionBlocks: [],
   manualWatchReviewLoading: false,
   manualWatchReviewLoaded: false,
   manualWatchReviewError: "",

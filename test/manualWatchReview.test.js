@@ -1383,3 +1383,64 @@ test("POST /api/manual-watch-review/bulk accepts immediately, hides in-flight it
 
   setManualWatchReviewStatus(blocked.review.id, "dismissed");
 });
+
+test("remove clears a library-blocked review locally without changing watch state", async () => {
+  await saveMediaConfig({ emby: { url: "http://127.0.0.1:8096", apiKey: "test", serverId: "emby-srv" } });
+  saveProviderLibraryMonitoring("emby", { serverId: "emby-srv", selectedIds: ["emby-lib-1"] });
+  const queued = enqueueManualWatchReview({
+    title: "Orphaned Review Movie", type: "movie", source: "emby", sourceItemId: "orphaned-item",
+    sourceServerId: "orphan-emby-server", ids: { tmdb: "95104" }, isValid: true,
+  }, { releaseDate: "2026-08-07", sourceFingerprint: "emby|orphaned-review" });
+  const makeRes = () => {
+    const reply = { statusCode: 200, body: null };
+    return { reply, res: {
+      status(code) { reply.statusCode = code; return this; },
+      set() { return this; },
+      send(payload) { reply.body = JSON.parse(payload); return this; },
+    } };
+  };
+  const historyBefore = db.prepare("SELECT COUNT(*) AS count FROM watch_history").get().count;
+  const getReply = makeRes();
+  await handleManualWatchReview({
+    method: "GET", headers: { "x-api-key": AUTH.apiKey }, cookies: {}, query: { refresh: "1" },
+    get(name) { return this.headers[String(name).toLowerCase()] || ""; },
+  }, getReply.res, "manual-watch-review");
+  assert.equal(getReply.reply.body.reviews.find((review) => review.id === queued.review.id).decision_blocked, true);
+  const request = {
+    method: "POST", headers: { "x-api-key": AUTH.apiKey, "content-type": "application/json" },
+    cookies: {}, body: {}, get(name) { return this.headers[String(name).toLowerCase()] || ""; },
+  };
+  const reply = makeRes();
+  await handleManualWatchReview(request, reply.res, `manual-watch-review/${encodeURIComponent(queued.review.id)}/remove`);
+  assert.equal(reply.reply.statusCode, 200, JSON.stringify(reply.reply.body));
+  assert.equal(reply.reply.body.action, "removed");
+  assert.equal(getManualWatchReview(queued.review.id).status, "dismissed");
+  assert.equal(getManualWatchReview(queued.review.id).decision_mode, "orphaned_source_removed");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM watch_history").get().count, historyBefore);
+
+  const bulkReview = enqueueManualWatchReview({
+    title: "Orphaned Review Episode", type: "episode", source: "emby", sourceItemId: "orphaned-episode",
+    sourceServerId: "orphan-emby-server", showTitle: "Orphaned Review Show", season: 1, episode: 1,
+    ids: { tmdb: "95106" }, isValid: true,
+  }, { releaseDate: "2026-08-09", sourceFingerprint: "emby|orphaned-review-episode" });
+  const bulkReply = makeRes();
+  await handleManualWatchReview({
+    method: "POST", headers: { "x-api-key": AUTH.apiKey, "content-type": "application/json" }, cookies: {},
+    body: { action: "remove", items: [{ id: bulkReview.review.id }] },
+    get(name) { return this.headers[String(name).toLowerCase()] || ""; },
+  }, bulkReply.res, "manual-watch-review/bulk");
+  assert.equal(bulkReply.reply.statusCode, 202);
+  assert.equal(bulkReply.reply.body.accepted, 1);
+  await waitForManualWatchReviewBulkIdle();
+  assert.equal(getManualWatchReview(bulkReview.review.id).status, "dismissed");
+
+  const actionable = enqueueManualWatchReview({
+    title: "Current Review Movie", type: "movie", source: "emby", sourceItemId: "current-item",
+    sourceServerId: "emby-srv", ids: { tmdb: "95105" }, isValid: true,
+  }, { releaseDate: "2026-08-08", sourceFingerprint: "plex|current-review" });
+  const rejected = makeRes();
+  await handleManualWatchReview(request, rejected.res, `manual-watch-review/${encodeURIComponent(actionable.review.id)}/remove`);
+  assert.equal(rejected.reply.statusCode, 409);
+  assert.equal(getManualWatchReview(actionable.review.id).status, "pending");
+  setManualWatchReviewStatus(actionable.review.id, "dismissed");
+});

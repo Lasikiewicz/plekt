@@ -79,6 +79,8 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `media-auth/emby/login`, `media-auth/jellyfin/login`, `media-auth/jellyfin/quick-connect/start`, `/^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i` | `handleEmbyLikeAuth` | `routes/mediaAuth.js` |
 | `media-auth/plex/shares`, `media-auth/plex/shares/connect` | `handlePlexShares` | `routes/plexShares.js` |
 | `media-auth/plex/start`, `/^media-auth\/plex\/[a-f\d-]+(?:\/(?:status\|server))?$/i` | `handlePlexAuth` | `routes/mediaAuth.js` |
+| `media-auth/silo/connect` | `handleSiloConnect` | `routes/mediaAuth.js` |
+| `media-auth/silo/writeback` | `handleSiloWritebackConfig` | `routes/mediaAuth.js` |
 | `media-connections`, `/]+$/i` | `handleMediaConnections` | `routes/mediaAuth.js` |
 | `media-details` | `handleTmdbDetails` | `routes/metadata.js` |
 | `media-search` | `handleMediaSearch` | `routes/metadata.js` |
@@ -116,6 +118,9 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `seerr/media-status` | `handleSeerrMediaStatus` | `routes/admin.js` |
 | `seerr/request` | `handleSeerrRequest` | `routes/admin.js` |
 | `seerr/status` | `handleSeerrStatus` | `routes/admin.js` |
+| `server-initial-sync/cancel` | `handleServerInitialSyncCancel` | `routes/sync.js` |
+| `server-initial-sync/status` | `handleServerInitialSyncStatus` | `routes/sync.js` |
+| `server-initial-sync` | `handleServerInitialSync` | `routes/sync.js` |
 | `setup/checklist/dismiss` | `handleSetupChecklistDismiss` | `routes/onboarding.js` |
 | `setup/complete` | `handleSetupComplete` | `routes/onboarding.js` |
 | `setup/cta-dismiss` | `handleSetupCtaDismiss` | `routes/onboarding.js` |
@@ -137,6 +142,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `stale-pending-watch-repair` | `handleStalePendingWatchRepair` | `routes/maintenance.js` |
 | `stale-trakt-import-audit` | `handleStaleTraktImportAudit` | `routes/maintenance.js` |
 | `stale-trakt-import-repair` | `handleStaleTraktImportRepair` | `routes/maintenance.js` |
+| `startsWith("silo/history/")` | `handleSiloHistory` | `routes/siloHistory.js` |
 | `startsWith("webhook-test/")` | `handleWebhookTest` | `routes/webhookTest.js` |
 | `stop-force-sync` | `handleStopForceSync` | `routes/sync.js` |
 | `storage/compact-db` | `handleStorageCompactDb` | `routes/storage.js` |

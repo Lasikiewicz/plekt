@@ -2830,6 +2830,11 @@ html.light-mode .auth-panel .field {
   padding: 0.22rem 0.5rem 0.22rem 0.4rem;
 }
 
+.source-badge--icon-only {
+  gap: 0;
+  padding: 0.15rem;
+}
+
 .source-badge--link {
   cursor: pointer;
   text-decoration: none;
@@ -3311,6 +3316,10 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   border-color: rgba(75, 150, 230, 0.55);
 }
 
+.source-silo {
+  border-color: rgba(168, 85, 247, 0.5);
+}
+
 .source-plembfin {
   border-color: rgba(59, 130, 246, 0.55);
 }
@@ -3328,6 +3337,11 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
 .source-meter .source-jellyfin,
 .timeline-event.source-jellyfin::before {
   background: #4b96e6;
+}
+
+.source-meter .source-silo,
+.timeline-event.source-silo::before {
+  background: #a855f7;
 }
 
 .source-meter .source-plembfin,
@@ -6851,7 +6865,13 @@ details.sync-tool-details[open] > summary {
    the account was connected, leaving a "First connection" picker on screen for
    an already-connected user. Two classes outrank one, so this wins regardless
    of order. tracker-settings.js is the only place that toggles the pair. */
-.sync-tuning-fields.hidden {
+.sync-tuning-fields.hidden,
+.settings-modal-field.hidden,
+.settings-modal-field[hidden],
+.sync-tuning-fields .settings-modal-field.hidden,
+.sync-tuning-fields .settings-modal-field[hidden],
+#syncTuningFields .settings-modal-field.hidden,
+#syncTuningFields .settings-modal-field[hidden] {
   display: none !important;
 }
 
@@ -15169,12 +15189,6 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   }
 }
 
-.dashboard-up-next-card .history-card-footer--watch-now {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
 .dashboard-up-next-card .up-next-progress-container {
   gap: 0.15rem;
   margin-top: 0;
@@ -15242,32 +15256,6 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   white-space: nowrap;
 }
 
-.dashboard-up-next-card .up-next-app-links {
-  display: flex;
-  width: 100%;
-  min-height: 1.45rem;
-  align-items: flex-start;
-  justify-content: flex-start;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-.dashboard-up-next-card .up-next-app-links::-webkit-scrollbar {
-  display: none;
-}
-
-.dashboard-up-next-card .up-next-app-links .media-app-link-row {
-  display: flex;
-  width: max-content;
-  max-width: none;
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  gap: 0;
-}
-
-#timeline-view .dashboard-up-next-card .up-next-app-links .source-badge--icon,
 #timeline-view .history-card-apps .source-badge,
 #timeline-view .part-watched-app-badge {
   background: transparent;
@@ -15275,16 +15263,23 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   padding-inline: var(--space-1);
 }
 
-html.light-mode #timeline-view .dashboard-up-next-card .up-next-app-links .source-badge--icon,
+#timeline-view .history-card-apps .source-badge--icon-only,
+#timeline-view .part-watched-app-badge.source-badge--icon-only,
+#timeline-view .source-badge--icon-only {
+  background: transparent;
+  gap: 0;
+  padding: 0.1rem;
+}
+
 html.light-mode #timeline-view .history-card-apps .source-badge,
 html.light-mode #timeline-view .part-watched-app-badge {
   background: transparent;
 }
 
-.up-next-apps-empty {
-  color: var(--muted, #666);
-  font-size: 0.76rem;
-  font-weight: 700;
+html.light-mode #timeline-view .source-badge--icon-only {
+  background: transparent;
+  gap: 0;
+  padding: 0.1rem;
 }
 
 /* Keep inline progress cards horizontally scrollable in the alternate poster
@@ -15436,13 +15431,6 @@ html.light-mode #timeline-view .part-watched-app-badge {
 
   .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .meta-label {
     font-size: var(--fs-card-label);
-  }
-
-  /* The narrow cards cannot fit all three Watch Now links on one line. */
-  #timeline-view .dashboard-up-next-card .up-next-app-links .media-app-link-row {
-    width: auto;
-    max-width: 100%;
-    flex-wrap: wrap;
   }
 }
 
@@ -27167,6 +27155,162 @@ html.light-mode .settings-modal-head {
   min-width: 0;
 }
 
+.settings-modal--silo-setup {
+  width: min(1620px, 97vw);
+}
+
+.settings-modal--silo-setup .settings-modal-body {
+  grid-template-columns: minmax(560px, 1.5fr) minmax(380px, 0.95fr);
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.settings-modal--silo-setup .settings-modal-help {
+  padding: var(--space-3);
+}
+
+.settings-modal--silo-setup .settings-help-body {
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.settings-modal--silo-setup .settings-help-body p,
+.settings-modal--silo-setup .settings-help-body li {
+  margin-bottom: 0.25rem;
+  line-height: 1.38;
+}
+
+.settings-modal--silo-setup .silo-guide-steps {
+  gap: 0.35rem;
+}
+
+.settings-modal-fields--two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.settings-modal-fields--two-col .settings-modal-field {
+  padding: var(--space-2) var(--space-3) !important;
+  gap: 4px;
+}
+
+.settings-modal-fields--two-col .settings-modal-field-control .field {
+  padding: 0.45rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.settings-modal-fields--two-col .settings-modal-field-label {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 2px !important;
+  padding-top: 0 !important;
+  text-align: left !important;
+}
+
+.settings-modal-fields--two-col .settings-field-help {
+  text-align: left !important;
+  margin-left: 0 !important;
+  font-size: 0.8rem !important;
+  line-height: 1.32 !important;
+}
+
+.settings-modal-fields--two-col .settings-modal-field--full,
+.settings-modal-fields--two-col .settings-modal-optional-fields {
+  grid-column: 1 / -1;
+}
+
+.settings-modal-fields--two-col .settings-modal-field--checkbox {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: var(--space-3) !important;
+}
+
+.settings-modal-fields--two-col .settings-modal-field--checkbox .settings-modal-field-control {
+  width: auto !important;
+  flex: 0 0 auto;
+}
+
+.settings-modal-fields--two-col .settings-modal-field--checkbox .settings-modal-field-label {
+  padding-top: 0 !important;
+}
+
+.settings-modal--silo-setup .settings-modal-optional-fields-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.silo-inline-test-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.silo-writeback-banner {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: var(--space-3) !important;
+  font-size: 0.86rem;
+  color: var(--soft);
+}
+
+.silo-writeback-banner.hidden,
+.silo-writeback-banner[hidden] {
+  display: none !important;
+}
+
+.settings-modal--silo-setup .settings-modal-test {
+  display: none;
+}
+
+.silo-guide-steps {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.silo-guide-steps > li > ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.silo-guide-steps > li > ul ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.silo-guide-steps li {
+  margin-bottom: 0.2rem;
+}
+
+.silo-guide-note {
+  margin: 0.35rem 0 0 !important;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+@media (max-width: 1120px) {
+  .settings-modal--silo-setup .settings-modal-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .settings-modal-fields--two-col,
+  .settings-modal--silo-setup .settings-modal-optional-fields-body {
+    grid-template-columns: 1fr;
+  }
+}
+
 .settings-modal-leading-action-row {
   display: flex;
 }
@@ -31173,6 +31317,21 @@ html:not(.light-mode) #globalSearchDropdown .gsd-more:focus {
   color: var(--red);
 }
 
+.manual-watch-review-decision-banners {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.15rem;
+}
+
+.manual-watch-review-decision-banners.hidden,
+.manual-watch-review-decision-banners[hidden] {
+  display: none;
+}
+
+.manual-watch-review-decision-banner {
+  margin: 0;
+}
+
 .manual-watch-review-rows {
   display: grid;
   gap: var(--space-3);
@@ -35003,6 +35162,11 @@ html:root .media-app-link--emby {
 html:root .source-jellyfin,
 html:root .media-app-link--jellyfin {
   --modern-provider: #aa5cc3;
+}
+
+html:root .source-silo,
+html:root .media-app-link--silo {
+  --modern-provider: #a855f7;
 }
 
 html:root .source-plembfin,
@@ -39999,8 +40163,33 @@ html.light-mode .remote-restore-group {
   min-width: 0;
 }
 
-label.setup-cell {
+.setup-cell-tick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
   cursor: pointer;
+}
+
+.setup-profile-key,
+.link-profile-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.setup-profile-key .field,
+.link-profile-key .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.setup-account-label {
+  flex-basis: 100%;
 }
 
 .setup-cell small,
@@ -41876,4 +42065,141 @@ html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading
   width: 0.85rem;
   height: 0.85rem;
   margin-right: 0;
+}
+
+/* Initial Watch-State Sync modal (shown after adding a new media server) */
+.settings-modal--initial-sync {
+  max-width: 720px;
+}
+
+.initial-sync-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.initial-sync-server-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.initial-sync-intro {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.initial-sync-libraries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border);
+  background: var(--panel-subtle, rgba(255, 255, 255, 0.03));
+}
+
+.initial-sync-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.initial-sync-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.initial-sync-option {
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.initial-sync-option.is-selected {
+  border-color: var(--accent, #3b82f6);
+}
+
+.initial-sync-option.is-disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.initial-sync-option .settings-choice-option-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.initial-sync-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.initial-sync-badge.is-danger {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+
+.initial-sync-disabled-reason {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: #fbbf24;
+}
+
+.initial-sync-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.initial-sync-warning.is-danger {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.initial-sync-warning-text {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.initial-sync-confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.initial-sync-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.initial-sync-progress-state {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.initial-sync-terminal {
+  max-height: 180px;
+  overflow: auto;
+  margin: 0;
 }

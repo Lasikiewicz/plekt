@@ -279,10 +279,12 @@ export function normalizePlatformSource(value) {
   const source = String(value || "").trim().toLowerCase();
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
+  if (source.startsWith("silo")) return "silo";
   // Bundled demo activity is local-only simulated playback, not Plex. Keep it
   // in the Plekt styling/icon lane while giving the UI a truthful label.
   if (source.startsWith("demo")) return "plembfin";
   if (source.startsWith("manual") || source.startsWith("force_sync") || source.startsWith("plembfin")) return "plembfin";
+  if (source.startsWith("local")) return normalizePlatformSource("manual");
   return "plex";
 }
 
@@ -331,15 +333,17 @@ export function platformSourceValues(entry = {}) {
 export function platformIconUrl(value) {
   const normalized = normalizePlatformSource(value);
   if (normalized === "plembfin") return "/icons/plekt.png?v=2.5.0.0.0";
-  const extension = "svg";
-  return `/icons/${normalized}.${extension}?v=2.5.0.0.0`;
+  if (!SERVICE_ICONS.has(normalized)) return "";
+  return `/icons/${normalized}.svg?v=2.5.0.0.0`;
 }
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
   const safeClassName = escapeAttribute(className);
   const normalized = normalizePlatformSource(value);
   if (normalized !== "plembfin") {
-    return `<img class="${safeClassName}" src="${escapeAttribute(platformIconUrl(value))}" alt="" loading="eager" decoding="async" />`;
+    const iconUrl = platformIconUrl(value);
+    if (!iconUrl) return "";
+    return `<img class="${safeClassName}" src="${escapeAttribute(iconUrl)}" alt="" loading="eager" decoding="async" />`;
   }
 
   return `<span class="${escapeAttribute(wrapperClass)} theme-aware-icon-set" aria-hidden="true">
@@ -348,7 +352,7 @@ export function platformIconMarkup(value, className = "source-badge-icon", wrapp
   </span>`;
 }
 
-const SERVICE_ICONS = new Set(["backblaze", "emby","fanart", "imdb", "jellyfin", "netflix", "plex", "seerr", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
+const SERVICE_ICONS = new Set(["backblaze", "emby","fanart", "imdb", "jellyfin", "netflix", "plex", "seerr", "silo", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
 
 /** Decorative icon beside a named service; empty for a service with no artwork in public/icons. */
 export function serviceIconMarkup(service) {
@@ -357,9 +361,15 @@ export function serviceIconMarkup(service) {
   return `<img class="settings-service-icon" src="/icons/${id}.svg?v=2.5.0.0.0" alt="" />`;
 }
 
-export function sourceBadgeHtml(value) {
+export function sourceBadgeHtml(value, { iconOnly = false, title = "", label = "" } = {}) {
   if (!value) return "";
-  return `<span class="source-badge source-badge--icon ${sourceClass(value)}">${platformIconMarkup(value)}<span>${escapeHtml(platformBadge(value))}</span></span>`;
+  const badgeLabel = label || platformBadge(value);
+  const icon = platformIconMarkup(value);
+  if (iconOnly && icon) {
+    const tooltip = title || badgeLabel;
+    return `<span class="source-badge source-badge--icon source-badge--icon-only ${sourceClass(value)}" title="${escapeAttribute(tooltip)}" aria-label="${escapeAttribute(tooltip)}">${icon}</span>`;
+  }
+  return `<span class="source-badge source-badge--icon ${sourceClass(value)}"${title ? ` title="${escapeAttribute(title)}"` : ""}>${icon}<span>${escapeHtml(badgeLabel)}</span></span>`;
 }
 
 export function computeProgress(offsetMs = 0, durationMs = 0) {

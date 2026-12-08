@@ -33,6 +33,30 @@ test('only writable media servers and connected registered trackers become desti
   assert.equal(destinations[1].connectionId,'t');assert.equal(destinations[1].accountId,'a');
   assert.doesNotMatch(JSON.stringify(destinations),/apiKey|fake/);
 });
+test('initial Silo sync compares writable profiles separately and ignores changing verification timestamps',async()=>{
+  const silo=(id,writebackConfigured=true)=>({
+    provider:'silo',connectionId:id,profileId:id,baseUrl:'https://silo.test',apiKey:'fake',writebackConfigured,
+  });
+  const siloConfig={connections:{alpha:silo('alpha'),beta:silo('beta'),readOnly:silo('readOnly',false)}};
+  const destination=initialSyncDestinations(siloConfig,[])[0];
+  seed('running',destination);
+  const sent=[];
+  await runInitialDestination('job',destination,{
+    ...options(),configRead:async()=>siloConfig,localRead:()=>[movie(1),movie(2)],
+    scanServer:async(_config,{scope})=>{
+      assert.deepEqual(scope.connectionIds,['alpha','beta']);
+      return {scopeErrors:[],itemsByConnection:{alpha:[{type:'movie',tmdb:1}],beta:[]}};
+    },
+    dispatchServer:async(media)=>{
+      const [connectionId]=media.syncTargets;
+      sent.push([connectionId,media.ids.tmdb]);
+      siloConfig.connections[connectionId].writebackLastVerifiedAt=new Date().toISOString();
+      return {targetStates:[{target:'silo',connectionId,status:'success'}]};
+    },
+  });
+  assert.deepEqual(sent,[['alpha',2],['beta',1],['beta',2]]);
+  assert.equal(readDestination().status,'completed');
+});
 test('arming is explicit, idempotent and unavailable on existing completed installs',async()=>{
   saveOnboardingState({runState:'completed'});assert.equal(await armInitialSync({launch:false}),null);
   saveOnboardingState({runState:'in_progress',initialSyncEligible:false});assert.equal(await armInitialSync({launch:false}),null);

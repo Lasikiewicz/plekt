@@ -61,7 +61,7 @@ export function canReceiveState(config, serverOrConnectionId, stateType) {
 
 export function normalizeAuthority(section = {}) {
   const conflictPolicy = String(section.conflictPolicy || "").trim() === "server" ? "server" : "newest_timestamp";
-  const server = ["plex", "emby", "jellyfin"].includes(String(section.server || "").trim())
+  const server = ["plex", "emby", "jellyfin", "silo"].includes(String(section.server || "").trim())
     ? String(section.server).trim()
     : "";
   const connectionId = String(section.connectionId || "").trim();
@@ -100,7 +100,7 @@ export function describeSyncRole(section = {}) {
 // fingerprints so a settings change automatically invalidates draft plans.
 export function syncRolesRevision(config = {}) {
   const parts = [];
-  for (const server of ["plex", "emby", "jellyfin"]) {
+  for (const server of ["plex", "emby", "jellyfin", "silo"]) {
     const roles = serverSyncRoles(config, server);
     const enabled = !config?.[server]?.disabled;
     const lib = config?.libraryMonitoring?.[server];
@@ -119,7 +119,10 @@ export function syncRolesRevision(config = {}) {
     const libPart = lib
       ? `:lib=${String(lib.serverId || "")}@${Number(lib.revision || 0)}[${(Array.isArray(lib.selectedIds) ? lib.selectedIds : []).map(String).sort().join(",")}]`
       : "";
-    parts.push(`conn:${connId}=${enabled ? 1 : 0}:${roles.preset}:${roles.watched}:${roles.unwatched}:${roles.progress}${libPart}`);
+    const siloPart = entry.provider === "silo"
+      ? `:writeback=${entry.writebackConfigured === true ? 1 : 0}:${entry.writebackProvisionedAt || ""}:${entry.serverId || ""}:${entry.profileId || ""}`
+      : "";
+    parts.push(`conn:${connId}=${enabled ? 1 : 0}:${roles.preset}:${roles.watched}:${roles.unwatched}:${roles.progress}${libPart}${siloPart}`);
   }
   const authority = conflictAuthority(config);
   parts.push(`authority=${authority.conflictPolicy}:${authority.server}${authority.connectionId ? `:${authority.connectionId}` : ""}`);

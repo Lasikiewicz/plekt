@@ -9,6 +9,7 @@ const { AUTH } = await import("../server/src/appConfig.js");
 const { handleSetupStatus, handleSetupStep } = await import("../server/src/routes/onboarding.js");
 const { saveOnboardingState, getOnboardingState } = await import("../server/src/utils/onboardingStore.js");
 const { saveTrackerConnection } = await import("../server/src/utils/trackerConnectionRepo.js");
+const { getOrCreateAuthDevice, saveMediaConnection, disableMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
 const { trackerProviderIds, getTrackerAdapter } = await import("../server/src/utils/trackers/registry.js");
 
 async function request(handler, { method = "GET", body = {}, authenticated = true } = {}) {
@@ -101,4 +102,18 @@ test("setup status exposes Seerr configuration for the dedicated wizard step", a
     label: "Configure Seerr",
     href: "/settings/seerr",
   });
+});
+
+test("setup status exposes a verified Silo connection for explicit history import", async () => {
+  const device = getOrCreateAuthDevice("silo");
+  const key = "disposable-silo-onboarding-key";
+  const connection = saveMediaConnection({ provider: "silo", authDeviceId: device.id, authKind: "silo_api_key",
+    baseUrl: "https://silo.example.test", serverId: "silo-test", serverName: "Home Silo", remoteUserId: "profile-test", credential: key });
+  try {
+    const { payload } = await request(handleSetupStatus);
+    assert.equal(payload.connections.find(({ connectionId }) => connectionId === connection.id)?.tested, true);
+    assert.ok(!JSON.stringify(payload).includes(key));
+  } finally {
+    disableMediaConnection(connection.id);
+  }
 });

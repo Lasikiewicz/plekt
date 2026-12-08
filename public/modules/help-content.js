@@ -143,6 +143,60 @@ export function jellyfinCredentialGuide() {
   `;
 }
 
+export function siloCredentialGuide() {
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Guided Setup — Main Silo Admin Account</b>
+      <p>Connect your <b>main Silo Admin account</b> here. Separate household users are added later under <b>Settings &rarr; Users</b>.</p>
+      <ol class="silo-guide-steps">
+        <li>
+          <b>Create one Admin API key in Silo</b>
+          <ul>
+            <li>Sign in to Silo with your Admin account and open <b>Admin &rarr; API Keys</b></li>
+            <li>Create a single key with:
+              <ul>
+                <li><code>catalog:read</code></li>
+                <li><code>watch:read</code></li>
+                <li><code>admin:monitor:read</code></li>
+                <li><code>watch:write</code> <span>(for automatic outbound writeback)</span></li>
+              </ul>
+            </li>
+          </ul>
+          <p class="silo-guide-note">Plekt detects <code>admin:monitor:read</code> automatically on this key — no separate monitoring key is needed.</p>
+        </li>
+        <li>
+          <b>Add URL &amp; API key</b>
+          <ul>
+            <li>Enter <b>Server URL</b> and <b>API key</b></li>
+            <li>Click <b>Test &amp; Load Libraries</b></li>
+          </ul>
+        </li>
+        <li>
+          <b>Select user</b>
+          <ul>
+            <li>If prompted, choose your Admin profile in <b>Select Silo user / profile</b></li>
+          </ul>
+        </li>
+        <li>
+          <b>Outbound writeback setup</b>
+          <ul>
+            <li>Required for two-way sync: if Plekt shows your key supports auto-configure, nothing else is needed</li>
+            <li>If manual setup is shown: open Silo <b>Settings &rarr; Webhook Sync</b>, create a <b>Jellyfin</b> connection, paste its URL, and map the shown <b>External User ID</b> to your profile</li>
+          </ul>
+        </li>
+        <li>
+          <b>Select libraries &amp; optional settings</b>
+          <ul>
+            <li>Tick the <b>Monitored libraries</b> for this profile</li>
+            <li>Open <b>Optional settings</b> only if you want to customize Display name, Sync role, or Fast Local-Network Sync</li>
+            <li>Click <b>Connect Silo</b></li>
+          </ul>
+        </li>
+      </ol>
+    </div>
+  `;
+}
+
 export function traktBridgeGuide() {
   return `
     <div class="credential-guide" style="display: grid; gap: var(--space-3);">

@@ -17,7 +17,7 @@ import { sameServerUrl } from "./outbound.js";
 import { listNonAdminUsers, resolveAdminUserName } from "./tenancy.js";
 import { getTenantDatabaseForUser } from "./tenantDatabase.js";
 
-const CLAIM_PROVIDERS = ["emby", "jellyfin"];
+const CLAIM_PROVIDERS = ["emby", "jellyfin", "silo"];
 const ACTIVE_CONNECTIONS_SQL = "SELECT server_id AS serverId, remote_user_id AS remoteUserId FROM media_connections WHERE provider=? AND status IN ('connected','reauth_required','legacy')";
 const MEDIA_CONFIG_SQL = "SELECT data FROM settings WHERE id='mediaConfig'";
 
@@ -27,6 +27,10 @@ function compactId(value = "") {
 }
 
 function ownsAccount(database, provider, { serverId, remoteUserId, baseUrl }) {
+  if (provider === "silo") {
+    return database.prepare(ACTIVE_CONNECTIONS_SQL).all(provider)
+      .some((row) => row.serverId === serverId && row.remoteUserId === remoteUserId);
+  }
   const wanted = compactId(remoteUserId);
   const server = String(serverId || "").trim();
   const connected = database.prepare(ACTIVE_CONNECTIONS_SQL).all(provider)

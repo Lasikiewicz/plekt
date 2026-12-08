@@ -88,6 +88,7 @@ import { addLink, findLinkByRemote, listLinksForUser, normalizeLink, plexSetupSt
 import { listTautulliPeople, loadAdminServerConfig, loadServerPeople, resolveEmbyLikeServerId } from "../utils/serverPeople.js";
 import { backupBeforeLinkReplace, isHistoryImportRunning, loadImportSummary, startHistoryImport, TAUTULLI_USER_ID_PATTERN } from "../utils/userHistoryImport.js";
 import { existingPlexConnectionId, plexAccount, plexResources, refreshPlexAccountShares, requestFingerprint, requireMediaAuthAdmin, verifyPlexServer } from "./mediaAuth.js";
+import { removeSiloHouseholdConnection, saveSiloHouseholdConnection, verifySiloHouseholdLink } from "./userSetupSilo.js";
 
 const NAME = "([a-z\\d_-]{1,32})";
 const LINKS_PATH = new RegExp(`^users/${NAME}/links$`, "i");
@@ -95,7 +96,7 @@ const PLEX_START_PATH = new RegExp(`^users/${NAME}/plex/link$`, "i");
 const PLEX_FLOW_PATH = new RegExp(`^users/${NAME}/plex/link/([a-f\\d-]+)$`, "i");
 const TAUTULLI_IMPORT_PATH = new RegExp(`^users/${NAME}/import/tautulli$`, "i");
 const MAX_USERS_PER_REQUEST = 50;
-const PROVIDER_LABELS = { emby: "Emby", jellyfin: "Jellyfin", plex: "Plex" };
+const PROVIDER_LABELS = { emby: "Emby", jellyfin: "Jellyfin", plex: "Plex", silo: "Silo" };
 
 export function isUserSetupPath(path) {
   return path === "users/server-people" || path === "users/add-from-server" || path === "users/setup-status"
@@ -375,6 +376,11 @@ export async function userMediaServers(links = [], plexSetup = {}, personal = {}
     }
   }
 
+  // 3. Silo: personal profile connections (never admin-linked).
+  for (const own of ownMediaServersForProvider("silo", {})) {
+    servers.push(stripInternalServerFields(own));
+  }
+
   return servers;
 }
 
@@ -382,7 +388,7 @@ export async function userMediaServers(links = [], plexSetup = {}, personal = {}
 async function adminMediaServers() {
   return runAsAdmin(async () => {
     const stored = await loadMediaConfig({ resolveConnections: false });
-    return ["plex", ...EMBY_LIKE].flatMap((provider) => ownMediaServersForProvider(provider, stored?.[provider]).map(stripInternalServerFields));
+    return ["plex", ...EMBY_LIKE, "silo"].flatMap((provider) => ownMediaServersForProvider(provider, stored?.[provider]).map(stripInternalServerFields));
   });
 }
 
@@ -529,12 +535,17 @@ async function handleAddFromServer(req, res, principal) {
     const links = [];
     for (const raw of rawLinks) {
       const link = normalizeLink(raw);
-      await checkEmbyLikeLink(link, admin, serverIds);
+      let siloConnection = null;
+      if (link.provider === "silo") {
+        siloConnection = await verifySiloHouseholdLink(raw, admin);
+        link.remoteUsername = siloConnection.verified.profileName || link.remoteUsername;
+      }
+      else await checkEmbyLikeLink(link, admin, serverIds);
       const key = `${link.provider}\0${link.serverId}\0${link.remoteUserId}`;
       if (linkKeys.has(key)) throw fail(`The ${PROVIDER_LABELS[link.provider]} user ${link.remoteUsername || link.remoteUserId} is chosen twice.`, 400, "DUPLICATE_LINK", { username: name });
       linkKeys.add(key);
       assertLinkFree(link, name, admin);
-      links.push(link);
+      links.push({ link, siloConnection });
     }
     plan.push({ name, links, tautulliUserId });
   }
@@ -548,14 +559,25 @@ async function handleAddFromServer(req, res, principal) {
     }
     const saved = [];
     const linkErrors = [];
-    for (const link of item.links) {
+    for (const { link, siloConnection } of item.links) {
+      let newLink = false;
       try {
-        saved.push(addLink(item.name, link).link);
+        const linkResult = addLink(item.name, link);
+        newLink = linkResult.added;
+        const savedLink = linkResult.link;
+        if (link.provider === "silo") {
+          const connection = await saveSiloHouseholdConnection(item.name, link, siloConnection);
+          saved.push({ ...savedLink, connectionId: connection.connectionId });
+        } else saved.push(savedLink);
       } catch (error) {
+        if (newLink) removeLink(item.name, link);
         linkErrors.push({ provider: link.provider, remoteUserId: link.remoteUserId, error: error.message, code: error.code || "LINK_FAILED" });
       }
     }
-    const historyImport = await startHistoryImport(item.name, saved, { tautulliUserId: item.tautulliUserId }).catch(() => ({ queued: false, code: "IMPORT_NOT_STARTED" }));
+    const importLinks = saved.filter((link) => link.provider !== "silo");
+    const historyImport = importLinks.length || item.tautulliUserId
+      ? await startHistoryImport(item.name, importLinks, { tautulliUserId: item.tautulliUserId }).catch(() => ({ queued: false, code: "IMPORT_NOT_STARTED" }))
+      : { queued: false, code: "SILO_HISTORY_IMPORT_AVAILABLE_IN_SETTINGS" };
     audit(req, "users.added-from-server", { name: item.name, links: saved.map((link) => link.provider), by: principal.loginUsername || principal.username });
     results.push({ username: item.name, created: true, links: saved, ...(linkErrors.length ? { linkErrors } : {}), historyImport });
   }
@@ -610,6 +632,7 @@ async function handleLinks(req, res, rawName) {
   if (!["add", "remove"].includes(action)) throw fail("Unknown action.", 400, "UNKNOWN_ACTION");
   const link = normalizeLink(body);
   if (action === "remove") {
+    if (link.provider === "silo") await removeSiloHouseholdConnection(name, link);
     const removed = removeLink(name, link);
     // Unlinking Plex disables only that server's Plex connection (credentials
     // wiped), preserving any other admin-linked or personal/friend Plex servers.
@@ -619,6 +642,29 @@ async function handleLinks(req, res, rawName) {
     return sendJson(res, { ok: true, removed, links: listLinksForUser(name) });
   }
   const admin = await loadAdminServerConfig();
+  if (link.provider === "silo") {
+    const verified = await verifySiloHouseholdLink(body, admin);
+    link.remoteUsername = verified.verified.profileName || link.remoteUsername;
+    assertLinkFree(link, name, admin);
+    const result = addLink(name, link);
+    try {
+      const connection = await saveSiloHouseholdConnection(name, link, verified);
+      audit(req, result.added ? "users.link-added" : "users.link-credential-rotated", {
+        name, provider: "silo", serverId: link.serverId, profileId: link.remoteUserId,
+      });
+      return sendJson(res, {
+        ok: true,
+        added: result.added,
+        links: listLinksForUser(name),
+        connectionId: connection.connectionId,
+        reusedIndependentConnection: connection.reusedIndependentConnection,
+        historyImport: { queued: false, code: "SILO_HISTORY_IMPORT_AVAILABLE_IN_SETTINGS" },
+      });
+    } catch (error) {
+      if (result.added) removeLink(name, link);
+      throw error;
+    }
+  }
   await checkEmbyLikeLink(link, admin, {});
   assertLinkFree(link, name, admin);
   // Refused rather than linked without its import: a second import can't start while one runs.

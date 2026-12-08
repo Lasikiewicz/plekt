@@ -15,6 +15,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `manifest.webmanifest` | Web app manifest: app name, standalone display mode, theme/background colour, and the install icons above. Linked from `index.html`, which also sets `apple-touch-icon`, `apple-mobile-web-app-title` and `theme-color`. |
 | `icons/plex.svg`, `icons/emby.svg`, `icons/jellyfin.svg`, `icons/trakt.svg`, `icons/plembfin.png`, `icons/tmdb.svg`, `icons/tvdb.svg`, `icons/imdb.svg` | Media-server, Plekt, and metadata-source badge icons used on cards and pills (the media detail page's Ratings/Watch Now rows, and per-watch source badges). A watch recorded with `source: "manual"` (marked watched from within Plekt itself, not reported by a media server) normalizes to `plembfin` and renders with `icons/plembfin.png` and the "Plekt" label, rather than defaulting to Plex (`normalizePlatformSource` in `modules/utils.js`). `icons/trakt.svg` is used by the Sync Activity page, which resolves tracker names itself. |
 | `icons/fanart.svg`, `icons/netflix.svg`, `icons/seerr.svg`, `icons/simkl.svg`, `icons/tautulli.svg`, `icons/youtube.svg`, `icons/backblaze.svg` | Service icons shown with the ones above beside a named service in Settings and the setup wizard (`serviceIconMarkup` in `modules/utils.js`). All are trademarks of their owners. Sources of the latest two: `youtube.svg` is YouTube's own product logo from `https://www.gstatic.com/images/branding/productlogos/youtube/v9/192px.svg`; `backblaze.svg` is the [Simple Icons](https://simpleicons.org) path (CC0 1.0) in the brand colour. OMDb, AniDB, Dropbox, S3-Compatible and WebDAV stay text only. |
+| `icons/silo.svg` | Silo service icon for server settings, onboarding, and playback source badges. |
 
 ## `public/modules/`
 
@@ -51,6 +52,8 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `appearance.js` | Small always-available appearance preference helper: defaults, body visibility classes, saved appearance loading, the text size scale (100% to 130%) applied to font sizes in the stylesheets, and the per-browser Card Art / Background Art toggles (`isArtEnabled`, `setArtEnabled`, `plekt:art-toggle-changed`). |
 | `status-indicators.js` | Small always-available sidebar sync progress/attention and Manual Watch review count helpers, plus compact authenticated summary fetches and polling. |
 | `initial-sync.js` | Initial outward-sync chip above Sync / Idle and accessible progress dialog; reads per-destination counts and remaining/held items on the status polling lifecycle. |
+| `server-initial-sync.js` | Initial Watch-State Sync modal for added media servers. Displays direction choices and preflight availability before starting the selected operation. |
+| `silo-writeback-settings.js` | Silo writeback status and configuration modal, including automatic setup, manual webhook mapping, and clearing the saved receiver. |
 | `media-routing.js` | Small core movie lookup and Now Playing route helpers used by the shell and live dashboard links. |
 | `cast-disclosure.js` | Small core cast-card markup and deferred cast disclosure/focus helper used by the shell event wiring and detail renderer. |
 | `sync.js` | Now Playing polling + rendering, sync-status pills/telemetry parsing, sync jobs + sync history panels, cron/force-sync triggers. |

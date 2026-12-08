@@ -1,0 +1,321 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { makeTempDataDir } from "./helpers.js";
+
+makeTempDataDir("plekt-server-initial-sync-");
+
+const {
+  executeServerInitialSync,
+  normalizeServerInitialSyncRequest,
+  preflightServerInitialSync,
+} = await import("../server/src/utils/serverInitialSync.js");
+const repo = await import("../server/src/utils/dataRepo.js");
+
+const BASE_CONFIG = {
+  libraryMonitoring: true,
+  connections: {
+    "silo-1": {
+      connectionId: "silo-1",
+      provider: "silo",
+      serverName: "Silo Box",
+      serverId: "srv-silo",
+      baseUrl: "http://silo.test",
+      profileId: "prof-a",
+      apiKey: "prof-key",
+      writebackConfigured: true,
+      libraryMonitoring: { serverId: "srv-silo", selectedIds: ["3"], updatedAt: 1 },
+    },
+    "silo-readonly": {
+      connectionId: "silo-readonly",
+      provider: "silo",
+      serverName: "ReadOnly Silo",
+      serverId: "srv-ro",
+      baseUrl: "http://silo-ro.test",
+      profileId: "prof-a",
+      apiKey: "prof-key",
+      writebackConfigured: false,
+      libraryMonitoring: { serverId: "srv-ro", selectedIds: ["3"], updatedAt: 1 },
+    },
+    "jf-nolibs": {
+      connectionId: "jf-nolibs",
+      provider: "jellyfin",
+      serverName: "Jellyfin Empty",
+      serverId: "srv-jf",
+      baseUrl: "http://jf.test",
+      apiKey: "k",
+      userId: "u",
+      libraryMonitoring: { serverId: "srv-jf", selectedIds: [], updatedAt: 1 },
+    },
+  },
+};
+
+test("normalizeServerInitialSyncRequest and preflightServerInitialSync enforce confirmation, monitored libraries, and writeback guards", () => {
+  assert.throws(() => normalizeServerInitialSyncRequest({ connectionId: "silo-1", mode: "combine", confirmed: false }), { code: "CONFIRMATION_REQUIRED" });
+  assert.throws(() => normalizeServerInitialSyncRequest({ connectionId: "silo-1", mode: "unknown", confirmed: true }), { code: "INVALID_INITIAL_SYNC_MODE" });
+  assert.throws(() => preflightServerInitialSync({ connectionId: "missing", mode: "combine", confirmed: true }, BASE_CONFIG), { code: "CONNECTION_NOT_FOUND" });
+  assert.throws(() => preflightServerInitialSync({ connectionId: "jf-nolibs", mode: "combine", confirmed: true }, BASE_CONFIG), { code: "NO_MONITORED_LIBRARIES" });
+  assert.throws(() => preflightServerInitialSync({ connectionId: "silo-readonly", mode: "plekt_source_of_truth", confirmed: true }, BASE_CONFIG), { code: "SILO_WRITEBACK_REQUIRED" });
+  assert.throws(() => preflightServerInitialSync({ connectionId: "silo-readonly", mode: "combine", confirmed: true }, BASE_CONFIG), { code: "SILO_WRITEBACK_REQUIRED" });
+
+  // Connected server as source of truth works even without outbound writeback.
+  const pre = preflightServerInitialSync({ connectionId: "silo-readonly", mode: "server_source_of_truth", confirmed: true }, BASE_CONFIG);
+  assert.equal(pre.serverLabel, "ReadOnly Silo");
+  assert.equal(pre.mode, "server_source_of_truth");
+});
+
+test("executeServerInitialSync combine merges server watches into Plekt and pushes missing Plekt watches + resume progress to target connection only", async () => {
+  const plektOnlyMovie = {
+    title: "Plekt Original",
+    type: "movie",
+    source: "plex",
+    ids: { tmdb: "900101" },
+    watched_at: "2026-12-01T10:00:00.000Z",
+    isValid: true,
+  };
+  await repo.insertWatchRecord(repo.mediaToWatchRecord(plektOnlyMovie, "plex"));
+  await repo.upsertPlaystateForMedia(plektOnlyMovie, "watched", plektOnlyMovie.watched_at);
+
+  const partialMovie = {
+    title: "Part Watched Movie",
+    type: "movie",
+    source: "plex",
+    ids: { tmdb: "900102" },
+    offsetMs: 600_000,
+    durationMs: 3600_000,
+    progress: 16.7,
+    isValid: true,
+  };
+  await repo.upsertPlaybackProgress(repo.mediaToPlaybackProgressRecord(partialMovie, "plex"));
+
+  const pushedPlaystates = [];
+  const pushedProgress = [];
+  const result = await executeServerInitialSync(
+    { connectionId: "silo-1", mode: "combine", confirmed: true },
+    {
+      config: BASE_CONFIG,
+      deps: {
+        collectServerWatchedItems: async (_cfg, { scope }) => {
+          assert.deepEqual(scope.connectionIds, ["silo-1"]);
+          return {
+            scopeErrors: [],
+            itemsByConnection: {
+              "silo-1": [
+                {
+                  title: "Silo Discovery",
+                  type: "movie",
+                  tmdb: "900103",
+                  timestamp: "2026-12-02T15:00:00.000Z",
+                  source: "silo",
+                },
+              ],
+            },
+          };
+        },
+        withLibrarySeriesIds: async (items) => items,
+        loadTrackerWatchedDateIndex: async () => null,
+        syncCanonicalPlaystate: async (media) => {
+          pushedPlaystates.push({ title: media.title, targets: media.syncTargets });
+          return { status: "success", targetStates: [] };
+        },
+        syncMediaProgress: async (media) => {
+          pushedProgress.push({ title: media.title, targets: media.syncTargets });
+          return { status: "success", targetStates: [] };
+        },
+      },
+    },
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, "combine");
+  assert.equal(result.importedToPlekt, 1);
+  assert.equal(result.pushedToServer, 1);
+  assert.equal(result.progressSent, 1);
+  assert.deepEqual(pushedPlaystates, [{ title: "Plekt Original", targets: ["silo-1"] }]);
+  assert.deepEqual(pushedProgress, [{ title: "Part Watched Movie", targets: ["silo-1"] }]);
+
+  const importedState = await repo.getPlaystateForMedia({ title: "Silo Discovery", type: "movie", ids: { tmdb: "900103" } });
+  assert.equal(importedState?.state, "watched");
+  const keptPlektState = await repo.getPlaystateForMedia(plektOnlyMovie);
+  assert.equal(keptPlektState?.state, "watched");
+});
+
+test("executeServerInitialSync server_source_of_truth fails closed on scan error, backs up Plekt first, and replaces Plekt watched state", async () => {
+  await assert.rejects(
+    () => executeServerInitialSync(
+      { connectionId: "silo-1", mode: "server_source_of_truth", confirmed: true },
+      {
+        config: BASE_CONFIG,
+        deps: {
+          collectServerWatchedItems: async () => ({
+            scopeErrors: [{ server: "silo", connectionId: "silo-1", error: "Silo offline" }],
+            itemsByConnection: {},
+          }),
+          createWatchHistoryBackup: () => assert.fail("must not back up or mutate if scan fails"),
+        },
+      },
+    ),
+    /Server scan failed/,
+  );
+
+  // Plekt currently holds "Plekt Original" + "Silo Discovery" as watched.
+  // Make Silo Truth keep only "Silo Discovery" + add "Silo Only Truth", dropping "Plekt Original" to unwatched.
+  let backedUp = false;
+  let verifiedBackup = "";
+  const result = await executeServerInitialSync(
+    { connectionId: "silo-1", mode: "server_source_of_truth", confirmed: true },
+    {
+      config: BASE_CONFIG,
+      deps: {
+        collectServerWatchedItems: async () => ({
+          scopeErrors: [],
+          itemsByConnection: {
+            "silo-1": [
+              { title: "Silo Discovery", type: "movie", tmdb: "900103", timestamp: "2026-12-02T15:00:00.000Z", source: "silo" },
+              { title: "Silo Only Truth", type: "movie", tmdb: "900104", timestamp: "2026-12-03T18:00:00.000Z", source: "silo" },
+            ],
+          },
+        }),
+        withLibrarySeriesIds: async (items) => items,
+        loadTrackerWatchedDateIndex: async () => null,
+        createWatchHistoryBackup: async () => {
+          backedUp = true;
+          return { name: "backup-pre-server-truth.json" };
+        },
+        verifyWatchBackup: (name) => { verifiedBackup = name; },
+      },
+    },
+  );
+
+  assert.equal(backedUp, true);
+  assert.equal(verifiedBackup, "backup-pre-server-truth.json");
+  assert.equal(result.ok, true);
+  assert.equal(result.unmarkedInPlekt, 1);
+  assert.equal(result.markedInPlekt, 1);
+  assert.equal(result.snapshot, "backup-pre-server-truth.json");
+
+  const plektOrigState = await repo.getPlaystateForMedia({ title: "Plekt Original", type: "movie", ids: { tmdb: "900101" } });
+  assert.equal(plektOrigState?.state, "unwatched");
+  const siloTruthState = await repo.getPlaystateForMedia({ title: "Silo Only Truth", type: "movie", ids: { tmdb: "900104" } });
+  assert.equal(siloTruthState?.state, "watched");
+});
+
+test("executeServerInitialSync plekt_source_of_truth plans scoped Force Sync and pushes canonical resume positions", async () => {
+  let executedPlanId = "";
+  const progressTargets = [];
+  const result = await executeServerInitialSync(
+    { connectionId: "silo-1", mode: "plekt_source_of_truth", confirmed: true },
+    {
+      config: BASE_CONFIG,
+      deps: {
+        collectServerWatchedItems: async (_cfg, { scope }) => {
+          assert.deepEqual(scope.connectionIds, ["silo-1"]);
+          return {
+            scopeErrors: [],
+            scannedServers: ["silo"],
+            scannedConnections: [{ targetKey: "silo-1", connectionId: "silo-1", provider: "silo", serverId: "srv-silo", serverName: "Silo Box", writebackConfigured: true }],
+            itemsByConnection: { "silo-1": [] },
+          };
+        },
+        getCachedHistory: async () => [],
+        buildForceSyncPlan: ({ scope }) => {
+          assert.deepEqual(scope.connectionIds, ["silo-1"]);
+          return { actions: [], skipped: [], summary: { totalActions: 0, additive: 0, destructive: 0, scopeErrors: [] } };
+        },
+        createSyncPlanRecord: () => ({ id: "plan-1", summary: { totalActions: 0, additive: 0, destructive: 0 } }),
+        confirmSyncPlan: (id) => ({ ok: true, id }),
+        executeForceSyncPlan: async (id) => {
+          executedPlanId = id;
+          return { success: true, plannedActions: 0, completedActions: 0, failedActions: 0, missingActions: 0 };
+        },
+        syncMediaProgress: async (media) => {
+          progressTargets.push(media.syncTargets);
+          return { status: "success", targetStates: [] };
+        },
+      },
+    },
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(executedPlanId, "plan-1");
+  assert.equal(result.progressSent, 1);
+  assert.deepEqual(progressTargets, [["silo-1"]]);
+});
+
+test("initial combine includes history-only movies and episodes but excludes explicitly unwatched aliases", async () => {
+  const movie = { title: "Legacy Initial Film", type: "movie", source: "plex", ids: { tmdb: "990001" }, watched_at: "2019-09-15T09:42:00.000Z", isValid: true };
+  const episode = { title: "Legacy Initial Series - S01E02", type: "episode", season: 1, episode: 2, source: "plex", ids: { tmdb: "990002" }, watched_at: movie.watched_at, isValid: true };
+  const unwatched = { ...movie, title: "Legacy Initial Unwatched", ids: { tmdb: "990003" } };
+  for (const item of [movie, episode, unwatched]) await repo.insertWatchRecord(repo.mediaToWatchRecord(item, "plex"));
+  await repo.upsertPlaystateForMedia({ ...unwatched, ids: { tmdb: "990003", imdb: "tt9999003" } }, "unwatched", "2026-01-01T00:00:00.000Z");
+
+  const sent = [];
+  const result = await executeServerInitialSync(
+    { connectionId: "silo-1", mode: "combine", confirmed: true },
+    { config: BASE_CONFIG, deps: {
+      collectServerWatchedItems: async () => ({ scopeErrors: [], itemsByConnection: { "silo-1": [] } }),
+      withLibrarySeriesIds: async (items) => items,
+      loadTrackerWatchedDateIndex: async () => null,
+      syncCanonicalPlaystate: async (media) => { sent.push(media); return { status: "success" }; },
+      syncMediaProgress: async () => ({ status: "success" }),
+    } },
+  );
+  assert.equal(result.ok, true);
+  const movieSent = sent.find((item) => item.title === movie.title);
+  const episodeSent = sent.find((item) => item.title === episode.title);
+  assert.equal(movieSent?.watched_at, movie.watched_at);
+  assert.equal(episodeSent?.watched_at, episode.watched_at);
+  assert.equal(episodeSent?.season, 1);
+  assert.equal(episodeSent?.episode, 2);
+  assert.equal(sent.some((item) => item.title === unwatched.title), false);
+});
+
+test("initial server source of truth also replaces history-only watched states", async () => {
+  const movie = { title: "Legacy Initial Replace", type: "movie", source: "plex", ids: { tmdb: "990004" }, watched_at: "2019-09-15T09:42:00.000Z", isValid: true };
+  await repo.insertWatchRecord(repo.mediaToWatchRecord(movie, "plex"));
+  const result = await executeServerInitialSync(
+    { connectionId: "silo-1", mode: "server_source_of_truth", confirmed: true },
+    { config: BASE_CONFIG, deps: {
+      collectServerWatchedItems: async () => ({ scopeErrors: [], itemsByConnection: { "silo-1": [] } }),
+      withLibrarySeriesIds: async (items) => items,
+      loadTrackerWatchedDateIndex: async () => null,
+      createWatchHistoryBackup: async () => ({ name: "initial-history-backup.json" }),
+      verifyWatchBackup: () => {},
+    } },
+  );
+  assert.equal(result.ok, true);
+  assert.equal((await repo.getPlaystateForMedia(movie))?.state, "unwatched");
+});
+
+test("initial Plekt source plans history-only watches and respects current unwatch aliases", async () => {
+  const movie = (title, tmdb) => ({ title, type: "movie", source: "plex", ids: { tmdb }, watched_at: "2019-09-15T09:42:00.000Z", isValid: true });
+  const legacy = movie("Initial Plan Legacy", "991001");
+  const aliasUnwatch = movie("Initial Plan Alias Unwatch", "991002");
+  const stateOnlyUnwatch = movie("Initial Plan State Only Unwatch", "991003");
+  await repo.insertWatchRecord(repo.mediaToWatchRecord(legacy, "plex"));
+  await repo.insertWatchRecord(repo.mediaToWatchRecord(aliasUnwatch, "plex"));
+  await repo.upsertPlaystateForMedia({ ...aliasUnwatch, ids: { tmdb: "991002", imdb: "tt9910002" } }, "unwatched", "2026-01-01T00:00:00.000Z");
+  await repo.upsertPlaystateForMedia(stateOnlyUnwatch, "unwatched", "2026-01-01T00:00:00.000Z");
+  let plan;
+  const result = await executeServerInitialSync(
+    { connectionId: "silo-1", mode: "plekt_source_of_truth", confirmed: true },
+    { config: BASE_CONFIG, deps: {
+      collectServerWatchedItems: async () => ({
+        scopeErrors: [], scannedServers: ["silo"],
+        scannedConnections: [{ targetKey: "silo-1", connectionId: "silo-1", provider: "silo", serverId: "srv-silo", serverName: "Silo Box", writebackConfigured: true }],
+        itemsByConnection: { "silo-1": [
+          { title: aliasUnwatch.title, type: "movie", tmdb: "991002", source: "silo", connectionId: "silo-1" },
+          { title: stateOnlyUnwatch.title, type: "movie", tmdb: "991003", source: "silo", connectionId: "silo-1" },
+        ] },
+      }),
+      createSyncPlanRecord: (value) => { plan = value; return { id: "initial-test", summary: value.summary }; },
+      confirmSyncPlan: () => ({ ok: true }),
+      executeForceSyncPlan: async () => ({ success: true }),
+      syncMediaProgress: async () => ({ status: "success" }),
+    } },
+  );
+  assert.equal(result.ok, true);
+  assert.ok(plan.actions.some((a) => a.media.title === legacy.title && a.kind === "mark_played"));
+  assert.equal(plan.actions.some((a) => a.media.title === aliasUnwatch.title && a.kind === "mark_played"), false);
+  assert.ok(plan.actions.some((a) => a.media.title === aliasUnwatch.title && a.kind === "mark_unplayed"));
+  assert.ok(plan.actions.some((a) => a.media.title === stateOnlyUnwatch.title && a.kind === "mark_unplayed"));
+});

@@ -3,9 +3,10 @@ import { db } from "../db.js";
 import { decryptCredential, encryptCredential } from "./credentialVault.js";
 import { assertSafeOutboundUrl, normalizeHttpUrl } from "./outbound.js";
 import { invalidateLibraryMembershipCache } from "./librarySelection.js";
+import { deleteSiloSyncDataForConnection, getSiloWritebackConfig } from "./siloSyncRepo.js";
 
-const PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
-const AUTH_KINDS = new Set(["plex_jwt", "plex_managed_jwt", "plex_legacy", "emby_user", "jellyfin_quick_connect", "jellyfin_user", "legacy"]);
+const PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
+const AUTH_KINDS = new Set(["plex_jwt", "plex_managed_jwt", "plex_legacy", "emby_user", "jellyfin_quick_connect", "jellyfin_user", "silo_api_key", "legacy"]);
 const ENABLED_STATUS_SQL = "status IN ('connected','reauth_required','legacy')";
 const PRIMARY_ORDER_SQL = "ORDER BY COALESCE(server_owned, 1) DESC, created_at ASC, updated_at DESC, id ASC";
 
@@ -75,7 +76,20 @@ export function getPlexPrivateKey({ vaultOptions = {} } = {}) {
 
 function publicConnection(row) {
   if (!row) return null;
-  return { id: row.id, provider: row.provider, baseUrl: row.base_url, serverId: row.server_id, serverName: row.server_name || "", authDeviceId: row.auth_device_id, remoteUserId: row.remote_user_id, remoteUsername: row.remote_username || "", authKind: row.auth_kind, serverOwned: row.server_owned == null ? null : Boolean(row.server_owned), accessTokenExpiresAt: row.access_token_expires_at, lastRefreshedAt: row.last_refreshed_at, refreshFailureCount: row.refresh_failure_count, status: row.status, lastValidatedAt: row.last_validated_at, createdAt: row.created_at, updatedAt: row.updated_at };
+  return { id: row.id, provider: row.provider, baseUrl: row.base_url, serverId: row.server_id, serverName: row.server_name || "", authDeviceId: row.auth_device_id, remoteUserId: row.remote_user_id, remoteUsername: row.remote_username || "", authKind: row.auth_kind, serverOwned: row.server_owned == null ? null : Boolean(row.server_owned), hasCredential: Boolean(row.credential_ciphertext), hasServerCredential: Boolean(row.server_credential_ciphertext), accessTokenExpiresAt: row.access_token_expires_at, lastRefreshedAt: row.last_refreshed_at, refreshFailureCount: row.refresh_failure_count, status: row.status, lastValidatedAt: row.last_validated_at, createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+function siloWritebackFields(connectionId) {
+  const wb = getSiloWritebackConfig(connectionId);
+  return {
+    writebackConfigured: Boolean(wb?.hasWebhookUrl),
+    writebackMode: wb?.mode || null,
+    writebackWebhookConnectionId: wb?.webhookConnectionId || null,
+    writebackExternalUserId: wb?.externalUserId || null,
+    writebackProvisionedAt: wb?.provisionedAt || null,
+    writebackLastVerifiedAt: wb?.lastVerifiedAt || null,
+    writebackLastError: wb?.lastError || null,
+  };
 }
 
 function hydrateConnection(row, { includeCredential = false, vaultOptions = {} } = {}) {
@@ -87,6 +101,9 @@ function hydrateConnection(row, { includeCredential = false, vaultOptions = {} }
     connection.serverCredential = row.server_credential_ciphertext
       ? decryptCredential({ ciphertext: row.server_credential_ciphertext, iv: row.server_credential_iv, tag: row.server_credential_tag, version: row.server_token_version }, vaultOptions)
       : "";
+  }
+  if (connection && connection.provider === "silo") {
+    Object.assign(connection, siloWritebackFields(row.id));
   }
   return connection;
 }
@@ -161,7 +178,16 @@ export function saveMediaConnection(input, { vaultOptions = {} } = {}) {
   const now = Date.now();
   db.transaction(() => {
     // Only a sibling connection for the same (provider, server_id) is superseded and wiped.
-    db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND server_id=? AND id<>? AND ${ENABLED_STATUS_SQL}`).run(now, provider, serverId, id);
+    // Silo supports multiple active profiles on the same server, so supersede only the same profile.
+    if (provider === "silo") {
+      disableConnectionRows(
+        `provider=? AND server_id=? AND remote_user_id=? AND id<>?`,
+        [provider, serverId, String(input.remoteUserId), id],
+        true,
+      );
+    } else {
+      db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND server_id=? AND id<>? AND ${ENABLED_STATUS_SQL}`).run(now, provider, serverId, id);
+    }
     db.prepare(`INSERT INTO media_connections
       (id,provider,base_url,server_id,server_name,auth_device_id,remote_user_id,remote_username,auth_kind,credential_ciphertext,credential_iv,credential_tag,token_version,server_credential_ciphertext,server_credential_iv,server_credential_tag,server_token_version,access_token_expires_at,last_refreshed_at,refresh_failure_count,status,last_validated_at,server_owned,created_at,updated_at)
       VALUES (@id,@provider,@baseUrl,@serverId,@serverName,@deviceId,@userId,@username,@authKind,@ciphertext,@iv,@tag,@version,@serverCiphertext,@serverIv,@serverTag,@serverVersion,@expiresAt,@refreshedAt,0,@status,@validatedAt,@serverOwned,@now,@now)
@@ -201,6 +227,17 @@ export function refreshMediaConnectionCredentials(connectionId, input = {}, { va
   return result.changes > 0;
 }
 
+function disableConnectionRows(where, values, cleanSiloData) {
+  return db.transaction(() => {
+    const scope = `${where} AND ${ENABLED_STATUS_SQL}`;
+    if (cleanSiloData) {
+      const rows = db.prepare(`SELECT id FROM media_connections WHERE ${scope}`).all(...values);
+      for (const row of rows) deleteSiloSyncDataForConnection(row.id);
+    }
+    return db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE ${scope}`).run(Date.now(), ...values).changes > 0;
+  }).immediate();
+}
+
 export function disableMediaConnection(target, options = {}) {
   const isObjectTarget = Boolean(target && typeof target === "object");
   const explicitConnectionId = String((isObjectTarget ? target.connectionId : null) || options.connectionId || "").trim();
@@ -209,26 +246,50 @@ export function disableMediaConnection(target, options = {}) {
 
   if (connectionId) {
     const existing = db.prepare("SELECT provider FROM media_connections WHERE id=?").get(connectionId);
-    const result = db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE id=? AND ${ENABLED_STATUS_SQL}`).run(Date.now(), connectionId);
+    const disabled = disableConnectionRows("id=?", [connectionId], existing?.provider === "silo");
     if (existing?.provider) invalidateLibraryMembershipCache({ provider: existing.provider });
-    return result.changes > 0;
+    return disabled;
   }
 
   const normalizedProvider = providerName(isObjectTarget ? target.provider : target);
   const serverId = String((isObjectTarget ? target.serverId : null) || options.serverId || "").trim();
-  const result = serverId
-    ? db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND server_id=? AND ${ENABLED_STATUS_SQL}`).run(Date.now(), normalizedProvider, serverId)
-    : db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND ${ENABLED_STATUS_SQL}`).run(Date.now(), normalizedProvider);
+  const disabled = serverId
+    ? disableConnectionRows("provider=? AND server_id=?", [normalizedProvider, serverId], normalizedProvider === "silo")
+    : disableConnectionRows("provider=?", [normalizedProvider], normalizedProvider === "silo");
   invalidateLibraryMembershipCache({ provider: normalizedProvider });
-  return result.changes > 0;
+  return disabled;
 }
 
 function toProviderConfig(connection, legacyConfig = {}) {
   if (!connection) return null;
   const device = getActiveAuthDevice(connection.provider);
-  return connection.provider === "plex"
-    ? { ...legacyConfig, baseUrl: connection.baseUrl, token: connection.serverCredential || connection.credential, username: connection.remoteUsername, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, remoteUserId: connection.remoteUserId, authKind: connection.authKind, serverOwned: connection.serverOwned, clientIdentifier: device?.deviceIdentifier || "" }
-    : { ...legacyConfig, baseUrl: connection.baseUrl, apiKey: connection.credential, userId: connection.remoteUserId, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, authKind: connection.authKind };
+  if (connection.provider === "plex") {
+    return { ...legacyConfig, baseUrl: connection.baseUrl, token: connection.serverCredential || connection.credential, username: connection.remoteUsername, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, remoteUserId: connection.remoteUserId, authKind: connection.authKind, serverOwned: connection.serverOwned, clientIdentifier: device?.deviceIdentifier || "" };
+  }
+  if (connection.provider === "silo") {
+    return {
+      ...legacyConfig,
+      baseUrl: connection.baseUrl,
+      apiKey: connection.credential,
+      monitoringApiKey: connection.serverCredential || "",
+      hasMonitoringKey: Boolean(connection.serverCredential),
+      userId: connection.remoteUserId,
+      profileId: connection.remoteUserId,
+      profileName: connection.remoteUsername,
+      connectionId: connection.id,
+      serverId: connection.serverId,
+      serverName: connection.serverName,
+      authKind: connection.authKind,
+      writebackConfigured: Boolean(connection.writebackConfigured),
+      writebackMode: connection.writebackMode || null,
+      writebackWebhookConnectionId: connection.writebackWebhookConnectionId || null,
+      writebackExternalUserId: connection.writebackExternalUserId || null,
+      writebackProvisionedAt: connection.writebackProvisionedAt || null,
+      writebackLastVerifiedAt: connection.writebackLastVerifiedAt || null,
+      writebackLastError: connection.writebackLastError || null,
+    };
+  }
+  return { ...legacyConfig, baseUrl: connection.baseUrl, apiKey: connection.credential, userId: connection.remoteUserId, connectionId: connection.id, serverId: connection.serverId, serverName: connection.serverName, authKind: connection.authKind };
 }
 
 // Personal connections only. A linked user's Emby/Jellyfin config built from the

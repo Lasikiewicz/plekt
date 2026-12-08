@@ -9,6 +9,8 @@ import { activityGroupKeyFor, activityItemKeyFor } from "./utils/syncActivityIde
 import { persistedWatchDerivedFields } from "./utils/watchDerivedFields.js";
 import { migrateLegacyTrackerIntents } from "./utils/trackerIntentMigration.js";
 import { addHeldRatingStatus, rebuildRatingTablesWithoutProviderCheck } from "./utils/ratingProviderMigration.js";
+import { migrateMediaTablesForSilo } from "./utils/siloMediaMigration.js";
+import { migrateSiloSyncTables } from "./utils/siloSyncRepo.js";
 import { getUserContext, isNonAdminTenantContext } from "./utils/userContext.js";
 import { createPerUserState } from "./utils/perUserState.js";
 import { closeAllTenantDatabases, openTenantDatabase, registerTenantDatabaseInitializer } from "./utils/tenantDatabase.js";
@@ -1244,7 +1246,15 @@ const migrations = [
           season INTEGER,
           episode INTEGER,
           snapshot_json TEXT,
-          dismissed_at INTEGER NOT NULL
+          dismissed_at INTEGER NOT NULL,
+          dismissal_scope TEXT NOT NULL DEFAULT 'show',
+          source_provider TEXT NOT NULL DEFAULT '',
+          source_connection_id TEXT NOT NULL DEFAULT '',
+          event_at INTEGER,
+          window_start_at INTEGER,
+          window_end_at INTEGER,
+          detected_at INTEGER,
+          prior_source_updated_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_up_next_dismissals_dismissed_at
           ON up_next_dismissals(dismissed_at DESC);
@@ -2261,6 +2271,134 @@ const migrations = [
       }
     },
   },
+  {
+    id: 68,
+    disableForeignKeys: true,
+    up(database) {
+      migrateMediaTablesForSilo(database);
+    },
+  },
+  {
+    id: 69,
+    up(database) {
+      migrateSiloSyncTables(database);
+    },
+  },
+  {
+    id: 70,
+    up(database) {
+      if (!database.pragma("table_info(user_server_links)").some(({ name }) => name === "remote_account_id")) {
+        database.exec("ALTER TABLE user_server_links ADD COLUMN remote_account_id TEXT");
+      }
+    },
+  },
+  {
+    id: 71,
+    up(database) {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS up_next_removal_snapshots (
+          provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin', 'silo')),
+          connection_id TEXT NOT NULL,
+          scope_key TEXT NOT NULL,
+          generation INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle', 'running', 'succeeded', 'failed', 'partial')),
+          continuity_valid INTEGER NOT NULL DEFAULT 0,
+          ids_json TEXT NOT NULL DEFAULT '[]',
+          items_json TEXT NOT NULL DEFAULT '{}',
+          scan_started_at INTEGER,
+          last_success_at INTEGER,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, connection_id)
+        );
+      `);
+    },
+  },
+  {
+    id: 72,
+    up(database) {
+      const columns = database.pragma("table_info(up_next_removal_snapshots)");
+      const names = new Set(columns.map(({ name }) => name));
+      const primaryKey = columns.filter(({ pk }) => pk).sort((a, b) => a.pk - b.pk).map(({ name }) => name);
+      const expected = ["provider", "connection_id", "scope_key", "generation", "status", "continuity_valid", "ids_json", "scan_started_at", "last_success_at", "updated_at"];
+      const extraRequired = columns.some((column) => !expected.includes(column.name) && column.notnull && column.dflt_value == null);
+      if (expected.every((name) => names.has(name)) && primaryKey.join(",") === "provider,connection_id" && !extraRequired) return;
+
+      // The earlier experimental snapshot schema stored a different scope and
+      // item format. Preserve it for recovery, but do not reuse its continuity
+      // state: an incomplete conversion could falsely infer removals.
+      if (columns.length) {
+        let suffix = 1;
+        let archive = "up_next_removal_snapshots_legacy";
+        const exists = database.prepare("SELECT 1 FROM sqlite_master WHERE name = ?");
+        while (exists.get(archive)) archive = `up_next_removal_snapshots_legacy_${++suffix}`;
+        database.exec(`ALTER TABLE up_next_removal_snapshots RENAME TO ${archive}`);
+      }
+      database.exec(`
+        CREATE TABLE up_next_removal_snapshots (
+          provider TEXT NOT NULL CHECK (provider IN ('plex', 'emby', 'jellyfin', 'silo')),
+          connection_id TEXT NOT NULL,
+          scope_key TEXT NOT NULL,
+          generation INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle', 'running', 'succeeded', 'failed', 'partial')),
+          continuity_valid INTEGER NOT NULL DEFAULT 0,
+          ids_json TEXT NOT NULL DEFAULT '[]',
+          items_json TEXT NOT NULL DEFAULT '{}',
+          scan_started_at INTEGER,
+          last_success_at INTEGER,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, connection_id)
+        );
+      `);
+    },
+  },
+  {
+    id: 73,
+    up(database) {
+      const snapshotCols = new Set(database.pragma("table_info(up_next_removal_snapshots)").map((c) => c.name));
+      if (snapshotCols.size && !snapshotCols.has("items_json")) {
+        database.exec("ALTER TABLE up_next_removal_snapshots ADD COLUMN items_json TEXT NOT NULL DEFAULT '{}'");
+      }
+      const dismissalCols = new Set(database.pragma("table_info(up_next_dismissals)").map((c) => c.name));
+      if (dismissalCols.size) {
+        for (const [col, def] of [
+          ["dismissal_scope", "TEXT NOT NULL DEFAULT 'show'"],
+          ["source_provider", "TEXT NOT NULL DEFAULT ''"],
+          ["source_connection_id", "TEXT NOT NULL DEFAULT ''"],
+          ["event_at", "INTEGER"],
+          ["window_start_at", "INTEGER"],
+          ["window_end_at", "INTEGER"],
+          ["detected_at", "INTEGER"],
+          ["prior_source_updated_at", "INTEGER"],
+        ]) {
+          if (!dismissalCols.has(col)) database.exec(`ALTER TABLE up_next_dismissals ADD COLUMN ${col} ${def}`);
+        }
+      }
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS up_next_removal_jobs (
+          id TEXT PRIMARY KEY,
+          dismissal_id TEXT NOT NULL,
+          dismissal_at INTEGER NOT NULL,
+          media_key TEXT NOT NULL,
+          media_json TEXT NOT NULL,
+          source_provider TEXT NOT NULL DEFAULT '',
+          source_connection_id TEXT NOT NULL DEFAULT '',
+          target_provider TEXT NOT NULL,
+          target_connection_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT NOT NULL DEFAULT '',
+          next_retry_at INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_up_next_removal_jobs_status_retry
+          ON up_next_removal_jobs(status, next_retry_at);
+        CREATE INDEX IF NOT EXISTS idx_up_next_removal_jobs_dismissal
+          ON up_next_removal_jobs(dismissal_id);
+      `);
+    },
+  },
 ];
 
 function parseJsonValue(value, fallback) {
@@ -2278,6 +2416,24 @@ function runSchemaMigrations(database = adminDb) {
   const appliedStmt = database.prepare("SELECT id FROM schema_migrations WHERE id = ?");
   const insertStmt = database.prepare("INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)");
   for (const migration of migrations) {
+    if (migration.disableForeignKeys) {
+      if (appliedStmt.get(migration.id)) continue;
+      database.pragma("foreign_keys = OFF");
+      try {
+        database.transaction(() => {
+          if (appliedStmt.get(migration.id)) return;
+          migration.up(database);
+          const fkViolations = database.pragma("foreign_key_check");
+          if (fkViolations.length) {
+            throw new Error(`Migration ${migration.id} foreign key check failed: ${JSON.stringify(fkViolations.slice(0, 5))}`);
+          }
+          insertStmt.run(migration.id, Date.now());
+        }).immediate();
+      } finally {
+        database.pragma("foreign_keys = ON");
+      }
+      continue;
+    }
     database.transaction(() => {
       // Recheck under an IMMEDIATE transaction. Two Plembfin processes may
       // start against the same database at exactly the same time.

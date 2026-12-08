@@ -1,0 +1,447 @@
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.0";
+import { state } from "./state.js?v=2.5.0.0.0";
+import { escapeAttribute, escapeHtml, openConfirmDialog, trapDialogKey } from "./utils.js?v=2.5.0.0.0";
+import { closeSettingsModals } from "./settings-ui.js?v=2.5.0.0.0";
+import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.5.0.0.0";
+import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.5.0.0.0";
+
+function authHeaders() {
+  return buildAuthHeaders(state.token);
+}
+
+function serverDisplayName(conn = {}, config = state.savedConfig) {
+  return (
+    formatServerLabel(config, conn, { peerTargets: listConfiguredConnections(config) })
+    || conn?.serverName
+    || providerDisplayName(conn?.provider)
+    || "Connected server"
+  );
+}
+
+function connectionSyncCapabilities(conn = {}, config = state.savedConfig) {
+  const connEntry = conn?.connectionId && config?.connections?.[conn.connectionId]
+    ? config.connections[conn.connectionId]
+    : conn;
+  const syncPreset = String(connEntry?.syncPreset || conn?.syncPreset || "bidirectional").trim().toLowerCase();
+  const canReceive = syncPreset !== "source_only" && syncPreset !== "monitor_only" && connEntry?.forceSyncEnabled !== false;
+  const provider = String(conn?.provider || connEntry?.provider || "").trim().toLowerCase();
+  const siloNeedsWriteback = provider === "silo" && !Boolean(connEntry?.writebackConfigured ?? conn?.writebackConfigured);
+  return {
+    provider,
+    syncPreset,
+    canReceive: canReceive && !siloNeedsWriteback,
+    outboundDisabledReason: siloNeedsWriteback
+      ? "Requires Outbound Writeback Webhook configured on this Silo connection (or use Combine once writeback is set)."
+      : (!canReceive ? "Change this server's Sync role from Send only / Monitor only before writing states to it." : ""),
+    hasMonitoredLibraries: Array.isArray(connEntry?.libraryMonitoring?.selectedIds)
+      ? connEntry.libraryMonitoring.selectedIds.length > 0
+      : (Array.isArray(conn?.monitoredLibraryIds) ? conn.monitoredLibraryIds.length > 0 : false),
+  };
+}
+
+export function initialSyncOptionDefinitions(serverName = "this server", caps = {}) {
+  const canOutbound = caps.canReceive !== false;
+  const disabledReason = caps.outboundDisabledReason || "";
+  return [
+    {
+      id: "skip",
+      title: "Skip initial backfill (Ongoing sync only)",
+      badge: "Safe default",
+      summary: `Leave existing watch histories on Plekt and ${serverName} unchanged. Only new activity from now on will sync.`,
+      warning: "",
+      confirmCheckboxLabel: "",
+      danger: false,
+      disabled: false,
+      disabledReason: "",
+    },
+    {
+      id: "plekt_source_of_truth",
+      title: "Set Plekt as Source of Truth",
+      badge: "Overwrites server",
+      summary: `Push Plekt's current watched states and resume positions to ${serverName}.`,
+      warning: `Warning: This overwrites watch states on ${serverName} with Plekt's current history. Items watched on ${serverName} that are unwatched in Plekt will be marked unplayed on ${serverName}. Plekt's history is not modified.`,
+      confirmCheckboxLabel: `I understand this will overwrite conflicting watch states on ${serverName}.`,
+      danger: true,
+      disabled: !canOutbound,
+      disabledReason,
+    },
+    {
+      id: "combine",
+      title: "Combine Watched States",
+      badge: "Two-way merge",
+      summary: `Add missing watched items from ${serverName} into Plekt, and push Plekt's watched items and resume positions to ${serverName}.`,
+      warning: `Warning: This merges watched history from both Plekt and ${serverName}. Missing watched items on ${serverName} will be imported into Plekt, and Plekt's watched items and resume positions will be marked watched on ${serverName}. Neither side unmarks existing watches.`,
+      confirmCheckboxLabel: `I understand both Plekt and ${serverName} will receive merged watched states.`,
+      danger: false,
+      disabled: !canOutbound,
+      disabledReason,
+    },
+    {
+      id: "server_source_of_truth",
+      title: `Set ${serverName} as Source of Truth`,
+      badge: "Overwrites Plekt",
+      summary: `Create a recovery backup of Plekt first, then make ${serverName}'s watched states replace Plekt's current watched states.`,
+      warning: `Warning: This creates a recovery backup in Settings → Backup, then replaces Plekt's watched states with ${serverName}'s watched states. Items in Plekt that ${serverName} does not report as watched will be marked unwatched in Plekt.`,
+      confirmCheckboxLabel: `I understand Plekt will be backed up and its watch states replaced with ${serverName}'s.`,
+      danger: true,
+      disabled: false,
+      disabledReason: "",
+    },
+  ];
+}
+
+export function openInitialServerSyncModal(connections = [], {
+  reloadConfig = null,
+  onToast = () => {},
+} = {}) {
+  const list = (Array.isArray(connections) ? connections : [connections]).filter((c) => c && c.connectionId);
+  if (!list.length) return null;
+
+  closeSettingsModals();
+  const opener = document.activeElement;
+  const overlay = document.createElement("div");
+  overlay.className = "edit-dialog-overlay settings-modal-overlay";
+
+  let activeConn = list[0];
+  let selectedMode = "skip";
+  let libraries = [];
+  let selectedLibIds = new Set();
+  let libsLoaded = false;
+  let libsLoading = false;
+  let activeOperationId = "";
+  let cancelled = false;
+  let closed = false;
+
+  const dialog = document.createElement("div");
+  dialog.className = "edit-dialog settings-modal settings-modal--initial-sync";
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-label", "Initial Watch-State Sync");
+  overlay.appendChild(dialog);
+
+  const onKeydown = (event) => trapDialogKey(event, overlay, () => {
+    if (!activeOperationId) close();
+  });
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener("keydown", onKeydown, true);
+    overlay.remove();
+    if (opener && opener.isConnected !== false) opener.focus?.();
+  }
+
+  async function loadServerLibrariesIfNeeded() {
+    const caps = connectionSyncCapabilities(activeConn, state.savedConfig);
+    if (caps.hasMonitoredLibraries) {
+      libsLoaded = true;
+      libsLoading = false;
+      libraries = [];
+      return;
+    }
+    libsLoading = true;
+    libsLoaded = false;
+    render();
+    try {
+      const provider = encodeURIComponent(activeConn.provider);
+      const connId = encodeURIComponent(activeConn.connectionId);
+      const res = await fetch(`/api/library-monitoring/${provider}?connectionId=${connId}`, { headers: authHeaders(), cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      libraries = Array.isArray(body?.libraries) ? body.libraries : [];
+      selectedLibIds = new Set(Array.isArray(body?.selectedIds) ? body.selectedIds.map(String) : []);
+    } catch {
+      libraries = [];
+    } finally {
+      libsLoading = false;
+      libsLoaded = true;
+      render();
+    }
+  }
+
+  async function persistSelectedLibrariesIfNeeded() {
+    const caps = connectionSyncCapabilities(activeConn, state.savedConfig);
+    if (caps.hasMonitoredLibraries) return;
+    const provider = encodeURIComponent(activeConn.provider);
+    const connId = encodeURIComponent(activeConn.connectionId);
+    const response = await fetch(`/api/library-monitoring/${provider}?connectionId=${connId}`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionId: activeConn.connectionId, selectedIds: [...selectedLibIds] }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.ok === false) {
+      throw new Error(body.error || "Could not save monitored libraries.");
+    }
+    await reloadConfig?.();
+  }
+
+  function render() {
+    const config = state.savedConfig || {};
+    const freshConn = listConfiguredConnections(config).find((c) => c.connectionId === activeConn.connectionId) || activeConn;
+    activeConn = freshConn;
+    const serverName = serverDisplayName(activeConn, config);
+    const caps = connectionSyncCapabilities(activeConn, config);
+    const options = initialSyncOptionDefinitions(serverName, caps);
+    const activeOption = options.find((opt) => opt.id === selectedMode) || options[0];
+    if (activeOption.disabled) selectedMode = "skip";
+    const currentOption = options.find((opt) => opt.id === selectedMode) || options[0];
+    const needsLibSelection = !caps.hasMonitoredLibraries;
+
+    const multiServerBar = list.length > 1 ? `
+      <div class="initial-sync-server-tabs" role="tablist" aria-label="Newly connected servers">
+        ${list.map((c) => {
+          const sName = serverDisplayName(c, config);
+          const isActive = c.connectionId === activeConn.connectionId;
+          return `<button type="button" class="${isActive ? "button-primary button-small" : "button-ghost button-small"}" data-initial-sync-conn="${escapeAttribute(c.connectionId)}">${escapeHtml(sName)}</button>`;
+        }).join("")}
+      </div>
+    ` : "";
+
+    const librarySection = needsLibSelection ? `
+      <section class="initial-sync-libraries">
+        <div class="initial-sync-section-head">
+          <b>Monitored libraries for ${escapeHtml(serverName)}</b>
+          <span class="muted-copy">Select at least one library to include in initial sync and ongoing monitoring.</span>
+        </div>
+        ${libsLoading ? `<p class="muted-copy">Loading libraries from ${escapeHtml(serverName)}…</p>` : (
+          libraries.length ? `
+            <div class="library-monitoring-checklist" role="group" aria-label="Monitored libraries">
+              ${libraries.map((lib) => `
+                <label class="library-monitoring-item">
+                  <input type="checkbox" data-initial-sync-lib value="${escapeAttribute(lib.id)}" ${selectedLibIds.has(String(lib.id)) ? "checked" : ""} />
+                  <span class="library-monitoring-item-copy">
+                    <span class="library-monitoring-item-name">${escapeHtml(lib.name)}</span>
+                    <span class="library-monitoring-item-meta">${escapeHtml(formatLibraryDisambiguator(lib))}</span>
+                  </span>
+                </label>
+              `).join("")}
+            </div>
+          ` : `<p class="muted-copy">No libraries were found yet. You can still configure libraries under Media Servers later.</p>`
+        )}
+      </section>
+    ` : "";
+
+    dialog.innerHTML = `
+      <header class="settings-modal-head">
+        <h3>Initial Watch-State Sync — ${escapeHtml(serverName)}</h3>
+        <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
+      </header>
+      <div class="settings-modal-body initial-sync-modal-body">
+        ${multiServerBar}
+        <p class="muted-copy initial-sync-intro">Choose how Plekt should reconcile existing watch history with <b>${escapeHtml(serverName)}</b> now that it is connected. Every sync option requires reviewing its warning and confirming before running.</p>
+        ${librarySection}
+        <div class="initial-sync-options" role="radiogroup" aria-label="Initial sync options">
+          ${options.map((opt) => `
+            <label class="settings-choice-option initial-sync-option${selectedMode === opt.id ? " is-selected" : ""}${opt.disabled ? " is-disabled" : ""}">
+              <input type="radio" name="initialSyncMode" value="${escapeAttribute(opt.id)}" ${selectedMode === opt.id ? "checked" : ""} ${opt.disabled ? "disabled" : ""} />
+              <span class="settings-choice-option-body">
+                <span class="settings-choice-option-title">
+                  <span>${escapeHtml(opt.title)}</span>
+                  <span class="initial-sync-badge${opt.danger ? " is-danger" : ""}">${escapeHtml(opt.badge)}</span>
+                </span>
+                <span class="settings-choice-option-description settings-choice-option-description--block">${escapeHtml(opt.summary)}</span>
+                ${opt.disabled && opt.disabledReason ? `<span class="initial-sync-disabled-reason">${escapeHtml(opt.disabledReason)}</span>` : ""}
+              </span>
+            </label>
+          `).join("")}
+        </div>
+        ${currentOption.warning ? `
+          <div class="initial-sync-warning${currentOption.danger ? " is-danger" : ""}" role="alert" data-initial-sync-warning>
+            <p class="initial-sync-warning-text">${escapeHtml(currentOption.warning)}</p>
+            <label class="initial-sync-confirm-check">
+              <input type="checkbox" data-initial-sync-confirm-box />
+              <span>${escapeHtml(currentOption.confirmCheckboxLabel)}</span>
+            </label>
+          </div>
+        ` : ""}
+        <div class="initial-sync-progress hidden" data-initial-sync-progress>
+          <p class="initial-sync-progress-state" data-initial-sync-progress-state>Starting initial sync…</p>
+          <pre class="force-sync-terminal initial-sync-terminal" data-initial-sync-terminal></pre>
+        </div>
+        <p class="settings-modal-status message" role="status" aria-live="polite" data-tone="muted" data-initial-sync-status></p>
+      </div>
+      <footer class="settings-modal-foot">
+        <div class="settings-modal-actions">
+          <button class="button-ghost hidden" type="button" data-initial-sync-cancel-op>Cancel operation</button>
+          <button class="button-ghost" type="button" data-initial-sync-skip>${selectedMode === "skip" ? "Finish" : "Skip for now"}</button>
+          <button class="${currentOption.danger ? "button-danger" : "button-primary"}${selectedMode === "skip" ? " hidden" : ""}" type="button" data-initial-sync-run disabled>${escapeHtml(currentOption.title)}</button>
+        </div>
+      </footer>
+    `;
+
+    const statusEl = dialog.querySelector("[data-initial-sync-status]");
+    const confirmBox = dialog.querySelector("[data-initial-sync-confirm-box]");
+    const runBtn = dialog.querySelector("[data-initial-sync-run]");
+    const skipBtn = dialog.querySelector("[data-initial-sync-skip]");
+    const cancelOpBtn = dialog.querySelector("[data-initial-sync-cancel-op]");
+
+    const syncRunEnabled = () => {
+      if (!runBtn) return;
+      if (selectedMode === "skip") {
+        runBtn.disabled = true;
+        return;
+      }
+      const hasLibs = !needsLibSelection || selectedLibIds.size > 0;
+      runBtn.disabled = !(confirmBox?.checked && hasLibs);
+    };
+
+    dialog.querySelector(".settings-modal-close")?.addEventListener("click", () => {
+      if (!activeOperationId) close();
+    });
+    skipBtn?.addEventListener("click", async () => {
+      try {
+        if (needsLibSelection && selectedLibIds.size > 0) {
+          await persistSelectedLibrariesIfNeeded();
+        }
+      } catch (error) {
+        onToast(error?.message || "Could not save monitored libraries.", "error");
+      }
+      close();
+    });
+
+    dialog.querySelectorAll("[data-initial-sync-conn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = list.find((c) => c.connectionId === btn.dataset.initialSyncConn);
+        if (!next || activeOperationId) return;
+        activeConn = next;
+        selectedMode = "skip";
+        loadServerLibrariesIfNeeded();
+      });
+    });
+
+    dialog.querySelectorAll("[data-initial-sync-lib]").forEach((box) => {
+      box.addEventListener("change", () => {
+        const id = String(box.value || "");
+        if (box.checked) selectedLibIds.add(id);
+        else selectedLibIds.delete(id);
+        syncRunEnabled();
+      });
+    });
+
+    dialog.querySelectorAll('input[name="initialSyncMode"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        selectedMode = radio.value;
+        render();
+      });
+    });
+
+    confirmBox?.addEventListener("change", syncRunEnabled);
+
+    cancelOpBtn?.addEventListener("click", async () => {
+      if (!activeOperationId || cancelled) return;
+      cancelled = true;
+      cancelOpBtn.disabled = true;
+      cancelOpBtn.textContent = "Cancelling…";
+      await fetch("/api/server-initial-sync/cancel", {
+        method: "POST",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ id: activeOperationId }),
+      }).catch(() => null);
+    });
+
+    runBtn?.addEventListener("click", async () => {
+      if (runBtn.disabled || activeOperationId) return;
+      const opt = options.find((o) => o.id === selectedMode);
+      if (!opt || opt.id === "skip") return;
+      const ok = await openConfirmDialog({
+        title: `Confirm: ${opt.title}`,
+        body: `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
+        confirmLabel: `Yes, run ${opt.title}`,
+        cancelLabel: "Back",
+        danger: opt.danger,
+      });
+      if (!ok) return;
+
+      runBtn.disabled = true;
+      skipBtn.disabled = true;
+      dialog.querySelectorAll('input[name="initialSyncMode"], [data-initial-sync-confirm-box], [data-initial-sync-lib]').forEach((el) => { el.disabled = true; });
+      if (statusEl) {
+        statusEl.textContent = `Starting ${opt.title}…`;
+        statusEl.dataset.tone = "muted";
+      }
+
+      try {
+        await persistSelectedLibrariesIfNeeded();
+        const startRes = await fetch("/api/server-initial-sync", {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            connectionId: activeConn.connectionId,
+            mode: opt.id,
+            confirmed: true,
+          }),
+        });
+        const startBody = await startRes.json().catch(() => ({}));
+        if (!startRes.ok || !startBody.operationId) {
+          throw new Error(startBody.error || "Could not start initial server sync.");
+        }
+
+        activeOperationId = startBody.operationId;
+        const progressBox = dialog.querySelector("[data-initial-sync-progress]");
+        const progressState = dialog.querySelector("[data-initial-sync-progress-state]");
+        const terminal = dialog.querySelector("[data-initial-sync-terminal]");
+        progressBox?.classList.remove("hidden");
+        cancelOpBtn?.classList.remove("hidden");
+
+        while (!closed) {
+          const stRes = await fetch(`/api/server-initial-sync/status?id=${encodeURIComponent(activeOperationId)}`, {
+            headers: authHeaders(),
+            cache: "no-store",
+          });
+          const activity = await stRes.json().catch(() => ({}));
+          if (terminal && Array.isArray(activity.lines)) {
+            terminal.textContent = activity.lines.map((line) => {
+              const stamp = line.at ? new Date(line.at).toLocaleTimeString() : "--:--:--";
+              return `[${stamp}] ${line.text || ""}`;
+            }).join("\n");
+            terminal.scrollTop = terminal.scrollHeight;
+          }
+          if (activity.status && activity.status !== "running") {
+            activeOperationId = "";
+            cancelOpBtn?.classList.add("hidden");
+            skipBtn.disabled = false;
+            skipBtn.textContent = "Close";
+            if (activity.status === "completed") {
+              if (progressState) progressState.textContent = `${opt.title} complete`;
+              if (statusEl) {
+                statusEl.textContent = `✓ ${opt.title} finished for ${serverName}.`;
+                statusEl.dataset.tone = "success";
+              }
+              onToast(`${opt.title} finished for ${serverName}.`, "success");
+              await reloadConfig?.();
+            } else {
+              const errMsg = activity.error || (activity.status === "cancelled" ? "Initial sync was cancelled." : "Initial sync failed.");
+              if (progressState) progressState.textContent = errMsg;
+              if (statusEl) {
+                statusEl.textContent = `✘ ${errMsg}`;
+                statusEl.dataset.tone = "error";
+              }
+              onToast(errMsg, "error");
+            }
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      } catch (error) {
+        activeOperationId = "";
+        skipBtn.disabled = false;
+        dialog.querySelectorAll('input[name="initialSyncMode"], [data-initial-sync-confirm-box], [data-initial-sync-lib]').forEach((el) => { el.disabled = false; });
+        syncRunEnabled();
+        if (statusEl) {
+          statusEl.textContent = `✘ ${error?.message || "Initial server sync failed."}`;
+          statusEl.dataset.tone = "error";
+        }
+        onToast(error?.message || "Initial server sync failed.", "error");
+      }
+    });
+
+    syncRunEnabled();
+  }
+
+  document.addEventListener("keydown", onKeydown, true);
+  document.body.appendChild(overlay);
+  render();
+  if (!libsLoaded && !libsLoading) loadServerLibrariesIfNeeded();
+
+  return { overlay, dialog, close };
+}

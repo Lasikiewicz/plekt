@@ -49,16 +49,45 @@ async function fetchJson(url, config, media = null) {
   return response.json();
 }
 
-async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false } = {}) {
+async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false, onSnapshot = null } = {}) {
   const requestedLimit = Number(limit) > 0 ? Math.max(1, Math.round(Number(limit))) : 0;
   const maximumPageSize = Math.min(Math.max(1, Math.round(Number(preferredPageSize) || 100)), 500);
   const pageSize = requestedLimit ? Math.min(requestedLimit, maximumPageSize) : maximumPageSize;
   const items = [];
   const seen = new Set();
+  const snapshotItems = [];
+  const snapshotIds = new Set();
+  let snapshotComplete = typeof onSnapshot === "function" && requestedLimit === 0;
+  let snapshotTotal = null;
+  let snapshotFinalized = false;
+  const finishSnapshot = async (complete) => {
+    if (typeof onSnapshot !== "function" || snapshotFinalized) return;
+    snapshotFinalized = true;
+    await onSnapshot({ items: snapshotItems, complete: Boolean(complete) });
+  };
   let duplicatePages = 0;
-  for (let start = 0; start <= 10_000_000;) {
+  try {
+    for (let start = 0; start <= 10_000_000;) {
     if (await isCancelled()) throw new Error("Jellyfin scan cancelled.");
     const data = await fetchJson(buildUrl(start, pageSize), config);
+    if (typeof onSnapshot === "function") {
+      const rawPage = data?.Items;
+      if (!Array.isArray(rawPage)) snapshotComplete = false;
+      else {
+        snapshotItems.push(...rawPage);
+        const total = data?.TotalRecordCount;
+        if (!Number.isSafeInteger(total) || total < 0 || (snapshotTotal !== null && snapshotTotal !== total)) snapshotComplete = false;
+        else snapshotTotal = total;
+        for (const responseOffset of [data?.StartIndex, data?.startIndex]) {
+          if (responseOffset !== undefined && (!Number.isSafeInteger(responseOffset) || responseOffset !== start)) snapshotComplete = false;
+        }
+        for (const item of rawPage) {
+          const id = String(item?.Id ?? item?.id ?? "").trim();
+          if (!id || snapshotIds.has(id)) snapshotComplete = false;
+          else snapshotIds.add(id);
+        }
+      }
+    }
     const page = Array.isArray(data?.Items) ? data.Items : [];
     let newItems = 0;
     for (const item of page) {
@@ -67,7 +96,10 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
       if (id) seen.add(id);
       items.push(item);
       newItems++;
-      if (requestedLimit && items.length >= requestedLimit) return items.slice(0, requestedLimit);
+      if (requestedLimit && items.length >= requestedLimit) {
+        await finishSnapshot(false);
+        return items.slice(0, requestedLimit);
+      }
     }
     const total = Number(data?.TotalRecordCount || 0);
     // A full scan keeps paging through a page of only repeats, and fails if paging
@@ -83,6 +115,14 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
     // Some Jellyfin-compatible servers cap Limit below the requested size.
     // Advance by the response length so a server-side cap cannot skip items.
     start += page.length;
+    }
+  } catch (error) {
+    await finishSnapshot(false);
+    throw error;
+  }
+  if (typeof onSnapshot === "function") {
+    snapshotComplete = snapshotComplete && snapshotTotal !== null && snapshotItems.length === snapshotTotal;
+    await finishSnapshot(snapshotComplete);
   }
   return requestedLimit ? items.slice(0, requestedLimit) : items;
 }
@@ -828,6 +868,25 @@ export async function hideJellyfinFromResume(config, itemId, { lane = "interacti
   throw new Error(`Jellyfin item ${itemId} still has a resume position; Jellyfin has no separate resume dismissal`);
 }
 
+export async function fetchJellyfinItemState(config, itemId, { lane = "sync" } = {}) {
+  requireJellyfinConfig(config);
+  const id = String(itemId || "").trim();
+  if (!id) return null;
+  const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${encodeURIComponent(config.userId)}/Items/${encodeURIComponent(id)}`);
+  const response = await fetchWithTimeout(url, { headers: authHeaders(config), lane });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const error = new Error(`Jellyfin request failed with status ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+export async function clearJellyfinResumePosition(config, itemId, { lane = "sync" } = {}) {
+  return updateJellyfinUserData(config, itemId, { PlaybackPositionTicks: 0 }, { lane });
+}
+
 function buildJellyfinWatchedItemsUrl(config, { limit = 0, parentId = "" } = {}) {
   // `limit` only picks the sort order here; the caller still applies the cap.
   const baseUrl = trimTrailingSlash(config.baseUrl);
@@ -952,7 +1011,7 @@ export async function countJellyfinWatchedItems(config, { libraryIds } = {}) {
   return total;
 }
 
-export async function fetchJellyfinResumableItems(config, { limit = 0 } = {}) {
+export async function fetchJellyfinResumableItems(config, { limit = 0, onNativeSnapshot } = {}) {
   requireJellyfinConfig(config);
   const enforced = jellyfinLibraryEnforced(config);
   if (enforced && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) return [];
@@ -966,6 +1025,7 @@ export async function fetchJellyfinResumableItems(config, { limit = 0 } = {}) {
     url.searchParams.set("IncludeItemTypes", "Movie,Episode");
     url.searchParams.set("Fields", "ProviderIds");
     url.searchParams.set("EnableUserData", "true");
+    if (typeof onNativeSnapshot === "function") url.searchParams.set("EnableTotalRecordCount", "true");
     url.searchParams.set("StartIndex", String(start));
     url.searchParams.set("Limit", String(pageSize));
     return url;
@@ -986,17 +1046,46 @@ export async function fetchJellyfinResumableItems(config, { limit = 0 } = {}) {
   const filterIfEnforced = async (items) => (
     enforced ? (await filterAuthorizedTargetItems("jellyfin", config, items, { lane: "sync" })).allowed : items
   );
+  let rawSnapshot = null;
+  let snapshotEmitted = false;
+  const captureSnapshot = typeof onNativeSnapshot === "function"
+    ? (snapshot) => { rawSnapshot = snapshot; }
+    : null;
+  const emitNativeSnapshot = async (items, complete) => {
+    if (typeof onNativeSnapshot !== "function" || snapshotEmitted) return;
+    snapshotEmitted = true;
+    await onNativeSnapshot({ items, complete: Boolean(complete) });
+  };
+  let native;
   try {
-    const native = await fetchPagedFeed(config, buildResumeUrl, limit);
-    if (native.length) return filterIfEnforced(native);
-    // Emby's Resume endpoint can answer an empty 200 while IsResumable lists
-    // real part-watches (docs/decisions.md); do not trust an empty answer.
-    return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
+    native = await fetchPagedFeed(config, buildResumeUrl, limit, { onSnapshot: captureSnapshot });
   } catch (error) {
     // Only a missing route falls back; a real failure stays visible.
-    if (Number(error?.status) !== 404) throw error;
+    if (Number(error?.status) !== 404) {
+      if (rawSnapshot) await emitNativeSnapshot(rawSnapshot.items || [], false);
+      throw error;
+    }
+    await emitNativeSnapshot([], false);
     return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
   }
+  if (native.length) {
+    let filtered;
+    try {
+      filtered = await filterIfEnforced(native);
+    } catch (error) {
+      await emitNativeSnapshot([], false);
+      throw error;
+    }
+    const snapshotItems = rawSnapshot?.complete
+      ? filtered
+      : (enforced ? await filterIfEnforced(rawSnapshot?.items || []).catch(() => []) : (rawSnapshot?.items || filtered));
+    await emitNativeSnapshot(snapshotItems, Boolean(rawSnapshot?.complete));
+    return filtered;
+  }
+  await emitNativeSnapshot([], Boolean(rawSnapshot?.complete));
+  // Emby's Resume endpoint can answer an empty 200 while IsResumable lists
+  // real part-watches (docs/decisions.md); do not trust an empty answer.
+  return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
 }
 
 export async function fetchJellyfinNextUpItems(config, { limit = 0 } = {}) {

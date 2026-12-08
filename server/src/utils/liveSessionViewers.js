@@ -1,5 +1,5 @@
 import { getActiveDataDir, getActiveUserName } from "./userContext.js";
-import { effectiveConnectionsForSessions } from "./liveSessions.js";
+import { effectiveConnectionsForSessions, siloConnectionHasMonitoringKey } from "./liveSessions.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
 import { isDuplicatePluginEvent, isPluginFeedConnected, isPluginFeedRequest } from "./pluginEventFeedState.js";
 
@@ -106,10 +106,11 @@ export async function viewerPollConnectionIds(config, { now = Date.now(), readEv
     return new Set();
   }
   const ids = new Set();
-  for (const provider of ["emby", "jellyfin"]) {
+  for (const provider of ["emby", "jellyfin", "silo"]) {
     for (const conn of effectiveConnectionsForSessions(config, provider)) {
       const connId = String(conn.connectionId || `legacy:${provider}`).trim();
       const at = Number(events[connId] || 0);
+      if (provider === "silo" && siloConnectionHasMonitoringKey(conn)) continue;
       if (feedConnected(getActiveDataDir(), connId)) continue;
       if (!(at > 0 && now - at < CONNECTION_EVENT_WINDOW_MS)) ids.add(connId);
     }

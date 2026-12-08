@@ -1156,6 +1156,7 @@ export async function fetchPlexMetadataItem(config, ratingKey, { lane = "sync" }
 
   const url = new URL(`${trimTrailingSlash(config.baseUrl)}/library/metadata/${encodeURIComponent(ratingKey)}`);
   url.searchParams.set("includeGuids", "1");
+  url.searchParams.set("includeUserState", "1");
   await addConfiguredPlexAccountId(url, config, { lane });
 
   const response = await fetchPlexWithRefresh(config, url, { lane });
@@ -1561,14 +1562,101 @@ function plexContinueWatchingItems(body) {
 
 // Plex exposes Continue Watching as an account-scoped hub. Some older servers
 // do not expose that hub, so the section scan remains the fallback.
-export async function fetchPlexContinueWatchingItems(config, { limit = 0 } = {}) {
+export async function fetchPlexContinueWatchingItems(config, { limit = 0, onNativeSnapshot } = {}) {
   requirePlexConfig(config);
   const enforced = plexLibraryEnforced(config);
   if (enforced && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) return [];
   const baseUrl = trimTrailingSlash(config.baseUrl);
   const accountId = await resolveRequiredPlexAccountId(config);
+  const requestedLimit = Number(limit) > 0 ? Math.max(1, Math.round(Number(limit))) : 0;
+
+  // The observer is used by removal detection, so it must prove one complete
+  // native rail. Plex's `count` parameter caps items inside that rail; the
+  // X-Plex-Container-* headers instead page the outer list of hubs and cannot
+  // establish that the inner Continue Watching rail is complete.
+  if (typeof onNativeSnapshot === "function") {
+    const count = Math.min(requestedLimit || 100, 100);
+    let snapshotItems = [];
+    let snapshotComplete = false;
+    let body = null;
+    let hasNativeHubResponse = false;
+    const notifySnapshot = async () => {
+      try {
+        await onNativeSnapshot({ items: snapshotItems, complete: snapshotComplete });
+      } catch (error) {
+        // Snapshot persistence is best-effort and must not interrupt the feed.
+        console.warn(`Plex Continue Watching snapshot could not be recorded: ${error?.message || error}`);
+      }
+    };
+
+    try {
+      const url = new URL(`${baseUrl}/hubs/continueWatching`);
+      url.searchParams.set("includeGuids", "1");
+      url.searchParams.set("includeUserState", "1");
+      url.searchParams.set("includeMeta", "1");
+      url.searchParams.set("sort", "lastViewedAt:desc");
+      url.searchParams.set("count", String(count));
+      if (accountId != null) url.searchParams.set("accountID", String(accountId));
+
+      const response = await fetchPlexWithRefresh(config, url);
+      if (!response.ok) throw new Error(`Plex Continue Watching fetch failed with status ${response.status}`);
+      body = await response.json();
+      const container = body?.MediaContainer;
+      const hubs = container?.Hub;
+      hasNativeHubResponse = Array.isArray(hubs) || Boolean(hubs && typeof hubs === "object")
+        || Array.isArray(body?.Hub) || Boolean(body?.Hub && typeof body.Hub === "object");
+      const rail = Array.isArray(hubs) && hubs.length === 1 ? hubs[0] : null;
+      const foundNativeHub = Boolean(rail && Array.isArray(rail.Metadata));
+
+      if (foundNativeHub) {
+        snapshotItems = rail.Metadata;
+        const ids = new Set();
+        let rowsValid = true;
+        for (const item of snapshotItems) {
+          const rawId = item && (item.ratingKey ?? item.key);
+          const id = typeof rawId === "string" || (typeof rawId === "number" && Number.isFinite(rawId))
+            ? String(rawId).trim()
+            : "";
+          if (!id || ids.has(id)) rowsValid = false;
+          ids.add(id);
+        }
+
+        const outerSizeValid = container.size === undefined
+          || (Number.isSafeInteger(container.size) && container.size === hubs.length);
+        snapshotComplete = requestedLimit === 0
+          && outerSizeValid
+          && Number.isSafeInteger(rail.size)
+          && rail.size === snapshotItems.length
+          && rail.more === false
+          && snapshotItems.length < count
+          && rowsValid;
+
+        if (enforced && snapshotItems.length) {
+          const scoped = await filterAuthorizedTargetItems("plex", config, snapshotItems, { lane: "sync" });
+          snapshotItems = scoped.allowed;
+          const unresolved = scoped.blocked.some(({ decision }) =>
+            ["ambiguous", "unresolved", "error", "permissions_denied", "server_mismatch"].includes(decision?.status));
+          if (unresolved) snapshotComplete = false;
+        }
+      }
+    } catch (error) {
+      console.warn(`Plex Continue Watching feed unavailable; using section fallback: ${error.message}`);
+    }
+
+    await notifySnapshot();
+    if (hasNativeHubResponse && snapshotComplete) {
+      const items = plexContinueWatchingItems({ MediaContainer: { Hub: [{ Metadata: snapshotItems }] } });
+      return requestedLimit ? items.slice(0, requestedLimit) : items;
+    }
+    // Preserve the established progress feed/pagination for capped or legacy
+    // responses. The second read has no observer, so its fallback data cannot
+    // be mistaken for a native snapshot.
+    return fetchPlexContinueWatchingItems(config, { limit });
+  }
+
+  // Ordinary feed callers retain their existing array behavior and the legacy
+  // outer-container paging path used by servers/mocks with explicit totals.
   try {
-    const requestedLimit = Number(limit) > 0 ? Math.max(1, Math.round(Number(limit))) : 0;
     const pageSize = requestedLimit ? Math.min(requestedLimit, 100) : 100;
     const collected = [];
     const seen = new Set();
@@ -1604,10 +1692,13 @@ export async function fetchPlexContinueWatchingItems(config, { limit = 0 } = {})
         if (id) seen.add(id);
         collected.push(item);
         newItems++;
-        if (!enforced && requestedLimit && collected.length >= requestedLimit) return collected.slice(0, requestedLimit);
+        if (!enforced && requestedLimit && collected.length >= requestedLimit) {
+          return collected.slice(0, requestedLimit);
+        }
       }
       const total = Number(body?.MediaContainer?.totalSize || 0);
-      if (!page.length || !newItems || (total > 0 && start + page.length >= total) || (total <= 0 && page.length < pageSize)) break;
+      const feedPageLength = page.length;
+      if (!feedPageLength || (page.length && !newItems) || (total > 0 && start + feedPageLength >= total) || (total <= 0 && feedPageLength < pageSize)) break;
     }
     if (foundHub) {
       const authorized = enforced

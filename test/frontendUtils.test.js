@@ -36,9 +36,20 @@ test("frontend playback formatting clamps progress and renders clocks", () => {
 test("frontend platform and title helpers normalize user-facing labels", () => {
   assert.equal(normalizePlatformSource("Emby webhook"), "emby");
   assert.equal(normalizePlatformSource("Jellyfin_scheduler"), "jellyfin");
+  assert.equal(normalizePlatformSource("silo"), "silo");
+  const plektSource = normalizePlatformSource("manual");
   assert.equal(normalizePlatformSource("force_sync"), "plembfin");
   assert.equal(normalizePlatformSource("plembfin"), "plembfin");
+  assert.equal(normalizePlatformSource("local"), plektSource);
   assert.equal(normalizePlatformSource("unknown"), "plex");
+  assert.deepEqual(
+    platformSourceValues({ sources: ["local"] }),
+    [plektSource],
+  );
+  assert.deepEqual(
+    platformSourceValues({ sources: ["emby", "local"] }),
+    ["emby"],
+  );
   assert.deepEqual(
     platformSourceValues({ sources: ["jellyfin", "plex"], source: "manual", playHistory: [{ source: "plex_webhook" }] }),
     ["plembfin"],
@@ -56,6 +67,25 @@ test("frontend platform and title helpers normalize user-facing labels", () => {
   // changes on every alpha promotion. Assert that the icon is versioned, not
   // which version it happens to carry today.
   assert.match(platformIconUrl("manual"), /^\/icons\/plekt\.png\?v=.+$/);
+  assert.match(platformIconUrl("silo"), /^\/icons\/silo\.svg\?v=.+$/);
+  assert.match(platformIconMarkup("silo"), /<img\b/);
+  assert.match(sourceBadgeHtml("silo"), /source-silo/);
+  assert.match(sourceBadgeHtml("silo"), />Silo<\/span>/);
+  assert.match(sourceBadgeHtml("silo"), /<img\b/);
+  const iconOnlyEmby = sourceBadgeHtml("emby", { iconOnly: true });
+  assert.match(iconOnlyEmby, /source-badge--icon-only/);
+  assert.match(iconOnlyEmby, /title="Emby"/);
+  assert.match(iconOnlyEmby, /aria-label="Emby"/);
+  assert.match(iconOnlyEmby, /<img\b/);
+  assert.doesNotMatch(iconOnlyEmby, />Emby<\/span>/);
+  const iconOnlyCustomTitle = sourceBadgeHtml("emby", { iconOnly: true, title: "Living Room Emby" });
+  assert.match(iconOnlyCustomTitle, /title="Living Room Emby"/);
+  assert.match(iconOnlyCustomTitle, /aria-label="Living Room Emby"/);
+  const iconOnlySilo = sourceBadgeHtml("silo", { iconOnly: true });
+  assert.match(iconOnlySilo, /source-badge--icon-only/);
+  assert.match(iconOnlySilo, /aria-label="Silo"/);
+  assert.match(iconOnlySilo, /<img\b/);
+  assert.equal(platformName("silo"), "Silo");
   assert.equal(platformName("jellyfin_webhook"), "Jellyfin");
   assert.equal(showName("Harbor Nine - S02E03 - Low Tide"), "Harbor Nine");
   assert.equal(episodeCode(2, 3), "S02E03");

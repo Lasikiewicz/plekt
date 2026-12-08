@@ -17,9 +17,11 @@ function queueAutomaticUpNextSync(reason) {
 
 const upsertStmt = db.prepare(`
   INSERT INTO up_next_dismissals
-    (id, aliases_json, media_key, media_type, title, show_title, episode_title, season, episode, snapshot_json, dismissed_at)
+    (id, aliases_json, media_key, media_type, title, show_title, episode_title, season, episode, snapshot_json, dismissed_at,
+     dismissal_scope, source_provider, source_connection_id, event_at, window_start_at, window_end_at, detected_at, prior_source_updated_at)
   VALUES
-    (@id, @aliases_json, @media_key, @media_type, @title, @show_title, @episode_title, @season, @episode, @snapshot_json, @dismissed_at)
+    (@id, @aliases_json, @media_key, @media_type, @title, @show_title, @episode_title, @season, @episode, @snapshot_json, @dismissed_at,
+     @dismissal_scope, @source_provider, @source_connection_id, @event_at, @window_start_at, @window_end_at, @detected_at, @prior_source_updated_at)
   ON CONFLICT(id) DO UPDATE SET
     aliases_json = excluded.aliases_json,
     media_key = excluded.media_key,
@@ -30,7 +32,15 @@ const upsertStmt = db.prepare(`
     season = excluded.season,
     episode = excluded.episode,
     snapshot_json = excluded.snapshot_json,
-    dismissed_at = excluded.dismissed_at
+    dismissed_at = excluded.dismissed_at,
+    dismissal_scope = excluded.dismissal_scope,
+    source_provider = excluded.source_provider,
+    source_connection_id = excluded.source_connection_id,
+    event_at = excluded.event_at,
+    window_start_at = excluded.window_start_at,
+    window_end_at = excluded.window_end_at,
+    detected_at = excluded.detected_at,
+    prior_source_updated_at = excluded.prior_source_updated_at
 `);
 const selectAllStmt = db.prepare("SELECT * FROM up_next_dismissals ORDER BY dismissed_at DESC");
 const selectUnwatchedHistoryStmt = db.prepare(
@@ -38,6 +48,16 @@ const selectUnwatchedHistoryStmt = db.prepare(
 );
 const deleteStmt = db.prepare("DELETE FROM up_next_dismissals WHERE id = ?");
 const deleteAllStmt = db.prepare("DELETE FROM up_next_dismissals");
+const cancelJobsForDismissalStmt = db.prepare(`
+  UPDATE up_next_removal_jobs
+     SET status = 'cancelled', updated_at = ?
+   WHERE dismissal_id = ? AND status IN ('pending', 'failed')
+`);
+const cancelAllJobsStmt = db.prepare(`
+  UPDATE up_next_removal_jobs
+     SET status = 'cancelled', updated_at = ?
+   WHERE status IN ('pending', 'failed')
+`);
 const trimStmt = db.prepare(`
   DELETE FROM up_next_dismissals
    WHERE id IN (SELECT id FROM up_next_dismissals ORDER BY dismissed_at DESC LIMIT -1 OFFSET ?)
@@ -48,8 +68,24 @@ function text(value = "") {
 }
 
 function number(value) {
+  if (value === null || value === undefined || value === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function positiveIntOrNull(value) {
+  const parsed = number(value);
+  return parsed !== null && parsed > 0 ? Math.trunc(parsed) : null;
+}
+
+function nonNegativeIntOrNull(value) {
+  const parsed = number(value);
+  return parsed !== null && parsed >= 0 ? Math.trunc(parsed) : null;
+}
+
+function normalizeScope(value) {
+  const raw = text(value).toLowerCase();
+  return ["item", "season", "show"].includes(raw) ? raw : "show";
 }
 
 // An episode keeps its identity across re-matches and provider id changes, so
@@ -107,7 +143,10 @@ function dismissalMatchesRematchedEpisode(dismissal, item = {}) {
   if (dismissal.media_type !== "episode") return false;
   const candidate = normalizeUpNextCandidate(item);
   if (candidate.media_type !== "episode") return false;
-  if (number(dismissal.season) !== number(candidate.season) || number(dismissal.episode) !== number(candidate.episode)) return false;
+  const dismissalSeason = number(dismissal.season);
+  const dismissalEpisode = number(dismissal.episode);
+  if (dismissalSeason === null || dismissalEpisode === null) return false;
+  if (dismissalSeason !== number(candidate.season) || dismissalEpisode !== number(candidate.episode)) return false;
 
   const dismissalIds = showIdentityIds(dismissal.snapshot || dismissal);
   const itemIds = showIdentityIds(item);
@@ -152,56 +191,109 @@ function seasonAliases(candidate, shows) {
 }
 
 export function dismissalAliases(item = {}) {
-  const candidate = normalizeUpNextCandidate(item);
+  const candidateInput = item.provider_items || item.providerItems || !item.providerItemIds
+    ? item
+    : { ...item, provider_items: item.providerItemIds };
+  const candidate = normalizeUpNextCandidate(candidateInput);
   const aliases = new Set(upNextIdentityAliases(candidate));
-  const shows = showAliases(candidate);
-  const seasonScope = text(item.dismissal_scope).toLowerCase() === "season";
-  for (const alias of seasonScope ? [] : shows) aliases.add(alias);
-  for (const alias of seasonAliases(candidate, shows)) aliases.add(alias);
+  const scope = normalizeScope(item.dismissal_scope ?? item.dismissalScope);
+  if (scope !== "item") {
+    const shows = showAliases(candidate);
+    if (scope !== "season") {
+      for (const alias of shows) aliases.add(alias);
+    }
+    for (const alias of seasonAliases(candidate, shows)) aliases.add(alias);
+  }
   for (const key of [item.id, item.media_key, item.mediaKey]) {
     const value = text(key);
     if (value) aliases.add(`key:${value.toLowerCase()}`);
   }
-  const providerItems = item.provider_items || item.providerItems || {};
-  for (const [provider, values] of Object.entries(providerItems)) {
-    for (const value of (Array.isArray(values) ? values : [values])) {
+  const siloIds = new Set();
+  const collectSiloValues = (raw) => {
+    for (const value of (Array.isArray(raw) ? raw : [raw])) {
       const id = text(value);
-      if (id) aliases.add(`provider:${String(provider).toLowerCase()}:${id.toLowerCase()}`);
+      if (id) siloIds.add(id.toLowerCase());
     }
+  };
+  for (const providerMap of [item.provider_items, item.providerItems, item.providerItemIds, item.provider_item_ids]) {
+    if (!providerMap || typeof providerMap !== "object") continue;
+    for (const [provider, values] of Object.entries(providerMap)) {
+      const provLower = String(provider).toLowerCase();
+      if (provLower === "silo" || provLower.startsWith("silo:")) collectSiloValues(values);
+      for (const value of (Array.isArray(values) ? values : [values])) {
+        const id = text(value);
+        if (id) aliases.add(`provider:${provLower}:${id.toLowerCase()}`);
+      }
+    }
+  }
+  collectSiloValues([item.silo_id, item.siloId]);
+  if (text(item.provider || item.source).toLowerCase() === "silo") {
+    collectSiloValues([item.provider_item_id, item.providerItemId]);
+  }
+  for (const id of siloIds) {
+    aliases.add(`provider:silo:${id}`);
+    aliases.add(`native:silo:${id}`);
   }
   const coordinate = coordinateAlias(item);
   if (coordinate) aliases.add(coordinate);
   return [...aliases].filter(Boolean);
 }
 
-export function recordUpNextDismissal(item = {}, { now = Date.now() } = {}) {
+export function recordUpNextDismissal(item = {}, { now = Date.now(), queueAutoSync = true } = {}) {
   const aliases = dismissalAliases(item);
   if (!aliases.length) return null;
   const id = text(item.dismissal_id) || crypto.randomUUID();
+  const dismissedAt = Number(now) || Date.now();
+  const dismissalScope = normalizeScope(item.dismissal_scope ?? item.dismissalScope);
+  const sourceProvider = text(item.source_provider ?? item.sourceProvider).toLowerCase();
+  const sourceConnectionId = text(item.source_connection_id ?? item.sourceConnectionId);
+  const explicitEventAt = positiveIntOrNull(item.event_at ?? item.eventAt);
+  const isManualPlekt = (!sourceProvider || sourceProvider === "plekt") && explicitEventAt === null;
+  const eventAt = isManualPlekt ? dismissedAt : explicitEventAt;
+  const windowStartAt = isManualPlekt
+    ? (nonNegativeIntOrNull(item.window_start_at ?? item.windowStartAt) ?? dismissedAt)
+    : nonNegativeIntOrNull(item.window_start_at ?? item.windowStartAt);
+  const windowEndAt = isManualPlekt
+    ? (nonNegativeIntOrNull(item.window_end_at ?? item.windowEndAt) ?? dismissedAt)
+    : nonNegativeIntOrNull(item.window_end_at ?? item.windowEndAt);
+  const detectedAt = positiveIntOrNull(item.detected_at ?? item.detectedAt) ?? dismissedAt;
+  const priorSourceUpdatedAt = nonNegativeIntOrNull(item.prior_source_updated_at ?? item.priorSourceUpdatedAt);
+
   const row = {
     id,
     aliases_json: toJson(aliases),
     media_key: text(item.media_key || item.mediaKey) || null,
-    media_type: text(item.media_type || item.mediaType) || null,
+    media_type: text(item.media_type || item.mediaType || item.type) || null,
     title: text(item.title) || null,
     show_title: text(item.show_title || item.showTitle) || null,
     episode_title: text(item.episode_title || item.episodeTitle) || null,
     season: number(item.season),
     episode: number(item.episode),
     snapshot_json: toJson(item),
-    dismissed_at: Number(now) || Date.now(),
+    dismissed_at: dismissedAt,
+    dismissal_scope: dismissalScope,
+    source_provider: sourceProvider,
+    source_connection_id: sourceConnectionId,
+    event_at: eventAt,
+    window_start_at: windowStartAt,
+    window_end_at: windowEndAt,
+    detected_at: detectedAt,
+    prior_source_updated_at: priorSourceUpdatedAt,
   };
   // One dismissal per identity: re-dismissing an item that already has a row
   // under an overlapping alias replaces it rather than accumulating rows that
   // all resolve to the same card.
   const existing = findDismissalByAliases(aliases, item);
   db.transaction(() => {
-    if (existing && existing.id !== id) deleteStmt.run(existing.id);
+    if (existing && existing.id !== id) {
+      cancelJobsForDismissalStmt.run(dismissedAt, existing.id);
+      deleteStmt.run(existing.id);
+    }
     upsertStmt.run(row);
     trimStmt.run(MAX_DISMISSALS);
   }).immediate();
   bumpUpNextVersion();
-  queueAutomaticUpNextSync("Up Next dismissal changed");
+  if (queueAutoSync !== false) queueAutomaticUpNextSync("Up Next dismissal changed");
   return id;
 }
 
@@ -218,6 +310,14 @@ function rowToDismissal(row) {
     episode: row.episode,
     snapshot: parseJson(row.snapshot_json, {}) || {},
     dismissed_at: Number(row.dismissed_at || 0),
+    dismissal_scope: normalizeScope(row.dismissal_scope),
+    source_provider: text(row.source_provider).toLowerCase(),
+    source_connection_id: text(row.source_connection_id),
+    event_at: row.event_at != null ? Number(row.event_at) : null,
+    window_start_at: row.window_start_at != null ? Number(row.window_start_at) : null,
+    window_end_at: row.window_end_at != null ? Number(row.window_end_at) : null,
+    detected_at: row.detected_at != null ? Number(row.detected_at) : null,
+    prior_source_updated_at: row.prior_source_updated_at != null ? Number(row.prior_source_updated_at) : null,
   };
 }
 
@@ -237,10 +337,90 @@ function findDismissalByAliases(aliases = [], item = {}) {
   return null;
 }
 
+export function findMatchingUpNextDismissals(item = {}) {
+  const lookupItem = item?.dismissal_scope || item?.dismissalScope
+    ? { ...item, dismissal_scope: "show", dismissalScope: "show" }
+    : item;
+  const wanted = new Set(dismissalAliases(lookupItem));
+  if (!wanted.size && !text(item?.show_title || item?.showTitle)) return [];
+  return listUpNextDismissals()
+    .filter((dismissal) => !provenDifferentShow(dismissal, item))
+    .filter((dismissal) => (
+      dismissal.aliases.some((alias) => wanted.has(alias))
+      || dismissalMatchesRematchedEpisode(dismissal, item)
+    ));
+}
+
+export function isDismissalSupersededByPlayback(dismissal, { sourceUpdatedAt = 0, hasRealProgress = true } = {}) {
+  const playAt = Number(sourceUpdatedAt);
+  if (!hasRealProgress || !Number.isFinite(playAt) || playAt <= 0) return false;
+  const eventAt = Number(dismissal?.event_at || 0);
+  if (eventAt > 0) return playAt > eventAt;
+  // Legacy rows created prior to migration 73 have no event_at or window_start_at.
+  if ((!dismissal?.source_provider || dismissal.source_provider === "plekt") && !Number(dismissal?.window_start_at || 0)) {
+    return playAt > Number(dismissal?.dismissed_at || 0);
+  }
+  const windowStart = Number(dismissal?.window_start_at || dismissal?.dismissed_at || 0);
+  const prior = Number(dismissal?.prior_source_updated_at || 0);
+  return playAt >= windowStart && playAt > prior;
+}
+
+export function evaluatePlaybackAgainstDismissal(item = {}, { sourceUpdatedAt = 0, hasRealProgress = true } = {}) {
+  const dismissals = findMatchingUpNextDismissals(item);
+  if (!dismissals.length) {
+    return { dismissed: false, superseded: false, reason: "not_dismissed", dismissals: [] };
+  }
+  const allSuperseded = dismissals.every((dismissal) => (
+    isDismissalSupersededByPlayback(dismissal, { sourceUpdatedAt, hasRealProgress })
+  ));
+  if (allSuperseded) {
+    return { dismissed: true, superseded: true, reason: "superseded_by_newer_playback", dismissals };
+  }
+  const numericUpdatedAt = Number(sourceUpdatedAt || 0);
+  return {
+    dismissed: true,
+    superseded: false,
+    reason: (!hasRealProgress || !Number.isFinite(numericUpdatedAt) || numericUpdatedAt <= 0)
+      ? "undated_or_no_progress"
+      : "stale_before_dismissal",
+    dismissals,
+  };
+}
+
+export function retireSupersededUpNextDismissals(item = {}, { sourceUpdatedAt = 0, hasRealProgress = true, queueAutoSync = false, now = Date.now() } = {}) {
+  const evaluation = evaluatePlaybackAgainstDismissal(item, { sourceUpdatedAt, hasRealProgress });
+  if (!evaluation.dismissed || !evaluation.superseded) {
+    return { retired: 0, dismissalIds: [] };
+  }
+  const updatedAt = Number(now) || Date.now();
+  const dismissalIds = [];
+  const retired = db.transaction(() => {
+    let count = 0;
+    for (const dismissal of evaluation.dismissals) {
+      cancelJobsForDismissalStmt.run(updatedAt, dismissal.id);
+      const changes = deleteStmt.run(dismissal.id).changes;
+      if (changes > 0) {
+        count += changes;
+        dismissalIds.push(dismissal.id);
+      }
+    }
+    return count;
+  }).immediate();
+  if (retired > 0) {
+    bumpUpNextVersion();
+    if (queueAutoSync) queueAutomaticUpNextSync("Up Next dismissal superseded by newer playback");
+  }
+  return { retired, dismissalIds };
+}
+
 export function restoreUpNextDismissal(id) {
   const key = text(id);
   if (!key) return false;
-  const removed = deleteStmt.run(key).changes > 0;
+  const now = Date.now();
+  const removed = db.transaction(() => {
+    cancelJobsForDismissalStmt.run(now, key);
+    return deleteStmt.run(key).changes > 0;
+  }).immediate();
   if (removed) {
     bumpUpNextVersion();
     queueAutomaticUpNextSync("Up Next dismissal restored");
@@ -249,7 +429,11 @@ export function restoreUpNextDismissal(id) {
 }
 
 export function restoreAllUpNextDismissals() {
-  const removed = deleteAllStmt.run().changes;
+  const now = Date.now();
+  const removed = db.transaction(() => {
+    cancelAllJobsStmt.run(now);
+    return deleteAllStmt.run().changes;
+  }).immediate();
   if (removed) {
     bumpUpNextVersion();
     queueAutomaticUpNextSync("All Up Next dismissals restored");
@@ -262,7 +446,10 @@ export function restoreAllUpNextDismissals() {
 // happens when a provider is unavailable, the browser is stale, or the
 // unwatch originated from another Plembfin client.
 export function restoreUpNextDismissalsForMedia(item = {}, { after = 0 } = {}) {
-  const wanted = new Set(dismissalAliases(item));
+  const lookupItem = item?.dismissal_scope || item?.dismissalScope
+    ? { ...item, dismissal_scope: "show", dismissalScope: "show" }
+    : item;
+  const wanted = new Set(dismissalAliases(lookupItem));
   if (!wanted.size) return 0;
   const threshold = Number(after) || 0;
   const matches = selectAllStmt.all()
@@ -271,9 +458,11 @@ export function restoreUpNextDismissalsForMedia(item = {}, { after = 0 } = {}) {
     .filter((dismissal) => !provenDifferentShow(dismissal, item))
     .filter((dismissal) => dismissal.aliases.some((alias) => wanted.has(alias)) || dismissalMatchesRematchedEpisode(dismissal, item));
   if (!matches.length) return 0;
-  const removed = db.transaction(() => matches.reduce((count, dismissal) => (
-    count + deleteStmt.run(dismissal.id).changes
-  ), 0)).immediate();
+  const now = Date.now();
+  const removed = db.transaction(() => matches.reduce((count, dismissal) => {
+    cancelJobsForDismissalStmt.run(now, dismissal.id);
+    return count + deleteStmt.run(dismissal.id).changes;
+  }, 0)).immediate();
   if (removed) {
     bumpUpNextVersion();
     queueAutomaticUpNextSync("Up Next dismissal restored after unwatch");

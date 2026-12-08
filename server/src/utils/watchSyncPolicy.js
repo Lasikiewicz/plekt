@@ -70,6 +70,7 @@ const INTENT_BY_SOURCE = Object.freeze({
   simkl_import: "import",
   tautulli_import: "import",
   netflix_import: "import",
+  silo_import: "import",
 });
 
 export function normalizeWatchSyncIntent(value) {

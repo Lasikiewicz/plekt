@@ -262,6 +262,16 @@ export function bulkDismissConfirmation(summary) {
   };
 }
 
+export function bulkRemoveConfirmation(count) {
+  const total = Number(count) || 0;
+  return {
+    title: total === 1 ? "Remove review" : "Remove selected reviews",
+    body: `Remove ${total} blocked review${total === 1 ? "" : "s"} from Plekt? Watch state will not change in any media app.`,
+    confirmLabel: total === 1 ? "Remove review" : `Remove ${total} reviews`,
+    danger: true,
+  };
+}
+
 export function bulkItemDecision(item) {
   const { mode } = item;
   if (mode === "unwatched") return { action: "dismiss", mode, watchedAt: "" };
@@ -595,6 +605,7 @@ export function renderBulkReviewBar({ visibleReviews = [], allReviews = [] } = {
   const visibleIds = selectableVisible.map((review) => String(review.id));
   const selected = selectedBulkReviews(sourceReviews);
   const summary = bulkSelectionSummary(selected);
+  const blockedSelected = selected.filter((review) => review.decision_blocked);
   const selectedItems = summary.overCap ? [] : selectedInlineItems(sourceReviews);
 
   const visibleSelectedCount = visibleIds.filter((id) => selectedIds.has(id)).length;
@@ -668,6 +679,7 @@ export function renderBulkReviewBar({ visibleReviews = [], allReviews = [] } = {
         <div class="manual-watch-review-bulk-controls">
           <button class="button-primary" type="button" data-manual-watch-review-bulk-action="approve"${controlsDisabled ? " disabled" : ""}>Confirm selected (${summary.displayCount})</button>
           <button class="button-danger" type="button" data-manual-watch-review-bulk-action="dismiss"${controlsDisabled ? " disabled" : ""}>Dismiss selected (${summary.displayCount})</button>
+          ${blockedSelected.length ? `<button class="button-danger" type="button" data-manual-watch-review-bulk-action="remove"${controlsDisabled ? " disabled" : ""}>Remove selected reviews (${blockedSelected.length})</button>` : ""}
           <button class="button-ghost" type="button" data-manual-watch-review-bulk-clear${bulkBusy ? " disabled" : ""}>Clear</button>
         </div>
         <div class="manual-watch-review-bulk-apply-row">
@@ -863,6 +875,13 @@ export async function triggerBulkSelectionWorkflow(action, {
     return;
   }
   const initialMode = effectiveBulkMode(DEFAULT_BULK_REVIEW_MODE, summary);
+  if (action === "remove") {
+    const blocked = reviews.filter((review) => review.decision_blocked);
+    if (!blocked.length) return;
+    const confirmed = Boolean(await openConfirmDialog?.(bulkRemoveConfirmation(blocked.length)));
+    if (!confirmed) return;
+    return runSelectionAction?.(blocked, "remove", initialMode, "");
+  }
   if (action === "approve") {
     const items = selectedInlineItems(allReviews);
     const validation = validateBulkSelectionDecisions(items);
@@ -919,6 +938,7 @@ export async function executeBulkSelectionAction(reviews, {
 
   if (typeof postBulkAction === "function") {
     const payloadItems = records.map((review) => {
+      if (action === "remove") return { id: String(review.id), action: "remove" };
       const decision = resolveRecordDecision(review, mode, watchedAt);
       return decision.action === "dismiss"
         ? { id: String(review.id), action: "dismiss" }
@@ -957,7 +977,9 @@ export async function executeBulkSelectionAction(reviews, {
       ? (typeof policyLabel === "function" ? policyLabel(singleMode) : singleMode)
       : "per-item dates";
     setMessage?.(
-      action === "dismiss"
+      action === "remove"
+        ? `Removed ${records.length} review${records.length === 1 ? "" : "s"}; watch state was not changed.`
+        : action === "dismiss"
         ? `Queued ${records.length} dismissal${records.length === 1 ? "" : "s"} — updating connected apps in the background.`
         : `Queued ${records.length} watch decision${records.length === 1 ? "" : "s"}${!hasUnwatches ? ` (${label})` : ""} — saving and syncing in the background.`,
       "success",

@@ -22,9 +22,11 @@ import { activityGroupKeyFor, activityGroupMediaType, activityGroupTitleFromReco
 import { brandEnv } from "./brandEnv.js";
 import { normalizeSeasonSource } from "./seasonSource.js";
 import { retainedRestoreFailure } from "./restoreFailureNotice.js";
-import { isNonAdminTenantContext } from "./userContext.js";
+import { getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
+import { listLinksForUser } from "./userLinks.js";
 import { createPerUserState } from "./perUserState.js";
 import { readSharedProviderKeysRow, writeSharedProviderKeysRow } from "./sharedMetadataStore.js";
+import { resetUpNextRemovalSnapshotContinuity } from "./upNextRemovalSnapshots.js";
 import {
   attachProviderLibraryMonitoring,
   invalidateLibraryMembershipCache,
@@ -503,6 +505,25 @@ export function saveSharedProviderKeys(config = {}, updatedAt = Date.now()) {
   return keys;
 }
 
+async function attachSiloHouseholdMonitoring(connections) {
+  const household = Object.values(connections).filter((entry) => entry.provider === "silo" && entry.siloHouseholdLink && entry.configured);
+  if (!household.length) return;
+  const links = listLinksForUser(getActiveUserName(), { provider: "silo" });
+  if (!links.length) return;
+  const owner = await runAsAdmin(() => loadMediaConfig());
+  for (const entry of household) {
+    const link = links.find((link) => link.serverId === entry.serverId && link.remoteUserId === entry.profileId
+      && link.remoteAccountId === entry.accountId);
+    const source = owner.connections?.[entry.siloAdminConnectionId];
+    // A tenant-editable endpoint must never receive an install-wide key.
+    if (!link || source?.provider !== "silo" || !source.configured || source.disabled || source.serverOwned === false
+      || !source.monitoringApiKey || source.serverId !== entry.serverId || source.baseUrl !== entry.baseUrl) continue;
+    entry.monitoringApiKey = source.monitoringApiKey;
+    entry.hasMonitoringKey = true;
+    entry.hasInheritedSiloMonitoringKey = true;
+  }
+}
+
 export async function loadMediaConfig({ resolveConnections = true } = {}) {
   const row = selectSettingsStmt.get(SETTINGS_ID);
   const nonAdminTenant = isNonAdminTenantContext();
@@ -550,6 +571,7 @@ export async function loadMediaConfig({ resolveConnections = true } = {}) {
     }
     const activeConnections = listMediaConnections({ includeCredential: true });
     merged.connections = hydrateRuntimeConnections(merged, { activeConnections, linkedConnections });
+    if (nonAdminTenant) await attachSiloHouseholdMonitoring(merged.connections);
   }
   if (!nonAdminTenant) {
     applyTuningConfig(merged.tuning);
@@ -915,9 +937,15 @@ export async function saveMediaConfig(config) {
     for (const section of SHARED_PROVIDER_KEY_SECTIONS) {
       tenantStored[section] = { apiKey: "" };
     }
-    upsertSettingsStmt.run(SETTINGS_ID, toJson(tenantStored), now);
+    db.transaction(() => {
+      upsertSettingsStmt.run(SETTINGS_ID, toJson(tenantStored), now);
+      if (before.enabled !== normalized.upNextSync.enabled) resetUpNextRemovalSnapshotContinuity();
+    }).immediate();
   } else {
-    upsertSettingsStmt.run(SETTINGS_ID, toJson(normalized), now);
+    db.transaction(() => {
+      upsertSettingsStmt.run(SETTINGS_ID, toJson(normalized), now);
+      if (before.enabled !== normalized.upNextSync.enabled) resetUpNextRemovalSnapshotContinuity();
+    }).immediate();
     saveSharedProviderKeys(normalized, now);
     applyTuningConfig(normalized.tuning);
   }
@@ -972,9 +1000,11 @@ export function disableStoredLegacyCredential(provider, connectionId = "", { aut
   }).immediate();
 }
 
-export function getStoredLibraryMonitoringRevision(provider) {
+export function getStoredLibraryMonitoringRevision(provider, connectionId = "") {
   const stored = parseJson(selectSettingsStmt.get(SETTINGS_ID)?.data, {});
-  return normalizeLibraryMonitoringProvider(stored?.libraryMonitoring?.[provider]).revision;
+  if (!connectionId) return normalizeLibraryMonitoringProvider(stored?.libraryMonitoring?.[provider]).revision;
+  const connection = stored?.connections?.[connectionId];
+  return connection?.disabled ? null : normalizeLibraryMonitoringProvider(connection?.libraryMonitoring).revision;
 }
 
 export function saveConnectionLibraryMonitoring(connectionId, selection = {}, { expectedRevision, provider: providerHint = "" } = {}) {

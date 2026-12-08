@@ -10,7 +10,7 @@
 
 import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.5.0.0.0";
 import { isInstallAdminView } from "./user-setup-panel.js?v=2.5.0.0.0";
-import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.5.0.0.0";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.5.0.0.0";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;
@@ -46,17 +46,20 @@ async function requestJson(url, options = {}) {
 function linkRow(name, provider, link, personal = "none") {
   const label = PROVIDER_LABELS[provider];
   const remote = link ? escapeHtml(link.remoteUsername || link.remoteUserId) : "";
+  const accountLabel = provider === "silo" && link?.accountName ? `<span class="link-server">${escapeHtml(link.accountName)}</span>` : "";
   const serverIdAttr = link?.serverId ? ` data-setup-server-id="${escapeAttribute(link.serverId)}"` : "";
   const overridden = personal === "same_server" || personal === "other_server";
   const state = overridden ? ` <span class="status-dot is-warning">${personal === "other_server" ? "Overridden by their own connection to another server" : "Overridden by their own connection"}</span>` : "";
   const confirmKey = link?.serverId ? `${name}:${provider}:${link.serverId}` : `${name}:${provider}`;
   const confirming = _useConfirm.has(confirmKey) || _useConfirm.has(`${name}:${provider}`);
+  const remoteIdAttr = link?.remoteUserId ? ` data-setup-remote-user-id="${escapeAttribute(link.remoteUserId)}"` : "";
+  const remoteAccountAttr = link?.remoteAccountId ? ` data-setup-remote-account-id="${escapeAttribute(link.remoteAccountId)}"` : "";
   const useLink = personal === "same_server" ? `<button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-use-link="${provider}">${confirming ? "Replace their connection" : "Use link"}</button>` : "";
   return `
     <div class="link-row">
       <span class="link-provider">${serviceIconMarkup(provider)}${label}</span>
-      <span class="link-remote">${remote}${state}</span>
-      <span class="link-actions">${useLink}<button class="link-button" type="button" data-setup-unlink="${provider}"${serverIdAttr}>Unlink</button></span>
+      <span class="link-remote">${remote}${accountLabel}${state}</span>
+      <span class="link-actions">${useLink}<button class="link-button" type="button" data-setup-unlink="${provider}"${serverIdAttr}${remoteIdAttr}${remoteAccountAttr}>Unlink</button></span>
     </div>`;
 }
 
@@ -80,12 +83,18 @@ function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
   else if (picker.status === "error" && !picker.people) body = `<span class="message" data-tone="error" role="alert">${escapeHtml(picker.message)}</span>`;
   else if (!picker.people.length) body = `<span class="message">No one on your ${label} server can be linked. People already linked to a Plekt user and the account Plekt signs in as aren't listed.</span>`;
   else {
-    const options = picker.people.map((person) => `<option value="${escapeAttribute(person.remoteUserId)}"${person.remoteUserId === picker.selected ? " selected" : ""}>${escapeHtml(person.remoteUsername || person.remoteUserId)}${person.disabled ? " (disabled on the server)" : ""}</option>`).join("");
+    const options = picker.people.map((person) => {
+      const value = provider === "silo" ? personKey(person) : person.remoteUserId;
+      const account = person.accountName ? ` (${person.accountName})` : "";
+      return `<option value="${escapeAttribute(value)}"${value === picker.selected ? " selected" : ""}>${escapeHtml(person.remoteUsername || person.remoteUserId)}${escapeHtml(account)}${person.disabled ? " (disabled on the server)" : ""}</option>`;
+    }).join("");
+    const siloKey = provider === "silo" ? `<label class="link-profile-key">Profile API key<input class="field" type="password" data-setup-silo-profile-key autocomplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Silo profile API key for ${escapeAttribute(name)}" /></label>` : "";
     body = `
           <span class="message">Choose their ${label} account. Linking imports their past ${label} history once (after a backup) and sends their new ${label} plays to ${escapeHtml(name)}.</span>
           ${warning}
           <div class="link-picker-controls">
             <select class="field" data-setup-link-person aria-label="${label} account for ${escapeAttribute(name)}" ${picker.status === "saving" ? "disabled" : ""}>${options}</select>
+            ${siloKey}
             <button class="button-primary is-ready button-small sync-action-btn" type="button" data-setup-link-confirm ${picker.status === "saving" ? "disabled" : ""}>${picker.status === "saving" ? "Linking..." : `Link ${label}`}</button>
           </div>
           ${picker.status === "error" ? `<span class="message" data-tone="error" role="alert">${escapeHtml(picker.message)}</span>` : ""}`;
@@ -264,6 +273,10 @@ function renderSlot(slot, status) {
     ...embyLikeRows,
     ["plex", plexHtml, null],
   ].filter(([, html]) => html);
+  const siloLinks = links.filter((link) => link.provider === "silo");
+  const siloRows = siloLinks.map((link) => ["silo", linkRow(name, "silo", link), link]);
+  if (_servers.silo) siloRows.push(["silo", unlinkedRow(name, "silo"), null]);
+  rows.push(...siloRows);
   // A notice about one link goes under that row; anything else (or a row that
   // is no longer shown) goes at the end of the Links box.
   const rowMessage = message?.provider && rows.some(([provider]) => provider === message.provider) ? message : null;
@@ -276,7 +289,7 @@ function renderSlot(slot, status) {
       <div class="setup-group">
         <div class="setup-group-head"><b>Links</b><span>Plays on these accounts go to ${escapeHtml(name)}.</span></div>
         <div class="link-list">
-          ${rows.map(([provider, html, targetLink]) => {
+      ${rows.map(([provider, html, targetLink]) => {
             if (!targetLink) {
               const row = withServerLine(html, linkServerLabel(provider, byProvider(provider), _serverAddresses));
               return rowMessage?.provider === provider ? withRowNote(row, rowMessage) : row;
@@ -415,12 +428,14 @@ async function unlink(name, provider, button, serverId = "") {
     }, 5000);
     return;
   }
-  const link = (_status.get(name)?.links || []).find((entry) => entry.provider === provider && (!serverId || entry.serverId === serverId));
+  const remoteUserId = button.getAttribute("data-setup-remote-user-id") || "";
+  const remoteAccountId = button.getAttribute("data-setup-remote-account-id") || "";
+  const link = (_status.get(name)?.links || []).find((entry) => entry.provider === provider && (!serverId || entry.serverId === serverId) && (!remoteUserId || entry.remoteUserId === remoteUserId) && (!remoteAccountId || entry.remoteAccountId === remoteAccountId));
   if (!link) return;
   setMessage(name, `Unlinking ${PROVIDER_LABELS[provider]}...`, "muted", provider, link.serverId);
   const { response, body } = await requestJson(`/api/users/${encodeURIComponent(name)}/links`, {
     method: "POST",
-    body: JSON.stringify({ action: "remove", provider, serverId: link.serverId, remoteUserId: link.remoteUserId }),
+    body: JSON.stringify({ action: "remove", provider, serverId: link.serverId, remoteUserId: link.remoteUserId, ...(provider === "silo" ? { remoteAccountId: link.remoteAccountId } : {}) }),
   }).catch((error) => ({ response: { ok: false }, body: { error: error.message } }));
   if (!response.ok) return setMessage(name, setupErrorMessage(body, "Could not unlink."), "error", provider, link.serverId);
   updateLinks(name, body.links);
@@ -446,7 +461,7 @@ async function openLinkPicker(name, provider, serverId = "") {
   else if (section?.error) picker = { provider, serverId, status: "error", message: section.error.message || "Plekt could not list these users." };
   else {
     const people = linkablePeople(section);
-    picker = { provider, serverId, status: "ready", people, selected: people[0]?.remoteUserId || "" };
+    picker = { provider, serverId, status: "ready", people, selected: people[0] ? (provider === "silo" ? personKey(people[0]) : people[0].remoteUserId) : "" };
   }
   _pickers.set(name, picker);
   setMessage(name, "");
@@ -454,17 +469,25 @@ async function openLinkPicker(name, provider, serverId = "") {
 
 async function confirmLink(name) {
   const picker = _pickers.get(name);
-  const person = picker?.people?.find((entry) => entry.remoteUserId === picker.selected);
+  const person = picker?.people?.find((entry) => (picker.provider === "silo" ? personKey(entry) : entry.remoteUserId) === picker.selected);
   if (!person || picker.status === "saving") return;
+  const profileApiKey = picker.provider === "silo" ? String(slotFor(name)?.querySelector("[data-setup-silo-profile-key]")?.value || "") : "";
+  if (picker.provider === "silo" && !profileApiKey.trim()) {
+    _pickers.set(name, { ...picker, status: "error", message: "Enter the selected Silo profile's API key." });
+    return setMessage(name, "");
+  }
   const label = PROVIDER_LABELS[picker.provider];
   _pickers.set(name, { ...picker, status: "saving" });
   setMessage(name, "");
   const { response, body } = await requestJson(`/api/users/${encodeURIComponent(name)}/links`, {
     method: "POST",
-    body: JSON.stringify({ action: "add", provider: person.provider, serverId: person.serverId, remoteUserId: person.remoteUserId, remoteUsername: person.remoteUsername || "", replacePersonal: _status.get(name)?.personal?.[person.provider] === "same_server" }),
+    body: JSON.stringify({ action: "add", provider: person.provider, serverId: person.serverId, remoteUserId: person.remoteUserId, remoteUsername: person.remoteUsername || "", ...(person.provider === "silo" ? { remoteAccountId: person.remoteAccountId, profileApiKey } : {}), replacePersonal: _status.get(name)?.personal?.[person.provider] === "same_server" }),
   }).catch((error) => ({ response: { ok: false }, body: { error: error.message } }));
+  const keyInput = slotFor(name)?.querySelector("[data-setup-silo-profile-key]");
+  if (keyInput) keyInput.value = "";
+  const redact = (message) => profileApiKey ? String(message || "").split(profileApiKey).join("[redacted]") : String(message || "");
   if (!response.ok) {
-    _pickers.set(name, { ...picker, status: "error", message: setupErrorMessage(body, `Could not link ${label}.`) });
+    _pickers.set(name, { ...picker, status: "error", message: redact(setupErrorMessage(body, `Could not link ${label}.`)) });
     return setMessage(name, "");
   }
   _pickers.delete(name);
@@ -615,6 +638,17 @@ function cancelUseConfirm(event) {
 export function bindUserSetupCards(list, { authHeaders } = {}) {
   if (typeof authHeaders === "function") _authHeaders = authHeaders;
   document.addEventListener("click", cancelUseConfirm, true);
+  list.addEventListener("toggle", (event) => {
+    const details = event.target instanceof Element && event.target.matches("details.user-card-details") ? event.target : null;
+    if (!details || details.open) return;
+    const slot = details.querySelector("[data-user-setup-card]");
+    if (!slot) return;
+    slot.querySelectorAll("[data-setup-silo-profile-key]").forEach((input) => { input.value = ""; });
+    const name = slot.getAttribute("data-user-setup-card") || "";
+    _pickers.delete(name);
+    const status = _status.get(name);
+    if (status) renderSlot(slot, status);
+  }, true);
   list.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const slot = target?.closest("[data-user-setup-card]");
@@ -624,6 +658,7 @@ export function bindUserSetupCards(list, { authHeaders } = {}) {
     if (linkButton) return void openLinkPicker(name, linkButton.getAttribute("data-setup-link"), linkButton.getAttribute("data-setup-server-id") || "");
     if (target.closest("[data-setup-link-confirm]")) return void confirmLink(name);
     if (target.closest("[data-setup-link-cancel]")) {
+      slot.querySelectorAll("[data-setup-silo-profile-key]").forEach((input) => { input.value = ""; });
       _pickers.delete(name);
       return void setMessage(name, "");
     }
@@ -654,7 +689,13 @@ export function bindUserSetupCards(list, { authHeaders } = {}) {
     const select = event.target instanceof Element && event.target.matches("[data-setup-link-person]") ? event.target : null;
     const name = select?.closest("[data-user-setup-card]")?.getAttribute("data-user-setup-card") || "";
     const picker = name ? _pickers.get(name) : null;
-    if (picker) _pickers.set(name, { ...picker, selected: select.value });
+    if (picker) {
+      if (picker.selected !== select.value) {
+        const keyInput = select.closest("[data-user-setup-card]")?.querySelector("[data-setup-silo-profile-key]");
+        if (keyInput) keyInput.value = "";
+      }
+      _pickers.set(name, { ...picker, selected: select.value });
+    }
   });
   list.addEventListener("submit", (event) => {
     const form = event.target instanceof HTMLFormElement && event.target.matches("[data-setup-password-form]") ? event.target : null;

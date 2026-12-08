@@ -1,6 +1,7 @@
 import { markPlexPlayed, markPlexUnplayed, setPlexProgress } from "./plexClient.js";
 import { markEmbyPlayed, markEmbyUnplayed, setEmbyProgress } from "./embyClient.js";
 import { markJellyfinPlayed, markJellyfinUnplayed, setJellyfinProgress } from "./jellyfinClient.js";
+import { markSiloPlayed, markSiloUnplayed, setSiloProgress } from "./siloWriteback.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { minResumePositionMs, watchedThresholdPercent } from "./tuning.js";
 import { dispatchTrackerWatchState, primeTrackerWatchStateIntents } from "./trackerDispatcher.js";
@@ -46,6 +47,7 @@ import {
   summarizeResults,
   targetCacheKeys,
   targetScopeKey,
+  targetStateMetadata,
   targetsForMedia,
 } from "./syncConnectionRouting.js";
 
@@ -499,30 +501,57 @@ function mediaWithLane(media, lane = "sync", provider = "", section = null) {
   };
 }
 
-function clientFor(target, config, media, lane = "sync") {
+function normalizeSiloWritebackResult(result, { progress = false } = {}) {
+  if (!result || typeof result !== "object") return result;
+  if (result.status === "error") throw Object.assign(new Error(result.error || result.detail || "Silo writeback failed"), { code: result.reason || "SILO_WRITEBACK_ERROR", status: result.httpStatus || null, uncertain: Boolean(result.uncertain), retryable: Boolean(result.retryable) });
+  return progress && (result.status === "deferred" || result.deferred) ? { ...result, status: "skipped", deferred: true, detail: result.detail || "Silo progress writeback deferred" } : result;
+}
+
+function summarizePlaystateResults(targets, results, policyStates = []) {
+  const isSiloHold = (r) => r?.status === "fulfilled" && (r.value?.status === "skipped" || (r.value?.status === "deferred" && r.value?.reason === "future_source_timestamp"));
+  if (!results.some(isSiloHold)) return summarizeResults(targets, results, policyStates);
+  const otherTargets = [], otherResults = [], extraStates = [], extraNotes = [];
+  results.forEach((result, i) => {
+    const target = targets[i];
+    if (!isSiloHold(result)) { otherTargets.push(target); otherResults.push(result); return; }
+    const val = result.value, isDeferred = val.status === "deferred";
+    const detail = val.detail || (isDeferred ? "Silo writeback deferred" : "Silo writeback skipped");
+    extraStates.push({ ...targetStateMetadata(target), status: "skipped", ...(isDeferred ? { deferred: true } : {}), ...(val.reason ? { reason: val.reason } : {}), ...(val.itemId ? { itemId: val.itemId } : {}), detail });
+    extraNotes.push(`${isDeferred ? "deferred" : "skipped"} ${formatTargetList([target])} (${detail})`);
+  });
+  const base = (otherTargets.length || policyStates.length) ? summarizeResults(otherTargets, otherResults, policyStates) : null;
+  const targetStates = [...(base?.targetStates || []), ...extraStates];
+  const anySuccess = targetStates.some((e) => e.status === "success"), anyError = targetStates.some((e) => e.status === "error");
+  return { status: anyError ? (anySuccess ? "partial" : "error") : anySuccess ? "partial" : "skipped", details: [base?.details, ...extraNotes].filter(Boolean).join("; "), targetStates, ...(base?.deferred ? { deferred: true } : {}) };
+}
+
+function clientFor(target, config, media, lane = "sync", { catalogCache = null } = {}) {
   const { provider, section } = resolveTargetConfig(target, config);
   const outboundMedia = mediaWithLane(media, lane, provider, section);
   if (provider === "plex") return () => markPlexPlayed(section, outboundMedia);
   if (provider === "emby") return () => markEmbyPlayed(section, outboundMedia);
   if (provider === "jellyfin") return () => markJellyfinPlayed(section, outboundMedia);
+  if (provider === "silo") return async () => normalizeSiloWritebackResult(await markSiloPlayed(outboundMedia, section, { config, catalogCache }));
   throw new Error(`Unknown sync target: ${provider}`);
 }
 
-function clientUnplayedFor(target, config, media, lane = "sync") {
+function clientUnplayedFor(target, config, media, lane = "sync", { catalogCache = null } = {}) {
   const { provider, section } = resolveTargetConfig(target, config);
   const outboundMedia = mediaWithLane(media, lane, provider, section);
   if (provider === "plex") return () => markPlexUnplayed(section, outboundMedia);
   if (provider === "emby") return () => markEmbyUnplayed(section, outboundMedia);
   if (provider === "jellyfin") return () => markJellyfinUnplayed(section, outboundMedia);
+  if (provider === "silo") return async () => normalizeSiloWritebackResult(await markSiloUnplayed(outboundMedia, section, { config, catalogCache }));
   throw new Error(`Unknown sync target: ${provider}`);
 }
 
-function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false } = {}) {
+function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false, catalogCache = null } = {}) {
   const { provider, section } = resolveTargetConfig(target, config);
   const outboundMedia = mediaWithLane(media, lane, provider, section);
   if (provider === "plex") return () => setPlexProgress(section, outboundMedia, { protectNewerView });
   if (provider === "emby") return () => setEmbyProgress(section, outboundMedia, { protectNewerView });
   if (provider === "jellyfin") return () => setJellyfinProgress(section, outboundMedia, { protectNewerView });
+  if (provider === "silo") return async () => normalizeSiloWritebackResult(await setSiloProgress(outboundMedia, Number(outboundMedia.positionMs ?? outboundMedia.offsetMs ?? 0) || 0, outboundMedia.durationMs ?? (outboundMedia.durationSeconds ? Number(outboundMedia.durationSeconds) * 1000 : null), section, { config, catalogCache }), { progress: true });
   throw new Error(`Unknown sync target: ${provider}`);
 }
 
@@ -935,6 +964,7 @@ export async function syncMediaPlaystate(media, config, kv, {
   lane = "sync",
   includeTrackers = true,
   shouldDefer = null,
+  catalogCache = null,
 } = {}) {
   if (media?.localOnly || media?.source === "plex_personal_media") {
     return { skipped: true, status: "skipped", details: "Plex Personal Media is stored only in Plekt.", targetStates: [], results: [] };
@@ -1027,17 +1057,17 @@ export async function syncMediaPlaystate(media, config, kv, {
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer unwatched state took precedence" };
         }
-        const result = await clientFor(target, config, media, lane)();
+        const result = await clientFor(target, config, media, lane, { catalogCache })();
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer unwatched state took precedence" };
         }
-        if (result?.status !== "not_found") await recordOutboundPlayedMarks(media, [target], kv);
+        if (!["not_found", "skipped", "skipped_by_policy", "deferred"].includes(result?.status)) await recordOutboundPlayedMarks(media, [target], kv);
         return result;
       }, { shouldDefer });
     });
 
     const results = await Promise.allSettled(jobs);
-    let summary = summarizeResults(targets, results, policyStates);
+    let summary = summarizePlaystateResults(targets, results, policyStates);
 
     console.log("Sync playstate dispatch completed", {
       source: media.source,
@@ -1071,6 +1101,7 @@ export async function syncCanonicalPlaystate(media, config, kv, state = "watched
   lane = "sync",
   trackDispatch = true,
   includeTrackers = true,
+  catalogCache = null,
 } = {}) {
   const canonicalMedia = {
     ...media,
@@ -1090,9 +1121,9 @@ export async function syncCanonicalPlaystate(media, config, kv, state = "watched
     syncIntent: normalizeWatchSyncIntent(media?.syncIntent ?? media?.sync_intent) || "historical",
   };
   if (String(state).toLowerCase() === "unwatched" || String(state).toLowerCase() === "unplayed") {
-    return syncMediaUnplayedPlaystate(canonicalMedia, config, kv, { lane, trackDispatch, includeTrackers });
+    return syncMediaUnplayedPlaystate(canonicalMedia, config, kv, { lane, trackDispatch, includeTrackers, catalogCache });
   }
-  return syncMediaPlaystate(canonicalMedia, config, kv, { lane, trackDispatch, includeTrackers });
+  return syncMediaPlaystate(canonicalMedia, config, kv, { lane, trackDispatch, includeTrackers, catalogCache });
 }
 
 // Force Sync can defer this cloud dispatch until every local media-server
@@ -1130,6 +1161,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
   lane = "sync",
   includeTrackers = true,
   shouldDefer = null,
+  catalogCache = null,
 } = {}) {
   if (media?.localOnly || media?.source === "plex_personal_media") {
     return { skipped: true, status: "skipped", details: "Plex Personal Media is stored only in Plekt.", targetStates: [], results: [] };
@@ -1197,25 +1229,29 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer watched state took precedence" };
         }
-        const progressClearError = await clientProgressFor(target, config, { ...media, positionMs: 0 }, lane)().then(() => "", (error) => {
-          console.log(`Resume progress clear on ${targetScopeKey(target)} during unwatch failed (non-fatal)`, error.message);
-          return error.message;
-        });
+        // Silo's UserDataSaved(TogglePlayed, played: false) clears resume state directly;
+        // sending PlaybackStop(0) first would collide on Silo's same-second event watermark.
+        const progressClearError = resolveTargetConfig(target, config).provider === "silo"
+          ? ""
+          : await clientProgressFor(target, config, { ...media, positionMs: 0 }, lane, { catalogCache })().then(() => "", (error) => {
+            console.log(`Resume progress clear on ${targetScopeKey(target)} during unwatch failed (non-fatal)`, error.message);
+            return error.message;
+          });
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer watched state took precedence" };
         }
 
-        const result = await clientUnplayedFor(target, config, media, lane)();
+        const result = await clientUnplayedFor(target, config, media, lane, { catalogCache })();
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer watched state took precedence" };
         }
-        if (result?.status !== "not_found") await recordOutboundUnplayedMarks(media, [target], kv);
+        if (!["not_found", "skipped", "skipped_by_policy", "deferred"].includes(result?.status)) await recordOutboundUnplayedMarks(media, [target], kv);
         return progressClearError ? { ...result, progressClearError } : result;
       }, { shouldDefer });
     });
 
     const results = await Promise.allSettled(jobs);
-    let summary = summarizeResults(targets, results);
+    let summary = summarizePlaystateResults(targets, results);
     if (await shouldDefer?.()) summary = { ...summary, ...deferredDispatchSummary("A newer watched state took precedence during unplayed dispatch"), targetStates: summary.targetStates || [], results };
     console.log("Sync unplayed dispatch completed", {
       source: media.source,
@@ -1233,7 +1269,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
   }
 }
 
-export async function syncMediaProgress(media, config, kv, { lane = "sync" } = {}) {
+export async function syncMediaProgress(media, config, kv, { lane = "sync", catalogCache = null } = {}) {
   if (restoreBlocksSync(media)) return deferredDispatchSummary("Paused while an authoritative watch-history restore is running");
   if (!shouldSyncResumeProgress(media)) {
     console.log("Sync progress skipped: resume payload is not actionable", {
@@ -1304,7 +1340,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync" } = {
       await recordOutboundProgressMarks(media, [target], kv);
       if (restoreBlocksSync(media) || await leaseShouldDefer()) return { status: "skipped", detail: "A newer played-state write took precedence" };
 
-      const result = await clientProgressFor(target, config, media, lane, { protectNewerView: true })();
+      const result = await clientProgressFor(target, config, media, lane, { protectNewerView: true, catalogCache })();
       if (restoreBlocksSync(media)) return { status: "deferred", deferred: true, detail: "Paused while an authoritative watch-history restore is running" };
       return result;
     });

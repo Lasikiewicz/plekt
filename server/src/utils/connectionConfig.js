@@ -5,10 +5,40 @@ import { normalizeSyncRoles, normalizeAuthority, serverSyncRoles } from "./syncR
 import { normalizeLibraryMonitoringProvider } from "./librarySelection.js";
 import { normalizePlexHistoricalWatchedSync, plexHistoricalWatchedSyncDefault } from "./tuning.js";
 import { plexRolesByConnectionId } from "./plexAccountLayout.js";
+import { SILO_CAPABILITIES } from "./siloClient.js";
 
-export const MEDIA_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin"]);
+export const MEDIA_PROVIDERS = Object.freeze(["plex", "emby", "jellyfin", "silo"]);
 export const PACING_PROFILES = Object.freeze(["gentle", "standard", "fast"]);
 export const RATING_SYNC_DIRECTIONS = Object.freeze(["off", "send", "receive", "bidirectional"]);
+
+const DEFAULT_SERVER_CAPABILITIES = Object.freeze({
+  watchedSync: true,
+  playlists: true,
+  episodeRatings: true,
+  movieRatings: true,
+  showRatings: true,
+  watchlist: false,
+  webhooks: true,
+  historicalWatchedSync: false,
+  supportsMonitoringKey: false,
+  supportsMultiProfilePerServer: false,
+});
+
+export const PROVIDER_CAPABILITIES = Object.freeze({
+  plex: Object.freeze({ ...DEFAULT_SERVER_CAPABILITIES, watchlist: true, historicalWatchedSync: true }),
+  emby: Object.freeze({ ...DEFAULT_SERVER_CAPABILITIES }),
+  jellyfin: Object.freeze({ ...DEFAULT_SERVER_CAPABILITIES }),
+  silo: SILO_CAPABILITIES,
+});
+
+export function providerCapabilities(provider = "") {
+  const normalized = cleanString(provider).toLowerCase();
+  return PROVIDER_CAPABILITIES[normalized] || null;
+}
+
+export function providerSupportsWatchedSync(provider = "") {
+  return Boolean(providerCapabilities(provider)?.watchedSync);
+}
 
 function cleanString(value = "") {
   return String(value ?? "").trim();
@@ -55,6 +85,31 @@ export function normalizeConnectionEntry(raw = {}, { providerHint = "", serverOw
     ? input.serverOwned
     : (typeof serverOwned === "boolean" ? serverOwned : null);
 
+  const monitoringViaPrimaryKey = provider === "silo" && Boolean(input.monitoringViaPrimaryKey);
+  const hasSeparateMonitoringKey = provider === "silo"
+    && Boolean(input.hasSeparateMonitoringKey ?? (input.hasMonitoringKey && !monitoringViaPrimaryKey));
+  const allowedLibraryIds = provider === "silo" && Array.isArray(input.allowedLibraryIds)
+    ? [...new Set(input.allowedLibraryIds.map(cleanString).filter(Boolean))]
+    : [];
+  const libraryRestrictionsEnabled = provider === "silo" && Boolean(input.libraryRestrictionsEnabled);
+  const siloMeta = provider === "silo"
+    ? {
+        accountId: cleanString(input.accountId),
+        siloHouseholdLink: input.siloHouseholdLink === true,
+        siloAdminConnectionId: cleanString(input.siloAdminConnectionId),
+        ...(typeof input.siloLinkedConnectionOwned === "boolean" ? { siloLinkedConnectionOwned: input.siloLinkedConnectionOwned } : {}),
+        profileId: cleanString(input.profileId || input.remoteUserId),
+        profileName: cleanString(input.profileName || input.remoteUsername),
+        serverVersion: cleanString(input.serverVersion),
+        apiMajor: Number.isFinite(Number(input.apiMajor)) && Number(input.apiMajor) > 0 ? Math.trunc(Number(input.apiMajor)) : null,
+        hasMonitoringKey: Boolean(hasSeparateMonitoringKey || monitoringViaPrimaryKey),
+        hasSeparateMonitoringKey,
+        monitoringViaPrimaryKey,
+        libraryRestrictionsEnabled,
+        allowedLibraryIds,
+      }
+    : null;
+
   return {
     connectionId,
     provider,
@@ -74,6 +129,7 @@ export function normalizeConnectionEntry(raw = {}, { providerHint = "", serverOw
       ? normalizeLibraryMonitoringProvider(input.libraryMonitoring)
       : null,
     forceSyncEnabled: typeof input.forceSyncEnabled === "boolean" ? input.forceSyncEnabled : true,
+    ...(siloMeta || {}),
   };
 }
 
@@ -237,11 +293,16 @@ export function stripRuntimeConnectionSecrets(connections = {}) {
   return normalizeConnectionsMap(connections);
 }
 
-function runtimeCredentialsForActive(conn, config, isPrimary) {
+function runtimeCredentialsForActive(conn, config, isPrimary, normalized = null) {
   const provider = conn.provider;
   const legacySection = config?.[provider] || {};
   const token = provider === "plex" ? String(conn.serverCredential || conn.credential || "") : "";
   const apiKey = provider !== "plex" ? String(conn.credential || "") : "";
+  const separateMonitoringKey = provider === "silo" ? String(conn.serverCredential || "") : "";
+  const monitoringViaPrimaryKey = provider === "silo" && !separateMonitoringKey && Boolean(apiKey) && Boolean(normalized?.monitoringViaPrimaryKey);
+  const monitoringApiKey = provider === "silo"
+    ? (separateMonitoringKey || (monitoringViaPrimaryKey ? apiKey : ""))
+    : "";
   return {
     baseUrl: String(conn.baseUrl || "").replace(/\/+$/, ""),
     ...(provider === "plex"
@@ -250,10 +311,33 @@ function runtimeCredentialsForActive(conn, config, isPrimary) {
           username: String(conn.remoteUsername || ""),
           clientIdentifier: String(conn.clientIdentifier || (isPrimary ? legacySection.clientIdentifier : "") || ""),
         }
-      : {
-          apiKey,
-          userId: String(conn.remoteUserId || ""),
-        }),
+      : provider === "silo"
+        ? {
+            apiKey,
+            monitoringApiKey,
+            hasApiKey: Boolean(apiKey),
+            hasSeparateMonitoringKey: Boolean(separateMonitoringKey),
+            monitoringViaPrimaryKey,
+            hasMonitoringKey: Boolean(monitoringApiKey),
+            userId: String(conn.remoteUserId || ""),
+            profileId: String(conn.remoteUserId || ""),
+            profileName: String(conn.remoteUsername || ""),
+            writebackConfigured: Boolean(conn.writebackConfigured),
+            writebackMode: conn.writebackMode || null,
+            writebackWebhookConnectionId: conn.writebackWebhookConnectionId || null,
+            writebackExternalUserId: conn.writebackExternalUserId || null,
+            writebackProvisionedAt: conn.writebackProvisionedAt || null,
+            writebackLastVerifiedAt: conn.writebackLastVerifiedAt || null,
+            writebackLastError: conn.writebackLastError || null,
+            allowedLibraryIds: Array.isArray(normalized?.allowedLibraryIds)
+              ? normalized.allowedLibraryIds
+              : (Array.isArray(conn.allowedLibraryIds) ? conn.allowedLibraryIds : []),
+            libraryRestrictionsEnabled: Boolean(normalized?.libraryRestrictionsEnabled ?? conn.libraryRestrictionsEnabled),
+          }
+        : {
+            apiKey,
+            userId: String(conn.remoteUserId || ""),
+          }),
     credential: String(conn.credential || ""),
     serverCredential: String(conn.serverCredential || ""),
     remoteUserId: String(conn.remoteUserId || ""),
@@ -350,7 +434,7 @@ export function hydrateRuntimeConnections(config = {}, { activeConnections = [],
 
     hydrated[conn.id] = {
       ...normalized,
-      ...runtimeCredentialsForActive(conn, config, isPrimary),
+      ...runtimeCredentialsForActive(conn, config, isPrimary, normalized),
     };
   }
 
@@ -452,8 +536,37 @@ export function publicConnectionsConfig(config = {}, activeConnections = []) {
     } else {
       const status = String(active?.status || raw?.status || "connected");
       const baseUrl = String(active?.baseUrl || "").replace(/\/+$/, "");
+      const siloHasApiKey = provider === "silo" ? Boolean(active ? active.hasCredential : (raw?.hasApiKey ?? raw?.configured)) : false;
+      const siloHasSeparateMonitoringKey = provider === "silo"
+        ? Boolean(active ? active.hasServerCredential : (raw?.hasSeparateMonitoringKey ?? baseEntry.hasSeparateMonitoringKey))
+        : false;
+      const siloMonitoringViaPrimaryKey = provider === "silo"
+        ? Boolean(!siloHasSeparateMonitoringKey && siloHasApiKey && (raw?.monitoringViaPrimaryKey ?? baseEntry.monitoringViaPrimaryKey))
+        : false;
+      const siloWbSource = provider === "silo"
+        ? (active && Object.prototype.hasOwnProperty.call(active, "writebackConfigured") ? active : raw)
+        : null;
+      const siloPublic = provider === "silo"
+        ? {
+            hasApiKey: siloHasApiKey,
+            hasSeparateMonitoringKey: siloHasSeparateMonitoringKey,
+            monitoringViaPrimaryKey: siloMonitoringViaPrimaryKey,
+            hasMonitoringKey: Boolean(raw?.hasInheritedSiloMonitoringKey || siloHasSeparateMonitoringKey || siloMonitoringViaPrimaryKey),
+            profileId: baseEntry.profileId || String(active?.remoteUserId || raw?.remoteUserId || ""),
+            profileName: baseEntry.profileName || String(active?.remoteUsername || raw?.remoteUsername || ""),
+            writebackConfigured: Boolean(siloWbSource?.writebackConfigured),
+            writebackMode: siloWbSource?.writebackMode || null,
+            writebackWebhookConnectionId: siloWbSource?.writebackWebhookConnectionId || null,
+            writebackExternalUserId: siloWbSource?.writebackExternalUserId || null,
+            writebackProvisionedAt: siloWbSource?.writebackProvisionedAt || null,
+            writebackLastVerifiedAt: siloWbSource?.writebackLastVerifiedAt || null,
+            writebackLastError: siloWbSource?.writebackLastError || null,
+            capabilities: SILO_CAPABILITIES,
+          }
+        : {};
       result[id] = {
         ...baseEntry,
+        ...siloPublic,
         configured: Boolean(active ? (active.status !== "disabled" && active.baseUrl) : raw?.configured),
         status,
         baseUrl,
@@ -483,7 +596,8 @@ function connectionHasCredentials(conn = {}) {
   const baseUrl = String(conn.baseUrl || "").replace(/\/+$/, "");
   if (!baseUrl) return false;
   if (conn.provider === "plex") return Boolean(cleanString(conn.token || conn.serverCredential || conn.credential));
-  return Boolean(cleanString(conn.apiKey || conn.credential) && cleanString(conn.userId || conn.remoteUserId));
+  const userId = conn.userId || conn.remoteUserId || (conn.provider === "silo" ? conn.profileId : "");
+  return Boolean(cleanString(conn.apiKey || conn.credential) && cleanString(userId));
 }
 
 /**

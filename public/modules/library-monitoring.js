@@ -6,8 +6,8 @@ import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.0";
 import { escapeAttribute, escapeHtml } from "./utils.js?v=2.5.0.0.0";
 import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.5.0.0.0";
 
-const PROVIDERS = ["plex", "emby", "jellyfin"];
-const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
+const PROVIDERS = ["plex", "emby", "jellyfin", "silo"];
+const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
 
 const discoveryCache = new Map();
 const draftSelection = new Map();
@@ -112,6 +112,75 @@ export function renderLibrarySelectionBanner(config = state.savedConfig) {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
   }
+}
+
+export function formatManualWatchReviewBlockCopy(block = {}) {
+  const label = PROVIDER_LABELS[String(block.provider || "").toLowerCase()] || "media server";
+  const article = /^[aeiou]/i.test(label) ? "an" : "a";
+  const count = Math.max(Number(block.affectedCount) || 0, 0);
+  const countLabel = count === 1 ? "1 item" : `${count} items`;
+  const status = String(block.status || "").trim();
+
+  if (status === "server_mismatch") {
+    return {
+      title: `Confirm and Dismiss will fail for ${countLabel} from ${label}`,
+      text: `These reviews came from ${article} ${label} server that no longer matches the libraries Plekt is monitoring (the connection changed, was replaced, or is no longer active). Open Settings → Media Servers, refresh that server's library list, select the libraries to monitor, then try Confirm or Dismiss again. You can also remove a blocked review here; removing it clears the review without changing watch state.`,
+    };
+  }
+  if (status === "provider_disabled") {
+    return {
+      title: `Confirm and Dismiss will fail for ${countLabel} from ${label}`,
+      text: `The ${label} connection these reviews came from is disabled. Re-enable it or select libraries on the active ${label} server in Settings → Media Servers, then try Confirm or Dismiss again. You can also remove a blocked review here; removing it clears the review without changing watch state.`,
+    };
+  }
+  if (status === "not_configured") {
+    return {
+      title: `Confirm and Dismiss will fail until ${label} libraries are selected`,
+      text: `${countLabel} waiting here ${count === 1 ? "needs" : "need"} monitored ${label} libraries before Plekt can save a decision. Open Settings → Media Servers, select the libraries to monitor, then try Confirm or Dismiss again.`,
+    };
+  }
+  return {
+    title: `Confirm and Dismiss may fail for ${countLabel} from ${label}`,
+    text: `${block.reason || block.diagnostic || `Library monitoring is blocking decisions for ${label}.`} Open Settings → Media Servers to fix monitoring, then try again.`,
+  };
+}
+
+function bindMediaServersBannerLink(link) {
+  if (!link) return;
+  link.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    window.history.pushState({}, "", "/settings/media-servers");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+}
+
+export function renderManualWatchReviewDecisionBanner(blocks = state.manualWatchReviewDecisionBlocks) {
+  const banner = document.querySelector("#manualWatchReviewDecisionBanner");
+  if (!banner) return;
+  const list = Array.isArray(blocks) ? blocks.filter((block) => block && block.status) : [];
+  if (!state.token || !list.length) {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+    banner.hidden = true;
+    return;
+  }
+
+  banner.hidden = false;
+  banner.classList.remove("hidden");
+  banner.innerHTML = list.map((block) => {
+    const copy = formatManualWatchReviewBlockCopy(block);
+    return `
+      <div class="library-selection-banner manual-watch-review-decision-banner" role="status">
+        <div class="library-selection-banner-copy">
+          <strong class="library-selection-banner-title">${escapeHtml(copy.title)}</strong>
+          <span class="library-selection-banner-text">${escapeHtml(copy.text)}</span>
+        </div>
+        <a class="button-primary library-selection-banner-link" href="/settings/media-servers">Open Media Servers</a>
+      </div>
+    `;
+  }).join("");
+  banner.querySelectorAll(".library-selection-banner-link").forEach(bindMediaServersBannerLink);
 }
 
 const EMPTY_MONITORING = Object.freeze({

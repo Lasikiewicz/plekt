@@ -7,7 +7,9 @@ import { isUpNextSeedDeviceId } from "./embyClient.js";
 import { decodeHtmlEntities } from "./parsers.js";
 import { watchedThresholdPercent } from "./tuning.js";
 import { resolveSeriesIds } from "./seriesIdentity.js";
-import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
+import { resolveItemLibraryMembership } from "./librarySelection.js";
+import { getProviderLibrarySelection } from "./librarySelection.js";
+import { fetchSiloCatalogItemDetail, fetchSiloCatalogItemMembership, fetchSiloLiveSessions } from "./siloSyncClient.js";
 import { createPerUserState } from "./perUserState.js";
 import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { getPlexWsSessionsForConnection, markPlexConnectionNoSessionsApi, plexConnectionUsesWsSessions } from "./plexWsSessions.js";
@@ -742,6 +744,240 @@ async function fetchEmbySessionsForConnection(config, embyConn) {
   return { sessions: await withEpisodeSeriesIds(monitored, "emby", embyConn), ok: true };
 }
 
+const siloSessionDetailCacheByUser = createPerUserState(() => new Map());
+const SILO_DETAIL_CACHE_TTL_MS = 10 * 60 * 1000;
+const SILO_DETAIL_CACHE_MAX_ENTRIES = 500;
+
+export function siloConnectionHasMonitoringKey(conn = {}) {
+  if (!conn || typeof conn !== "object") return false;
+  const profileKey = String(conn.apiKey || conn.credential || "").trim();
+  return Boolean(String(
+    conn.monitoringApiKey
+      || conn.serverCredential
+      || (conn.monitoringViaPrimaryKey ? profileKey : "")
+      || "",
+  ).trim());
+}
+
+function getCachedSiloDetail(cache, key, now = Date.now()) {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (now - entry.cachedAt > SILO_DETAIL_CACHE_TTL_MS) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.item;
+}
+
+function setCachedSiloDetail(cache, key, item, now = Date.now()) {
+  if (cache.size >= SILO_DETAIL_CACHE_MAX_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, { item, cachedAt: now });
+  return item;
+}
+
+function normalizeSiloLiveMediaType(raw = {}) {
+  const value = String(raw?.media_type ?? raw?.mediaType ?? "").trim().toLowerCase();
+  if (value === "episode" || value === "tv_episode" || value === "show_episode") return "episode";
+  if (value === "movie" || value === "film") return "movie";
+  if (raw?.season_number != null && raw?.episode_number != null) return "episode";
+  return "";
+}
+
+function extractSiloIdsFromDetail(detail = {}, { seriesOnly = false } = {}) {
+  if (!detail || typeof detail !== "object") return {};
+  if (seriesOnly) {
+    return {
+      imdb: detail.series_imdb_id || detail.seriesImdbId || undefined,
+      tmdb: detail.series_tmdb_id != null ? String(detail.series_tmdb_id) : (detail.seriesTmdbId != null ? String(detail.seriesTmdbId) : undefined),
+      tvdb: detail.series_tvdb_id != null ? String(detail.series_tvdb_id) : (detail.seriesTvdbId != null ? String(detail.seriesTvdbId) : undefined),
+    };
+  }
+  const nested = (detail.provider_ids && typeof detail.provider_ids === "object")
+    ? detail.provider_ids
+    : ((detail.providerIds && typeof detail.providerIds === "object") ? detail.providerIds : {});
+  return {
+    imdb: detail.imdb_id || detail.imdbId || nested.imdb || nested.Imdb || undefined,
+    tmdb: (detail.tmdb_id ?? detail.tmdbId ?? nested.tmdb ?? nested.Tmdb) != null ? String(detail.tmdb_id ?? detail.tmdbId ?? nested.tmdb ?? nested.Tmdb) : undefined,
+    tvdb: (detail.tvdb_id ?? detail.tvdbId ?? nested.tvdb ?? nested.Tvdb) != null ? String(detail.tvdb_id ?? detail.tvdbId ?? nested.tvdb ?? nested.Tvdb) : undefined,
+  };
+}
+
+async function resolveSiloSessionMetadata(row = {}, siloConn = {}, { now = Date.now(), selectedLibraryIds = [] } = {}) {
+  const mediaId = String(row.media_item_id || row.mediaItemId || "").trim();
+  const mediaFileId = String(row.media_file_id || row.mediaFileId || "").trim();
+  const baseUrl = trimTrailingSlash(siloConn?.baseUrl || "");
+  const profileApiKey = String(siloConn?.apiKey || siloConn?.credential || "").trim();
+  const monitoringApiKey = String(siloConn?.monitoringApiKey || siloConn?.serverCredential || (siloConn?.monitoringViaPrimaryKey ? profileApiKey : "") || "").trim();
+  const catalogKey = profileApiKey || monitoringApiKey;
+  const profileId = String(siloConn?.profileId || siloConn?.userId || siloConn?.remoteUserId || "").trim();
+  const connId = String(siloConn?.connectionId || "legacy:silo").trim();
+  if (!mediaId || !baseUrl || !catalogKey) return { detail: null, series: null, libraryId: "" };
+
+  const cache = siloSessionDetailCacheByUser();
+  const membershipKey = `m|${connId}|${profileApiKey ? profileId : ""}|${mediaId}|${mediaFileId}|${selectedLibraryIds.join(",")}`;
+  let membership = getCachedSiloDetail(cache, membershipKey, now);
+  if (membership === null) {
+    try {
+      membership = await fetchSiloCatalogItemMembership({
+        baseUrl,
+        apiKey: catalogKey,
+        profileId: profileApiKey ? profileId : "",
+        contentId: mediaId,
+        mediaFileId,
+        selectedLibraryIds,
+        searchTitle: String(row.series_title || row.media_title || "").trim(),
+        lane: "interactive",
+      });
+      if (membership?.item || membership?.libraryId) {
+        setCachedSiloDetail(cache, membershipKey, membership, now);
+      }
+    } catch {
+      membership = { item: null, libraryId: "", libraryIds: [] };
+    }
+  }
+
+  const readCachedItem = async (contentId) => {
+    const cacheKey = `d|${connId}|${profileApiKey ? profileId : ""}|${contentId}`;
+    const cached = getCachedSiloDetail(cache, cacheKey, now);
+    if (cached !== null) return cached;
+    try {
+      const res = await fetchSiloCatalogItemDetail({
+        baseUrl,
+        apiKey: catalogKey,
+        profileId: profileApiKey ? profileId : "",
+        contentId,
+        lane: "interactive",
+      });
+      const item = res?.item || null;
+      if (item) setCachedSiloDetail(cache, cacheKey, item, now);
+      return item;
+    } catch {
+      return null;
+    }
+  };
+
+  let detail = membership?.item || null;
+  if (!detail) detail = await readCachedItem(mediaId);
+  const seriesId = String(detail?.series_id ?? detail?.seriesId ?? "").trim();
+  let series = null;
+  if (seriesId) {
+    const seriesMembership = await fetchSiloCatalogItemMembership({
+      baseUrl,
+      apiKey: catalogKey,
+      profileId: profileApiKey ? profileId : "",
+      contentId: seriesId,
+      selectedLibraryIds,
+      searchTitle: String(row.series_title || detail?.series_title || "").trim(),
+      lane: "interactive",
+    }).catch(() => null);
+    series = seriesMembership?.item || await readCachedItem(seriesId);
+  }
+  const directLibId = String(row.library_id ?? row.libraryId ?? detail?.library_id ?? detail?.libraryId ?? "").trim();
+  return {
+    detail,
+    series,
+    libraryId: String(membership?.libraryId || directLibId || "").trim(),
+  };
+}
+
+async function fetchSiloSessionsForConnection(config, siloConn, { now = Date.now() } = {}) {
+  const baseUrl = trimTrailingSlash(siloConn?.baseUrl || "");
+  const profileApiKey = String(siloConn?.apiKey || siloConn?.credential || "").trim();
+  const monitoringApiKey = String(siloConn?.monitoringApiKey || siloConn?.serverCredential || (siloConn?.monitoringViaPrimaryKey ? profileApiKey : "") || "").trim();
+  if (!baseUrl || (!profileApiKey && !monitoringApiKey)) return { sessions: [], ok: true };
+  const selection = sessionLibrarySelection(config, "silo", siloConn);
+  if (sessionLibraryEnforced(config, "silo", siloConn) && !selection.hasSelectedLibraries) {
+    return { sessions: [], ok: true };
+  }
+
+  const profileId = String(siloConn?.profileId || siloConn?.userId || siloConn?.remoteUserId || "").trim();
+  const accountId = String(siloConn?.accountId || "").trim();
+  let res;
+  try {
+    res = await fetchSiloLiveSessions({
+      baseUrl,
+      apiKey: profileApiKey,
+      monitoringApiKey,
+      profileId,
+      accountId,
+      lane: "interactive",
+    });
+  } catch (error) {
+    return { sessions: [], ok: false, error: error?.message || "Silo live session request failed" };
+  }
+  if (res.forbidden) return { sessions: [], ok: true, forbidden: true };
+
+  const rawSessions = Array.isArray(res.items) ? res.items : [];
+  const normalized = [];
+  for (const row of rawSessions) {
+    const mediaType = normalizeSiloLiveMediaType(row);
+    if (!mediaType) continue;
+    const mediaId = String(row.media_item_id || row.mediaItemId || "").trim();
+    const sessionId = String(row.session_id || row.id || mediaId || "").trim();
+    if (!sessionId && !mediaId) continue;
+
+    const { detail, series, libraryId } = await resolveSiloSessionMetadata(row, siloConn, {
+      now,
+      selectedLibraryIds: selection?.selectedIds || [],
+    });
+    const librarySectionId = String(libraryId || (detail?.library_id ?? detail?.libraryId ?? row.library_id ?? "")).trim();
+    const offsetSeconds = Number(row.position_seconds ?? row.positionSeconds ?? 0);
+    const offsetMs = Number.isFinite(offsetSeconds) && offsetSeconds > 0 ? Math.round(offsetSeconds * 1000) : 0;
+    const durationSeconds = Number(row.file_duration ?? row.duration_seconds ?? detail?.duration_seconds ?? 0);
+    const durationMs = Number.isFinite(durationSeconds) && durationSeconds > 0 ? Math.round(durationSeconds * 1000) : 0;
+    const paused = Boolean(row.is_paused ?? row.isPaused);
+    const season = indexNumberOrNull(row.season_number ?? row.seasonNumber ?? detail?.season_number);
+    const episode = indexNumberOrNull(row.episode_number ?? row.episodeNumber ?? detail?.episode_number);
+    const showTitle = decodeHtmlEntities(row.series_title || detail?.series_title || series?.title || row.media_title || detail?.title || "Unknown Show");
+    const episodeTitle = mediaType === "episode" ? decodeHtmlEntities(row.media_title || detail?.title || "") : "";
+    const movieTitle = decodeHtmlEntities(row.media_title || detail?.title || "Unknown Movie");
+    const seriesIds = extractSiloIdsFromDetail(series || {}, { seriesOnly: false });
+    const flatSeriesIds = extractSiloIdsFromDetail(detail || {}, { seriesOnly: true });
+    const itemIds = extractSiloIdsFromDetail(detail || {}, { seriesOnly: false });
+    const ids = mediaType === "episode"
+      ? {
+          imdb: seriesIds.imdb || flatSeriesIds.imdb || undefined,
+          tmdb: seriesIds.tmdb || flatSeriesIds.tmdb || undefined,
+          tvdb: seriesIds.tvdb || flatSeriesIds.tvdb || undefined,
+        }
+      : itemIds;
+
+    normalized.push(stampSessionConnection({
+      source: "silo",
+      sessionId,
+      mediaId,
+      librarySectionId,
+      rawType: String(row.media_type || mediaType),
+      title: mediaType === "episode" ? formatEpisodeTitle(showTitle, season, episode) : movieTitle,
+      ...(mediaType === "episode" ? { showTitle } : {}),
+      mediaType,
+      offsetMs,
+      durationMs,
+      progress: progressPercent(offsetMs, durationMs),
+      playbackState: paused ? "paused" : "playing",
+      paused,
+      season,
+      episode,
+      episodeTitle,
+      seriesItemId: mediaType === "episode" ? String(detail?.series_id ?? detail?.seriesId ?? "") : "",
+      posterUrl: String(row.poster_url || row.posterUrl || "").trim(),
+      ids,
+      client: {
+        deviceName: String(row.client_label || row.client_name || row.device_platform || "").trim(),
+        deviceId: String(row.device_id || "").trim(),
+        userName: String(row.profile_name || row.username || siloConn?.profileName || "").trim(),
+      },
+      raw: row,
+    }, "silo", siloConn));
+  }
+
+  const monitored = await filterMonitoredSessions("silo", config, normalized, siloConn);
+  return { sessions: monitored, ok: true };
+}
+
 async function fetchJellyfinSessionsForConnection(config, jfConn) {
   const baseUrl = trimTrailingSlash(jfConn?.baseUrl || "");
   if (!baseUrl || !jellyfinCredential(jfConn)) return { sessions: [], ok: true };
@@ -897,6 +1133,20 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
         { now, failedConnections, skippedBackoffConnections },
       );
       return { provider: "jellyfin", connectionId: conn.connectionId, ...res };
+    })());
+  }
+
+  for (const conn of effectiveConnectionsForSessions(config, "silo")) {
+    if (skipConnection("silo", conn)) continue;
+    totalConfiguredConnections += 1;
+    tasks.push((async () => {
+      const res = await pollConnectionWithBackoff(
+        "silo",
+        conn,
+        () => fetchSiloSessionsForConnection(config, conn, { now }),
+        { now, failedConnections, skippedBackoffConnections },
+      );
+      return { provider: "silo", connectionId: conn.connectionId, ...res };
     })());
   }
 

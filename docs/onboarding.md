@@ -55,15 +55,15 @@ any depth, keeps its chevron at the right, and named services show their icons, 
 
 - **Media servers** - each connected server is a collapsible card laid out like Settings →
   Media Servers: the same summary, and the same editor when opened (display name, sync role,
-  libraries, Seerr check and the other per-server options). Set up or add a Plex, Emby or
-  Jellyfin server with the same connect-and-test modal. Plex takes one server per Plex
+  libraries, Seerr check and the other per-server options). Set up or add a Plex, Emby,
+  Jellyfin or Silo server with the same connect-and-test controls. Plex takes one server per Plex
   account, so the **+ Add another Plex server** button is hidden once a Plex server is connected
-  (shared Plex libraries are added inside that server's card); Emby and Jellyfin keep theirs. No
+  (shared Plex libraries are added inside that server's card); Emby, Jellyfin and Silo keep theirs. No
   server is actually required - Plekt also works from manually marking titles watched (via
   search), so this step can be skipped like any other optional one. Each card's **Monitored libraries** checklist saves each tick
   straight away (no Save button), and Continue stays disabled until every connected server has
-  at least one saved library, because server imports only read selected libraries. A tested
-  server also offers **Import watched status from** its name; that choice starts when you press
+  at least one saved library, because server imports only read selected libraries. Tested Plex,
+  Emby and Jellyfin servers offer **Import watched status from** their name; that choice starts when you press
   Continue on **Import & sync**. The app-wide "No libraries selected" banner is hidden while
   the wizard is open. The card editor leaves out the Plugin & webhook section, which lives on
   the Plugins step.
@@ -105,6 +105,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   administrator's Open view of a user) only Netflix is offered: Tautulli belongs to the
   administrator, and a linked user's Plex history already came through it at Settings →
   Users → Add from server.
+  For a tested Silo connection, open its watch-history preview on this step. Review the rows
+  and commit the import before continuing if you want those watches included in initial sync.
 - **Tracker baseline imports** - same idea, using each provider's first-sync path
   once a connection's baseline snapshot isn't complete yet. An import is only
   started by an explicit onboarding choice, an import request for a newly connected
@@ -126,7 +128,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Sync → Sync Tuning. These choices are saved together when continuing past the step
   and remain editable in Settings → Sync → Sync Tuning.
 - **Initial sync** - Continue on **Import & sync** arms one add-only outward pass
-  after all selected tracker/server imports and active Tautulli/Netflix commits finish.
+  after all selected tracker/server imports and active Silo, Tautulli and Netflix commits finish.
   Failed imports wait for retry or an explicit skip; uncommitted previews are skipped.
   Each connected writable tracker or media server receives only missing watches,
   once per item at its earliest Plekt date. Existing watches and dates are preserved;

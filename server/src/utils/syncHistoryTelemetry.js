@@ -1,8 +1,8 @@
 // Sync history rows, structured per-connection dispatch telemetry, and text serialization.
 import { provenanceTelemetryLines } from "./watchProvenance.js";
 
-const VALID_TARGET_PROVIDERS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl"]);
-const TARGET_LINE_RE = /^(Target\s+)?(plex|emby|jellyfin|trakt|simkl)(?:\s+\[([^\]]+)\])?(?:\s+(progress))?\s+status:\s*(.+)$/i;
+const VALID_TARGET_PROVIDERS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl", "silo"]);
+const TARGET_LINE_RE = /^(Target\s+)?(plex|emby|jellyfin|trakt|simkl|silo)(?:\s+\[([^\]]+)\])?(?:\s+(progress))?\s+status:\s*(.+)$/i;
 const SYNCED_TARGET_STATUSES = new Set(["success", "fulfilled", "loop", "skipped"]);
 const FULFILLED_TARGET_STATUSES = new Set(["success", "fulfilled"]);
 const FAILURE_TARGET_STATUSES = new Set(["error", "failed"]);
@@ -249,11 +249,11 @@ function parseLegacyTelemetryText(rawText = "") {
     if (!parsed.details) parsed.details = text.trim();
   }
 
-  parsed.settled = parsed.status === "skipped" && (
+  parsed.settled = parsed.status === "settled" || (parsed.status === "skipped" && (
     /not re-propagated/i.test(text)
     || (parsed.loopCheck.toLowerCase().includes("skipped")
       && /(historical\s+(?:play|watch)?\s*import|additional watch date)/i.test(text))
-  );
+  ));
 
   return createDispatchTelemetry(parsed);
 }

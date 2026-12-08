@@ -1,7 +1,7 @@
 // Per-connection sync target routing, scope-key builders, and result summarization.
 // Keeps multi-server connection routing and key scoping out of syncOrchestrator.js.
 import { canReceiveState, canSendState } from "./syncRoles.js";
-import { MEDIA_PROVIDERS, listEffectiveServerConnections } from "./connectionConfig.js";
+import { MEDIA_PROVIDERS, listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
 import { canonicalShowTitleKey, canonicalTitleKey, showTitleFrom } from "./dataRepo.js";
 import { PLEX_ALREADY_MATCHING_DETAIL, TARGET_DECISIONS } from "./watchSyncPolicy.js";
@@ -137,10 +137,13 @@ function providerEnabledInConfig(config, platform, stateType, isRestore) {
     return connections.some(([id, entry]) => (
       !entry.disabled
       && entry.status !== "disabled"
+      && (platform !== "silo" || entry.writebackConfigured === true)
       && (isRestore || canReceiveState(config, cleanText(entry.connectionId || id), stateType))
     ));
   }
-  return !config?.[platform]?.disabled && (isRestore || canReceiveState(config, platform, stateType));
+  return !config?.[platform]?.disabled
+    && (platform !== "silo" || config?.silo?.writebackConfigured === true)
+    && (isRestore || canReceiveState(config, platform, stateType));
 }
 
 /**
@@ -155,12 +158,12 @@ export function getTargetsForSource(source = "manual", config = {}, stateType = 
     // A restore is an explicit authoritative projection. It must not inherit
     // a normal server's source/destination role and silently omit the very
     // app it is meant to repair.
-    return MEDIA_PROVIDERS.filter((platform) => providerEnabledInConfig(config, platform, stateType, true));
+    return MEDIA_PROVIDERS.filter((platform) => providerSupportsWatchedSync(platform) && providerEnabledInConfig(config, platform, stateType, true));
   }
   const srcProvider = sourceMediaProvider(baseSource);
   const candidates = srcProvider
-    ? MEDIA_PROVIDERS.filter((platform) => platform !== srcProvider)
-    : [...MEDIA_PROVIDERS];
+    ? MEDIA_PROVIDERS.filter((platform) => platform !== srcProvider && providerSupportsWatchedSync(platform))
+    : MEDIA_PROVIDERS.filter((platform) => providerSupportsWatchedSync(platform));
   return candidates.filter((platform) => providerEnabledInConfig(config, platform, stateType, false));
 }
 
@@ -194,9 +197,7 @@ export function getTargetConnectionsForSource(source = "manual", config = {}, st
   const enforceLibraryMonitoring = options?.enforceLibraryMonitoring !== false;
 
   const effective = listEffectiveServerConnections(config, { includeDisabled: false });
-  const hasMatchingOriginConn = Boolean(
-    originConnectionId && effective.some((c) => c.connectionId === originConnectionId),
-  );
+  const origin = originConnectionId ? effective.find((c) => c.connectionId === originConnectionId) : null;
   const hasMatchingOriginServer = Boolean(
     originServerId && effective.some((c) => (!srcProvider || c.provider === srcProvider) && c.serverId === originServerId),
   );
@@ -204,14 +205,18 @@ export function getTargetConnectionsForSource(source = "manual", config = {}, st
   const descriptors = [];
   for (const conn of effective) {
     const provider = conn.provider;
+    if (!providerSupportsWatchedSync(provider)) continue;
+    if (provider === "silo" && conn.writebackConfigured !== true) continue;
     const isLegacy = Boolean(conn.isLegacy || isLegacyConnectionId(provider, conn.connectionId));
     const connectionId = isLegacy ? "" : cleanText(conn.connectionId);
 
     if (!isRestore && srcProvider) {
       if (originConnectionId || originServerId) {
         if (originConnectionId && conn.connectionId === originConnectionId) continue;
-        if (originServerId && conn.provider === srcProvider && conn.serverId && conn.serverId === originServerId) continue;
-        if (isLegacy && conn.provider === srcProvider && !hasMatchingOriginConn && !hasMatchingOriginServer) continue;
+        if (originServerId && conn.provider === srcProvider && conn.serverId === originServerId) {
+          if (provider !== "silo" || !origin?.profileId || !conn.profileId || conn.profileId === origin.profileId) continue;
+        }
+        if (isLegacy && conn.provider === srcProvider && !origin && !hasMatchingOriginServer) continue;
       } else if (conn.provider === srcProvider) {
         continue;
       }
@@ -310,7 +315,7 @@ export function allSyncDestinationsDisabled(config = {}) {
     ));
     return allConnsDisabled && !anyLegacyEnabled;
   }
-  return MEDIA_PROVIDERS.every((platform) => config?.[platform]?.disabled === true);
+  return MEDIA_PROVIDERS.every((platform) => !providerEnabledInConfig(config, platform, "watched", true));
 }
 
 export function targetStateMetadata(target) {
@@ -567,14 +572,15 @@ export function summarizeProgressResults(targets, results) {
 }
 
 /**
- * Lists libraries across ALL enabled effective server connections (Plex, Emby, Jellyfin)
+ * Lists libraries across ALL enabled effective server connections (Plex, Emby, Jellyfin, Silo)
  * for GET /api/sync/libraries, tagging each library with connectionId/serverId/serverName.
  */
-export async function listAllSyncLibraries(config = {}, { listPlexLibraries, listEmbyLibraries, listJellyfinLibraries } = {}) {
+export async function listAllSyncLibraries(config = {}, { listPlexLibraries, listEmbyLibraries, listJellyfinLibraries, listSiloLibraries } = {}) {
   const listByProvider = {
     plex: listPlexLibraries,
     emby: listEmbyLibraries,
     jellyfin: listJellyfinLibraries,
+    silo: listSiloLibraries,
   };
   const libraries = [];
   const errors = [];

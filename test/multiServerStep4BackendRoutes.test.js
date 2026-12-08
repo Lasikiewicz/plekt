@@ -25,7 +25,7 @@ const {
 } = await import("../server/src/utils/mediaConnectionRepo.js");
 const { clearServerIdentityCache } = await import("../server/src/utils/librarySelection.js");
 const { __resetAppLinkProviderDown, fetchConfiguredAppLinks } = await import("../server/src/routes/admin.js");
-const { clearSeerrMediaStatusCache } = await import("../server/src/utils/mediaAppLinks.js");
+const { clearSeerrMediaStatusCache, fetchConfiguredAppAvailability } = await import("../server/src/utils/mediaAppLinks.js");
 const { requestFingerprint } = await import("../server/src/routes/mediaAuth.js");
 const { createUpstreamTimeoutError } = await import("../server/src/utils/outbound.js");
 
@@ -671,6 +671,20 @@ test("/api/seerr/media-status excludes non-owned server by default and includes 
   assert.equal(sharedSource.serverName, "Friend Plex");
   assert.equal(sharedSource.serverOwned, false);
   assert.equal(sharedSource.available, true);
+});
+
+test("Seerr availability does not count an owned Silo connection as checked", async () => {
+  const config = {
+    connections: {
+      silo: { provider: "silo", configured: true, serverOwned: true, seerrInclude: true },
+    },
+  };
+  assert.deepEqual(await fetchConfiguredAppAvailability(config, { type: "movie", tmdb: "550" }), {
+    checked: false,
+    available: false,
+    available4k: false,
+    sources: [],
+  });
 });
 
 test("POST /api/config saves and validates connections[id] settings for both admin and non-admin users", async (t) => {

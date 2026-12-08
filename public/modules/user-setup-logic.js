@@ -4,12 +4,13 @@
 // line on a user card, and plain messages for the setup routes' error codes.
 // No DOM or network here, so it is unit-tested directly (test/userSetupLogic.test.js).
 
-export const PROVIDER_LABELS = { emby: "Emby", jellyfin: "Jellyfin", plex: "Plex" };
+export const PROVIDER_LABELS = { emby: "Emby", jellyfin: "Jellyfin", plex: "Plex", silo: "Silo" };
 const NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 const NAME_HINT = "Use 2 to 32 letters, numbers, dashes, or underscores, starting with a letter or number.";
 
 export function personKey(person = {}) {
-  return `${person.provider}:${person.serverId}:${person.remoteUserId}`;
+  const account = person.provider === "silo" ? `:${person.remoteAccountId || ""}` : "";
+  return `${person.provider}:${person.serverId}${account}:${person.remoteUserId || person.id || ""}`;
 }
 
 // A Plekt username suggestion from a server user name.
@@ -26,7 +27,7 @@ export function suggestUsername(remoteName) {
 export function personBlockReason(person = {}) {
   if (person.linkedUser) return "linked";
   if (person.ownConnection) return person.provider === "plex" ? "owner" : "own";
-  if (!person.remoteUserId || !person.serverId) return "unknown";
+  if (!(person.remoteUserId || person.id) || !person.serverId) return "unknown";
   return "";
 }
 
@@ -35,6 +36,7 @@ export function personBlockReason(person = {}) {
 export const SERVER_COLUMNS = [
   { key: "emby", title: "Emby" },
   { key: "jellyfin", title: "Jellyfin" },
+  { key: "silo", title: "Silo", provider: "silo" },
   { key: "tautulli", title: "Plex", note: "Brings in their past Plex history. Use Link Plex on their card for new plays." },
 ];
 
@@ -44,7 +46,7 @@ export function buildServerColumns(peoplePayload = {}) {
   const servers = Array.isArray(peoplePayload?.servers) ? peoplePayload.servers : [];
   if (!servers.length) return SERVER_COLUMNS;
   const cols = [];
-  for (const provider of ["emby", "jellyfin"]) {
+  for (const provider of ["emby", "jellyfin", "silo"]) {
     const label = PROVIDER_LABELS[provider] || provider;
     const list = servers.filter((entry) => entry?.provider === provider);
     if (list.length > 1) {
@@ -63,7 +65,8 @@ export function buildServerColumns(peoplePayload = {}) {
       cols.push({ key: provider, title: label, provider });
     }
   }
-  cols.push(SERVER_COLUMNS[2]);
+  if (!cols.some((column) => column.provider === "silo")) cols.push({ key: "silo", title: "Silo", provider: "silo" });
+  cols.push(SERVER_COLUMNS[3]);
   return cols;
 }
 
@@ -191,6 +194,7 @@ export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
     const label = PROVIDER_LABELS[person.provider] || person.provider;
     const sameServerConflict = group.sources.some((source) => (
       source.provider === person.provider
+      && person.provider !== "silo"
       && (!source.serverId || !person.serverId || source.serverId === person.serverId)
     ));
     if (sameServerConflict) {
@@ -202,10 +206,11 @@ export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
       provider: person.provider,
       serverId: person.serverId || "",
       serverName: multiForProvider ? (person.serverName || "") : "",
-      remoteUsername: person.remoteUsername || person.remoteUserId,
+      remoteUsername: person.remoteUsername || person.remoteUserId || person.id,
+      accountName: person.provider === "silo" ? (person.accountName || "") : "",
     });
     if (person.provider === "plex") group.tautulliUserId = String(person.remoteUserId);
-    else group.links.push({ provider: person.provider, serverId: person.serverId, remoteUserId: person.remoteUserId, remoteUsername: person.remoteUsername || "" });
+    else group.links.push({ provider: person.provider, serverId: person.serverId, remoteUserId: person.remoteUserId || person.id, remoteUsername: person.remoteUsername || "", ...(person.provider === "silo" ? { remoteAccountId: person.remoteAccountId || "", profileApiKey: person.profileApiKey || "" } : {}) });
   }
   const users = [];
   const groups = [];
@@ -221,7 +226,7 @@ export function buildAddPayload(selections = [], { existingNames = [] } = {}) {
 function sourceLine(source) {
   if (source.provider === "plex") return `Plex history from Tautulli: ${source.remoteUsername}`;
   const label = PROVIDER_LABELS[source.provider] || source.provider;
-  const serverLabel = source.serverName ? `${label} (${source.serverName})` : label;
+  const serverLabel = source.serverName ? `${label} (${source.serverName})` : source.accountName ? `${label} (${source.accountName})` : label;
   return `${serverLabel}: ${source.remoteUsername}`;
 }
 

@@ -20,7 +20,7 @@ import {
   listUpNextProviderFeedStates,
 } from "./upNextRepository.js";
 import { createUpNextLibraryEpisodeLookup, createUpNextLibraryLookup, topUpUpNextLibraryLookups } from "./upNextLibraryLookup.js";
-import { createUpNextDismissalFilter } from "./upNextDismissals.js";
+import { evaluatePlaybackAgainstDismissal } from "./upNextDismissals.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { listManualUpNextShows } from "./upNextManual.js";
 import { compareCoordinates, episodeAfter, rewatchPosition, withUpNextLanes } from "./upNextRewatch.js";
@@ -1629,7 +1629,7 @@ export async function buildUpNextProjection({
   // Dismissals and drops apply after the merge so a card cannot come back under
   // a second identity. A newer real position outranks a dismissal (as the old
   // browser-local map did); a drop holds whatever the progress until un-dropped.
-  const dismissals = createUpNextDismissalFilter(), dropped = createDroppedTitleFilter();
+  const dropped = createDroppedTitleFilter();
   const merged = collapseUncertainEpisodeQueues(dropLonelyNewLanes(withUpNextLanes(mergeUpNextCandidates([
     ...canonicalResume,
     ...providerResume,
@@ -1638,11 +1638,10 @@ export async function buildUpNextProjection({
     ...resumeNativeSecondary,
     ...localNextUp,
   ]), [...localNextUp, ...authoritativeNextEpisodes, ...laneMarkers], episodeCoordinateMatches)).filter(isRegularUpNextEpisode).filter((candidate) => !dropped.isDropped(candidate)).filter((candidate) => {
-    const dismissedAt = dismissals.dismissedAt(candidate);
-    if (!dismissedAt) return true;
-    const updatedAt = number(candidate.updated_at);
+    const updatedAt = number(candidate.updated_at) || 0;
     const hasRealProgress = number(candidate.position_ms) > 0 || number(candidate.progress) > 0;
-    return Boolean(updatedAt && updatedAt > dismissedAt && hasRealProgress);
+    const evaluation = evaluatePlaybackAgainstDismissal(candidate, { sourceUpdatedAt: updatedAt, hasRealProgress });
+    return !evaluation.dismissed || evaluation.superseded;
   }));
   const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 500);
   const sourceStatus = listUpNextProviderFeedStates()

@@ -109,7 +109,7 @@ and mobile use the **Settings section** select control for the full settings cat
 | Group (parent) | Parent route | Child sections | Child routes |
 | --- | --- | --- | --- |
 | General | `/settings/general` | Account, System Integrity Check, Storage & Cache | `/settings/general#account`, `/settings/general#system-integrity`, `/settings/general#storage` |
-| Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
+| Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin, Silo). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
 | Connections | `/settings/connections` | External trackers (Trakt and Simkl), One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
 | Sync | `/settings/sync` | Sync Tuning, Sync Tools (Repair Recent Items, Full Sync Watchstates, Force Sync, Personal Rating Sync, Plex Watchlist Sync), Sync History | `/settings/sync#sync-tuning`, `/settings/sync#sync-tools`, `/settings/sync#sync-history` |
@@ -146,6 +146,19 @@ history. Link states on the card show as a small coloured dot with plain text. E
 the host and any non-default port only (for example `emby.example.com`), never a scheme,
 path, query or key; Plex shows the server's name when its address is a `plex.direct` one, and a
 link whose server is no longer connected shows "Unknown server".
+
+Silo lists each household profile separately under its Silo account. Add an
+`admin:monitor:read` key to the administrator's Silo connection to enable this
+directory. In **Add from server**, select the profile and enter its pre-created
+profile API key with `catalog:read` and `watch:read`. For an existing Plekt user,
+use **Link Silo** on their user card. To create the profile key, use Silo's
+[personal API key management](https://github.com/Silo-Server/silo-server/blob/main/docs/api-keys-api.md#user-keys).
+On the tested Silo build, this requires PostgreSQL and `auth.user_api_keys`
+for regular accounts. Plekt verifies the key against the selected
+server, account and profile and stores it in that user's connection. In the
+user's **Media servers** settings, select libraries, configure outbound writeback
+if needed, and use **Import Watch History** to preview past plays. Unlinking
+stops the connection and keeps the user's Plekt watch history.
 If the user has their own Emby or Jellyfin connection to the same server, the picker warns
 "<user> has their own Emby connection; linking replaces it." Linking then backs up their watch
 history, disconnects their own connection (its credentials are wiped) and uses the link instead
@@ -563,6 +576,63 @@ snapshot never authorize automatic absence reconciliation. Paid rewatches and
 list-destructive unwatches remain unsupported. Adding a tracker after setup does not
 send older backlog automatically; use its explicit compare/full-sync controls.
 
+### Initial watch-state sync when adding a server
+
+Right after adding a new media server (Plex, Emby, Jellyfin, or Silo), Plekt opens an **Initial Watch-State Sync** step (and lets you select monitored libraries first if none are checked yet). Choose one of:
+
+- **Skip initial backfill (Ongoing sync only)**: keeps existing histories as-is on both sides and syncs new activity going forward.
+- **Set Plekt as Source of Truth**: warns that Plekt's current watched states, unwatched markers, and resume positions will overwrite conflicting states on the connected server, and requires confirmation before running.
+- **Combine Watched States**: warns that missing watched items from the connected server will be added to Plekt while Plekt's watched items and resume positions are pushed out (without unmarking watches on either side), and requires confirmation before running.
+- **Set \<Server> as Source of Truth**: warns that a pre-run Plekt recovery backup is created first, then items not watched on the connected server are marked unwatched in Plekt while items watched on the server are marked watched in Plekt, and requires confirmation before running.
+
+### Silo watch sync
+
+Open **Settings → Media servers → + Add Media Server → Silo** and enter the
+Silo server's base URL (for example `http://192.168.1.50:8090`) and API key.
+Use a key that can read the catalog and watch state (`catalog:read` and
+`watch:read`). A profile-scoped key binds directly to that profile. If the key
+is account-scoped, choose the profile in the setup dialog; Plekt sends that
+profile on requests and filters the returned libraries to it. Each connection is
+bound to one Silo server and profile. Select only the movie and TV libraries
+that should take part in sync.
+
+Install administrators can also create or link a user through **Settings → Users
+→ Add from server** with that member's profile key. The linked connection uses
+the administrator's monitoring credential on the server side for finalized
+playback recovery, filtered to the member's account, profile and selected
+libraries.
+
+Finalized playback recovery requires the read-only `admin:monitor:read`
+permission. Plekt uses the main API key when it has that permission. Otherwise,
+enter a separate monitoring key. Silo grants this permission at server level;
+Plekt filters events to the connected account, profile, and selected libraries.
+On Silo `b21744ba`, a regular profile API key also cannot list household
+sessions for Now Playing. Use a direct or inherited monitoring key for those
+connections.
+Use **Reconnect / Update keys** after rotating or revoking a key. **Import Watch
+History** creates a preview from the connected profile's export. It selects
+completed playback rows by default; manual and imported rows need review. The
+preview flags overlaps and collapses indistinguishable same-second duplicate
+rows. The export is read on request; it is not the recurring sync feed.
+
+To write updates back, open **Outbound writeback → Configure** on the Silo card.
+Allow Plekt to configure Silo Webhook Sync when the key permits it. Otherwise,
+create a Jellyfin webhook connection under Silo **Settings → Webhook Sync**, map
+Plekt's **External User ID** to the connected profile, and paste the webhook URL
+into Plekt. Verify the mapping in Silo before saving. Plekt encrypts the URL at rest
+and masks it in Settings. Force Sync and Initial Outward Sync use writeback only
+when it is configured, the selected library contains the item, and the
+connection role permits receiving that state.
+
+The timestamped webhook preserves source watch dates and distinct rewatches.
+Two plays of the same title sent in the exact same second collapse into one Silo
+history row. Plekt reads back the bound profile before retrying an uncertain
+delivery. Before sending, Plekt also skips stale writes when scoped readback
+shows a newer timestamped change. On Silo `b21744ba` (API v2), an older in-flight watched webhook
+could overwrite a newer native unwatch. The scoped API returned the unplayed
+flag without the time of the unwatch. See [Silo in the provider support
+matrix](support-matrix.md#silo) for the tested capabilities.
+
 ### Sync Tuning: app-marked watched flags
 
 The **When you manually mark an item as watched in Plex / Emby / Jellyfin** setting controls scheduled Plex, Emby, and
@@ -580,7 +650,15 @@ create duplicate review rows or re-announce a flag that is already resolved by P
 canonical watched state.
 
 In Manual Watch review, select individual rows or all visible results to apply a
-supported decision in bulk. Any rows that cannot be processed remain pending.
+supported decision in bulk. Any rows that cannot be processed remain pending. When
+pending items came from a media server whose monitored libraries no longer match
+(server identity changed, connection replaced or inactive, or no libraries selected),
+the page shows a warning that Confirm and ordinary Dismiss need the source libraries to
+be re-selected in **Settings → Media Servers**. If that server is permanently unavailable,
+use **Remove review** to clear the blocked item from the review queue without changing
+canonical watch history or contacting any media server. Select several blocked items to
+remove them together. Confirm and ordinary Dismiss stay pending until the source can be
+validated, so they cannot make an unverified watch-state change.
 
 ### Media servers: monitored libraries
 
@@ -612,7 +690,8 @@ shows the checklist directly.
   sessions, or outbound writes.
 - **Reviews, queued work, and non-library sources:** Pre-existing pending Manual Watch review
   rows without stored library provenance are checked against the server API before approval or
-  dismiss; rows from unselected or unresolved libraries stay pending (`409`). Queued retries
+  dismiss; rows from unselected or unresolved libraries stay pending (`409`). The Manual Watch
+  review page surfaces those blocking library-monitoring conditions up front. Queued retries
   recheck library membership and selection revision before dispatch. Manual watches in Plekt,
   tracker imports, restores, watchlists, and playlists are unaffected by media-server library
   selection, while outbound writes to Plex, Emby, and Jellyfin still target only selected
@@ -685,9 +764,10 @@ their writes remain applied.
 **Set Plekt as Source of Truth** replays Plekt's watched playstate (and saved resume
 positions) to one destination or all destinations, overwriting whatever they currently
 show - it does not check their current state first.
-**Import Watched Status** scans the configured Plex, Emby, and Jellyfin libraries for
+**Import Watched Status** scans the configured Plex, Emby, Jellyfin, and Silo libraries for
 watched items and adds anything Plekt doesn't already have, without sending anything
-back out or removing anything.
+back out or removing anything. Silo can supply original play dates through its profile
+export when they are absent from the catalog.
 Both watched-state operations are library-wide, and status is polled through the shared
 Force Sync activity ledger until each completes. The detail-page modal also exposes a
 separate **Push Personal Rating** row for the open title. Its provider selector includes

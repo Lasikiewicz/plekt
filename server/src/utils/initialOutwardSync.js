@@ -5,6 +5,7 @@ import { readInitialSync, readInitialSyncHeader, saveInitialSync, patchInitialSy
 import { kickSimklFullSyncRuns } from './trackers/simklFullSyncRunner.js';
 import { refreshDataVersion } from '../db.js';
 import { configuredSyncServers, collectServerWatchedItems } from './forceSyncPlanner.js';
+import { listEffectiveServerConnections, providerSupportsWatchedSync } from './connectionConfig.js';
 import { canReceiveState } from './syncRoles.js';
 import { watchTargetPolicy, TARGET_DECISIONS } from './watchSyncPolicy.js';
 import { watchedPlayedSyncEnabled } from './syncFlags.js';
@@ -16,13 +17,28 @@ import { syncCanonicalPlaystate } from './syncOrchestrator.js';
 import { createLoopStore } from './loopStore.js';
 import { createWatchHistoryBackup, verifyWatchBackup } from './watchHistoryBackups.js';
 
-const labels={plex:'Plex',emby:'Emby',jellyfin:'Jellyfin',trakt:'Trakt',simkl:'Simkl'};
+const labels={plex:'Plex',emby:'Emby',jellyfin:'Jellyfin',silo:'Silo',trakt:'Trakt',simkl:'Simkl'};
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const active=new Map();
-const mediaRevision=(config,provider)=>digest(config[provider]);
+const siloConnections=(config)=>listEffectiveServerConnections(config,{provider:'silo',includeDisabled:false});
+const writableSiloConnections=(config)=>siloConnections(config).filter(conn=>{
+    if(conn.forceSyncEnabled===false||conn.writebackConfigured!==true)return false;
+    const roleKey=config?.connections?.[conn.connectionId]?conn.connectionId:'silo';
+    return canReceiveState(config,roleKey,'watched');
+});
+const mediaRevision=(config,provider)=>digest(
+  provider==='silo'
+    ?writableSiloConnections(config).map(({writebackLastVerifiedAt,writebackLastError,...connection})=>connection)
+    :(config[provider]??null)
+);
 const localRevision=(read=localWatchedItems)=>digest(read());
-const writable=(config,provider)=>watchedPlayedSyncEnabled()&&canReceiveState(config,provider,'watched')&&
-  watchTargetPolicy({target:provider,intent:'historical',state:'watched'}).decision===TARGET_DECISIONS.SEND;
+const writable=(config,provider)=>{
+  if(!watchedPlayedSyncEnabled()||!providerSupportsWatchedSync(provider))return false;
+  if(provider==='silo') {
+    if(!writableSiloConnections(config).length)return false;
+  } else if(!canReceiveState(config,provider,'watched'))return false;
+  return watchTargetPolicy({target:provider,intent:'historical',state:'watched'}).decision===TARGET_DECISIONS.SEND;
+};
 
 export function initialSyncDestinations(config,connections) {
   if(!watchedPlayedSyncEnabled())return [];
@@ -114,22 +130,27 @@ export async function runInitialDestination(id,destination,{
         updateInitialSyncItems(id,provider,unfinished.map(item=>({id:item.id,status:'review',detail:'Initial sync stopped before this item was confirmed. Review it before sending again.'})));
       }
     } else {
-      const scan=await scanServer(config,{scope:{servers:[provider]}});
+      const scopedIds=provider==='silo'?writableSiloConnections(config).map(conn=>conn.connectionId):[];
+      const scan=await scanServer(config,{scope:{servers:[provider],...(scopedIds.length?{connectionIds:scopedIds}:{})},includeTimestamps:false});
       if(scan.scopeErrors.length)throw new Error('Media-server watched-state read failed; no items sent.');
       await current();
-      const remote=(scan.itemsByServer[provider]||[]).map(item=>({remoteWatchedAt:1,media:{type:item.type,ids:{imdb:item.imdb,tmdb:item.tmdb,tvdb:item.tvdb},season:item.season,episode:item.episode}}));
-      const missing=compareTrackerItems(remote,localRead()).plektOnly;
-      updateDestination(id,provider,{status:'running',items:missing.map(media=>itemRow(media,provider))});
+      const local=localRead();
+      const missing=(scopedIds.length?scopedIds:[provider]).flatMap(target=>{
+        const items=scopedIds.length?scan.itemsByConnection?.[target]:scan.itemsByServer[provider];
+        const remote=(items||[]).map(item=>({remoteWatchedAt:1,media:{type:item.type,ids:{imdb:item.imdb,tmdb:item.tmdb,tvdb:item.tvdb},season:item.season,episode:item.episode}}));
+        return compareTrackerItems(remote,local).plektOnly.map(media=>({target,media,row:itemRow(media,target)}));
+      });
+      updateDestination(id,provider,{status:'running',items:missing.map(({row})=>row)});
       if(missing.length) {
         const snapshot=await backup({reason:'pre-initial-sync',mirrorRemote:false});verifyBackup(snapshot.name);
         const loop=loopStore();
         // One row at a time per server; each server's independent queue runs in
         // parallel with the others and uses the existing outbound governor.
-        for(const media of missing) {
-          const latest=await current(),row=itemRow(media,provider);
+        for(const {media,row,target:targetKey} of missing) {
+          const latest=await current();
           updateInitialSyncItems(id,provider,[{id:row.id,status:'sending'}]);
-          const result=await dispatchServer({...media,syncTargets:[provider]},latest,loop,'watched',{includeTrackers:false});
-          const target=result.targetStates?.find(target=>target.target===provider);
+          const result=await dispatchServer({...media,syncTargets:[targetKey]},latest,loop,'watched',{includeTrackers:false});
+          const target=result.targetStates?.find(entry=>scopedIds.length?entry.connectionId===targetKey:entry.target===provider);
           updateInitialSyncItems(id,provider,[{id:row.id,status:target?.status==='success'?'completed':'review',detail:target?.status==='success'?'':target?.detail||'Destination did not confirm this item'}]);
         }
       }

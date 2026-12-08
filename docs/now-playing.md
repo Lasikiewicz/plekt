@@ -267,10 +267,9 @@ liveSessionPoller.js -> live_tracking_cache   active_sessions <- handleWebhook (
   the user is currently on the Explorer or History view, also clears derived UI
   caches and re-renders that view so the change shows up immediately.
 - **Server disambiguation (`server-disambiguation.js`):** when only 1 server of a
-  platform is connected, the Now Playing card badge shows the plain platform name
-  (`Plex`, `Emby`, or `Jellyfin`). When 2 or more servers of the same platform are
-  connected, the badge switches to that server's display name (`serverName`) alongside the
-  platform icon, with a tooltip showing `Platform · Server Name (Owned|Shared|Admin-linked)`.
+  platform is connected, the Now Playing card shows the platform icon for Plex, Emby,
+  Jellyfin, or Silo. When two or more servers of the same platform are connected,
+  each badge identifies its server in the tooltip and accessible label.
 
 ## Posters
 

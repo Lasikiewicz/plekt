@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { isSameOriginBrowserRequest, requireAdmin } from "../utils/auth.js";
-import { db, parseJson, toJson, writeAuditLog } from "../db.js";
+import { bumpDataVersion, db, parseJson, toJson, writeAuditLog } from "../db.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig, mediaAccountAuthEnabled, saveConnectionLibraryMonitoring } from "../utils/configStore.js";
@@ -28,13 +28,37 @@ import {
 } from "../utils/mediaConnectionRepo.js";
 import { createPlexPin, plexAuthUrl, plexClientHeaders, plexTokenExpiresAt, pollPlexPin } from "../utils/plexAuth.js";
 import { otherPlektUserOnPlexAccount } from "../utils/plexAccountClaims.js";
+import { findLinkByRemote } from "../utils/userLinks.js";
+import { getActiveUserName } from "../utils/userContext.js";
 import { plexAccountConflict, plexAccountConflictMessage } from "../utils/plexAccountLayout.js";
 import { authenticateEmbyLike, initiateJellyfinQuickConnect, jellyfinQuickConnectEnabled, logoutEmbyLike, pollJellyfinQuickConnect } from "../utils/embyLikeAuth.js";
+import { SILO_CAPABILITIES, probeSiloMonitoringAccess, verifySiloMonitoringKey, verifySiloProfileKey } from "../utils/siloClient.js";
+import { normalizeSyncRoles } from "../utils/syncRoles.js";
+import {
+  autoProvisionSiloWriteback,
+  clearSiloWriteback,
+  getSiloWritebackPublicStatus,
+  saveManualSiloWriteback,
+  validateSiloWebhookUrl,
+} from "../utils/siloWriteback.js";
 import { clearEmptyAppLinksCache } from "./admin.js";
 import { clearSeerrMediaStatusCache } from "../utils/mediaAppLinks.js";
 
-const BARE_PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
+const BARE_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
 const SETTINGS_ID = "mediaConfig";
+const NO_STORE = { "Cache-Control": "no-store" };
+
+function siloProvisionFailure(result) {
+  const fallbackToManual = result?.fallbackToManual === true || result?.status === 403;
+  const unavailable = result?.code === "SILO_WEBHOOK_SYNC_UNAVAILABLE";
+  return {
+    fallbackToManual,
+    code: fallbackToManual ? "SILO_WEBHOOK_PROVISION_FORBIDDEN"
+      : unavailable ? "SILO_WEBHOOK_SYNC_UNAVAILABLE" : "SILO_WEBHOOK_PROVISION_FAILED",
+    message: fallbackToManual ? "This Silo key cannot configure writeback. Set up a manual webhook in Silo Settings → Webhook Sync."
+      : unavailable ? "Silo Webhook Sync is unavailable on this server." : "Could not configure Silo writeback. Check your Silo key and Webhook Sync settings.",
+  };
+}
 
 export function requestFingerprint(req) {
   return crypto.createHash("sha256").update(String(req.cookies?.plembfin_session || "")).digest("base64url");
@@ -259,10 +283,24 @@ function disconnectGuidance(provider, revoked = false) {
   if (provider === "plex") {
     return "If Plekt (or Plembfin, its earlier name) still appears in Plex Authorized Devices, remove it there to revoke the remote device registration.";
   }
+  if (provider === "silo") {
+    return "Silo profile disconnected locally. Revoke the API key(s) in Silo if you no longer want them active.";
+  }
   const label = provider === "emby" ? "Emby" : "Jellyfin";
   return revoked
     ? `${label} account disconnected and its session was revoked.`
     : `${label} account disconnected locally. Remove the Plekt (or Plembfin) device in the media server if it remains listed.`;
+}
+
+function siloErrorStatus(error) {
+  const code = String(error?.code || "");
+  if (code === "SILO_UNAUTHORIZED") return 401;
+  if (code === "SILO_FORBIDDEN" || code === "SILO_MONITORING_SCOPE_REQUIRED" || code === "SILO_PROFILE_MISSING") return 403;
+  if (code === "SILO_PROFILE_MISMATCH") return 409;
+  if (code === "SILO_SERVER_MISMATCH") return Number(error?.status) === 409 ? 409 : 400;
+  if (code === "SILO_KEY_NOT_PROFILE_SCOPED" || code === "SILO_PROFILE_REQUIRED" || code === "SILO_URL_REQUIRED" || code === "SILO_API_KEY_REQUIRED") return 400;
+  if ([400, 409].includes(Number(error?.status))) return Number(error.status);
+  return 502;
 }
 
 export async function handlePlexAuth(req, res, path) {
@@ -572,6 +610,406 @@ export async function handleEmbyLikeConnection(req, res, provider) {
   return sendJson(res, { ok: true, removed, remoteLogout: revoked, guidance: disconnectGuidance(provider, revoked) });
 }
 
+export async function handleSiloConnect(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  const principal = await requireAdmin(req, res);
+  if (!principal || !(await requireMediaAuthAdmin(req, res, principal))) return;
+  if (req.method !== "POST") return methodNotAllowed(res);
+
+  const body = await readJson(req);
+  const connectionId = String(body.connectionId || "").trim();
+  const submittedUrl = String(body.url ?? body.baseUrl ?? "").trim();
+  const submittedApiKey = String(body.apiKey ?? "").trim();
+  const submittedProfileId = String(body.profileId ?? "").trim();
+  const submittedMonitoringKey = String(body.monitoringApiKey ?? "").trim();
+  const clearMonitoringKey = body.clearMonitoringKey === true;
+  const skipAutoWriteback = body.skipAutoWriteback === true || body.autoProvisionWriteback === false;
+  const requestedServerName = String(body.serverName ?? "").trim().slice(0, 200);
+  const rawSyncPreset = String(body.syncPreset ?? body.sync?.preset ?? "").trim();
+  const hasSyncPreset = Boolean(rawSyncPreset);
+  const requestedSyncPreset = hasSyncPreset ? normalizeSyncRoles({ preset: rawSyncPreset }) : null;
+  const rawFastLocal = body.fastLocal ?? body.pacing?.fastLocal;
+  const hasFastLocal = typeof rawFastLocal === "boolean";
+  const requestedLibraryIds = Array.isArray(body.selectedLibraryIds)
+    ? body.selectedLibraryIds
+    : (Array.isArray(body.selectedIds) ? body.selectedIds : null);
+  const submittedWebhookUrl = String(body.webhookUrl ?? "").trim();
+  const submittedExternalUserId = String(body.externalUserId ?? "").trim();
+
+  let existing = null;
+  if (connectionId) {
+    existing = getMediaConnectionById(connectionId, { includeCredential: true });
+    if (!existing || existing.provider !== "silo") {
+      return sendJson(res, { error: "Silo connection not found", code: "SILO_CONNECTION_NOT_FOUND" }, 404);
+    }
+  }
+
+  const effectiveUrl = submittedUrl || existing?.baseUrl || "";
+  const effectiveApiKey = submittedApiKey || existing?.credential || "";
+  const effectiveProfileId = submittedProfileId || existing?.profileId || existing?.remoteUserId || "";
+  const effectiveMonitoringKey = clearMonitoringKey
+    ? ""
+    : (submittedMonitoringKey || existing?.serverCredential || "");
+  const householdLink = existing ? findLinkByRemote("silo", existing.serverId, existing.remoteUserId) : null;
+
+  let verified;
+  try {
+    verified = await verifySiloProfileKey(effectiveUrl, effectiveApiKey, {
+      profileId: effectiveProfileId,
+      expectedServerId: existing?.serverId || "",
+      requireProfileScoped: Boolean(householdLink),
+    });
+  } catch (error) {
+    if (error?.code === "SILO_PROFILE_REQUIRED") {
+      return sendJson(res, {
+        ok: false,
+        error: error.message || "Select a Silo profile to connect",
+        code: "SILO_PROFILE_REQUIRED",
+        profiles: Array.isArray(error.profiles) ? error.profiles : [],
+      }, 400);
+    }
+    return sendJson(res, {
+      error: error?.message || "Could not verify Silo API key",
+      code: error?.code || "SILO_CONNECT_FAILED",
+    }, siloErrorStatus(error));
+  }
+
+  if (existing) {
+    if (verified.serverId !== existing.serverId) {
+      return sendJson(res, {
+        error: "These credentials belong to a different Silo server than the existing connection.",
+        code: "SILO_SERVER_MISMATCH",
+      }, 409);
+    }
+    if (verified.profileId !== existing.remoteUserId) {
+      return sendJson(res, {
+        error: "These credentials belong to a different Silo profile than the existing connection.",
+        code: "SILO_PROFILE_MISMATCH",
+      }, 409);
+    }
+  }
+
+  const activeLink = householdLink || findLinkByRemote("silo", verified.serverId, verified.profileId);
+  if (activeLink && (!existing || activeLink.username !== getActiveUserName() || activeLink.remoteAccountId !== verified.accountId)) {
+    return sendJson(res, {
+      error: "This Silo profile already has a household link. Update its existing connection.",
+      code: "SILO_HOUSEHOLD_LINK_EXISTS",
+    }, 409);
+  }
+
+  let monitoringViaPrimaryKey = false;
+  if (effectiveMonitoringKey) {
+    try {
+      await verifySiloMonitoringKey(effectiveUrl, effectiveMonitoringKey, {
+        expectedServerId: verified.serverId,
+        accountId: verified.accountId,
+        profileId: verified.profileId,
+      }, { lane: "interactive" });
+    } catch (error) {
+      return sendJson(res, {
+        error: error?.message || "Could not verify Silo monitoring API key",
+        code: error?.code || "SILO_MONITORING_VERIFY_FAILED",
+      }, siloErrorStatus(error));
+    }
+  } else {
+    monitoringViaPrimaryKey = Boolean(await probeSiloMonitoringAccess(
+      effectiveUrl,
+      effectiveApiKey,
+      {
+        expectedServerId: verified.serverId,
+        accountId: verified.accountId,
+        profileId: verified.profileId,
+      },
+      { lane: "interactive" },
+    ));
+  }
+  const hasSeparateMonitoringKey = Boolean(effectiveMonitoringKey);
+  const hasMonitoringKey = Boolean(hasSeparateMonitoringKey || monitoringViaPrimaryKey);
+
+  const effectiveServerName = requestedServerName || verified.serverName || existing?.serverName || "Silo";
+  if (submittedWebhookUrl) {
+    try {
+      validateSiloWebhookUrl(submittedWebhookUrl, verified.baseUrl);
+    } catch (error) {
+      const status = Number(error?.status);
+      return sendJson(res, {
+        error: "Enter a valid Silo Webhook Sync URL for this server.",
+        code: error?.code || "SILO_INVALID_WEBHOOK_URL",
+      }, Number.isInteger(status) && status >= 400 && status < 500 ? status : 400);
+    }
+  }
+  let librarySelection = null;
+  if (requestedLibraryIds !== null) {
+    try {
+      ({ selection: librarySelection } = await validateLibrarySelectionSave({
+        provider: "silo",
+        providerConfig: {
+          baseUrl: verified.baseUrl,
+          apiKey: effectiveApiKey,
+          profileId: verified.profileId,
+          serverId: verified.serverId,
+          libraryRestrictionsEnabled: verified.libraryRestrictionsEnabled,
+          allowedLibraryIds: verified.allowedLibraryIds,
+        },
+        requestedIds: requestedLibraryIds,
+        currentMonitoring: {},
+        expectedServerId: verified.serverId,
+        discover: async () => ({
+          serverId: verified.serverId,
+          serverName: effectiveServerName,
+          libraries: Array.isArray(verified.libraries) ? verified.libraries : [],
+        }),
+      }));
+    } catch (error) {
+      const status = Number(error?.status) || 400;
+      return sendJson(res, {
+        error: error?.message || "Invalid Silo library selection",
+        ...(error?.code ? { code: error.code } : {}),
+      }, status);
+    }
+  }
+  let connection;
+  db.transaction(() => {
+    const device = getOrCreateAuthDevice("silo", { deviceName: "Plekt" });
+    connection = saveMediaConnection({
+      ...(existing ? { id: existing.id } : {}),
+      provider: "silo",
+      authKind: "silo_api_key",
+      authDeviceId: device.id,
+      baseUrl: verified.baseUrl,
+      serverId: verified.serverId,
+      serverName: effectiveServerName,
+      remoteUserId: verified.profileId,
+      remoteUsername: verified.profileName || verified.username,
+      credential: effectiveApiKey,
+      serverCredential: effectiveMonitoringKey || null,
+      lastValidatedAt: Date.now(),
+    });
+    if (existing && new URL(existing.baseUrl).origin !== new URL(verified.baseUrl).origin) {
+      clearSiloWriteback(connection.id);
+    }
+    const row = db.prepare("SELECT data FROM settings WHERE id = ?").get(SETTINGS_ID);
+    const stored = parseJson(row?.data, {}) || {};
+    stored.connections = stored.connections && typeof stored.connections === "object" ? stored.connections : {};
+    const prevEntry = stored.connections[connection.id] && typeof stored.connections[connection.id] === "object"
+      ? stored.connections[connection.id]
+      : {};
+    stored.connections[connection.id] = {
+      ...prevEntry,
+      connectionId: connection.id,
+      provider: "silo",
+      serverId: verified.serverId,
+      serverName: effectiveServerName,
+      accountId: verified.accountId,
+      profileId: verified.profileId,
+      profileName: verified.profileName || verified.username,
+      serverVersion: verified.serverVersion || "",
+      apiMajor: verified.apiMajor ?? null,
+      hasMonitoringKey,
+      hasSeparateMonitoringKey,
+      monitoringViaPrimaryKey,
+      libraryRestrictionsEnabled: Boolean(verified.libraryRestrictionsEnabled),
+      allowedLibraryIds: Array.isArray(verified.allowedLibraryIds) ? verified.allowedLibraryIds : [],
+      ...(requestedSyncPreset ? { sync: requestedSyncPreset } : {}),
+      ...(hasFastLocal ? { pacing: { profile: rawFastLocal ? "fast" : "standard", fastLocal: Boolean(rawFastLocal) } } : {}),
+      disabled: false,
+    };
+    db.prepare(
+      `INSERT INTO settings (id, data, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`
+    ).run(SETTINGS_ID, toJson(stored), Date.now());
+    if (librarySelection) saveConnectionLibraryMonitoring(connection.id, librarySelection, { provider: "silo" });
+    writeAuditLog("media-auth.silo.connected", {
+      ip: req.ip || req.socket?.remoteAddress,
+      detail: {
+        connectionId: connection.id,
+        serverId: connection.serverId,
+        profileId: verified.profileId,
+        hasMonitoringKey,
+        hasSeparateMonitoringKey,
+        monitoringViaPrimaryKey,
+        reconnect: Boolean(existing),
+      },
+    });
+  }).immediate();
+
+  clearEmptyAppLinksCache();
+  clearSeerrMediaStatusCache();
+
+  let writebackProvision = null;
+  if (submittedWebhookUrl) {
+    saveManualSiloWriteback(
+      { ...connection, connectionId: connection.id, baseUrl: verified.baseUrl },
+      { webhookUrl: submittedWebhookUrl, externalUserId: submittedExternalUserId || undefined },
+    );
+  } else if (!existing && !skipAutoWriteback) {
+    try {
+      writebackProvision = await autoProvisionSiloWriteback({
+        ...connection,
+        apiKey: effectiveApiKey,
+        profileId: verified.profileId,
+        profileName: verified.profileName || verified.username,
+      }, {
+        externalUserId: submittedExternalUserId || undefined,
+      });
+    } catch (error) {
+      writebackProvision = error;
+    }
+  }
+
+  const writebackStatus = getSiloWritebackPublicStatus(connection.id);
+  const provisionFailure = writebackProvision && !writebackProvision.ok ? siloProvisionFailure(writebackProvision) : null;
+  const writeback = {
+    ...writebackStatus,
+    ...(provisionFailure
+      ? {
+          autoProvisionError: provisionFailure.message,
+          autoProvisionCode: provisionFailure.code,
+          fallbackToManual: provisionFailure.fallbackToManual,
+        }
+      : {}),
+  };
+
+  const refreshedConnection = getMediaConnectionById(connection.id) || connection;
+  const publicConnection = {
+    ...refreshedConnection,
+    connectionId: connection.id,
+    accountId: verified.accountId,
+    profileId: verified.profileId,
+    profileName: verified.profileName || verified.username,
+    serverVersion: verified.serverVersion || "",
+    apiMajor: verified.apiMajor ?? null,
+    hasApiKey: true,
+    hasMonitoringKey,
+    hasSeparateMonitoringKey,
+    monitoringViaPrimaryKey,
+    libraryRestrictionsEnabled: Boolean(verified.libraryRestrictionsEnabled),
+    allowedLibraryIds: Array.isArray(verified.allowedLibraryIds) ? verified.allowedLibraryIds : [],
+    writebackConfigured: Boolean(writebackStatus.configured),
+    writebackMode: writebackStatus.mode || null,
+    writebackWebhookConnectionId: writebackStatus.webhookConnectionId || null,
+    writebackExternalUserId: writebackStatus.externalUserId || null,
+    writebackProvisionedAt: writebackStatus.provisionedAt || null,
+    writebackLastVerifiedAt: writebackStatus.lastVerifiedAt || null,
+    writebackLastError: writebackStatus.lastError || null,
+    capabilities: SILO_CAPABILITIES,
+  };
+  return sendJson(res, {
+    ok: true,
+    connectionId: connection.id,
+    connection: publicConnection,
+    profile: {
+      accountId: verified.accountId,
+      username: verified.username,
+      profileId: verified.profileId,
+      profileName: verified.profileName,
+      libraryRestrictionsEnabled: verified.libraryRestrictionsEnabled,
+      allowedLibraryIds: verified.allowedLibraryIds,
+    },
+    libraries: verified.libraries,
+    hasMonitoringKey,
+    hasSeparateMonitoringKey,
+    monitoringViaPrimaryKey,
+    writeback,
+  }, 200, NO_STORE);
+}
+
+export async function handleSiloWritebackConfig(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  const principal = await requireAdmin(req, res);
+  if (!principal || !(await requireMediaAuthAdmin(req, res, principal))) return;
+  if (req.method !== "POST") return methodNotAllowed(res);
+
+  const body = await readJson(req);
+  const connectionId = String(body.connectionId || "").trim();
+  const action = String(body.action || "status").trim().toLowerCase();
+  if (!connectionId) {
+    return sendJson(res, { ok: false, error: "connectionId is required", code: "SILO_CONNECTION_ID_REQUIRED" }, 400);
+  }
+  if (!["status", "auto_provision", "save_manual", "clear"].includes(action)) {
+    return sendJson(res, { ok: false, error: "Unsupported Silo writeback action", code: "SILO_WRITEBACK_INVALID_ACTION" }, 400);
+  }
+
+  const conn = getMediaConnectionById(connectionId, { includeCredential: action === "auto_provision" });
+  if (!conn || conn.provider !== "silo") {
+    return sendJson(res, { ok: false, error: "Silo connection not found", code: "SILO_CONNECTION_NOT_FOUND" }, 404);
+  }
+
+  if (action === "status") {
+    return sendJson(res, { ok: true, writeback: getSiloWritebackPublicStatus(conn.id) }, 200, NO_STORE);
+  }
+
+  if (action === "clear") {
+    clearSiloWriteback(conn.id);
+    bumpDataVersion("silo-writeback-clear");
+    writeAuditLog("media-auth.silo.writeback.cleared", {
+      ip: req.ip || req.socket?.remoteAddress,
+      detail: { connectionId: conn.id, serverId: conn.serverId },
+    });
+    return sendJson(res, { ok: true, writeback: getSiloWritebackPublicStatus(conn.id) }, 200, NO_STORE);
+  }
+
+  if (action === "save_manual") {
+    try {
+      saveManualSiloWriteback(
+        { ...conn, connectionId: conn.id },
+        {
+          webhookUrl: String(body.webhookUrl ?? "").trim(),
+          externalUserId: String(body.externalUserId ?? "").trim() || undefined,
+        },
+      );
+    } catch (error) {
+      const status = Number(error?.status);
+      return sendJson(res, {
+        ok: false,
+        writeback: getSiloWritebackPublicStatus(conn.id),
+        error: "Enter a valid Silo Webhook Sync URL for this server.",
+        code: error?.code || "SILO_INVALID_WEBHOOK_URL",
+      }, Number.isInteger(status) && status >= 400 && status < 500 ? status : 400, NO_STORE);
+    }
+    bumpDataVersion("silo-writeback-manual");
+    writeAuditLog("media-auth.silo.writeback.manual_saved", {
+      ip: req.ip || req.socket?.remoteAddress,
+      detail: { connectionId: conn.id, serverId: conn.serverId },
+    });
+    return sendJson(res, { ok: true, writeback: getSiloWritebackPublicStatus(conn.id) }, 200, NO_STORE);
+  }
+
+  let result;
+  try {
+    result = await autoProvisionSiloWriteback(
+      {
+        ...conn,
+        connectionId: conn.id,
+        apiKey: conn.credential,
+        profileId: conn.remoteUserId,
+        profileName: conn.remoteUsername,
+      },
+      { externalUserId: String(body.externalUserId ?? "").trim() || undefined },
+    );
+  } catch (error) {
+    result = error;
+  }
+
+  if (!result?.ok) {
+    const failure = siloProvisionFailure(result);
+    return sendJson(res, {
+      ok: false,
+      writeback: getSiloWritebackPublicStatus(conn.id),
+      error: failure.message,
+      code: failure.code,
+      fallbackToManual: failure.fallbackToManual,
+    }, failure.fallbackToManual ? 403 : (result?.status === 400 ? 400 : 502), NO_STORE);
+  }
+
+  bumpDataVersion("silo-writeback-auto");
+  writeAuditLog("media-auth.silo.writeback.auto_provisioned", {
+    ip: req.ip || req.socket?.remoteAddress,
+    detail: { connectionId: conn.id, serverId: conn.serverId, reused: Boolean(result.reused) },
+  });
+  return sendJson(res, { ok: true, writeback: getSiloWritebackPublicStatus(conn.id) }, 200, NO_STORE);
+}
+
 export async function handleMediaConnections(req, res, path = "media-connections") {
   if (req.method === "OPTIONS") return sendOptions(res);
 
@@ -621,6 +1059,13 @@ export async function handleMediaConnections(req, res, path = "media-connections
   if (req.method === "DELETE") {
     if (isBareProvider) {
       if (normalizedLower === "plex") return handlePlexConnection(req, res);
+      if (normalizedLower === "silo") {
+        const removed = disableMediaConnection("silo");
+        clearEmptyAppLinksCache();
+        clearSeerrMediaStatusCache();
+        writeAuditLog("media-auth.silo.disconnected", { ip: req.ip || req.socket?.remoteAddress, detail: { removed } });
+        return sendJson(res, { ok: true, removed, guidance: disconnectGuidance("silo") });
+      }
       return handleEmbyLikeConnection(req, res, normalizedLower);
     }
     const conn = getMediaConnectionById(target, { includeCredential: true });
@@ -633,6 +1078,7 @@ export async function handleMediaConnections(req, res, path = "media-connections
     const promotedConnectionId = cleanupDeletedConnectionSettings(conn);
     clearEmptyAppLinksCache();
     clearSeerrMediaStatusCache();
+    const hasRemoteLogout = conn.provider === "emby" || conn.provider === "jellyfin";
     writeAuditLog(`media-auth.${conn.provider}.disconnected`, {
       ip: req.ip || req.socket?.remoteAddress,
       detail: {
@@ -640,7 +1086,7 @@ export async function handleMediaConnections(req, res, path = "media-connections
         serverId: conn.serverId,
         removed,
         ...(promotedConnectionId ? { promotedConnectionId } : {}),
-        ...(conn.provider !== "plex" ? { remoteLogout: revoked } : {}),
+        ...(hasRemoteLogout ? { remoteLogout: revoked } : {}),
       },
     });
     return sendJson(res, {
@@ -649,7 +1095,7 @@ export async function handleMediaConnections(req, res, path = "media-connections
       connectionId: conn.id,
       provider: conn.provider,
       promotedConnectionId,
-      ...(conn.provider !== "plex" ? { remoteLogout: revoked } : {}),
+      ...(hasRemoteLogout ? { remoteLogout: revoked } : {}),
       guidance: disconnectGuidance(conn.provider, revoked),
     });
   }

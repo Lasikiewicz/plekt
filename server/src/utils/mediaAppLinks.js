@@ -47,7 +47,7 @@ export function activeMediaConnections(config = {}, requestedTargets = null, { s
   const connections = listEffectiveServerConnections(config);
   return connections.filter((conn) => {
     if (!connectionMatchesRequestedTargets(conn, requestedTargets)) return false;
-    if (seerrOnly && !isConnectionSeerrIncluded(config, conn.connectionId)) return false;
+    if (seerrOnly && (conn.provider === "silo" || !isConnectionSeerrIncluded(config, conn.connectionId))) return false;
     return true;
   });
 }

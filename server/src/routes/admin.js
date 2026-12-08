@@ -10,6 +10,8 @@ import { getConnectionConfig } from "../utils/connectionConfig.js";
 import { getMediaConnectionById, resolveConnectedConfigById } from "../utils/mediaConnectionRepo.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
 import { jellyfinAuthHeaders, jellyfinCredential } from "../utils/jellyfinAuth.js";
+import { probeSiloMonitoringAccess, verifySiloMonitoringKey, verifySiloProfileKey } from "../utils/siloClient.js";
+import { probeSiloWebhookAutoConfigureAccess } from "../utils/siloSyncClient.js";
 import { pinUnrecordedSeasonSources, readGlobalSeasonSource } from "../utils/seasonSource.js";
 import { checkUpNextMirrorEnable, commitUpNextMirrorEnable } from "../utils/upNextMirror.js";
 import { getCachedShows } from "../utils/dataRepo.js";
@@ -340,31 +342,32 @@ export async function handleTestConnection(req, res) {
   const body = await readJson(req);
   const started = Date.now();
   const connectionId = String(body.connectionId || "").trim();
-  let type = String(body.type || "").toLowerCase();
+  let type = String(body.type || body.provider || "").toLowerCase();
   let baseUrl = String(body.url || body.baseUrl || "").replace(/\/+$/, "");
   let token = String(body.token || body.apiKey || "");
+  let monitoringApiKey = String(body.monitoringApiKey || "").trim();
+  let savedSource = null;
 
   // The browser never receives stored secrets, so the settings form may submit a
   // blank token for an already-configured server — fall back to the saved credential.
   // The saved token only ever goes to the saved server: a blank token with any
   // other URL is refused, so a caller cannot have it sent to an address of their
   // choosing (app audit, 5 November 2026).
-  if (connectionId || ((!token || !baseUrl) && ["plex", "emby", "jellyfin"].includes(type))) {
+  if (connectionId || ((!token || !baseUrl) && ["plex", "emby", "jellyfin", "silo"].includes(type))) {
     let config;
     try {
       config = await loadMediaConfig();
     } catch (error) {
       return sendJson(res, { ok: false, error: `${type === "plex" ? "Plex account" : (type || "Media")} credential unavailable: ${error.message || error}` }, 502);
     }
-    let savedSource = null;
     if (connectionId) {
       savedSource = getConnectionConfig(config, connectionId) || resolveConnectedConfigById(connectionId);
       if (!savedSource && (!type || !baseUrl || !token)) {
         return sendJson(res, { ok: false, error: "Media connection not found" }, 404);
       }
       if (savedSource && !type) type = String(savedSource.provider || "").toLowerCase();
-    } else if (["plex", "emby", "jellyfin"].includes(type)) {
-      savedSource = config?.[type] || null;
+    } else if (["plex", "emby", "jellyfin", "silo"].includes(type)) {
+      savedSource = type === "silo" ? getConnectionConfig(config, "silo") : (config?.[type] || null);
     }
     if (savedSource) {
       const savedBaseUrl = String(savedSource.baseUrl || "").replace(/\/+$/, "");
@@ -376,6 +379,9 @@ export async function handleTestConnection(req, res) {
         }, 400);
       }
       token = token || credentialForTarget(type, savedSource);
+      if (type === "silo" && !monitoringApiKey && body.clearMonitoringKey !== true && (!baseUrl || sameServerUrl(baseUrl, savedBaseUrl))) {
+        monitoringApiKey = String(savedSource.serverCredential || (!savedSource.monitoringViaPrimaryKey ? savedSource.monitoringApiKey : "") || "").trim();
+      }
       baseUrl = baseUrl || savedBaseUrl;
     }
   }
@@ -389,6 +395,82 @@ export async function handleTestConnection(req, res) {
     assertSafeOutboundUrl(baseUrl, { label: "Server URL" });
   } catch (error) {
     return sendJson(res, { ok: false, error: error.message || "Invalid URL" }, 400);
+  }
+
+  if (type === "silo") {
+    const profileId = String(body.profileId || savedSource?.profileId || savedSource?.userId || savedSource?.remoteUserId || "").trim();
+    try {
+      const verified = await verifySiloProfileKey(baseUrl, token, { lane: "interactive", profileId });
+      let monitoringOk = null;
+      let monitoringViaPrimaryKey = false;
+      const hasSeparateMonitoringKey = Boolean(monitoringApiKey);
+      const [writebackProbe] = await Promise.all([
+        probeSiloWebhookAutoConfigureAccess({
+          baseUrl,
+          apiKey: token,
+          profileId: verified.profileId,
+        }).catch(() => ({
+          available: false,
+          canAutoConfigure: false,
+          reason: "error",
+        })),
+        monitoringApiKey
+          ? verifySiloMonitoringKey(
+              baseUrl,
+              monitoringApiKey,
+              { expectedServerId: verified.serverId, accountId: verified.accountId, profileId: verified.profileId },
+              { lane: "interactive" },
+            ).then(() => { monitoringOk = true; })
+          : probeSiloMonitoringAccess(
+              baseUrl,
+              token,
+              { expectedServerId: verified.serverId, accountId: verified.accountId, profileId: verified.profileId },
+              { lane: "interactive" },
+            ).then((detected) => {
+              if (detected) {
+                monitoringOk = true;
+                monitoringViaPrimaryKey = true;
+              }
+            }),
+      ]);
+      const hasMonitoringKey = Boolean(hasSeparateMonitoringKey || monitoringViaPrimaryKey);
+      return sendJson(res, {
+        ok: true,
+        detail: monitoringViaPrimaryKey ? "Silo profile verified (monitoring included)" : "Silo profile verified",
+        serverName: verified.serverName,
+        serverId: verified.serverId,
+        serverVersion: verified.serverVersion,
+        profileName: verified.profileName,
+        profileId: verified.profileId,
+        hasMonitoringKey,
+        hasSeparateMonitoringKey,
+        monitoringViaPrimaryKey,
+        monitoringOk,
+        writebackAutoAvailable: Boolean(writebackProbe?.canAutoConfigure),
+        writebackCheckReason: writebackProbe?.reason || "unknown",
+        libraries: Array.isArray(verified.libraries) ? verified.libraries : [],
+        elapsedMs: Date.now() - started,
+        ...(connectionId ? { connectionId } : {}),
+      });
+    } catch (error) {
+      if (error?.code === "SILO_PROFILE_REQUIRED") {
+        return sendJson(res, {
+          ok: true,
+          needsProfileSelection: true,
+          profiles: Array.isArray(error.profiles) ? error.profiles : [],
+          detail: "API key verified — select a Silo profile below",
+          elapsedMs: Date.now() - started,
+          ...(connectionId ? { connectionId } : {}),
+        });
+      }
+      const status = [400, 401, 403, 409].includes(Number(error?.status)) ? Number(error.status) : 502;
+      return sendJson(res, {
+        ok: false,
+        error: error.message || "Silo connection test failed",
+        ...(error?.code ? { code: error.code } : {}),
+        elapsedMs: Date.now() - started,
+      }, status);
+    }
   }
 
   try {

@@ -16,7 +16,8 @@ import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.
 import {
   plexHistoricalSyncEnabled,
 } from "./plex-history-policy.js?v=2.5.0.0.0";
-import { formatServerLabel } from "./server-disambiguation.js?v=2.5.0.0.0";
+import { findConnection, formatServerLabel } from "./server-disambiguation.js?v=2.5.0.0.0";
+import { monitoredLibraryNames } from "./plex-shares.js?v=2.5.0.0.0";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -116,7 +117,8 @@ export async function claimWithForm(username, password, confirmPassword) {
   startHistoryPolling();
 }
 
-const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
+const MEDIA_SERVERS = ["plex", "emby", "jellyfin", "silo"];
+const AUTO_IMPORT_SERVERS = ["plex", "emby", "jellyfin"];
 const STEPS = [
   { id: "overview", label: "Overview" },
   { id: "trackers", label: "Trackers" },
@@ -459,6 +461,7 @@ async function saveSetupOptions() {
 
 async function startPendingServerImports() {
   for (const server of setupConnections(cachedStatus)) {
+    if (!AUTO_IMPORT_SERVERS.includes(server.provider)) continue;
     if (!server.tested) continue;
     const choiceKey = serverChoiceKey(server);
     if (!serverImportPending(choiceKey, server.provider)) continue;
@@ -818,6 +821,7 @@ function stepNeighbor(direction) {
 }
 
 async function toggleImport(target, enabled, connectionId = "") {
+  if (target === "silo") return;
   try {
     const payload = { target, action: enabled ? "start" : "cancel" };
     if (connectionId && !String(connectionId).startsWith("legacy:")) payload.connectionId = connectionId;
@@ -926,6 +930,31 @@ async function handleSetupClick(event) {
   const connectButton = event.target.closest("[data-setup-connect]");
   if (connectButton) {
     openServiceEditModal(connectButton.dataset.setupConnect);
+    return;
+  }
+  const siloImportButton = event.target.closest("[data-setup-silo-history-import]");
+  if (siloImportButton) {
+    const connectionId = siloImportButton.dataset.setupSiloHistoryImport || "";
+    const server = setupConnections(cachedStatus).find((item) => item.provider === "silo" && item.tested && item.connectionId === connectionId);
+    const savedConnection = findConnection(state.savedConfig || {}, connectionId);
+    if (!server || !connectionId) {
+      setMessage("This Silo connection is no longer available. Refresh setup and try again.", "error");
+      return;
+    }
+    try {
+      const mod = await loadRouteModule("silo-history-import");
+      mod.openSiloHistoryImportModal({
+        connectionId,
+        connectionLabel: formatServerLabel(state.savedConfig, server, { peerTargets: setupConnections(cachedStatus).filter((item) => item.provider === "silo") }) || server.serverName || "Silo",
+        profileName: server.profileName || server.remoteUsername || "",
+        serverUrl: server.baseUrl || "",
+        selectedLibraries: monitoredLibraryNames(state.savedConfig || {}, connectionId),
+        syncRole: savedConnection?.sync || server.syncRole || null,
+        onImported: () => loadSetupStatus().catch(() => {}),
+      });
+    } catch (error) {
+      setMessage(error?.message || "Could not open Silo history import.", "error");
+    }
     return;
   }
   const retryButton = event.target.closest("[data-setup-import-retry]");

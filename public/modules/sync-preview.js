@@ -82,6 +82,13 @@ export function initSyncPreview({ button, panel, token, onToast = () => {}, onEx
   }
   const syncScopeBar = () => {
     if (!scopeHost) return;
+    const previewHidden = Boolean(button.closest?.(".hidden") || button.classList?.contains?.("hidden"));
+    if (previewHidden) {
+      scopeHost.innerHTML = "";
+      scopeHost.classList?.add?.("hidden");
+      return;
+    }
+    scopeHost.classList?.remove?.("hidden");
     const prevChecked = scopeHost.querySelectorAll?.("input[name=syncPreviewConnectionId]")?.length
       ? new Set([...scopeHost.querySelectorAll("input[name=syncPreviewConnectionId]:checked")].map((el) => el.value))
       : null;
@@ -104,10 +111,10 @@ export function initSyncPreview({ button, panel, token, onToast = () => {}, onEx
 
   async function pollJob(jobId) {
     for (let attempt = 0; attempt < 240; attempt += 1) {
-      const response = await fetch(`/api/sync-jobs?status=all&limit=200`, { headers: headers(), cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      const job = (data.jobs || []).find((item) => item.id === jobId);
-      if (job && ["succeeded", "failed", "cancelled"].includes(job.status)) return job;
+      const response = await fetch(`/api/force-sync/plan?jobId=${encodeURIComponent(jobId)}`, { headers: headers(), cache: "no-store" });
+      const job = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(job.error || "Could not check preview status");
+      if (["succeeded", "failed", "cancelled"].includes(job.status)) return job;
       await wait(500);
     }
     throw new Error("Preview timed out while waiting for the background worker.");

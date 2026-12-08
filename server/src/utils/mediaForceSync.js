@@ -9,6 +9,7 @@
 import { fetchPlexMetadataItem, fetchPlexSeriesEpisodes, findPlexItem } from "./plexClient.js";
 import { fetchEmbySeriesEpisodes, fetchEmbyWatchedItems } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes, fetchJellyfinWatchedItems } from "./jellyfinClient.js";
+import { collectServerWatchedItems, configuredSyncServers, SYNC_SERVERS } from "./forceSyncPlanner.js";
 import { normalizeProviderIds, parsePlexGuids } from "./parsers.js";
 import { listTrackerConnections } from "./trackerConnectionRepo.js";
 import { readTrackerSnapshot } from "./trackers/connections.js";
@@ -35,7 +36,7 @@ import {
   watchRowToMedia,
 } from "./dataRepo.js";
 
-const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
+const MEDIA_SERVERS = SYNC_SERVERS;
 const FORCE_SYNC_MODES = ["push", "pull"];
 // Each item's outbound calls already run in parallel across targets
 // (syncMediaPlaystate) and are throttled per-host by the outbound governor,
@@ -69,6 +70,7 @@ function titleKey(value = "") {
 }
 
 function sourceConfigured(config = {}, source) {
+  if (source === "silo") return configuredSyncServers(config).includes(source);
   if (source === "plex") return !config.plex?.disabled && Boolean(config.plex?.baseUrl && config.plex?.token);
   return !config[source]?.disabled && Boolean(config[source]?.baseUrl && config[source]?.apiKey && config[source]?.userId);
 }
@@ -100,8 +102,8 @@ export function normalizeMediaForceSyncRequest(input = {}) {
   if (!title) throw new Error("title is required");
   if (!["movie", "show", "episode"].includes(type)) throw new Error("type must be movie, show, or episode");
   if (!FORCE_SYNC_MODES.includes(mode)) throw new Error("mode must be push or pull");
-  if (source && !MEDIA_SERVERS.includes(source)) throw new Error("source must be plex, emby, or jellyfin");
-  if (target && ![...MEDIA_SERVERS, "trakt"].includes(target)) throw new Error("target must be plex, emby, jellyfin, or trakt");
+  if (source && !MEDIA_SERVERS.includes(source)) throw new Error("source must be plex, emby, jellyfin, or silo");
+  if (target && ![...MEDIA_SERVERS, "trakt"].includes(target)) throw new Error("target must be plex, emby, jellyfin, silo, or trakt");
 
   return { title, type, ids, season, episode, seasons, mode, source, target };
 }
@@ -270,6 +272,16 @@ function dedupeMedia(items = []) {
 }
 
 async function collectSourceItems(config, requested, source, now) {
+  if (source === "silo") {
+    const scan = await collectServerWatchedItems(config, { scope: { servers: [source] } });
+    if (scan.scopeErrors.length) throw new Error(scan.scopeErrors[0].error || "Could not read selected Silo libraries");
+    return scan.itemsByServer.silo.filter(item => item.timestamp).map(item => ({
+      title: item.title, type: item.type, source, season: item.season, episode: item.episode,
+      ids: { imdb: item.imdb, tmdb: item.tmdb, tvdb: item.tvdb },
+      episode_title: item.episodeTitle, watched_at: new Date(item.timestamp).toISOString(), isValid: true,
+      sourceConnectionId: item.connectionId, sourceServerId: item.serverId,
+    })).filter(media => mediaMatchesRequest(media, requested));
+  }
   const sourceConfig = config[source];
   const libraryEnforced = LIBRARY_MONITORING_PROVIDERS.includes(source)
     && Boolean(config?.libraryMonitoring || sourceConfig?.libraryMonitoringEnforced || Array.isArray(sourceConfig?.monitoredLibraryIds));
@@ -580,6 +592,7 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
     }
   }
 
+  const siloCatalogCache = new Map();
   await runWithConcurrency(collection.items, async (media, index) => {
     if (isCancelled() || isAuthoritativeRestoreActive()) {
       cancelled = true;
@@ -667,7 +680,7 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
           cancelled = true;
           return;
         }
-        summary = await syncCanonicalPlaystate(syncMedia, resolvedConfig, loopStore, canonicalState, { includeTrackers: requested.target === "trakt" });
+        summary = await syncCanonicalPlaystate(syncMedia, resolvedConfig, loopStore, canonicalState, { includeTrackers: requested.target === "trakt", catalogCache: siloCatalogCache });
         trackerEligible = !requested.target;
       } catch (error) {
         summary = {

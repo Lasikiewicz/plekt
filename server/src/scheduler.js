@@ -4,6 +4,12 @@ import { activeSyncOperation, appendSyncHistory, isAuthoritativeRestoreActive, l
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./utils/librarySelection.js";
 import { createPlexNotificationListenerPool } from "./utils/plexNotificationListener.js";
 import { createPlexAdaptivePollerPool } from "./utils/plexAdaptivePoller.js";
+import { createSiloRealtimeListenerPool } from "./utils/siloRealtimeListener.js";
+import { mintSiloWsTicket } from "./utils/siloSyncClient.js";
+import { syncSiloPlaybackHistoryForConnection } from "./utils/siloPlaybackSync.js";
+import { handleSiloUserStateEvent, reconcileSiloStateForConnection } from "./utils/siloStateReconciler.js";
+import { listActiveTenants, resolveAdminUserName } from "./utils/tenancy.js";
+import { DATA_DIR } from "./paths.js";
 import { clearPlexWsSessions, collectAllTenantPlexConfigs, handlePlexWsPlayingFrames } from "./utils/plexWsSessions.js";
 import { refreshDuePlexConnectionUris } from "./utils/plexConnectionFailover.js";
 import { getConnectionConfig, listEffectiveServerConnections } from "./utils/connectionConfig.js";
@@ -44,7 +50,7 @@ import { sendInstallCheckIfDue } from "./utils/installCheck.js";
 import { pruneExpiredWatchAuditEvents, pruneWatchAuditPayloads } from "./utils/watchAudit.js";
 import { pruneSyncActivityPayloadsIfDue } from "./utils/syncActivityRetention.js";
 import { runScheduledPlaystateAliasRepair } from "./utils/playstateAliasRepair.js";
-import { pruneLiveChangesIfDue } from "./db.js";
+import { db, pruneLiveChangesIfDue } from "./db.js";
 import {
   deletePlaybackProgress,
   getPlaybackProgressForMedia,
@@ -301,9 +307,10 @@ export function schedulerStepDidWork(result) {
   // marking a provider scan or cache refresh that found records as work.
   const workKeys = [
     "sessions", "completions", "progressUpdates", "removed", "cached",
-    "plexHistorySynced", "embyHistorySynced", "jellyfinHistorySynced",
-    "availabilityRepairs", "plexResumeSynced", "embyResumeSynced",
-    "jellyfinResumeSynced", "manualDispatchesSynced", "watched", "unwatched",
+    "plexHistorySynced", "embyHistorySynced", "jellyfinHistorySynced", "siloHistorySynced",
+    "siloReconciled", "siloWritebacksFlushed", "availabilityRepairs",
+    "plexResumeSynced", "embyResumeSynced", "jellyfinResumeSynced", "siloResumeSynced",
+    "manualDispatchesSynced", "watched", "unwatched",
     "embyNextUpFetched", "jellyfinNextUpFetched",
     "remoteItems", "queued", "pending", "scanned", "changed", "written",
     "refreshed", "items", "results",
@@ -481,6 +488,7 @@ async function runScheduledTickSteps({ isLeader = () => true } = {}) {
   await runWithTimeBudget("Plex URI refresh", () => refreshDuePlexConnectionUris().catch(() => ({ refreshed: [], promoted: [] })), 15_000);
   plexNotificationListener?.syncConnections?.().catch(() => null);
   plexAdaptivePoller?.syncConnections?.().catch(() => null);
+  siloRealtimeListener?.syncConnections?.().catch(() => null);
   if (!isLeader()) return { skipped: true, reason: "lease-lost" };
   // A Trakt/TMDB-only split is deliberately an escape hatch for provider
   // numbering conflicts. Re-check it infrequently in the background; when
@@ -1036,6 +1044,7 @@ export function startPlexNotificationListener() {
     });
   }
   plexNotificationListener.start();
+  startSiloRealtimeListener();
 }
 
 export function restartPlexNotificationListener() {
@@ -1044,11 +1053,77 @@ export function restartPlexNotificationListener() {
     return;
   }
   plexNotificationListener.restart();
+  restartSiloRealtimeListener();
 }
 
 export function stopPlexNotificationListener() {
   plexNotificationListener?.stop();
+  stopSiloRealtimeListener();
 }
+
+let siloRealtimeListener = null;
+
+async function collectAllTenantSiloConfigs() {
+  const tenants = [{ name: resolveAdminUserName(), role: "admin", dataDir: DATA_DIR }, ...listActiveTenants()];
+  const entries = [];
+  for (const tenant of tenants) {
+    try {
+      entries.push(...await runWithUserContext(tenant, async () => {
+        const config = await loadMediaConfig();
+        return listEffectiveServerConnections(config, { provider: "silo" }).map((conn) => ({
+          ...conn, key: `${tenant.name}:${conn.connectionId}`, tenant,
+          monitoredLibraryIds: getProviderLibrarySelection(config, config?.connections?.[conn.connectionId] ? conn.connectionId : "silo").selectedIds,
+        }));
+      }));
+    } catch { /* isolate per-tenant errors */ }
+  }
+  return entries;
+}
+
+function markSiloConnectionReauthRequired(conn, lane = "", detail = null) {
+  const connId = String(conn?.connectionId || conn?.id || "").trim();
+  const reason = String(detail?.reason || detail?.message || detail?.code || "credential invalid").trim();
+  console.warn(`Silo realtime (${conn?.serverName || connId || "silo"}/${lane || "unknown"}): marking connection reauth_required (${reason})`);
+  if (!connId) return;
+  try {
+    db.prepare("UPDATE media_connections SET status = 'reauth_required', updated_at = ? WHERE id = ? AND provider = 'silo' AND status IN ('connected', 'reauth_required', 'legacy')").run(Date.now(), connId);
+  } catch (error) { console.error(`Silo realtime: failed to mark ${connId} reauth_required`, error); }
+}
+
+export function startSiloRealtimeListener() {
+  if (!siloRealtimeListener) {
+    const profileAuthOpts = (conn) => ({ logger: console.log, onAuthError: (err) => markSiloConnectionReauthRequired(conn, "profile", err) });
+    siloRealtimeListener = createSiloRealtimeListenerPool({
+      getSiloConfigs: collectAllTenantSiloConfigs,
+      mintTicket: mintSiloWsTicket,
+      runInContext: runInTenantContext,
+      onSessionLifecycle: () => pokeLiveSessionPoller(),
+      onSessionEvent: async (conn) => {
+        try {
+          await syncSiloPlaybackHistoryForConnection(conn, await loadMediaConfig().catch(() => ({})), createLoopStore(), { logger: console.log });
+        } finally {
+          pokeLiveSessionPoller();
+        }
+      },
+      onUserStateEvent: async (conn, msg) => handleSiloUserStateEvent(conn, msg?.data || msg, await loadMediaConfig().catch(() => ({})), createLoopStore(), profileAuthOpts(conn)),
+      onReconnectCatchup: async (conn, lane) => {
+        const config = await loadMediaConfig().catch(() => ({})), loopStore = createLoopStore();
+        if (lane === "monitoring") await syncSiloPlaybackHistoryForConnection(conn, config, loopStore, { logger: console.log });
+        else if (lane === "profile") await reconcileSiloStateForConnection(conn, config, loopStore, profileAuthOpts(conn));
+      },
+      onCredentialInvalid: (conn, lane, detail) => markSiloConnectionReauthRequired(conn, lane, detail),
+      logger: console.log,
+    });
+  }
+  siloRealtimeListener.start();
+}
+
+export function restartSiloRealtimeListener() {
+  if (!siloRealtimeListener) { startSiloRealtimeListener(); return; }
+  siloRealtimeListener.restart();
+}
+export function stopSiloRealtimeListener() { siloRealtimeListener?.stop(); }
+export function syncSiloRealtimeListenerConnections(options) { return siloRealtimeListener?.syncConnections?.(options) ?? Promise.resolve(); }
 
 async function checkPlexUnwatchedFast(plexConfig) {
   if (!watchedPlayedSyncEnabled()) return false;

@@ -160,6 +160,16 @@ events and reconciles session state. See
   `syncRecentlyResumableFromJellyfin` replicates resume positions. Episode rows include
   series provider IDs so cross-server lookup can resolve the series before selecting
   the matching season and episode.
+  - **Continue Watching removal detection & outbound clear (verified on Jellyfin 12.4.0)** -
+    Jellyfin has no `HideFromResume` endpoint; an explicit resume clear
+    (`{ PlaybackPositionTicks: 0 }` alone) removes the item from `Items/Resume` while
+    preserving `Played`, `PlayCount`, `LastPlayedDate`, and `/Shows/NextUp`. When
+    `upNextSync.enabled` is on, Plekt snapshots complete `/Users/{id}/Items/Resume`
+    responses, corroborates disappeared items via item `UserData`
+    (`PlaybackPositionTicks === 0` with unchanged `Played`, `PlayCount`, and
+    `LastPlayedDate`), records an `item`-scoped dismissal preserving watch history, and
+    clears Jellyfin destinations via `{ PlaybackPositionTicks: 0 }` without overwriting
+    `Played`. Verified newer positive playback revives the item.
 - **Next Up** - `fetchJellyfinNextUpItems` (`/Shows/NextUp`, scoped to the configured user)
   records released episode observations for the unified dashboard queue. Jellyfin native
   IDs are retained, so equivalent entries from multiple Jellyfin libraries can fan out
@@ -193,6 +203,7 @@ Playback positions use tick units (1 tick = 100 ns), converted in `scheduled.js`
 | `findJellyfinItems` | Locates library items by provider ID (`AnyProviderIdEquals`), falling back to title/year search; episodes resolved through the series. An exact episode miss during a mutation refreshes the cached series index once before returning a skip. A title search that matches two items with different ids or years (two shows or films of the same name, such as "Scrubs" 2001 and 2026) finds nothing rather than both ([decision 40](decisions.md)) |
 | `markJellyfinPlayed` / `markJellyfinUnplayed` | `POST` / `DELETE` on `/Users/<userId>/PlayedItems/<itemId>` |
 | `setJellyfinProgress` | Writes a resume position via the item's UserData |
+| `clearJellyfinResumePosition` | Updates `UserData` with `{ PlaybackPositionTicks: 0 }` alone to remove an item from `Items/Resume` without overwriting `Played`, `PlayCount`, or `LastPlayedDate` |
 | `updateJellyfinUserData` | Merges selected UserData fields, used to order a verified Next Up series without resetting play count or progress |
 | `markJellyfinUnplayedById` | Unplay by item ID (used by unwatch propagation) |
 | `fetchJellyfinSeriesEpisodes` / `fetchJellyfinEpisodes` | Episode lists for season-level operations |

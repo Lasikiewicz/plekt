@@ -128,6 +128,13 @@ server modules.
 | `upNextIdentity.test.js` | Canonical mixed movie/episode identity, provider-ID aliases, deterministic ordering, and queue merging. |
 | `upNextQueue.test.js` | Unified Up Next projection, local resume precedence, canonical watched-state filtering, and bounded metadata fallback. |
 | `upNextProviderFeeds.test.js` | Generation-based provider feed snapshots, last-good retention, source-ledger metadata, and credential-redacted errors. |
+| `continueWatchingRemovalMatrix.test.js`, `continueWatchingRemovalSync.test.js` | Cross-provider Continue Watching removal and recovery, destination isolation, and stale-playback suppression. |
+| `upNextRemovalScan.test.js`, `upNextRemovalSnapshotMigration.test.js`, `upNextRemovalSnapshots.test.js` | Continue Watching removal snapshot continuity, failure handling, and SQLite migration coverage. |
+| `nativeResumeSnapshot.test.js`, `siloRemovalSnapshot.test.js` | Provider resume snapshot eligibility and scoped Silo Home membership, including incomplete responses. |
+| `libraryForceSyncHistoryFallback.test.js` | Force Sync history fallback when watched state needs evidence outside the primary catalog result. |
+| `serverInitialSync.test.js` | Initial watch-state sync choices, eligibility, execution, and result summaries for newly added servers. |
+| `siloNowPlaying.test.js` | Silo live-session authority, pause and completion, and account and library isolation. |
+| `siloStep4OngoingSync.test.js` | Silo playback recovery, reconciliation, timestamped writeback, and uncertain delivery handling. |
 
 ## Reddit release app (retired)
 

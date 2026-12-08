@@ -6,7 +6,7 @@ import { runScheduledTick, startPlexNotificationListener, stopPlexNotificationLi
 import { handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups } from "./routes/backups.js";
 import { handleAppearance, handleConfig, handleMediaAppLinks, handleSeerrMediaStatus, handleSeerrRequest, handleSeerrStatus, handleTestConnection, handleTestPlexNotifications } from "./routes/admin.js";
 import { handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate, handleDeleteWatchDates, handleDuplicateWatchCleanup, handleDuplicateWatchScan, handleFullSyncWatchstates, handleHistory, handleHistoryAudit, handleMergeShows, handleMovies, handleRematchShow, handleShow, handleShows, handleUpdateWatch, handleUpdateWatchDates, handleWatchDates } from "./routes/media.js";
-import { handleActiveSessions, handleCronSync, handleCronSyncStatus, handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleLibraryForceSync, handleLibraryForceSyncStatus, handleManualUnwatch, handleMediaForceSync, handleMediaForceSyncStatus, handleManualWatch, handleNowPlaying, handlePlaybackProgressList, handlePlaybackProgressUnwatch, handlePlaybackProgressWatch, handleDismissSyncHistory, handleDismissSyncMatch, handleRetryAllSyncActivity, handleRetrySync, handleRetrySyncActivityGroup, handleRetrySyncHistory, handleStopForceSync, handleSyncActivity, handleSyncActivityGroup, handleSyncHistory, handleSyncJobs, handleSyncLibraries, handleUpNextRemove, handleUpNextSync,
+import { handleActiveSessions, handleCronSync, handleCronSyncStatus, handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleLibraryForceSync, handleLibraryForceSyncStatus, handleManualUnwatch, handleMediaForceSync, handleMediaForceSyncStatus, handleManualWatch, handleNowPlaying, handlePlaybackProgressList, handlePlaybackProgressUnwatch, handlePlaybackProgressWatch, handleDismissSyncHistory, handleDismissSyncMatch, handleRetryAllSyncActivity, handleRetrySync, handleRetrySyncActivityGroup, handleRetrySyncHistory, handleServerInitialSync, handleServerInitialSyncCancel, handleServerInitialSyncStatus, handleStopForceSync, handleSyncActivity, handleSyncActivityGroup, handleSyncHistory, handleSyncJobs, handleSyncLibraries, handleUpNextRemove, handleUpNextSync,
   handleUpNextDismissed,
   handleUpNextRestore, handleWebhook } from "./routes/sync.js";
 import { handleSeasonPosterOptions, handleSeasonPosters } from "./routes/seasonArtwork.js";
@@ -17,7 +17,7 @@ import { handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMat
 import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calendarFeed.js";
 import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handleMaintenanceStub, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
 import { handleWipeDataPreview, handleWipeData } from "./routes/wipeData.js";
-import { handleEmbyLikeAuth, handleMediaConnections, handlePlexAuth } from "./routes/mediaAuth.js";
+import { handleEmbyLikeAuth, handleMediaConnections, handlePlexAuth, handleSiloConnect, handleSiloWritebackConfig } from "./routes/mediaAuth.js";
 import { handlePlexShares } from "./routes/plexShares.js";
 import { handleLibraryMonitoring } from "./routes/libraryMonitoring.js";
 import { handleTrackerAuth, handleTrackerConnections } from "./routes/trackerAuth.js";
@@ -38,6 +38,7 @@ import { handlePluginUpdates, notePluginWebhookRequest } from "./routes/pluginUp
 import { handleWebhookTest } from "./routes/webhookTest.js";
 import { isDemoMode } from "./utils/demoMode.js";
 import { handleTautulli } from "./routes/tautulli.js";
+import { handleSiloHistory } from "./routes/siloHistory.js";
 import { handleNetflixImport } from "./routes/netflixImport.js";
 import { handleAnidb } from "./routes/anidb.js";
 import { handlePlektRestore, handlePlektRestoreUpload } from "./routes/plektRestore.js";
@@ -72,6 +73,7 @@ const DEMO_DISABLED_ROUTE_PATTERNS = Object.freeze([
   /^(?:sync-jobs|sync\/|sync-match-report|health\/sync|sync-attention|sync-activity|sync-history|manual-watch-review|retry-sync)(?:\/|$)/i,
   /^(?:test-connection|test-plex-notifications|seerr)(?:\/|$)/i,
   /^(?:tautulli)(?:\/|$)/i,
+  /^(?:\/api\/)?silo\/history(?:\/|$)/i,
   /^(?:netflix)(?:\/|$)/i,
   /^anidb(?:\/|$)/i,
   /^(?:tmdb-search|tvdb-search|fix-match-search|media-search|refresh-tmdb-metadata|refresh-tvdb-metadata)(?:\/|$)/i,
@@ -178,6 +180,8 @@ async function dispatch(req, res) {
     if (path === "media-auth/plex/shares" || path === "media-auth/plex/shares/connect") return handlePlexShares(req, res, path);
     if (path === "media-auth/plex/start" || /^media-auth\/plex\/[a-f\d-]+(?:\/(?:status|server))?$/i.test(path)) return handlePlexAuth(req, res, path);
     if (path === "media-auth/emby/login" || path === "media-auth/jellyfin/login" || path === "media-auth/jellyfin/quick-connect/start" || /^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i.test(path)) return handleEmbyLikeAuth(req, res, path);
+    if (path === "media-auth/silo/connect") return handleSiloConnect(req, res);
+    if (path === "media-auth/silo/writeback") return handleSiloWritebackConfig(req, res);
     if (path === "media-connections" || /^media-connections\/[^/]+$/i.test(path)) return handleMediaConnections(req, res, path);
     if (/^tracker-auth\/[a-z0-9_-]+\/(?:start|[a-f\d-]+\/status)$/i.test(path)) return handleTrackerAuth(req, res, path);
     if (path === "tracker-connections" || /^tracker-connections\/[a-z0-9_-]+(?:\/full-sync(?:\/compare)?)?$/i.test(path)) return handleTrackerConnections(req, res, path);
@@ -191,6 +195,7 @@ async function dispatch(req, res) {
     if (path === "tautulli/import/preview/status") return handleTautulli(req, res, "preview-status");
     if (path === "tautulli/import/preview") return handleTautulli(req, res, "preview");
     if (path === "tautulli/import") return handleTautulli(req, res, "import");
+    if (path.startsWith("silo/history/")) return handleSiloHistory(req, res, path.slice("silo/history/".length));
     if (path === "netflix/import/preview/start") return handleNetflixImport(req, res, "preview-start");
     if (path === "netflix/import/preview/status") return handleNetflixImport(req, res, "preview-status");
     if (path === "netflix/import/preview/review") return handleNetflixImport(req, res, "preview-review");
@@ -272,6 +277,9 @@ async function dispatch(req, res) {
     if (path === "force-sync/library/cancel" || path === "force-sync/media/cancel") return handleForceSyncCancellation(req, res);
     if (path === "force-sync/library/status") return handleLibraryForceSyncStatus(req, res);
     if (path === "force-sync/library") return handleLibraryForceSync(req, res);
+    if (path === "server-initial-sync/cancel") return handleServerInitialSyncCancel(req, res);
+    if (path === "server-initial-sync/status") return handleServerInitialSyncStatus(req, res);
+    if (path === "server-initial-sync") return handleServerInitialSync(req, res);
     if (path === "force-sync/media/status") return handleMediaForceSyncStatus(req, res);
     if (path === "force-sync/media") return handleMediaForceSync(req, res);
     if (path === "force-sync") return handleForceSync(req, res);
