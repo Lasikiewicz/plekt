@@ -253,7 +253,7 @@ export function normalizeAppLinksList(config, links) {
     const peerRef = { provider, target, connectionId, serverId, serverName, profileName, serverOwned, linkedViaAdmin: link.linkedViaAdmin ?? conn?.linkedViaAdmin };
     normalized.push({
       key, target, provider, connectionId, serverId, serverName, serverOwned, url: cleanStr(link.url),
-      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.5.0.0.4` : ""),
+      iconUrl: cleanStr(link.iconUrl) || (MEDIA_SERVER_PROVIDERS.includes(provider) ? `/icons/${provider}.svg?v=2.5.0.1.0` : ""),
       label: cleanStr(link.label) || providerDisplayName(provider),
       displayLabel: formatServerLabel(config, peerRef, { peerTargets: validLinks }),
       tooltip: formatServerTooltip(config, peerRef),

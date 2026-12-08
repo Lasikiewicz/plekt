@@ -1,42 +1,7 @@
 {
-  "version": "2.5.0.0.4",
-  "build": 4,
-  "resetCommit": "9ca495dd4cf3b49105155cbb129e3a7ca486c23e",
-  "updatedAt": "2026-12-08T09:43:09.763Z",
-  "entries": [
-    {
-      "build": 4,
-      "date": "2026-12-08T09:43:09.763Z",
-      "commit": "5a19ada3b75dd80b0e59fead47fa262b672288cc",
-      "message": "This update includes add Silo media server sync, keep initial server sync confirmation visible and surface active sync progress, and improve media pages and sync activity.",
-      "author": "Lasikiewicz",
-      "details": [
-        "Connect Silo with profile or account keys, choose monitored libraries, and preview and import watch history with review and backups.",
-        "Sync Silo movie and episode watches, unwatches and resume progress, recover missed playback, and show scoped sessions in Now Playing.",
-        "Configure timestamped Silo writeback, verify delivery, and protect newer visible state from stale writes.",
-        "Deliver Silo watches to trackers using the originating connection and monitored libraries.",
-        "Repair Silo watch state with title, season and full-library Force Sync, and run initial outward sync after a reviewed setup import.",
-        "Link household profiles with separate credentials, history and library selections.",
-        "Sync confirmed Continue Watching removals and newer playback across connected servers while preserving watch history and retrying failed destinations.",
-        "Remove blocked Manual Watch reviews individually or in bulk without changing watch state.",
-        "Show compact provider badges and tooltips on dashboard cards, and exclude Silo from Seerr availability checks.",
-        "Update Undici to address published security vulnerabilities.",
-        "Layer confirmation dialogs above settings modals and prevent underlying modals from stealing Escape or Tab while a confirmation prompt is open",
-        "Prevent closing the Initial Watch-State Sync modal from starting an orphaned sync after dismissal, and keep the modal open with its live progress terminal when confirmed",
-        "Add an active Initial Watch-State Sync status banner with live logs and cancellation on Settings -> Media servers that persists across navigation and reloads",
-        "Show descriptive Initial Watch-State Sync progress text (such as \"Sending Plekt watch state to Silo\") and a View on Media Servers link in Sync Activity's Currently syncing panel",
-        "Open titles from icon-only Watch Now links, including Silo, and choose between matching servers.",
-        "Keep empty seasons legible and clarify sync activity status and media types.",
-        "Dismiss current sync issues while retaining local history and audit records.",
-        "Refresh website descriptions and integration icons.",
-        "Keep library-held sync retries from repeatedly refreshing Up Next and interrupting provider sync.",
-        "Load server picker icons reliably."
-      ],
-      "messageFragments": [
-        "Feature - Add Silo media server sync",
-        "Fix - Keep initial server sync confirmation visible and surface active sync progress",
-        "Feature - Improve media pages and sync activity"
-      ]
-    }
-  ]
+  "version": "2.5.0.1.0",
+  "build": 0,
+  "resetCommit": "8ea16382b2e0e93a476cd0cf93cc91454fa7061a",
+  "updatedAt": "2026-12-08T09:56:13.896Z",
+  "entries": []
 }

@@ -99,6 +99,7 @@ None of these talk to each other - they all talk to Plekt.
 - **Silo watch sync** - Connect Silo with a profile-scoped key or an account key and profile selection, then select movie and TV libraries. Finalized playback recovery uses `admin:monitor:read` on the main API key or a separate monitoring key. Silo writeback requires its timestamped webhook. Queued tracker writes are checked against the source profile's monitored libraries. Seerr availability checks cover Plex, Emby and Jellyfin. See the [Silo setup and capability limits](docs/settings.md#silo-watch-sync) for watched state, resume and history import.
 - **Instant state restoration** - Automatically synchronizes watch history to newly added media and rebuilt server libraries
 - **Cross-platform resume** - Pause playback on one server and pick up right where you left off on another
+- **Watch Now** - Open a title from the server icons on its detail page, including Silo. If an app has the title on several connected servers, choose which server to open.
 - **Up Next quick settings** - The dashboard cog includes **Sync Up Next to media apps**, five queue orders, and a separate **Part watched first** toggle. **Closest to finishing** counts released, unwatched episodes in the current season. **Custom** order is saved per account.
 - **Up Next sync** - Manual pushes use the current server queue. Plex, Emby and Jellyfin receive resume or rail updates only after a successful feed read. Jellyfin rail refresh updates the predecessor's play date while preserving watched state, play count and resume position. Continue Watching removals sync bidirectionally across Plex, Emby, Jellyfin, Silo, and Plekt with live corroboration, durable per-connection retries, and verified newer-play revival while keeping watch history intact.
 - **Up Next overrides and Mirror** - Choose **Latest released** or pin a show's queue placement. Preview and opt in to Mirror per app. Plex and Emby can hide eligible items and Jellyfin is order only.
@@ -112,6 +113,7 @@ None of these talk to each other - they all talk to Plekt.
 - **Sync Activity hub** - Live grouped activity by movie/show, with all resume checkpoints and destination results preserved behind each row, clear reasons for skipped destinations, unresolved cross-platform matches with per-item Fix match actions, targeted retry for actual failed destinations (only the newest unresolved result per movie/episode is retried, individually or all at once as a background job that survives closing the tab; expected missing-library skips are excluded), show-wide Fix Match and retry-all controls for Trakt mismatches, dismissal of current sync issues while retaining history and audit logs, compact tracker warnings with direct Simkl and Trakt history links, blocked-restore repair grouped by show with Fix Match and skip controls, and downloadable group logs
 - **Sync Activity retention** - Activity rows and retry and dismissal information remain available; recognized raw request and response body fields in debug data are trimmed after 90 days.
 - **Background-friendly activity** - Sync Activity skips its periodic refresh while the browser tab is hidden and refreshes on return when the view is active and unpaused.
+- **Initial watch-state sync** - After confirming an initial sync for a new server, follow its live progress or cancel it in **Settings → Media servers**. The **Currently syncing** panel in Sync Activity links directly there.
 - **Rich analytics & stats** - In-depth all-time and period reports, top shows, and platform playback distribution; same-title shows with conflicting provider identities retain separate rankings and artwork. On desktop, the top-ten leaderboard and monthly activity chart use the available page height
 - **Server Logs controls** - Pause live updates, follow the newest entries, or filter text within a category. Scrolling up stops following; Download Logs exports every category for a range you pick (last hour, 6 hours, 24 hours, 3 days, or all kept logs).
 - **Playback detection cadence** - Set up plugins/playback webhooks for prompt updates. Plekt checks for missed activity every 5 minutes while idle to reduce background requests, then every 10 seconds once playback is detected. While a dashboard is open, Emby and Jellyfin servers that sent this Plekt no plugin or webhook event in the last 7 days (such as servers shared with you) are checked every 30 seconds instead. When such a server runs Plekt plugin 0.1.3 or later, Plekt pulls your own playback events from it with your sign-in, so playback shows within seconds with no setup by the server owner. Emby pause and resume events keep the Now Playing card current between session checks. Jellyfin plugin 0.1.3 relies on session polling for pause and resume. **Settings → Media servers** shows which path each such server uses: **Plugin - Connected**, **Plugin installed by owner - update needed**, **Plugin feed turned off by owner**, or **Polling** (**Checking plugin...** for a moment after Plekt starts). The dashboard refreshes separately every 10 seconds.
@@ -487,9 +489,9 @@ with built-in shared access; personal keys can be added for higher limits. OMDb 
 YouTube remain optional and disabled until you add their keys. Expand a provider row to
 enter its key directly in the setup wizard.
 
-**4. Media servers.** Set up and test at least one supported server. You can connect
-multiple owned or friend-shared servers across Plex, Emby, and Jellyfin (and manage them
-later on **Settings → Media servers**):
+**4. Media servers.** Set up and test a server for watch tracking, or skip this step to
+mark watches manually. You can connect multiple Plex, Emby, Jellyfin, and Silo servers
+and manage them later in **Settings → Media servers**:
 
 - **Plex** - connect your Plex account and tick the libraries to monitor on each owned or
   shared server in the sign-in dialog, or enter a server URL, token, and username manually.
@@ -502,9 +504,12 @@ later on **Settings → Media servers**):
   enter an API key and user ID manually. The password is not stored.
 - **Jellyfin** - use Quick Connect, sign in with a username and password, or enter an
   API key and user ID manually.
+- **Silo** - enter the server URL and API key. Choose a profile if you use an account key,
+  then select the movie and TV libraries to monitor. See [Silo watch sync](docs/settings.md#silo-watch-sync)
+  for monitoring permissions and optional writeback setup.
 
-For each tested server, leave **Import watched status** selected to bring its existing
-history into Plekt. Those imports wait for the Trakt import when necessary so the
+For each tested Plex, Emby, or Jellyfin server, leave **Import watched status** selected
+to bring its existing history into Plekt. Those imports wait for the Trakt import when necessary so the
 best available watched dates are retained. Only one connection mode is active for each
 server at a time.
 
@@ -514,7 +519,8 @@ scheduled task, which can otherwise reset watched state during its own maintenan
 window. For Emby or Jellyfin, expand its setup card, follow the provider-specific
 instructions, then confirm that the webhook is configured; cards for servers you
 haven't connected yet are shown too, so you can read what's involved before deciding.
-Scheduled polling continues as a backstop. See the [Webhook Setup](#webhook-setup)
+Scheduled polling continues as a backstop. Silo uses a monitoring key for live playback
+updates and skips plugin setup. See the [Webhook Setup](#webhook-setup)
 section for the full provider instructions.
 
 **6. Connections (optional).** Expand **Seerr** to enter and test its connection. The
