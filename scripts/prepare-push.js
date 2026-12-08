@@ -39,10 +39,16 @@ function run(label, args) {
 }
 
 function main() {
-  // A dirty worktree here means uncommitted product work. Committing it inside
-  // the changelog commit would bury it in a chore entry that contributes no
-  // bullets, so it is refused rather than swept up.
-  const dirty = git(["status", "--porcelain", "--", ":!changelog.develop.json", ":!public"])
+  // Website edits belong to the separate local website workflow. Leave them in
+  // the worktree, but refuse staged website edits because git commit includes
+  // the entire index. Other uncommitted app work must be committed first.
+  const stagedWebsite = git(["diff", "--cached", "--name-only", "--", "website"]);
+  if (stagedWebsite) {
+    console.error("Refusing to prepare the push: website changes are staged. Unstage them before the app push.");
+    console.error(stagedWebsite);
+    process.exit(1);
+  }
+  const dirty = git(["status", "--porcelain", "--", ":!changelog.develop.json", ":!public", ":!website"])
     .split("\n")
     .filter(Boolean);
   if (dirty.length > 0) {

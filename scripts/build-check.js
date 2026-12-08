@@ -366,7 +366,7 @@ export function checkOutboundSource(file, source) {
     });
   }
 
-  if (!isPlexListener) {
+  if (!isOutbound && !isPlexListener) {
     const codeLines = strippedCode.split("\n");
     codeLines.forEach((line, index) => {
       if (/\bnew\s+WebSocket\s*\(/.test(line)) {
