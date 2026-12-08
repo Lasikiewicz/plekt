@@ -8,9 +8,9 @@
 // Link Plex flow uses /api/users/:name/plex/link. settings-users.js renders an
 // empty [data-user-setup-card] slot in each card and calls refreshUserSetupCards().
 
-import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.5.0.0.3";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.5.0.0.3";
-import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.5.0.0.3";
+import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.5.0.0.4";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.5.0.0.4";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.5.0.0.4";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;

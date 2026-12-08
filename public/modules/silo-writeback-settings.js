@@ -1,8 +1,8 @@
 // Silo Media Server outbound writeback settings modal (Step 4).
 // Lazy-loaded from the Silo server editor via loadRouteModule("silo-writeback-settings").
-import { state } from "./state.js?v=2.5.0.0.3";
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
-import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.5.0.0.3";
+import { state } from "./state.js?v=2.5.0.0.4";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.4";
+import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.5.0.0.4";
 
 const WRITEBACK_ENDPOINT = "/api/media-auth/silo/writeback";
 

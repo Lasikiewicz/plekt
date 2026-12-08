@@ -1,7 +1,7 @@
-import { state } from "./state.js?v=2.5.0.0.3";
-import { escapeHtml, escapeAttribute, platformName, formatDate, formatSeasonTitle } from "./utils.js?v=2.5.0.0.3";
-import { normalizeTargetStatus, syncStatus, telemetryTargetStates } from "./sync.js?v=2.5.0.0.3";
-import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.3";
+import { state } from "./state.js?v=2.5.0.0.4";
+import { escapeHtml, escapeAttribute, platformName, formatDate, formatSeasonTitle } from "./utils.js?v=2.5.0.0.4";
+import { normalizeTargetStatus, syncStatus, telemetryTargetStates } from "./sync.js?v=2.5.0.0.4";
+import { normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.4";
 
 function infoValue(value, fallback = "Not recorded") {
   if (value == null || value === "") return fallback;

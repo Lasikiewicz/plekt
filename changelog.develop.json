@@ -1,14 +1,14 @@
 {
-  "version": "2.5.0.0.3",
-  "build": 3,
+  "version": "2.5.0.0.4",
+  "build": 4,
   "resetCommit": "9ca495dd4cf3b49105155cbb129e3a7ca486c23e",
-  "updatedAt": "2026-12-08T09:41:53.983Z",
+  "updatedAt": "2026-12-08T09:43:09.763Z",
   "entries": [
     {
-      "build": 3,
-      "date": "2026-12-08T09:41:53.983Z",
-      "commit": "abbc0a746336301ebee8f5674953f2f244b0c040",
-      "message": "This update includes add Silo media server sync, keep initial server sync confirmation visible and surface active sync progress, improve media links and sync activity, and prevent repeated dashboard refreshes.",
+      "build": 4,
+      "date": "2026-12-08T09:43:09.763Z",
+      "commit": "5a19ada3b75dd80b0e59fead47fa262b672288cc",
+      "message": "This update includes add Silo media server sync, keep initial server sync confirmation visible and surface active sync progress, and improve media pages and sync activity.",
       "author": "Lasikiewicz",
       "details": [
         "Connect Silo with profile or account keys, choose monitored libraries, and preview and import watch history with review and backups.",
@@ -35,8 +35,7 @@
       "messageFragments": [
         "Feature - Add Silo media server sync",
         "Fix - Keep initial server sync confirmation visible and surface active sync progress",
-        "Feature - Improve media links and sync activity",
-        "Fix - Prevent repeated dashboard refreshes"
+        "Feature - Improve media pages and sync activity"
       ]
     }
   ]

@@ -1,8 +1,8 @@
-import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.5.0.0.3";
-import { state, elements } from "./state.js?v=2.5.0.0.3";
-import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.5.0.0.3";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.5.0.0.3";
-import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.3";
+import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.5.0.0.4";
+import { state, elements } from "./state.js?v=2.5.0.0.4";
+import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.5.0.0.4";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.5.0.0.4";
+import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.0.4";
 
 const NOW_PLAYING_POLL_MS = 10000;
 

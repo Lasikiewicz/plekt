@@ -11,8 +11,8 @@
 // decide how a server's updates actually arrive when no webhook reaches this Plekt:
 // feedDeliveryStatus() turns one entry into the card label and Plugin & webhook hint.
 // The sidebar uses the API's update entries, which compare confirmed versions.
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.3";
-import { state } from "./state.js?v=2.5.0.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.0.4";
+import { state } from "./state.js?v=2.5.0.0.4";
 
 const POLL_MS = 60 * 60 * 1000;
 export const PLUGIN_UPDATE_GUIDE_URL = "https://plekt.net/docs/update-emby-jellyfin-plugin/";
