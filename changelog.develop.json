@@ -1,7 +1,44 @@
 {
-  "version": "2.5.0.1.0",
-  "build": 0,
+  "version": "2.5.0.1.1",
+  "build": 1,
   "resetCommit": "8ea16382b2e0e93a476cd0cf93cc91454fa7061a",
-  "updatedAt": "2026-12-08T09:56:13.896Z",
-  "entries": []
+  "updatedAt": "2026-12-14T11:56:43.945Z",
+  "entries": [
+    {
+      "build": 1,
+      "date": "2026-12-14T11:56:43.945Z",
+      "commit": "5c004cc166b96beff3e8d80d206554df2c032887",
+      "message": "Feature - Full sync wizard, unified sync activity, guided plex migration and faster sync and show pages",
+      "author": "Lasikiewicz",
+      "details": [
+        "Full Sync scans Plex, Emby, Jellyfin and Silo libraries with checkpoints, stops on incomplete data and resumes after a restart",
+        "Full Sync decisions happen on Pull in and Review: approve, hold or reject each server write, including the writes Push out will make, and Push out applies only the approved ones",
+        "Full Sync pull in imports server watches Plekt lacks without re-sending them to trackers, and queues unwatch conflicts and uncertain matches to Manual Review, where reject marks that server unwatched",
+        "Full Sync push out gives each server the watched state it is missing on every copy, with readback and no echo back through webhooks",
+        "Full Sync adds only the plays Trakt and Simkl are missing, never removes history, and reports plays Simkl declines",
+        "The Full Sync summary lists what was written and skipped with a plain fix for each issue, and completed runs can be reopened at Review to decide open issues",
+        "Identity repair, the history page, media detail pages and Silo scan pacing are updated for Full Sync",
+        "Unwatching in Plekt records the unwatch as manual, so a later Plex threshold playback does not re-watch it; only a completed live session does",
+        "Up Next pushes report skipped or failed episode refreshes in the dashboard sync tooltip",
+        "Sync Activity is one page: a status bar, a Background checks strip, grouped Needs attention cards and a Recent activity feed with plain-English labels, inline Retry and a per-title log download",
+        "Sync Activity statuses, destination results, item labels and counts show a small coloured dot with plain text instead of pills, matching Settings",
+        "Held watch updates show why each title is held and when it is next checked",
+        "Held Simkl updates that Simkl does not show are sent again in bulk after a full Simkl read confirms they are missing; if that read fails they stay held",
+        "Held Simkl updates that were sent and still do not appear on Simkl are cancelled after 7 days without sending anything, and local history is kept",
+        "Extra unsent Simkl duplicate copies are cleared automatically, and any remaining ones offer Clear extra copies with a confirmation",
+        "Manual Watch review groups episode-order conflicts for one show into one collapsed card, and Plekt-only personal-media episode-order rows can be dismissed",
+        "Resume positions use the newest position when servers disagree",
+        "The onboarding initial sync writes to servers and trackers the same careful way as Full Sync: one item at a time with a recheck and readback, held items reported and never sent, and nothing removed, unwatched or re-dated",
+        "Setup lets you choose editable history sources without changing ongoing sync roles, review each destination, exclude blocked servers and preview missing watches when adding a server later",
+        "Uncertain writes are rechecked, interrupted household imports recover, and unverified episode matches are held",
+        "Silo dates are reported only when confirmed, and duplicate Plex personal media watches are prevented",
+        "Signing back into an existing server does not repeat the initial transfer offer; merge and overwrite modes live under Sync tools, Advanced merge or overwrite",
+        "Initial sync results show destination counts and next steps for held titles, and changing exclusions during setup stops a waiting transfer until Continue is pressed",
+        "Full Emby inventory scans retry a timed-out page with a smaller batch and stop instead of treating a partial inventory as complete",
+        "Up Next, ratings sync, Simkl status and drop checks, Trakt rating sends, Library Force Sync, Full Sync grouping, initial sync matching and playlist sync run many times faster on large libraries",
+        "The idle playlist scheduler does not read the whole watch history every five minutes",
+        "TV show pages open faster on repeat visits and still show watch changes immediately, and long shows without season posters build their episode list faster"
+      ]
+    }
+  ]
 }
