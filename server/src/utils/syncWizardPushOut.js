@@ -4,13 +4,13 @@ import { loadMediaConfig } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
 import { getCanonicalWatchState } from "./dataRepo.js";
 import { db } from "../db.js";
-import { missingPlexIds } from "./plexIdWrite.js";
+import { missingPlexIds, sameServerIds } from "./plexIdWrite.js";
 import { createLoopStore } from "./loopStore.js";
 import { getManualWatchReview, listPendingWizardReviews, manualWatchReviewMedia, wizardItemStateToken } from "./manualWatchReview.js";
 import { recordOutboundWizardPlayedMarks } from "./wizardEchoMarks.js";
 import { plektStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
 import { baseTitle, identityLabel, notOnServerSample, plektRecordIndex, summarizeCouldntMatch, unresolvedSample } from "./syncWizardUnresolved.js";
-import { wrongIdServersByTitle } from "./syncWizardIdentityFixes.js";
+import { recordIds, wrongIdServersByTitle } from "./syncWizardIdentityFixes.js";
 import { rejectWizardReview } from "./syncWizardReview.js";
 import { defaultProviderOps } from "./syncWizardProviderOps.js";
 import { fillPlexEpisodeIds, isAlternateOrderEpisode, loadAlternateOrders, placeOnAired } from "./syncWizardOrderCoordinates.js";
@@ -105,18 +105,22 @@ export function approvedIdFixes(run) {
     for (const action of listActionsByStatus(preview.id, "succeeded")) {
       const ids = action.outcome?.approvedIds;
       if (action.kind !== "match_server" || action.payload?.fix !== "wrong_ids" || !ids || !Object.keys(ids).length) continue;
-      found.set(`${action.payload.connectionId}:${action.payload.itemId}`, { connectionId: action.payload.connectionId, itemId: String(action.payload.itemId), ids, title: action.payload.media?.title || "", year: action.payload.year || null, plexOnly: action.outcome.plexOnly === true });
+      found.set(`${action.payload.connectionId}:${action.payload.itemId}`, { connectionId: action.payload.connectionId, itemId: String(action.payload.itemId), ids, serverIds: action.payload.serverIds, title: action.payload.media?.title || "", year: action.payload.year || null, plexOnly: action.outcome.plexOnly === true });
     }
   }
   return [...found.values()];
 }
 
 // Plekt's own copy of the movie still carries every approved ID (the check before a Plex ID write).
-function plektHoldsIds(ids = {}) {
+function plektHoldsIds(ids = {}, allowAbsent = false) {
   const names = ["imdb", "tmdb", "tvdb"].filter((name) => ids[name]);
   if (!names.length) return false;
   const rows = db.prepare(`SELECT imdb_id, tmdb_id, tvdb_id FROM watch_history WHERE media_type = 'movie' AND (${names.map((name) => `lower(${name}_id) = ?`).join(" OR ")})`).all(...names.map((name) => String(ids[name]).toLowerCase()));
-  return rows.some((row) => names.every((name) => String(row[`${name}_id`] || "").toLowerCase() === String(ids[name]).toLowerCase()));
+  if (!rows.length) return allowAbsent;
+  // A matching copy does not override a conflicting one that appeared after lock-in.
+  const matches = (row, name) => String(row[`${name}_id`] || "").trim().toLowerCase() === String(ids[name]).toLowerCase();
+  if (rows.some((row) => names.some((name) => row[`${name}_id`] && !matches(row, name)))) return false;
+  return rows.some((row) => names.every((name) => matches(row, name)));
 }
 
 const recordOrder = (record) => [record.provider, record.connectionId, record.itemId, record.media?.type, record.media?.title, record.media?.season, record.media?.episode, record.state].map((part) => String(part ?? "")).join("");
@@ -220,10 +224,11 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   for (const fix of idFixes) {
     const server = servers.get(fix.connectionId);
     const record = ID_WRITE_PROVIDERS.has(server?.provider) ? inventories.find((inventory) => inventory.connectionId === fix.connectionId)?.records.find((row) => String(row.itemId) === String(fix.itemId)) : null;
-    if (!record || !missingPlexIds(record.media?.ids || {}, fix.ids).length) continue;
+    if (!record || (record.media?.media_type || record.media?.type) !== "movie" || !missingPlexIds(record.media?.ids || {}, fix.ids).length) continue;
     server.idWrites += 1;
     idWrites.push({ key: `ids:${fix.connectionId}:${fix.itemId}`, connectionId: fix.connectionId, kind: PUSH_IDS_KIND, payload: {
       connectionId: fix.connectionId, provider: server.provider, itemId: String(fix.itemId), libraryIds: (record.libraryIds || []).map(String), ids: { ...fix.ids }, year: fix.year, plexOnly: fix.plexOnly === true,
+      expectedIds: fix.serverIds ?? recordIds(record),
       media: { type: "movie", title: fix.title || String(record.media?.title || ""), ids: { ...fix.ids }, isValid: true },
     } });
   }
@@ -349,11 +354,13 @@ export function createPushOutHandlers(deps = {}) {
       if (!connection) return { skip: true, reason: "connection_unavailable" };
       if (action.kind === PUSH_IDS_KIND) {
         // Plekt's copy still carries the approved IDs, and the Plex item still exists and still lacks them.
-        // A Plex-only fix (Plekt holds no watched copy) has no Plekt copy to check; the Plex item is checked below.
-        if (!payload.plexOnly && !d.plektHoldsIds(payload.ids)) return { skip: true, reason: "plekt_ids_changed_since_approval" };
+        // A server-only fix may still have no local copy. Any new copy must agree.
+        if (!d.plektHoldsIds(payload.ids, payload.plexOnly === true)) return { skip: true, reason: "plekt_ids_changed_since_approval" };
         const held = await d.ops.readIds(payload.provider, connection, payload.itemId);
         if (held === null) return { skip: true, reason: "server_item_missing" };
-        return missingPlexIds(held, payload.ids).length ? { ok: true } : { skip: true, reason: "already_has_ids" };
+        if (!missingPlexIds(held, payload.ids).length) return { skip: true, reason: "already_has_ids" };
+        if (!payload.expectedIds || !sameServerIds(held, payload.expectedIds)) return { skip: true, reason: "server_ids_changed_since_preview" };
+        return { ok: true };
       }
       // Plekt side: still watched, and this item's own state is what the preview saw.
       if (payload.plektToken != null && wizardItemStateToken(media(payload)) !== payload.plektToken) return { skip: true, reason: "plekt_changed_since_preview" };
@@ -362,6 +369,9 @@ export function createPushOutHandlers(deps = {}) {
       const played = await d.ops.readPlayed(payload.provider, connection, payload.itemId);
       if (played === null) return { skip: true, reason: "server_item_missing" };
       if (played === true) return { skip: true, reason: "already_watched_on_server" };
+      // The remote read can outlive an intervening local unwatch or correction.
+      if (payload.plektToken != null && wizardItemStateToken(media(payload)) !== payload.plektToken) return { skip: true, reason: "plekt_changed_since_preview" };
+      if (await getCanonicalWatchState(media(payload)) !== "watched") return { skip: true, reason: "plekt_no_longer_watched" };
       return { ok: true };
     },
 
@@ -378,8 +388,13 @@ export function createPushOutHandlers(deps = {}) {
       const connection = getConnectionConfig(config, payload.connectionId);
       if (!connection) throw new Error("the server connection is not available");
       if (action.kind === PUSH_IDS_KIND) {
-        d.assertLease(); // the last check before the only call that writes IDs to the server
-        const result = await d.ops.writeIds(payload.provider, connection, { itemId: payload.itemId, ids: payload.ids, title: payload.media?.title, year: payload.year });
+        // The provider can spend several requests finding candidates. Check again at the write boundary.
+        const beforeWrite = () => {
+          d.assertLease();
+          if (!d.plektHoldsIds(payload.ids, payload.plexOnly === true)) throw new Error("plekt_ids_changed_since_approval");
+        };
+        beforeWrite();
+        const result = await d.ops.writeIds(payload.provider, connection, { itemId: payload.itemId, ids: payload.ids, expectedIds: payload.expectedIds, title: payload.media?.title, year: payload.year }, beforeWrite);
         if (!result || !["fulfilled", "already_has_ids"].includes(result.status)) throw new Error(result?.error || result?.detail || result?.status || "no result");
         return { outcome: { itemId: payload.itemId, approvedIds: payload.ids, writeStatus: result.status, ...(result.matchedTo ? { matchedTo: result.matchedTo } : {}) } };
       }

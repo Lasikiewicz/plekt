@@ -34,11 +34,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `full-sync-episode-order.js`: episodeOrderExplanation, episodeOrderPanelHtml, keepChoiceLabel, switchChoiceLabel, switchConfirmCopy and 1 more
 - `full-sync-indicator.js`: FULL_SYNC_PATH, FULL_SYNC_STAGE_LABELS, fullSyncStatusText, isFullSyncChecking, loadFullSyncRuns and 7 more
 - `full-sync-issues-view.js`: summaryIssuesHtml
-- `full-sync-model.js`: buildScopeDraft, cancelledRunToDiscard, couldntMatchInfo, effectiveRun, fullSyncIndicatorState and 5 more
+- `full-sync-model.js`: buildScopeDraft, cancelledRunToDiscard, couldntMatchInfo, effectiveRun, fullSyncIndicatorState and 8 more
 - `full-sync-poller.js`: POLL_BASE_MS, POLL_MAX_MS, backoffDelay, createRunPoller
 - `full-sync-push-view.js`: pushProgressHtml, serverProgress
 - `full-sync-review-view.js`: pushToApprove, pushWriteTotals, pushWritesHtml, reviewSummaryHtml
-- `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 47 more
+- `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 49 more
 - `full-sync-wizard.js`: initFullSyncWizard
 - `help-content.js`: adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyCredentialGuide, embyWebhookSetup and 9 more
 - `history-day-view.js`: renderHistoryDayGroups

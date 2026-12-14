@@ -7,12 +7,12 @@ import { approveWizardPreview, decideWizardPushOut, completeWizardRun, describeW
 import { computeReviewPlan, pickWizardCandidate, sendWizardMatchesToReview } from "../utils/syncWizardRuntime.js";
 import { lockInMerges } from "../utils/syncWizardLockIn.js";
 import { hasWizardStageHandlers, readPlektRevision, resolveWizardConnections } from "../utils/syncWizardRuntime.js";
-import { groupWizardReviews, selectWizardReviews, startReviewDecisions } from "../utils/syncWizardReview.js";
+import { groupWizardReviews, listDecidedWizardReviews, selectWizardReviews, startReviewDecisions } from "../utils/syncWizardReview.js";
 import { listSummaryIssues, reopenWizardRun, retryableActionIds } from "../utils/syncWizardSummaryIssues.js";
 import { detectEpisodeOrderPrompts } from "../utils/syncWizardEpisodeOrder.js";
 import { listPendingWizardReviews } from "../utils/manualWatchReview.js";
 import {
-  actionCounts, cancelWizardRun, createWizardRun, discardWizardRun, getActiveWizardRun, getLatestCompletedWizardRun, getWizardRun, listWizardActionItems, listWizardRuns,
+  actionCounts, cancelWizardRun, createWizardRun, discardWizardRun, getActiveWizardRun, getCurrentPreview, getLatestCompletedWizardRun, getWizardRun, listWizardActionItems, listWizardRuns,
   nextWizardStage, normalizeWizardScope, setWizardStage, wizardError, wizardStageEnabled, WIZARD_STAGES,
 } from "../utils/syncWizardStore.js";
 
@@ -74,12 +74,21 @@ async function startStage(req, res, run) {
   if (isAuthoritativeRestoreActive()) throw wizardError("An authoritative watch-history restore is active.", "RESTORE_ACTIVE");
   if (!workerAvailable()) throw wizardError("No background worker is available.", "NO_WORKER", 503);
   const mode = body.mode === "apply" ? "apply" : "preview";
-  if (!resuming) setWizardStage(run.id, stage, "queued", { expectStage: run.stage });
+  if (mode === "apply" && stage !== "push_out") {
+    const current = getCurrentPreview(run.id, stage);
+    if (!current || (body.previewId && current.id !== String(body.previewId)) || current.approvedAt == null) {
+      throw wizardError("That preview is no longer current; reload to see the latest items.", "PREVIEW_STALE");
+    }
+  }
+  if (["queued", "running"].includes(getLatestBackgroundJob("sync_wizard_stage")?.status)) {
+    throw wizardError("A batch is running; wait for it or cancel it first.", "JOB_ACTIVE");
+  }
+  setWizardStage(run.id, stage, "queued", { expectStage: run.stage });
   try {
     const job = enqueueBackgroundJob("sync_wizard_stage", { runId: run.id, stage, mode });
     return sendJson(res, { ok: true, jobId: job.id, run: describeWizardRun(run.id) }, 202);
   } catch (error) {
-    if (!resuming) setWizardStage(run.id, run.stage, run.stageStatus, { expectStage: stage });
+    setWizardStage(run.id, run.stage, run.stageStatus, { expectStage: stage });
     throw error?.code === "JOB_ACTIVE" ? wizardError(error.message, "JOB_ACTIVE") : error;
   }
 }
@@ -160,7 +169,7 @@ async function handleReview(req, res, run, sub) {
     const servers = groupWizardReviews(pendingReviews);
     // Read-only explanation of "episode order doesn't match" rows; a failure only leaves them unexplained.
     const episodeOrder = await detectEpisodeOrderPrompts(pendingReviews).catch(() => []);
-    return sendJson(res, { ok: true, pending: servers.reduce((sum, server) => sum + server.count, 0), servers, episodeOrder, decisions: actionCounts(run.id, "review").review || {} }, 200, { "Cache-Control": "no-store" });
+    return sendJson(res, { ok: true, pending: servers.reduce((sum, server) => sum + server.count, 0), servers, episodeOrder, decisions: actionCounts(run.id, "review").review || {}, decidedItems: listDecidedWizardReviews(run.id) }, 200, { "Cache-Control": "no-store" });
   }
   if (sub !== "decide") return sendJson(res, { error: "Not found" }, 404);
   if (req.method !== "POST") return methodNotAllowed(res);
@@ -234,7 +243,7 @@ export async function handleSyncWizard(req, res, path) {
       if (body.decision !== undefined && body.decision !== "") {
         const decision = String(body.decision);
         if (!["approved", "held", "rejected"].includes(decision)) throw wizardError("Decision must be approved, held or rejected.", "INVALID_DECISION", 400);
-        const changed = decideWizardPushOut(id, String(body.previewId || ""), decision, { actionIds: ids(body.actionIds), connectionIds: ids(body.connectionIds), idempotencyKeys: ids(body.idempotencyKeys) });
+        const changed = decideWizardPushOut(id, String(body.previewId || ""), decision, { actionIds: ids(body.actionIds), connectionIds: ids(body.connectionIds), idempotencyKeys: ids(body.idempotencyKeys), all: body.all === true });
         return sendJson(res, { ok: true, changed, run: describeWizardRun(id) });
       }
       approveWizardPreview(id, String(body.previewId || ""), { actionIds: ids(body.actionIds), connectionIds: ids(body.connectionIds) });

@@ -57,6 +57,54 @@ beforeEach(() => {
   for (const table of ['watch_history', 'playstate', 'loop_keys', 'tracker_write_intents', 'manual_watch_reviews']) db.prepare(`DELETE FROM ${table}`).run();
 });
 
+for (const provider of ['emby', 'jellyfin']) {
+  test(`Plex to ${provider} after reauthentication adds only the missing watch on the selected profile once`, async () => {
+    await plektWatches('1'); await plektWatches('2');
+    const profile = userId => ({ provider, connectionId: userId, userId, serverId: 'shared',
+      baseUrl: 'https://media.test', apiKey: 'fixture', sync: { preset: 'bidirectional' } });
+    const cfg = { connections: { A: profile('A'), B: profile('B') } };
+    const original = structuredClone(cfg);
+    const profiles = new Map(['A', 'B'].map(id => [id, new Map([
+      ['one', { tmdb: '1', at: '2020-01-01', position: 42 }],
+      ['two', { tmdb: '2', at: null, position: 0 }],
+      ['three', { tmdb: '3', at: '2019-01-01', position: 0 }],
+    ])]));
+    const expected = structuredClone(profiles);
+    expected.get('A').get('two').at = AT;
+    const calls = [];
+    let expired = true;
+    const inventory = (method) => (connection, options) => {
+      if (expired) throw new Error('401');
+      const records = [...profiles.get(connection.connectionId)].map(([id, item]) => ({
+        id, state: item.at ? 'watched' : 'unwatched', title: 'Movie ' + item.tmdb, ids: { tmdb: item.tmdb },
+      }));
+      return fakeAdapter({ libraries: { lib: records } })[method](connection, options);
+    };
+    const deps = {
+      clients: { listEmbyLibraries: async () => [{ id: 'lib' }], listJellyfinLibraries: async () => [{ id: 'lib' }] },
+      adapters: { [provider]: { ...adapter(), fetchPlayed: inventory('fetchPlayed'), fetchUnplayed: inventory('fetchUnplayed') } },
+      handlerDeps: { ops: {
+        readPlayed: async (_, conn, id) => Boolean(profiles.get(conn.userId).get(id).at),
+        markPlayed: async (_, conn, { itemId, playedAt }) => {
+          calls.push([conn.userId, itemId]);
+          profiles.get(conn.userId).get(itemId).at = playedAt;
+          return { status: 'fulfilled', itemId, dateApplied: true };
+        },
+      } },
+    };
+    const transfer = () => runInitialServerPush({ config: cfg, provider, connectionIds: ['A'], deps,
+      current: async () => cfg, lease() {}, backup: async () => {}, setItems() {}, updateItems() {} });
+    await assert.rejects(transfer(), /read failed/);
+    assert.deepEqual(calls, []);
+    expired = false;
+    assert.equal((await transfer()).writes, 1);
+    assert.equal((await transfer()).writes, 0);
+    assert.deepEqual(calls, [['A', 'two']]);
+    assert.deepEqual(profiles, expected);
+    assert.deepEqual(cfg, original);
+  });
+}
+
 test('a missing server item and an ambiguous identity are reported for review and never written', async () => {
   await plektWatches('1'); await plektWatches('5', { imdb: 'tt1' });
   put('x', '9', false);
@@ -177,6 +225,33 @@ test('a cancelled transfer does not scan libraries or write anything', async () 
   await assert.rejects(planInitialServerPush({ config, provider: 'emby', deps: baseDeps(), isCancelled: () => true }), /cancelled/);
   assert.deepEqual(world.fetched, []);
   assert.deepEqual(world.calls, []);
+});
+
+test('a local unwatch during destination read prevents the add-only transfer from sending stale history', async () => {
+  await plektWatches('1'); put('a', '1', false);
+  const deps = baseDeps({ handlerDeps: { ops: { ...ops, readPlayed: async () => {
+    await plektUnwatches('1');
+    return false;
+  } } } });
+  const { rows } = await push({ deps });
+  assert.deepEqual(world.calls, []);
+  assert.equal(rows[0].status, 'review');
+  assert.equal(rows[0].reason, 'plekt_changed_since_preview');
+});
+
+test('a local unwatch during the final profile refresh also holds the transfer', async () => {
+  await plektWatches('1'); put('a', '1', false);
+  let read = false;
+  const deps = baseDeps({ handlerDeps: { ops: { ...ops, readPlayed: async () => {
+    read = true;
+    return false;
+  } } } });
+  const { rows } = await push({ deps, current: async () => {
+    if (read) await plektUnwatches('1');
+    return config;
+  } });
+  assert.deepEqual(world.calls, []);
+  assert.equal(rows[0].reason, 'plekt_changed_since_preview');
 });
 
 test('a profile change during remote read stops the transfer before any write', async () => {

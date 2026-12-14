@@ -14,7 +14,14 @@ export function simklBacklogIntentCurrent(intent) {
   if(isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled())return false;
   if(intent.status==='uncertain')return true; // Adapter holds it for review; a local edit cannot resolve an unknown remote outcome.
   const row=db.prepare('SELECT media_key,watched_at,sync_action FROM watch_history WHERE id=?').get(intent.watch_record_id||'');
-  if(!row)return true; // Orphan intents retain their existing worker contract.
+  // Standalone intents have no link. A deleted source row is different:
+  // the old payload alone can no longer authorize a watched write.
+  if (!row && intent.watch_record_id && intent.action === 'watched') {
+    const prefix = intent.attempts ? '' : 'Not sent: ';
+    finishTrackerWriteIntent(intent.id, 'review', prefix + 'The linked local watch is missing. Check history before retrying.');
+    return false;
+  }
+  if (!row) return true;
   const state=db.prepare('SELECT state FROM playstate WHERE media_key=?').get(row.media_key);
   if(['unwatched','unplayed'].includes(row.sync_action)||state?.state==='unwatched'||Date.parse(row.watched_at)!==Date.parse(intent.watched_at)) {
     finishTrackerWriteIntent(intent.id,'cancelled','Local watch changed before queued Simkl delivery');

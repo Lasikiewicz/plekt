@@ -8,7 +8,7 @@ import { monitoringStateForTarget } from "./library-monitoring.js?v=2.5.0.1.2";
 import { openConfirmDialog } from "./utils.js?v=2.5.0.1.2";
 import { switchEpisodeOrder } from "./full-sync-episode-order.js?v=2.5.0.1.2";
 import { isFullSyncChecking, loadFullSyncRuns, onFullSyncChecking, onFullSyncRuns, setFullSyncPollHold } from "./full-sync-indicator.js?v=2.5.0.1.2";
-import { buildScopeDraft, cancelledRunToDiscard, effectiveRun, isStageRunning, latestRunScope, scopePayloadFrom, setScopeServerChecked } from "./full-sync-model.js?v=2.5.0.1.2";
+import { buildScopeDraft, cancelledRunToDiscard, effectiveRun, isStageRunning, latestRunScope, pushDecisionBody, scopePayloadFrom, setScopeServerChecked, shouldKeepStagePolling } from "./full-sync-model.js?v=2.5.0.1.2";
 import {
   APPROVAL_STAGES, PAGE_SIZE, fixMatchDialogHtml, fixMatchResultsHtml, messageHtml, previewPanelHtml, pullInReviewPanelHtml, resumeBannerHtml, reviewDecisionCopy, scanPanelHtml, scopeFormHtml, selectedReviewIds, stepIndicatorHtml, summaryPanelHtml,
 } from "./full-sync-wizard-render.js?v=2.5.0.1.2";
@@ -27,6 +27,12 @@ const ui = {
   leftItems: new Set(), // review ids answered "Leave it" in this view (nothing is sent; they stay pending)
   unresolvedView: null, // { stage, group, reason }: the open read-only unresolved list
   titleView: null, // { stage }: the open couldn't-match list (one row per title)
+  wrongIdsOpen: "", // stage name whose Wrong ID on a server disclosure is open
+  openShows: new Set(), // "connectionId|showKey" disclosures expanded in Decide N items
+  openShowsFor: "",
+  queuedJob: null, // { id, at }: keeps polling briefly right after a 202 stage job starts
+  lastStage: "",
+  lastStageStatus: "",
   forceLoad: false, // a user action reloads lists even when the window is hidden
 };
 let panel = null;
@@ -182,6 +188,7 @@ async function loadAllPush(run, previewId) {
 
 async function loadStageData(run) {
   const listsFor = run ? `${run.id}:${run.active ? run.stage : "summary"}` : "";
+  if ((run?.id || "") !== ui.openShowsFor) { ui.openShows.clear(); ui.openShowsFor = run?.id || ""; ui.wrongIdsOpen = ""; ui.queuedJob = null; }
   if (listsFor !== ui.listsFor) { ui.lists = {}; ui.selected.clear(); ui.filters = { status: "", connectionId: "", open: false }; ui.unresolvedView = null; ui.titleView = null; ui.listsFor = listsFor; }
   if (!run) return;
   const stage = run.active ? run.stage : "summary";
@@ -190,13 +197,19 @@ async function loadStageData(run) {
   const listStage = stage === "review" ? "pull_in" : stage;
   if (APPROVAL_STAGES.includes(listStage)) {
     const { preview } = previewState(run, listStage);
+    if (ui.lists.items && (ui.lists.items.request?.previewId || "") !== (preview?.id || "")) {
+      ui.lists.items = null;
+      ui.selected.clear();
+    }
     jobs.push(loadList(run, "items", listStage, { status: ui.filters.status, connectionId: ui.filters.connectionId, previewId: preview?.id || "", offset: ui.lists.items?.offset || 0 }));
   }
   if (stage === "review") {
     // The push out writes are decided here too: list them once their preview is built.
     const push = previewState(run, "push_out").current;
-    if (push) jobs.push(loadList(run, "push", "push_out", { previewId: push.id, offset: ui.lists.push?.offset || 0 }));
-    else ui.lists.push = null;
+    if (push) {
+      if (ui.lists.push && (ui.lists.push.request?.previewId || "") !== push.id) ui.lists.push = null;
+      jobs.push(loadList(run, "push", "push_out", { previewId: push.id, offset: ui.lists.push?.offset || 0 }));
+    } else ui.lists.push = null;
     // The Review summary counts every approved write, so all pages are read (200 per page).
     if (push && ui.reviewSummary) jobs.push(loadAllPush(run, push.id));
   }
@@ -220,8 +233,8 @@ async function loadStageData(run) {
   }
   const view = ui.unresolvedView;
   if (view) {
-    // Stage panels list the preview on screen; the Summary lists each stage's latest preview.
-    const previewId = stage === "summary" ? "" : previewState(run, view.stage).preview?.id || "";
+    // Stage panels list the preview on screen; the Summary and Review checks read their own stage preview or reviewPlan.
+    const previewId = stage === "summary" || view.stage === "review" ? "" : previewState(run, view.stage).preview?.id || "";
     const kept = ui.lists.unresolved?.request;
     const request = { status: view.status || "unresolved", reason: view.reason || "", cause: view.cause || "", connectionId: view.group };
     const offset = kept && kept.stage === view.stage && ["status", "reason", "cause", "connectionId"].every((key) => (kept[key] || "") === request[key]) ? ui.lists.unresolved.offset : 0;
@@ -229,7 +242,7 @@ async function loadStageData(run) {
   }
   const titleView = ui.titleView;
   if (titleView) {
-    const previewId = stage === "summary" ? "" : previewState(run, titleView.stage).preview?.id || "";
+    const previewId = stage === "summary" || titleView.stage === "review" ? "" : previewState(run, titleView.stage).preview?.id || "";
     const kept = ui.lists.titles?.request;
     const offset = kept && kept.stage === titleView.stage ? ui.lists.titles.offset : 0;
     jobs.push(loadList(run, "titles", titleView.stage, { status: "couldnt_match", previewId, offset }));
@@ -273,21 +286,21 @@ function render() {
       const push = previewState(run, "push_out");
       const pushCtx = { run, preview: push.current, list: ui.lists.push, serverLabel, serverIdentity };
       if (stage === "review" && ui.reviewSummary && run.stageStatus === "awaiting_approval") stageHtml = reviewSummaryHtml({ ...pushCtx, all: ui.lists.pushAll, busy: ui.busy });
-      else stageHtml = pullInReviewPanelHtml(run, { run, ...states, pushWritesHtml: pushWritesHtml(pushCtx), list: ui.lists.items, unresolved: ui.lists.unresolved, unresolvedView: ui.unresolvedView, titles: ui.lists.titles, titleView: ui.titleView, filters: ui.filters, selected: ui.selected, serverLabel, serverIdentity, review: ui.review, reviewSelected: ui.reviewSelected, orderChoices: ui.orderChoices, leftItems: ui.leftItems, decisionsRunning: decisionsRunning(run) });
+      else stageHtml = pullInReviewPanelHtml(run, { run, ...states, pushWritesHtml: pushWritesHtml(pushCtx), list: ui.lists.items, unresolved: ui.lists.unresolved, unresolvedView: ui.unresolvedView, titles: ui.lists.titles, titleView: ui.titleView, wrongIdsOpen: ui.wrongIdsOpen, filters: ui.filters, selected: ui.selected, serverLabel, serverIdentity, review: ui.review, reviewSelected: ui.reviewSelected, openShows: ui.openShows, orderChoices: ui.orderChoices, leftItems: ui.leftItems, decisionsRunning: decisionsRunning(run) });
     } else if (stage === "push_out") {
       ui.reviewSummary = false;
       const push = previewState(run, "push_out");
       stageHtml = pushProgressHtml({ run, preview: push.preview, list: ui.lists.items, active: ui.lists.pushActive, failed: ui.lists.pushFailed, done: ui.lists.pushDone, serverLabel, serverIdentity });
     } else if (APPROVAL_STAGES.includes(stage)) {
       const states = previewState(run, stage);
-      stageHtml = previewPanelHtml(stage, { run, ...states, list: ui.lists.items, unresolved: ui.lists.unresolved, unresolvedView: ui.unresolvedView, titles: ui.lists.titles, titleView: ui.titleView, filters: ui.filters, selected: ui.selected, serverLabel, serverIdentity, review: ui.review, decisionsRunning: decisionsRunning(run) });
+      stageHtml = previewPanelHtml(stage, { run, ...states, list: ui.lists.items, unresolved: ui.lists.unresolved, unresolvedView: ui.unresolvedView, titles: ui.lists.titles, titleView: ui.titleView, filters: ui.filters, selected: ui.selected, serverLabel, serverIdentity, review: ui.review, openShows: ui.openShows, decisionsRunning: decisionsRunning(run) });
     } else {
       const newest = (ui.runs?.runs || [])[0] || null;
       const newerRun = !run.active && newest && newest.id !== run.id ? newest : null;
       const cancelledRun = !run.active ? cancelledRunToDiscard(ui.runs?.runs, run) : null;
-      stageHtml = summaryIssuesHtml(ui.issues, { retrying: ui.busy || ui.retryStart }) + summaryPanelHtml(run, { lists: ui.lists, pendingReviews: ui.review?.pending || 0, serverLabel, unresolvedView: ui.unresolvedView, titleView: ui.titleView, newerRun, cancelledRun });
+      stageHtml = summaryIssuesHtml(ui.issues, { retrying: ui.busy || ui.retryStart, serverLabel }) + summaryPanelHtml(run, { lists: ui.lists, pendingReviews: ui.review?.pending || 0, serverLabel, unresolvedView: ui.unresolvedView, titleView: ui.titleView, wrongIdsOpen: ui.wrongIdsOpen, newerRun, cancelledRun });
     }
-    body = `${resumeBannerHtml(run)}${stepIndicatorHtml(stage === "scope" ? "scan" : stage, run)}${stageHtml}`;
+    body = `${resumeBannerHtml(run, { showCancel: stage !== "push_out" })}${stepIndicatorHtml(stage === "scope" ? "scan" : stage, run)}${stageHtml}`;
   }
   // Layout hook only: styles.css lets the wizard take over the content column while a run is open.
   if (run) panel.dataset.fsTakeover = "1"; else delete panel.dataset.fsTakeover;
@@ -313,10 +326,18 @@ function render() {
 }
 
 // The shared poller (full-sync-indicator.js) keeps polling while a stage runs; the wizard only adds reasons to keep going.
-const keepPolling = (run) => Boolean(run) && (openDecisions(run) > 0 || Date.now() - ui.decidedAt < 10000);
+const keepPolling = (run) => shouldKeepStagePolling(run, { openDecisions: openDecisions(run), decidedAt: ui.decidedAt, queuedJob: ui.queuedJob });
 
 async function handleRuns(runs) {
   ui.runs = runs;
+  const active = runs?.active ? effectiveRun(runs.active) : null;
+  const nextStage = active?.stage || "";
+  const nextStatus = active?.stageStatus || "";
+  if (ui.lastStage && (nextStage !== ui.lastStage || (ui.lastStage === "scan" && nextStatus === "done" && ui.lastStageStatus !== "done"))) {
+    if (ui.message?.tone !== "error") ui.message = null;
+  }
+  ui.lastStage = nextStage;
+  ui.lastStageStatus = nextStatus;
   if (ui.scope && !ui.scope.fromRuns) ui.scope = null; // drafted before the run list arrived: start from the latest run's scope
   // Background polls skip loading while the section is closed or the window hidden; a user action does not.
   const forced = ui.forceLoad;
@@ -346,12 +367,15 @@ async function act(work, { success = "" } = {}) {
   render();
   try {
     const result = await work();
+    if (result?.jobId) ui.queuedJob = { id: result.jobId, at: Date.now() };
     ui.message = success ? { text: typeof success === "function" ? success(result) : success, tone: "success" } : null;
   } catch (error) {
     ui.message = { text: error.message, code: error.code, tone: "error" };
   } finally {
     ui.busy = false;
   }
+  ui.lists.items = null;
+  ui.lists.push = null;
   ui.forceLoad = true;
   try { await refresh(); } catch (error) { ui.message = { text: error.message, tone: "error" }; render(); }
 }
@@ -361,23 +385,29 @@ function currentStagePreview(run) {
 }
 
 function startStage(run, stage, mode = "preview") {
-  const body = ["review", "summary"].includes(stage) ? { stage } : { stage, mode };
+  const preview = mode === "apply" ? currentStagePreview(run) : null;
+  const body = ["review", "summary"].includes(stage) ? { stage } : { stage, mode, ...(preview ? { previewId: preview.id } : {}) };
   return api(runPath(run, "/stage"), { method: "POST", body });
 }
 
 async function approve(run, selection = null) {
   const preview = currentStagePreview(run);
   if (!preview) throw new WizardRequestError("That preview is no longer current; build the preview again.", "PREVIEW_STALE");
-  await api(runPath(run, "/approve"), { method: "POST", body: { previewId: preview.id, ...(selection || {}) } });
+  try {
+    await api(runPath(run, "/approve"), { method: "POST", body: { previewId: preview.id, ...(selection || {}) } });
+  } catch (error) {
+    if (error.code === "PREVIEW_STALE") error.message = "That preview changed and was reloaded. Check it and approve again.";
+    throw error;
+  }
   ui.selected.clear();
 }
 
 // Decide push out writes on the Review page: approved, held or rejected, for one row (ids), one server or every write.
-async function decidePush(run, decision, { ids = [], connection = "" } = {}) {
+async function decidePush(run, decision, { ids = [], connection = "", all = false } = {}) {
   const preview = previewState(run, "push_out").current;
   if (!preview) throw new WizardRequestError("That preview is no longer current. Reload the page to see the latest writes.", "PREVIEW_STALE");
   try {
-    await api(runPath(run, "/approve"), { method: "POST", body: { previewId: preview.id, decision, ...(ids.length ? { actionIds: ids } : {}), ...(connection ? { connectionIds: [connection] } : {}) } });
+    await api(runPath(run, "/approve"), { method: "POST", body: pushDecisionBody(preview.id, decision, { ids, connection, all }) });
   } catch (error) {
     if (error.code === "PREVIEW_STALE") error.message = "The list of writes changed. It was reloaded; decide again.";
     throw error;
@@ -500,7 +530,7 @@ function onClick(event) {
     const decision = button.dataset.decision;
     const words = { approved: "Approved", held: "Put on hold", rejected: "Rejected" }[decision];
     const what = ids.length ? "1 write" : connection ? `the writes for ${serverLabel(connection)}` : "all writes";
-    act(() => decidePush(run, decision, { ids, connection }), { success: `${words} ${what}.` });
+    act(() => decidePush(run, decision, { ids, connection, all: !ids.length && !connection }), { success: `${words} ${what}.` });
   } else if (action === "issue-retry" || action === "retry-failed") {
     act(async () => {
       const result = await api(runPath(run, "/retry-failed"), { method: "POST" });
@@ -657,6 +687,16 @@ function onChange(event) {
 function onToggle(event) {
   const details = event.target;
   if (!(details instanceof HTMLDetailsElement) || !panel.contains(details)) return;
+  if (details.matches("[data-fs-show]")) {
+    const key = details.dataset.fsShow || "";
+    if (key) { if (details.open) ui.openShows.add(key); else ui.openShows.delete(key); }
+    return;
+  }
+  if (details.matches("[data-fs-wrong-ids]")) {
+    const stage = details.dataset.fsWrongIds || "";
+    ui.wrongIdsOpen = details.open ? stage : (ui.wrongIdsOpen === stage ? "" : ui.wrongIdsOpen);
+    return;
+  }
   if (details.matches("[data-fs-items]")) ui.filters.open = details.open;
   if (details.matches("[data-fs-titles]")) {
     const stage = details.dataset.fsTitles;
@@ -683,6 +723,8 @@ export function initFullSyncWizard() {
   onFullSyncChecking(() => render());
   onFullSyncRuns((runs) => { handleRuns(runs).catch((error) => { ui.message = { text: error.message, tone: "error" }; render(); }); });
   host.closest("details")?.addEventListener("toggle", (event) => { if (event.target.open) refresh().catch(() => null); });
+  document.addEventListener("click", (event) => { if (event.target?.closest?.("#fullSyncIndicator")) refresh().catch(() => null); });
+  window.addEventListener("hashchange", () => { if (window.location.hash === "#sync-tools-full-sync") refresh().catch(() => null); });
   document.addEventListener("plembfin:config-changed", () => { ui.scope = null; render(); });
   if (state.fullSyncRuns) handleRuns(state.fullSyncRuns).catch(() => null);
   else render();

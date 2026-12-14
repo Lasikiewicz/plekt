@@ -103,6 +103,17 @@ test("apply writes the picked IDs into Plekt's copy through the media page's wri
   assert.equal(f.calls.writes.length, 0, "no Plex match write, no Plex candidate search");
 });
 
+test("a conflicting history copy blocks the pick before even the first watch is edited", async () => {
+  const f = fake({ rows: [
+    { id: "target", imdb_id: "tt6723592", tmdb_id: "577922" },
+    { id: "neighbor", imdb_id: "tt6723592", tmdb_id: "42" },
+  ] });
+  const before = structuredClone(f.rows);
+  await assert.rejects(() => handlers(f).apply(action({ pickedIdentity: { tmdb: "577922", tvdb: "99" } })), /conflicting IDs/);
+  assert.deepEqual(f.calls.updates, []);
+  assert.deepEqual(f.rows, before);
+});
+
 test("readback fails when Plekt's copy does not hold the approved IDs", async () => {
   const f = fake({ rows: [{ id: "r1", imdb_id: "tt6723592", tmdb_id: "577922", tvdb_id: "" }] });
   assert.equal((await handlers(f).readback(action({ pickedIdentity: { tmdb: "577922", tvdb: "99" } }), {})).applied, false);

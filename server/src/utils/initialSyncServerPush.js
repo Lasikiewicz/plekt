@@ -140,7 +140,14 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
       }
       // The remote read can outlast a cancellation or profile change. A failed
       // guard must stop the whole destination, not just hold this one item.
-      if (!checked.skip) ctx.config = await current();
+      if (!checked.skip) {
+        ctx.config = await current();
+        // Later-server transfers have no onboarding-wide history lease. An
+        // unwatch can arrive while reading the destination or refreshing config.
+        if (handlers.stateToken(action.payload) !== action.payload.plektToken) {
+          checked = { skip: true, reason: 'plekt_changed_since_preview' };
+        }
+      }
       try {
         if (checked.skip) {
           // A server item that is already watched is the wanted end state; every other skip is held for review.

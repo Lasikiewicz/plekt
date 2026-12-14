@@ -255,6 +255,33 @@ export async function approveWizardReview(review, deps = {}) {
 
 // ---- bulk decisions run as a background stage over the wizard's own executor ----
 
+/** Decided Manual Watch reviews from one run so "Decided in this run" lists item titles rather than counts alone. */
+export function listDecidedWizardReviews(runId) {
+  if (!runId) return [];
+  const rows = db.prepare(`SELECT id, connection_id, kind, payload_json
+    FROM sync_wizard_actions
+    WHERE run_id = ? AND stage = 'review' AND status = 'succeeded'
+    ORDER BY id`).all(runId);
+  const items = [];
+  for (const row of rows) {
+    let payload = {};
+    try { payload = JSON.parse(row.payload_json) || {}; } catch { payload = {}; }
+    const review = payload.reviewId ? getManualWatchReview(payload.reviewId) : null;
+    const media = review ? manualWatchReviewMedia(review) : {};
+    const title = review?.title || media?.title || "";
+    if (!title) continue;
+    items.push({
+      id: String(payload.reviewId || row.id),
+      connectionId: row.connection_id || review?.connectionId || "",
+      decision: payload.decision === "approve" ? "approve" : "reject",
+      title: String(title),
+      season: media?.season ?? null,
+      episode: media?.episode ?? null,
+    });
+  }
+  return items;
+}
+
 /**
  * Turn a bulk decision into an approved "review" preview on the run. The background job applies
  * it with the wizard executor (in-flight claims, readback, lease fencing, cancel, resume), so a

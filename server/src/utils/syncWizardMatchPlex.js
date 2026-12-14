@@ -112,7 +112,16 @@ export function createMatchHandlers({ connectionOf, ops = defaultOps }) {
       const approvedIds = approvedIdsOf(action.payload.plektIds, identity);
       const updated = [];
       let alreadyHeld = 0;
-      for (const row of plektRows(action.payload.plektIds)) {
+      // The lookup matches IMDb OR TMDB. A row can share one and contradict another.
+      // Check the entire set before writing so a later conflict cannot leave a partial edit.
+      const rows = plektRows(action.payload.plektIds);
+      for (const row of rows) {
+        const held = rowIds(row);
+        if (ALL_NAMESPACES.some((name) => approvedIds[name] && held[name] && held[name] !== approvedIds[name])) {
+          throw new Error("Watch history contains conflicting IDs for this film. Review the copies before fixing the match.");
+        }
+      }
+      for (const row of rows) {
         const fields = missingFields(row, approvedIds);
         if (!Object.keys(fields).length) { alreadyHeld += 1; continue; }
         const result = await updateWatch(row.id, fields);

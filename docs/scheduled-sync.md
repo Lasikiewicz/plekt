@@ -582,12 +582,14 @@ match there." instead of under Couldn't match.
 (`approvedIds` on the succeeded action, read by `approvedIdFixes`) becomes one `push_ids` action when the scanned
 item's Guids lack an approved ID; an item that already holds them, one the scan did not see and any non-Plex server
 get none, so a repeat plans nothing. Emby and Jellyfin get IDs through their own Pull in match path. The recheck needs
-Plekt's copy to still carry the approved IDs and the Plex item to exist and still lack them. Apply is the only
+Plekt's copy to still carry the approved IDs and the Plex movie to retain the IDs seen at preview. Rebuild older previews without that evidence. Plex target checks include the original title and year for ID-less movies. After candidate lookup, Plekt checks the target again and verifies the lease and approval before writing. Conflicting secondary IDs in local history stop the correction before any copy changes. Apply is the only
 write: `writeIds` in `syncWizardProviderOps.js` calls `writePlexIds` (`plexIdWrite.js`), which lists Plex's match
 candidates (`GET /library/metadata/:id/matches`), reads each candidate's Guids, and only when exactly one candidate's IDs
-agree with the approved ones sends Plex's own Fix Match (`PUT /library/metadata/:id/match?guid=`); none or several
+cover all approved IDs and the target still matches the preview sends Plex's own Fix Match (`PUT /library/metadata/:id/match?guid=`); none or several
 agreeing writes nothing and fails the action. The readback reads the item's Guids and fails the action unless every
 approved ID is there. The preview counts them as `idWrites`. **Not verified against a live Plex server.**
+
+For initial transfers, switching credentials on a legacy Plex connection invalidates the reviewed destination, even if the server address stays the same. Review it again after rotating the token.
 
 The only unwatches are **retries of rejected reviews**: a wizard review whose reject write failed
 (it stays pending with `rejectRequested`), and reject decisions still queued in the run's review
@@ -630,7 +632,9 @@ recheck before each write skips just the items whose Plekt state or server state
 (`plekt_changed_since_preview`, `already_watched_on_server`, `server_item_missing`). Held actions are
 checked when they are released.
 
-#### Tracker difference (backend)
+#### Tracker difference (disabled in Full Sync)
+
+The following describes the inactive tracker stage. The current wizard skips it. Ordinary tracker delivery and read-only checks of older intents continue separately.
 
 After push out, the trackers stage adds the plays **Trakt and Simkl are missing** and nothing else. Only
 trackers ticked in the run's scope take part. It never removes, unwatches or re-dates tracker history.
@@ -1214,14 +1218,14 @@ watches per pass with a read-only progress lookup (falling back to a read-only
 `date_from` `/sync/all-items` delta when `/sync/watched` reports an item as
 unwatched, so episodes Simkl files into a secondary watch-through record still
 confirm), and up to 20 due held Trakt watches per pass against Trakt's history
-window. It clears a hold only when the tracker reports the movie or exact
+window. A delta can confirm presence only. Before requeue or age-based cancellation the fallback must cover unfiltered history. A missing or malformed collection leaves the update held. Wizard-owned intents never enter the ordinary worker, even when due. When no wizard or initial transfer is active, the six-hour readback process also checks stranded pending wizard plays from the connected account in batches of up to 100. Only matching receipts settle them. Uncertain results stay visible in review without automatic resend. A queued ordinary Simkl watch whose linked record disappears stops before delivery. It clears a hold as confirmed only when the tracker reports the movie or exact
 episode at the same watch timestamp, to the second. Inconclusive checks remain
 held and are eligible for another automatic check after six hours. Rechecks
 respect Simkl's quota reserve and account holds. Only existing captured
 intents qualify, so this does not discover/send old backlog or enable Simkl
 full-sync push before its preview and approval safeguards.
 
-In Sync Activity, automatic tracker checks appear together in the compact **Background checks** strip at the top of the page. **Needs attention** lists conflicts and updates that require review. Expand a title to see the episodes and watch times. Plekt normally rechecks unconfirmed sends every six hours, subject to tracker availability and quotas. A Simkl Full Sync or history check that could not confirm a play without a recorded send can queue it only after a complete check shows it is missing. Explicitly unsent updates marked `Not sent:` do not enter this flow.
+In Sync Activity, automatic tracker checks appear together in the compact **Background checks** strip at the top of the page. **Needs attention** lists conflicts and updates that require review. Expand a title to see the episodes and watch times. Plekt normally rechecks unconfirmed sends every six hours, subject to tracker availability and quotas. An eligible ordinary Simkl update without a recorded send can queue it only after a complete check shows it is missing. Explicitly unsent updates marked `Not sent:` do not enter this flow.
 
 Exact already-synced unsent Simkl duplicate copies are cleared automatically during tracker maintenance. Any remaining extra queued copies show a **Clear extra copies** action under **Needs attention** with a confirmation step before removing them; watch histories stay unchanged. **Check on trackers now** checks eligible updates across trackers, irrespective of title selection. Plekt clears stale unsent Trakt unwatch entries when local records confirm that the same unwatch already succeeded. **Cancel selected** removes the updates for the selected titles from the queue after confirmation and preserves local and tracker watch history.
 

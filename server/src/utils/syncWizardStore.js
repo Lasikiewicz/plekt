@@ -363,7 +363,7 @@ export const REJECTED_ERROR = "rejected";
  * current preview matching any of `actionIds`, `connectionIds` or `idempotencyKeys`. Returns the number changed; throws
  * NOTHING_SELECTED when none match, null when the preview is not current.
  */
-export function decidePreviewActions(id, decision, { actionIds = [], connectionIds = [], idempotencyKeys = [] } = {}) {
+export function decidePreviewActions(id, decision, { actionIds = [], connectionIds = [], idempotencyKeys = [], all = false } = {}) {
   if (!WRITE_DECISIONS.includes(decision)) throw wizardError("Decision must be approved, held or rejected.", "INVALID_DECISION", 400);
   return db.transaction(() => {
     const preview = db.prepare("SELECT approved_at FROM sync_wizard_previews WHERE id=? AND status='current'").get(id);
@@ -377,9 +377,11 @@ export function decidePreviewActions(id, decision, { actionIds = [], connectionI
     if (ids.length) { picks.push(`id IN (${marks(ids)})`); args.push(...ids); }
     if (servers.length) { picks.push(`connection_id IN (${marks(servers)})`); args.push(...servers); }
     if (keys.length) { picks.push(`idempotency_key IN (${marks(keys)})`); args.push(...keys); }
-    const targets = picks.length
-      ? db.prepare(`SELECT id, status FROM sync_wizard_actions WHERE preview_id=? AND (status='pending' OR (status='skipped' AND error=?)) AND kind NOT IN (${AUTO_KINDS_SQL}) AND kind NOT IN (${LOCK_IN_KINDS_SQL}) AND (${picks.join(" OR ")})`).all(id, REJECTED_ERROR, ...args)
-      : [];
+    const targets = all
+      ? db.prepare(`SELECT id, status FROM sync_wizard_actions WHERE preview_id=? AND (status='pending' OR (status='skipped' AND error=?)) AND kind NOT IN (${AUTO_KINDS_SQL}) AND kind NOT IN (${LOCK_IN_KINDS_SQL})`).all(id, REJECTED_ERROR)
+      : picks.length
+        ? db.prepare(`SELECT id, status FROM sync_wizard_actions WHERE preview_id=? AND (status='pending' OR (status='skipped' AND error=?)) AND kind NOT IN (${AUTO_KINDS_SQL}) AND kind NOT IN (${LOCK_IN_KINDS_SQL}) AND (${picks.join(" OR ")})`).all(id, REJECTED_ERROR, ...args)
+        : [];
     if (!targets.length) throw wizardError("None of the chosen actions can be decided in this preview.", "NOTHING_SELECTED", 400);
     const targetIds = targets.map((row) => row.id);
     const inTargets = `id IN (${marks(targetIds)})`;
@@ -608,15 +610,15 @@ export function listWizardActionItems(runId, { stage, status = "", connectionId 
   const start = Math.max(Number.parseInt(offset, 10) || 0, 0);
   const size = Math.min(Math.max(Number.parseInt(limit, 10) || 50, 1), ACTION_LIST_MAX);
   let preview = null;
-  if (previewId && previewId !== "all") {
+  // Review's Couldn't match and mismatch lists live on run.summary.reviewPlan, even once a review-decision preview exists.
+  if (stage === "review" && ["unresolved", "couldnt_match", "not_on_server"].includes(status)) preview = { id: "", summary: getWizardRun(runId)?.summary?.reviewPlan || null };
+  else if (previewId && previewId !== "all") {
     preview = getPreview(previewId);
     if (!preview || preview.runId !== runId || preview.stage !== stage) throw wizardError("That preview does not belong to this run and stage.", "PREVIEW_NOT_FOUND", 404);
   } else if (previewId !== "all" || ["unresolved", "couldnt_match", "not_on_server"].includes(status)) {
     preview = getCurrentPreview(runId, stage)
       || shapePreview(db.prepare("SELECT * FROM sync_wizard_previews WHERE run_id=? AND stage=? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(runId, stage));
   }
-  // Review has no preview: its Couldn't match and mismatch lists come from the plan stored on the run when Review started.
-  if (stage === "review" && !preview && ["unresolved", "couldnt_match", "not_on_server"].includes(status)) preview ={ id: "", summary: getWizardRun(runId)?.summary?.reviewPlan || null };
   if (status === "unresolved") {
     // Stored sample: actionable items only (syncWizardUnresolved.js). reasons = stored counts per reason for the
     // server filter; unresolvedByReason = the complete counts of the whole preview, including items never stored.
@@ -682,6 +684,16 @@ export function listWizardActionItems(runId, { stage, status = "", connectionId 
     server.counts[row.status] = row.n;
   }
   return { total, items: rows.map(actionItem), counts, servers: [...servers.values()], previewId: preview?.id || "all", previewStatus: preview?.status || "", previewApproved: preview ? preview.approvedAt != null : null };
+}
+
+/**
+ * Locked-in match fixes and merges across all Pull in previews of one run so "Decided in this run" retains them after rebuilds.
+ */
+export function listLockedDecisions(runId) {
+  if (!runId) return [];
+  return db.prepare(`SELECT a.*, p.approved_at AS preview_approved_at FROM sync_wizard_actions a LEFT JOIN sync_wizard_previews p ON p.id = a.preview_id
+    WHERE a.run_id = ? AND a.stage = 'pull_in' AND a.status = 'succeeded' AND a.kind IN (${LOCK_IN_KINDS_SQL})
+    ORDER BY a.id`).all(runId).map(actionItem).filter((item) => item.lockedIn);
 }
 
 // Fenced worker writes: each re-checks the lease epoch in the same transaction.

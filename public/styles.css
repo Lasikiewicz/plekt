@@ -956,7 +956,9 @@ legend.full-sync-tile-head + * { clear: both; }
 .full-sync-banner[data-state="running"] { border-color: rgba(16, 185, 129, 0.45); }
 .full-sync-banner > div, .full-sync-backup > div { display: grid; gap: var(--space-1); flex: 1 1 260px; min-width: 0; color: var(--soft); font-size: .84rem; }
 .full-sync-backup .message { margin: 0; }
-.full-sync-actions, .full-sync-filters, .full-sync-select-bar, .full-sync-pager, .full-sync-decide { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.full-sync-actions, .full-sync-filters, .full-sync-select-bar, .full-sync-pager, .full-sync-decide, .full-sync-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.full-sync-row-actions { justify-content: flex-end; }
+.full-sync-row > button { justify-self: end; }
 .full-sync-actions { justify-content: flex-end; }
 .full-sync-actions:empty { display: none; }
 .full-sync-pager { justify-content: center; color: var(--muted); font-size: .78rem; }
@@ -972,6 +974,7 @@ legend.full-sync-tile-head + * { clear: both; }
 .full-sync-row-title { min-width: 0; color: var(--soft); overflow-wrap: anywhere; }
 .full-sync-row-title small, .full-sync-row-note { display: block; color: var(--muted); font-size: .76rem; }
 .full-sync-row-note { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.full-sync-row > .full-sync-progress-bar, .full-sync-row > .full-sync-chips { grid-column: 1 / -1; }
 /* Disclosures: compact rows with a count pill (the Settings-wide summary chevron sits on the right), stacked inside one hairline group. */
 .full-sync-disclosures { display: grid; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; }
 .full-sync-tile .full-sync-disclosures { border-color: var(--line); }
@@ -1037,9 +1040,9 @@ legend.full-sync-tile-head + * { clear: both; }
   .full-sync-stage, .full-sync-scope-box { padding: var(--space-2); }
   .full-sync-disclosure > summary { min-height: 44px; }
   .full-sync-row, .full-sync-row:has(> .full-sync-row-check) { grid-template-columns: auto minmax(0, 1fr); }
-  .full-sync-row > .status-pill, .full-sync-row > button { grid-column: 2; justify-self: start; }
+  .full-sync-row > .status-pill, .full-sync-row > button, .full-sync-row > .full-sync-row-actions { grid-column: 2; justify-self: start; justify-content: flex-start; }
   .full-sync-row:not(:has(> .full-sync-row-check)) { grid-template-columns: minmax(0, 1fr); }
-  .full-sync-row:not(:has(> .full-sync-row-check)) > .status-pill, .full-sync-row:not(:has(> .full-sync-row-check)) > button { grid-column: 1; }
+  .full-sync-row:not(:has(> .full-sync-row-check)) > .status-pill, .full-sync-row:not(:has(> .full-sync-row-check)) > button, .full-sync-row:not(:has(> .full-sync-row-check)) > .full-sync-row-actions { grid-column: 1; }
   .full-sync-season { padding-left: var(--space-2); }
 }
 

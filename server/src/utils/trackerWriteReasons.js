@@ -15,14 +15,15 @@ export const SIMKL_REVERIFY_REASON = /^(Full Sync wizard could not confirm this 
 
 export function trackerWriteReviewReason(intent = {}, { providerLabel = "the tracker", notSent = false } = {}) {
   const raw = String(intent.last_error || "");
-  const mayQueueAfterCheck = (intent.provider || providerLabel).toLowerCase() === "simkl"
+  const reverify = (intent.provider || providerLabel).toLowerCase() === "simkl"
     && (!intent.action || intent.action === "watched") && Number(intent.attempts) === 0 && SIMKL_REVERIFY_REASON.test(raw);
+  const mayQueueAfterCheck = reverify && !/^wizard:/i.test(intent.logical_key);
   const reason = mayQueueAfterCheck
     ? "Waiting to check Simkl’s history. Plekt will only send this watch if it’s missing there."
     : notSent ? notSentReason(raw, providerLabel) : pendingReason(raw, providerLabel);
   // Same rule as the recheck queries: "Not sent:" is never rechecked; otherwise an attempt was made,
   // or it is a Simkl audit / Trakt ambiguous hold (both rechecked even with no attempt recorded).
-  const automaticRecheck = !raw.startsWith("Not sent:") && (mayQueueAfterCheck || Number(intent.attempts) > 0 || AUDIT_REASON.test(raw) || AMBIGUOUS_REASON.test(raw));
+  const automaticRecheck = !raw.startsWith("Not sent:") && (reverify || Number(intent.attempts) > 0 || AUDIT_REASON.test(raw) || AMBIGUOUS_REASON.test(raw));
   const dueAt = Number(intent.due_at);
   return {
     reason,
@@ -34,6 +35,7 @@ export function trackerWriteReviewReason(intent = {}, { providerLabel = "the tra
 
 function notSentReason(raw, providerLabel) {
   const detail = raw.replace(/^Not sent:\s*/, "");
+  if (/linked local watch is missing/i.test(detail)) return `The local watch is missing. Plekt paused the update to ${providerLabel} to avoid restoring a removed watch.`;
   if (/skipped this watch during dispatch/i.test(detail)) return `${providerLabel} skipped this watch when it was sent, so nothing was sent.`;
   if (/already succeeded/i.test(detail)) return `This unwatch already succeeded on ${providerLabel}, so nothing extra was sent.`;
   if (/\bID\b|identity|identifier|identif/i.test(detail)) return `Plekt doesn’t have a matching ID for this title on ${providerLabel}, so it wasn’t sent.`;

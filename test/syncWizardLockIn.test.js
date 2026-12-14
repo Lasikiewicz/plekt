@@ -10,7 +10,7 @@ const store = await import("../server/src/utils/syncWizardStore.js");
 const { pickWizardCandidate } = await import("../server/src/utils/syncWizardRuntime.js");
 const { lockInMerges, lockedMatchKeys } = await import("../server/src/utils/syncWizardLockIn.js");
 const { createPullInHandlers, planPullIn } = await import("../server/src/utils/syncWizardPullIn.js");
-const { planPushOut, approvedIdFixes } = await import("../server/src/utils/syncWizardPushOut.js");
+const { planPushOut, approvedIdFixes, createPushOutHandlers } = await import("../server/src/utils/syncWizardPushOut.js");
 const { insertWatchRecord, mediaToWatchRecord } = await import("../server/src/utils/dataRepo.js");
 test.after(() => db.close());
 
@@ -92,6 +92,66 @@ test("the rebuild does not list a locked-in title again, and Push out plans push
   assert.deepEqual(fixes.map((fix) => [fix.connectionId, fix.itemId, fix.ids]), [[PLEX, "7989", { imdb: "tt26238710", tmdb: "1319969", tvdb: "777" }]]);
   const push = planPushOut({ snapshot: world().snapshot, inventories: world().inventories, idFixes: fixes });
   assert.deepEqual(push.idWrites.map((action) => [action.kind, action.payload.connectionId, action.payload.itemId]), [["push_ids", PLEX, "7989"]]);
+});
+
+test("a superseded Pull in preview cannot edit watch history or authorize a Plex write", async () => {
+  const run = await newRun();
+  const { preview } = await build(run);
+  const row = store.listActionsByStatus(preview.id, "pending").find((action) => action.kind === "match_server");
+  const history = () => db.prepare("SELECT * FROM watch_history ORDER BY id").all();
+  const before = history();
+  await build(run);
+  await assert.rejects(() => pickWizardCandidate(run.id, preview.id, row.id, { tmdb: "1319969", tvdb: "777" }), { code: "NOT_PENDING" });
+  assert.deepEqual(history(), before);
+  assert.deepEqual(approvedIdFixes(run), []);
+});
+
+test("a local correction during provider lookup invalidates the ID write before it leaves Plekt", async () => {
+  const run = await newRun();
+  const { preview } = await build(run);
+  const row = store.listActionsByStatus(preview.id, "pending").find((action) => action.kind === "match_server");
+  await pickWizardCandidate(run.id, preview.id, row.id, { tmdb: "1319969", tvdb: "777" });
+  const [action] = planPushOut({ ...world(), idFixes: approvedIdFixes(run) }).idWrites;
+  let writes = 0;
+  const push = createPushOutHandlers({
+    loadConfig: async () => ({ connections: { [PLEX]: { provider: "plex", connectionId: PLEX } } }),
+    assertLease: () => {},
+    ops: { writeIds: async (_provider, _connection, _args, beforeWrite) => {
+      db.prepare("UPDATE watch_history SET tvdb_id = '999' WHERE tmdb_id = '1319969'").run();
+      beforeWrite?.();
+      writes++;
+      return { status: "fulfilled" };
+    } },
+  });
+  try {
+    await assert.rejects(push.apply(action, { runId: run.id }), /plekt_ids_changed_since_approval/);
+    assert.equal(writes, 0);
+  } finally {
+    db.prepare("UPDATE watch_history SET tvdb_id = '777' WHERE tmdb_id = '1319969'").run();
+  }
+});
+
+test("an intervening conflicting local copy invalidates a stale pick, including a server-only decision", async () => {
+  const run = await newRun();
+  const { preview } = await build(run);
+  const row = store.listActionsByStatus(preview.id, "pending").find((action) => action.kind === "match_server");
+  await pickWizardCandidate(run.id, preview.id, row.id, { tmdb: "1319969", tvdb: "777" });
+  const [action] = planPushOut({ ...world(), idFixes: approvedIdFixes(run) }).idWrites;
+  const push = createPushOutHandlers({
+    loadConfig: async () => ({ connections: { [PLEX]: { provider: "plex", connectionId: PLEX } } }),
+    assertLease: () => {},
+    ops: { writeIds: async () => assert.fail("attempted stale write") },
+  });
+  const ids = { ...SKETCH, tmdb: "42" };
+  await insertWatchRecord(mediaToWatchRecord({ type: "movie", title: "Another", ids, watched_at: "2025-09-01T10:00:00.000Z" }, "plex"), { skipInvalidate: true });
+  try {
+    for (const plexOnly of [false, true]) {
+      action.payload.plexOnly = plexOnly;
+      await assert.rejects(push.apply(action, { runId: run.id }), /plekt_ids_changed_since_approval/);
+    }
+  } finally {
+    db.prepare("DELETE FROM watch_history WHERE tmdb_id = '42' AND imdb_id = ?").run(SKETCH.imdb);
+  }
 });
 
 test("the batch apply never runs a Fix match or a merge, and the list marks them as lock-in rows", async () => {

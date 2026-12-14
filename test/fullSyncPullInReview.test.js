@@ -173,7 +173,7 @@ test("a wrong match is one row: 'Wrong match detected', Fix match opens a Plekt 
   assert.match(html, /data-item="\{&quot;id&quot;:7,&quot;title&quot;:&quot;Obsession&quot;,&quot;year&quot;:2019\}"/);
   assert.doesNotMatch(html, /pick-candidate|pick-identity/);
   assert.match(html, /data-fs-action="send-review" data-ids="7"/);
-  assert.match(html, />Send to Manual Review</);
+  assert.match(html, />Send to Manual Watch review</);
   assert.doesNotMatch(html, /Reject/);
   assert.doesNotMatch(html, /data-fs-select="7"/);
 });
@@ -199,6 +199,9 @@ test("the Fix match popup is a Plekt search: a search box and result cards with 
   assert.match(popup, /Obsession <small>\(1976\)<\/small>/);
   assert.match(popup, /TMDB · Local library · TMDB 1255/);
   assert.match(popup, /data-imdb="tt0075"/);
+  const noDup = render.fixMatchResultsHtml(7, [{ title: "Eden", year: "2024", tmdb_id: "1042834", imdb_id: "tt23149780", source_labels: ["TMDB"] }]);
+  assert.match(noDup, /TMDB 1042834, IMDb tt23149780/);
+  assert.doesNotMatch(noDup, /TMDB · TMDB/);
   assert.equal((popup.match(/data-fs-action="pick-identity"/g) || []).length, 3);
   assert.doesNotMatch(popup, /data-guid|pick-candidate/);
 });
@@ -243,7 +246,7 @@ test("approve buttons name the items and the plain action; a Fix match or a merg
   assert.match(html, /data-fs-action="confirm-merge" data-ids="4"/);
   assert.match(html, />Confirm merge</);
   assert.equal(render.itemActionText({ kind: "merge_identity", title: "X" }, "Plekt"), "Merge Plekt IDs for X");
-  assert.equal(render.itemActionText({ kind: "queue_review", title: "X" }, "Plex"), "Send to Manual Review (no match)");
+  assert.equal(render.itemActionText({ kind: "queue_review", title: "X" }, "Plex"), "Send to Manual Watch review (no match)");
   assert.equal(render.itemActionText({ kind: "retry_reject", title: "X" }, "Plex"), "Mark unwatched on Plex");
   assert.equal(render.itemActionText({ kind: "import", title: "X" }, "Plex"), "Mark watched in Plekt");
   // Other kinds still need approval: the batch controls stay for them.
@@ -303,5 +306,90 @@ test("a match fix and a watch question with the same link show one card, and the
   });
   assert.equal(html.split("Is this watched?").length - 1, 2, "the question appears once as the card's label and once as its heading");
   assert.match(html, /Asked with its match fix above\./);
+});
+
+test("expanded Decide disclosures stay open on checkbox select, selection buttons sit in select bar, and Wrong ID sits in its own disclosure", () => {
+  const reviewWithMovies = {
+    pending: 1,
+    servers: [{
+      connectionId: "emby", count: 1,
+      shows: [{ showKey: "movies", title: "Movies", type: "movie", count: 1, seasons: [{ season: null, reviews: [{ id: "r1", title: "Sketch", kind: "plekt_unwatch", reasons: ["plekt_unwatch"] }] }] }],
+    }],
+  };
+  const openShows = new Set(["emby|movies"]);
+  const reviewSelected = new Set(["emby|r1"]);
+  const html = render.reviewPanelHtml(
+    { id: "run1", stage: "review", stageStatus: "awaiting_approval", active: true, actions: {} },
+    reviewWithMovies,
+    { serverLabel: () => "Emby", decisionsRunning: false, openShows, reviewSelected },
+  );
+  assert.match(html, /data-fs-show="emby\|movies" open>/);
+  assert.match(html, /<div class="full-sync-select-bar"><span class="muted-copy">1 selected<\/span>/);
+  const head = html.split('<div class="full-sync-season-head">')[1].split("</div>")[0];
+  assert.doesNotMatch(head, /decide-selected/);
+
+  const reviewPlan = {
+    unresolvedCount: 1, unresolvedTitleCount: 1, unresolvedByReason: { no_verified_id: 1 }, unresolvedTitlesStored: 1,
+    wrongIdTitles: [{ title: "Sketch", servers: ["emby"] }],
+  };
+  const checked = render.pullInReviewPanelHtml(
+    { id: "run1", stage: "review", stageStatus: "awaiting_approval", active: true, actions: {}, lockedIn: [{ id: 8, kind: "match_server", title: "Eden", lockedIn: true, matchedTo: "Eden (2024)" }], summary: { reviewPlan }, previews: [] },
+    { preview: null, list: { counts: {}, items: [], servers: [], total: 0 }, filters: { status: "", connectionId: "", open: false }, selected: new Set(), serverLabel: (id) => ({ emby: "Emby" }[id] || id), review: reviewWithMovies, decisionsRunning: false, titleView: { stage: "review" }, titles: { request: { stage: "review" }, total: 1, offset: 0, items: [{ title: "Need ID", servers: ["emby"], reason: "No usable ID" }] } },
+  );
+  assert.match(checked, /Eden<\/b>: matched as Eden \(2024\) in Plekt/);
+  assert.match(checked, /data-fs-wrong-ids="review"[\s\S]*Wrong ID on a server/);
+  assert.match(checked, /Wrong ID on Emby\. Fix the match there\./);
+});
+
+test("Step 3 UX copy, scan pluralization, approved box, decided titles, and push_out banner dedupe", () => {
+  const scanHtml = render.scanPanelHtml({
+    active: true, stage: "scan", stageStatus: "running",
+    scan: { units: [{ connectionId: "s1", libraryId: "l1", provider: "silo", status: "running", itemCount: 1, attempts: 1 }] },
+    snapshot: { counts: { s1: { items: 1 } } },
+  }, { serverLabel: () => "Silo", libraryLabel: () => "Movies" });
+  assert.match(scanHtml, /1 item</);
+  assert.doesNotMatch(scanHtml, /1 items/);
+  assert.match(scanHtml, /1 of 1 library|0 of 1 library/);
+  assert.match(scanHtml, /Reading item details from Silo/);
+
+  const scanDone = render.scanPanelHtml({ active: true, stage: "scan", stageStatus: "done", scan: { units: [] } }, { serverLabel: String, libraryLabel: String });
+  assert.match(scanDone, />Continue to Pull in and Review</);
+
+  const approvedImport = render.previewPanelHtml("pull_in", {
+    ...base,
+    run: { id: "r1", active: true, stage: "pull_in", stageStatus: "awaiting_approval", previews: [], actions: {} },
+    preview: { id: "p1", stage: "pull_in", status: "current", approvedAt: 123, summary: { imports: 1 } },
+    list: { previewApproved: true, counts: { pending: 1 }, total: 1, items: [{ id: 10, kind: "import", title: "Gold Rush: Alaska", season: 15, episode: 9, connectionId: "e1", status: "pending", approved: true }], servers: [] },
+    serverLabel: () => "Emby",
+  });
+  assert.match(approvedImport, /Approved — ready to apply/);
+  assert.match(approvedImport, /Approved \(pending apply\)/);
+  assert.match(approvedImport, /Gold Rush: Alaska S15E09/);
+
+  const decidedHtml = render.decidedSummaryHtml([], { decidedItems: [{ id: "r1", title: "Sketch", connectionId: "e1", decision: "reject" }] }, () => "Emby");
+  assert.match(decidedHtml, /<b>Sketch<\/b>: marked unwatched on Emby in this run\./);
+
+  const conflictLines = render.watchQuestionLines({
+    plekt: "none",
+    servers: [{ connectionId: "e1", state: "watched" }],
+    problems: [{ kind: "wrong_id", connectionId: "e1", namespace: "tvdb", value: "1599", ownerTitle: "LOTR" }],
+  }, () => "Emby");
+  assert.match(conflictLines.join("\n"), /Fix the match directly on Emby\./);
+
+  const partialShow = render.previewPanelHtml("pull_in", {
+    ...base,
+    run: { id: "r1", active: true, stage: "pull_in", stageStatus: "awaiting_approval", previews: [], actions: {} },
+    preview: { id: "p1", stage: "pull_in", status: "current", summary: { imports: 2 } },
+    selected: new Set([1]),
+    list: { previewApproved: false, counts: { pending: 2 }, total: 2, items: [
+      { id: 1, kind: "import", title: "Show - S01E01", connectionId: "e1", status: "pending", approved: false },
+      { id: 2, kind: "import", title: "Show - S01E02", connectionId: "e1", status: "pending", approved: false },
+    ], servers: [] },
+    serverLabel: () => "Emby",
+  });
+  assert.match(partialShow, />Approve selected \(1\)</);
+
+  const bannerNoCancel = render.resumeBannerHtml({ active: true, stage: "push_out", stageStatus: "running", createdAt: 1 }, { showCancel: false });
+  assert.doesNotMatch(bannerNoCancel, /cancel-run/);
 });
 

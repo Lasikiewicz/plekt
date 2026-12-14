@@ -202,7 +202,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexClient.js`: __resetPlexIdentityCache, __setPlexIdentityCacheNow, clearPlexPersonalRating, clearPlexProgress, countPlexWatchedItems and 26 more
 - `plexConnectionFailover.js`: PLEX_FAILOVER_CACHE_STALE_MS, PLEX_RELAY_URI_REFRESH_INTERVAL_MS, PLEX_URI_REFRESH_INTERVAL_MS, failoverPlexBaseUrl, getCachedPlexConnectionUris and 11 more
 - `plexFetch.js`: fetchPlexWithRefresh, plexRequestHeaders
-- `plexIdWrite.js`: fetchPlexCandidateIds, findAgreeingPlexCandidates, listPlexMatchCandidates, missingPlexIds, plexIdsFromItem and 1 more
+- `plexIdWrite.js`: fetchPlexCandidateIds, findAgreeingPlexCandidates, listPlexMatchCandidates, missingPlexIds, plexIdsFromItem and 2 more
 - `plexNotificationListener.js`: createPlexNotificationListener, createPlexNotificationListenerPool, isPlexPlayingNotification, parsePlexNotificationRatingKeys, probePlexNotificationSocket
 - `plexPersonalSuppression.js`: PLEX_PERSONAL_SOURCE, isPlexPersonalSuppressed, recordPlexPersonalSuppression
 - `plexPersonalWatch.js`: storePlexPersonalWatch
@@ -298,11 +298,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncWizardPullIn.js`: MAX_SUMMARY_UNRESOLVED, UNCERTAIN_FLAG_REASONS, UNCERTAIN_SET_REASONS, createPullInHandlers, planPullIn and 2 more
 - `syncWizardPushOut.js`: PLEX_DATE_NOTE, PLEX_PREVIEW_DATE_NOTE, PUSH_IDS_KIND, PUSH_UNRESOLVED_REASONS, approvedIdFixes and 5 more
 - `syncWizardReleaseDates.js`: cachedAirDateOf, cachedMovieReleaseOf, cachedReleaseDateOf, fetchMissingSeasons, missingSeasonsFor
-- `syncWizardReview.js`: WIZARD_REJECTED, approveWizardReview, createReviewHandlers, findWizardApprovalTarget, groupWizardReviews and 4 more
+- `syncWizardReview.js`: WIZARD_REJECTED, approveWizardReview, createReviewHandlers, findWizardApprovalTarget, groupWizardReviews and 5 more
 - `syncWizardRuntime.js`: computeReviewPlan, createServerFingerprint, createWizardDeps, hasWizardStageHandlers, pickWizardCandidate and 7 more
 - `syncWizardScan.js`: SCAN_MAX_ATTEMPTS, excludeCrossLibraryConflicts, loadScanInventories, mergeConnectionRecords, mergedItemCounts and 4 more
 - `syncWizardSchema.js`: SYNC_WIZARD_MIGRATION_ID, syncWizardHeldActionsMigration, syncWizardLeaseMigration, syncWizardMigration, syncWizardMigrations and 1 more
-- `syncWizardStore.js`: ACTION_LIST_FILTERS, ACTION_STATUSES, AUTO_ACTION_KINDS, LOCK_IN_KINDS, REJECTED_ERROR and 60 more
+- `syncWizardStore.js`: ACTION_LIST_FILTERS, ACTION_STATUSES, AUTO_ACTION_KINDS, LOCK_IN_KINDS, REJECTED_ERROR and 61 more
 - `syncWizardSummaryIssues.js`: FIX_KINDS, classifyFailedAction, idempotencyKeysOf, listSummaryIssues, reopenWizardRun and 2 more
 - `syncWizardTrackerDiff.js`: TRACKER_UNRESOLVED_REASONS, buildPresenceIndex, datedForTracker, explainUncertain, planTrackerDiff and 4 more
 - `syncWizardTrackerOps.js`: defaultTrackerOps, lookupSimklWatched, makeHeld, openTrackerIntents, ownedTrackerIntents and 3 more

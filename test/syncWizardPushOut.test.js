@@ -786,6 +786,9 @@ test("push out plans push_ids for a Plex, Emby or Jellyfin item missing the appr
   assert.deepEqual(plan(snapshot(), [inv("c1", "emby", idServer("5406", { imdb: "tt6723592", tmdb: "577922" }))], { idFixes: [fix] }).idWrites, [], "Emby already holds the approved IDs");
   assert.equal(plan(snapshot(), [inv("c1", "jellyfin", idServer("5406", {}))], { idFixes: [fix] }).idWrites[0]?.payload.provider, "jellyfin");
   assert.deepEqual(plan(snapshot(), [inv("c1", "plex", idServer("other", {}))], { idFixes: [fix] }).idWrites, [], "an item the scan did not see is not written");
+  const episode = idServer("5406", {});
+  episode.media.type = "episode";
+  assert.deepEqual(plan(snapshot(), [inv("c1", "plex", episode)], { idFixes: [fix] }).idWrites, [], "a movie fix cannot follow the item key to an episode");
 });
 
 test("the Plex ID write is never called on plan or recheck, only on apply; readback is compared to the approved IDs", async () => {
@@ -797,13 +800,13 @@ test("the Plex ID write is never called on plan or recheck, only on apply; readb
     writeIds: async (provider, _config, args) => { calls.write.push([provider, args]); return { status: "fulfilled", itemId: args.itemId, matchedTo: "plex://movie/abc" }; },
   };
   const handlers = createPushOutHandlers({ ops: fakeOps, loadConfig: async () => ({ connections: { c1: { provider: "plex", connectionId: "c1" } } }), assertLease: () => {}, plektHoldsIds: () => true });
-  const [action] = plan(snapshot(), [inv("c1", "plex", idServer("5406", { tmdb: "1" }))], { idFixes: [fix] }).idWrites;
+  const [action] = plan(snapshot(), [inv("c1", "plex", idServer("5406", held))], { idFixes: [fix] }).idWrites;
   assert.deepEqual(calls.write, [], "planning writes nothing");
   assert.deepEqual(await handlers.recheck(action, { runId: run.id }), { ok: true });
   assert.deepEqual(calls.write, [], "recheck writes nothing");
   const applied = await handlers.apply(action, { runId: run.id });
   assert.equal(calls.write.length, 1);
-  assert.deepEqual(calls.write[0][1], { itemId: "5406", ids: fix.ids, title: "Tenet", year: 2020 });
+  assert.deepEqual(calls.write[0][1], { itemId: "5406", ids: fix.ids, expectedIds: held, title: "Tenet", year: 2020 });
   assert.equal(applied.outcome.matchedTo, "plex://movie/abc");
   const notYet = await handlers.readback(action, {});
   assert.equal(notYet.applied, false);
@@ -824,6 +827,8 @@ test("recheck skips a push_ids when Plekt's copy lost the IDs or the Plex item i
   assert.deepEqual(await lost.recheck(action, { runId: run.id }), { skip: true, reason: "plekt_ids_changed_since_approval" });
   const gone = createPushOutHandlers({ ...base, ops: { readIds: async () => null }, plektHoldsIds: () => true });
   assert.deepEqual(await gone.recheck(action, { runId: run.id }), { skip: true, reason: "server_item_missing" });
+  const changed = createPushOutHandlers({ ...base, ops: { readIds: async () => ({ tmdb: "42" }) }, plektHoldsIds: () => true });
+  assert.deepEqual(await changed.recheck(action, { runId: run.id }), { skip: true, reason: "server_ids_changed_since_preview" });
   store.cancelWizardRun(run.id);
 });
 
@@ -838,5 +843,62 @@ test("an approved Fix match writes Plekt's copy through updateWatchRecord (the m
   assert.equal(db.prepare("SELECT tvdb_id FROM watch_history WHERE media_type='movie'").get().tvdb_id, "123");
   assert.equal((await matching.apply(picked, {})).outcome.plektRowsUpdated.length, 0, "a repeat writes nothing");
   assert.equal((await matching.readback(picked, {})).applied, true);
+  reset();
+});
+
+test("an unwatch during the provider read prevents the approved write", async () => {
+  reset();
+  await plektWatches("1");
+  put("p1", "a1", "1", false);
+  const t = await prepare(["p1"], { handlerOptions: { ops: { ...ops, readPlayed: async () => {
+    await plektUnwatches("1");
+    return false;
+  } } } });
+  const result = await applyAll(t);
+  assert.deepEqual(world.calls, []);
+  assert.equal(result.skipped, 1);
+  finish(t);
+});
+
+test("four-server scan, pull and approved push converge without a second write", async () => {
+  reset();
+  const { createPullInHandlers } = await import("../server/src/utils/syncWizardPullIn.js");
+  const connections = { p1: "plex", p2: "emby", j1: "jellyfin", s1: "silo" };
+  const loadConfig = async () => ({ connections: Object.fromEntries(Object.entries(connections).map(([connectionId, provider]) => [connectionId, { connectionId, provider }])) });
+  const scope = scopeOf(Object.keys(connections).map(id => [id, "lib"]));
+  await plektWatches("1");
+  for (const id of Object.keys(connections)) {
+    put(id, id + "-local", "1", false);
+    put(id, id + "-remote", "2", id === "p1");
+  }
+  put("p1", "second-copy", "1", false);
+  for (const first of [true, false]) {
+    const run = store.createWizardRun({ scope });
+    const { deps } = makeDeps({ connections, fingerprint,
+      adapters: Object.fromEntries(Object.values(connections).map(provider => [provider, adapterFor()])),
+      handlers: { pull_in: createPullInHandlers({ ops, loadConfig }), review: createReviewHandlers(), push_out: newHandlers({ loadConfig }) },
+    });
+    Object.assign(deps, real());
+    const stage = (stage, mode) => runWizardStage({ runId: run.id, stage, mode }, deps);
+    store.setWizardStage(run.id, "scan", "queued");
+    assert.equal((await stage("scan")).status, "done");
+    store.setWizardStage(run.id, "pull_in", "queued");
+    const pull = await stage("pull_in");
+    assert.equal(store.getPreview(pull.previewId).summary.imports, first ? 1 : 0);
+    approveWizardPreview(run.id, pull.previewId);
+    assert.equal((await stage("pull_in", "apply")).status, "done");
+    store.setWizardStage(run.id, "review", "awaiting_approval");
+    await stage("review", "prepare");
+    const push = store.getCurrentPreview(run.id, "push_out");
+    assert.equal(push.summary.servers.length, 4);
+    assert.equal(push.summary.writes, first ? 8 : 0);
+    assert.equal((await applyAll({ run, deps, previewId: push.id })).status, "done");
+    completeWizardRun(run.id);
+    assert.equal(plektRows().history, 2);
+    assert.deepEqual(world.calls.map(c => c.itemId).sort(), [...world.items.keys()].filter(id => id !== "p1-remote").sort());
+    assert.ok([...world.items.values()].every(item => item.played));
+    assert.deepEqual(world.unplays, []);
+    assert.equal(db.prepare("SELECT count(*) n FROM tracker_write_intents").get().n, 0);
+  }
   reset();
 });

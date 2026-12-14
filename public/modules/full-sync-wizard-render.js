@@ -3,7 +3,7 @@
 // Visual language follows the neighbouring Sync Tools panels: status-pill chips, hairline
 // tiles, sync-progress bars and compact disclosure rows; copy stays to one short line per stage.
 import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.5.0.1.2";
-import { groupItemsByShow, couldntMatchInfo } from "./full-sync-model.js?v=2.5.0.1.2";
+import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.5.0.1.2";
 import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.5.0.1.2";
 
 // Tracker sync is switched off for now (server WIZARD_TRACKERS_ENABLED); its step and scope box are hidden.
@@ -19,12 +19,12 @@ export const humanize = (value) => String(value || "").replaceAll("_", " ");
 const sentence = (value) => { const text = humanize(value); return text.charAt(0).toUpperCase() + text.slice(1); };
 
 const KIND_LABELS = {
-  import: "Import into Plekt", queue_review: "Send to Review", push_watched: "Mark watched", push_ids: "Write IDs to Plex", retry_reject: "Mark unwatched (rejected review)",
+  import: "Import into Plekt", queue_review: "Send to Manual Watch review", push_watched: "Mark watched", push_ids: "Write IDs to Plex", retry_reject: "Mark unwatched (rejected review)",
   push_tracker_watched: "Add play", review_approve: "Approve review", review_reject: "Reject review",
   match_server: "Fix the match on the server", merge_identity: "Merge Plekt IDs",
 };
 const STATUS_LABELS = {
-  pending: "Pending", held: "Awaiting approval", decision: "To decide", in_flight: "Writing", succeeded: "Done", failed: "Failed", skipped: "Skipped", not_applied: "Not approved", unresolved: "Couldn't match",
+  decision: "To fix", pending: "Pending", held: "Awaiting approval", in_flight: "Writing", succeeded: "Done", failed: "Failed", skipped: "Skipped", not_applied: "Not approved", unresolved: "Couldn't match",
 };
 // Plain-language labels for every unresolved, skip and exclusion reason code the wizard reports.
 // [label, optional hint]. Unknown codes fall back to the humanised code.
@@ -72,6 +72,7 @@ const REASONS = {
   stage_finished: ["Stage finished first"],
   readback_mismatch: ["Write did not read back"],
   readback_unavailable: ["Write could not be read back"],
+  no_agreeing_candidate: ["No matching candidate found on server", "open the server and use Fix Match on this title"],
   not_connected: ["Not connected"],
   baseline_pending: ["First tracker check not finished"],
   incomplete_read: ["Tracker history could not be read completely"],
@@ -99,13 +100,21 @@ export function itemTitle(item) {
   return hasCoordinates ? `${title} S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")}` : title;
 }
 
+export function itemSubLabel(item, serverLabel) {
+  const server = item.connectionId ? (typeof serverLabel === "function" ? serverLabel(item.connectionId) : item.connectionId) : item.provider;
+  const text = itemActionText(item, server, { withTitle: false });
+  if (!server) return text;
+  if (!text) return server;
+  return text.toLowerCase().includes(String(server).toLowerCase()) ? text : `${text} · ${server}`;
+}
+
 // Plain words for what one item does when approved. `server` is the display name of the item's server or tracker.
 export function itemActionText(item, server = "", { withTitle = true } = {}) {
   const on = server || "the server";
   const to = withTitle ? ` ${itemTitle(item)}` : "";
   switch (item.kind) {
     case "match_server": return withTitle ? `Lock in the chosen Plekt identity for ${itemTitle(item)}` : "Lock in the chosen Plekt identity";
-    case "queue_review": return "Send to Manual Review (no match)";
+    case "queue_review": return "Send to Manual Watch review (no match)";
     case "merge_identity": return withTitle ? `Merge Plekt IDs for ${itemTitle(item)}` : "Merge Plekt IDs";
     case "import": return "Mark watched in Plekt";
     case "push_watched": return `Mark watched on ${on}`;
@@ -200,7 +209,7 @@ function matchRowHtml(item, serverIdentity, questions) {
   </li>`;
   }
   const hasId = item.id != null;
-  const send = hasId ? `<button type="button" class="button-ghost button-small" data-fs-action="send-review" data-ids="${esc(item.id)}" aria-label="Send ${esc(itemTitle(item))} to Manual Review">Send to Manual Review</button>` : "";
+  const send = hasId ? `<button type="button" class="button-ghost button-small" data-fs-action="send-review" data-ids="${esc(item.id)}" aria-label="Send ${esc(itemTitle(item))} to Manual Watch review">Send to Manual Watch review</button>` : "";
   const data = hasId && item.fixable ? esc(JSON.stringify({ id: item.id, title: item.searchTitle || itemTitle(item), year: item.year || null })) : "";
   const fix = data ? `<button type="button" class="button-primary button-small" data-fs-action="fix-match-open" data-item="${data}" aria-label="Fix match: ${esc(itemTitle(item))}">Fix match</button> ` : "";
   const note = (item.explain || [])[0] || "";
@@ -223,7 +232,10 @@ export function fixMatchResultsHtml(actionId, results = []) {
     const name = esc(r.title || "Untitled");
     const year = r.year ? ` <small>(${esc(r.year)})</small>` : "";
     const poster = fixMatchPosterUrl(r);
-    const meta = [...(Array.isArray(r.source_labels) ? r.source_labels : []), identityText(r)].filter(Boolean).join(" · ");
+    const idsText = identityText(r);
+    const rawSources = Array.isArray(r.source_labels) ? r.source_labels : [];
+    const sources = rawSources.length === 1 && idsText.toUpperCase().startsWith(`${rawSources[0].toUpperCase()} `) ? [] : rawSources;
+    const meta = [...sources, idsText].filter(Boolean).join(" · ");
     return `<button class="fix-match-result shared-media-card shared-media-card--discover is-compact fix-match-result--discover" type="button" data-fs-action="pick-identity" data-action-id="${esc(actionId)}" data-tmdb="${esc(r.tmdb_id || "")}" data-tvdb="${esc(r.tvdb_id || "")}" data-imdb="${esc(r.imdb_id || "")}" data-title="${esc(r.title || "")}" data-year="${esc(r.year || "")}" aria-label="Fix to ${esc(r.title || "this")}${r.year ? ` (${esc(r.year)})` : ""}">
           <span class="shared-media-card-poster-wrap"><span class="shared-media-card-poster"><img class="shared-media-card-poster-image" src="${esc(poster || "/favicon.svg")}" alt="" data-err="fav" /></span></span>
           <span class="shared-media-card-body"><span class="shared-media-card-title">${name}${year}</span>${meta ? `<span class="shared-media-card-meta" title="${esc(meta)}">${esc(meta)}</span>` : ""}${r.overview ? `<span class="shared-media-card-description"><span class="shared-media-card-description-text">${esc(r.overview)}</span></span>` : ""}</span>
@@ -235,7 +247,7 @@ export function fixMatchResultsHtml(actionId, results = []) {
 export function fixMatchDialogHtml(item, { query = item.title || "", results = [], status = "" } = {}) {
   return `<div class="edit-dialog edit-dialog--wide fix-match-dialog glass-panel" role="dialog" aria-modal="true" aria-label="Fix Match">
     <h3>Fix Match · ${esc(item.title)}</h3>
-    <p class="muted-copy fix-match-intro">Search Plekt's sources (TMDB, TVDB and your library) and pick the film that is the right one. Your pick is locked in at once as Plekt's identity for this title. Plex is never changed here: it gets the IDs at Push out.</p>
+    <p class="muted-copy fix-match-intro">Search Plekt's sources (TMDB, TVDB and your library) and pick the right match. Your pick updates Plekt right away; Plex is never changed here (any ID updates wait until Push out).</p>
     <div class="fix-match-search-row">
       <input class="fix-match-search-input" type="search" data-fs-search-input value="${esc(query)}" placeholder="Search by title" aria-label="Search title">
       <button class="button-primary fix-match-search-btn" type="button" data-fs-action="fix-match-search" data-action-id="${esc(item.id)}">Search all sources</button>
@@ -312,9 +324,13 @@ function showGroupsHtml(items, selected, serverLabel, serverIdentity) {
       return `<li>${check}${esc(code)}</li>`;
     }).join("");
     const icon = serverIconHtml(own[0].connectionId, serverIdentity);
+    const showPicked = own.filter((item) => selected.has(Number(item.id))).map((item) => item.id);
+    const selectedBtn = showPicked.length && showPicked.length < own.length
+      ? `<button type="button" class="button-ghost button-small" data-fs-action="approve-group" data-ids="${esc(showPicked.join(","))}" aria-label="Approve selected from ${esc(key)}">Approve selected (${num(showPicked.length)})</button>`
+      : "";
     return `<li class="full-sync-approval-item full-sync-show-group">
     <div class="full-sync-approval-line">${icon}<span class="full-sync-approval-title">${esc(key)}</span><small class="muted-copy">${num(own.length)} ${own.length === 1 ? "item" : "episodes"}</small>
-      <button type="button" class="button-ghost button-small" data-fs-action="approve-group" data-ids="${esc(ids)}" aria-label="Approve ${esc(key)}">Approve ${esc(key)} (${num(own.length)})</button></div>
+      ${selectedBtn}<button type="button" class="button-ghost button-small" data-fs-action="approve-group" data-ids="${esc(ids)}" aria-label="Approve ${esc(key)}">Approve ${esc(key)} (${num(own.length)})</button></div>
     <ul class="full-sync-episodes">${episodes}</ul>
   </li>`;
   }).join("");
@@ -348,11 +364,12 @@ function disclosure(label, count, body, { open = false, attrs = "", tone = "mute
 
 export const actionsRow = (buttons) => { const html = buttons.filter(Boolean).join(""); return html ? `<div class="full-sync-actions">${html}</div>` : ""; };
 
-export function progressBar(label, title, meta, percent, live = false) {
+export function progressBar(label, title, meta, percent, live = false, status = "") {
   // The shared fill is sized with scaleX, like the Legacy Force Sync bar. A live bar also sweeps a band
   // across the track, so a bar that has not moved yet still shows the run is working.
+  const barStatus = status || (percent >= 100 ? "complete" : "");
   const sweep = live && percent < 100 ? '<span class="sync-progress-sweep" aria-hidden="true"></span>' : "";
-  return `<div class="sync-progress full-sync-progress-bar${live && percent < 100 ? " is-live" : ""}" role="group" aria-label="${esc(label)}"${percent >= 100 ? ' data-status="complete"' : ""}><div class="sync-progress-summary"><strong>${esc(title)}</strong><span>${esc(meta)}</span></div>
+  return `<div class="sync-progress full-sync-progress-bar${live && percent < 100 ? " is-live" : ""}" role="group" aria-label="${esc(label)}"${barStatus ? ` data-status="${esc(barStatus)}"` : ""}><div class="sync-progress-summary"><strong>${esc(title)}</strong><span>${esc(meta)}</span></div>
     <div class="sync-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span class="sync-progress-fill" style="transform:scaleX(${percent / 100})"></span>${sweep}</div></div>`;
 }
 
@@ -402,13 +419,14 @@ export function messageHtml(message) {
   return `<p class="message ${tone} full-sync-message" role="${tone === "error" ? "alert" : "status"}">${esc(message.text)}${message.code ? ` <small>(${esc(message.code)})</small>` : ""}</p>`;
 }
 
-export function resumeBannerHtml(run) {
+export function resumeBannerHtml(run, { showCancel = true } = {}) {
   if (!run?.active) return "";
   const running = ["queued", "running"].includes(run.stageStatus);
+  const statusLine = run.stageStatus === "done" ? `${stageLabel(run.stage)} complete` : `${stageLabel(run.stage)}, ${humanize(run.stageStatus)}`;
   return `<div class="full-sync-banner" data-state="${running ? "running" : "paused"}">
     <div><strong>${running ? "Full Sync is running" : "Full Sync is waiting for you"}</strong>
-    <small>${esc(stageLabel(run.stage))}, ${esc(humanize(run.stageStatus))}. Started ${esc(formatDateTime(run.createdAt))}. Normal sync keeps running.</small></div>
-    <button type="button" class="button-danger button-small" data-fs-action="cancel-run">Cancel run</button>
+    <small>${esc(statusLine)}. Started ${esc(formatDateTime(run.createdAt))}. Normal sync keeps running.</small></div>
+    ${showCancel ? '<button type="button" class="button-danger button-small" data-fs-action="cancel-run">Cancel run</button>' : ""}
   </div>`;
 }
 
@@ -455,7 +473,7 @@ export function scopeFormHtml({ servers = [], trackers = { trakt: true, simkl: t
   const trackerRow = (key, label) => scopeRow(`<input type="checkbox" data-fs-tracker="${key}" aria-label="${label}"${trackers[key] ? " checked" : ""}>`, serviceIcon(key), label);
   const backupLine = backup?.text ? `<p class="message ${backup.tone === "error" ? "error" : backup.tone === "success" ? "success" : "muted"}" role="status">${esc(backup.text)}</p>` : "";
   return `<section class="full-sync-stage" aria-labelledby="fullSyncScopeHeading">
-    ${stageHead("Choose what to sync", "Only ticked servers and libraries are scanned and written to. Nothing goes to a server or tracker until you approve it; Pull in sends conflicts to Review by itself.", "", { id: "fullSyncScopeHeading" })}
+    ${stageHead("Choose what to sync", `Only enabled servers and libraries are scanned and written to. Nothing goes to ${TRACKERS_ENABLED ? "a server or tracker" : "a server"} until you approve it; Pull in queues uncertain matches for Manual Watch review.`, "", { id: "fullSyncScopeHeading" })}
     <div class="full-sync-scope-grid">
       ${servers.length ? `${scopeBox("Servers", serverRows, { wide: true, kind: "servers" })}${mediaBoxes}` : `<p class="muted-copy full-sync-scope-box-wide">No media servers with Force Sync enabled are configured.</p>`}
       ${TRACKERS_ENABLED ? scopeBox("Trackers", `${trackerRow("trakt", "Trakt")}${trackerRow("simkl", "Simkl")}`, { wide: true, kind: "trackers", note: "Only missing plays are added. Tracker history is never removed." }) : ""}
@@ -476,22 +494,27 @@ export function scanPanelHtml(run, { serverLabel, libraryLabel, serverIdentity =
   const running = ["queued", "running"].includes(run.stageStatus);
   const counts = run.snapshot?.counts || {};
   const excluded = run.scan?.excluded || [];
-  const rows = units.map((unit) => `<li class="full-sync-row">
-      <span class="full-sync-row-title">${serverHeadHtml(unit.connectionId, serverIdentity, serverLabel)} <small>${esc(libraryLabel(unit.connectionId, unit.libraryId))} · ${num(unit.itemCount)} items${unit.attempts > 1 ? `, ${unit.attempts} attempts` : ""}</small></span>
+  const rows = units.map((unit) => {
+    const unitNote = unit.status === "running"
+      ? (unit.provider === "silo" ? "Reading item details from Silo (can take 1-2 minutes on large libraries)..." : "Reading library items...")
+      : unit.error || "";
+    return `<li class="full-sync-row">
+      <span class="full-sync-row-title">${serverHeadHtml(unit.connectionId, serverIdentity, serverLabel)} <small>${esc(libraryLabel(unit.connectionId, unit.libraryId))} · ${plural(unit.itemCount, "item", "items")}${unit.attempts > 1 ? `, ${unit.attempts} attempts` : ""}</small></span>
       ${["running", "pending", "queued"].includes(unit.status) ? livePill(sentence(unit.status), unit.status === "running" ? "warning" : "muted") : pill(sentence(unit.status), unit.status === "complete" ? "ready" : ["failed", "excluded"].includes(unit.status) ? "error" : "muted")}
-      ${unit.error ? `<small class="full-sync-row-note">${esc(unit.error)}</small>` : ""}
-    </li>`).join("");
-  const merged = Object.entries(counts).map(([connectionId, entry]) => pill(`${serverLabel(connectionId)}: ${num(entry.items)} items${entry.duplicatesMerged ? `, ${num(entry.duplicatesMerged)} duplicates merged` : ""}`)).join("");
+      ${unitNote ? `<small class="full-sync-row-note">${esc(unitNote)}</small>` : ""}
+    </li>`;
+  }).join("");
+  const merged = Object.entries(counts).map(([connectionId, entry]) => pill(`${serverLabel(connectionId)}: ${plural(entry.items, "item", "items")}${entry.duplicatesMerged ? `, ${num(entry.duplicatesMerged)} duplicates merged` : ""}`)).join("");
   let actions = "";
   if (!running && run.active) {
     if (run.stage === "scope") actions = `<button type="button" class="button-primary" data-fs-action="stage" data-stage="scan">Start scan</button>`;
-    else if (run.stageStatus === "done") actions = `<button type="button" class="button-primary" data-fs-action="stage" data-stage="pull_in">Continue to Pull in preview</button>`;
+    else if (run.stageStatus === "done") actions = `<button type="button" class="button-primary" data-fs-action="stage" data-stage="pull_in">Continue to Pull in and Review</button>`;
     else actions = `<button type="button" class="button-primary" data-fs-action="stage" data-stage="scan">${run.stageStatus === "failed" ? "Retry scan" : "Resume scan"}</button>`;
   }
   const status = running ? livePill("Scanning") : run.stageStatus === "done" ? pill("Complete", "ready") : run.stageStatus === "failed" ? pill("Failed", "error") : pill(sentence(run.stageStatus) || "Waiting");
   return `<section class="full-sync-stage">
     ${stageHead("Scan", "Every selected library is read in full. A library that fails three times leaves its server out of this run.", status)}
-    ${progressBar("Scan progress", running ? "Scanning" : run.stageStatus === "done" ? "Scan complete" : `Scan ${humanize(run.stageStatus)}`, `${done} of ${units.length} libraries`, percent, running)}
+    ${progressBar("Scan progress", running ? "Scanning" : run.stageStatus === "done" ? "Scan complete" : `Scan ${humanize(run.stageStatus)}`, `${done} of ${units.length} ${units.length === 1 ? "library" : "libraries"}`, percent, running)}
     ${run.error ? `<p class="message error" role="alert">${esc(run.error)}</p>` : ""}
     ${merged ? `<div class="full-sync-chips">${merged}</div>` : ""}
     ${excluded.length ? `<p class="sync-preview-warning">Left out of this run: ${esc(excluded.map((entry) => `${serverLabel(entry.connectionId)} (${humanize(entry.reason)})`).join(", "))}</p>` : ""}
@@ -502,21 +525,21 @@ export function scanPanelHtml(run, { serverLabel, libraryLabel, serverIdentity =
 
 // ---- preview, approve, apply (pull in, push out, trackers) ----
 const STAGE_INTRO = {
-  pull_in: "Adds watched items from the servers that Plekt lacks. Matches that aren't certain are listed below for you to decide. Nothing is written to servers or trackers here.",
+  pull_in: "Adds watched items from your servers that Plekt lacks. Imports wait until approved and applied; inside Decide, Mark unwatched updates that server right away after you confirm while other server writes wait for Push out.",
   push_out: "Sends each server the watched state it is missing. Plex records the push time as the watch date.",
   trackers: "Adds only the plays Trakt and Simkl are missing. Tracker history is never removed or re-dated.",
 };
 
-// Pull in's automatic Manual Review queueing for the run: sent by this run, and items that already had a review.
+// Pull in's automatic Manual Watch review queueing for the run: sent by this run, and items that already had a review.
 function sentToReviewPills(run, summary = {}) {
   const sent = run?.summary?.sentToReview || run?.sentToReview || {};
   const older = Math.max((Number(summary.alreadyQueued) || 0) - (Number(summary.alreadyQueuedThisRun) || 0), 0);
-  return [countPill(sent.sent, "new to decide", "warning"), countPill(older, "waiting from earlier runs"), countPill(sent.failed, "could not be sent to Review", "error")];
+  return [countPill(sent.sent, "in Manual Watch review", "warning"), countPill(older, "waiting from earlier runs"), countPill(sent.failed, "could not be sent to Review", "error")];
 }
 
-function previewMetricsHtml(stage, summary = {}, serverLabel, run = null) {
+function previewMetricsHtml(stage, summary = {}, serverLabel, run = null, counts = {}) {
   const parts = [];
-  if (stage === "pull_in") parts.push(countPill(summary.imports, "to import", "ready"), ...sentToReviewPills(run, summary));
+  if (stage === "pull_in") parts.push(countPill(counts.decision, Number(counts.decision) === 1 ? "match or merge to fix" : "matches or merges to fix", "warning"), countPill(summary.imports, "to approve & import", "ready"), ...sentToReviewPills(run, summary));
   if (stage === "push_out") parts.push(countPill(summary.writes, "watched writes", "ready"), countPill(summary.unwatches, "rejected-review unwatches", "warning"));
   if (stage === "trackers") parts.push(countPill(summary.writes, "plays to add", "ready"));
   parts.push(...unresolvedPills(summary));
@@ -536,9 +559,10 @@ function previewMetricsHtml(stage, summary = {}, serverLabel, run = null) {
   return `${chips(parts)}${chips(targets)}${notes.length ? `<p class="muted-copy full-sync-note">${esc(notes.join(" "))}</p>` : ""}${warnings.map((text) => `<p class="sync-preview-warning">${esc(text)}</p>`).join("")}`;
 }
 
-function countsLine(counts = {}) {
-  const order = ["pending", "held", "in_flight", "succeeded", "failed", "skipped", "not_applied"];
-  return order.filter((key) => counts[key]).map((key) => `${num(counts[key])} ${STATUS_LABELS[key].toLowerCase()}`).join(", ") || "nothing planned";
+function countsLine(counts = {}, approved = false) {
+  const labels = approved ? { ...STATUS_LABELS, pending: "approved" } : { ...STATUS_LABELS, pending: "awaiting approval" };
+  const order = ["decision", "pending", "held", "in_flight", "succeeded", "failed", "skipped", "not_applied"];
+  return order.filter((key) => counts[key]).map((key) => `${num(counts[key])} ${labels[key].toLowerCase()}`).join(", ") || "nothing planned";
 }
 
 export function pagerHtml(list, key) {
@@ -577,7 +601,7 @@ export function itemRowsHtml(list, { serverLabel, selectable = false, selected =
     const tone = item.status === "succeeded" ? "ready" : item.status === "failed" ? "error" : "muted";
     return `<li class="full-sync-row">
       ${selectable ? `<input type="checkbox" class="full-sync-row-check" data-fs-select="${esc(item.id)}" aria-label="Select ${esc(itemTitle(item))}"${canSelect ? "" : " disabled"}${canSelect && selected.has(Number(item.id)) ? " checked" : ""}>` : ""}
-      <span class="full-sync-row-title">${esc(itemTitle(item))} <small>${esc([itemActionText(item, item.connectionId ? serverLabel(item.connectionId) : item.provider, { withTitle: false }), item.connectionId ? serverLabel(item.connectionId) : item.provider].filter(Boolean).join(" · "))}</small></span>
+      <span class="full-sync-row-title">${esc(itemTitle(item))} <small>${esc(itemSubLabel(item, serverLabel))}</small></span>
       ${showStatus ? (["pending", "in_flight"].includes(item.status) ? livePill(status, item.status === "in_flight" ? "warning" : "muted") : pill(status, tone)) : ""}
       ${note ? `<small class="full-sync-row-note">${esc(note)}</small>` : ""}
       ${(item.explain || []).length ? `<ul class="full-sync-lines full-sync-row-note">${item.explain.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}
@@ -671,18 +695,28 @@ export function previewPanelHtml(stage, ctx) {
       <button type="button" class="button-ghost button-small" data-fs-action="approve-selected"${selected.size ? "" : " disabled"}>Approve selected (${selected.size})</button></div>` : ""}
     ${itemRowsHtml(list, { serverLabel, selectable: awaiting, selected })}
     ${pagerHtml(list, "items")}`;
+  const readyToApply = awaiting && approved && waiting > 0 ? (list?.items || []).filter((item) => item.status === "pending" && item.approved === true) : [];
+  const approvedBoxHtml = readyToApply.length
+    ? `<section class="full-sync-tile full-sync-approval-box" aria-label="Approved and ready to apply">
+        <div class="full-sync-tile-head"><strong>Approved — ready to apply</strong>${pill("Approved (pending apply)", "ready")}</div>
+        <p class="muted-copy full-sync-note">Click Apply approved items below to import these into Plekt, or Finish stage to skip unapplied items.</p>
+        <ul class="full-sync-lines">${readyToApply.map((item) => `<li class="full-sync-approval-item"><div class="full-sync-approval-line">${serverIconHtml(item.connectionId, serverIdentity)}<span class="full-sync-approval-title">${esc(itemTitle(item))}</span><small class="muted-copy">${esc(item.connectionId ? serverLabel(item.connectionId) : item.provider)}</small></div></li>`).join("")}</ul>
+      </section>`
+    : "";
+  const compactReview = reviewing && !toApprove && !waiting && !problemBoxes.length;
   return `<section class="full-sync-stage">
-    ${stageHead(title || stageLabel(stage), STAGE_INTRO[stage], status)}
-    ${rebuilt && preview ? `<p class="sync-preview-warning">Plekt or a server changed, so the earlier preview was rebuilt. Check this one before approving.</p>` : ""}
+    ${stageHead(title || stageLabel(stage), compactReview ? "Pull in finished. Decide Server writes below before continuing to Push out." : STAGE_INTRO[stage], status)}
+    ${!reviewing && rebuilt && preview ? `<p class="sync-preview-warning">Plekt or a server changed, so the earlier preview was rebuilt. Check this one before approving.</p>` : ""}
     ${run.error && run.stage === stage ? `<p class="message error" role="alert">${esc(run.error)}</p>` : ""}
     ${building ? buildingHtml(stage) : state ? `<p class="muted-copy full-sync-state">${esc(state)}</p>` : ""}
-    ${preview ? previewMetricsHtml(stage, preview.summary, serverLabel, run) : ""}
-    ${preview && total ? progressBar(`${stageLabel(stage)} progress`, `${num(finished)} of ${num(total)} processed`, countsLine(counts), percent) : ""}
+    ${preview && !compactReview ? previewMetricsHtml(stage, preview.summary, serverLabel, run, counts) : ""}
+    ${preview && total && !compactReview ? progressBar(`${stageLabel(stage)} progress`, `${num(finished)} of ${num(total)} processed`, countsLine(counts, approved), percent) : ""}
     ${servers && stage !== "pull_in" ? `<ul class="full-sync-list full-sync-tile">${servers}</ul>` : ""}
     ${boxesHtml}
+    ${approvedBoxHtml}
     ${nothingToWrite && pendingDecisions ? `<p class="message success full-sync-state" role="status"><b>No server changes to write.</b> Decide the matches below before you continue.</p>` : ""}
     ${nothingToWrite && !pendingDecisions ? `<p class="message success full-sync-state" role="status"><b>Nothing to write.</b> No watched items need to be added to Plekt.</p>` : ""}
-    ${stage === "pull_in" ? reviewPanelHtml(run, review, { serverLabel, decisionsRunning, inline: true, serverIdentity, reviewSelected, orderChoices, leftItems, mergedIds }) : ""}
+    ${stage === "pull_in" ? reviewPanelHtml(run, review, { serverLabel, decisionsRunning, inline: true, serverIdentity, reviewSelected, orderChoices, leftItems, mergedIds, openShows: ctx.openShows }) : ""}
     ${awaiting ? actionsRow([
     toApprove && approveBoxes.length > 1 ? approveButton("approve-all", "button-primary", `Approve all: ${approveBoxes.map((box) => box.name).join(", ")}`, loadedApprovable, serverLabel) : "",
     toApprove && approveBoxes.length <= 1 && !boxesHtml ? approveButton("approve-all", "button-primary", approveLabel(loadedApprovable, toApprove, { all: true }), loadedApprovable, serverLabel) : "",
@@ -715,26 +749,32 @@ export function pullInReviewPanelHtml(run, ctx) {
   const extra = (ctx.pushWritesHtml || "") + (reviewing && (resume || pushOut) ? actionsRow([resume, pushOut]) : "");
   // Couldn't match and the wrong-match counts come from the plan stored when Review started (run.summary.reviewPlan).
   const plan = run.summary?.reviewPlan;
-  // Wrong-ID titles are one line each (their fix is on the server), shown even when no title is couldn't-match.
-  const wrongIds = (plan?.wrongIdTitles || []).length
-    ? `<ul class="full-sync-list">${plan.wrongIdTitles.map((entry) => `<li class="full-sync-row"><span class="full-sync-row-title">${esc(itemTitle(entry))} <small>${esc(wrongIdLine(entry, ctx.serverLabel))}</small></span></li>`).join("")}</ul>`
+  const breakdown = plan ? unresolvedBreakdownHtml("review", plan, { serverLabel: ctx.serverLabel, view: ctx.unresolvedView, list: ctx.unresolved, titles: ctx.titles, titleView: ctx.titleView }) : "";
+  const wrongIds = wrongIdSectionHtml(plan?.wrongIdTitles, ctx.serverLabel, ctx.wrongIdsOpen === "review", 'data-fs-wrong-ids="review"');
+  const planBlocks = `${breakdown}${wrongIds}`;
+  const planHtml = plan && run.active && ["review", "push_out", "trackers"].includes(run.stage) && planBlocks.trim()
+    ? `<section class="full-sync-tile" aria-label="Review checks"><div class="full-sync-disclosures">${planBlocks}</div></section>`
     : "";
-  const planHtml = plan && run.active && ["review", "push_out", "trackers"].includes(run.stage)
-    ? `<section class="full-sync-tile" aria-label="Review checks">${unresolvedBreakdownHtml("review", plan, { serverLabel: ctx.serverLabel, view: ctx.unresolvedView, list: ctx.unresolved, titles: ctx.titles, titleView: ctx.titleView })}${wrongIds}</section>`
-    : "";
-  return decidedSummaryHtml(ctx.list?.items, ctx.review) + previewPanelHtml("pull_in", { ...ctx, run, title: "Pull in and Review", extraActions: extra }) + planHtml;
+  const lockedItems = mergeLockedInItems(run.lockedIn, ctx.list?.items);
+  return decidedSummaryHtml(lockedItems, ctx.review, ctx.serverLabel) + previewPanelHtml("pull_in", { ...ctx, run, title: "Pull in and Review", extraActions: extra }) + planHtml;
 }
 
-// What this run has already decided: each locked-in match or merge, and how many Manual Review decisions were made. Shown above
+// What this run has already decided: each locked-in match or merge, and Manual Watch review decisions. Shown above
 // the decision list so decided titles are not read as open questions. Nothing here is a button.
-export function decidedSummaryHtml(items = [], review = null) {
+export function decidedSummaryHtml(items = [], review = null, serverLabel = null) {
   const locked = (items || []).filter((item) => item.lockedIn);
+  const decidedList = Array.isArray(review?.decidedItems) && review.decidedItems.length ? review.decidedItems : [];
   const reviewed = Number(review?.decisions?.succeeded || 0);
-  if (!locked.length && !reviewed) return "";
+  if (!locked.length && !decidedList.length && !reviewed) return "";
   const lines = locked.map((item) => item.kind === "merge_identity"
     ? `<li><b>${esc(itemTitle(item))}</b>: merged in Plekt. Nothing was sent to servers.</li>`
     : `<li><b>${esc(itemTitle(item))}</b>: matched${item.matchedTo ? ` as ${esc(item.matchedTo)}` : ""} in Plekt. Plex gets the IDs at Push out.</li>`);
-  if (reviewed) lines.push(`<li>${num(reviewed)} ${reviewed === 1 ? "title" : "titles"} decided in Manual Review in this run.</li>`);
+  if (decidedList.length) {
+    for (const entry of decidedList) {
+      const server = entry.connectionId && serverLabel ? serverLabel(entry.connectionId) : "the server";
+      lines.push(`<li><b>${esc(itemTitle(entry))}</b>: ${entry.decision === "approve" ? "marked watched in Plekt" : `marked unwatched on ${esc(server)}`} in this run.</li>`);
+    }
+  } else if (reviewed) lines.push(`<li>${num(reviewed)} ${reviewed === 1 ? "title" : "titles"} decided in Manual Watch review in this run.</li>`);
   return `<section class="full-sync-tile full-sync-approval-box" aria-label="Decided in this run">
     <div class="full-sync-tile-head"><strong>Decided in this run</strong></div>
     <ul class="full-sync-lines">${lines.join("")}</ul>
@@ -817,15 +857,23 @@ export function wrongIdLine(entry, serverLabel) {
   return `Wrong ID on ${(entry.servers || []).map((server) => serverLabel(server)).join(", ") || "a server"}. Fix the match there.`;
 }
 
-export function unresolvedBreakdownHtml(stage, summary = {}, { serverLabel, view = null, list = null, titles = null, titleView = null } = {}) {
-  // Push out shows no Couldn't match or mismatch lists: they are Review's (pullInReviewPanelHtml), and Push out only shows what it writes.
-  if (stage === "push_out") return "";
+export function wrongIdSectionHtml(wrongIdTitles = [], serverLabel, open = false, attrs = 'data-fs-wrong-ids="review"') {
+  if (!wrongIdTitles?.length) return "";
+  const rows = wrongIdTitles.map((entry) => `<li class="full-sync-row"><span class="full-sync-row-title">${esc(itemTitle(entry))} <small>${esc(wrongIdLine(entry, serverLabel))}</small></span></li>`).join("");
+  const body = `<small class="full-sync-note">These titles have conflicting IDs on the server itself. Fix the match on that server.</small><ul class="full-sync-list">${rows}</ul>`;
+  return disclosure("Wrong ID on a server", wrongIdTitles.length, body, { open, attrs, tone: "warning" });
+}
+
+export function unresolvedBreakdownHtml(stage, summary = {}, { serverLabel, view = null, list = null, titles = null, titleView = null, inSummary = false, wrongIdsOpen = false } = {}) {
+  // Push out shows no Couldn't match or mismatch lists on its own live screen: they are Review's (pullInReviewPanelHtml), and Summary inspects them via inSummary.
+  if (stage === "push_out" && !inSummary) return "";
   const split = unresolvedSplit(summary);
   const ctx = { serverLabel, view, list };
-  // Wrong IDs are decided in Pull in and Review (Fix match rows), never listed here: Push out only shows what it writes or cannot write.
+  // Wrong IDs are decided in Pull in and Review (Fix match rows) and inspected under Wrong ID on a server.
   // "Not on server" is ignored on purpose: Plekt is a watch history tracker, and a server is not expected to hold every title.
+  const wrongIds = inSummary ? wrongIdSectionHtml(summary?.wrongIdTitles, serverLabel, wrongIdsOpen, `data-fs-wrong-ids="${esc(stage)}"`) : "";
   const mismatch = `${trackerWritesHtml(stage, summary, ctx)}${idMismatchHtml(stage, summary, ctx)}`;
-  if (!split.couldntMatch) return mismatch;
+  if (!split.couldntMatch) return `${mismatch}${wrongIds}`;
   // Already-done reasons are counts only (the chips); not on server, tracker plays and ID mismatches list above; couldn't match lists each title once.
   const open = titleView?.stage === stage;
   const shown = open && titles?.request?.stage === stage ? titles : null;
@@ -836,7 +884,7 @@ export function unresolvedBreakdownHtml(stage, summary = {}, { serverLabel, view
     : `<p class="muted-copy">Details weren't kept for this older run.</p>`;
   const body = `<small class="full-sync-note">${intro}</small>
     ${open ? listing : ""}`;
-  return `${disclosure("Couldn't match", split.couldntMatch, body, { open, attrs: `data-fs-titles="${stage}"` })}${mismatch}`;
+  return `${disclosure("Couldn't match", split.couldntMatch, body, { open, attrs: `data-fs-titles="${stage}"` })}${wrongIds}${mismatch}`;
 }
 
 // ---- review ----
@@ -904,8 +952,10 @@ export function watchQuestionLines(evidence = {}, serverLabel = (id) => id) {
   const lines = [`Plekt: ${PLEKT_STATE[evidence.plekt] || PLEKT_STATE.none}.`];
   for (const server of evidence.servers || []) lines.push(`${serverLabel(server.connectionId)}: ${server.state === "watched" ? "watched" : "unwatched"}${server.ids ? ` (${server.ids})` : ""}.`);
   for (const problem of evidence.problems || []) {
-    if (problem.kind === "wrong_id") lines.push(`Metadata problem: ${serverLabel(problem.connectionId)}'s copy also carries ${ID_NAMES[problem.namespace] || problem.namespace} ${problem.value}, which belongs to ${problem.ownerTitle}.`);
-    else if (problem.kind === "wrong_match") lines.push(`Metadata problem: ${serverLabel(problem.connectionId)} matched this title to ${problem.serverIds}, not ${problem.expected}. Pull in offers "Fix the match" for it.`);
+    if (problem.kind === "wrong_id") {
+      const name = serverLabel(problem.connectionId);
+      lines.push(`Metadata problem: ${name}'s copy also carries ${ID_NAMES[problem.namespace] || problem.namespace} ${problem.value}, which belongs to ${problem.ownerTitle}. Fix the match directly on ${name}.`);
+    } else if (problem.kind === "wrong_match") lines.push(`Metadata problem: ${serverLabel(problem.connectionId)} matched this title to ${problem.serverIds}, not ${problem.expected}. Use Fix match in Pull in above.`);
   }
   return lines;
 }
@@ -942,7 +992,7 @@ export function watchQuestionsByLink(review, { serverLabel, decisionsRunning = f
   return map;
 }
 
-export function reviewPanelHtml(run, review, { serverLabel, decisionsRunning, inline = false, serverIdentity = null, reviewSelected = new Set(), orderChoices = new Map(), leftItems = new Set(), mergedIds = new Set() }) {
+export function reviewPanelHtml(run, review, { serverLabel, decisionsRunning, inline = false, serverIdentity = null, reviewSelected = new Set(), orderChoices = new Map(), leftItems = new Set(), mergedIds = new Set(), openShows = new Set() }) {
   const servers = review?.servers || [];
   if (!servers.length) return "";
   const decided = run.actions?.review || {};
@@ -976,14 +1026,16 @@ export function reviewPanelHtml(run, review, { serverLabel, decisionsRunning, in
         return `<div class="full-sync-season"><div class="full-sync-season-head"><strong>${season.season == null ? "Items" : `Season ${esc(season.season)}`}</strong> ${pill(num(season.reviews.length))}
           ${show.type === "episode" && season.season != null ? decision({ kind: "season", name: `Season ${season.season}`, count: season.reviews.length, server: serverName }, `${showAttrs} data-season="${esc(season.season)}"`) : ""}</div><ul class="full-sync-list">${items}${more}</ul></div>`;
       }).join("");
-      return `<details class="full-sync-disclosure full-sync-show"><summary><span>${esc(show.title)}</span>${pill(`${num(show.count)} pending`, "warning")}</summary>
+      const showKey = `${server.connectionId}|${show.showKey}`;
+      return `<details class="full-sync-disclosure full-sync-show" data-fs-show="${esc(showKey)}"${openShows.has(showKey) ? " open" : ""}><summary><span>${esc(show.title)}</span>${pill(`${num(show.count)} pending`, "warning")}</summary>
         <div class="full-sync-disclosure-body"><div class="full-sync-season-head">${decision({ kind: "show", name: show.title, count: show.count, server: serverName }, showAttrs)}</div>${seasons}</div></details>`;
     }).join("");
     const picked = [...reviewSelected].filter((key) => key.startsWith(`${server.connectionId}|`)).length;
     const selectedTarget = { kind: "selected", count: picked, server: serverName };
     const selectedMeta = `data-count="${picked}" data-scope="selected" data-server-name="${esc(serverName)}"`;
     const pickedButtons = picked ? `<span class="full-sync-decide"><button type="button" class="button-ghost button-small" data-fs-action="decide-selected" data-decision="approve" title="${esc(reviewDecisionCopy("approve", selectedTarget).effect)}" ${conn} ${selectedMeta}${decisionsRunning ? " disabled" : ""}>${esc(reviewDecisionCopy("approve", selectedTarget).label)}</button><button type="button" class="button-danger button-small" data-fs-action="decide-selected" data-decision="reject" title="${esc(reviewDecisionCopy("reject", selectedTarget).effect)}" ${conn} ${selectedMeta}${decisionsRunning ? " disabled" : ""}>${esc(reviewDecisionCopy("reject", selectedTarget).label)}</button></span>` : "";
-    return `<div class="full-sync-tile full-sync-review-server"><div class="full-sync-season-head">${serverHeadHtml(server.connectionId, serverIdentity, serverLabel)} ${pill(`${num(server.count)} Pending`, "warning")}${pickedButtons}${decision({ kind: "server", count: server.count, server: serverName }, conn)}</div><div class="full-sync-disclosures">${shows}</div></div>`;
+    const selectBar = picked ? `<div class="full-sync-select-bar"><span class="muted-copy">${num(picked)} selected</span>${pickedButtons}</div>` : "";
+    return `<div class="full-sync-tile full-sync-review-server"><div class="full-sync-season-head">${serverHeadHtml(server.connectionId, serverIdentity, serverLabel)} ${pill(`${num(server.count)} Pending`, "warning")}${decision({ kind: "server", count: server.count, server: serverName }, conn)}</div>${selectBar}<div class="full-sync-disclosures">${shows}</div></div>`;
   }).join("");
   const pendingCount = servers.reduce((sum, server) => sum + server.count, 0);
   {
@@ -1011,7 +1063,7 @@ export function reviewPanelHtml(run, review, { serverLabel, decisionsRunning, in
 }
 
 // ---- summary ----
-export function summaryPanelHtml(run, { lists, pendingReviews, serverLabel, unresolvedView, titleView = null, newerRun = null, cancelledRun = null }) {
+export function summaryPanelHtml(run, { lists, pendingReviews, serverLabel, unresolvedView, titleView = null, wrongIdsOpen = "", newerRun = null, cancelledRun = null }) {
   const actions = run.summary?.actions || run.actions || {};
   const notApplied = run.summary?.notApplied || {};
   const scan = run.summary?.scan || run.scan || {};
@@ -1023,11 +1075,14 @@ export function summaryPanelHtml(run, { lists, pendingReviews, serverLabel, unre
     return disclosure(title, list.total, body, { attrs: `data-fs-summary-list="${key}"`, tone });
   };
   const reviewItems = run.summary?.notAppliedReview || {};
+  const reviewDecided = Number(actions.review?.succeeded || 0);
   const stageCard = (stage) => {
     const counts = actions[stage] || {};
     const preview = (run.previews || []).filter((entry) => entry.stage === stage).slice(-1)[0];
+    const notOnServerCount = preview ? unresolvedSplit(preview.summary).notOnServer : 0;
     const parts = [
-      pill(`${num(counts.succeeded)} written`, counts.succeeded ? "ready" : "muted"),
+      pill(`${num(counts.succeeded)} ${stage === "pull_in" ? "applied in Plekt" : "written"}`, counts.succeeded ? "ready" : "muted"),
+      ...(stage === "pull_in" && reviewDecided ? [pill(`${num(reviewDecided)} review decided`, "ready")] : []),
       countPill(counts.failed, "failed", "error"),
       countPill(notApplied[stage], "not approved"),
       // Older runs left their automatic Review items unsent; they are Review items, not unapproved work.
@@ -1038,10 +1093,12 @@ export function summaryPanelHtml(run, { lists, pendingReviews, serverLabel, unre
     const blocks = [
       listBlock(`failed:${stage}`, "Failed", "error"),
       listBlock(`not_applied:${stage}`, "Not approved", "muted", NOT_APPROVED_NOTE),
-      preview ? unresolvedBreakdownHtml(stage, preview.summary, { serverLabel, view: unresolvedView, list: lists.unresolved, titles: lists.titles, titleView }) : "",
+      preview ? unresolvedBreakdownHtml(stage, preview.summary, { serverLabel, view: unresolvedView, list: lists.unresolved, titles: lists.titles, titleView, inSummary: true, wrongIdsOpen: wrongIdsOpen === stage }) : "",
     ].join("");
+    const notOnServerNote = notOnServerCount ? `<small class="muted-copy full-sync-note">Not on server counts items Plekt tracks that are simply absent from a server — normal and not an error.</small>` : "";
     return `<div class="full-sync-tile full-sync-stage-card">
       <div class="full-sync-tile-head"><strong>${esc(stageLabel(stage))}</strong>${chips(parts)}</div>
+      ${notOnServerNote}
       ${blocks.trim() ? `<div class="full-sync-disclosures">${blocks}</div>` : ""}
     </div>`;
   };

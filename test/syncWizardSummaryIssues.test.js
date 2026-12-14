@@ -33,6 +33,8 @@ test("fix kind classification: retry only where repeating is safe, app_side for 
   assert.deepEqual(FIX_KINDS, ["retry", "app_side", "decide"]);
   assert.equal(kind({ provider: "silo", error: "Silo has newer state before webhook delivery" }), "app_side");
   assert.equal(kind({ provider: "emby", error: "A newer state took precedence" }), "app_side");
+  assert.equal(kind({ kind: "push_ids", provider: "plex", error: "no_agreeing_candidate" }), "app_side");
+  assert.match(classifyFailedAction({ kind: "push_ids", provider: "plex", error: "no_agreeing_candidate" }).message, /Fix the match in Plex\./);
   assert.equal(kind({ error: "Plex returned 401 Unauthorized" }), "app_side");
   assert.equal(kind({ provider: "silo", error: "readback_mismatch" }), "app_side");
   assert.equal(kind({ provider: "emby", error: "readback_mismatch" }), "retry");

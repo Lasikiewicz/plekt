@@ -38,8 +38,8 @@ function writeRowHtml(item, serverLabel, busy) {
   const server = item.connectionId ? serverLabel(item.connectionId) : item.provider;
   const open = Object.hasOwn(DECISION_STATE, item.decision);
   const [text, tone] = open ? DECISION_STATE[item.decision] : [item.status === "succeeded" ? "Done" : item.status === "failed" ? "Failed" : "Skipped", item.status === "succeeded" ? "ready" : item.status === "failed" ? "error" : "muted"];
-  const buttons = open ? DECISIONS.map(([decision, label]) => decideButton(decision, label, `data-ids="${esc(item.id)}" aria-pressed="${decision === item.decision}"`, { disabled: busy || decision === item.decision })).join("") : "";
-  return `<li class="full-sync-row"><span class="full-sync-row-title">${esc(itemTitle(item))} <small>${esc(itemActionText(item, server, { withTitle: false }))}</small></span>${pill(text, tone)}${buttons}</li>`;
+  const buttons = open ? `<span class="full-sync-decide">${DECISIONS.map(([decision, label]) => decideButton(decision, label, `data-ids="${esc(item.id)}" aria-pressed="${decision === item.decision}"`, { disabled: busy || decision === item.decision })).join("")}</span>` : "";
+  return `<li class="full-sync-row"><span class="full-sync-row-title">${esc(itemTitle(item))} <small>${esc(itemActionText(item, server, { withTitle: false }))}</small></span><div class="full-sync-row-actions">${pill(text, tone)}${buttons}</div></li>`;
 }
 
 /**

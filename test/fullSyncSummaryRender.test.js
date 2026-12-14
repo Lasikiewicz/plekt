@@ -51,7 +51,8 @@ test("scope groups libraries into one box per media type with server icons and k
   // Tracker sync is switched off: the Trackers box is not rendered at all.
   assert.doesNotMatch(html, /data-fs-box="trackers"/);
   assert.doesNotMatch(html, /data-fs-tracker=/);
-  assert.match(html, /Only ticked servers and libraries are scanned and written to\./);
+  assert.match(html, /Only enabled servers and libraries are scanned and written to\./);
+  assert.doesNotMatch(html, /or tracker until/);
   assert.match(html, /data-fs-action="backup"[\s\S]*data-fs-action="start"/);
   assert.doesNotMatch(html, /data-fs-box="other"/, "no Other box without other library types");
   assert.equal(render.mediaTypeOf("tvshows"), "shows");
@@ -111,4 +112,36 @@ test("not on server is ignored: no section, while couldn't match still shows (in
   assert.match(html, /Couldn&#39;t match/);
   assert.doesNotMatch(html, /data-fs-section="not-on-server"|Not on server|not on server/i);
   assert.equal(render.unresolvedBreakdownHtml("push_out", summary, ctx), "", "Push out shows no Couldn't match list");
+});
+
+test("Summary allows inspecting Push out Couldn't match and Wrong ID on a server titles", () => {
+  const serverLabel = (id) => ({ e1: "Emby" }[id] || id);
+  const run = {
+    id: "r2", stage: "completed", finishedAt: 1, active: false,
+    summary: { actions: { pull_in: { succeeded: 0 }, push_out: { succeeded: 1 } }, notApplied: {}, notAppliedReview: {} },
+    previews: [
+      { stage: "pull_in", summary: { unresolvedCount: 0 } },
+      { stage: "push_out", summary: { unresolvedCount: 1, unresolvedTitleCount: 1, unresolvedTitlesStored: 1, wrongIdTitles: [{ title: "Sketch", servers: ["e1"] }] } },
+    ],
+  };
+  const html = render.summaryPanelHtml(run, {
+    lists: { titles: { request: { stage: "push_out" }, total: 1, offset: 0, items: [{ title: "Missing Film", servers: ["e1"], reason: "No usable ID" }] } },
+    pendingReviews: 0,
+    serverLabel,
+    titleView: { stage: "push_out" },
+  });
+  assert.match(html, /1 title couldn&#39;t match/);
+  assert.match(html, /data-fs-titles="push_out" open/);
+  assert.match(html, /Missing Film/);
+  assert.match(html, /data-fs-wrong-ids="push_out"[\s\S]*Wrong ID on a server/);
+  assert.match(html, /applied in Plekt/);
+
+  const withMissing = render.summaryPanelHtml({
+    ...run,
+    summary: { actions: { pull_in: { succeeded: 1 }, push_out: { succeeded: 1 }, review: { succeeded: 2 } }, notApplied: {}, notAppliedReview: {} },
+    previews: [{ stage: "pull_in", summary: { unresolvedCount: 12, unresolvedByReason: { missing_item: 12 } } }],
+  }, { lists: {}, pendingReviews: 0, serverLabel });
+  assert.match(withMissing, /1 applied in Plekt/);
+  assert.match(withMissing, /2 review decided/);
+  assert.match(withMissing, /Not on server counts items Plekt tracks/);
 });

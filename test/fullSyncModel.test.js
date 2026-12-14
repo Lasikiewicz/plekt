@@ -64,7 +64,9 @@ test("the indicator names what is waiting: approval only with items to approve, 
   assert.equal(autoOnly.attention, true);
   assert.equal(fullSyncIndicatorState(run("pull_in", "awaiting_approval")).text, "Full Sync - Pull in ready to continue");
   assert.equal(fullSyncIndicatorState(run("review", "done", { pendingReviews: 4 })).text, "Full Sync - Review needs your decision");
-  assert.equal(fullSyncIndicatorState(run("review", "done")).text, "Full Sync - Paused at Review");
+  assert.equal(fullSyncIndicatorState(run("review", "done")).text, "Full Sync - Review complete");
+  assert.equal(fullSyncIndicatorState(run("review", "idle")).text, "Full Sync - Waiting at Review");
+  assert.equal(fullSyncIndicatorState(run("review", "awaiting_approval", { actions: { push_out: { held: 2 } } })).text, "Full Sync - Review needs approval");
   assert.equal(fullSyncIndicatorState(run("push_out", "awaiting_approval", { actions: { push_out: { pending: 37 } }, pendingReviews: 19 })).text, "Full Sync - Push out needs approval");
   assert.equal(fullSyncIndicatorState(run("trackers", "awaiting_approval", { actions: { trackers: { not_applied: 5 } } })).text, "Full Sync - Trackers ready to continue");
   assert.deepEqual(fullSyncIndicatorState(run("scan", "running")), { text: "Full Sync - Scan running", attention: false, active: true });
@@ -82,7 +84,7 @@ test("only a cancelled newest run that is not the one shown can be discarded fro
   assert.equal(cancelledRunToDiscard([], completed), null);
 });
 
-const { groupItemsByShow, couldntMatchInfo } = await import("../public/modules/full-sync-model.js");
+const { groupItemsByShow, couldntMatchInfo, pushDecisionBody, shouldKeepStagePolling, mergeLockedInItems } = await import("../public/modules/full-sync-model.js");
 
 test("couldn't match falls back to items for older previews and hides the truncation line", () => {
   assert.deepEqual(couldntMatchInfo(242, { unresolvedCount: 242 }, null), { unit: "items", detailsKept: false, truncated: false });
@@ -91,6 +93,23 @@ test("couldn't match falls back to items for older previews and hides the trunca
   assert.deepEqual(couldntMatchInfo(1500, { unresolvedTitleCount: 1500, unresolvedTitlesStored: 1000 }, 1000), { unit: "titles", detailsKept: true, truncated: true });
   assert.equal(couldntMatchInfo(5, { unresolvedTitleCount: 5, unresolvedTitlesStored: 5 }, 5).truncated, false);
   assert.equal(couldntMatchInfo(5, { unresolvedTitleCount: 5, unresolvedTitlesStored: 5 }, 0).truncated, false, "never say first 0 titles");
+});
+
+test("pushDecisionBody, shouldKeepStagePolling and mergeLockedInItems handle Step 1 wizard state rules", () => {
+  assert.deepEqual(pushDecisionBody("pv1", "approved", { all: true }), { previewId: "pv1", decision: "approved", all: true });
+  assert.deepEqual(pushDecisionBody("pv1", "held", { connection: "plex", all: true }), { previewId: "pv1", decision: "held", connectionIds: ["plex"] });
+  assert.deepEqual(pushDecisionBody("pv1", "rejected", {}), { previewId: "pv1", decision: "rejected" });
+
+  const now = 100000;
+  assert.equal(shouldKeepStagePolling({ active: true, stageStatus: "awaiting_approval" }, { queuedJob: { id: "j1", at: now - 1000 }, now }), true);
+  assert.equal(shouldKeepStagePolling({ active: true, stageStatus: "awaiting_approval", job: { id: "j1", status: "completed" } }, { queuedJob: { id: "j1", at: now - 1000 }, now }), false);
+  assert.equal(shouldKeepStagePolling({ active: true, stageStatus: "awaiting_approval" }, { queuedJob: { id: "j1", at: now - 20000 }, now }), false);
+
+  const merged = mergeLockedInItems(
+    [{ id: 1, title: "Eden", lockedIn: true, matchedTo: "Eden (2024)" }],
+    [{ id: 1, title: "Eden", lockedIn: true }, { id: 2, title: "Other", lockedIn: true }, { id: 3, title: "Import", lockedIn: false }],
+  );
+  assert.deepEqual(merged.map((item) => item.id), [1, 2]);
 });
 
 test("episodes of one show on one server group on one line, movies stay single", () => {

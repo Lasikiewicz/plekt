@@ -26,8 +26,12 @@ export function reviewServer(config, conn) {
       ? "Historical writes are disabled for this server." : "";
   const libraries = selection.selectedIds.map(id => selection.selectedLibraries?.find(lib => String(lib.id) === String(id))?.name || String(id));
   const label = [...new Set([names[provider], conn.serverName, conn.remoteUsername || conn.profileName || conn.profileId].filter(Boolean))].join(" · ");
-  const revision = digest([provider, connectionId, conn.serverId, conn.baseUrl, conn.profileId, conn.remoteUserId, conn.userId,
-    account?.remoteUserId, conn.writebackWebhookConnectionId, conn.writebackExternalUserId, selection.selectedIds, conn.sync, reason]);
+  const identity = [provider, connectionId, conn.serverId, conn.baseUrl, conn.profileId, conn.remoteUserId, conn.userId,
+    account?.remoteUserId, conn.writebackWebhookConnectionId, conn.writebackExternalUserId, selection.selectedIds, conn.sync, reason];
+  // Manual Plex credentials can switch profiles on the same server without
+  // supplying a user ID. Bind approval to the token only inside the digest.
+  if (provider === "plex" && conn.isLegacy) identity.push(conn.token);
+  const revision = digest(identity);
   return { key: "server:" + connectionId, connectionId, provider, kind: "server", label, revision, reason, libraries, role: describeSyncRole(conn.sync) };
 }
 

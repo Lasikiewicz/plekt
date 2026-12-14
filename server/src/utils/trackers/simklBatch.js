@@ -53,6 +53,9 @@ const enqueue = createSimklBatchQueue({
     db.transaction(() => {
       for (const item of chunk) {
         const record=db.prepare('SELECT w.watched_at,w.sync_action,w.watch_provenance,p.state FROM watch_history w LEFT JOIN playstate p ON p.media_key=w.media_key WHERE w.id=?').get(item.intent.watch_record_id||'');
+        if (item.intent.watch_record_id && !record) {
+          throw simklReviewRequired('The linked local watch is missing before Simkl batch claim');
+        }
         if (item.media.simklOrderMatch) {
           const order = record && simklEpisodeOrderIdentity(record);
           if (String(order?.airedId) !== item.media.simklOrderMatch.airedId || String(order?.tvdbId) !== String(item.media.ids.tvdb)) {

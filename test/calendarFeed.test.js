@@ -113,3 +113,19 @@ test("calendar feed serializes upcoming episodes and movies as all-day events", 
   assert.match(ics, /SUMMARY:Film\\\\Name/);
   assert.match(ics, /END:VCALENDAR/);
 });
+
+test("calendar feed reads stored cache without blocking on network rebuilds", async () => {
+  const token = await regenerateCalendarFeedToken(["tv", "movies"]);
+  const now = new Date("2026-10-25T12:00:00Z");
+  const feed = await getCalendarFeed(token, {
+    now,
+    listMovies: async () => [{ title: "Stored Release", tmdb_id: "77", release_date: "2026-11-05" }],
+    cachedMovieDetails: () => null,
+  });
+  assert.ok(Array.isArray(feed.episodes));
+  assert.deepEqual(feed.movies.map((m) => m.title), ["Stored Release"]);
+  const ics = serializeCalendarFeed(feed, { now });
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /DTSTART;VALUE=DATE:20261105/);
+  assert.match(ics, /\r\nEND:VCALENDAR\r\n$/);
+});

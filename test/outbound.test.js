@@ -177,6 +177,31 @@ test("fetchWithTimeout honors an explicit timeoutMs override regardless of tunin
   );
 });
 
+test("fetchWithTimeout also honors options.timeoutMs when no positional override is given", async (t) => {
+  t.after(() => resetTuningForTests());
+  applyTuningConfig({ outboundTimeoutSec: 60 });
+
+  const originalFetch = globalThis.fetch;
+  let seenOptions = null;
+  globalThis.fetch = (url, options) => {
+    seenOptions = options;
+    return new Promise((resolve, reject) => {
+      options?.signal?.addEventListener("abort", () => reject(options.signal.reason));
+    });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  await assert.rejects(
+    fetchWithTimeout("https://media.example.test/image.jpg", { timeoutMs: 200 }),
+    (error) => {
+      assert.equal(error.status, 504);
+      assert.match(error.message, /200ms/);
+      return true;
+    },
+  );
+  assert.equal("timeoutMs" in seenOptions, false);
+});
+
 test("fetchWithTimeout aborts a response body that stalls after headers", async (t) => {
   const server = http.createServer((_req, res) => {
     res.writeHead(200, { "Content-Type": "text/plain" });

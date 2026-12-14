@@ -385,7 +385,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
   // Explicit overrides are used by a few short interactive and upload calls,
   // but they must remain bounded even if a future caller wires this helper to
   // request data. A long-lived timer is an easy resource-exhaustion footgun.
-  const resolvedTimeoutMs = boundedFetchTimeoutMs(timeoutMs ?? outboundTimeoutMs());
+  const resolvedTimeoutMs = boundedFetchTimeoutMs(timeoutMs ?? options.timeoutMs ?? outboundTimeoutMs());
   const safeUrl = assertSafeOutboundUrl(url, { label: "Outbound URL" });
   const host = safeUrl.hostname.toLowerCase();
   const metadataHost = /themoviedb|thetvdb|fanart|omdbapi|youtube|googlevideo/i.test(host);
@@ -413,7 +413,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
 
   let responseBodyOwnsTimeout = false;
   try {
-    const { lane: _lane, allowDemoAnalytics: _allowDemoAnalytics, longPoll, ...fetchOptions } = options;
+    const { lane: _lane, allowDemoAnalytics: _allowDemoAnalytics, longPoll, timeoutMs: _timeoutMs, ...fetchOptions } = options;
     const response = await fetchFollowingSafeRedirects(safeUrl, { ...fetchOptions, signal: controller.signal });
     if (!longPoll) noteOutboundResponse(safeUrl.hostname, response.status, response.headers.get("retry-after") || "");
     if (!response.body) return response;

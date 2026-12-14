@@ -163,6 +163,64 @@ test('incomplete scans and changed destination identity fail closed',async()=>{
   seed();await runInitialDestination('job',dest(),{...options(),configRead:async()=>({...config,emby:{...config.emby,userId:'other'}})});
   assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/connection/);assert.deepEqual(world.calls,[]);
 });
+for (const provider of ['plex', 'emby', 'jellyfin']) {
+  test(`reviewed ${provider} transfer stops when the account changes during the destination read`, async () => {
+    const section = provider === 'plex' ? { token: 'fixture-account-A' } : { apiKey: 'fixture', userId: 'A' };
+    const cfg = { [provider]: { ...section, baseUrl: 'https://media.test', serverId: 'same-server' },
+      libraryMonitoring: { [provider]: { selectedIds: ['lib'] } } };
+    const [target] = migrationReview(cfg, []).targets;
+    assert.equal(target.reason, '');
+    seed('running', { ...target, status: 'waiting', items: [] });
+    await plektWatches(1);
+    put(target.connectionId, 'native', '1', false);
+    let current = cfg;
+    const readPlayed = async () => {
+      const replacement = provider === 'plex' ? { token: 'fixture-account-B' } : { userId: 'B' };
+      current = { ...cfg, [provider]: { ...cfg[provider], ...replacement } };
+      return false;
+    };
+    await runInitialDestination('job', target, { ...options(), configRead: async () => current,
+      pushDeps: pushDeps({ adapters: { [provider]: adapterFor() }, handlerDeps: { ops: { ...ops, readPlayed } } }) });
+    assert.notEqual(current, cfg);
+    assert.deepEqual(world.calls, []);
+    assert.equal(readDestination().status, 'failed');
+    assert.match(readDestination().error, /account/);
+    assert.equal(readDestination().items[0].status, 'review');
+    assert.doesNotMatch(JSON.stringify(store.readInitialSync()), /fixture-account/);
+  });
+}
+
+for (const provider of ['emby', 'jellyfin']) {
+  test(`interrupted ${provider} transfer after acceptance rechecks on reconnect without replay`, async () => {
+    const cfg = { [provider]: { baseUrl: 'https://media.test', serverId: 'same-server', apiKey: 'expired', userId: 'A' },
+      libraryMonitoring: { [provider]: { selectedIds: ['lib'] } } };
+    const [target] = migrationReview(cfg, []).targets;
+    assert.equal(target.reason, '');
+    seed('running', { ...target, status: 'running', items: [{ id: 'uncertain', status: 'sending' }] });
+    await plektWatches(1);
+    await plektWatches(2);
+    // The first write reached the provider before the process lost its response.
+    put(target.connectionId, 'accepted', '1', true);
+    put(target.connectionId, 'missing', '2', false);
+    const recovered = store.recoverInitialSync();
+    assert.equal(recovered.status, 'interrupted');
+    assert.equal(recovered.destinations[0].items[0].status, 'review');
+    assert.equal(await runInitialSync('job'), false);
+    const reconnected = { ...cfg, [provider]: { ...cfg[provider], apiKey: 'renewed' } };
+    assert.equal(migrationReview(reconnected, []).targets[0].revision, target.revision);
+    const retry = { ...target, status: 'waiting', items: [] };
+    store.saveInitialSync({ id: 'retry', status: 'running', destinations: [retry] });
+    const deps = { ...options(), configRead: async () => reconnected,
+      pushDeps: pushDeps({ adapters: { [provider]: adapterFor() } }) };
+    await runInitialDestination('retry', retry, deps);
+    assert.deepEqual(world.calls.map(call => call.itemId), ['missing']);
+    assert.equal(readDestination().counts.already, 1);
+    assert.equal(store.finalizeInitialSync('retry').status, 'completed');
+    assert.equal(await runInitialSync('retry'), false);
+    assert.equal(world.calls.length, 1);
+  });
+}
+
 test('history changes while awaiting configuration stop before any write',async()=>{
   seed();let local=[movie()];await plektWatches(1);put('legacy:emby','e1','1',false);
   await runInitialDestination('job',dest(),{...options(),localRead:()=>local,configRead:async()=>{local=[];return config;}});

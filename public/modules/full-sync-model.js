@@ -90,15 +90,18 @@ export function fullSyncIndicatorState(run) {
   const counts = run.actions?.[run.stage] || {};
   const approvable = (Number(counts.pending) || 0) + (Number(counts.held) || 0);
   const reviewsWaiting = Number(run.pendingReviews) > 0;
+  const pushCounts = run.stage === "review" ? (run.actions?.push_out || {}) : {};
+  const pushApprovable = (Number(pushCounts.pending) || 0) + (Number(pushCounts.held) || 0);
   if (JOB_OPEN.includes(status)) return { text: `Full Sync - ${stage} running`, attention: false, active: true };
   if (status === "failed") return { text: `Full Sync - ${stage} needs attention`, attention: true, error: true };
   if (run.stage === "review" && reviewsWaiting) return { text: "Full Sync - Review needs your decision", attention: true };
   if (status === "awaiting_approval") {
-    if (approvable > 0) return { text: `Full Sync - ${stage} needs approval`, attention: true };
+    if (approvable > 0 || pushApprovable > 0) return { text: `Full Sync - ${stage} needs approval`, attention: true };
     if (run.stage === "pull_in" && reviewsWaiting) return { text: "Full Sync - Review needs your decision", attention: true };
     return { text: `Full Sync - ${stage} ready to continue`, attention: true };
   }
-  return { text: `Full Sync - Paused at ${stage}`, attention: false };
+  if (status === "done") return { text: `Full Sync - ${stage} complete`, attention: true };
+  return { text: `Full Sync - Waiting at ${stage}`, attention: false };
 }
 
 /**
@@ -143,8 +146,41 @@ export function groupItemsByShow(items = []) {
  */
 export function couldntMatchInfo(count, summary = {}, shownTotal = null) {
   const perTitle = summary?.unresolvedTitleCount != null;
-  const stored = summary?.unresolvedTitlesStored != null ? Number(summary.unresolvedTitlesStored) || 0 : null;
+  const stored = summary?.unresolvedTitlesStored != null
+    ? Number(summary.unresolvedTitlesStored) || 0
+    : Array.isArray(summary?.unresolvedTitles) ? summary.unresolvedTitles.length : null;
   const detailsKept = perTitle && stored !== 0;
   const unit = detailsKept ? (count === 1 ? "title" : "titles") : (count === 1 ? "item" : "items");
   return { unit, detailsKept, truncated: detailsKept && shownTotal != null && shownTotal > 0 && shownTotal < count };
+}
+
+export function pushDecisionBody(previewId, decision, { ids = [], connection = "", all = false } = {}) {
+  return {
+    previewId,
+    decision,
+    ...(ids.length ? { actionIds: ids } : {}),
+    ...(connection ? { connectionIds: [connection] } : {}),
+    ...(all && !ids.length && !connection ? { all: true } : {}),
+  };
+}
+
+export function shouldKeepStagePolling(run, { openDecisions = 0, decidedAt = 0, queuedJob = null, now = Date.now() } = {}) {
+  if (!run) return false;
+  if (openDecisions > 0 || now - decidedAt < 10000) return true;
+  if (queuedJob && run.active && now - queuedJob.at < 15000) {
+    if (!run.job || run.job.id !== queuedJob.id || JOB_OPEN.includes(run.job.status)) return true;
+  }
+  return false;
+}
+
+export function mergeLockedInItems(runLocked = [], listItems = []) {
+  const merged = [];
+  const seen = new Set();
+  for (const item of [...(runLocked || []), ...(listItems || []).filter((entry) => entry?.lockedIn)]) {
+    const key = item?.id != null ? `id:${item.id}` : `${item?.connectionId || ""}|${item?.title || ""}|${item?.season ?? ""}|${item?.episode ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
 }

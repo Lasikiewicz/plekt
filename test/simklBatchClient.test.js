@@ -230,3 +230,27 @@ test("an episode Simkl silently recorded nothing for (added 0, empty not_found, 
   const result = await sendSimklWatchedBatch(connection, [media[2]], { trigger: "user", preSendCursor: cursor, request });
   assert.deepEqual(result.outcomes.map(({ status, recordedNothing }) => [status, recordedNothing]), [["review", true]]);
 });
+
+test("incomplete Simkl history cannot authorize another send or a seven-day cancellation", async () => {
+  const { verifySimklWatchedDates } = await import("../server/src/utils/trackers/simklBatchClient.js");
+  const missing = { ids: media[0].ids, result: false };
+  for (const [primary, delta] of [
+    [{}, {}],
+    [{ result: true, list: "completed" }, {}],
+    [missing, { movies: null }],
+    [missing, { movies: [{ status: "completed", movie: { ids: media[0].ids, title: "Example" } }] }],
+    [missing, { error: "max_items" }],
+    [missing, { shows: [] }],
+    [missing, new Error("offline")],
+  ]) {
+    const result = await verifySimklWatchedDates(connection, [media[0]], {
+      earliestAt: Date.parse(cursor),
+      request: async (_, path) => {
+        if (path === "/sync/watched") return [primary];
+        if (delta instanceof Error) throw delta;
+        return delta;
+      },
+    });
+    assert.deepEqual(result.absent, [], JSON.stringify({ primary, delta }));
+  }
+});

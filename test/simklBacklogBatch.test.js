@@ -436,3 +436,212 @@ test('season 0 held Simkl episodes cancel without contacting Simkl', async () =>
   assert.match(db.prepare('SELECT sync_dispatch_telemetry FROM watch_history WHERE id=?').get(attempted.id).sync_dispatch_telemetry, /Season 0 specials/);
 });
 
+
+test('held Simkl checks only release an ordinary missing play once, keeping wizard ownership and local history', async () => {
+  reset();
+  const now = Date.now();
+  const rows = [201, 202, 203, 204].map(i => addWatch(i));
+  const [ordinary, wizard, old, recent] = rows;
+  for (const row of rows) {
+    const age = 7 * 86400_000 - (row === recent ? 60_000 : 0);
+    db.prepare("UPDATE tracker_write_intents SET status='review',attempts=?,created_at=?,due_at=?,last_error=? WHERE id=?")
+      .run(Number(row === old || row === recent), now - age, now - 1000, 'Simkl readback was unavailable', row.intent.id);
+  }
+  db.prepare("UPDATE tracker_write_intents SET logical_key='wizard:offline:202',last_error='Full Sync wizard could not confirm this play' WHERE id=?").run(wizard.intent.id);
+  const previous = globalThis.fetch;
+  const reads = [];
+  globalThis.fetch = async (url, init) => {
+    reads.push(new URL(url));
+    if (new URL(url).pathname === '/sync/watched') return Response.json(JSON.parse(init.body).map(({ ids }) => ({ ids, result: false })));
+    assert.equal(new URL(url).pathname, '/sync/all-items');
+    return Response.json({ movies: [] });
+  };
+  try {
+    await recheckHeldSimklWrites(() => {});
+  } finally {
+    globalThis.fetch = previous;
+    simklTransport.resetForTests();
+  }
+  const state = () => rows.map(({ intent }) => db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(intent.id).status);
+  assert.equal(reads.length, 2);
+  assert.equal(reads[1].searchParams.has('date_from'), false, 'a date-limited delta cannot prove absence');
+  assert.deepEqual(state(), ['pending', 'review', 'cancelled', 'review']);
+  const { trackerWriteAttentionItems } = await import('../server/src/utils/trackerWriteIntents.js');
+  const attention = trackerWriteAttentionItems().find(row => row.intentId === wizard.intent.id);
+  assert.equal(attention.mayQueueAfterCheck, false);
+  assert.equal(attention.notSent, false);
+  assert.ok(attention.nextCheckAt >= now + 6 * 3600_000);
+  assert.deepEqual(listDueTrackerWriteIntents(Date.now(), 100, 'simkl', { includeLinked: true }).map(row => row.id), [ordinary.intent.id]);
+  await withFetch(async calls => {
+    await syncPendingTrackerWriteIntents(() => {});
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.equal(calls.filter(c => c.path === '/sync/history').length, 1);
+  });
+  assert.deepEqual(state(), ['settled', 'review', 'cancelled', 'review']);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM watch_history WHERE watched_at=?').get(watchedAt).n, 4);
+});
+
+test('orphaned wizard pending plays reconcile by receipt only after all owners stop', async () => {
+  reset();
+  const { createTrackerWriteIntent } = await import('../server/src/utils/trackerWriteIntents.js');
+  const { createWizardRun, cancelWizardRun } = await import('../server/src/utils/syncWizardStore.js');
+  const { saveInitialSync } = await import('../server/src/utils/initialSyncStore.js');
+  const connection = repo.getTrackerConnection('simkl');
+  const now = Date.now();
+  const add = (id, patch = {}) => createTrackerWriteIntent({
+    provider: 'simkl', connection, action: 'watched', logicalKey: 'wizard:' + connection.id + ':' + id,
+    media: { type: 'movie', title: 'Offline ' + id, ids: { tmdb: id }, watched_at: watchedAt },
+    dueAt: now - 1, ...patch,
+  });
+  const confirmed = add(401);
+  const missing = add(402);
+  const different = add(403);
+  const future = add(404, { dueAt: now + 3600_000 });
+  const foreign = add(405, { connection: { ...connection, remoteUserId: 'other' } });
+  const rejected = add(406, { status: 'rejected' });
+  const attempted = [add(407), add(408)];
+  for (const item of attempted) {
+    db.prepare('UPDATE tracker_write_intents SET attempts=1,created_at=? WHERE id=?').run(now - 8 * 86400_000, item.id);
+  }
+  const untouched = [future, foreign, rejected];
+  const row = intent => db.prepare('SELECT * FROM tracker_write_intents WHERE id=?').get(intent.id);
+  const before = untouched.map(row);
+  const wizard = createWizardRun({ scope: { servers: [{ connectionId: 'fixture', libraryIds: ['one'] }] } });
+  const job = { id: 'offline-transfer', destinations: [], status: 'running' };
+  const calls = [];
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    if (path === '/sync/all-items') return Response.json({ movies: [] });
+    assert.equal(path, '/sync/watched');
+    return Response.json(JSON.parse(init.body).map(({ ids }) => [402, 407].includes(Number(ids.tmdb))
+      ? { ids, result: false }
+      : { ids, result: true, list: 'completed', last_watched_at: Number(ids.tmdb) === 401 ? watchedAt : '2026-10-22T12:00:00Z' }));
+  };
+  try {
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.deepEqual(row(confirmed), confirmed);
+    cancelWizardRun(wizard.id);
+    saveInitialSync(job);
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.deepEqual(row(confirmed), confirmed);
+    assert.deepEqual(calls, []);
+    saveInitialSync({ ...job, status: 'interrupted' });
+    await syncPendingTrackerWriteIntents(() => {});
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items']);
+    assert.equal(row(confirmed).status, 'settled');
+    await recheckHeldSimklWrites(() => {}, { ids: attempted.map(item => item.id) });
+    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items', '/sync/watched', '/sync/all-items']);
+    for (const item of attempted) {
+      assert.equal(row(item).status, 'review', 'no automatic cancellation or different-date settlement');
+      assert.equal(row(item).attempts, 1);
+    }
+    for (const intent of [missing, different]) {
+      assert.equal(row(intent).status, 'review');
+      assert.equal(row(intent).attempts, 0);
+      assert.ok(row(intent).due_at >= now + 6 * 3600_000);
+      assert.match(row(intent).last_error, /will not be sent again automatically/);
+    }
+    assert.deepEqual(untouched.map(row), before);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM watch_history').get().n, 0);
+  } finally {
+    globalThis.fetch = previous;
+    simklTransport.resetForTests();
+  }
+});
+
+test('legacy Simkl check survives a failed read and ignores receipts after a wizard starts', async () => {
+  reset();
+  const { createTrackerWriteIntent } = await import('../server/src/utils/trackerWriteIntents.js');
+  const { createWizardRun, cancelWizardRun } = await import('../server/src/utils/syncWizardStore.js');
+  const connection = repo.getTrackerConnection('simkl');
+  const intent = createTrackerWriteIntent({
+    provider: 'simkl', connection, action: 'watched', logicalKey: 'wizard:' + connection.id + ':501',
+    media: { type: 'movie', title: 'Offline 501', ids: { tmdb: 501 }, watched_at: watchedAt },
+    dueAt: Date.now() - 1,
+  });
+  const state = () => db.prepare('SELECT status, attempts, due_at FROM tracker_write_intents WHERE id=?').get(intent.id);
+  const previous = globalThis.fetch;
+  const calls = [];
+  let wizard;
+  globalThis.fetch = async url => {
+    calls.push(new URL(url).pathname);
+    if (calls.length === 1) return Response.json([]);
+    if (calls.length === 2) wizard = createWizardRun({ scope: { servers: [{ connectionId: 'fixture', libraryIds: ['one'] }] } });
+    return Response.json([{ ids: { tmdb: 501 }, result: true, list: 'completed', last_watched_at: watchedAt }]);
+  };
+  try {
+    await recheckHeldSimklWrites(() => {});
+    assert.equal(state().status, 'review');
+    assert.ok(state().due_at > Date.now());
+    await recheckHeldSimklWrites(() => {}, { ids: [intent.id] });
+    assert.equal(state().status, 'review');
+    assert.equal(state().attempts, 0);
+    await recheckHeldSimklWrites(() => {}, { ids: [intent.id] });
+    assert.equal(calls.length, 2);
+    cancelWizardRun(wizard.id);
+    await recheckHeldSimklWrites(() => {}, { ids: [intent.id] });
+    assert.equal(state().status, 'settled');
+    assert.deepEqual(calls, Array(3).fill('/sync/watched'));
+  } finally {
+    globalThis.fetch = previous;
+    simklTransport.resetForTests();
+  }
+});
+
+for (const phase of ['before pickup', 'during preflight']) {
+  test('Simkl holds a formerly linked watch deleted ' + phase + ' without sending it', async () => {
+    reset();
+    const { id, intent } = addWatch(42);
+    const remove = () => db.prepare('DELETE FROM watch_history WHERE id=?').run(id);
+    if (phase === 'before pickup') remove();
+    await withFetch(async calls => {
+      await syncPendingTrackerWriteIntents(() => {});
+      await syncPendingTrackerWriteIntents(() => {});
+      assert.equal(calls.filter(call => call.path === '/sync/history').length, 0);
+      const row = db.prepare('SELECT status,attempts,last_error FROM tracker_write_intents WHERE id=?').get(intent.id);
+      assert.equal(row.status, 'review');
+      assert.equal(row.attempts, 0);
+      assert.match(row.last_error, /local watch.*missing/i);
+    }, { onPreflight: remove });
+  });
+}
+
+test('244 stranded wizard plays drain into readback review in bounded passes without replay', async () => {
+  reset();
+  const { createTrackerWriteIntent } = await import('../server/src/utils/trackerWriteIntents.js');
+  const connection = repo.getTrackerConnection('simkl');
+  const now = Date.now();
+  for (let i = 0; i < 244; i++) {
+    const row = createTrackerWriteIntent({
+      provider: 'simkl', connection, action: 'watched', logicalKey: 'wizard:' + connection.id + ':' + i,
+      media: { type: 'episode', title: 'Fixture', ids: { tmdb: 2000 + i }, season: 1, episode: 1, watched_at: watchedAt },
+      dueAt: now - 1,
+    });
+    if (i >= 242) db.prepare('UPDATE tracker_write_intents SET attempts=2 WHERE id=?').run(row.id);
+  }
+  const previous = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    const path = new URL(url).pathname;
+    requests.push(path);
+    if (path === '/sync/all-items') return Response.json({ shows: [], anime: [] });
+    if (path !== '/sync/watched') throw new Error('unexpected write');
+    return Response.json(JSON.parse(options.body).map(({ ids }) => ({ ids, result: false })));
+  };
+  try {
+    for (const remaining of [144, 44, 0, 0]) {
+      await syncPendingTrackerWriteIntents(() => {});
+      assert.equal(db.prepare("SELECT COUNT(*) n FROM tracker_write_intents WHERE status='pending'").get().n, remaining);
+    }
+    assert.deepEqual(requests, Array(3).fill(['/sync/watched', '/sync/all-items']).flat());
+    const stats = db.prepare("SELECT COUNT(*) n,SUM(attempts) attempts FROM tracker_write_intents WHERE status='review' AND due_at>=?").get(now + 6 * 3600_000);
+    assert.equal(stats.n, 244);
+    assert.equal(stats.attempts, 4);
+  } finally {
+    globalThis.fetch = previous;
+    simklTransport.resetForTests();
+  }
+});

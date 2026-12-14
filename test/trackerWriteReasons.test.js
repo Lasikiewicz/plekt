@@ -90,3 +90,10 @@ test("large Simkl reviews split background checks from duplicates and defer epis
   assert.equal(rendered, 0);
   assert.match(html, /data-tracker-details/);
 });
+
+test("a removed local watch explains the hold without promising a retry", () => {
+  const hold = trackerWriteReviewReason({ last_error: "Not sent: The linked local watch is missing. Check history before retrying.", attempts: 0, due_at: DUE }, { providerLabel: "Simkl", notSent: true });
+  assert.match(hold.reason, /local watch is missing/);
+  assert.equal(hold.nextCheckAt, null);
+  assert.equal(hold.mayQueueAfterCheck, false);
+});

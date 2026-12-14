@@ -30,6 +30,7 @@ export function classifyFailedAction({ kind, provider, error }) {
   const text = String(error || "");
   const name = providerName(provider);
   if (kind === "retry_reject") return { fix: "decide", message: "Undoing the earlier decision on the server failed. Decide again on Review." };
+  if (text === "no_agreeing_candidate") return { fix: "app_side", message: `${name} found no matching candidate with the chosen IDs. Fix the match in ${name}.` };
   if (NEWER_STATE.test(text)) return { fix: "app_side", message: `${name} holds newer state than this write, so it was refused. Fix it in ${name}.` };
   if (SERVER_REFUSED.test(text)) return { fix: "app_side", message: `${name} refused the write (${text.slice(0, 120)}). Fix it in ${name}.` };
   if (text === "readback_mismatch" && String(provider).toLowerCase() === "silo") return { fix: "app_side", message: `${READBACK_MESSAGE} Fix it in ${name}.` };

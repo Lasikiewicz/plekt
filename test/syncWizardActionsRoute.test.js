@@ -214,3 +214,34 @@ test("status=unresolved filters tracker ID mismatches by cause and returns both 
   assert.deepEqual((await call("GET", base, { ...query, connectionId: "trakt", cause: "contradicts" })).body.items.map((row) => row.title), ["Older run"], "rows stored before causes existed were contradictions");
   store.cancelWizardRun(run.id);
 });
+
+test("review couldnt_match always reads reviewPlan even when a review decision preview exists, and lockedIn survives pull_in rebuilds", async () => {
+  const { describeWizardRun } = await import("../server/src/utils/syncWizardEngine.js");
+  const reviewPlan = {
+    unresolvedCount: 1,
+    unresolvedTitleCount: 1,
+    unresolvedByReason: { no_verified_id: 1 },
+    unresolvedTitles: [{ title: "Missing IDs", season: null, episode: null, servers: ["p1"], reason: "No usable ID in Plekt", fix: null }],
+    wrongIdTitles: [{ title: "Sketch", season: null, episode: null, servers: ["e1"] }],
+  };
+  const run = store.createWizardRun({ scope: scopeOf([["p1", "a"], ["e1", "b"]]) });
+  store.setWizardStage(run.id, "pull_in", "awaiting_approval");
+  const first = store.createPreview(run.id, "pull_in", {
+    plektRevision: 1,
+    actions: [{ key: "match:eden", connectionId: "p1", kind: "match_server", payload: { media: { title: "Eden" }, pickedIdentity: { title: "Eden", year: 2024, tmdb: "1042834" } } }],
+  });
+  const [matchRow] = store.listActionsByStatus(first.id, "pending");
+  store.setActionStatus(matchRow.id, "succeeded", { outcome: { lockedIn: true } });
+  // A rebuild supersedes the first preview with one that omits already-locked Eden.
+  store.markPreviewStale(first.id);
+  store.createPreview(run.id, "pull_in", { plektRevision: 2, actions: [] });
+  assert.deepEqual(describeWizardRun(run.id).lockedIn.map((item) => [item.title, item.matchedTo]), [["Eden", "Eden (2024)"]]);
+
+  store.setWizardStage(run.id, "review", "awaiting_approval", { expectStage: "pull_in", summary: { reviewPlan } });
+  const reviewPreview = store.createPreview(run.id, "review", { plektRevision: 2, summary: { decision: "reject", count: 1 }, actions: [] });
+  const result = await call("GET", `sync-wizard/runs/${run.id}/actions`, { stage: "review", status: "couldnt_match", previewId: reviewPreview.id });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.total, 1);
+  assert.deepEqual(result.body.items.map((item) => item.title), ["Missing IDs"]);
+  store.cancelWizardRun(run.id);
+});

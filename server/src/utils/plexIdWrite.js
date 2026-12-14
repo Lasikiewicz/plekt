@@ -57,10 +57,9 @@ export async function fetchPlexCandidateIds(config, candidate, { fetchImpl = fet
   return plexIdsFromItem(body?.MediaContainer?.Metadata?.[0]);
 }
 
-const agrees = (ids, wanted) => {
-  const shared = ["imdb", "tmdb", "tvdb"].filter((name) => ids[name] && clean(wanted[name]));
-  return shared.length > 0 && shared.every((name) => ids[name] === clean(wanted[name]).toLowerCase());
-};
+export const sameServerIds = (left, right) => !missingPlexIds(left, right).length && !missingPlexIds(right, left).length;
+
+const agrees = (ids, wanted) => ["imdb", "tmdb", "tvdb"].some((name) => clean(wanted[name])) && !missingPlexIds(ids, wanted).length;
 
 /**
  * The Plex candidates whose own IDs agree with the approved ones (read only). Exactly one is needed to write.
@@ -81,17 +80,32 @@ export async function findAgreeingPlexCandidates(config, ratingKey, wanted, { ti
  * Re-matches one Plex movie to the single candidate that carries the approved IDs. Refuses (and writes nothing) when the
  * item is gone, already holds the IDs, or no candidate or more than one candidate agrees. Returns { status, ... }.
  */
-export async function writePlexIds(config, ratingKey, wanted, { title = "", year = null, fetchImpl = fetchPlexWithRefresh, lane = "interactive", readItem = fetchPlexMetadataItem } = {}) {
+export async function writePlexIds(config, ratingKey, wanted, { title = "", year = null, expectedIds, beforeWrite, fetchImpl = fetchPlexWithRefresh, lane = "interactive", readItem = fetchPlexMetadataItem } = {}) {
   const item = await readItem(config, ratingKey, { lane });
   if (!item) return { platform: "plex", status: "not_found", itemId: String(ratingKey) };
-  if (!missingPlexIds(plexIdsFromItem(item), wanted).length) return { platform: "plex", status: "already_has_ids", itemId: String(ratingKey) };
+  const before = plexIdsFromItem(item);
+  const changed = { platform: "plex", status: "skipped", detail: "server_item_changed", itemId: String(ratingKey) };
+  // The same rating key can be reused, and two unmatched movies can both have empty Guid lists.
+  const expectedTitle = clean(title || item.title).toLowerCase();
+  const expectedYear = clean(year || item.year);
+  const wrongTarget = (row) => (row.ratingKey != null && String(row.ratingKey) !== String(ratingKey))
+    || (row.type && row.type !== "movie")
+    || clean(row.title).toLowerCase() !== expectedTitle || clean(row.year) !== expectedYear;
+  if (wrongTarget(item)) return changed;
+  if (!missingPlexIds(before, wanted).length) return { platform: "plex", status: "already_has_ids", itemId: String(ratingKey) };
+  if (expectedIds && !sameServerIds(before, expectedIds)) return changed;
+  if (expectedIds && !Object.keys(before).length && (!clean(title) || !clean(year))) return changed;
   const { candidates, agreeing } = await findAgreeingPlexCandidates(config, ratingKey, wanted, { title: title || item.title, year: year || item.year, fetchImpl, lane });
   if (agreeing.length !== 1) return { platform: "plex", status: "skipped", detail: agreeing.length ? "ambiguous_candidates" : "no_agreeing_candidate", candidates, itemId: String(ratingKey) };
   const [chosen] = agreeing;
+  // Candidate lookups take multiple network round trips. Re-read the target before the PUT.
+  const current = await readItem(config, ratingKey, { lane });
+  if (!current || wrongTarget(current) || !sameServerIds(before, plexIdsFromItem(current)) || item.guid !== current.guid) return changed;
   const url = new URL(`${trim(config.baseUrl)}/library/metadata/${encodeURIComponent(ratingKey)}/match`);
   url.searchParams.set("guid", chosen.guid);
   url.searchParams.set("name", chosen.name);
   if (chosen.year) url.searchParams.set("year", String(chosen.year));
+  beforeWrite?.();
   const response = await fetchImpl(config, url, { method: "PUT", lane });
   if (!response.ok) throw new Error(`Plex match write failed with status ${response.status} for ratingKey ${ratingKey}`);
   return { platform: "plex", status: "fulfilled", itemId: String(ratingKey), matchedTo: chosen.guid, httpStatus: response.status };

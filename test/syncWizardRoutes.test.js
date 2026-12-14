@@ -116,3 +116,80 @@ test("finish stage route completes a stage that has unapproved actions, and refu
   assert.deepEqual([done.status, done.body.run.stage, done.body.run.stageStatus, done.body.notApplied], [200, "push_out", "done", 0]);
   store.cancelWizardRun(run.id);
 });
+
+test("push_out bulk approve/hold/reject accepts all: true without actionIds or connectionIds", async () => {
+  const run = store.createWizardRun({ scope: scopeOf([["p1", "a"], ["e1", "b"]]) });
+  store.setWizardStage(run.id, "review", "awaiting_approval");
+  const preview = store.createPreview(run.id, "push_out", {
+    plektRevision: 1,
+    actions: [
+      { key: "p1:1", connectionId: "p1", kind: "push_watched", payload: { media: { title: "A" } } },
+      { key: "e1:2", connectionId: "e1", kind: "retry_reject", payload: { media: { title: "B" } } },
+    ],
+  });
+  const missing = await call("POST", `sync-wizard/runs/${run.id}/approve`, { previewId: preview.id, decision: "approved" });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.body.code, "NOTHING_SELECTED");
+
+  const held = await call("POST", `sync-wizard/runs/${run.id}/approve`, { previewId: preview.id, decision: "held", all: true });
+  assert.equal(held.status, 200);
+  assert.equal(held.body.changed, 2);
+
+  const rejected = await call("POST", `sync-wizard/runs/${run.id}/approve`, { previewId: preview.id, decision: "rejected", all: true });
+  assert.equal(rejected.status, 200);
+  assert.equal(rejected.body.changed, 2);
+
+  const approved = await call("POST", `sync-wizard/runs/${run.id}/approve`, { previewId: preview.id, decision: "approved", all: true });
+  assert.equal(approved.status, 200);
+  assert.equal(approved.body.changed, 2);
+  store.cancelWizardRun(run.id);
+});
+
+test("POST /stage with mode=apply rejects an unapproved or replaced pull_in preview as PREVIEW_STALE", async () => {
+  const { claimSchedulerLease, releaseSchedulerLease } = await import("../server/src/utils/schedulerLease.js");
+  const lease = claimSchedulerLease({ holderId: "test-worker", role: "worker" });
+  try {
+    const run = store.createWizardRun({ scope: scopeOf([["p1", "a"]]) });
+    store.setWizardStage(run.id, "pull_in", "awaiting_approval");
+    const p1 = store.createPreview(run.id, "pull_in", { plektRevision: 1, actions: [{ key: "k1", connectionId: "p1", kind: "import", payload: { media: { title: "A" } } }] });
+    const unapproved = await call("POST", `sync-wizard/runs/${run.id}/stage`, { stage: "pull_in", mode: "apply", previewId: p1.id });
+    assert.equal(unapproved.status, 409);
+    assert.equal(unapproved.body.code, "PREVIEW_STALE");
+
+    store.approvePreview(p1.id);
+    const p2 = store.createPreview(run.id, "pull_in", { plektRevision: 2, actions: [] });
+    store.approvePreview(p2.id);
+    const wrongPreview = await call("POST", `sync-wizard/runs/${run.id}/stage`, { stage: "pull_in", mode: "apply", previewId: p1.id });
+    assert.equal(wrongPreview.status, 409);
+    assert.equal(wrongPreview.body.code, "PREVIEW_STALE");
+
+    const started = await call("POST", `sync-wizard/runs/${run.id}/stage`, { stage: "pull_in", mode: "apply", previewId: p2.id });
+    assert.equal(started.status, 202);
+    assert.equal(started.body.run.stageStatus, "queued", "apply immediately transitions stageStatus to queued on 202");
+    store.cancelWizardRun(run.id);
+    db.prepare("DELETE FROM background_jobs").run();
+  } finally {
+    if (lease) releaseSchedulerLease({ holderId: lease.holderId, generation: lease.generation });
+  }
+});
+
+test("GET /review returns decidedItems with review titles for Decided in this run", async () => {
+  const reviews = await import("../server/src/utils/manualWatchReview.js");
+  const run = store.createWizardRun({ scope: scopeOf([["e1", "a"]]) });
+  const queued = reviews.enqueueWizardManualWatchReview(
+    { type: "movie", title: "Sketch", ids: { tmdb: "100" }, isValid: true, source: "emby" },
+    { connectionId: "e1", wizard: { kind: "plekt_unwatch", reasons: ["plekt_unwatch"], provider: "emby", itemIds: ["x"], runId: run.id } },
+  );
+  store.setWizardStage(run.id, "pull_in", "awaiting_approval");
+  const reviewPreview = store.createPreview(run.id, "review", {
+    plektRevision: 1,
+    actions: [{ key: `reject:${queued.review.id}`, connectionId: "e1", kind: "review_reject", payload: { reviewId: queued.review.id, decision: "reject" } }],
+  });
+  const [actRow] = store.listActionsByStatus(reviewPreview.id, "pending");
+  store.setActionStatus(actRow.id, "succeeded", { outcome: { decision: "reject" } });
+  const res = await call("GET", `sync-wizard/runs/${run.id}/review`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.decidedItems, [{ id: String(queued.review.id), connectionId: "e1", decision: "reject", title: "Sketch", season: null, episode: null }]);
+  store.cancelWizardRun(run.id);
+  db.prepare("DELETE FROM manual_watch_reviews").run();
+});

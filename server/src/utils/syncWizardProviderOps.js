@@ -83,18 +83,19 @@ export async function readIds(provider, config, itemId) {
 
 // Emby and Jellyfin: one identify candidate that agrees with Plekt's IDs is applied, the same rule as Pull in
 // (decideEmbyLikeMatch). Zero or several agreeing candidates write nothing and return the verdict.
-export async function writeIds(provider, config, { itemId, ids, title = "", year = null }) {
+export async function writeIds(provider, config, { itemId, ids, expectedIds, title = "", year = null }, beforeWrite) {
   if (embyLikeMatch[provider]) {
     const { adapter } = embyLikeMatch[provider];
     const id = clean(itemId);
     const candidates = await adapter.ops.candidates(config, id, { title: clean(title), year });
     const decision = decideEmbyLikeMatch({ plektIds: ids, candidates });
     if (decision.verdict !== MATCH_VERDICTS.match) return { status: "not_applied", verdict: decision.verdict, error: `identify found ${decision.verdict === MATCH_VERDICTS.none ? "no candidate" : "no single candidate that agrees"}` };
+    beforeWrite?.();
     await adapter.apply({ config, itemId: id, candidate: decision.chosen });
     return { status: "fulfilled", matchedTo: decision.chosen.ids };
   }
   if (provider !== "plex") throw new Error(`Writing IDs is not supported for ${provider}`);
-  return writePlexIds(config, clean(itemId), ids, { title, year, lane: "interactive" });
+  return writePlexIds(config, clean(itemId), ids, { title, year, expectedIds, beforeWrite, lane: "interactive" });
 }
 
 // Watched-item count of one library: one request per library for Plex, Emby and Jellyfin.

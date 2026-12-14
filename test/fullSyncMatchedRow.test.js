@@ -48,7 +48,7 @@ test("the Decided in this run card lists locked-in matches and merges and counts
   assert.match(html, /Sketch<\/b>: matched as Sketch \(2025\) in Plekt/);
   assert.match(html, /Dead City<\/b>: merged in Plekt/);
   assert.doesNotMatch(html, /Open/);
-  assert.match(html, /1 title decided in Manual Review/);
+  assert.match(html, /1 title decided in Manual Watch review/);
 });
 
 test("no decided card when nothing is decided yet", () => {

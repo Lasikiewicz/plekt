@@ -6,7 +6,7 @@ import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { createPerUserState } from "./perUserState.js";
 import { updateSyncHistoryTargetOutcome } from "./syncHistoryTargetUpdate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
-import { trackerWriteReviewReason } from "./trackerWriteReasons.js";
+import { SIMKL_REVERIFY_REASON, trackerWriteReviewReason } from "./trackerWriteReasons.js";
 
 export const TRACKER_INTENT_RETENTION_MS = 30 * 86400_000;
 // Ordinary Simkl watched intents share one due time so the worker can send them
@@ -383,7 +383,8 @@ export function trackerWriteAttentionItems() {
     (SELECT 1 FROM tracker_connections c WHERE c.provider='simkl' AND c.id=connection_id AND c.remote_user_id=account_id))) ORDER BY created_at`).all(known()).map((intent) => {
     const reason = String(intent.last_error || "");
     const knownUnsent = reason.startsWith("Not sent:")
-      || (intent.attempts === 0 && !reason.startsWith("Not watched on Simkl current progress after"));
+      || (intent.attempts === 0 && !reason.startsWith("Not watched on Simkl current progress after")
+        && !(intent.provider === "simkl" && /^wizard:/i.test(intent.logical_key) && SIMKL_REVERIFY_REASON.test(reason)));
     const others = intent.provider === "simkl" ? (peers.get(matchKey(intent)) || []).filter(row => row.id !== intent.id) : [];
     const duplicate = others.length > 0 && intent.action === "watched" && intent.attempts === 0 && Boolean(intent.fingerprint && intent.media_key && intent.watched_at)
       && others.every(row => row.status === "settled" && row.action === intent.action

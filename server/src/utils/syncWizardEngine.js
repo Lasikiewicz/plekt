@@ -1,5 +1,5 @@
 import {
-  actionCounts, approvePreview, approvePreviewSelection, decidePreviewActions, listRejectedKeys, rejectPendingByKeys, connectionsWithWrites, createPreview, getCurrentPreview, getPreview, getScanUnits, getWizardRun, listPreviews,
+  actionCounts, approvePreview, approvePreviewSelection, decidePreviewActions, listLockedDecisions, listRejectedKeys, rejectPendingByKeys, connectionsWithWrites, createPreview, getCurrentPreview, getPreview, getScanUnits, getWizardRun, listPreviews,
   markPreviewStale, resetScanUnits, adoptPreviewRevision, setPreviewFingerprints, listActionsByStatus, setWizardStage, setWizardStageStatus, wizardError, acquireWizardLease, withWizardLease, finishStageUnapplied, notAppliedCounts, legacyReviewNotAppliedCounts,
   reviewQueueSummary, skipWizardAction,
 } from "./syncWizardStore.js";
@@ -420,7 +420,9 @@ export function describeWizardRun(runId) {
   // reviews still pending (any run), so the left-menu indicator can say Review is waiting (active runs only).
   // Stored summaries of older runs counted auto-queued Review items as "not approved": recompute those counts live.
   const summary = run.summary ? { ...run.summary, notApplied: notAppliedCounts(runId), notAppliedReview: legacyReviewNotAppliedCounts(runId) } : run.summary;
+  const lockedIn = listLockedDecisions(runId);
   return { ...run, summary, scan: { units, ...scanProgressSummary(runId, run) }, previews, actions: actionCounts(runId), sentToReview: reviewQueueSummary(runId),
+    ...(lockedIn.length ? { lockedIn } : {}),
     ...(run.stage === "completed" || run.stage === "push_out" || run.stage === "review" ? { issueCounts: listSummaryIssues(runId, { limit: 1 }).counts } : {}),
     ...(run.active ? { pendingReviews: listPendingWizardReviews().length } : {}) };
 }
