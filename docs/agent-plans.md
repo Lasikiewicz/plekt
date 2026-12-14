@@ -40,18 +40,12 @@ including `plan/bugs.md` when it has no open bugs, are not listed. Completed pla
   appropriate release and status subsection when its state changes. There is no "Waiting on"
   section or change log: what the user must do lives in each plan's "Waiting on you", and history
   lives in the plans.
-- **Release assignment for new work**: when creating a new plan or feature, ask which release
-  bucket it belongs in unless the user already specified one. Offer exactly three choices
-  (user-agreed 27 October 2026, Hotfix placement revised 30 October 2026): Hotfix (a fix to the
-  released version, listed in the Hotfix section at the top), Next release (the expected version,
-  listed under Release), or Future release.
-  Record the answer in the
-  plan and list it in that TODO section. Defer work by assigning it to a future release, not by
-  creating a Deferred category. Derive the current release from the latest
-  published changelog entry. The next feature release increments its minor version and resets
-  the patch to zero; a hotfix increments the released patch version. After a successful Force
-  to main, `scripts/roll-forward-todo.mjs` updates these headings while retaining open work.
-  If the released version cannot be determined, ask instead of guessing.
+- **Release assignment for new work:** Default new plans and features to Next release, listed
+  under Release. Use Hotfix or Future Release when the user explicitly assigns work there.
+  Keep existing assignments until the user changes them. Use the existing Expected heading
+  for backlog placement. Confirm the actual release version before Force to main. After a
+  successful Force to main, `scripts/roll-forward-todo.mjs` updates
+  these headings while retaining open work.
 - **`plan/updates.md` is a generated ledger** (see "Release commands"), not a plan summary; it
   is never listed in `todo.md`. `plan/next-release-checks.md` is likewise unlisted: it is the
   standing release gate that Force to main reads and records into (user decision, 12 November 2026).
@@ -84,9 +78,12 @@ Each plan `<name>` has these parts (user-agreed 25 September 2026):
 - `plan/active/<name>/plan.md`, the **design**: scope, decisions (with the user's answers and
   dates), safety rules, contract, acceptance criteria. No status.
 - `plan/active/<name>/stepN-<topic>.md`, one small file per step: Work, Tests, and Results
-  (dated entries). There are no separate `-results` or `-reference` files; bulky evidence goes
-  in the step it belongs to. Keep each file under about 15 KB; split a step (5a, 5b) rather
-  than grow it.
+  (dated entries). In Work, state the outcome, constraints, measurable checks and stopping
+  point. In Results, record actual evidence and any outstanding checks. For a CSV round trip,
+  restore matching watch history into an empty test library, check a repeat import adds zero
+  watches, and check the malformed-row report. Record counts and any provider checks still
+  pending. Keep evidence in the step it belongs to and each file under about 15 KB. Split
+  a step (5a, 5b) when needed.
 - Files a plan creates (check scripts, probes, fixtures, data) live in a subfolder of its
   folder, for example `plan/active/speed/checks/`, never in the repo root or loose in `plan/`.
 - On completion the folder moves to `plan/archive/<name>/` and the summary moves in as
@@ -111,16 +108,16 @@ section. Before closing a plan, verify code and docs both describe current behav
   rules), stop and ask the user then, with the recommended option first, and record the answer
   in `plan.md` as a decision. Never pick a default, build it, and log it as a "scoping call
   awaiting review". Pure implementation details (module layout, helper functions) need no
-  question.
+  question. Continue independent work while waiting for the user's answer.
 - **"Waiting on you" holds only what blocks the plan now**: a question asked while the plan is
   running whose answer the next piece of work needs, or an action only the user can take
   (a sign-in, an account, a manual check) that the current step needs. Questions for a later
   step are written into that step file's Work ("when this step starts, ask ...") and asked
   then, never listed in advance. When nothing blocks, it says "Nothing."
-- **No website work in feature plans.** Website captures, recaptures, website doc edits, and
-  website preview checks happen only inside a "Force to main" run (its website update gate).
-  A plan or handoff line that names website work does not authorize it; skip it and remove it
-  from the plan.
+- **Keep website work out of app feature plans.** Do release-related website captures,
+  recaptures, docs and preview checks in the Force to main website update gate. Handle
+  standalone website work under the [website procedure](websiteupdate.md) and the
+  [website isolation rules](../CLAUDE.md#website-work-is-isolated-mandatory).
 
 ### MANDATORY: keep the TODO current, and never overstate status
 
@@ -130,10 +127,11 @@ assigned release and status subsection and rewrite its brief summary with the cu
 Not optional, not waiting to be asked. "Where we are" and TODO summaries
 are rewritten to the current state, never appended to;
 dated detail goes only in the step file's Results. Work without an existing owner plan gets its own
-focused plan. `npm run todo:check` (also the stop hook) compares
-todo.md against the summaries and the markdown step files only: run output a tool writes into a
-`plan/active/` folder (logs, id chunks, run JSON, the capture tool's `captures/` folder) does not
-make todo.md stale, so a background check or capture run never forces repeated TODO edits.
+focused plan. Run `npm run todo:check` after every step. The check, also run by the stop hook,
+compares TODO's timestamp against the newest applicable plan summary or numbered active
+step file (including split steps such as `step5a-review.md`). Design files, history,
+capture directories and supporting notes are excluded from freshness. Review the actual TODO summary and checklist against the recorded results
+as well. The timestamp check covers freshness only.
 
 `npm run todo:check` also validates summary layout and history links. Fix violations instead
 of bypassing the check. Layout-only migrations preserve plan dates and TODO ordering; save

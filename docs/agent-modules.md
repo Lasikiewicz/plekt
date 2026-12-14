@@ -30,8 +30,10 @@ playing, and several incident-driven rules in [`docs/decisions.md`](decisions.md
 
 Before adding frontend code, look up the owning module in the feature-area table in
 [`docs/frontend.md`](frontend.md) ("Where new frontend code goes") and place the code in the
-most specific module listed there. Create a new module only when the area fits none of them and
-would exceed 150 lines; follow that doc's "Adding a new module" steps (core-graph modules get a
+most specific module listed there. If its owner is grandfathered, put new code in a suitable
+existing sibling or create a cohesive sibling even below 150 lines. Otherwise create a new
+module only when the area fits none of the listed modules and would exceed 150 lines.
+Follow that doc's "Adding a new module" steps (core-graph modules get a
 `modulepreload` link, route modules are registered in `route-modules.js` instead) and add the new
 module to the table.
 

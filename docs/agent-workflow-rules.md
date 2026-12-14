@@ -10,7 +10,20 @@ Rules that hold regardless of which skill is running:
   request pages in connected Chrome, compare status/votes/comments with the ignored local
   snapshot, and draft (never post) replies a maintainer needs. If a provider asks for login,
   stop at that provider and tell the user which session needs attention.
-- Before any remote push, inspect `plan/bugs.md`. Unchecked bugs and follow-ups block develop, alpha, and main pushes, except where the only remaining work is a specific live or user test. Keep that report open and end its checkbox line with `<!-- push-awaiting-test: description of the outstanding test -->`; record the evidence and test context in its owner plan. A marker is not a substitute for remaining fixes or for ordinary deferral. If the user explicitly authorizes a particular push despite other blocking items, set `PLEKT_BUG_BACKLOG_OVERRIDE` to that push's full HEAD SHA for the gate and push command only. The pre-push hook checks the exact SHA and reports the exception; the reports stay open. Never set this exception without explicit user authorization.
+- Before any remote push, inspect `plan/bugs.md`. A missing backlog blocks the push. Open
+  `[ ]` and in-progress `[-]` bugs or follow-ups block develop, alpha and main pushes when
+  they contain unfinished work. Completed `[x]` rows are ignored. When the only remaining
+  work on a row is a specific live or user test, keep the row open and end it with
+  `<!-- push-awaiting-test: description of the outstanding test -->`. Record the evidence
+  and test context in its owner plan. Use the marker for a specific outstanding test only.
+  An in-progress report heading can group those tests if its text is only
+  `[title](bugs/<report>.md)` with an optional parenthesized release bucket, and there is
+  at least one marked outstanding test below it. All unfinished work below it must qualify
+  for the test exception. Any unmarked unfinished fix still blocks. If the user explicitly
+  authorizes a particular push despite other
+  blocking items, set `PLEKT_BUG_BACKLOG_OVERRIDE` to that push's full HEAD SHA for the
+  gate and push command only. The pre-push hook checks the exact SHA and reports the
+  exception. Keep the reports open and use the override only with explicit user authorization.
 - Never bypass a hook with `--no-verify`, and never bypass the changelog rebuild.
 - The `.githooks/post-commit`, `post-merge`, and `post-rewrite` hooks regenerate the ignored
   `plan/updates.md` ledger from committed history since `origin/main`. Refresh it with

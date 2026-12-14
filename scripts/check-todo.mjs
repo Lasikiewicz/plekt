@@ -2,15 +2,14 @@
 // Checks that the local todo.md matches the plan folder. Run as `npm run todo:check`, or as the
 // Stop hook in .claude/settings.json with --stop-hook, which blocks ending a turn while the TODO
 // is stale. Both files are git-ignored, so no git hook can see them.
-// Exits 0 silently when todo.md or plan/ is absent (fresh clones, CI, Docker).
+// Skips TODO checks when todo.md or plan/ is absent (fresh clones, CI, Docker).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPlanLayouts } from "./plan-layout.js";
+import { hasOpenBugBacklogItems } from "./bug-backlog.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const planDir = path.join(root, "plan");
-const todoPath = path.join(root, "todo.md");
 const SECTION_PATTERNS = [
   ["Post Release", /^Post Release \(v[^)]+\)$/],
   ["Release", /^Release: v[^)]+ \(Expected\)$/],
@@ -41,15 +40,17 @@ function readStdin() {
   }
 }
 
-// Every file under a folder, recursively.
-function walk(dir) {
+function stepFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    return entry.isDirectory() ? walk(full) : [full];
+    if (entry.isDirectory()) return entry.name === "captures" ? [] : stepFiles(full);
+    return /^step\d+[a-z]?(?:-.+)?\.md$/.test(entry.name) ? [full] : [];
   });
 }
 
-function check() {
+export function checkTodo(root) {
+  const planDir = path.join(root, "plan");
+  const todoPath = path.join(root, "todo.md");
   if (!fs.existsSync(todoPath) || !fs.existsSync(planDir)) return checkPlanLayouts(root);
   const errors = [];
   errors.push(...checkPlanLayouts(root));
@@ -57,23 +58,19 @@ function check() {
   const todoMtime = fs.statSync(todoPath).mtimeMs;
 
   // Summaries are the top-level plan/*.md files; step files live under plan/active/.
-  // Only markdown counts there: tools also write run output into active folders (check logs,
-  // id chunks, run JSON, and the capture tool's captures/ folder with its own results.md),
-  // and those writes are not plan changes, so they must not make todo.md stale mid-run.
+  // History, supporting notes and tool output under active/ do not affect freshness.
   const bugsPlanPath = path.join(planDir, "bugs.md");
   const bugsPlan = fs.existsSync(bugsPlanPath) ? fs.readFileSync(bugsPlanPath, "utf8") : "";
   const bugSteps = bugsPlan.split(/^## Steps\s*$/m)[1]?.split(/^## /m)[0] || "";
-  const emptyBugBacklog = /^\s*No open bugs\./m.test(bugSteps) && !/^\s*-\s*\[[ x]\]/m.test(bugSteps);
+  const emptyBugBacklog = /^\s*No open bugs\./m.test(bugSteps) && !hasOpenBugBacklogItems(bugSteps);
   const summaries = fs
     .readdirSync(planDir)
     .filter((f) => f.endsWith(".md") && !NOT_PLANS.has(f))
     .filter((f) => f !== "bugs.md" || !emptyBugBacklog)
     .map((f) => `plan/${f}`);
-  const activeFiles = fs.existsSync(path.join(planDir, "active"))
-    ? walk(path.join(planDir, "active"))
-      .map((f) => path.relative(root, f).split(path.sep).join("/"))
-      .filter((f) => f.endsWith(".md") && !f.split("/").includes("captures"))
-    : [];
+  const activeDir = path.join(planDir, "active");
+  const freshnessFiles = summaries.map((file) => path.join(root, file));
+  if (fs.existsSync(activeDir)) freshnessFiles.push(...stepFiles(activeDir));
 
   // 1. Release assignment and TODO freshness.
   const headings = [...todo.matchAll(/^## (.+)$/gm)].map((m) => ({ name: m[1], index: m.index }));
@@ -84,7 +81,7 @@ function check() {
     const end = headings[headingIndex + 1]?.index ?? todo.length;
     return todo.slice(start, end);
   };
-  const newest = Math.max(0, ...[...summaries, ...activeFiles].map((f) => fs.statSync(path.join(root, f)).mtimeMs));
+  const newest = Math.max(0, ...freshnessFiles.map((file) => fs.statSync(file).mtimeMs));
   for (const [name, pattern] of SECTION_PATTERNS) {
     const matches = headings.filter(({ name: heading }) => pattern.test(heading));
     if (matches.length !== 1) errors.push(`todo.md needs exactly one "${name}" section`);
@@ -149,7 +146,7 @@ function check() {
   const orderIsValid = expectedOrder.every((pattern, index) => pattern.test(orderedHeadings[index] || ""))
     && orderedHeadings.length === expectedOrder.length;
   if (!orderIsValid) errors.push("todo.md sections are not in the requested release order");
-  // 2. A plan file changed after todo.md was last saved means the TODO was not updated with it.
+  // 2. Flag plans saved after TODO so the author can check summaries and assignments.
   if (newest > todoMtime) {
     errors.push("a plan file was changed after todo.md was last saved");
   }
@@ -202,18 +199,23 @@ function check() {
   return errors;
 }
 
-const errors = check();
-if (errors.length === 0) {
-  if (!process.argv.includes("--stop-hook")) console.log("todo.md matches the plan folder.");
-  process.exit(0);
+function main() {
+  const stopHook = process.argv.includes("--stop-hook");
+  const errors = checkTodo(root);
+  if (errors.length === 0) {
+    if (!stopHook) console.log("todo.md matches the plan folder.");
+    return;
+  }
+
+  const input = stopHook ? readStdin() : {};
+  const message =
+    "todo.md is stale, so this turn cannot end yet:\n" +
+    errors.map((e) => `- ${e}`).join("\n") +
+    "\nUpdate todo.md with current plan assignments and summaries, then finish the turn.";
+  console.error(message);
+  // The Stop hook is re-run after a block. If it is still stale on that retry, let the turn end
+  // so it cannot loop; the message above is the record of what is outstanding.
+  process.exitCode = input.stop_hook_active ? 0 : 2;
 }
 
-const input = process.argv.includes("--stop-hook") ? readStdin() : {};
-const message =
-  "todo.md is stale, so this turn cannot end yet:\n" +
-  errors.map((e) => `- ${e}`).join("\n") +
-  "\nUpdate todo.md with current plan assignments and summaries, then finish the turn.";
-console.error(message);
-// The Stop hook is re-run after a block. If it is still stale on that retry, let the turn end
-// so it cannot loop; the message above is the record of what is outstanding.
-process.exit(input.stop_hook_active ? 0 : 2);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

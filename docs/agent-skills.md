@@ -1,8 +1,16 @@
 # Plekt agent skills
 
-Use this index to find the workflow that matches a task. Each skill's `SKILL.md` is the
-source of truth for its trigger, boundaries, and steps. Follow its links for detailed project
-procedures; keep shared guidance in its owning docs instead of copying it into several skills.
+Use this index to find the workflow that matches a task. The shared local procedures live
+in `.claude/skills/<name>/SKILL.md`. The corresponding Codex-discoverable files in
+`.agents/skills/<name>/SKILL.md` keep the discovery metadata and direct the agent to the
+same procedure. Resolve links and relative assets from the shared procedure's directory.
+Force to main uses the templates in `.claude/skills/force-to-main/assets/`. Check replies
+is a Codex-only skill.
+
+Both skill trees and their assets are ignored in this checkout. Run `npm run docs:check`
+for local link, template and gate references. Use the [evaluation guide](agent-evaluations.md)
+to verify stopping behaviour. Keep project-wide rules in the tracked workflow docs and keep local
+configuration, credentials and request snapshots out of Git.
 
 ## Releases and repository
 

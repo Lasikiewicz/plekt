@@ -35,6 +35,18 @@ function fixtureSources() {
   };
 }
 
+test("an explicit stable selection survives preview and must advance published history", () => {
+  const preview = targetVersion => previewAlphaToMainRelease({
+    sources: fixtureSources(), targetVersion, impactViolations: () => [],
+  });
+  for (const version of ["1.3.1", "1.4.0", "2.0.0"]) {
+    assert.equal(preview(version).newMainVersion, version);
+  }
+  for (const invalid of ["1.3.0", "1.2.9", "X.Y.Z", "1.4.0.1.0", "v1.4.0", "1.04.0", "9007199254740992.0.0"]) {
+    assert.throws(() => preview(invalid), /stable target version/);
+  }
+});
+
 test("preview with an outstanding guide returns the entry plus the outstanding list", () => {
   const result = previewAlphaToMainRelease({
     sources: fixtureSources(),

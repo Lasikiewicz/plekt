@@ -879,8 +879,9 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Route-module registry: on-demand `import()` loaders, dependency order, `lazyExport`/`ifLoaded`, shell-module readiness and early click/submit hold-and-replay | `modules/route-modules.js` |
 | App startup, routing, `bindElements` | `app.js` |
 
-Create a new module only when the feature area fits none of these and would exceed 150
-lines, then add it to this table.
+For an unowned feature area, create a module when it would exceed 150 lines.
+If the owner is [grandfathered](agent-modules.md#grandfathered-files) and no existing
+sibling fits, a smaller sibling is allowed. Add each new module to this table.
 
 ## Adding a new module
 

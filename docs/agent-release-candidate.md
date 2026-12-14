@@ -10,6 +10,14 @@ change that.
 
 ### 0 - Pre-checks, release lock, and run plan
 
+Before starting a new run, use the user's chosen stable version. If unspecified,
+ask once for patch, minor or major with the exact next numbers derived from the
+published stable version. The TODO heading is a forecast. Record the selection
+as three numeric components without a leading v. Replace `X.Y.Z` in every command
+below and in the final promotion with that same value. Verify it is newer than
+the pinned published version before proceeding. On resume, reuse the recorded
+choice. A changed target requires a new preview and renewed approvals.
+
 Check GHCR Cleanup first: it deletes tags from the same package this release publishes.
 
 ```bash
@@ -37,9 +45,8 @@ Fetch origin, record its main and alpha hashes, and pin that alpha hash for this
 
 Create the run plan before release work. Use `plan/force-to-main-<version>.md` and
 `plan/active/force-to-main-<version>/`, with step files for release candidate, website A,
-website B captures, website C, promotion/final review, and push/demo. If the version is
-not known yet, use `pending` consistently in the filenames and contents. After the preview,
-rename the summary and step folder and replace `pending` with the release version everywhere.
+website B captures, website C, promotion/final review, and push/demo. Use the selected
+version consistently throughout the run.
 Copy `assets/run-plan-summary.template.md` to the summary and
 `assets/run-plan-history.template.md` to the step folder's `history.md`, then copy these step templates:
 
@@ -108,7 +115,7 @@ usual sections with "New Features" retitled "Features". Entries without highligh
 before. The field is cleared with `releaseMessage` after promotion and on a new alpha build.
 
 ```bash
-node scripts/promote-alpha-to-main.js --preview
+node scripts/promote-alpha-to-main.js --preview X.Y.Z
 ```
 
 This reads without promoting or resetting any manifests. Show the exact new version,
@@ -126,7 +133,7 @@ they see reports the new stable version (`v<version>`, channel `release`) and ca
 Stable changelog entry. Never show the pinned alpha source with alpha metadata as the
 candidate, and never ask for changelog approval before the app is running.
 
-Install this worktree's own dependencies with `npm ci`. Run `node scripts/promote-alpha-to-main.js --confirm`
+Install this worktree's own dependencies with `npm ci`. Run `node scripts/promote-alpha-to-main.js --confirm X.Y.Z --defer-website-gate`
 inside the detached release worktree (never the main checkout). This is safe: the worktree is
 disposable, `--confirm` only rewrites manifests and restamps assets, and nothing is committed
 or pushed. It yields exactly the release the final promotion will produce, except the
@@ -145,7 +152,7 @@ PowerShell example (the variables are from step 1):
 ```powershell
 Set-Location -LiteralPath $releaseWorktree
 npm ci
-node scripts/promote-alpha-to-main.js --confirm --defer-website-gate
+node scripts/promote-alpha-to-main.js --confirm X.Y.Z --defer-website-gate
 $releaseListeners = Get-NetTCPConnection -LocalPort 5056 -State Listen -ErrorAction SilentlyContinue
 # Inspect ownership first, then stop only the verified Plekt listener(s).
 $releaseListeners | Select-Object OwningProcess -Unique |

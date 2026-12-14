@@ -20,12 +20,13 @@ approved `releaseMessage` (and any approved alpha-entry wording edits) from the 
 into this checkout's `changelog.alpha.json`; the detached worktree changes were not commits.
 
 Review README's feature list, setup, channel table, screenshots/links, and released-version
-marker. Before promotion the marker must match the stable package/changelog version,
+marker. Replace `X.Y.Z` in both commands with the exact approved candidate version
+from the run record. Before promotion the marker must match the stable package/changelog version,
 not the pending preview version. Include any README correction in the single release commit.
 
 ```bash
 npm run docs:check
-node scripts/promote-alpha-to-main.js --preview
+node scripts/promote-alpha-to-main.js --preview X.Y.Z
 ```
 
 Compare this preview's version, headline, and bullets to the approved record. Its website
@@ -37,7 +38,7 @@ do not substitute a different source or release history under the existing appro
 Only now run the mutating promotion:
 
 ```bash
-node scripts/promote-alpha-to-main.js --confirm
+node scripts/promote-alpha-to-main.js --confirm X.Y.Z
 npm run docs:check
 git add README.md changelog.json changelog.alpha.json changelog.develop.json CHANGELOG.md package.json package-lock.json public website
 git commit -m "chore: promote alpha to main v<version>"

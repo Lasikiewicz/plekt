@@ -5,6 +5,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { lockDecision } from './release-lock.js';
+import { blockingBugBacklogItems } from './bug-backlog.js';
+
+export { blockingBugBacklogItems };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export function assertCleanup(runs) {
@@ -19,12 +22,8 @@ export function assertScope(baseline, pending) {
 export function bugBacklogOverrideApplies(override, head) {
   return /^[a-f0-9]{40}$/.test(override || '') && override === head;
 }
-export function blockingBugBacklogItems(content) {
-  return content.split(/\r?\n/).filter(line => /^\s*-\s*\[\s\]/.test(line) &&
-    !/<!--\s*push-awaiting-test:\s*[^\s>][^>]*-->\s*$/.test(line));
-}
-export function assertBugBacklogClear() {
-  const file = path.join(root, 'plan/bugs.md');
+export function assertBugBacklogClear(repoRoot = root) {
+  const file = path.join(repoRoot, 'plan/bugs.md');
   if (!fs.existsSync(file)) throw Error('Cannot verify plan/bugs.md; refusing remote push.');
   const content = fs.readFileSync(file, 'utf8');
   if (blockingBugBacklogItems(content).length) {
@@ -32,7 +31,7 @@ export function assertBugBacklogClear() {
       console.log('User-authorized bug backlog exception for this exact HEAD; open reports remain unresolved.');
       return;
     }
-    throw Error('plan/bugs.md contains blocking unchecked work. Resolve it or document an outstanding live/user test using the push-awaiting-test marker; deferral alone does not clear the blocker.');
+    throw Error('plan/bugs.md contains blocking unfinished work. Resolve it or document an outstanding live/user test using the push-awaiting-test marker; deferral alone does not clear the blocker.');
   }
 }
 export function assertSafePaths(paths) {

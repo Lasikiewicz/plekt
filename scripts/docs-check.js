@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateCodeIndexFiles } from "./generate-code-index.js";
+import { checkAgentSkills } from "./check-agent-skills.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -146,9 +147,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .filter(({ full }) => fs.existsSync(full))
     .map(({ path: relative, full }) => ({ path: relative, contents: fs.readFileSync(full, "utf8") }));
 
-  const staleFailures = checkStaleReleaseClaims(files);
+  const staleFailures = [...checkStaleReleaseClaims(files), ...checkAgentSkills(root)];
   if (staleFailures.length) {
-    console.error("Release documentation is out of date:");
+    console.error("Release documentation or local agent skills are out of date:");
     for (const failure of staleFailures) console.error(`  - ${failure}`);
     process.exit(1);
   }

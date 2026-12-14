@@ -188,6 +188,12 @@ function computeAlphaToMainRelease({ targetVersion = "", sourceDate = new Date()
       manualVersion = JSON.parse(fs.readFileSync(packagePath, "utf8")).version || "";
     } catch { }
   }
+  if (targetVersion !== "" && (typeof targetVersion !== "string" ||
+    !/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(targetVersion) ||
+    !targetVersion.split(".").every(part => Number.isSafeInteger(Number(part))) ||
+    !semverGt(targetVersion, changelog.version))) {
+    throw new Error(`Expected a three-part stable target version newer than ${changelog.version}.`);
+  }
   const newMainVersion = targetVersion || (semverGt(manualVersion, patchBumped) ? manualVersion : patchBumped);
   const new5DigitVersion = `${newMainVersion}.0.0`;
 

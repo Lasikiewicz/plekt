@@ -1,10 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems } from '../scripts/workflow-check.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear } from '../scripts/workflow-check.js';
 
 test('only explicitly documented outstanding live or user tests bypass the bug gate', () => {
   const content = '- [ ] Fix needed\n- [ ] Await test <!-- push-awaiting-test: reporter tests released fix -->\n- [ ] Empty <!-- push-awaiting-test: -->\n- [x] Done';
   assert.deepEqual(blockingBugBacklogItems(content), ['- [ ] Fix needed', '- [ ] Empty <!-- push-awaiting-test: -->']);
+});
+
+test('in-progress bug reports only group explicitly marked retests', () => {
+  const report = '- [-] [Dismiss card](bugs/dismiss.md) (Next release, v2.5.0)';
+  const retest = '  - [ ] Await reporter <!-- push-awaiting-test: user retests Dismiss -->';
+  const sibling = '  - [-] Fix Dismiss on mobile';
+  assert.deepEqual(blockingBugBacklogItems(report), [report]);
+  assert.deepEqual(blockingBugBacklogItems([report, retest, '  - [x] Fixed'].join('\r\n')), []);
+  assert.deepEqual(blockingBugBacklogItems([report, retest, sibling].join('\n')), [report, sibling]);
+  assert.deepEqual(blockingBugBacklogItems([report, '  - [x] Fixed', `  ${retest}`].join('\n')), []);
+  assert.deepEqual(blockingBugBacklogItems([report, '  - [x] Fixed', `  ${retest}`, `  ${sibling}`].join('\n')), [report, `  ${sibling}`]);
+  assert.deepEqual(blockingBugBacklogItems([report, '## Another section', retest].join('\n')), [report]);
+  const repair = '- [-] Repair Dismiss handling';
+  assert.deepEqual(blockingBugBacklogItems([repair, retest].join('\n')), [repair]);
+  const openReport = report.replace('[-]', '[ ]');
+  assert.deepEqual(blockingBugBacklogItems([openReport, retest].join('\n')), [openReport]);
+});
+
+test('a missing bug backlog blocks a push check', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plekt-bug-backlog-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.throws(() => assertBugBacklogClear(root), /Cannot verify plan\/bugs.md/);
 });
 
 test('bug backlog exception applies only to an explicitly supplied full HEAD', () => {
