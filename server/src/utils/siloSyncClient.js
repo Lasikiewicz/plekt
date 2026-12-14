@@ -123,7 +123,11 @@ async function siloSyncRequest({
   try {
     const text = typeof response?.text === "function" ? await response.text() : "";
     parsed = text ? JSON.parse(text) : null;
-  } catch { parsed = null; }
+  } catch (error) {
+    // A timeout while consuming the body is retryable just like a header timeout.
+    if (error.code === "UPSTREAM_TIMEOUT") throw error;
+    parsed = null;
+  }
 
   if (allowNotFound && response.status === 404) {
     return { data: null, status: 404, notFound: true, serverDateMs };

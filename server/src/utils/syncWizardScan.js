@@ -49,7 +49,7 @@ export async function runScanStage({
         const attemptScan = async (replay) => {
           let replayedPages = 0;
           const result = await collectReconciliationInventory({
-            connections: [{ ...connection, libraryIds: [unit.libraryId] }], adapters, isCancelled: stopped,
+            connections: [{ ...connection, libraryIds: [unit.libraryId] }], adapters, isCancelled: stopped, log,
             ...(replay ? { resumePage: async (info) => { const payload = stored.get(scanPageKey(info)); if (payload) replayedPages += 1; return payload ? JSON.parse(payload) : null; } } : {}),
             onCheckpoint: async (page) => {
               if (page.replayed) return;

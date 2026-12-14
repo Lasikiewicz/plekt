@@ -188,6 +188,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `tvdb-search` | `handleTvdbSearch` | `routes/metadata.js` |
 | `up-next/dismissed` | `handleUpNextDismissed` | `routes/sync.js` |
 | `up-next/remove` | `handleUpNextRemove` | `routes/sync.js` |
+| `up-next/report` | `handleUpNextReport` | `routes/upNextReport.js` |
 | `up-next/restore` | `handleUpNextRestore` | `routes/sync.js` |
 | `up-next/show` | `handleUpNextShow` | `routes/metadata.js` |
 | `up-next/sync` | `handleUpNextSync` | `routes/sync.js` |

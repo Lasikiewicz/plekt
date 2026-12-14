@@ -760,6 +760,7 @@ function shapeEpisodes(seasonDetails) {
   const episodes = Array.isArray(seasonDetails?.episodes) ? seasonDetails.episodes : [];
   return {
     episodes: episodes.map((episode) => ({
+      ...(episode.seriesId && episode.id ? { tvdb_series_id: String(episode.seriesId), tvdb_episode_id: String(episode.id) } : {}),
       episode_number: episode.number,
       name: episode.name || "",
       overview: episode.overview || "",

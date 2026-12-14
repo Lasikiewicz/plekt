@@ -87,10 +87,10 @@ test("a target already in Emby Continue Watching is not refreshed", async (t) =>
   assert.equal(writes().length, 0);
 });
 
-test("an unreadable feed falls back to refreshing the predecessor as before", async (t) => {
+test("an unreadable feed leaves the predecessor untouched", async (t) => {
   const { run, writes } = fixture(t, { embyFeedStatus: 500 });
   const result = await run("emby", "e-target");
-  assert.equal(result.refreshed_count, 1);
-  assert.ok(writes().some((call) => call.method === "DELETE" && call.url.pathname.endsWith("/PlayedItems/e-prev")));
-  assert.ok(writes().some((call) => call.method === "POST" && call.url.pathname.endsWith("/PlayedItems/e-prev")));
+  assert.equal(result.failed_count, 1);
+  assert.equal(writes().length, 0);
+  assert.match(result.results[0].reason, /could not be read/);
 });

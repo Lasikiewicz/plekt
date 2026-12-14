@@ -5,6 +5,7 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plembfin-media-force-sync-canonical-");
 
 const repo = await import("../server/src/utils/dataRepo.js");
+const { bumpDataVersion } = await import("../server/src/db.js");
 const { getSyncHistory } = await import("../server/src/utils/configStore.js");
 const trackerConnectionRepo = await import("../server/src/utils/trackerConnectionRepo.js");
 const { forceSyncMediaState } = await import("../server/src/utils/mediaForceSync.js");
@@ -486,4 +487,98 @@ test("a successful movie-unwatch push does not revive its older watched history 
   assert.equal(operation?.status, "success");
   assert.equal(operation?.action, "unwatched");
   assert.equal(operation?.rawPayloadDebug?.event, "media_force_sync");
+});
+
+test("Silo-only watches preserve silo source across dedupeHistory, preview, stats, and unwatch precedence", async () => {
+  const database = repo.requireDb();
+  const insert = database.prepare(`INSERT INTO watch_history
+    (id, title, title_lower, media_type, watched_at, source, imdb_id, season, episode,
+     sync_action, media_key, show_title, show_title_lower, created_at, updated_at)
+    VALUES (@id, @title, @title_lower, @media_type, @watched_at, @source, @imdb_id, @season, @episode,
+            @sync_action, @media_key, @show_title, @show_title_lower, @created_at, @updated_at)`);
+
+  // Case 1: episode watched only on Silo
+  insert.run({
+    id: "silo-only-ep",
+    title: "Yaga - S01E01",
+    title_lower: "yaga - s01e01",
+    media_type: "episode",
+    watched_at: "2026-10-23T00:00:00.000Z",
+    source: "silo",
+    imdb_id: "tt39980704",
+    season: 1,
+    episode: 1,
+    sync_action: "watched",
+    media_key: "episode:1:1:imdb:tt39980704",
+    show_title: "Yaga",
+    show_title_lower: "yaga",
+    created_at: 10_000,
+    updated_at: 10_000,
+  });
+
+  // Case 2: movie unwatched on Plex earlier, watched later on Silo
+  insert.run({
+    id: "plex-old-unwatch",
+    title: "Moana",
+    title_lower: "moana",
+    media_type: "movie",
+    watched_at: "2026-09-07T13:32:09.641Z",
+    source: "plex",
+    imdb_id: "tt27419466",
+    season: null,
+    episode: null,
+    sync_action: "unwatched",
+    media_key: "movie:none:none:imdb:tt27419466",
+    show_title: null,
+    show_title_lower: null,
+    created_at: 5_000,
+    updated_at: 5_000,
+  });
+  insert.run({
+    id: "silo-only-movie",
+    title: "Moana",
+    title_lower: "moana",
+    media_type: "movie",
+    watched_at: "2026-07-08T11:00:00.000Z",
+    source: "silo",
+    imdb_id: "tt27419466",
+    season: null,
+    episode: null,
+    sync_action: "watched",
+    media_key: "movie:none:none:imdb:tt27419466",
+    show_title: null,
+    show_title_lower: null,
+    created_at: 11_000,
+    updated_at: 11_000,
+  });
+
+  bumpDataVersion("test-silo-sources");
+  const history = await repo.queryWatchHistory({ dedupe: true, limit: 50 });
+  const yaga = history.find((row) => row.id === "silo-only-ep");
+  const moana = history.find((row) => row.id === "silo-only-movie");
+  assert.deepEqual(yaga?.sources, ["silo"]);
+  assert.deepEqual(moana?.sources, ["silo"]);
+
+  const preview = await repo.queryWatchHistoryPreview({ limit: 50 });
+  const previewYaga = preview.find((row) => row.id === "silo-only-ep");
+  const previewMoana = preview.find((row) => row.id === "silo-only-movie");
+  assert.deepEqual(previewYaga?.sources, ["silo"]);
+  assert.deepEqual(previewMoana?.sources, ["silo"]);
+
+  assert.equal(repo.normalizePlatformSource("silo"), "silo");
+  const stats = await repo.getWatchStats();
+  assert.ok(stats.sourceBreakdown.some((entry) => entry.source === "silo" && entry.count >= 2));
+
+  // Silo unwatch supersedes an older manual watch (MEDIA_SERVER_HISTORY_SOURCES includes silo)
+  const manualWatch = {
+    ...canonicalFixture("manual-before-silo-unwatch", "watched", 1_000),
+    source: "manual",
+  };
+  const siloUnwatch = {
+    ...canonicalFixture("silo-new-unwatch", "unwatched", 2_000),
+    source: "silo",
+  };
+  const [unwatchWinner] = repo.dedupeHistory([manualWatch, siloUnwatch]);
+  assert.equal(unwatchWinner.id, "silo-new-unwatch");
+  assert.equal(unwatchWinner.sync_action, "unwatched");
 });

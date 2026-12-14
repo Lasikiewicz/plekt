@@ -41,7 +41,7 @@ function normalizeItem(item, media) {
 // is read from /api/v2/catalog/items/{content_id} (user_state.played), the same
 // per-item endpoint the sync client uses. Season and series counts are used
 // only as a consistency check, never as the source of an episode's state.
-export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, fetchDetail = fetchSiloCatalogItemDetail, detailConcurrency = 2 } = {}) {
+export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, fetchDetail = fetchSiloCatalogItemDetail, fetchProgress, detailConcurrency = 2 } = {}) {
   const scans = new WeakMap();
   async function scan(connection, options) {
     const cfg = connection.config || {};
@@ -55,7 +55,24 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
     // restart replays the stored detail instead of reading the item again.
     const detailOf = async (contentId, libraryId) => {
       const stored = options.resumePage ? await options.resumePage({ libraryId, detail: contentId }) : null;
-      const detail = stored || await fetchDetail({ baseUrl: cfg.baseUrl, apiKey, profileId, contentId, fetchImpl: pacedFetch });
+      let detail = stored;
+      if (!stored) {
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
+          try {
+            detail = await fetchDetail({ baseUrl: cfg.baseUrl, apiKey, profileId, contentId, fetchImpl: pacedFetch, timeoutMs: 30_000 });
+            if (!detail?.item || detail.notFound) throw new Error("Item could not be read");
+            break;
+          } catch (error) {
+            const transient = ["UPSTREAM_TIMEOUT", "ETIMEDOUT", "ECONNRESET"].includes(error.code)
+              || [502, 503, 504].includes(error.status);
+            if (!transient || attempt === 2) {
+              throw new Error(`Silo library ${libraryId} item ${contentId} (attempt ${attempt}): ${error.message}`, { cause: error });
+            }
+            options.log?.(`Retrying Silo library ${libraryId} item ${contentId} after ${error.code || error.status}`);
+          }
+        }
+      }
       if (options.onPage && detail?.item && !detail.notFound) await options.onPage({ libraryId, detail: contentId, raw: detail, count: 1, replayed: Boolean(stored) });
       return detail;
     };
@@ -67,6 +84,7 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
       return page.items;
     };
     for (const libraryId of options.libraryIds) {
+      const first = items.length;
       const catalog = await read("/api/v2/catalog", libraryId, { library_id: libraryId, limit: 200 });
       for (const item of catalog) {
         const type = String(item?.type ?? item?.kind ?? item?.media_type ?? "").toLowerCase();
@@ -113,6 +131,21 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
         const seriesCounts = item?.user_state ?? item?.userState;
         const expectedSeries = number(seriesCounts?.watched_count ?? seriesCounts?.watchedCount);
         if (expectedSeries !== null && expectedSeries !== seriesWatched) throw new Error("Silo episode states disagree with the series watched count");
+      }
+      // Silo v2 can return only a played flag in user_state. The profile feed
+      // carries both seconds and the update clock. Never infer a clear from absence.
+      if (fetchProgress) {
+        if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
+        const feed = await fetchProgress({ baseUrl: cfg.baseUrl, apiKey, profileId, libraryId, fetchImpl: pacedFetch });
+        if (feed.truncated || !Array.isArray(feed.items)) throw new Error("Silo progress feed is incomplete");
+        const scoped = new Map(items.slice(first).map(item => [item.itemId, item]));
+        for (const row of feed.items) {
+          const item = scoped.get(String(row.media_item_id ?? row.content_id ?? ""));
+          if (!item || item.played) continue;
+          const positionMs = number(row.position_ms ?? Math.round(Number(row.position_seconds) * 1000));
+          const updatedAt = Date.parse(row.progress_updated_at ?? row.updated_at);
+          if (positionMs > 0 && updatedAt > (item.progress?.updatedAt ?? 0)) item.progress = { positionMs, updatedAt };
+        }
       }
     }
     return items;

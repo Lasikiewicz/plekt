@@ -15,6 +15,7 @@ import { handleEpisodeOrder, handleEpisodeOrderPreflight } from "./routes/episod
 import { handleLegacyImage } from "./routes/legacyImage.js";
 import { handleMediaDetailCore } from "./routes/mediaDetail.js";
 import { handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch, handleOmdbRating, handlePoster, handlePosterBatch, handleRemoteArtwork, handleTmdbCollection, handleTmdbDetails, handleTmdbDetailsBatch, handleTmdbImages, handleTmdbPerson, handleTmdbPoster, handleTmdbProfile, handleTmdbSearch, handleTmdbSeason, handleTvdbImages, handleTvdbSearch, handleUpcoming, handleUpNext, handleUpNextShow, handleYoutubeMeta } from "./routes/metadata.js";
+import { handleUpNextReport } from "./routes/upNextReport.js";
 import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calendarFeed.js";
 import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handleMaintenanceStub, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
 import { handleWipeDataPreview, handleWipeData } from "./routes/wipeData.js";
@@ -230,6 +231,7 @@ async function dispatch(req, res) {
     if (path === "calendar-feed/settings") return handleCalendarFeedSettings(req, res);
     if (path === "calendar-feed.ics") return handleCalendarFeed(req, res);
     if (path === "up-next") return handleUpNext(req, res);
+    if (path === "up-next/report") return handleUpNextReport(req, res);
     if (path === "up-next/show") return handleUpNextShow(req, res);
     if (path === "up-next/remove") return handleUpNextRemove(req, res);
     if (path === "up-next/sync") return handleUpNextSync(req, res);

@@ -173,13 +173,40 @@ export function buildUpNextSyncStatusSummary({
   const railOutcomes = (Array.isArray(summary?.providerRails) ? summary.providerRails : [])
     .filter((rail) => PROVIDERS.includes(rail?.provider))
     .flatMap((rail) => (Array.isArray(rail.results) ? rail.results : []).slice(0, 100)
-      .filter((result) => ["refreshed", "skipped", "failed"].includes(result?.status))
+      .filter((result) => ["refreshed", "skipped", "failed", "partial", "unverified"].includes(result?.status))
       .map((result) => ({
         provider: rail.provider,
         title: String(result.title || "Item").slice(0, 160),
         status: result.status,
+        ...(result.outcome ? { outcome: String(result.outcome) } : {}),
         reason: String(result.reason || "").replace(/https?:\/\/\S+/gi, "[server]").slice(0, 240),
       })));
+  const railReport = summary?.railReport && typeof summary.railReport === "object"
+    ? {
+      generated_at: summary.railReport.generated_at,
+      desired_count: Number(summary.railReport.desired_count || 0),
+      summary: summary.railReport.summary,
+      providers: Object.fromEntries(
+        (Array.isArray(summary.railReport.provider_reports) ? summary.railReport.provider_reports : []).map((report) => [
+          report.provider,
+          {
+            membership: {
+              outcome: report.membership?.outcome,
+              expected_count: report.membership?.expected_count,
+              outcome_counts: report.membership?.outcome_counts,
+              reconciled: Boolean(report.membership?.reconciliation?.reconciled),
+            },
+            order: {
+              checked: Boolean(report.order?.checked),
+              outcome: report.order?.outcome,
+              out_of_order_count: Number(report.order?.out_of_order_count || 0),
+              reason: String(report.order?.reason || "").replace(/https?:\/\/\S+/gi, "[server]").slice(0, 240),
+            },
+          },
+        ]),
+      ),
+    }
+    : null;
   const complete = upNextSyncCompleted(configuredProviders, summary);
   const status = summary?.disabled
     ? "disabled"
@@ -203,6 +230,7 @@ export function buildUpNextSyncStatusSummary({
     failedFeedProviders,
     ...(railFailedProviders.length ? { railFailedProviders } : {}),
     ...(railOutcomes.length ? { railOutcomes } : {}),
+    ...(railReport ? { railReport } : {}),
     ...(summary.mirrorHides?.length ? { mirrorHides: summary.mirrorHides.slice(0, 100).map(({ provider, title, reason, status, at: hideAt }) => ({
       provider, title, reason, status, at: Number(hideAt) || Number(at) || Date.now(),
     })) } : {}),

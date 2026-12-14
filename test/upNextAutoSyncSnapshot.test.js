@@ -27,7 +27,7 @@ const cachedItem = {
 
 function writeCurrentCache(items) {
   fs.writeFileSync(cacheFile, JSON.stringify({
-    version: 7,
+    version: 8,
     builtAt: Date.now(),
     sourceVersion: getUpNextFeedSourceVersion(),
     historyVersion: getDataVersion(),

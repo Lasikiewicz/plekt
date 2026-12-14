@@ -109,7 +109,7 @@ export function planUpNextMirrorHides({ provider, visible = [], prior = [], desi
     const previous = seen.get(item.provider_item_id);
     if (!previous?.observed_at || previous.observed_at > Math.min(builtAt, now - GRACE_MS)
       || previous.canonical_key !== item.canonical_key || item.updated_at > builtAt
-      || previous.position_ms !== item.position_ms
+      || item.position_ms > 0 || previous.position_ms !== item.position_ms
       || upNextIdentityAliases(item).some((alias) => wanted.has(alias))) continue;
     const wasDismissed = dismissals.dismissedAt(item);
     const wasDropped = dropped.isDropped(item);

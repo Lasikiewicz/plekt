@@ -1,14 +1,12 @@
 import { getUpNextVersion } from "../db.js";
 import {
   fetchPlexContinueWatchingItems,
-  fetchPlexSeriesEpisodes,
   markPlexPlayed,
   markPlexUnplayed,
 } from "./plexClient.js";
 import {
   fetchEmbyNextUpItems,
   fetchEmbyResumableItems,
-  fetchEmbySeriesEpisodes,
   markEmbyPlayed,
   markEmbyUnplayed,
   touchEmbyResumeRail,
@@ -16,7 +14,6 @@ import {
 import {
   fetchJellyfinNextUpItems,
   fetchJellyfinResumableItems,
-  fetchJellyfinSeriesEpisodes,
   markJellyfinPlayed,
   markJellyfinUnplayed,
   updateJellyfinUserData,
@@ -29,7 +26,7 @@ import {
   startUpNextProviderFeed,
   withUpNextFeedSeriesIdentity,
 } from "./upNextRepository.js";
-import { getPlaystateForMediaSync } from "./dataRepo.js";
+import { getPlaystateForMediaSync, getCachedShows } from "./dataRepo.js";
 import { evaluatePlaybackAgainstDismissal } from "./upNextDismissals.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
@@ -38,7 +35,10 @@ import { createLoopStore } from "./loopStore.js";
 import { outboundStateLeaseKey, recordOutboundJellyfinNextUpNudge, recordOutboundPlayedMarks, recordOutboundProgressMarks, recordOutboundRailRefresh, recordOutboundUnplayedMarks, syncMediaProgress } from "./syncOrchestrator.js";
 import { runWithOutboundStateLease } from "./outboundStateLease.js";
 import { clearLegacyUpNextRailSeeds, clearLegacyUpNextRailSeed } from "./upNextRailSeed.js";
-import { resolveUpNextProviderTargets, upNextLookupMedia } from "./upNextLibraryLookup.js";
+import { checkRailCopies } from "./upNextRailCopies.js";
+import { providerHadAttemptedRailChanges, readNativeRailSnapshot, verifyProviderRail } from "./upNextRailVerify.js";
+import { buildUpNextRailReport } from "./upNextRailReport.js";
+import { providerSeriesEpisodes, resolveUpNextProviderTargets, upNextLookupMedia } from "./upNextLibraryLookup.js";
 import { isUpNextRailSeedPosition, listUpNextRailSeeds } from "./upNextSeedLedger.js";
 import { plexHistoricalSyncAllowed } from "./watchSyncPolicy.js";
 import { loadRuntimeState, setRuntimeState } from "./configStore.js";
@@ -218,12 +218,6 @@ function providerRailMedia(provider, item, episode, coordinate) {
     providerItems: { [provider]: [providerItemId] },
     isValid: Boolean(providerItemId),
   };
-}
-
-function providerSeriesEpisodes(provider, config, media) {
-  if (provider === "plex") return fetchPlexSeriesEpisodes(config.plex, media);
-  if (provider === "emby") return fetchEmbySeriesEpisodes(config.emby, media);
-  return fetchJellyfinSeriesEpisodes(config.jellyfin, media);
 }
 
 function providerRailOrder(episodes = []) {
@@ -596,6 +590,8 @@ async function propagateKnownProgress(items, config, { isStale = null, feeds = [
         id: media.media_key || media.title,
         title: media.title,
         status: summary.status || "skipped",
+        position_ms: media.positionMs,
+        provider_item_ids: providerIdValues(media.providerItems),
         targetStates: summary.targetStates || [],
         details: summary.details || "",
       };
@@ -631,7 +627,7 @@ function isCandidateDismissed(item) {
 // position is always protected. The old ledger is consulted only to migrate
 // positions written by pre-refresh builds; no new synthetic position is created
 // here.
-export async function refreshProviderRail({ provider, config, targets = [], unresolved = [], isStale = null, mirrorOrderIds = null, destinationCurrent = null } = {}) {
+export async function refreshProviderRail({ provider, config, targets = [], unresolved = [], isStale = null, mirrorOrderIds = null, destinationCurrent = null, initialRailItems = null } = {}) {
   const base = {
     provider,
     status: "skipped",
@@ -643,6 +639,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     cleared_seed_count: 0,
     skipped_count: 0,
     failed_count: 0,
+    unverified_count: 0,
     results: [],
   };
   if (!configuredProvider(config, provider)) return { ...base, reason: `${provider} is not configured.` };
@@ -656,21 +653,28 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
   const seedById = new Map(listUpNextRailSeeds(provider).map((seed) => [seed.providerItemId, seed]));
   const outcomes = [...unresolved];
   const candidates = [];
-  const addSkipped = (title, reason) => outcomes.push({ title, status: "skipped", reason });
-
   for (const target of (Array.isArray(targets) ? targets : []).slice(0, MAX_REQUEST_ITEMS)) {
     const item = target?.item || {};
     const title = text(item.title || item.episode_title || item.show_title || "Untitled");
+    const itemKey = text(item.id || item.media_key);
     const providerItemId = text(target?.providerItemId);
+    const addSkipped = (entryTitle, reason, outcomeHint = "unsupported") => outcomes.push({
+      title: entryTitle,
+      item_key: itemKey,
+      status: "skipped",
+      outcome_hint: outcomeHint,
+      provider_item_id: providerItemId,
+      reason,
+    });
     if (!providerItemId) {
-      addSkipped(title, `${provider} item was not resolved.`);
+      addSkipped(title, `${provider} item was not resolved.`, "unavailable");
       continue;
     }
     // A native rail holds one episode per show, so beside a rewatch the newly
     // arrived episode stays a Plembfin-only card; the rail follows the rewatch
     // (user decision 30 September 2026, loose-ends step 20).
     if (item.up_next_lane === "new") {
-      addSkipped(title, "This show's rewatch card drives the app's own rail; the new episode stays in Plekt's Up Next.");
+      addSkipped(title, "This show's rewatch card drives the app's own rail; the new episode stays in Plekt's Up Next.", "unsupported");
       continue;
     }
     const legacySeed = seedById.get(providerItemId) || null;
@@ -679,13 +683,18 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       && requestedPositionMs > 0
       && isUpNextRailSeedPosition(provider, providerItemId, requestedPositionMs);
     if (!requestedRailRefreshItem(item) && !legacySeedPosition) {
-      addSkipped(title, "The item has genuine resume progress or is not an episode ready for native rail refresh.");
+      const hasProgress = requestedPositionMs > 0 || numeric(item.progress, 0) > 0;
+      addSkipped(
+        title,
+        "The item has genuine resume progress or is not an episode ready for native rail refresh.",
+        hasProgress ? "protected" : "unsupported",
+      );
       continue;
     }
 
     const coordinate = coordinateFrom(item);
     if (!coordinate) {
-      addSkipped(title, "The item has no usable season and episode coordinates.");
+      addSkipped(title, "The item has no usable season and episode coordinates.", "conflict");
       continue;
     }
 
@@ -693,14 +702,21 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     try {
       episodes = await providerSeriesEpisodes(provider, config, providerRailLookupMedia(item));
     } catch (error) {
-      outcomes.push({ title, status: "failed", reason: `Could not verify ${provider}'s watched predecessor: ${text(error?.message || error) || "series lookup failed"}.` });
+      outcomes.push({
+        title,
+        item_key: itemKey,
+        provider_item_id: providerItemId,
+        status: "failed",
+        outcome_hint: "unverified",
+        reason: `Could not verify ${provider}'s watched predecessor: ${text(error?.message || error) || "series lookup failed"}.`,
+      });
       continue;
     }
 
     const targetEpisode = (Array.isArray(episodes) ? episodes : [])
       .find((episode) => providerEpisodeId(provider, episode) === providerItemId);
     if (!targetEpisode) {
-      addSkipped(title, `The resolved ${provider} episode was not returned by its series inventory.`);
+      addSkipped(title, `The resolved ${provider} episode was not returned by its series inventory.`, "unavailable");
       continue;
     }
 
@@ -709,22 +725,25 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       && targetPositionMs > 0
       && isUpNextRailSeedPosition(provider, providerItemId, targetPositionMs);
     if (targetPositionMs > 0 && !syntheticPosition) {
-      addSkipped(title, `${provider} reports a genuine resume position; it was left untouched.`);
+      addSkipped(title, `${provider} reports a genuine resume position; it was left untouched.`, "protected");
       continue;
     }
     if (providerItemPlayed(provider, targetEpisode)) {
-      addSkipped(title, `The target is already watched in ${provider}.`);
+      addSkipped(title, `The target is already watched in ${provider}.`, "conflict");
       continue;
     }
     if (!providerEpisodeReleased(provider, targetEpisode)) {
-      addSkipped(title, "The target episode has not released yet.");
+      addSkipped(title, "The target episode has not released yet.", "unsupported");
       continue;
     }
 
     const ordered = providerRailOrder(episodes);
     const targetIndex = ordered.findIndex(({ episode }) => providerEpisodeId(provider, episode) === providerItemId);
     if (targetIndex <= 0) {
-      addSkipped(title, "The target has no watched episode immediately before it to order from.");
+      const seasonNote = coordinate.season > 1 && coordinate.episode === 1
+        ? ` (new-season rule requires the prior season's finale in ${provider}'s library to be watched)`
+        : "";
+      addSkipped(title, `The target has no watched episode immediately before it to order from.${seasonNote}`, "unsupported");
       continue;
     }
 
@@ -739,15 +758,45 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       && coordinate.season > earlier[earlier.length - 1].coordinate.season
       && coordinate.episode === 1;
     if (!crossesSeasonBoundary && earlier.some(({ episode }) => !providerItemPlayed(provider, episode) && providerEpisodeReleased(provider, episode))) {
-      addSkipped(title, `An earlier released episode is still unwatched, so ${provider} cannot calculate this as Up Next.`);
+      addSkipped(
+        title,
+        `An earlier released episode is still unwatched, so ${provider} cannot calculate this as Up Next (mid-season episodes require earlier released episodes watched).`,
+        "unsupported",
+      );
       continue;
     }
     const predecessor = earlier[earlier.length - 1];
+    const copies = checkRailCopies({ provider, item, coordinate, ordered, target: ordered[targetIndex],
+      predecessor, played: providerItemPlayed, position: providerEpisodePositionMs });
+    if (copies.reason) {
+      const copyOutcome = copies.reason.includes("resume progress") ? "protected" : "conflict";
+      outcomes.push({
+        title,
+        item_key: itemKey,
+        status: "skipped",
+        outcome_hint: copyOutcome,
+        reason: copies.reason,
+        provider_item_id: providerItemId,
+        target_item_ids: copies.targetIds,
+        predecessor_item_ids: copies.predecessorIds,
+      });
+      continue;
+    }
     if (!predecessor || earlier.some(({ episode, coordinate: candidate }) =>
       candidate.season === predecessor.coordinate.season
       && candidate.episode === predecessor.coordinate.episode
       && !providerItemPlayed(provider, episode))) {
-      addSkipped(title, `The immediately preceding episode is not watched in ${provider}.`);
+      const predPlaystate = predecessor
+        ? getPlaystateForMediaSync(providerRailMedia(provider, item, predecessor.episode, predecessor.coordinate))?.state
+        : null;
+      const seasonNote = crossesSeasonBoundary
+        ? " (new-season rule requires the prior season's finale watched)"
+        : "";
+      addSkipped(
+        title,
+        `The immediately preceding episode is not watched in ${provider}${seasonNote}.`,
+        predPlaystate === "watched" ? "conflict" : "unsupported",
+      );
       continue;
     }
 
@@ -757,7 +806,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       item,
       title,
       providerItemId,
-      targetEpisode,
+      targetEpisode, copies,
       legacySeed: syntheticPosition ? legacySeed : null,
       predecessor: predecessor.episode,
       predecessorCoordinate: predecessor.coordinate,
@@ -767,19 +816,23 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
 
   // Read the provider's own feed once per refresh, scoped to the same account
   // the refresh would write to. null means it could not be read.
-  let railFeedIds;
-  const targetAlreadyOnProviderRail = async (providerItemId) => {
+  let railFeedIds = Array.isArray(initialRailItems)
+    ? new Set(initialRailItems.map((entry) => text(entry?.provider_item_id || providerEpisodeId(provider, entry))).filter(Boolean))
+    : undefined;
+  const targetAlreadyOnProviderRail = async (ids) => {
     if (railFeedIds === undefined) {
       try {
         const feed = provider === "plex"
           ? await fetchPlexContinueWatchingItems(config.plex, { limit: 0 })
-          : await fetchEmbyResumableItems(config.emby, { limit: 0 });
+          : provider === "emby"
+            ? await fetchEmbyResumableItems(config.emby, { limit: 0 })
+            : await fetchJellyfinNextUpItems(config.jellyfin, { limit: 0 });
         railFeedIds = new Set((Array.isArray(feed) ? feed : []).map((entry) => providerEpisodeId(provider, entry)).filter(Boolean));
       } catch {
         railFeedIds = null;
       }
     }
-    return railFeedIds?.has(providerItemId) === true;
+    return ids.some(id => railFeedIds?.has(id));
   };
 
   const loopStore = createLoopStore();
@@ -794,12 +847,14 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     const predecessorMedia = providerRailMedia(provider, candidate.item, candidate.predecessor, candidate.predecessorCoordinate);
     const result = {
       title: candidate.title,
+      item_key: text(candidate.item.id || candidate.item.media_key),
       status: "failed",
       provider_item_id: candidate.providerItemId,
+      target_item_ids: candidate.copies.targetIds, predecessor_item_ids: candidate.copies.predecessorIds,
       predecessor_item_id: providerEpisodeId(provider, candidate.predecessor),
     };
     if (isStale?.()) {
-      outcomes[candidate.resultIndex] = { ...result, reason: "The queue changed while preparing provider writes." };
+      outcomes[candidate.resultIndex] = { ...result, outcome_hint: "unverified", reason: "The queue changed while preparing provider writes." };
       continue;
     }
     const currentVersion = getUpNextVersion();
@@ -808,7 +863,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       dropped = createDroppedTitleFilter();
     }
     if (isCandidateDismissed(candidate.item) || dropped.isDropped(candidate.item)) {
-      outcomes[candidate.resultIndex] = { ...result, status: "skipped", reason: "The item was removed from the queue before the write." };
+      outcomes[candidate.resultIndex] = { ...result, status: "skipped", outcome_hint: "unsupported", reason: "The item was removed from the queue before the write." };
       continue;
     }
     let refreshed = false;
@@ -844,6 +899,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       outcomes[candidate.resultIndex] = {
         ...result,
         status: "skipped",
+        outcome_hint: "conflict",
         reason: "Plekt has the preceding episode as unwatched; it was not re-marked watched.",
       };
       continue;
@@ -852,20 +908,25 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       outcomes[candidate.resultIndex] = {
         ...result,
         status: "skipped",
+        outcome_hint: "unsupported",
         reason: "Jellyfin did not report a predecessor play date to refresh.",
       };
       continue;
     }
-    // The unwatch/watch toggle resets the predecessor's last-watched time, so
-    // it is only worth doing when the provider does not already show the
-    // target in this account's Continue Watching/On Deck. An unreadable feed
-    // keeps the refresh (the toggle is the only way to recover a missing
-    // entry). A mirror order change still needs the write to reorder the rail.
-    if (!mirrorOrder && provider !== "jellyfin" && await targetAlreadyOnProviderRail(candidate.providerItemId)) {
+    // A failed read cannot prove the target is missing. Never reset a
+    // predecessor's watch time on that basis.
+    const shown = !candidate.legacySeed && await targetAlreadyOnProviderRail(candidate.copies.targetIds);
+    const railLabel = provider === "jellyfin" ? "Next Up" : "Continue Watching";
+    if (railFeedIds === null) {
+      outcomes[candidate.resultIndex] = { ...result, outcome_hint: "unverified", reason: `${railLabel} could not be read. No refresh attempted.` };
+      continue;
+    }
+    if (!mirrorOrder && shown) {
       outcomes[candidate.resultIndex] = {
         ...result,
         status: "skipped",
-        reason: `The target is already shown in ${provider}'s Continue Watching, so the predecessor was left untouched.`,
+        outcome_hint: "matched",
+        reason: `The target is already shown in ${provider}'s ${railLabel}, so the predecessor was left untouched.`,
       };
       continue;
     }
@@ -934,15 +995,21 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
         return true;
       });
       if (!write || write.deferred) {
-        outcomes[candidate.resultIndex] = { ...result, status: "skipped", reason: providerSkipped || (destinationChanged
-          ? `The ${provider} connection changed before the write.`
-          : "The queue or watched predecessor changed before dispatch.") };
+        outcomes[candidate.resultIndex] = {
+          ...result,
+          status: "skipped",
+          outcome_hint: providerSkipped ? "unavailable" : "unverified",
+          reason: providerSkipped || (destinationChanged
+            ? `The ${provider} connection changed before the write.`
+            : "The queue or watched predecessor changed before dispatch."),
+        };
         continue;
       }
       refreshed = true;
       if (mirrorOrder && provider !== "jellyfin") lastNativeMirrorWriteAt = Date.now();
       base.refreshed_count += 1;
       base.promoted_count += 1;
+      result.write_accepted = true;
       result.status = "refreshed";
       result.reason = `${provider} native Up Next rail refreshed.`;
     } catch (error) {
@@ -1041,6 +1108,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
         cleared_seed_count: 0,
         skipped_count: 0,
         failed_count: 0,
+        unverified_count: 0,
         results: [],
         reason: "Up Next sync is disabled.",
       },
@@ -1062,17 +1130,15 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
   const mirrorRuntime = mirrorProviders.length ? await loadRuntimeState() : {};
   const feeds = await Promise.all(configuredDefinitions.map(fetchAndRecordFeed));
   const plan = planUpNextProviderSync({ desiredItems, feeds });
+  const writeStartedAt = Date.now();
   const progress = await propagateKnownProgress(desiredItems, config, { isStale, feeds, destinationCurrent });
   const pushProviders = PUSH_PROVIDERS.filter((provider) => (
     configuredDefinitions.some((definition) => definition.provider === provider)
   ));
-  // A provider whose every feed read just failed cannot be reached. Pushing to
-  // it anyway resolved each queue item twice and walked the rail, which during
-  // a Jellyfin outage was hundreds of failed requests per automatic run. Skip
-  // it; the next run after it recovers pushes the whole queue again.
+  // A working secondary feed cannot substitute for the native rail.
   const unreachableProviders = new Set(pushProviders.filter((provider) => {
     const providerFeeds = feeds.filter((feed) => feed.provider === provider);
-    return providerFeeds.length > 0 && !providerFeeds.some((feed) => feed.status === "succeeded");
+    return !providerFeeds.some(feed => isPlektPrimaryUpNextFeed(provider, feed.feed_kind) && feed.status === "succeeded");
   }));
   const reachableProviders = pushProviders.filter((provider) => !unreachableProviders.has(provider));
   // Resolve every desired item to its native id once per provider, so the
@@ -1095,7 +1161,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
   const incompleteMirrorFeeds = new Set();
   const finished = mirrorProviders.some((provider) => provider !== "jellyfin" && upNextMirrorDestinationApproved(config, mirrorRuntime, provider))
     ? await finishedMirrorShows() : [];
-  const mirrorQueueVersion = getUpNextVersion();
+  let mirrorQueueVersion = getUpNextVersion();
   const mirrorStale = () => isStale?.() || getUpNextVersion() !== mirrorQueueVersion;
   for (const provider of mirrorProviders) {
     if (!upNextMirrorDestinationApproved(config, mirrorRuntime, provider)) continue;
@@ -1106,16 +1172,20 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
       continue;
     }
     const visible = new Set(primary.items.map((item) => item.provider_item_id));
+    const targetVisible = (target) => [
+      target.providerItemId,
+      ...(Array.isArray(target.item?.provider_items?.[provider]) ? target.item.provider_items[provider] : []),
+    ].some((id) => visible.has(text(id)));
     const targets = targetsByProvider[provider]?.resolved || [];
     const eligible = targets.filter((target) => requestedRailRefreshItem(target.item) && target.item.up_next_lane !== "new");
     const eligibleIds = new Set(eligible.map((target) => target.providerItemId));
-    const ordered = eligible.filter((target) => visible.has(target.providerItemId));
-    const missing = targets.filter((target) => !visible.has(target.providerItemId));
+    const ordered = eligible.filter(targetVisible);
+    const missing = targets.filter((target) => !targetVisible(target));
     const signature = JSON.stringify([upNextMirrorDestination(config, provider), eligible.map((target) => target.providerItemId)]);
     const runtimeKey = `upNextMirrorOrder:${provider}`;
     const orderChanged = mirrorRuntime[runtimeKey] !== signature;
     const mirrorTargets = orderChanged
-      ? targets.filter((target) => eligibleIds.has(target.providerItemId) || !visible.has(target.providerItemId))
+      ? targets.filter((target) => eligibleIds.has(target.providerItemId) || !targetVisible(target))
       : missing;
     mirrorPlans.set(provider, {
       eligible, eligibleIds, ordered, orderChanged, signature, runtimeKey,
@@ -1137,6 +1207,10 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     )),
     desiredIdsByProvider,
   });
+  const primaryFeedByProvider = Object.fromEntries(pushProviders.map((provider) => [
+    provider,
+    feeds.find((feed) => feed.provider === provider && isPlektPrimaryUpNextFeed(provider, feed.feed_kind)) || null,
+  ]));
   const providerRails = await Promise.all(pushProviders.map((provider) => (unreachableProviders.has(provider)
     || incompleteMirrorFeeds.has(provider) || targetsByProvider[provider]?.lookupError
     ? {
@@ -1148,6 +1222,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
       cleared_seed_count: 0,
       skipped_count: 0,
       failed_count: 0,
+      unverified_count: 0,
       results: [],
       reason: targetsByProvider[provider]?.lookupError || `${provider} had no current Up Next feed, so its rail was not refreshed.`,
     }
@@ -1162,44 +1237,65 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
       mirrorOrderIds: mirrorPlans.get(provider)?.orderChanged
         ? mirrorPlans.get(provider).eligibleIds : null,
       destinationCurrent,
+      initialRailItems: primaryFeedByProvider[provider]?.items || null,
     }))));
   const mirrorHides = [];
   const mirrorIncompleteProviders = new Set();
   for (const [provider, mirror] of mirrorPlans) {
     const rail = providerRails.find((entry) => entry.provider === provider);
-    if (rail.status === "failed" || rail.status === "partial") continue;
+    if (rail.status === "failed") continue;
     if (mirrorStale()) {
       if (mirror.orderChanged || mirror.hides.length) mirrorIncompleteProviders.add(provider);
       continue;
     }
-    if (mirror.orderChanged) {
-      const refreshedIds = new Set(rail.results.filter((row) => row.status === "refreshed").map((row) => row.provider_item_id));
-      const expected = mirror.eligible.map((target) => target.providerItemId).filter((id) => refreshedIds.has(id));
-      if (expected.length > 1) {
-        const primary = configuredDefinitions.find((definition) => definition.provider === provider
-          && isPlektPrimaryUpNextFeed(provider, definition.feedKind));
-        const actual = await primary.fetch().then((rows) => rows.map((row) => providerEpisodeId(provider, row))).catch(() => []);
-        const position = expected.map((id) => actual.indexOf(id));
-        if (position.some((index, offset) => index < 0 || (offset > 0 && index <= position[offset - 1]))) {
-          rail.status = "partial";
-          rail.failed_count += 1;
-          rail.reason = "The native rail did not confirm the requested Mirror order.";
-          continue;
-        }
-      }
-      if (mirrorStale()) {
-        mirrorIncompleteProviders.add(provider);
-        continue;
-      }
-      await setRuntimeState({ [mirror.runtimeKey]: mirror.signature });
-    }
     if (mirror.hides.length) {
+      const applied = await applyUpNextMirrorHides(provider, config, mirror.hides, mirrorStale);
+      mirrorHides.push(...applied);
+      if (applied.length < mirror.hides.length) mirrorIncompleteProviders.add(provider);
+    }
+  }
+  const readbackFeeds = [];
+  for (const provider of reachableProviders) {
+    if (incompleteMirrorFeeds.has(provider) || targetsByProvider[provider]?.lookupError) continue;
+    const rail = providerRails.find((entry) => entry.provider === provider);
+    const mirror = mirrorPlans.get(provider) || null;
+    const changed = providerHadAttemptedRailChanges({ provider, rail, mirrorHides, legacyRailCleanup, progress });
+    if (!changed) {
+      if (mirror?.orderChanged && rail?.status !== "failed" && rail?.status !== "partial" && !mirrorStale()) {
+        await setRuntimeState({ [mirror.runtimeKey]: mirror.signature });
+      }
+      continue;
+    }
+    const staleCheck = mirror ? mirrorStale : isStale;
+    const staleBeforeReadback = Boolean(staleCheck?.());
+    const readbackStaleCheck = () => Boolean(isStale?.() || staleBeforeReadback);
+    const readback = await readNativeRailSnapshot(provider, config, { isStale: readbackStaleCheck, writeStartedAt });
+    readbackFeeds.push(readback);
+    const hasJellyfinProgress = provider === "jellyfin" && progress.some((entry) => (
+      Array.isArray(entry?.targetStates) && entry.targetStates.some((state) => state?.target === "jellyfin" && state?.status === "success")
+    ));
+    const resumeReadback = hasJellyfinProgress
+      ? await readNativeRailSnapshot("jellyfin", config, { feedKind: "resume", isStale: readbackStaleCheck, writeStartedAt })
+      : null;
+    if (resumeReadback) readbackFeeds.push(resumeReadback);
+    if (!staleBeforeReadback) mirrorQueueVersion = getUpNextVersion();
+    const verification = verifyProviderRail({
+      provider,
+      baselineFeed: primaryFeedByProvider[provider],
+      readback,
+      resumeReadback,
+      rail,
+      mirror,
+      mirrorHides,
+      progress,
+      legacyCleanup: legacyRailCleanup,
+      isStale: readbackStaleCheck,
+    });
+    if (mirror?.orderChanged) {
       if (mirrorStale()) {
         mirrorIncompleteProviders.add(provider);
-      } else {
-        const applied = await applyUpNextMirrorHides(provider, config, mirror.hides, mirrorStale);
-        mirrorHides.push(...applied);
-        if (applied.length < mirror.hides.length) mirrorIncompleteProviders.add(provider);
+      } else if (verification.verified && verification.orderPassed && rail?.status !== "partial" && rail?.status !== "failed" && rail?.status !== "unverified") {
+        await setRuntimeState({ [mirror.runtimeKey]: mirror.signature });
       }
     }
   }
@@ -1212,6 +1308,7 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     cleared_seed_count: 0,
     skipped_count: 0,
     failed_count: 0,
+    unverified_count: 0,
     results: [],
   };
   // A provider counts as pushed when it was configured, contacted, and nothing
@@ -1219,6 +1316,31 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
   const { pushedProviders, railFailedProviders } = classifyUpNextPush({
     pushProviders, providerRails, mirrorIncompleteProviders, mirrorHides, legacyRailCleanup, progress,
   });
+  const cachedShows = await getCachedShows().catch(() => []);
+  const railReport = buildUpNextRailReport({
+    desiredItems: (Array.isArray(desiredItems) ? desiredItems : []).slice(0, MAX_REQUEST_ITEMS),
+    providers: pushProviders,
+    feeds: [...feeds, ...skippedFeeds],
+    readbackFeeds,
+    providerRails,
+    mirrorPlans,
+    mirrorHides,
+    progress,
+    targetsByProvider,
+    unreachableProviders,
+    incompleteMirrorFeeds,
+    isStale,
+    config,
+    cachedShows,
+  });
+  for (const rail of providerRails) {
+    const providerChecks = railReport.providers?.[rail.provider]?.membership?.checks || [];
+    for (const entry of rail.results || []) {
+      if (!entry || entry.outcome) continue;
+      const match = providerChecks.find((check) => check.check_kind === "expected" && check.title === entry.title);
+      if (match?.outcome) entry.outcome = match.outcome;
+    }
+  }
 
   return {
     ok: true,
@@ -1228,6 +1350,15 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
       feed_kind: feed.feed_kind,
       status: feed.status,
       item_count: feed.item_count,
+      error: feed.error || null,
+    })),
+    readbackFeeds: readbackFeeds.map((feed) => ({
+      provider: feed.provider,
+      feed_kind: feed.feed_kind,
+      status: feed.status,
+      stale: Boolean(feed.stale),
+      incomplete: Boolean(feed.incomplete),
+      item_count: Array.isArray(feed.items) ? feed.items.length : 0,
       error: feed.error || null,
     })),
     pushedProviders,
@@ -1243,5 +1374,6 @@ export async function syncUpNextToProviders({ desiredItems = [], config = {}, is
     })),
     progress,
     jellyfinRail,
+    railReport,
   };
 }

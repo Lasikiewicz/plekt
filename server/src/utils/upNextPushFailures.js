@@ -11,21 +11,24 @@ function shortReason(value) {
 
 function failureReason(provider, { providerRails, mirrorIncompleteProviders, mirrorHides, legacyRailCleanup, progress }) {
   const rail = providerRails.find((entry) => entry.provider === provider);
-  if (["failed", "partial"].includes(rail?.status)) {
-    const detail = rail.reason || (rail.failed_count ? `${rail.failed_count} rail write${rail.failed_count === 1 ? "" : "s"} failed` : "no reason reported");
+  if (["failed", "partial", "unverified"].includes(rail?.status)) {
+    const detail = rail.reason || (rail.failed_count ? `${rail.failed_count} rail write${rail.failed_count === 1 ? "" : "s"} failed` : rail.unverified_count ? `${rail.unverified_count} rail write${rail.unverified_count === 1 ? "" : "s"} unverified` : "no reason reported");
     return `rail ${rail.status}: ${detail}`;
   }
   if (mirrorIncompleteProviders.has(provider)) return "mirror hides were incomplete";
-  const hide = mirrorHides.find((entry) => entry.provider === provider && entry.status === "failed");
-  if (hide) return `mirror hide failed: ${hide.reason || hide.title || "unknown"}`;
-  const cleanup = legacyRailCleanup.find((entry) => entry.provider === provider && entry.status === "failed");
-  if (cleanup) return `legacy rail cleanup failed: ${cleanup.reason || cleanup.title || "unknown"}`;
+  const hide = mirrorHides.find((entry) => entry.provider === provider && ["failed", "unverified"].includes(entry.status));
+  if (hide) return `mirror hide ${hide.status}: ${hide.reason || hide.title || "unknown"}`;
+  const cleanup = legacyRailCleanup.find((entry) => entry.provider === provider && (["failed", "unverified"].includes(entry.status) || ["failed", "unverified"].includes(entry.verification?.status)));
+  if (cleanup) return `legacy rail cleanup ${cleanup.verification?.status || cleanup.status}: ${cleanup.verification?.reason || cleanup.reason || cleanup.title || "unknown"}`;
   const errored = progress.find((entry) => entry.status === "error");
   if (errored) return `progress error: ${errored.details || errored.title || "unknown"}`;
   const target = progress.flatMap((entry) => entry.targetStates || []).find((state) => (
-    state.target === provider && ["failed", "error", "rejected", "partial"].includes(state.status)
+    state.target === provider && (
+      ["failed", "error", "rejected", "partial", "unverified"].includes(state.status)
+      || ["failed", "unverified"].includes(state.verification?.status)
+    )
   ));
-  return target ? `progress write ${target.status}` : "";
+  return target ? `progress write ${target.verification?.status || target.status}` : "";
 }
 
 // Returns { pushedProviders, railFailedProviders } and logs one warning per

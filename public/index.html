@@ -3033,8 +3033,13 @@
                             </li>
                             <li>
                               <b>Sync Up Next to media apps</b>
-                              <span>On by default. Keeps Plekt's Up Next queue aligned with Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up.</span>
+                              <span>On by default. Keeps Plekt's Up Next queue aligned with Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up (Silo calculates its own rail).</span>
                               <span>Turn it off to leave those app lists unchanged; Plekt's own Up Next view remains available.</span>
+                            </li>
+                            <li>
+                              <b>Up Next differences &amp; outcomes</b>
+                              <span>Episode membership and display order are reported separately in the dashboard sync tooltip. Native rails require a watched predecessor immediately before the episode (and no unwatched earlier mid-season episodes; a new season requires the prior season finale watched in that server's library).</span>
+                              <span>Each check reports one outcome: <b>Matched</b>, <b>Corrected</b>, <b>Protected</b> (genuine resume preserved), <b>Unavailable</b> (missing from selected library), <b>Unsupported</b> (provider or Mirror limit), <b>Conflict</b> (ID or watch-state disagreement), <b>Failed</b>, or <b>Unverified</b> (missing or stale readback). Dismissed and dropped titles stay hidden in Plekt and are hidden on Plex/Emby only when Mirror is enabled.</span>
                             </li>
                           </ul>
                         </div>

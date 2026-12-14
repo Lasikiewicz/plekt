@@ -782,15 +782,6 @@ function providerItemsFromTrackedEpisode(row = {}) {
   return { [provider]: [itemId] };
 }
 
-function episodeIdsFromTrackedEpisode(row = {}, showIds = {}) {
-  const ids = {};
-  for (const provider of ["imdb", "tmdb", "tvdb"]) {
-    const value = text(row[`${provider}_id`]);
-    if (value && value.toLowerCase() !== text(showIds[provider]).toLowerCase()) ids[provider] = value;
-  }
-  return ids;
-}
-
 function publicItem(item) {
   const {
     canonical_key: _canonicalKey,
@@ -1003,6 +994,13 @@ async function localNextUpForShow(show, {
     const key = `${seasonNumber}:${episodeNumber}`;
     const trackedEpisode = episodes.find((row) => coordinate(row) === key) || null;
     const showIds = { tmdb: tmdbId, tvdb: tvdbId, imdb: show.imdb_id };
+    const verifiedSeries = tmdbId && tvdbId && text(metadata?.id) === tmdbId
+      && text(metadata?.external_ids?.tvdb_id) === tvdbId && episode.tvdb_series_id === tvdbId;
+    if (verifiedSeries && showIds.imdb && metadata.external_ids.imdb_id) showIds.imdb = metadata.external_ids.imdb_id;
+    const ids = seriesKeyedRowIds(trackedEpisode || {}) ? {} : Object.fromEntries(
+      Object.keys(showIds).map(k => [k, text(trackedEpisode?.[k + "_id"])])
+        .filter(([k, id]) => id && id.toLowerCase() !== text(showIds[k]).toLowerCase()));
+    if (verifiedSeries && episode.tvdb_episode_id) ids.tvdb = episode.tvdb_episode_id;
     const candidate = normalizeUpNextCandidate({
       queue_kind: "next_up",
       media_type: "episode",
@@ -1012,7 +1010,7 @@ async function localNextUpForShow(show, {
       season: seasonNumber,
       episode: episodeNumber,
       show_ids: showIds,
-      ids: episodeIdsFromTrackedEpisode(trackedEpisode || {}, showIds),
+      ids,
       provider_items: providerItemsFromTrackedEpisode(trackedEpisode || {}),
       show_latest_watched_at: show.latest_watched_at,
       poster_url: show.poster_url || metadata?.cached_poster_url

@@ -1238,7 +1238,7 @@ test("an episode clear or remove uses the card's show ids, not its episode ids",
 
 const { db } = await import("../server/src/db.js");
 
-function seedShowMetadata({ tmdbId, tvdbId, title, seasonNumber, episodes, additionalSeasons = [] }) {
+function seedShowMetadata({ tmdbId, tvdbId, imdbId, title, seasonNumber, episodes, additionalSeasons = [] }) {
   const seasons = [{ seasonNumber, episodes }, ...additionalSeasons];
   db.prepare(
     `INSERT INTO tmdb_metadata_cache (id, tmdb_id, media_type, title, details, schema_version, updated_at_ms)
@@ -1251,7 +1251,7 @@ function seedShowMetadata({ tmdbId, tvdbId, title, seasonNumber, episodes, addit
     JSON.stringify({
       id: Number(tmdbId),
       name: title,
-      external_ids: { tvdb_id: tvdbId },
+      external_ids: { tvdb_id: tvdbId, imdb_id: imdbId },
       seasons: seasons.map((season) => ({ season_number: season.seasonNumber })),
     }),
     Date.now(),
@@ -2078,6 +2078,28 @@ test("a native id from an earlier play is re-checked before it backs a next-up c
   const embyDown = await build(lookup({}, ["emby"]));
   assert.deepEqual(card(embyDown)?.provider_items, { emby: ["dead-emby-11221"] },
     "an unanswered provider is not evidence the item is gone");
+});
+
+test("verified series and season IDs correct a series-keyed Dead City card without skipping the gap", async () => {
+  const title = "The Walking Dead: Dead City";
+  seedShowMetadata({ tmdbId: "194583", tvdbId: "417549", imdbId: "tt18546730", title, seasonNumber: 1,
+    episodes: [{ number: 1, id: 9045271, seriesId: 417549, aired: "2023-06-18" },
+      { number: 2, id: 9045272, seriesId: 417549, aired: "2023-06-25" }] });
+  for (const episode of [1, 2]) {
+    insertWatchRecordSync({ title: title + " - S01E0" + episode, show_title: title, media_type: "episode",
+      season: 1, episode, show_tmdb_id: "194583", show_tvdb_id: "417549", show_imdb_id: "tt33480035",
+      imdb_id: "tt33480035", tvdb_id: "10803216", source: "manual",
+      watched_at: "2026-08-02T11:00:00.000Z", sync_action: episode === 1 ? "unwatched" : "watched" });
+  }
+  const projection = await buildUpNextProjection({
+    shows: [{ id: "tmdb:194583", title, tmdb_id: "194583", tvdb_id: "417549", imdb_id: "tt33480035",
+      episode_count: 2, latest_watched_at: "2026-08-02T11:00:00.000Z" }],
+    progressRows: [], playstateRows: [], providerItems: [], resolveProviderItems: async () => ({ plex: ["4133"] }),
+  });
+  const card = projection.items.find(row => row.show_tmdb_id === "194583");
+  assert.equal(card?.episode, 1);
+  assert.equal(card.show_imdb_id, "tt18546730");
+  assert.equal(card.episode_tvdb_id, "9045271");
 });
 
 test("provider Up Next cannot jump past the first unwatched detail-page episode", async () => {

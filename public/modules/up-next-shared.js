@@ -475,7 +475,17 @@ export function upNextCardCuesHtml(entry = {}, manualShows = state.upNextManualS
     .join("")}</div>`;
 }
 
-const SYNC_PROVIDER_NAMES = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
+const SYNC_PROVIDER_NAMES = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
+const RAIL_OUTCOME_LABELS = {
+  matched: "Matched",
+  corrected: "Corrected",
+  protected: "Protected",
+  unavailable: "Unavailable",
+  unsupported: "Unsupported",
+  conflict: "Conflict",
+  failed: "Failed",
+  unverified: "Unverified",
+};
 
 function syncProviderLabels(providers = []) {
   const seen = new Set();
@@ -555,16 +565,22 @@ export function upNextSyncButtonState({
     : (Array.isArray(syncStatus?.mirrorHides) ? syncStatus.mirrorHides : []);
   const hideLog = hides.slice(0, 10).map(({ provider, title, reason, status, at }) => {
     const app = provider === "plex" ? "Plex" : provider === "emby" ? "Emby" : provider;
-    const outcome = status === "hidden" ? "Hidden (play to restore)" : status === "skipped" ? "Skipped" : "Failed";
+    const outcome = status === "hidden" ? "Hidden (play to restore)" : status === "skipped" ? "Skipped" : status === "unverified" ? "Unverified" : "Failed";
     const when = Number(at) > 0 ? ` · ${formatUpNextRelativeTime(at, now)}` : "";
     return `${app} · ${title} · ${reason} · ${outcome}${when}`;
   });
   const outcomes = (Array.isArray(syncStatus?.railOutcomes) ? syncStatus.railOutcomes : [])
-    .filter((entry) => entry.status === "skipped" || entry.status === "failed");
-  const outcomeLog = outcomes.slice(0, 20).map(({ provider, title, reason, status: outcome }) =>
-    `${SYNC_PROVIDER_NAMES[provider] || provider} · ${title} · ${outcome === "failed" ? "Failed" : "Skipped"}${reason ? `: ${reason}` : ""}`);
+    .filter((entry) => entry.status === "skipped" || entry.status === "failed" || entry.status === "unverified");
+  const outcomeLog = outcomes.slice(0, 20).map(({ provider, title, reason, status: legacyStatus, outcome }) => {
+    const label = RAIL_OUTCOME_LABELS[String(outcome || "").toLowerCase()]
+      || (legacyStatus === "failed" ? "Failed" : legacyStatus === "unverified" ? "Unverified" : "Skipped");
+    return `${SYNC_PROVIDER_NAMES[provider] || provider} · ${title} · ${label}${reason ? `: ${reason}` : ""}`;
+  });
   if (outcomes.length > 20) outcomeLog.push(`${outcomes.length - 20} more outcomes available in sync status.`);
-  const baseTitle = ["Push Plekt Up Next to Plex, Emby, and Jellyfin", ...outcomeLog, ...hideLog].join("\n");
+  const orderNotes = Object.entries(syncStatus?.railReport?.providers || {})
+    .filter(([, entry]) => entry?.order?.checked && ["unsupported", "failed"].includes(entry.order.outcome) && entry.order.out_of_order_count > 0)
+    .map(([provider, entry]) => `${SYNC_PROVIDER_NAMES[provider] || provider} order: ${entry.order.reason}`);
+  const baseTitle = ["Push Plekt Up Next to Plex, Emby, and Jellyfin", ...outcomeLog, ...orderNotes, ...hideLog].join("\n");
   const status = syncStatus && typeof syncStatus === "object" && Number(syncStatus.at) > 0
     ? String(syncStatus.status || "idle")
     : "idle";

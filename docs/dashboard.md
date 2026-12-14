@@ -277,13 +277,43 @@ update, preserving its play count, watched flag, and resume position. Genuine pa
 never overwritten, and an item that is already part-watched is already on its provider's rail by
 that position alone. For Plex and Emby the refresh first reads that account's Continue Watching
 feed and skips the unwatch/watch toggle when the target is already listed, so the predecessor's
-last-watched time is not reset on every sync. If the feed cannot be read the refresh runs as
-before, and an item whose rail order needs mirroring is still refreshed. Jellyfin is unchanged.
+last-watched time is not reset on every sync. If the feed cannot be read, Plekt skips the refresh.
+An enabled Mirror can still reorder a listed episode after a successful read.
+
+Plekt checks the target and preceding episode across the returned library copies. Conflicting
+episode IDs, watched-state differences or genuine playback progress can block the refresh.
+Use Full Sync to review watched-state differences. When a library lookup is deferred or fails,
+a previous missing result still applies until the library changes or a fresh lookup finds a copy.
+When TMDB and TVDB agree on the series and season data identifies the episode, Plekt can correct
+a conflicting series IMDb ID and use the episode's TVDB ID on the card without editing history.
 
 Automatic pushes read the shared server snapshot, waiting for its deduplicated rebuild when
 history or queue state changes, instead of building a separate projection. Within each build,
 the watched and unwatched passes share row-state results, and both local queue passes share
 show-detail reads from the same episode snapshot.
+
+After any write (rail refresh, Mirror reorder/hide, resume write, or legacy seed cleanup), Plekt
+re-reads the provider's strict native feed (`upNextRailVerify.js`, without section-scan or
+`IsResumable` fallbacks) and verifies membership, hides, duplicate copies, and relative display
+order independently. Both `POST /api/up-next/sync` and the read-only `GET /api/up-next/report`
+endpoint (which compares Plekt against Plex, Emby, Jellyfin, and Silo with zero writes) build a
+reconciled report (`upNextRailReport.js`) that separates **episode membership** from **display
+order**, records expected vs observed values, affected native copies, action, and reason, and
+assigns every check one of eight outcomes:
+
+| Outcome | Meaning |
+| --- | --- |
+| **Matched** | Fresh evidence confirms the expected result without a change (including duplicate copies on the rail and intentional exclusions already absent on a server). |
+| **Corrected** | Fresh post-write readback confirms the rail refresh, Mirror hide, Mirror reorder, or resume update. |
+| **Protected** | Genuine playback progress on the item, target copy, or predecessor was left untouched. |
+| **Unavailable** | The selected library cleanly lacks the episode (a failed fetch never implies unavailable). |
+| **Unsupported** | A confirmed provider limitation prevents the change (such as no watched predecessor for `S01E01`, an earlier unwatched mid-season episode, a new-season boundary whose prior finale is missing or unwatched on that server, a rewatch `New episode` card beside an active rewatch, Mirror turned off for display order/hides, Jellyfin independent hides, or Silo's self-calculated rail). |
+| **Conflict** | Identity or playback evidence disagrees (conflicting copy IDs/numbering, a watched copy, another episode shown on the native rail past a gap, or later seasons watched in Plekt beyond that server's library). |
+| **Failed** | A write failed or fresh readback contradicted the intended membership, hide, or Mirror order. |
+| **Unverified** | Reliable evidence is missing, truncated, stale, or superseded (failed feed/lookup fetches stay `Unverified`, never `Unavailable`). |
+
+An order-only difference (for example when Mirror is off or Silo sorts its own rail) leaves
+membership outcomes intact and is reported separately in the order section and sync tooltip.
 
 The default push forwards known positive resume checkpoints and leaves app-only items in place.
 Turn on **Mirror** for each app in **Settings → Sync → Sync Tuning** to preview the visible

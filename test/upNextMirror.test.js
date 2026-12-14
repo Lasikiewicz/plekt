@@ -43,6 +43,9 @@ test("Mirror protects recent and unknown items, genuine progress and dual-lane r
   };
   assert.deepEqual(planUpNextMirrorHides(options), [{ providerItemId: "123-1", title: dismissed.title, reason: "Dismissed" }]);
   assert.deepEqual(planUpNextMirrorHides({ ...options, provider: "jellyfin" }), []);
+  const resumed = { ...dismissed, position_ms: 90000, playback_position_known: true };
+  assert.deepEqual(planUpNextMirrorHides({ ...options, visible: [resumed],
+    prior: [{ ...resumed, observed_at: now - 60 * 60_000 }] }), []);
   assert.deepEqual(planUpNextMirrorHides({ ...options, builtAt: now - 2 * 60 * 60_000 }), []);
 });
 
@@ -305,6 +308,7 @@ test("Jellyfin date-only Mirror restamp records 10-minute nudge and played-mark 
 test("Mirror off performs zero hides, preview matches executed hides, partial feed suppresses hides, and stale-aborted hides exclude provider from pushedProviders", async () => {
   const prevFetch = globalThis.fetch;
   const hideCalls = [];
+  let hiddenInEmby = false;
   let failEmbyNextUp = false;
   const matureAt = Date.now() - 60 * 60_000;
 
@@ -348,6 +352,7 @@ test("Mirror off performs zero hides, preview matches executed hides, partial fe
     const method = String(options.method || "GET").toUpperCase();
     if (method === "POST" && url.pathname.includes("/HideFromResume")) {
       hideCalls.push(url.pathname);
+      hiddenInEmby = true;
       return new Response(null, { status: 204 });
     }
     if (url.pathname.includes("/Shows/NextUp")) {
@@ -355,7 +360,7 @@ test("Mirror off performs zero hides, preview matches executed hides, partial fe
       return new Response(JSON.stringify({ Items: [] }), { status: 200, headers: { "content-type": "application/json" } });
     }
     if (url.pathname.includes("/Items/Resume") || url.searchParams.get("Filters") === "IsResumable") {
-      return new Response(JSON.stringify({ Items: [embyResumeItem] }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ Items: hiddenInEmby ? [] : [embyResumeItem] }), { status: 200, headers: { "content-type": "application/json" } });
     }
     if (url.pathname.includes("/Items/emby-series-hide") || url.searchParams.get("Ids")?.includes("emby-series-hide")) {
       return new Response(JSON.stringify({ Items: [{ Id: "emby-series-hide", Type: "Series", Name: "Hide Fixture Show", ProviderIds: { Tvdb: "91901" } }], Id: "emby-series-hide", Type: "Series", Name: "Hide Fixture Show", ProviderIds: { Tvdb: "91901" } }), { status: 200, headers: { "content-type": "application/json" } });
@@ -450,6 +455,9 @@ test("Plex and Emby rail restamps prime played, unplayed-flag, and rail-refresh 
     const url = new URL(String(input));
     const method = String(options.method || "GET").toUpperCase();
     if (url.hostname === "plex-echo.test") {
+      if (url.pathname === "/hubs/continueWatching") {
+        return Response.json({ MediaContainer: { Hub: [{ Metadata: [] }] } });
+      }
       if (url.pathname === "/library/all") {
         return new Response(JSON.stringify({
           MediaContainer: {

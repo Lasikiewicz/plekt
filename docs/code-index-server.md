@@ -58,6 +58,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncWizard.js`: handleSyncWizard
 - `tautulli.js`: handleTautulli
 - `trackerAuth.js`: handleTrackerAuth, handleTrackerConnections
+- `upNextReport.js`: compareUpNextLocalRails, handleUpNextReport
 - `userSetup.js`: handleUserSetup, isUserSetupPath, serverAddress, userMediaServers
 - `userSetupSilo.js`: removeSiloHouseholdConnection, saveSiloHouseholdConnection, verifySiloHouseholdLink
 - `users.js`: handleUserManage, handleUserPassword, handleUsers, listUserAccounts, resolveLandingPathForUser
@@ -349,7 +350,10 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upNextMirror.js`: applyUpNextMirrorHides, checkUpNextMirrorEnable, commitUpNextMirrorEnable, createUpNextDestinationCheck, finishedMirrorShows and 5 more
 - `upNextProviderSync.js`: planUpNextProviderSync, refreshProviderRail, refreshUpNextProviderFeeds, syncUpNextToProviders
 - `upNextPushFailures.js`: classifyUpNextPush
+- `upNextRailCopies.js`: checkRailCopies
+- `upNextRailReport.js`: UP_NEXT_RAIL_OUTCOMES, UP_NEXT_RAIL_OUTCOME_LABELS, buildProviderRailReport, buildUpNextRailReport
 - `upNextRailSeed.js`: clearLegacyUpNextRailSeed, clearLegacyUpNextRailSeeds
+- `upNextRailVerify.js`: isPlektPrimaryUpNextFeed, providerHadAttemptedRailChanges, readNativeRailSnapshot, verifyProviderRail
 - `upNextRemovalCorroboration.js`: corroborateRemovalCandidates, extractSnapshotItemMeta
 - `upNextRemovalPropagation.js`: applyConfirmedContinueWatchingRemoval, cancelRemovalJobsForDismissal, enumerateRemovalTargetConnections, guardPlaybackProgressAgainstDismissal, hideUpNextAcrossAllConnections and 4 more
 - `upNextRemovalScan.js`: createUpNextRemovalSnapshotRecorder, fetchWithUpNextRemovalSnapshot

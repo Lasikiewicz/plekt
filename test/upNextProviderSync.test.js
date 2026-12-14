@@ -804,6 +804,32 @@ test("duplicate target versions are not treated as earlier episodes", async (t) 
   const result = await run();
   assert.equal(result.refreshed_count, 1);
   assert.equal(result.failed_count, 0);
+  assert.deepEqual(result.results[0].target_item_ids.sort(), ["rail-duplicate-target-e2", "rail-duplicate-target-e2-4k"]);
+});
+
+for (const [label, patch, reason] of [
+  ["watched target", { UserData: { Played: true } }, /Full Sync/],
+  ["resuming target", { UserData: { Played: false, PlaybackPositionTicks: 900000000 } }, /resume/],
+  ["conflicting episode", { ProviderIds: { Tvdb: "999" } }, /IDs/],
+  ["resuming predecessor", { UserData: { Played: true, PlaybackPositionTicks: 900000000 } }, /resume/],
+]) {
+  test(`a second copy with a ${label} stops rail writes`, async t => {
+    const { episodes, run, calls } = unwatchRaceFixture(t, label.replaceAll(" ", "-"));
+    episodes[1].ProviderIds = { Tvdb: "123" };
+    episodes.push({ ...episodes[label.includes("predecessor") ? 0 : 1], Id: "other-copy", ...patch });
+    const result = await run();
+    assert.equal(result.refreshed_count, 0);
+    assert.match(result.results[0].reason, reason);
+    assert.ok(calls.every(call => call.method === "GET"));
+  });
+}
+
+test("a stale direct link to a different episode cannot nudge a rail", async t => {
+  const { episodes, run, calls } = unwatchRaceFixture(t, "wrong-coordinate");
+  episodes[1].IndexNumber = 3;
+  const result = await run();
+  assert.match(result.results[0].reason, /numbering/);
+  assert.ok(calls.every(call => call.method === "GET"));
 });
 
 test("an unwatched copy of the predecessor still blocks a season boundary refresh", async (t) => {

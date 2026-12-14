@@ -58,6 +58,7 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `trackerAuth.js`, `simklAuth.js` | Administrator browser-session/same-origin tracker authorization, status/settings/disconnect, explicit user checks and full-sync routes. Simkl AUTH V2 stores encrypted credentials and paced device flows; its full sync permits compare/import only. |
 | `liveUpdates.js` | Authenticated streaming endpoint that emits shared history, Up Next-cache, and Discover-cache version changes so open pages refresh as local state or feed snapshots change. The history version it reports is the sum of the watch-history and resume-position generations, so a page still sees a resume position move even though that write no longer invalidates any derived cache. |
 | `onboarding.js` | Guided-setup API: aggregated `/api/setup/status`, step/acknowledgement persistence, background-import start/cancel, completion, restart, and checklist dismissal. |
+| `upNextReport.js` | Admin-only `GET /api/up-next/report` read-only cross-app comparison (Plex, Emby, Jellyfin, and Silo) with zero provider writes. |
 
 ## `server/src/utils/`
 
@@ -108,6 +109,9 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `upNextAutoSync.js` | Queues coalesced, durable worker pushes when the unified Up Next projection changes, fingerprints the last successful queue, and reruns once when a queue mutation lands during a push. The persisted sync status lists `railFailedProviders` (provider plus short reason) and counts a provider with no succeeded feed as unreachable; `upNextPushFailures.js` logs one `[up-next] <provider> was not pushed: <reason>` warning per provider left out of `pushedProviders`. |
 | `upNextLibraryLookup.js` | Shared Up Next media-descriptor builder and cached Plex/Emby/Jellyfin library resolution. Lets the projection prove an unwatched next episode exists in a real library, and lets the authoritative push resolve the item it needs to add. |
 | `upNextRailSeed.js` | Clear-only compatibility migration for 6%-of-runtime positions written by older builds. Current Up Next pushes refresh Plex Continue Watching, Emby Continue Watching (Resume), and Jellyfin Next Up from verified watched predecessors without writing synthetic progress. |
+| `upNextRailCopies.js` | Verifies duplicate native copies of target and predecessor episodes for conflicting IDs, numbering, watched state, and resume progress before a rail refresh. |
+| `upNextRailVerify.js` | Strict post-write native rail readback (`readNativeRailSnapshot`) and independent verification (`verifyProviderRail`) of membership, Mirror hides, duplicate copies, relative order, and unverified states. |
+| `upNextRailReport.js` | Reconciled Up Next rail consistency report (`buildUpNextRailReport`, `buildProviderRailReport`) separating episode membership from display order, assigning one of eight canonical outcomes per check, and explaining intentional exclusions, earlier unwatched episodes, and new-season rules. |
 | `providerItemIds.js` | Resolves a media object's native ids for one provider, refusing a bare `provider_item_id` that belongs to a different one. Prevents an outbound write landing on an unrelated title. |
 | `upNextDismissals.js` | Server-side Up Next dismissals: alias plus coordinate identity, projection filter, and restore. Replaces the browser-local map; see `docs/decisions.md` entry 23. |
 | `upNextRemovalSnapshots.js` | Stores per-connection Continue Watching snapshot generations and continuity for detecting native removals. |

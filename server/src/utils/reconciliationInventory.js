@@ -4,8 +4,8 @@
 //
 // onCheckpoint({ connectionId, provider, feed, libraryId, cursorIn, cursorOut,
 // count }) is awaited after every page so a wizard can persist scan progress.
-// Resume positions are not consumed here.
-export async function collectReconciliationInventory({ connections, adapters, isCancelled = async () => false, onCheckpoint = null, resumePage = null }) {
+// Capture timestamped positions for comparison without inferring clears.
+export async function collectReconciliationInventory({ connections, adapters, isCancelled = async () => false, onCheckpoint = null, resumePage = null, log }) {
   const inventories = [];
   const errors = [];
   for (const connection of connections) {
@@ -27,7 +27,7 @@ export async function collectReconciliationInventory({ connections, adapters, is
       // resumePage({ connectionId, provider, feed, libraryId, ... }) returns a stored raw
       // page (replayed through the provider's normal checks) or null to fetch it.
       const resumeHook = (feed) => (typeof resumePage === "function" ? (info) => resumePage({ connectionId, provider, feed, ...info }) : undefined);
-      const played = await adapter.fetchPlayed(connection, { libraryIds, isCancelled, onPage: pageHook("played"), resumePage: resumeHook("played") });
+      const played = await adapter.fetchPlayed(connection, { libraryIds, isCancelled, log, onPage: pageHook("played"), resumePage: resumeHook("played") });
       if (await isCancelled()) throw new Error("Reconciliation inventory cancelled");
       const unplayed = await adapter.fetchUnplayed(connection, { libraryIds, isCancelled, onPage: pageHook("unplayed"), resumePage: resumeHook("unplayed") });
       if (!Array.isArray(played) || !Array.isArray(unplayed)) throw new Error("Inventory feed is incomplete");

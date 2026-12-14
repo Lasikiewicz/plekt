@@ -283,6 +283,13 @@ test("library answers survive a module reload, and a never-asked key stays unans
     for (let n = 1; n <= 32; n += 1) await lookup(episode(n));
     const unasked = await lookup(episode(33), { detailed: true });
     assert.deepEqual(unasked, { providerItems: {}, unanswered: ["jellyfin"] });
+    const deferred = [];
+    const force = reloaded.createUpNextLibraryLookup(config, { refreshMisses: true, deferred });
+    for (let n = 1; n <= 32; n += 1) await force(episode(n));
+    assert.deepEqual(await force(rememberedEpisode, { detailed: true }), { providerItems: {}, unanswered: [] },
+      "a forced refresh beyond budget cannot revive a missing history link");
+    assert.equal(deferred.at(-1).candidate, rememberedEpisode);
+    assert.deepEqual(await force(episode(33), { detailed: true }), { providerItems: {}, unanswered: ["jellyfin"] });
     reloaded.clearUpNextLibraryLookupCache();
   } finally {
     globalThis.fetch = originalFetch;

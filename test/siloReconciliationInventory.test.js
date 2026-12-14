@@ -4,10 +4,83 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plekt-silo-reconciliation-");
 const { createSiloReconciliationAdapter } = await import("../server/src/utils/siloReconciliationInventory.js");
 const { fetchSiloPaged } = await import("../server/src/utils/siloClient.js");
+const { fetchSiloCatalogItemDetail } = await import("../server/src/utils/siloSyncClient.js");
 
 const detailStub = async ({ contentId }) => ({ item: { versions: [{ file_id: `file-${contentId}` }] }, notFound: false });
 const connection = { connectionId: "silo-test", config: { baseUrl: "https://example.test", apiKey: "test", profileId: "profile" } };
 const options = { libraryIds: ["movies", "tv"], isCancelled: async () => false };
+
+test("a Silo detail body timeout reaches the retry handler", async () => {
+  const timeout = Object.assign(new Error("body timeout"), { code: "UPSTREAM_TIMEOUT" });
+  await assert.rejects(fetchSiloCatalogItemDetail({
+    baseUrl: "http://127.0.0.1:8090", apiKey: "test", contentId: "a",
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => { throw timeout; } }),
+  }), error => error === timeout);
+});
+
+test("Silo rejects a truncated progress feed and never retries a cancelled detail", async () => {
+  const fetchPaged = async () => ({ items: [{ id: "a", type: "movie", played: false }] });
+  const incomplete = createSiloReconciliationAdapter({
+    fetchPaged, fetchDetail: detailStub, fetchProgress: async () => ({ truncated: true, items: [] }),
+  });
+  await assert.rejects(incomplete.fetchPlayed(connection, options), /progress feed is incomplete/);
+  let attempts = 0;
+  const cancelled = createSiloReconciliationAdapter({
+    fetchPaged, fetchDetail: async () => {
+      attempts++;
+      throw Object.assign(new Error("timeout"), { code: "UPSTREAM_TIMEOUT" });
+    },
+  });
+  await assert.rejects(cancelled.fetchPlayed(connection, { ...options, isCancelled: () => attempts > 0 }), /cancelled/);
+  assert.equal(attempts, 1);
+});
+
+test("Silo retries just the timed-out detail and identifies persistent failures", async () => {
+  const reads = [];
+  const adapter = createSiloReconciliationAdapter({
+    fetchPaged: async () => ({ items: ["a", "b"].map(id => ({ id, type: "movie", played: false })) }),
+    fetchDetail: async request => {
+      assert.equal(request.timeoutMs, 30000);
+      reads.push(request.contentId);
+      if (request.contentId === "b") throw Object.assign(new Error("timeout"), { code: "UPSTREAM_TIMEOUT" });
+      return detailStub(request);
+    },
+  });
+  const messages = [];
+  await assert.rejects(adapter.fetchPlayed(connection, { ...options, log: msg => messages.push(msg) }), /library movies item b .*attempt 2.*timeout/);
+  assert.deepEqual(messages, ["Retrying Silo library movies item b after UPSTREAM_TIMEOUT"]);
+  assert.deepEqual(reads, ["a", "b", "b"]);
+});
+
+test("Silo recovers a slow detail and joins timestamped seconds by exact profile library and item", async () => {
+  let attempts = 0;
+  const adapter = createSiloReconciliationAdapter({
+    fetchPaged: async (_url, _key, { path }) => {
+      if (path.endsWith("/catalog")) return { items: [{ id: "show", type: "series" }] };
+      if (path.endsWith("/seasons")) return { items: [{ season_number: 14 }] };
+      return { items: [{ id: "oak", episode_number: 3 }, { id: "other", episode_number: 4 }] };
+    },
+    fetchDetail: async () => {
+      if (++attempts === 1) throw Object.assign(new Error("timeout"), { code: "UPSTREAM_TIMEOUT" });
+      return { item: { user_state: { played: false }, user_data: { position_seconds: 286 } } };
+    },
+    fetchProgress: async ({ profileId, libraryId }) => {
+      assert.equal(profileId, "profile");
+      assert.equal(libraryId, "tv");
+      return { items: [
+        { media_item_id: "oak", position_seconds: 286, updated_at: "2026-12-11T15:57:24Z" },
+        { media_item_id: "other", position_seconds: 123 },
+        { media_item_id: "foreign", position_seconds: 1, updated_at: "2026-12-12T00:00:00Z" },
+      ] };
+    },
+  });
+  await adapter.fetchPlayed(connection, { ...options, libraryIds: ["tv"] });
+  const rows = await adapter.fetchUnplayed(connection);
+  assert.equal(attempts, 3);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0].progress, { positionMs: 286000, updatedAt: Date.parse("2026-12-11T15:57:24Z") });
+  assert.equal(rows[1].progress, undefined);
+});
 
 test("cancelling a Silo preview stops the next movie detail request", async () => {
   const reads = [];

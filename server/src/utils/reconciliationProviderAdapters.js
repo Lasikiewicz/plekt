@@ -4,6 +4,7 @@ import { fetchJellyfinLibraryItems, fetchJellyfinWatchedItems } from "./jellyfin
 import { normalizeProviderIds, parsePlexGuids } from "./parsers.js";
 import { resolveSeriesIds } from "./seriesIdentity.js";
 import { createSiloReconciliationAdapter } from "./siloReconciliationInventory.js";
+import { fetchAllSiloProgress } from "./siloSyncClient.js";
 
 // Each invocation is connection scoped. The watched/unwatched feeds are both
 // paginated by the provider clients; these adapters never infer absence from a
@@ -70,6 +71,6 @@ export function createReconciliationProviderAdapters({ fetchPlexMetadata = fetch
     },
     emby: embyLike("emby", fetchEmbyWatchedItems, fetchEmbyLibraryItems),
     jellyfin: embyLike("jellyfin", fetchJellyfinWatchedItems, fetchJellyfinLibraryItems),
-    silo: createSiloReconciliationAdapter(),
+    silo: createSiloReconciliationAdapter({ fetchProgress: fetchAllSiloProgress }),
   };
 }

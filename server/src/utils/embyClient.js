@@ -827,8 +827,10 @@ export async function fetchEmbySeriesEpisodes(config, media) {
 
   // Callers use this API to inspect mutable UserData, so only the stable
   // native series identity is reused; episode state is always fetched fresh.
-  const episodeGroups = await Promise.all(series.map((item) => fetchEmbyEpisodes(config, item.Id, media).catch(() => [])));
-  return episodeGroups.flat();
+  const settled = await Promise.allSettled(series.map((item) => fetchEmbyEpisodes(config, item.Id, media)));
+  const episodes = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+  if (!episodes.length && settled.every((result) => result.status === "rejected")) throw settled[0].reason;
+  return episodes;
 }
 
 // Mark played (with `playedAt` as DatePlayed, dropped if the server rejects it) or unplayed by native Id.
@@ -998,7 +1000,7 @@ export async function countEmbyWatchedItems(config, { libraryIds } = {}) {
   return total;
 }
 
-export async function fetchEmbyResumableItems(config, { limit = 0, onNativeSnapshot } = {}) {
+export async function fetchEmbyResumableItems(config, { limit = 0, onNativeSnapshot, strictNative = false } = {}) {
   requireEmbyConfig(config);
   const enforced = embyLibraryEnforced(config);
   if (enforced && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) return [];
@@ -1041,8 +1043,12 @@ export async function fetchEmbyResumableItems(config, { limit = 0, onNativeSnaps
 
   let rawSnapshot = null;
   let snapshotEmitted = false;
-  const captureSnapshot = typeof onNativeSnapshot === "function"
-    ? (snapshot) => { rawSnapshot = snapshot; }
+  let explicitIncomplete = false;
+  const captureSnapshot = typeof onNativeSnapshot === "function" || strictNative
+    ? (snapshot) => {
+      rawSnapshot = snapshot;
+      if (snapshot && snapshot.complete === false && snapshot.items?.length) explicitIncomplete = false;
+    }
     : null;
   const emitNativeSnapshot = async (items, complete) => {
     if (typeof onNativeSnapshot !== "function" || snapshotEmitted) return;
@@ -1052,16 +1058,34 @@ export async function fetchEmbyResumableItems(config, { limit = 0, onNativeSnaps
 
   let native;
   try {
-    native = await fetchPagedFeed(config, buildNativeResumeUrl, limit, { onSnapshot: captureSnapshot });
+    native = await fetchPagedFeed(config, buildNativeResumeUrl, limit, {
+      onSnapshot: captureSnapshot,
+      onPage: strictNative ? ({ raw, cursorOut, total }) => {
+        if (Number.isSafeInteger(total) && cursorOut < total && (!Array.isArray(raw?.Items) || !raw.Items.length)) {
+          explicitIncomplete = true;
+        }
+        if (raw?.StartIndex !== undefined && Number.isSafeInteger(raw?.StartIndex) && raw.StartIndex < 0) {
+          explicitIncomplete = true;
+        }
+      } : null,
+    });
   } catch (error) {
     // A real auth/upstream failure must stay visible to the caller; only a
-    // missing route falls through to the legacy query.
-    if (Number(error?.status) !== 404) {
+    // missing route falls through to the legacy query unless strictNative is requested.
+    if (strictNative || Number(error?.status) !== 404) {
       if (rawSnapshot) await emitNativeSnapshot(rawSnapshot.items || [], false);
       throw error;
     }
     await emitNativeSnapshot([], false);
     return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
+  }
+  if (strictNative && (explicitIncomplete || (rawSnapshot && !rawSnapshot.complete && (native.length > 0 && rawSnapshot.items?.some((row, idx, arr) => {
+    const id = String(row?.Id ?? row?.id ?? "").trim();
+    return !id || arr.findIndex((other) => String(other?.Id ?? other?.id ?? "").trim() === id) !== idx;
+  }))))) {
+    const err = new Error("Emby Continue Watching readback was incomplete");
+    err.incomplete = true;
+    throw err;
   }
   if (native.length) {
     let filtered;
@@ -1078,6 +1102,7 @@ export async function fetchEmbyResumableItems(config, { limit = 0, onNativeSnaps
     return filtered;
   }
   await emitNativeSnapshot([], Boolean(rawSnapshot?.complete));
+  if (strictNative) return [];
   // Both queries exist on modern Emby and either one can come back empty
   // depending on the server: the generic IsResumable filter returns nothing
   // on some versions while Continue Watching is full, and on others

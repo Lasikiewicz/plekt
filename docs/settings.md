@@ -611,6 +611,12 @@ While an initial watch-state sync is running, its live progress and **Cancel ope
 
 ### Silo watch sync
 
+Full Sync allows 30 seconds per Silo item detail and retries a transient failure once
+before retrying the library. A persistent detail error identifies the library and item.
+The scan matches timestamped in-progress positions to the same profile, library and item.
+Missing progress does not clear a resume. A position found during a scan alone cannot
+reverse a watched mark.
+
 Open **Settings → Media servers → + Add Media Server → Silo** and enter the
 Silo server's base URL (for example `http://192.168.1.50:8090`) and API key.
 Use a key that can read the catalog and watch state (`catalog:read` and
@@ -648,7 +654,9 @@ and masks it in Settings. Force Sync and Initial Outward Sync use writeback only
 when it is configured, the selected library contains the item, and the
 connection role permits receiving that state.
 
-The timestamped webhook preserves source watch dates and distinct rewatches.
+The timestamped webhook can preserve source watch dates and distinct rewatches.
+If Silo skips the webhook and Plekt uses the native watched fallback, Silo records
+the current time. Confirming the watched flag alone does not verify the watch date.
 Two plays of the same title sent in the exact same second collapse into one Silo
 history row. Plekt reads back the bound profile before retrying an uncertain
 delivery. Before sending, Plekt also skips stale writes when scoped readback
@@ -1021,7 +1029,9 @@ saved values take precedence. The defaults are 90%, 60 seconds, 5 minutes, 10 se
 90 days respectively. It also includes the global **Sync Up Next to media apps** toggle, enabled
 by default, plus Up Next queue ordering. When enabled, Plekt keeps its Up Next queue in sync with
 Plex and Emby's Continue Watching and Jellyfin's Next Up (respecting each server's **Mirror
-Continue Watching / Next Up** toggle). Turning the global toggle off leaves those app lists
+Continue Watching / Next Up** toggle). Mirror aligns display order separately from episode
+membership (Jellyfin is order only; Plex and Emby can also hide dismissed, dropped, or finished
+items; Silo calculates its own Continue Watching rail). Turning the global toggle off leaves those app lists
 unchanged while Plekt's local Up Next view remains available.
 
 **Personal Rating Sync** is disabled by default and has a single on/off control, plus a

@@ -284,6 +284,7 @@ export function normalizePlatformSource(value) {
   const source = cleanString(value).toLowerCase();
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
+  if (source.startsWith("silo")) return "silo";
   return "plex";
 }
 
@@ -3475,6 +3476,7 @@ function canonicalHistorySource(value) {
   if (!source) return "";
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
+  if (source.startsWith("silo")) return "silo";
   if (source.startsWith("manual") || source.startsWith("force_sync") || source.startsWith("plembfin")) return "manual";
   return "plex";
 }
@@ -3483,7 +3485,7 @@ function dedupeHistorySources(values = []) {
   return [...new Set(values.map(canonicalHistorySource).filter(Boolean))];
 }
 
-const MEDIA_SERVER_HISTORY_SOURCES = new Set(["plex", "emby", "jellyfin"]);
+const MEDIA_SERVER_HISTORY_SOURCES = new Set(["plex", "emby", "jellyfin", "silo"]);
 
 function isMediaServerHistorySource(value) {
   const source = cleanString(value).toLowerCase();

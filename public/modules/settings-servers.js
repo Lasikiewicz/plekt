@@ -1264,7 +1264,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
             <label class="settings-modal-field settings-modal-field--checkbox">
               <span class="settings-modal-field-label">
                 <span class="settings-modal-field-title">${escapeHtml(mirrorLabel)}</span>
-                <span class="settings-field-help">${conn.provider === "jellyfin" ? "Reorders Jellyfin Next Up to match Plekt's Up Next queue without hiding items." : `Reorders ${escapeHtml(platformLabel)} Continue Watching to match Plekt's Up Next queue.`}</span>
+                <span class="settings-field-help">${conn.provider === "jellyfin" ? "Aligns Jellyfin Next Up display order with Plekt without hiding items or altering genuine resumes." : `Aligns ${escapeHtml(platformLabel)} Continue Watching display order with Plekt and can hide dismissed, dropped, or finished items without altering genuine resumes.`}</span>
               </span>
               <span class="settings-modal-field-control">
                 <input type="checkbox" data-editor-field="upNextMirror" ${mirrorChecked ? "checked" : ""} />

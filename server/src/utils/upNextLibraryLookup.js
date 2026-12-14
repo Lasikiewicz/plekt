@@ -280,7 +280,8 @@ export async function resolveUpNextProviderTargets({
         failure = target.reason || "Provider item was not resolved.";
         // A clean "not in this library" answer is final; only retry the
         // transient case, which is what a timeout looks like here.
-        lookupFailed = /timed out|timeout|failed|reset|refused/i.test(failure);
+        lookupFailed = Boolean(target?.lookupFailed)
+          || /timed out|timeout|failed|reset|refused|status \d{3}|http \d{3}|network|unreachable|econn|etimedout|eai_again|aborted/i.test(failure);
         if (!lookupFailed) break;
       } catch (error) {
         lookupFailed = true;
@@ -289,7 +290,17 @@ export async function resolveUpNextProviderTargets({
       }
     }
     if (!target?.providerItemId) {
-      outcomes[index] = { title: text(item?.title || item?.show_title || "Untitled"), status: lookupFailed ? "failed" : "skipped", reason: failure || "Provider item was not resolved." };
+      const outcome = lookupFailed
+        ? "unverified"
+        : (failure.includes("no usable media identity") ? "conflict" : "unavailable");
+      outcomes[index] = {
+        item_key: text(item?.id || item?.media_key),
+        title: text(item?.title || item?.show_title || "Untitled"),
+        status: lookupFailed ? "failed" : "skipped",
+        outcome,
+        lookup_failed: lookupFailed,
+        reason: failure || "Provider item was not resolved.",
+      };
       return;
     }
     let runtimeMs = Math.max(
@@ -571,7 +582,8 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
       const key = cacheKey(provider, config, media);
       const entry = readCache(key);
       const changedAt = Number(changes[`${provider}:${text(media.show_title || media.title).toLowerCase()}`] || 0);
-      const cached = entry && !entry.providerItemId && (refreshMisses || entry.at < changedAt) ? null : entry;
+      const priorMiss = entry && !entry.providerItemId && entry.at >= changedAt;
+      const cached = entry && !entry.providerItemId && (!priorMiss || refreshMisses) ? null : entry;
       if (cached && !cached.stale) {
         if (stats) stats.itemCached = (stats.itemCached || 0) + 1;
         if (cached.providerItemId) providerItems[provider] = [cached.providerItemId];
@@ -582,7 +594,7 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
       const useRemembered = () => {
         const remembered = rememberedAnswer(key);
         if (remembered) providerItems[provider] = [remembered];
-        unanswered.push(provider);
+        if (!priorMiss) unanswered.push(provider);
       };
       if (providerInOutage(provider, config)) {
         useRemembered();
@@ -599,7 +611,9 @@ export function createUpNextLibraryLookup(config = {}, { stats = null, deferred 
       if (budget <= 0) {
         if (stats) stats.itemOverBudget = (stats.itemOverBudget || 0) + 1;
         if (deferred) deferred.push({ candidate, provider });
-        unanswered.push(provider);
+        // Forced refresh must not resurrect an old playback link while its
+        // scoped library miss is waiting for a background recheck.
+        if (!priorMiss) unanswered.push(provider);
         continue;
       }
       budget -= 1;
@@ -658,7 +672,7 @@ export function topUpUpNextLibraryLookups(config = {}, deferred = [], {
     try {
       for (let start = 0; start < entries.length; start += MAX_LOOKUPS_PER_BUILD) {
         if (start > 0 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
-        const lookup = createUpNextLibraryLookup(config, { stats, recheck: true });
+        const lookup = createUpNextLibraryLookup(config, { stats, recheck: true, refreshMisses: true });
         if (!lookup) break;
         for (const { candidate, provider } of entries.slice(start, start + MAX_LOOKUPS_PER_BUILD)) {
           await lookup(candidate, { only: [provider] });

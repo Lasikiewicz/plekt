@@ -838,8 +838,10 @@ export async function fetchJellyfinSeriesEpisodes(config, media) {
   if (!series.length) return [];
 
   // Reuse stable native series identity but always read mutable UserData fresh.
-  const episodeGroups = await Promise.all(series.map((item) => fetchJellyfinEpisodesForSeries(config, item.Id, media).catch(() => [])));
-  return episodeGroups.flat();
+  const settled = await Promise.allSettled(series.map((item) => fetchJellyfinEpisodesForSeries(config, item.Id, media)));
+  const episodes = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+  if (!episodes.length && settled.every((result) => result.status === "rejected")) throw settled[0].reason;
+  return episodes;
 }
 
 // Mark unplayed directly by native item Id, skipping the search/match step. Used by the
@@ -1114,11 +1116,15 @@ export async function fetchJellyfinResumableItems(config, { limit = 0, onNativeS
   return filterIfEnforced(await fetchPagedFeed(config, buildLegacyResumeUrl, limit));
 }
 
-export async function fetchJellyfinNextUpItems(config, { limit = 0 } = {}) {
+export async function fetchJellyfinNextUpItems(config, { limit = 0, onNativeSnapshot, strictNative = false } = {}) {
   requireJellyfinConfig(config);
   const enforced = jellyfinLibraryEnforced(config);
   if (enforced && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) return [];
   const baseUrl = trimTrailingSlash(config.baseUrl);
+  let snapshot = null;
+  let explicitTotal = null;
+  let seenCount = 0;
+  let invalidRows = false;
   const items = await fetchPagedFeed(config, (start, pageSize) => {
     const url = new URL(`${baseUrl}/Shows/NextUp`);
     url.searchParams.set("UserId", config.userId);
@@ -1128,7 +1134,24 @@ export async function fetchJellyfinNextUpItems(config, { limit = 0 } = {}) {
     url.searchParams.set("StartIndex", String(start));
     url.searchParams.set("Limit", String(pageSize));
     return url;
-  }, limit);
+  }, limit, {
+    onSnapshot: typeof onNativeSnapshot === "function" || strictNative ? (snap) => { snapshot = snap; } : null,
+    onPage: strictNative ? ({ raw }) => {
+      if (Number.isSafeInteger(raw?.TotalRecordCount)) {
+        if (explicitTotal !== null && explicitTotal !== raw.TotalRecordCount) invalidRows = true;
+        explicitTotal = raw.TotalRecordCount;
+      }
+      if (Array.isArray(raw?.Items)) seenCount += raw.Items.length;
+    } : null,
+  });
+  if (typeof onNativeSnapshot === "function" && snapshot) {
+    await onNativeSnapshot(snapshot);
+  }
+  if (strictNative && (invalidRows || (explicitTotal !== null && (!snapshot?.complete || seenCount !== explicitTotal || items.length !== explicitTotal)))) {
+    const err = new Error("Jellyfin Next Up readback was incomplete");
+    err.incomplete = true;
+    throw err;
+  }
   return enforced ? (await filterAuthorizedTargetItems("jellyfin", config, items, { lane: "sync" })).allowed : items;
 }
 
