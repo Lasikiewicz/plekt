@@ -51,6 +51,16 @@ function developBuildVersion(developBuild) {
   return buildVersion(releaseVersion, alphaBuild, developBuild);
 }
 
+// Correct superseded wording in committed release bullets on every rebuild.
+// Exact matches leave future feature announcements and published manifests alone.
+const reviewedDetails = new Map([
+  ["Full Sync adds only the plays Trakt and Simkl are missing, never removes history, and reports plays Simkl declines",null],
+  ["Held Simkl updates that Simkl does not show are sent again in bulk after a full Simkl read confirms they are missing; if that read fails they stay held","Ordinary unsent Simkl updates can return to the queue after a complete read confirms absence. Inconclusive reads stay on hold"],
+  ["The onboarding initial sync writes to servers and trackers the same careful way as Full Sync: one item at a time with a recheck and readback, held items reported and never sent, and nothing removed, unwatched or re-dated","Initial sync rechecks missing watches and reports held titles without removing existing history"],
+  ["Up Next, ratings sync, Simkl status and drop checks, Trakt rating sends, Library Force Sync, Full Sync grouping, initial sync matching and playlist sync run many times faster on large libraries","Large libraries use less repeated work when grouping Full Sync items and planning updates"],
+  ["Report separate membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons via GET /api/up-next/report, Up Next sync status, README, and in-app help","Report separate Up Next membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons in Up Next sync status and help"],
+]);
+
 // Pure and exported for testing: given the full set of commits between the
 // reset anchor and HEAD, builds the single consolidated entry, or returns
 // null when there is nothing user-facing to report (the caller then leaves
@@ -81,7 +91,7 @@ export function buildDevelopEntry({ commits, headCommit, date, author, nextBuild
         : [formatChangelogMessage(String(commit.message || "").split(/\r?\n/, 1)[0])]));
     }
   }
-  details = dedupeChangelogDetails(details);
+  details = dedupeChangelogDetails(details.map(detail => reviewedDetails.has(detail) ? reviewedDetails.get(detail) : detail).filter(Boolean));
 
   // Every real commit since the reset anchor contributes its own headline -
   // not just the most recent one - so a develop entry spanning several

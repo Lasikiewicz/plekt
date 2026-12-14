@@ -398,3 +398,23 @@ test("handleChangelog returns channel metadata properly", async () => {
     process.env.BUILD_CHANNEL = prevChannel;
   }
 });
+
+test("develop notes omit the disabled Full Sync tracker stage while preserving ordinary delivery", () => {
+  const entry = buildDevelopEntry({ commits: [{ id: "c1", message: [
+    "feat: review server writes during Full Sync", "",
+    "- Full Sync adds only the plays Trakt and Simkl are missing, never removes history, and reports plays Simkl declines",
+    "- Sync Activity explains ordinary tracker retries",
+  ].join("\n") }] });
+  assert.deepEqual(entry.details, ["Sync Activity explains ordinary tracker retries"]);
+});
+
+test("develop notes rewrite internal API paths from committed Up Next bullets for alpha promotion", () => {
+  const entry = buildDevelopEntry({ commits: [{ id: "c2", message: [
+    "feat: verify and report Up Next rail consistency across media apps", "",
+    "- Report separate membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons via GET /api/up-next/report, Up Next sync status, README, and in-app help",
+  ].join("\n") }] });
+  assert.deepEqual(entry.details, [
+    "Report separate Up Next membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons in Up Next sync status and help",
+  ]);
+  assert.doesNotMatch(entry.details[0], /\/api\//);
+});
