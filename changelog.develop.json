@@ -1,21 +1,20 @@
 {
-  "version": "2.5.0.1.2",
-  "build": 2,
+  "version": "2.5.0.1.3",
+  "build": 3,
   "resetCommit": "8ea16382b2e0e93a476cd0cf93cc91454fa7061a",
-  "updatedAt": "2026-12-14T16:08:26.969Z",
+  "updatedAt": "2026-12-14T22:33:58.034Z",
   "entries": [
     {
-      "build": 2,
-      "date": "2026-12-14T16:08:26.969Z",
-      "commit": "d2d1a52b9c6f6cc235babf5fbf22a866258e57d0",
-      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages and verify and report Up Next rail consistency across media apps.",
+      "build": 3,
+      "date": "2026-12-14T22:33:58.034Z",
+      "commit": "6358c2bcb8a6c0d0fed91d28ef6089661690202f",
+      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages, verify and report Up Next rail consistency across media apps, and harden Full Sync workflow, history safety guards, and timeouts.",
       "author": "Lasikiewicz",
       "details": [
         "Full Sync scans Plex, Emby, Jellyfin and Silo libraries with checkpoints, stops on incomplete data and resumes after a restart",
         "Full Sync decisions happen on Pull in and Review: approve, hold or reject each server write, including the writes Push out will make, and Push out applies only the approved ones",
         "Full Sync pull in imports server watches Plekt lacks without re-sending them to trackers, and queues unwatch conflicts and uncertain matches to Manual Review, where reject marks that server unwatched",
         "Full Sync push out gives each server the watched state it is missing on every copy, with readback and no echo back through webhooks",
-        "Full Sync adds only the plays Trakt and Simkl are missing, never removes history, and reports plays Simkl declines",
         "The Full Sync summary lists what was written and skipped with a plain fix for each issue, and completed runs can be reopened at Review to decide open issues",
         "Identity repair, the history page, media detail pages and Silo scan pacing are updated for Full Sync",
         "Unwatching in Plekt records the unwatch as manual, so a later Plex threshold playback does not re-watch it; only a completed live session does",
@@ -23,29 +22,36 @@
         "Sync Activity is one page: a status bar, a Background checks strip, grouped Needs attention cards and a Recent activity feed with plain-English labels, inline Retry and a per-title log download",
         "Sync Activity statuses, destination results, item labels and counts show a small coloured dot with plain text instead of pills, matching Settings",
         "Held watch updates show why each title is held and when it is next checked",
-        "Held Simkl updates that Simkl does not show are sent again in bulk after a full Simkl read confirms they are missing; if that read fails they stay held",
+        "Ordinary unsent Simkl updates can return to the queue after a complete read confirms absence. Inconclusive reads stay on hold",
         "Held Simkl updates that were sent and still do not appear on Simkl are cancelled after 7 days without sending anything, and local history is kept",
         "Extra unsent Simkl duplicate copies are cleared automatically, and any remaining ones offer Clear extra copies with a confirmation",
         "Manual Watch review groups episode-order conflicts for one show into one collapsed card, and Plekt-only personal-media episode-order rows can be dismissed",
         "Resume positions use the newest position when servers disagree",
-        "The onboarding initial sync writes to servers and trackers the same careful way as Full Sync: one item at a time with a recheck and readback, held items reported and never sent, and nothing removed, unwatched or re-dated",
+        "Initial sync rechecks missing watches and reports held titles without removing existing history",
         "Setup lets you choose editable history sources without changing ongoing sync roles, review each destination, exclude blocked servers and preview missing watches when adding a server later",
         "Uncertain writes are rechecked, interrupted household imports recover, and unverified episode matches are held",
         "Silo dates are reported only when confirmed, and duplicate Plex personal media watches are prevented",
         "Signing back into an existing server does not repeat the initial transfer offer; merge and overwrite modes live under Sync tools, Advanced merge or overwrite",
         "Initial sync results show destination counts and next steps for held titles, and changing exclusions during setup stops a waiting transfer until Continue is pressed",
         "Full Emby inventory scans retry a timed-out page with a smaller batch and stop instead of treating a partial inventory as complete",
-        "Up Next, ratings sync, Simkl status and drop checks, Trakt rating sends, Library Force Sync, Full Sync grouping, initial sync matching and playlist sync run many times faster on large libraries",
+        "Large libraries use less repeated work when grouping Full Sync items and planning updates",
         "The idle playlist scheduler does not read the whole watch history every five minutes",
         "TV show pages open faster on repeat visits and still show watch changes immediately, and long shows without season posters build their episode list faster",
         "Preserve Silo watch sources and library progress timestamps in Full Sync scans and history lookups",
         "Resolve duplicate media copies, guard partial or stale feeds, and skip redundant Jellyfin rewrites when the episode is already listed",
         "Verify Plex, Emby, and Jellyfin Continue Watching / Next Up changes and Mirror hides against independent post-write rail readbacks",
-        "Report separate membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons via GET /api/up-next/report, Up Next sync status, README, and in-app help"
+        "Report separate Up Next membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons in Up Next sync status and help",
+        "Clarify Full Sync steps, Review counts, Fix Match cards, Push out status, and Summary recovery actions while keeping tracker delivery disabled",
+        "Allow reopening a completed Full Sync run at Review to resolve remaining issues without losing earlier decisions",
+        "Recheck local watch state after reading each destination during Full Sync Push out and guided migration so concurrent unwatches cannot send stale updates",
+        "Block Plex match ID writes when target IDs change, copies conflict, approvals expire, or a match lacks approved IDs, and require fresh migration review after legacy Plex credential changes",
+        "Verify held Simkl updates only after a complete unfiltered read, pause queued writes when their local watch record disappears, and verify stranded wizard holds by read-only receipts without automatic resending",
+        "Retry timed-out Emby inventory scan pages in smaller batches instead of treating incomplete scans as complete inventory, and honor per-request timeout overrides for Silo and provider scans"
       ],
       "messageFragments": [
         "Feature - Full sync wizard, unified sync activity, guided plex migration and faster sync and show pages",
-        "Feature - Verify and report Up Next rail consistency across media apps"
+        "Feature - Verify and report Up Next rail consistency across media apps",
+        "Fix - Harden Full Sync workflow, history safety guards, and timeouts"
       ]
     }
   ]
