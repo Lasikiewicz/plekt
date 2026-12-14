@@ -34,6 +34,7 @@ async function request(url, { method = "GET", body, clientId, accessToken, timeo
       page: Number(response.headers.get("x-pagination-page") || 0),
       pageCount: Number(response.headers.get("x-pagination-page-count") || 0),
       pageLimit: Number(response.headers.get("x-pagination-limit") || 0),
+      itemCount: Number(response.headers.get("x-pagination-item-count") || 0),
     };
   }
   return data;
@@ -141,6 +142,13 @@ async function fetchAllWatchedPages(type, connection, { extended = "full" } = {}
     if (result.pageCount > 0 ? page >= result.pageCount : rows.length < (result.pageLimit || limit)) return items;
   }
   throw new Error(`Trakt ${type} watched history exceeded the pagination safety limit`);
+}
+
+// One page of the watched list with its pagination headers, for readers that must prove completeness
+// themselves (the Full Sync wizard). Movies carry no season progress; shows need extended=progress.
+export function fetchTraktWatchedPage(connection, type, page, { limit = 250 } = {}) {
+  const extended = type === "shows" ? "progress" : "full";
+  return request(`${API_BASE}/sync/watched/${type}?extended=${extended}&page=${page}&limit=${limit}`, { ...connection, includePagination: true, lane: "sync" });
 }
 
 function cleanIds(ids = {}) {

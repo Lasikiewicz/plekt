@@ -43,16 +43,17 @@ test("a miss never outlives a resolved show, and survives a slow page load", () 
 });
 
 test("all three show lookup shapes consult and record the miss", () => {
+  const canonicalLookup = showSource.match(/async function fetchCanonicalShow[\s\S]*?\n}/)?.[0] || "";
+  assert.match(showSource, /fetchCanonicalShow\(\{ tmdb_id: tmdbId \}\)/);
+  assert.match(showSource, /fetchCanonicalShow\(\{ tvdb_id: tvdbId \}\)/);
+  assert.match(canonicalLookup, /cachedShowDetailMiss\(identity\)/);
+  assert.match(canonicalLookup, /rememberShowDetailMiss\(identity\)/);
   for (const guard of [
-    /cachedShowDetailMiss\(\{ tmdb_id: tmdbId \}\)/,
-    /cachedShowDetailMiss\(\{ tvdb_id: tvdbId \}\)/,
     /cachedShowDetailMiss\(\{ title: normalizedTitle \}\)/,
   ]) {
     assert.match(showSource, guard);
   }
   for (const record of [
-    /rememberShowDetailMiss\(\{ tmdb_id: tmdbId \}\)/,
-    /rememberShowDetailMiss\(\{ tvdb_id: tvdbId \}\)/,
     /rememberShowDetailMiss\(\{ title: normalizedTitle \}\)/,
   ]) {
     assert.match(showSource, record);

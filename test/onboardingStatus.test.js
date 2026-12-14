@@ -5,6 +5,7 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plekt-onboarding-status-");
 
 const { db } = await import("../server/src/db.js");
+const { saveInitialSync, readInitialSync } = await import("../server/src/utils/initialSyncStore.js");
 const { AUTH } = await import("../server/src/appConfig.js");
 const { handleSetupStatus, handleSetupStep } = await import("../server/src/routes/onboarding.js");
 const { saveOnboardingState, getOnboardingState } = await import("../server/src/utils/onboardingStore.js");
@@ -30,10 +31,38 @@ async function request(handler, { method = "GET", body = {}, authenticated = tru
 }
 
 beforeEach(() => {
-  db.prepare("DELETE FROM settings WHERE id = 'onboarding'").run();
+  db.prepare("DELETE FROM settings WHERE id IN ('onboarding','initial-outward-sync')").run();
   db.prepare("DELETE FROM tracker_connections").run();
   db.prepare("DELETE FROM tracker_item_state").run();
   saveOnboardingState({ accountClaimed: true, runState: "in_progress", currentStep: "trackers" });
+});
+
+test("migration choices persist through steps and stale destination reviews stop before arming", async () => {
+  saveOnboardingState({ initialSyncEligible: true });
+  const migration = { goal: "migrate", imports: { primary: true, secondary: false }, excluded: ["server:primary"] };
+  await request(handleSetupStep, { method: "POST", body: { migration } });
+  await request(handleSetupStep, { method: "POST", body: { currentStep: "imports" } });
+  const { payload } = await request(handleSetupStatus);
+  assert.deepEqual(payload.onboarding.acknowledgements.migration, migration);
+  assert.ok(payload.migrationReview.revision);
+  const stale = await request(handleSetupStep, { method: "POST", body: { startInitialSync: true, revision: "old" } });
+  assert.equal(stale.status, 409);
+  assert.match(stale.payload.error, /changed/);
+  assert.equal(getOnboardingState().pushSync.status, "not_started");
+});
+
+test("changing exclusions stops a waiting job before the next Continue", async () => {
+  saveOnboardingState({ initialSyncEligible: true, currentStep: "imports" });
+  saveInitialSync({ id: "old", status: "waiting", destinations: [{ key: "server:a", items: [] }] });
+  const response = await request(handleSetupStep, { method: "POST", body: { migration: { excluded: ["server:a"] } } });
+  assert.equal(response.status, 200);
+  assert.equal(readInitialSync().status, "interrupted");
+  assert.equal(getOnboardingState().pushSync.status, "interrupted");
+  const { payload } = await request(handleSetupStatus);
+  const stale = await request(handleSetupStep, { method: "POST", body: { startInitialSync: true, revision: payload.migrationReview.revision, excluded: [] } });
+  assert.equal(stale.status, 409);
+  assert.match(stale.payload.error, /exclusions changed/);
+  assert.equal(readInitialSync().status, "interrupted");
 });
 
 test("setup status and step require administrator authentication", async () => {

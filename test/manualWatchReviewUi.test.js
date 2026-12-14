@@ -53,12 +53,19 @@ test("source mismatch notifications stay separate from watched-state decision gr
   assert.equal(groups[0].reviews[0].id, "m1");
 });
 
-test("episode order conflicts stay separate and describe the incoming episode", async () => {
-  const conflict = { id:"c1", review_kind:"episode_order_conflict", media_type:"episode", title:"Futurama - S02E02", media:{incoming:{name:"Mars University"}} };
-  assert.equal(groupManualWatchReviews([conflict])[0].kind, "mismatch");
-  const { renderEpisodeOrderConflict } = await import("../public/modules/episode-order-conflict.js?v=2.2.4.2.0");
-  assert.match(renderEpisodeOrderConflict(conflict), /Mars University/);
-  assert.match(renderEpisodeOrderConflict(conflict), /Review episode identity/);
+test("episode order conflicts of one show share a card and describe the incoming episode", async () => {
+  const conflict = { id:"c1", review_kind:"episode_order_conflict", media_type:"episode", show_title:"Futurama", title:"Futurama - S02E02", media:{incoming:{name:"Mars University"}} };
+  const other = { ...conflict, id:"c2", title:"Futurama - S02E20" };
+  const groups = groupManualWatchReviews([conflict, other]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].kind, "order");
+  assert.equal(groups[0].reviews.length, 2);
+  const { renderEpisodeOrderConflictGroup } = await import("../public/modules/episode-order-conflict.js?v=2.2.4.2.0");
+  const html = renderEpisodeOrderConflictGroup(groups[0].reviews);
+  assert.match(html, /2 episodes need checking/);
+  assert.match(html, /Nothing has been changed/);
+  assert.equal((html.match(/Choose episode/g) || []).length, 2);
+  assert.equal((html.match(/data-order-conflict="c[12]"/g) || []).length, 2);
 });
 
 test("a show group whose title two shows share looks its show up by proven ids, never by title alone", () => {
@@ -248,7 +255,7 @@ test("manual watch review failure details identify the provider cause and retry"
   assert.match(options.recommendations[0], /Jellyfin/);
 });
 
-test("manual watch review does not repaint an acted-on item from a stale full refresh", async (t) => {
+for (const action of ["approve", "dismiss"]) test(`manual watch review does not repaint a stale item after ${action}`, async (t) => {
   const originalFetch = globalThis.fetch;
   const originalDocument = globalThis.document;
   const originalWindow = globalThis.window;
@@ -288,7 +295,7 @@ test("manual watch review does not repaint an acted-on item from a stale full re
   };
 
   const review = {
-    id: "review-stale-refresh",
+    id: "review-stale-refresh-" + action,
     media_type: "movie",
     title: "Stale refresh movie",
     source: "plex",
@@ -314,8 +321,8 @@ test("manual watch review does not repaint an acted-on item from a stale full re
   const card = makeElement();
   card.dataset.manualWatchReviewId = review.id;
   const button = makeElement();
-  button.dataset.manualWatchReviewAction = "approve";
-  button.dataset.manualWatchReviewMode = "now";
+  button.dataset.manualWatchReviewAction = action;
+  button.dataset.manualWatchReviewMode = action === "approve" ? "now" : "";
   button.disabled = false;
   button.closest = (selector) => selector.includes("data-manual-watch-review") ? card : null;
   const target = {
@@ -337,6 +344,10 @@ test("manual watch review does not repaint an acted-on item from a stale full re
   const olderRefresh = loadManualWatchReview();
   resolvePost({ ok: true, status: 200, async json() { return { ok: true, count: 0 }; } });
   await new Promise((resolve) => setTimeout(resolve, 0));
+  if (action === "dismiss") {
+    fullRefreshes[0]({ ok: true, status: 200, async json() { return { ok: true, count: 0, reviews: [] }; } });
+    await olderRefresh;
+  }
   const newerRefresh = loadManualWatchReview();
   assert.equal(fullRefreshes.length, 2);
 

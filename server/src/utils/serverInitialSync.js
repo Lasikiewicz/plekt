@@ -3,6 +3,7 @@
 // primitives so all four modes ("skip", "plekt_source_of_truth", "combine",
 // "server_source_of_truth") respect monitored libraries, loop suppression, and
 // fail-closed safety guarantees.
+import { runBackfill } from "./migrationBackfill.js";
 import crypto from "node:crypto";
 import {
   claimSyncOperation,
@@ -32,11 +33,12 @@ import { executeForceSyncPlan } from "./forceSyncExecutor.js";
 import {
   buildForceSyncPlan,
   collectServerWatchedItems,
-  findLooseMatch,
+  createLooseMatchLookup,
   groupWatchedItems,
   SYNC_SERVERS,
 } from "./forceSyncPlanner.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
+import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { listCanonicalWatchedItems, plannerMediaToSyncMedia, withLibrarySeriesIds } from "./libraryForceSync.js";
 import { createLoopStore } from "./loopStore.js";
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
@@ -46,6 +48,7 @@ import { canReceiveState } from "./syncRoles.js";
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
 
 export const SERVER_INITIAL_SYNC_MODES = Object.freeze([
+  "add_missing",
   "plekt_source_of_truth",
   "combine",
   "server_source_of_truth",
@@ -64,6 +67,7 @@ function makeError(message, status = 400, code = "SERVER_INITIAL_SYNC_INVALID") 
 
 export function serverInitialSyncModeLabel(mode = "") {
   switch (mode) {
+    case "add_missing": return "Add missing watches";
     case "plekt_source_of_truth": return "Set Plekt as Source of Truth";
     case "combine": return "Combine Watched States";
     case "server_source_of_truth": return "Set Connected Server as Source of Truth";
@@ -119,7 +123,7 @@ export function preflightServerInitialSync(input, config = {}) {
   const canReceiveProgress = canReceiveState(config, roleKey, "progress");
   const siloBlockedWriteback = conn.provider === "silo" && !conn.writebackConfigured;
 
-  if (mode === "plekt_source_of_truth" || mode === "combine") {
+  if (mode === "add_missing" || mode === "plekt_source_of_truth" || mode === "combine") {
     if (siloBlockedWriteback) {
       throw makeError(
         `Cannot push Plekt watch states to ${serverLabel} until Outbound Writeback is configured on this Silo connection.`,
@@ -195,13 +199,13 @@ function buildRemoteIndex(remoteItems = []) {
     });
     if (key) byKey.set(key, group);
   }
-  return { groups, byKey };
+  return { matchesLoose: createLooseMatchLookup(groups), byKey };
 }
 
 function matchesRemoteIndex(media, index) {
   const key = mediaKeyFor(media);
   if (key && index.byKey.has(key)) return true;
-  return Boolean(findLooseMatch({
+  return index.matchesLoose({
     title: media.title,
     type: media.type,
     season: media.season,
@@ -209,7 +213,7 @@ function matchesRemoteIndex(media, index) {
     imdb: media.ids?.imdb,
     tmdb: media.ids?.tmdb,
     tvdb: media.ids?.tvdb,
-  }, index.groups));
+  });
 }
 
 async function listAllCanonicalWatchedRows(isCancelled = () => false) {
@@ -298,6 +302,10 @@ async function scanSingleConnectionItems({ config, connectionId, provider, logge
   for (const item of resolved) {
     const media = plannerMediaToSyncMedia(item, Date.now(), provider);
     if (!media || !media.isValid) continue;
+    if (media.needsDateReview) {
+      routeImplausibleDatesToReview([media], { logger, enqueue: deps.enqueueManualWatchReview || undefined });
+      continue;
+    }
     if (trackerIndex) {
       const earlier = earliestTrackerWatchedAt(trackerIndex, media);
       if (earlier != null && earlier < Date.parse(media.watched_at)) {
@@ -587,6 +595,9 @@ export async function executeServerInitialSync(input, {
 
   try {
     let result;
+    if (preflight.mode === "add_missing") {
+      return await runBackfill({ connectionId: preflight.connectionId, revision: input.revision, config: resolvedConfig, logger, isCancelled });
+    }
     if (preflight.mode === "plekt_source_of_truth") {
       result = await runPlektSourceOfTruth({ preflight, config: resolvedConfig, logger, isCancelled, deps });
     } else if (preflight.mode === "combine") {

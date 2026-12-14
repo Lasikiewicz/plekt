@@ -11950,6 +11950,19 @@
           1
         ]
       ]
+    },
+    "public/modules/full-sync-wizard.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "const response = await fetch(\"/api/plembfin-backups\", { method: \"POST\", headers: buildAuthHeaders(state.token), body: JSON.stringify({ action: \"create\" }) });",
+          1
+        ],
+        [
+          "document.addEventListener(\"plembfin:config-changed\", () => { ui.scope = null; render(); });",
+          1
+        ]
+      ]
     }
   }
 }

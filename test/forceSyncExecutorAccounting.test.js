@@ -4,7 +4,8 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plekt-force-accounting-");
 const { db } = await import("../server/src/db.js");
 const { createSyncPlanRecord, getSyncPlanSummary } = await import("../server/src/utils/syncPlans.js");
-const { executeForceSyncPlan } = await import("../server/src/utils/forceSyncExecutor.js");
+const { executeForceSyncPlan, findStaleCanonicalAction } = await import("../server/src/utils/forceSyncExecutor.js");
+const { setPlaystateForMediaIdentitySync } = await import("../server/src/utils/dataRepo.js");
 const { __resetEmbySeriesCache } = await import("../server/src/utils/embyClient.js");
 const config = { emby: { baseUrl: "https://emby.example.test", apiKey: "key", userId: "user" } };
 const originalFetch = globalThis.fetch;
@@ -12,6 +13,58 @@ test.beforeEach(() => { __resetEmbySeriesCache(); });
 test.afterEach(() => { globalThis.fetch = originalFetch; __resetEmbySeriesCache(); });
 test.after(() => db.close());
 const missing = { kind: "mark_played", target: "emby", media: { title: "Missing Movie", type: "movie", tmdb: "123" } };
+setPlaystateForMediaIdentitySync(missing.media, "watched");
+test("preflight rejects a changed canonical state before executing any remote action", async () => {
+  const actions = [{ ...missing, mediaKey: "movie:123" }, { ...missing, target: "plex", mediaKey: "movie:123" }];
+  let calls = 0;
+  const stale = await findStaleCanonicalAction(actions, async () => { calls += 1; return "unwatched"; });
+  assert.deepEqual(stale, { title: "Missing Movie", expected: "watched", actual: "unwatched" });
+  assert.equal(calls, 1);
+  const unknown = await findStaleCanonicalAction(actions, async () => null);
+  assert.equal(unknown.actual, "unknown");
+  calls = 0;
+  assert.equal(await findStaleCanonicalAction(actions, async () => { calls += 1; return "watched"; }), null);
+  assert.equal(calls, 1);
+  const aliases = [actions[0], { ...actions[0], media: { ...missing.media, title: "Another identity" } }];
+  calls = 0;
+  assert.equal((await findStaleCanonicalAction(aliases, async () => (++calls === 1 ? "watched" : "unwatched"))).title, "Another identity");
+  assert.equal(calls, 2);
+  assert.deepEqual(await findStaleCanonicalAction(actions, async () => "watched", async () => true), { cancelled: true });
+});
+test("a plan is expired without a provider write when Plekt's state changed", async () => {
+  noItems();
+  const p = plan([missing]);
+  setPlaystateForMediaIdentitySync(missing.media, "unwatched");
+  try {
+    const result = await executeForceSyncPlan(p.id, config);
+    assert.equal(result.code, "plan_stale");
+    assert.equal(getSyncPlanSummary(p.id).status, "expired");
+  } finally {
+    setPlaystateForMediaIdentitySync(missing.media, "watched");
+  }
+});
+test("a state change after preflight stops the action before its provider write", async () => {
+  let requestsAfterChange = 0;
+  let changed = false;
+  globalThis.fetch = async () => {
+    if (changed) requestsAfterChange += 1;
+    return new Response(JSON.stringify({ Items: [], TotalRecordCount: 0 }), { headers: { "Content-Type": "application/json" } });
+  };
+  const p = plan([missing], 1);
+  try {
+    const result = await executeForceSyncPlan(p.id, config, (line) => {
+      if (line.includes("recovery snapshot verified")) {
+        setPlaystateForMediaIdentitySync(missing.media, "unwatched");
+        changed = true;
+      }
+    });
+    assert.equal(result.code, "plan_stale");
+    assert.equal(getSyncPlanSummary(p.id).status, "expired");
+    assert.equal(requestsAfterChange, 0);
+  } finally {
+    setPlaystateForMediaIdentitySync(missing.media, "watched");
+  }
+});
 function plan(actions, destructive = 0) {
   return createSyncPlanRecord({ actions, summary: { destructive }, scope: {}, fingerprints: {} }, { status: "confirmed" });
 }

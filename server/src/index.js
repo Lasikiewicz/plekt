@@ -13,6 +13,7 @@ import { handleSeasonPosterOptions, handleSeasonPosters } from "./routes/seasonA
 import { handleShowSeasonSource, handleShowSeasonSourcePreview, handleShowSeasonSourceTraktPreview, handleShowSeasonSourceTraktReplace } from "./routes/showSeasonSource.js";
 import { handleEpisodeOrder, handleEpisodeOrderPreflight } from "./routes/episodeOrder.js";
 import { handleLegacyImage } from "./routes/legacyImage.js";
+import { handleMediaDetailCore } from "./routes/mediaDetail.js";
 import { handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch, handleOmdbRating, handlePoster, handlePosterBatch, handleRemoteArtwork, handleTmdbCollection, handleTmdbDetails, handleTmdbDetailsBatch, handleTmdbImages, handleTmdbPerson, handleTmdbPoster, handleTmdbProfile, handleTmdbSearch, handleTmdbSeason, handleTvdbImages, handleTvdbSearch, handleUpcoming, handleUpNext, handleUpNextShow, handleYoutubeMeta } from "./routes/metadata.js";
 import { handleCalendarFeed, handleCalendarFeedSettings } from "./routes/calendarFeed.js";
 import { handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt, handleCacheStats, handleChangelog, handleClearCache, handleDebugPlexMatch, handleDiagnosticLogs, handleMaintenanceStub, handlePing, handleRefreshTmdbMetadata, handleRefreshTvdbMetadata, handleRematchTvShows, handleSyncHealth, handleSyncMatchReport, handleEpisodeTitleAudit, handleEpisodeTitleBackfill, handlePhantomWatchAudit, handlePhantomWatchRepair, handleStaleTraktImportAudit, handleStaleTraktImportRepair, handleStalePendingWatchAudit, handleStalePendingWatchRepair, handleSplitIdentityUnwatchAudit, handleSplitIdentityUnwatchRepair, handleLikelyFalseUnwatchAudit, handleLikelyFalseUnwatchRepair } from "./routes/maintenance.js";
@@ -31,8 +32,10 @@ import { handleRatingSync } from "./routes/ratingSync.js";
 import { handleWatchlistSync } from "./routes/watchlistSync.js";
 import { handleDroppedTitles } from "./routes/droppedTitles.js";
 import { handleManualWatchReview } from "./routes/manualWatchReview.js";
+import { handleSyncWizard } from "./routes/syncWizard.js";
 import { handlePlaystateAliases } from "./routes/playstateAliases.js";
 import { handleSplitEpisodeRepair } from "./routes/splitEpisodeRepair.js";
+import { handleIdentityRepair } from "./routes/identityRepair.js";
 import { handleWebhookPort } from "./routes/webhookPort.js";
 import { handlePluginUpdates, notePluginWebhookRequest } from "./routes/pluginUpdates.js";
 import { handleWebhookTest } from "./routes/webhookTest.js";
@@ -78,7 +81,7 @@ const DEMO_DISABLED_ROUTE_PATTERNS = Object.freeze([
   /^anidb(?:\/|$)/i,
   /^(?:tmdb-search|tvdb-search|fix-match-search|media-search|refresh-tmdb-metadata|refresh-tvdb-metadata)(?:\/|$)/i,
   /^(?:remote-artwork|tmdb-poster|tmdb-profile|fanart-images|tvdb-images|tmdb-images|season-poster-options|youtube-meta|omdb-rating)(?:\/|$)/i,
-  /^(?:admin-|phantom-watch-|episode-title-|stale-|split-identity-|split-episode-|likely-false-)/i,
+  /^(?:admin-|phantom-watch-|episode-title-|stale-|split-identity-|split-episode-|movie-identity-|likely-false-)/i,
   /^(?:rematch-show|merge-shows|duplicate-watch-|playstate-aliases|show-season-source|episode-order)/i,
   /^(?:diagnostic-logs|debug-plex-match|webhook)$/i,
   /^webhook-port(?:\/|$)/i,
@@ -244,8 +247,10 @@ async function dispatch(req, res) {
     if (path === "manual-watch") return handleManualWatch(req, res);
     if (path === "manual-unwatch") return handleManualUnwatch(req, res);
     if (path === "manual-watch-review" || path.startsWith("manual-watch-review/")) return handleManualWatchReview(req, res, path);
+    if (path.startsWith("sync-wizard/")) return handleSyncWizard(req, res, path);
     if (path === "playstate-aliases" || path.startsWith("playstate-aliases/")) return handlePlaystateAliases(req, res, path);
     if (path === "split-episode-audit" || path === "split-episode-repair" || path === "split-episode-undo") return handleSplitEpisodeRepair(req, res, path);
+    if (path === "movie-identity-repair" || path.startsWith("movie-identity-repair/")) return handleIdentityRepair(req, res, path);
     if (path === "webhook-port/status") return handleWebhookPort(req, res, path);
     if (path === "plugin-updates" || path.startsWith("plugin-updates/")) return handlePluginUpdates(req, res, path);
     if (path.startsWith("webhook-test/")) return handleWebhookTest(req, res, path);
@@ -298,6 +303,7 @@ async function dispatch(req, res) {
     if (path === "likely-false-unwatch-audit") return handleLikelyFalseUnwatchAudit(req, res);
     if (path === "likely-false-unwatch-repair") return handleLikelyFalseUnwatchRepair(req, res);
     if (path === "tmdb-details") return handleTmdbDetails(req, res);
+    if (path === "media-detail-core") return handleMediaDetailCore(req, res);
     if (path === "tmdb-details-batch") return handleTmdbDetailsBatch(req, res);
     if (path === "poster-batch") return handlePosterBatch(req, res);
     if (path === "refresh-tmdb-metadata") return handleRefreshTmdbMetadata(req, res);

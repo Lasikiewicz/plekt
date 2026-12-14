@@ -74,11 +74,22 @@ function authHeaders() {
   return buildAuthHeaders(state.token);
 }
 
-async function promptInitialServerSyncForNewConnections(connections = []) {
-  const list = (Array.isArray(connections) ? connections : [connections]).filter((c) => c && c.connectionId);
+function knownConnectionIds() {
+  return new Set(listConfiguredConnections(state.savedConfig || {}, { includeUnconfigured: true })
+    .filter(c => c.configured || c.raw?.status === "reauth_required").map(c => c.connectionId));
+}
+
+export function newTransferConnections(connections, known) {
+  return connections.filter(c => c?.connectionId && !known.has(c.connectionId) && !c.disabled);
+}
+
+async function promptInitialServerSyncForNewConnections(connections, known) {
+  if (state.activeView === "setup") return;
+  const list = newTransferConnections(connections, known);
   if (!list.length || typeof document === "undefined") return;
   const mod = await loadRouteModule("server-initial-sync");
   mod?.openInitialServerSyncModal?.(list, {
+    addOnly: true,
     reloadConfig: () => reloadSettingsConfig?.(),
     onToast: (message, tone) => setMessage(message, tone),
   });
@@ -441,6 +452,7 @@ export function renderPlexServerPicker(ui, flowId, account, servers = []) {
 
   submitBtn.addEventListener("click", async () => {
     const selections = plexPickerSelections(servers, ticks);
+    const known = knownConnectionIds();
     ui.setBusy(true);
     submitBtn.disabled = true;
     ui.setStatus(reauth ? "Saving and refreshing your Plex sign-in…" : "Verifying the selected Plex servers…", "muted");
@@ -466,7 +478,7 @@ export function renderPlexServerPicker(ui, flowId, account, servers = []) {
         const added = Array.isArray(body.connections) && body.connections.length
           ? body.connections
           : (body.connection ? [body.connection] : []);
-        await promptInitialServerSyncForNewConnections(added);
+        await promptInitialServerSyncForNewConnections(added, known);
       }
     } catch (error) {
       ui.setStatus(error?.message || "Plex server verification failed.", "error");
@@ -528,7 +540,8 @@ function confirmInsecureCredentialSubmit(baseUrl, provider) {
   return window.confirm(`${provider} will receive your password over an unencrypted HTTP connection. Continue only if this is a trusted local network.`);
 }
 
-export async function loginEmbyLikeAccount(ui, provider, values = ui.collect()) {
+export async function loginEmbyLikeAccount(ui, provider, values = ui.collect(), reconnect = false) {
+  const known = knownConnectionIds();
   const sessionKey = settingsSessionKey();
   const name = provider === "emby" ? "Emby" : "Jellyfin";
   if (!values.baseUrl) throw new Error(`Enter the ${name} server URL first.`);
@@ -547,12 +560,13 @@ export async function loginEmbyLikeAccount(ui, provider, values = ui.collect()) 
   if (settingsSessionKey() !== sessionKey) return;
   ui.close();
   setMessage(`Connected ${name} as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
-  if (body.connection?.connectionId) {
-    await promptInitialServerSyncForNewConnections([body.connection]);
+  if (!reconnect && body.connection?.connectionId) {
+    await promptInitialServerSyncForNewConnections([body.connection], known);
   }
 }
 
-export async function connectJellyfinAccount(ui) {
+export async function connectJellyfinAccount(ui, reconnect = false) {
+  const known = knownConnectionIds();
   const flow = ++jellyfinConnectFlow;
   const sessionKey = settingsSessionKey();
   const flowActive = () => flow === jellyfinConnectFlow && Boolean(state.token) && settingsSessionKey() === sessionKey && Boolean(ui.dialog?.isConnected);
@@ -570,7 +584,7 @@ export async function connectJellyfinAccount(ui) {
     if (!values.accountUsername) {
       throw new Error("Quick Connect is disabled. Enter the fallback username and password above, then choose Connect Jellyfin again.");
     }
-    return loginEmbyLikeAccount(ui, "jellyfin", values);
+    return loginEmbyLikeAccount(ui, "jellyfin", values, reconnect);
   }
   if (!response.ok) throw new Error(start.error || "Could not start Jellyfin Quick Connect");
   ui.setStatus(`In Jellyfin, open Settings → Quick Connect and enter ${start.code}. Waiting for approval...`, "muted");
@@ -588,10 +602,11 @@ export async function connectJellyfinAccount(ui) {
     if (!check.ok) throw new Error(body.error || "Jellyfin Quick Connect check failed");
     if (body.status === "authorised" && body.ok) {
       await reloadSettingsConfig?.();
+      if (!flowActive()) return;
       ui.close();
       setMessage(`Connected Jellyfin as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
-      if (body.connection?.connectionId) {
-        await promptInitialServerSyncForNewConnections([body.connection]);
+      if (!reconnect && body.connection?.connectionId) {
+        await promptInitialServerSyncForNewConnections([body.connection], known);
       }
       return;
     }
@@ -653,6 +668,7 @@ function populateSiloProfilePicker(ui, profiles = [], preferredId = "") {
 }
 
 export async function connectSiloServer(values = {}, { existingConn = null, ui = null } = {}) {
+  const known = knownConnectionIds();
   const sessionKey = settingsSessionKey();
   const isReconnect = Boolean(existingConn?.connectionId);
   if (!values.url) throw new Error("Enter your Silo server URL.");
@@ -712,7 +728,7 @@ export async function connectSiloServer(values = {}, { existingConn = null, ui =
   );
   if (!isReconnect && body.connection?.connectionId) {
     setTimeout(() => {
-      void promptInitialServerSyncForNewConnections([body.connection]);
+      if (settingsSessionKey() === sessionKey) void promptInitialServerSyncForNewConnections([body.connection], known);
     }, 0);
   }
   return body;
@@ -1059,7 +1075,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       { key: "apiKey", label: "API Key", secret: true, placeholder: "Emby API key", optionalGroup: true },
       { key: "userId", label: "User ID", value: "", help: "The Emby user whose playstate is synchronized.", optionalGroup: true },
     ];
-    if (accountFlow) leadingAction = { label: "Connect Emby", onClick: (ui) => loginEmbyLikeAccount(ui, "emby") };
+    if (accountFlow) leadingAction = { label: "Connect Emby", onClick: (ui) => loginEmbyLikeAccount(ui, "emby", ui.collect(), Boolean(existingConn)) };
   } else if (normalized === "jellyfin") {
     fields = [
       { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:8096", help: "Address Plekt uses to reach Jellyfin." },
@@ -1068,7 +1084,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       { key: "apiKey", label: "API Key", secret: true, placeholder: "Jellyfin API key", optionalGroup: true },
       { key: "userId", label: "User ID", value: "", help: "The Jellyfin user whose playstate is synchronized.", optionalGroup: true },
     ];
-    if (accountFlow) leadingAction = { label: "Connect Jellyfin", onClick: connectJellyfinAccount };
+    if (accountFlow) leadingAction = { label: "Connect Jellyfin", onClick: ui => connectJellyfinAccount(ui, Boolean(existingConn)) };
   } else {
     return;
   }
@@ -1095,6 +1111,8 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       token: normalized === "plex" ? values.token : values.apiKey,
     }),
     onSave: async (values) => {
+      const known = knownConnectionIds();
+      const session = settingsSessionKey();
       if (normalized === "plex") {
         if (!values.baseUrl || !values.token) throw new Error("Use Connect Plex account above, or enter a manual Server URL and token.");
         await saveLegacyServiceConfig?.("plex", { baseUrl: values.baseUrl, token: values.token, username: values.username, disabled: false, authMode: "manual" });
@@ -1103,8 +1121,9 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
         await saveLegacyServiceConfig?.(normalized, { baseUrl: values.baseUrl, apiKey: values.apiKey, userId: values.userId, disabled: false, authMode: "manual" });
       }
       setTimeout(() => {
-        const added = listConfiguredConnections(state.savedConfig).find((c) => c.provider === normalized);
-        if (added) void promptInitialServerSyncForNewConnections([added]);
+        if (existingConn || session !== settingsSessionKey()) return;
+        const added = listConfiguredConnections(state.savedConfig).filter(c => c.provider === normalized);
+        void promptInitialServerSyncForNewConnections(added, known);
       }, 0);
     },
     helpHtml: `${accountFlow ? `<p class="tool-accordion-desc"><b>Recommended:</b> Connect ${normalized === "emby" ? "an" : "a"} ${label} account to verify the remote user and support multiple servers cleanly.</p>` : ""}${guide}${savedCredentialNote()}`,

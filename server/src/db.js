@@ -14,6 +14,8 @@ import { migrateSiloSyncTables } from "./utils/siloSyncRepo.js";
 import { getUserContext, isNonAdminTenantContext } from "./utils/userContext.js";
 import { createPerUserState } from "./utils/perUserState.js";
 import { closeAllTenantDatabases, openTenantDatabase, registerTenantDatabaseInitializer } from "./utils/tenantDatabase.js";
+import { syncWizardMigrations } from "./utils/syncWizardSchema.js";
+import { runIdentityRepairScanOnUpgrade } from "./utils/identityRepairScan.js";
 import {
   closeAllSharedMetadataDatabases,
   getSharedMetadataDb,
@@ -2399,6 +2401,14 @@ const migrations = [
       `);
     },
   },
+  ...syncWizardMigrations,
+  {
+    // Read-only scan of title-only movie rows; stores counts for Settings. Changes no watch or playstate row.
+    id: 78,
+    up(database) {
+      runIdentityRepairScanOnUpgrade(database);
+    },
+  },
 ];
 
 function parseJsonValue(value, fallback) {
@@ -2747,11 +2757,11 @@ function getTenantVersionEntry(dataDir) {
   return entry;
 }
 
-export function getDataVersion() {
+export function getDataVersion({ fresh = false } = {}) {
   if (isNonAdminTenantContext(DATA_DIR)) {
     const entry = getTenantVersionEntry(getUserContext().dataDir);
     const checkedAt = Date.now();
-    if (checkedAt - entry.lastCheckAt >= CACHE_VERSION_POLL_MS) {
+    if (fresh || checkedAt - entry.lastCheckAt >= CACHE_VERSION_POLL_MS) {
       entry.lastCheckAt = checkedAt;
       const shared = Number(selectHistoryVersion.get()?.version || 1);
       if (shared > entry.dataVersion) entry.dataVersion = shared;
@@ -2759,7 +2769,7 @@ export function getDataVersion() {
     return entry.dataVersion;
   }
   const checkedAt = Date.now();
-  if (checkedAt - lastDataVersionCheckAt >= CACHE_VERSION_POLL_MS) {
+  if (fresh || checkedAt - lastDataVersionCheckAt >= CACHE_VERSION_POLL_MS) {
     lastDataVersionCheckAt = checkedAt;
     const shared = Number(selectHistoryVersion.get()?.version || 1);
     if (shared > dataVersion) dataVersion = shared;

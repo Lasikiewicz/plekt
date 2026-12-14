@@ -179,7 +179,9 @@ Choose which Plex libraries Plekt monitors in
 or "Other Videos" sections report type `movie`, so Plekt lists them explicitly and leaves every
 library unselected until saved. Even when a Personal Media section is selected, GUID-less local
 items are recorded as local-only Plekt history without TMDB/IMDb/TVDB title guessing or outbound
-sync.
+sync. Each item is recorded once: Plex repeats a completed view-state event every few minutes, and
+those repeats add no rows. If you remove the watch in Plekt, that item stays suppressed and later
+Plex plays are not recorded until you add the watch again manually (decision 77).
 
 ## Auth style
 

@@ -9,10 +9,10 @@ const activitiesByUser = createPerUserState(() => new Map());
 function pruneActivities(now = Date.now()) {
   const activities = activitiesByUser();
   for (const [id, activity] of activities) {
-    if (now - activity.updatedAt > ACTIVITY_TTL_MS) activities.delete(id);
+    if (activity.status !== "running" && now - activity.updatedAt > ACTIVITY_TTL_MS) activities.delete(id);
   }
   while (activities.size > MAX_ACTIVITIES) {
-    const oldest = [...activities.values()].sort((a, b) => a.updatedAt - b.updatedAt)[0];
+    const oldest = [...activities.values()].filter(a => a.status !== "running").sort((a, b) => a.updatedAt - b.updatedAt)[0];
     if (!oldest) break;
     activities.delete(oldest.id);
   }

@@ -313,11 +313,11 @@ test("mobile explorer poster grid uses capped portrait tiles with readable title
 test("mobile Dashboard history cards keep metadata directly under the episode header", () => {
   assert.match(
     stylesSource,
-    /@media \(max-width: 640px\) \{\s+#timeline-view :is\(#tvHistoryRow, #movieHistoryRow\) > \.dashboard-history-page-card > \.history-card-details \{\s+justify-content: flex-start;\s+gap: 0\.45rem;/,
+    /@media \(max-width: 640px\) \{\s+:is\(#timeline-view, \[data-view-panel="search"\]\) :is\(#tvHistoryRow, #movieHistoryRow, \.dashboard-history-row\) > \.dashboard-history-page-card > \.history-card-details \{\s+justify-content: flex-start;\s+gap: 0\.45rem;/,
   );
   assert.match(
     stylesSource,
-    /#timeline-view :is\(#tvHistoryRow, #movieHistoryRow\) > \.dashboard-history-page-card \.history-card-header \{\s+margin-bottom: 0;/,
+    /:is\(#timeline-view, \[data-view-panel="search"\]\) :is\(#tvHistoryRow, #movieHistoryRow, \.dashboard-history-row\) > \.dashboard-history-page-card \.history-card-header \{\s+margin-bottom: 0;/,
   );
 });
 

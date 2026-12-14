@@ -120,12 +120,13 @@ its full episode list (`mergeShowWithLoadedHistory()` in `media-detail-show.js`)
 whose explicit show provider id contradicts the show's is excluded, while episode-level
 provider ids on history rows are preserved.
 
-`queryShowDetail()` reads and dedupes every tracked episode row before narrowing to the
-requested show, reading SQLite directly rather than the process-wide history cache so an
-interactive detail page cannot show a stale watched state right after a manual watch. A
-caller resolving many shows in one pass should not pay that per show: pass a single
-`loadTrackedEpisodeRows()` snapshot as `episodeRows` instead (see the Up Next note in
-[dashboard.md](dashboard.md)).
+`queryShowDetail()` reuses a user's deduplicated episode rows and their lookup index
+across show visits. It checks SQLite's `total_changes()` for local writes and
+`data_version` for commits from other connections before reuse. A new connection or
+changed counter forces a fresh read. Reads inside transactions bypass the cache.
+Only the selected show's rows are copied for the response. Callers resolving many
+shows in one pass can still pass a single `loadTrackedEpisodeRows()` snapshot as
+`episodeRows` (see [dashboard.md](dashboard.md)).
 
 A title lookup with no id to disambiguate by (`queryShowDetail({ title })`) can still
 resolve more than one real cluster under an exact title match - two distinct shows

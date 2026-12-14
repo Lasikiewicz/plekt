@@ -154,7 +154,7 @@ test("Silo onboarding uses its profile preview flow and skips mandatory plugin s
     assert.match(imports, /data-setup-silo-history-import="silo-profile-a"/);
     assert.match(imports, /Preview and import history/);
     assert.doesNotMatch(imports, /data-setup-import-retry/);
-    assert.match(fixture({ connections: [silo] }).renderWebhooks(), /Silo needs no mandatory plugin or webhook setup/);
+    assert.match(fixture({ connections: [silo] }).renderWebhooks(), /Silo needs no inbound plugin.*verify outbound writeback/);
     assert.match(fixture({ connections: [silo] }).renderReview(true), /Silo/);
   });
 });

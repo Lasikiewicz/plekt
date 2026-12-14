@@ -8,6 +8,7 @@ import { initDuplicateWatchTools } from "./tools-duplicates.js?v=2.5.0.1.0";
 import { initWipeDataTools } from "./tools-wipe-data.js?v=2.5.0.1.0";
 import { initPlaystateAliasTools } from "./tools-playstate-aliases.js?v=2.5.0.1.0";
 import { initSplitEpisodeRepairTools } from "./tools-split-episode-repair.js?v=2.5.0.1.0";
+import { initIdentityRepairTools } from "./tools-identity-repair.js?v=2.5.0.1.0";
 import { initStorageTools } from "./tools-storage.js?v=2.5.0.1.0";
 // Callbacks injected by app.js at startup to avoid circular imports.
 let _setMessage = () => {};
@@ -38,6 +39,7 @@ export function initTools(callbacks) {
   initWipeDataTools(callbacks);
   initPlaystateAliasTools(callbacks);
   initSplitEpisodeRepairTools(callbacks);
+  initIdentityRepairTools(callbacks);
   initStorageTools(callbacks);
 }
 function authHeaders() {
@@ -167,6 +169,8 @@ export function mapImportRecord(record) {
     imdb_id: record.imdb_id || record.imdb || record.imdbid || ids.imdb || "",
     tmdb_id: record.tmdb_id || record.tmdb || record.tmdbid || ids.tmdb || "",
     tvdb_id: record.tvdb_id || record.tvdb || record.tvdbid || ids.tvdb || "",
+    release_date: firstPresent(record.release_date, record.released, movie.released, show.first_aired, record.first_aired, ""),
+    year: firstPresent(record.year, movie.year, show.year, ""),
     season: firstPresent(record.season, episode.season, ""),
     episode: firstPresent(record.episode_number, episode.number, typeof record.episode === "object" ? "" : record.episode, ""),
   };
@@ -324,6 +328,7 @@ export async function startImport() {
   let updated = 0;
   let skipped = 0;
   let rejected = 0;
+  let reviewQueued = 0;
   const totalBatches = Math.ceil(state.importRecords.length / IMPORT_BATCH_SIZE);
   try {
     for (let index = 0; index < state.importRecords.length; index += IMPORT_BATCH_SIZE) {
@@ -341,12 +346,14 @@ export async function startImport() {
       updated += batchUpdated;
       skipped += batchSkipped;
       rejected += batchRejected;
-      appendImportLog(`Batch ${batchNumber}/${totalBatches} done: ${batchInserted} inserted, ${batchUpdated} updated, ${batchSkipped} skipped, ${batchRejected} rejected.`);
+      const batchReview = Number(body.reviewQueued || 0);
+      reviewQueued += batchReview;
+      appendImportLog(`Batch ${batchNumber}/${totalBatches} done: ${batchInserted} inserted, ${batchUpdated} updated, ${batchSkipped} skipped, ${batchRejected} rejected${batchReview ? `, ${batchReview} sent to Manual Review (release-day or placeholder date)` : ""}.`);
       setImportProgress((rangeEnd / state.importRecords.length) * 100);
     }
     elements.importProgress.textContent = `${formatNumber(inserted)} inserted / ${formatNumber(updated)} updated`;
     appendImportLog(`Import complete: ${inserted} inserted, ${updated} updated, ${skipped} skipped, ${rejected} rejected.`);
-    _setMessage(`Import complete. Inserted ${inserted}, updated ${updated}, skipped ${skipped}, rejected ${rejected}.`, "success");
+    _setMessage(`Import complete. Inserted ${inserted}, updated ${updated}, skipped ${skipped}, rejected ${rejected}${reviewQueued ? `, sent to Manual Review ${reviewQueued}` : ""}.`, "success");
     _clearDerivedUiCaches();
     await _loadHistory();
   } catch (error) {

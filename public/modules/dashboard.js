@@ -379,6 +379,8 @@ function findKnownSeasonPoster(entry = {}) {
 export function renderDashboardHistoryPageCard(entry, options = {}) {
   const isPartWatched = Boolean(options.partWatched || entry.isPartWatched || entry.part_watched);
   const isUpNext = Boolean(options.upNext || entry.isUpNext || entry.up_next);
+  // Search results are not watch records: no menu, watch dates, or app badges.
+  const searchResult = Boolean(options.searchResult);
   const isPendingRemoval = isUpNext && entry.pending_removal === true;
   const isSaving = isUpNext && entry.saving === true;
   const isEpisode = entry.media_type === "episode";
@@ -427,7 +429,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
   const effectiveEpisodePoster = knownSeasonPoster || effectiveShowPoster;
   const posterIdentity = entry.id ?? entry.media_key ?? "";
   const hasLocalArtwork = isLocalArtworkUrl(knownSeasonPoster) || isLocalArtworkUrl(entry.poster_url) || isLocalArtworkUrl(effectiveShowPoster);
-  const directPosterUrl = !isPartWatched && !isUpNext && posterIdentity && !hasLocalArtwork
+  const directPosterUrl = !searchResult && !isPartWatched && !isUpNext && posterIdentity && !hasLocalArtwork
     ? `/api/poster?format=image&id=${encodeURIComponent(String(posterIdentity))}`
     : "";
   const posterEntry = {
@@ -441,8 +443,10 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
       }
       : {}),
     ...(directPosterUrl ? { poster_url: directPosterUrl, show_poster_url: "", prefer_raw_poster: true } : {}),
-    cache_only_artwork: !directPosterUrl,
+    cache_only_artwork: !searchResult && !directPosterUrl,
     ...(isPartWatched && entry.media_key ? { id: entry.media_key } : {}),
+    // Search results with no artwork say so on the card instead of staying blank.
+    ...(searchResult ? { no_poster_label: "No poster available" } : {}),
   };
   const posterHtml = posterMarkup(posterEntry, "history-page-poster");
   const posterLink = isInteractive
@@ -454,7 +458,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
   const titleRowHtml = isUpNext
     ? `<div class="history-card-title-row">${titleHtml}${options.upNextChecking ? `<span class="up-next-checking-status" role="status">Checking…</span>` : ""}</div>`
     : titleHtml;
-  const menuHtml = options.menuHtml ?? (isUpNext
+  const menuHtml = searchResult ? "" : options.menuHtml ?? (isUpNext
     ? `${posterOverflowMenu(entry, { menuMode: "up-next", showTitle: displayTitle, title: displayTitle, label: displayTitle, mediaType: isEpisode ? "tv" : "movie", kind: isEpisode ? "episode" : "movie", queueKind: entry.queue_kind })}${droppedTitleActionHtml(isEpisode ? { media_type: "show", title: entry.show_title || displayTitle, tmdb_id: entry.show_tmdb_id || "", tvdb_id: entry.show_tvdb_id || "", imdb_id: entry.show_imdb_id || "", year: entry.show_year || "", poster_url: effectiveShowPoster || "" } : { media_type: "movie", title: entry.title || displayTitle, tmdb_id: entry.tmdb_id || "", tvdb_id: entry.tvdb_id || "", imdb_id: entry.imdb_id || "", year: entry.year || entry.release_date || "" }, { card: true })}`
     : (!isPartWatched ? posterOverflowMenu(entry, isEpisode ? { showTitle: displayTitle, label: displayTitle } : {}) : ""));
   const cardClass = [
@@ -508,7 +512,7 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
             <span class="meta-value history-card-watch-count">${escapeHtml(actualWatchLabel(entry))}</span>
           </div>` : "",
   ].filter(Boolean);
-  const metaHtml = metaRows.length ? `<div class="history-card-meta">${metaRows.join("")}
+  const metaHtml = !searchResult && metaRows.length ? `<div class="history-card-meta">${metaRows.join("")}
         </div>` : "";
 
   // Up next cards show the progress bar above the "App Used" footer.
@@ -541,10 +545,11 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
           ${options.explorerSummary !== undefined ? `<p class="history-card-summary" data-overview-text>${escapeHtml(options.explorerSummary)}</p>` : isEpisode ? `<span class="history-card-episode"${!isUpNext ? ` data-episode-title-key="${escapeAttribute(dashboardEpisodeTitleKey(entry))}"` : ""} title="${escapeAttribute(epTitle)}">${escapeHtml(epTitle)}</span>` : ""}
           ${seasonEpisodeBelowName ? seasonEpisodeRow : ""}
           ${cuesHtml}
+          ${options.searchActionsHtml || ""}
         </div>
         ${metaHtml}
         ${isUpNext ? progressHtml : ""}
-        ${footerHtml}
+        ${searchResult ? "" : footerHtml}
         ${isUpNext ? "" : progressHtml}
         ${partActions}
         ${isUpNext ? entry.orderControls || "" : ""}

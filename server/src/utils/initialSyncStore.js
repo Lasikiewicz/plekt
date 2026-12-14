@@ -13,7 +13,7 @@ export function readInitialSync() {
     if(!job)return null;
     const rows=db.prepare('SELECT * FROM initial_sync_items WHERE job_id=? ORDER BY rowid').all(job.id);
     job.destinations=job.destinations.map(destination=>({...destination,
-      items:rows.filter(row=>row.destination===destination.provider).map(row=>({...JSON.parse(row.item_json),status:row.status,detail:row.detail}))}));
+      items:rows.filter(row=>row.destination===(destination.key || destination.provider)).map(row=>({...JSON.parse(row.item_json),status:row.status,detail:row.detail}))}));
     return job;
   }
   catch {return null;}
@@ -34,13 +34,17 @@ export function replaceInitialSyncItems(id,destination,items) {
 }
 export function updateInitialSyncItems(id,destination,outcomes) {
   db.transaction(()=>{
-    const update=db.prepare('UPDATE initial_sync_items SET status=?,detail=? WHERE job_id=? AND destination=? AND item_id=?');
-    for(const item of outcomes)update.run(item.status,item.detail||'',id,destination,item.id);
+    const update=db.prepare("UPDATE initial_sync_items SET status=?,detail=?,item_json=CASE WHEN ? IS NULL THEN item_json ELSE json_set(item_json,'$.reason',?) END WHERE job_id=? AND destination=? AND item_id=?");
+    for(const item of outcomes)update.run(item.status,item.detail||'',item.reason||null,item.reason||null,id,destination,item.id);
   }).immediate();
 }
 export function saveInitialSync(job) {
   return db.transaction(()=>{
-    for(const destination of job.destinations)replaceInitialSyncItems(job.id,destination.provider,destination.items||[]);
+    // Only one initial-sync header is retained per household member. Do not
+    // leave its superseded item rows in subsequent backups after a retry.
+    const prior = readInitialSyncHeader();
+    if (prior && prior.id !== job.id) db.prepare('DELETE FROM initial_sync_items WHERE job_id=?').run(prior.id);
+    for(const destination of job.destinations)replaceInitialSyncItems(job.id,destination.key || destination.provider,destination.items||[]);
     return saveHeader(job);
   }).immediate();
 }
@@ -93,7 +97,7 @@ export function recoverInitialSync() {
   const job=readInitialSync();
   if(!job||!['waiting','planning','running','waiting_quota'].includes(job.status))return job;
   const destinations=job.destinations.map(destination=>pacedActive(destination)?destination:({...destination,status:['waiting','planning','running'].includes(destination.status)?'interrupted':destination.status,
-    items:destination.items.map(item=>({...item,status:item.status==='sending'?'review':item.status}))}));
+    items:destination.items.map(item=>({...item,status:['sending','pending'].includes(item.status)?'review':item.status}))}));
   if(destinations.some(pacedActive))return saveInitialSync({...job,destinations});
   return saveInitialSync({...job,status:'interrupted',completedAt:Date.now(),
     error:'Initial sync was interrupted by a server restart. Review remaining items in Settings before sending again.',destinations});
@@ -110,7 +114,7 @@ export function finalizeInitialSync(id) {
     return status===job.status?job:patchInitialSync(id,{status});
   }
   const incomplete=job.destinations.some(d=>['failed','partial','interrupted','cancelled'].includes(d.status));
-  const hasItems=job.destinations.some(d=>d.items.length);
+  const hasItems=job.destinations.some(d=>d.items.length || d.status === "completed");
   const onlyCancelled=incomplete&&!job.destinations.some(d=>['failed','partial','interrupted'].includes(d.status));
   const cancelled=job.destinations.filter(d=>d.status==='cancelled').map(d=>d.label||d.provider).join(', ');
   return patchInitialSync(id,{status:incomplete?'partial':hasItems?'completed':'skipped',completedAt:Date.now(),
@@ -122,12 +126,23 @@ export function initialSyncSummary(job=readInitialSync()) {
   if(!job)return {status:'not_started',remaining:0,total:0,destinations:[],items:[]};
   const destinations=job.destinations.map(destination=>{
     const remaining=destination.items.filter(item=>item.status!=='completed').length;
-    return {provider:destination.provider,label:destination.label,status:destination.status,total:destination.items.length,remaining,error:destination.error||'',
+    const completed = destination.items.filter(item => item.status === "completed");
+    const held = destination.items.filter(item => item.status === "review").length;
+    const known = destination.counts?.already;
+    const confirmed = completed.filter(item => !item.detail).length;
+    const already = known == null ? null : known + completed.length - confirmed;
+    return {confirmed, already, held, pending: remaining - held, planned: destination.counts?.planned,
+      connectionId: destination.kind === "server" ? destination.connectionId : undefined, provider:destination.provider,label:destination.label,status:destination.status,total:destination.items.length,remaining,error:destination.error||'',
       nextRunAt:destination.nextRunAt||null,pacing:destination.pacing||null};
   });
   const items=job.destinations.flatMap(destination=>destination.items.filter(item=>item.status!=='completed')
-    .map(({media,...item})=>({...item,destination:destination.label})));
-  return {status:job.status,error:job.error||'',startedAt:job.startedAt,completedAt:job.completedAt,
+    .map(({media,...item})=>({...item,destination:destination.label,provider:destination.provider,
+      connectionId:destination.kind==='server'?destination.connectionId:undefined})));
+  const imports = Object.values(getOnboardingState().backgroundImports || {}).flatMap(sources =>
+    Object.entries(sources || {}).filter(([, entry]) => entry?.enabled !== false).map(([key, entry]) => ({
+      source: entry.source || entry.serverName || entry.provider || key, status: entry.status, count: entry.imported ?? entry.itemCount ?? null,
+    })));
+  return {imports,status:job.status,error:job.error||'',startedAt:job.startedAt,completedAt:job.completedAt,
     nextRunAt:destinations.find(d=>d.status==='waiting_quota')?.nextRunAt||null,
     total:destinations.reduce((sum,d)=>sum+d.total,0),remaining:items.length,destinations,items,truncated:false};
 }

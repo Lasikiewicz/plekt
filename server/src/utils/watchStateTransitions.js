@@ -71,6 +71,16 @@ function restoreBlocksTransition(media = {}) {
     && !String(media.source || "").trim().toLowerCase().startsWith("restore");
 }
 
+// A provider-reported play outranks a canonical unwatch only when the unwatch was
+// not made in Plekt (last_source "manual", docs/decisions.md entry 31) and the
+// provider's own timestamp is newer than the unwatch.
+export function playbackOutranksUnwatch(playstate, watchDate = {}) {
+  return playstate?.state === "unwatched"
+    && !watchDate.manualMark
+    && String(playstate.source || "").toLowerCase() !== "manual"
+    && Date.parse(watchDate.sourceTimestamp || "") > Number(playstate.updated_at || 0);
+}
+
 function localMediaWithKnownIdentity(media = {}, anchor = null) {
   if (!anchor) return media;
   const incomingIds = media.ids || {};
@@ -305,7 +315,9 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
   if (localTransitionBlocked()) return deferredUnwatchedResult(existingRecord);
   const alreadyUnwatchedLocally = canonicalState?.state === "unwatched" || existingRecord?.sync_action === "unwatched";
   const identityAnchor = findLatestWatchedByAnyMediaKeySync(media);
-  const localMedia = localMediaWithKnownIdentity(media, identityAnchor || existingRecord);
+  // An explicit Plekt unwatch stores last_source "manual" so it stays distinguishable
+  // from provider unwatches; dispatch targets are decided from syncMedia, not this.
+  const localMedia = localMediaWithKnownIdentity(includeSourcePlatform ? { ...media, source: "manual" } : media, identityAnchor || existingRecord);
   // A provider callback can arrive under a sibling identity after an earlier
   // unwatch already made the item canonical-unwatched. Do not let the stale
   // watched row win this lookup and create another alias/tombstone on every

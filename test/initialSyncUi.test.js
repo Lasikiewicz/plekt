@@ -102,3 +102,20 @@ test("initial sync summary uses an authenticated read-only request", async () =>
     document.querySelector = previousQuery;
   }
 });
+
+test("held items link to recovery appropriate for their cause", () => {
+  const items = ["server_item_missing", "ambiguous_identity", "no_watched_date", "pending_write"]
+    .map(reason => ({ status: "review", reason, provider: "emby" }));
+  items.push({ status: "review", provider: "simkl" });
+  const markup = initialSyncDialogMarkup({ status: "partial", items, destinations: [] });
+  assert.match(markup, /href="\/settings\/connections#trakt"/);
+  for (const path of ["/settings/media-servers", "/settings/sync#sync-tools-full-sync", "/history", "/sync-activity"]) {
+    assert.ok(markup.includes('href="' + path + '"'), path);
+  }
+});
+
+test("empty and skipped setup transfers have explicit status labels", () => {
+  for (const status of ["not_started", "skipped"]) {
+    assert.doesNotMatch(initialSyncDialogMarkup({ status }), /Status unavailable/);
+  }
+});

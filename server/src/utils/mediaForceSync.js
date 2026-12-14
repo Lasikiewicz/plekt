@@ -17,6 +17,8 @@ import { getTrackerAdapter } from "./trackers/registry.js";
 import { mergeTrackerWatchedDates, earliestTrackerWatchedAt } from "./trackers/watchedDates.js";
 export { earliestTrackerWatchedAt, earliestTrackerWatchedAt as earliestTraktWatchedAt } from "./trackers/watchedDates.js";
 import { isEmbyLikePlayed, releaseDateForItem, releaseDateForPlexItem, watchedAtForEmbyLikeItem, watchedAtForPlexItem } from "./watchDates.js";
+import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
+import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
 import { appendSyncHistory, isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js";
 import { filterAuthorizedTargetItems, getProviderLibrarySelection, LIBRARY_MONITORING_PROVIDERS } from "./librarySelection.js";
@@ -173,12 +175,14 @@ export function remoteItemToMedia(item = {}, source = "", requested = {}, now = 
   const isPlayed = remoteItemIsWatched(item, source);
   let watchedAt = watchedAtResult.watchedAt || "";
   let watchedAtInferredFromRelease = false;
+  const releaseDate = source === "plex" ? releaseDateForPlexItem(item) : releaseDateForItem(item);
   if (isPlayed && !watchedAt) {
-    const releaseDate = source === "plex" ? releaseDateForPlexItem(item) : releaseDateForItem(item);
     if (!releaseDate) return null;
     watchedAt = releaseDate;
     watchedAtInferredFromRelease = true;
   }
+  // Decision 74: a release-day, January 1, pre-release or placeholder date is queued, not written.
+  const needsDateReview = Boolean(watchedAt) && isImplausibleWatchDate(watchedAt, releaseDate, item.year ?? item.ProductionYear, { observed: !watchedAtInferredFromRelease });
 
   const ids = itemIds(item, source);
   const requestedIds = requested.ids || {};
@@ -218,6 +222,7 @@ export function remoteItemToMedia(item = {}, source = "", requested = {}, now = 
     watched_at: watchedAt,
     itemId,
     isValid: true,
+    ...(needsDateReview ? { needsDateReview: true, releaseDate } : {}),
     watchProvenance: {
       source,
       ingest_path: "force_sync",
@@ -406,7 +411,7 @@ export async function collectMediaForceSyncItems(config = {}, requested, { now =
   sourceResults.sort((a, b) => MEDIA_SERVERS.indexOf(a.source) - MEDIA_SERVERS.indexOf(b.source));
   // Different servers can use different orders: equal native coordinates
   // are not duplicate episodes until they have been translated.
-  return { items: collected, sourceResults };
+  return { items: routeImplausibleDatesToReview(collected, { logger }), sourceResults };
 }
 
 function pendingTelemetry(media, requested) {

@@ -78,7 +78,10 @@ test("retrySyncActivityEntry (via handleRetrySyncHistory) retries a library_forc
     status: "error",
     details: "Settings Force Sync: Silo failed (HTTP 503)",
     action: "watched",
-    targetStates: [{ target: "silo", provider: "silo", status: "error", detail: "HTTP 503" }],
+    targetStates: [
+      { target: "silo", provider: "silo", connectionId: silo.id, status: "error", detail: "HTTP 503" },
+      { target: "silo", provider: "silo", connectionId: "other-account", status: "success", detail: "Already confirmed" },
+    ],
     rawPayloadDebug: { event: "library_force_sync", phase: "completed", mode: "push" },
   });
 
@@ -125,6 +128,9 @@ test("retrySyncActivityEntry (via handleRetrySyncHistory) retries a library_forc
   await handleRetrySyncHistory(request({ id: entry.id }), response);
   assert.equal(capture.status, 200);
   assert.equal(capture.body.ok, true);
+  const stored = await getSyncHistoryById(entry.id);
+  assert.equal(stored.targetStates[1].detail, "Already confirmed");
+  assert.equal(stored.targetStates[1].connectionId, "other-account");
   assert.equal(capture.body.status, "success", JSON.stringify({ body: capture.body, requestedPaths }));
   assert.equal(webhookPosts, 1);
   const updated = await getSyncHistoryById(entry.id);
@@ -274,4 +280,48 @@ test("non-problem, superseded, and queued entries still reject with 409 on dismi
     dismissSyncActivityEntry(olderId),
     (error) => error.status === 409,
   );
+});
+
+test("a stale retry selection cannot expand to other failures or replay a progress event as watched", async () => {
+  const { runRetryAllSyncActivityJob } = await import("../server/src/routes/sync.js");
+  for (const action of ["progress", "watched"]) {
+    await appendSyncHistory({
+      title: "Scoped " + action, mediaType: "movie", source: "manual", action, status: "error",
+      targetStates: [{ target: "emby", status: "error", detail: "offline" }],
+    });
+  }
+  const page = await getSyncActivityGroupsPage({ search: "Scoped progress" });
+  assert.equal(page.retryableCount, 0);
+  const selectedIds = [page.groups[0].latest.id, "no-longer-current"];
+  const result = await runRetryAllSyncActivityJob(() => {}, { selectedIds });
+  assert.equal(result.total, 0);
+  const watched = await getSyncActivityGroupsPage({ search: "Scoped watched" });
+  assert.equal(watched.retryableCount, 1);
+  const cancelled = await runRetryAllSyncActivityJob(() => {}, {
+    selectedIds: [watched.groups[0].latest.id], isCancelled: async () => true,
+  });
+  assert.equal(cancelled.total, 1);
+  assert.equal(cancelled.processed, 0);
+});
+
+test("the authenticated inbox is independent of history search and reads active retry state", async () => {
+  const { handleSyncActivity } = await import("../server/src/routes/sync.js");
+  const { updateWatchTelemetry, updateWatchSyncRetry } = await import("../server/src/utils/dataRepo.js");
+  const id = "scheduled-work-watch";
+  await insertWatchRecord({ title: "Scheduled update", type: "movie", source: "manual",
+    ids: { tmdb: "9095" }, watched_at: "2026-12-01T12:00:00.000Z" }, { id, prefetch: false });
+  const due = Date.now() + 60000;
+  await updateWatchSyncRetry(id, 1, due);
+  await appendSyncHistory({ title: "Scheduled update", mediaType: "movie", source: "manual",
+    status: "error", action: "watched", targetStates: [{ target: "plex", status: "error" }],
+    rawPayloadDebug: { watchRecordId: id, ids: { tmdb: "9095" } } });
+  for (const exhausted of [false, true]) {
+    await updateWatchTelemetry(id, { text: "Retry scheduled", json: JSON.stringify({ retry: { count: 1, exhausted } }) });
+    const { response, capture } = responseCapture();
+    await handleSyncActivity({ ...request({}), method: "GET", query: { search: "unrelated query", work: "1" } }, response);
+    assert.equal(capture.status, 200);
+    assert.deepEqual(capture.body.groups, []);
+    const item = capture.body.work.find(row => row.title === "Scheduled update");
+    assert.equal(item.retryAt, exhausted ? undefined : due);
+  }
 });

@@ -23,6 +23,7 @@ import { BACKUP_VERSION, backupManifest, exportCollectionPage, importCollectionB
 import { isBackupFormat } from "../utils/backupNames.js";
 import { brandEnv } from "../utils/brandEnv.js";
 import { batchInsertWatchRecords, requireDb } from "../utils/dataRepo.js";
+import { splitImplausibleImportRecords } from "../utils/importDateReview.js";
 import {
   createWatchHistoryBackup,
   getBackupDestination,
@@ -113,7 +114,9 @@ export async function handleImport(req, res) {
   const records = Array.isArray(body) ? body : body.records;
   if (!Array.isArray(records)) return sendJson(res, { error: "Expected an array of records" }, 400);
   if (records.length > 100) return sendJson(res, { error: "Batch size must be 100 records or fewer" }, 413);
-  return sendJson(res, { ok: true, ...(await batchInsertWatchRecords(records)) });
+  // Decision 74: an implausible watch date is queued to Manual Review, not inserted.
+  const split = splitImplausibleImportRecords(records);
+  return sendJson(res, { ok: true, ...(await batchInsertWatchRecords(split.records)), reviewQueued: split.reviewed.length, reviewed: split.reviewed });
 }
 
 export async function handleBackupExport(req, res) {

@@ -91,3 +91,34 @@ test("History search re-renders never overwrite text the user is still typing", 
     document.activeElement = previous.active;
   }
 });
+
+test("typing on past a loaded search filters its results instead of searching again", async () => {
+  const { triggerSearchPage } = explorerModule;
+  const realFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
+  const realGetElementById = document.getElementById;
+  document.getElementById = () => null;
+  try {
+    state.searchQuery = "ted";
+    state.searchLoading = false;
+    state.searchPeopleLoading = false;
+    state.searchPeoplePage = 1;
+    state.searchPeopleTotalPages = 3;
+    state.searchResults = [
+      { title: "Ted Lasso", mediaType: "tv" },
+      { title: "Ted", mediaType: "movie" },
+      { title: "Ted Lasso: The Biscuit", mediaType: "tv" },
+    ];
+    triggerSearchPage("Ted Lasso");
+    assert.equal(requests, 0);
+    assert.equal(state.searchNarrowed, true);
+    assert.equal(state.searchQuery, "Ted Lasso");
+    assert.deepEqual(state.searchResults.map((result) => result.title), ["Ted Lasso", "Ted Lasso: The Biscuit"]);
+    assert.equal(state.searchPeopleTotalPages, state.searchPeoplePage);
+  } finally {
+    globalThis.fetch = realFetch;
+    document.getElementById = realGetElementById;
+    state.searchNarrowed = false;
+  }
+});

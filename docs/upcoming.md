@@ -69,25 +69,26 @@ TVDB id the tmdb id is used, then the show id. The entry from the tmdb-keyed sho
 then the one with artwork; when still tied, the first one is kept. The dedupe
 also runs when a cached month is read, so months cached before it do not keep both copies.
 
-Opening the Upcoming page revalidates the current month with
-`GET /api/upcoming?month=YYYY-MM&revalidate=1`. That request answers from the persistent
-cache straight away and rebuilds the month behind the response, so the calendar paints
-from cached data while the refresh happens out of band. Background rebuilds are deduped
-per month and throttled to one per ten minutes, so repeatedly reloading the browser
-cannot queue a burst of metadata pulls. A rebuild only rewrites the cache file when the
-episode data actually changed.
+The Upcoming page requests the current month with
+`GET /api/upcoming?month=YYYY-MM&stored=1&revalidate=1`. The stored path can answer from the
+persisted month or assemble a cold month from local show and season metadata. It checks
+tracked-show membership after a library change. When provider work is pending, the
+browser keeps the available schedule in view and checks for its replacement. Background
+rebuilds are deduplicated per month, throttled to one per ten minutes and queued with a
+concurrency limit. Month updates replace the cache atomically and are discarded if the
+watch-history generation has advanced.
 
 `&refresh=1` is the blocking variant: it rebuilds the month before responding and is
 reserved for explicit re-syncs. It takes several seconds on a normal library.
 
-Other months are fetched once as the visible week range reaches them and then reused for
-the rest of the session. The months needed for the visible range are requested in
-parallel and each renders as it arrives.
+The browser renders the current or selected month before requesting adjacent months.
+It reuses fresh, account-scoped month results as the visible week range grows. Each
+adjacent month renders as it arrives, preserving the visible week or day as the calendar
+grows above it.
 
-Every month request checks the tracked-show list via
-`getCachedShows({ includeScheduledLibraryHistory: true })`, which is memoized on the
-in-memory `dataVersion`. A warm month therefore answers in single-digit milliseconds; the
-first request after a restart or a library change pays for rebuilding that list once.
+The stored path uses the generation on the persisted month to avoid rebuilding the
+tracked-show list for a matching warm read. A generation change coalesces concurrent
+membership lookups through `getCachedShows({ includeScheduledLibraryHistory: true })`.
 
 ## Frontend Behavior
 

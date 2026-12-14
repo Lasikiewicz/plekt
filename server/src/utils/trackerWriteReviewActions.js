@@ -11,6 +11,7 @@ import { recheckHeldSimklWrites } from "./trackers/simklHeldWrites.js";
 const recheckState = createPerUserState(() => ({ work: null }));
 const TRAKT_RECHECK_INTERVAL_MS = 6 * 3600_000;
 const readIntent = db.prepare("SELECT * FROM tracker_write_intents WHERE id=? AND status='review' AND provider='trakt' AND action='watched'");
+const readAnyTraktIntent = db.prepare("SELECT * FROM tracker_write_intents WHERE id=? AND provider='trakt' AND action='watched'");
 const listDueTrakt = db.prepare(`SELECT i.* FROM tracker_write_intents i
   WHERE i.provider='trakt' AND i.connection_id=? AND i.account_id=?
     AND i.action='watched' AND i.status='review'
@@ -23,7 +24,8 @@ const readWatchIds = db.prepare("SELECT imdb_id, tmdb_id, tvdb_id FROM watch_his
 const settleDuplicate = db.prepare(`UPDATE tracker_write_intents AS i SET status='settled',last_error='',settled_at=?,updated_at=?
   WHERE i.id=? AND i.status='review' AND i.provider='trakt' AND i.action='watched'
     AND EXISTS (SELECT 1 FROM tracker_play_history p WHERE p.provider='trakt' AND p.history_id=?
-      AND p.watch_record_id=i.watch_record_id AND unixepoch(p.watched_at)=unixepoch(i.watched_at) AND p.media_key=i.media_key)
+      AND (i.watch_record_id IS NULL OR p.watch_record_id=i.watch_record_id)
+      AND unixepoch(p.watched_at)=unixepoch(i.watched_at) AND p.media_key=i.media_key)
     AND EXISTS (SELECT 1 FROM tracker_connections c WHERE c.provider=i.provider AND c.id=i.connection_id
       AND c.remote_user_id=i.account_id AND c.status='connected')`);
 
@@ -43,10 +45,10 @@ function hydrateIntentMediaIds(intent, media) {
   };
 }
 
-export function cancelSelectedTrackerWrites(ids) {
+export function cancelSelectedTrackerWrites(ids, { duplicatesOnly = false } = {}) {
   const selected = new Set(ids);
   return db.transaction(() => trackerWriteAttentionItems()
-    .filter((item) => item.source === "tracker_write" && selected.has(item.id))
+    .filter((item) => item.source === "tracker_write" && selected.has(item.id) && (!duplicatesOnly || item.duplicate))
     .filter((item) => cancelTrackerWriteIntent(item.intentId)).length).immediate();
 }
 
@@ -71,12 +73,44 @@ async function recheckTraktIntents(intents, connection) {
   }
   for (const [eventId, competing] of competingByEvent) {
     const [first] = competing;
-    if (!first.watch_record_id) continue;
-    const involved = new Set(first.last_error.split("; competing intents: ")[1]?.split(", "));
-    if (competing.length < 2 || involved.size !== competing.length || competing.some((intent) =>
-      !involved.has(intent.id) || intent.watch_record_id !== first.watch_record_id
-      || intent.media_key !== first.media_key || intent.watched_at !== first.watched_at)) continue;
-    pending.push({ intent: first, eventId, duplicates: competing });
+    const involvedIds = (first.last_error.split("; competing intents: ")[1] || "")
+      .split(", ")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    const involved = new Set(involvedIds);
+    if (involved.size < 2) continue;
+    const firstRecordId = first.watch_record_id || null;
+    const openCompeting = competing.filter((intent) => involved.has(intent.id));
+    if (openCompeting.length !== competing.length) continue;
+    const knownIds = new Set(openCompeting.map((intent) => intent.id));
+    let closedSiblings = 0;
+    let validGroup = true;
+    for (const siblingId of involved) {
+      if (knownIds.has(siblingId)) continue;
+      const sibling = readAnyTraktIntent.get(siblingId);
+      if (!sibling || sibling.connection_id !== first.connection_id || sibling.account_id !== first.account_id) {
+        validGroup = false;
+        break;
+      }
+      if (sibling.status === "review" && trackerIntentConnectionCurrent(sibling)) {
+        openCompeting.push(sibling);
+        knownIds.add(sibling.id);
+      } else if (["cancelled", "settled"].includes(sibling.status)
+          && sibling.media_key === first.media_key
+          && sibling.watched_at === first.watched_at
+          && (sibling.watch_record_id || null) === firstRecordId
+          && (firstRecordId || (Boolean(first.fingerprint) && sibling.fingerprint === first.fingerprint))) {
+        closedSiblings += 1;
+      } else {
+        validGroup = false;
+        break;
+      }
+    }
+    if (!validGroup || openCompeting.length < 1 || openCompeting.length + closedSiblings !== involved.size || openCompeting.some((intent) =>
+      !involved.has(intent.id) || (intent.watch_record_id || null) !== firstRecordId
+      || intent.media_key !== first.media_key || intent.watched_at !== first.watched_at
+      || (!firstRecordId && (!first.fingerprint || intent.fingerprint !== first.fingerprint)))) continue;
+    pending.push({ intent: first, eventId, duplicates: openCompeting });
   }
   if (!pending.length) return confirmed;
   const fresh = connection || await freshTrackerConnection("trakt");
@@ -104,12 +138,13 @@ async function recheckTraktIntents(intents, connection) {
         if (duplicates.some((original) => {
           const current = readIntent.get(original.id);
           return !current || current.last_error !== original.last_error || current.watched_at !== original.watched_at
-            || current.watch_record_id !== original.watch_record_id || current.media_key !== original.media_key
+            || (current.watch_record_id || null) !== (original.watch_record_id || null)
+            || current.media_key !== original.media_key
             || !trackerIntentConnectionCurrent(current);
         })) return 0;
         recordTrackerPlay("trakt", {
           historyId: eventId, mediaKey: intent.media_key, watchedAt: new Date(matches[0].watchedAt).toISOString(),
-          watchRecordId: intent.watch_record_id,
+          watchRecordId: intent.watch_record_id || null,
         });
         const now = Date.now();
         return duplicates.reduce((count, duplicate) => count + settleDuplicate.run(now, now, duplicate.id, eventId).changes, 0);
@@ -158,7 +193,7 @@ async function recheckAll() {
   } catch {
     errors.push("Trakt history could not be fully checked.");
   }
-  const simkl = items.filter((item) => item.provider === "simkl" && !item.notSent).map((item) => item.intentId);
+  const simkl = items.filter((item) => item.provider === "simkl" && (!item.notSent || item.mayQueueAfterCheck)).map((item) => item.intentId);
   let telemetryWritten = false;
   for (let index = 0; index < simkl.length && !isAuthoritativeRestoreActive(); index += 100) {
     const result = await recheckHeldSimklWrites(() => {

@@ -27,21 +27,21 @@ test("every cast avatar is lazy-loaded", () => {
   for (const tag of tags) assert.match(tag, /loading="lazy"/, `eager cast image: ${tag.slice(0, 90)}`);
 });
 
-test("long cast lists defer the extra avatars behind an in-rail card", () => {
-  assert.match(source, /const visibleCast = cast\.slice\(0, 8\)/);
-  assert.match(source, /<button class="cast-more-card" type="button" data-cast-more-trigger/);
-  assert.match(source, /<span class="cast-more-card-image"/);
-  assert.match(source, /<span class="cast-actor-name">Show more cast<\/span>/);
-  assert.match(source, /<span class="cast-character-name">\$\{deferredCast\.length\} more<\/span>/);
-  assert.match(castSource, /export function hydrateDeferredCastDisclosure/);
-  assert.match(castSource, /trigger\.insertAdjacentHTML\("afterend", cast\.map\(renderCastActor\)\.join\(""\)\)/);
+test("long cast lists reveal the extra avatars 10 at a time as the row scrolls, with no button", () => {
+  assert.match(source, /const visibleCast = cast\.slice\(0, CAST_STEP\)/);
+  assert.match(source, /const pendingCastList = cast\.slice\(CAST_STEP, 30\)/);
+  assert.match(source, /data-cast-pending="\$\{escapeAttribute\(JSON\.stringify\(pendingCastList\)\)\}"/);
+  assert.doesNotMatch(source, /cast-more-card|data-cast-more-trigger|Show more cast/);
+  assert.match(castSource, /export const CAST_STEP = 10;/);
+  assert.match(castSource, /function revealNextCast\(row\)/);
+  assert.match(castSource, /row\.insertAdjacentHTML\("beforeend", next\.map\(renderCastActor\)\.join\(""\)\)/);
+  assert.match(castSource, /row\.scrollLeft \+ row\.clientWidth < row\.scrollWidth - 240/);
 });
 
-test("revealing more cast moves keyboard focus to the first revealed actor", () => {
-  const body = castSource.match(/export function hydrateDeferredCastDisclosure[\s\S]*?\n}/)?.[0] || "";
-  assert.match(body, /const firstRevealed = trigger\.nextElementSibling;/);
-  assert.match(body, /const hadFocus = trigger === document\.activeElement;/);
-  assert.match(body, /firstRevealed\.focus\(\)/);
+test("a cast row that does not overflow keeps filling until it does or the cast runs out", () => {
+  assert.match(castSource, /function fillCastRow\(row\)/);
+  assert.match(castSource, /row\.scrollWidth <= row\.clientWidth \+ 1/);
+  assert.match(castSource, /new MutationObserver/);
 });
 
 test("rail artwork waits for its rail to be reached instead of native lazy loading alone", () => {

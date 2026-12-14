@@ -717,9 +717,43 @@ function episodeCoordinateMatches(left = {}, right = {}) {
   return Boolean(leftCoordinate && leftCoordinate === rightCoordinate && episodeShowIdentityMatches(left, right));
 }
 
-function matchesAuthoritativeNextEpisode(candidate, authoritativeCandidates = [], missingSeasonMarkers = []) {
+// A shared key only narrows the search. Keep the identity check for conflicting
+// IDs and namesakes, including title fallback when either side lacks IDs.
+function matchingShowRows(rows) {
+  function keys(row) {
+    const result = [];
+    for (const field of ["show_tmdb_id", "show_tvdb_id", "show_imdb_id"]) {
+      const id = text(row[field]).toLowerCase();
+      if (id) result.push(field + ":" + id);
+    }
+    const title = normalizedTitle(showTitleFrom(row.show_title || row.title || ""));
+    if (title) result.push("title:" + title);
+    return result;
+  }
+  // Many builds have no provider observations. Index only on first use.
+  let buckets;
+  return (candidate) => {
+    if (!rows.length) return [];
+    if (!buckets) {
+      buckets = new Map();
+      for (const row of rows) {
+        for (const key of keys(row)) {
+          if (!buckets.has(key)) buckets.set(key, []);
+          buckets.get(key).push(row);
+        }
+      }
+    }
+    const possible = new Set();
+    for (const key of keys(candidate)) {
+      for (const row of buckets.get(key) || []) possible.add(row);
+    }
+    return [...possible].filter((row) => episodeShowIdentityMatches(candidate, row));
+  };
+}
+
+function matchesAuthoritativeNextEpisode(candidate, authoritativeFor, markersFor) {
   if (candidate?.media_type !== "episode") return true;
-  const sameShow = authoritativeCandidates.filter((authoritative) => episodeShowIdentityMatches(candidate, authoritative));
+  const sameShow = authoritativeFor(candidate);
   // If the local detail page could not resolve this show, retain the provider
   // observation as the best available source. A resolved show, however, gets
   // exactly one authoritative next coordinate and provider rows may not jump
@@ -730,7 +764,7 @@ function matchesAuthoritativeNextEpisode(candidate, authoritativeCandidates = []
   // When an intermediate regular season exists in show metadata but its
   // episodes are not cached yet, do not let provider observations jump past
   // that uncached season to a later season.
-  const blockedAfter = missingSeasonMarkers.filter((marker) => episodeShowIdentityMatches(candidate, marker));
+  const blockedAfter = markersFor(candidate);
   if (blockedAfter.length) {
     const candidateSeason = number(candidate.season, 0);
     return blockedAfter.every((marker) => candidateSeason <= number(marker.season, 0));
@@ -1524,6 +1558,8 @@ export async function buildUpNextProjection({
     })
     : [];
 
+  const authoritativeFor = matchingShowRows(authoritativeNextEpisodes);
+  const markersFor = matchingShowRows(missingSeasonMarkers);
   // Provider Continue Watching rows often have a native series handle but no
   // external show ids. Apply the same verified local show identity before
   // filtering/merging; doing it only on the final public item leaves the
@@ -1557,7 +1593,7 @@ export async function buildUpNextProjection({
     // names the one after it, so that resume's own native items must not be
     // filtered as having jumped past it.
     .filter((candidate) => aliasesCanonicalResume(candidate)
-      || matchesAuthoritativeNextEpisode(candidate, authoritativeNextEpisodes, missingSeasonMarkers))
+      || matchesAuthoritativeNextEpisode(candidate, authoritativeFor, markersFor))
     .filter((candidate) => !stateBlocksCandidate(candidate, playstateIndex, { progressUpdatedAt: candidate.updated_at }))
     .filter((candidate) => !stateIsWatched(candidate, playstateIndex));
   const eligibleProviderNextUp = providerCandidates
@@ -1578,7 +1614,7 @@ export async function buildUpNextProjection({
     .filter((candidate) => !stateIsWatched(candidate, playstateIndex))
     .map((candidate) => ({ ...candidate, position_ms: 0, duration_ms: null, progress: 0 }));
   const providerNextUp = eligibleProviderNextUp
-    .filter((candidate) => matchesAuthoritativeNextEpisode(candidate, authoritativeNextEpisodes, missingSeasonMarkers))
+    .filter((candidate) => matchesAuthoritativeNextEpisode(candidate, authoritativeFor, markersFor))
     .filter((candidate) => !aliasesCanonicalResume(candidate));
   // Jellyfin Resume is not a projection feed, so a Jellyfin part-watch is only
   // a canonical row, and Jellyfin keeps listing that episode in Next Up. Merge

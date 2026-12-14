@@ -1,9 +1,14 @@
 import { db } from "../db.js";
 import { insertWatchRecordSync, invalidateHistoryDerivedCaches, mediaKeyFor, mediaToWatchRecord } from "./dataRepo.js";
+import { isPlexPersonalSuppressed } from "./plexPersonalSuppression.js";
 
-const existingWatch = db.prepare("SELECT id FROM watch_history WHERE media_key = ? AND watched_at >= ? LIMIT 1");
+// One row per item: Plex repeats a completed viewstate event for the same item
+// with later times, so dedupe by media key, not by the new event's time.
+
+const existingWatch = db.prepare("SELECT id FROM watch_history WHERE media_key = ? AND source = 'plex_personal_media' LIMIT 1");
 const insertOnce = db.transaction((record) => {
-  if (existingWatch.get(mediaKeyFor(record), record.watched_at)) return false;
+  const mediaKey = mediaKeyFor(record);
+  if (isPlexPersonalSuppressed(mediaKey) || existingWatch.get(mediaKey)) return false;
   insertWatchRecordSync(record);
   return true;
 });

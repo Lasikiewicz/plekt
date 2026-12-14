@@ -163,12 +163,13 @@ const selectMoveOnListsStmt = db.prepare("SELECT id FROM personal_lists WHERE ru
 // furthest one watched of its show, so a rule check now moves that show on to
 // its next episode (decision 68). With the switch on, the watch hands the show
 // off instead (decision 56).
-export function automaticPlaylistsToMoveOn({ index = null } = {}) {
+export function automaticPlaylistsToMoveOn({ index = null, getIndex = readWatchIndex } = {}) {
   const lists = selectMoveOnListsStmt.all();
   if (!lists.length) return [];
-  const watch = index || readWatchIndex();
+  let watch = index;
   return lists.map((row) => row.id).filter((listId) => selectItemsStmt.all(listId).some((item) => {
     if (item.media_type !== "episode") return false;
+    watch ??= getIndex();
     const furthest = watch.furthestEpisode(itemIds(item));
     const season = Number(item.season);
     return Boolean(furthest) && (furthest.season > season || (furthest.season === season && furthest.episode >= Number(item.episode)));

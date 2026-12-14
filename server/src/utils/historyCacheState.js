@@ -15,6 +15,7 @@ export const historyCaches = createPerUserState(() => ({
   historyArtworkCache: { version: null, byId: null, byMediaKey: null, byCoordinate: null },
   historyArtworkBuilds: new Map(),
   showCache: { version: null, shows: [] },
+  detailEpisodes: null,
   historyPreviewCache: { version: null, rows: new Map() },
   historyPreviewBuilds: new Map(),
   // The includeScheduledLibraryHistory variant returns a different show set, so it

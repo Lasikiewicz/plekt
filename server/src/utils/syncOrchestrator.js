@@ -776,6 +776,9 @@ export async function lastOutboundPlayedMarkAt(media, target, kv, options = {}) 
   return newest;
 }
 
+// Full Sync wizard echo markers (played and unplayed) live in wizardEchoMarks.js.
+export { isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, recordOutboundWizardPlayedMarks, recordOutboundWizardUnplayedMarks } from "./wizardEchoMarks.js";
+
 export async function lastOutboundUnplayedMarkAt(media, target, kv, options = {}) {
   if (!kv) return 0;
   const connId = inboundTargetConnectionId(media, target, options);

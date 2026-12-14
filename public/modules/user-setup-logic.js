@@ -145,8 +145,8 @@ export function linkServerLabel(provider, link, addresses = {}, adminServers = [
 }
 
 // The header icons of a user card: setup-status mediaServers in the fixed order
-// Plex, Emby, Jellyfin, each with its tooltip, e.g. "Emby: anna on emby.example.com".
-export const SERVER_ICON_ORDER = ["plex", "emby", "jellyfin"];
+// Plex, Emby, Jellyfin, Silo, each with its tooltip, e.g. "Emby: anna on emby.example.com".
+export const SERVER_ICON_ORDER = ["plex", "emby", "jellyfin", "silo"];
 
 export function serverIcons(servers = []) {
   const list = Array.isArray(servers) ? servers : [];

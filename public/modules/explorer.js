@@ -23,9 +23,12 @@ import { dedupeMediaRecords } from "./media-records.js?v=2.5.0.1.0";
 import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.5.0.1.0";
 import { renderMediaCard } from "./media-card.js?v=2.5.0.1.0";
 import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.5.0.1.0";
+import { syncDashboardCompactControls } from "./dashboard-modern.js?v=2.5.0.1.0";
 import { cardArtAttribute } from "./card-art.js?v=2.5.0.1.0";
 import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.5.0.1.0";
 import { renderHistoryDayGroups } from "./history-day-view.js?v=2.5.0.1.0";
+import { loadHistoryPage, resetHistoryPage, syncHistoryPageScope } from "./history-page.js?v=2.5.0.1.0";
+export { invalidateHistoryPageSnapshots } from "./history-page.js?v=2.5.0.1.0";
 import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate, futureListDate } from "./stats.js?v=2.5.0.1.0";
 // ---------------------------------------------------------------------------
 // Callback injection - functions defined outside the 2636-4016 range in app.js
@@ -274,6 +277,16 @@ function comparableTitle(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+// Two search results are one title only when they share a type and a title and
+// do not contradict each other: TMDB ids decide when both sides have one, years
+// when both do. A same-named remake (a different TMDB id and year) stays listed.
+function isSameSearchTitle(a, b) {
+  if (a.mediaType !== b.mediaType || comparableTitle(a.title) !== comparableTitle(b.title)) return false;
+  if (a.tmdbId && b.tmdbId) return String(a.tmdbId) === String(b.tmdbId);
+  if (a.year && b.year) return String(a.year) === String(b.year);
+  return true;
+}
+
 function normalizeTmdbSearchResult(item = {}, mediaTypeOverride = "") {
   const mediaType = mediaTypeOverride || item.media_type || (item.title ? "movie" : "tv");
   if (!item?.id || !["movie", "tv", "person", "collection"].includes(mediaType)) return null;
@@ -303,7 +316,7 @@ function normalizeTmdbSearchResult(item = {}, mediaTypeOverride = "") {
     id: item.id,
     title,
     poster: mediaType === "person"
-      ? (tmdbProfile(item.profile_path) || tmdbPoster(item.profile_path))
+      ? tmdbPoster(item.profile_path)
       : tmdbPoster(item.poster_path, item.id, mediaType),
     href: mediaType === "person" ? `/person/${item.id}` : (mediaType === "movie" ? movieTmdbHref(item.id, title) : tvShowTmdbHref(item.id, title)),
     sub: mediaType === "person" ? "Cast Member" : `${mediaType === "movie" ? "Movie" : "TV Show"}${year ? ` (${year})` : ""} - TMDB`,
@@ -311,20 +324,51 @@ function normalizeTmdbSearchResult(item = {}, mediaTypeOverride = "") {
     isLocal: false,
     source: "TMDB",
     mediaType,
+    year,
+    tmdbId: mediaType === "person" ? "" : String(item.id),
   };
 }
 
+// People show this many at a time. TMDB returns 20 per page, so the extra
+// people stay buffered in state.searchResults until "Load more" reveals them.
+const SEARCH_PEOPLE_STEP = 10;
+
+function displayablePeopleCount() {
+  return (state.searchResults || []).filter((result) => result.mediaType === "person" && result.poster).length;
+}
+
 function rememberSearchCache(query) {
+  // Narrowed results are a subset of a broader query, so they are never cached as the full answer.
+  if (state.searchNarrowed) return;
   searchResultsCache.set(query, {
     results: state.searchResults,
     peoplePage: state.searchPeoplePage,
     peopleTotalPages: state.searchPeopleTotalPages,
     peopleTotalResults: state.searchPeopleTotalResults,
+    peopleVisible: state.searchPeopleVisible,
   });
+}
+
+// Typing on past a query whose results are already loaded (for example "ted" to
+// "ted lasso") filters those results by title instead of asking the server again.
+function narrowLoadedSearch(query, normalizedQuery) {
+  const previousQuery = String(state.searchQuery || "").trim().toLowerCase();
+  if (!previousQuery || normalizedQuery.length <= previousQuery.length || !normalizedQuery.startsWith(previousQuery)) return false;
+  if (state.searchLoading || state.searchPeopleLoading || !state.searchResults.length) return false;
+  state.searchQuery = query;
+  state.searchNarrowed = true;
+  state.searchResults = state.searchResults.filter((result) => String(result.title || "").toLowerCase().includes(normalizedQuery));
+  // The people already fetched for the broader query are kept, and no more TMDB pages are requested for this one.
+  state.searchPeopleTotalPages = state.searchPeoplePage;
+  syncPageTopbar();
+  renderSearchPage();
+  return true;
 }
 
 export function triggerSearchPage(query) {
   const normalizedQuery = String(query || "").trim().toLowerCase();
+  if (narrowLoadedSearch(query, normalizedQuery)) return;
+  state.searchNarrowed = false;
   const requestId = ++searchRequestId;
   searchPeopleRequestId += 1;
   searchCollectionRequestId += 1;
@@ -334,6 +378,7 @@ export function triggerSearchPage(query) {
   state.searchPeoplePage = 1;
   state.searchPeopleTotalPages = 1;
   state.searchPeopleTotalResults = 0;
+  state.searchPeopleVisible = SEARCH_PEOPLE_STEP;
   state.searchPeopleLoading = false;
   state.searchPeopleError = "";
   state.searchCollectionDetails.clear();
@@ -353,6 +398,7 @@ export function triggerSearchPage(query) {
     state.searchPeoplePage = Number(cached.peoplePage) || 1;
     state.searchPeopleTotalPages = Math.max(state.searchPeoplePage, Number(cached.peopleTotalPages) || 1);
     state.searchPeopleTotalResults = Number(cached.peopleTotalResults) || 0;
+    state.searchPeopleVisible = Number(cached.peopleVisible) || SEARCH_PEOPLE_STEP;
     renderSearchPage();
     return;
   }
@@ -379,7 +425,8 @@ export function triggerSearchPage(query) {
           sub: "TV Show (Local)",
           overview: "",
           isLocal: true,
-          mediaType: "tv"
+          mediaType: "tv",
+          tmdbId: String(s.tmdb_id || "")
         });
       }
       // Local Movies
@@ -396,7 +443,8 @@ export function triggerSearchPage(query) {
           sub: "Movie (Local)",
           overview: "",
           isLocal: true,
-          mediaType: "movie"
+          mediaType: "movie",
+          tmdbId: String(m.tmdb_id || "")
         });
       }
       // TMDB's mixed search only has 20 slots shared across movies, shows and
@@ -409,7 +457,7 @@ export function triggerSearchPage(query) {
       for (const item of discovery) {
         const normalized = normalizeTmdbSearchResult(item);
         if (!normalized) continue;
-        const existing = results.find((result) => result.mediaType === normalized.mediaType && comparableTitle(result.title) === comparableTitle(normalized.title));
+        const existing = results.find((result) => isSameSearchTitle(result, normalized));
         if (existing) {
           if (!existing.overview && normalized.overview) {
             existing.overview = normalized.overview;
@@ -428,7 +476,7 @@ export function triggerSearchPage(query) {
       for (const item of (body.tvdb?.shows || [])) {
         const title = item.name || "";
         if (!title) continue;
-        if (results.some((result) => result.mediaType === "tv" && comparableTitle(result.title) === comparableTitle(title))) continue;
+        if (results.some((result) => isSameSearchTitle(result, { mediaType: "tv", title, year: String(item.year || "") }))) continue;
         results.push({
           _type: "show",
           title,
@@ -441,28 +489,32 @@ export function triggerSearchPage(query) {
           mediaType: "tv"
         });
       }
-      // Prioritize actor matching query at the top, then whatever is on a
-      // connected media server ahead of TMDB/TVDB-only matches.
+      // Title match first, for every result type: an exact title, then a title that
+      // starts with the query, then a title containing it, then everything else.
+      // Within a tier, whatever is on a connected media server comes first, then the
+      // original order (the sort is stable).
       const qLower = query.toLowerCase();
+      const titleTier = (result) => {
+        const title = String(result.title || "").toLowerCase();
+        if (title === qLower) return 0;
+        if (title.startsWith(qLower)) return 1;
+        if (title.includes(qLower)) return 2;
+        return 3;
+      };
       results.sort((a, b) => {
-        const aIsPersonMatch = a.mediaType === "person" && a.title.toLowerCase() === qLower;
-        const bIsPersonMatch = b.mediaType === "person" && b.title.toLowerCase() === qLower;
-        if (aIsPersonMatch && !bIsPersonMatch) return -1;
-        if (!aIsPersonMatch && bIsPersonMatch) return 1;
-        const aIsPersonPartial = a.mediaType === "person" && a.title.toLowerCase().includes(qLower);
-        const bIsPersonPartial = b.mediaType === "person" && b.title.toLowerCase().includes(qLower);
-        if (aIsPersonPartial && !bIsPersonPartial) return -1;
-        if (!aIsPersonPartial && bIsPersonPartial) return 1;
+        const tierDiff = titleTier(a) - titleTier(b);
+        if (tierDiff) return tierDiff;
         if (a.isLocal && !b.isLocal) return -1;
         if (!a.isLocal && b.isLocal) return 1;
-        return 0; // Maintain original order
+        return 0;
       });
       state.searchResults = results;
       state.searchPeoplePage = Number(body.people?.page) || 1;
       state.searchPeopleTotalPages = Math.max(state.searchPeoplePage, Number(body.people?.total_pages) || 1);
       state.searchPeopleTotalResults = Number(body.people?.total_results) || 0;
-      rememberSearchCache(normalizedQuery);
-      renderSearchPage();
+      // Fills the first ten visible people from further pages if page one had fewer
+      // with photos; it renders and caches the results either way.
+      fetchSearchPeoplePages(state.searchPeopleVisible);
     })
     .catch((error) => {
       if (requestId !== searchRequestId) return;
@@ -474,13 +526,42 @@ export function triggerSearchPage(query) {
     });
 }
 
+// Most TMDB person pages hold some people without a photo, which are hidden, so a
+// page can add fewer than 10 visible people. Fetching continues page by page up to
+// this many requests per click.
+const SEARCH_PEOPLE_MAX_FETCHES = 5;
+
 export function loadMoreSearchPeople() {
+  const query = String(state.searchQuery || "").trim();
+  if (!query || state.searchPeopleLoading) return;
+  // People already fetched but not yet shown come first, with no request.
+  if (displayablePeopleCount() > state.searchPeopleVisible) {
+    state.searchPeopleVisible += SEARCH_PEOPLE_STEP;
+    rememberSearchCache(query.toLowerCase());
+    renderSearchPage();
+    return;
+  }
+  fetchSearchPeoplePages(state.searchPeopleVisible + SEARCH_PEOPLE_STEP);
+}
+
+// Fetches TMDB person pages until `target` people can be shown, the pages run out,
+// or the per-click limit is reached. Each page is merged and rendered as it lands.
+function fetchSearchPeoplePages(target, requestId = ++searchPeopleRequestId, fetchCount = 0) {
   const query = String(state.searchQuery || "").trim();
   const normalizedQuery = query.toLowerCase();
   const nextPage = Number(state.searchPeoplePage || 1) + 1;
-  if (!query || state.searchPeopleLoading || nextPage > Number(state.searchPeopleTotalPages || 1)) return;
+  state.searchPeopleVisible = Math.max(state.searchPeopleVisible, target);
+  const done = !query
+    || nextPage > Number(state.searchPeopleTotalPages || 1)
+    || fetchCount >= SEARCH_PEOPLE_MAX_FETCHES
+    || displayablePeopleCount() >= target;
+  if (done) {
+    state.searchPeopleLoading = false;
+    if (query) rememberSearchCache(normalizedQuery);
+    renderSearchPage();
+    return;
+  }
 
-  const requestId = ++searchPeopleRequestId;
   state.searchPeopleLoading = true;
   state.searchPeopleError = "";
   renderSearchPage();
@@ -508,9 +589,7 @@ export function loadMoreSearchPeople() {
       state.searchPeoplePage = Number(body.page) || nextPage;
       state.searchPeopleTotalPages = Math.max(state.searchPeoplePage, Number(body.total_pages) || state.searchPeopleTotalPages);
       state.searchPeopleTotalResults = Number(body.total_results) || state.searchPeopleTotalResults;
-      state.searchPeopleLoading = false;
-      rememberSearchCache(normalizedQuery);
-      renderSearchPage();
+      fetchSearchPeoplePages(target, requestId, fetchCount + 1);
     })
     .catch((error) => {
       if (requestId !== searchPeopleRequestId) return;
@@ -550,24 +629,46 @@ export function loadSearchCollection(collectionId) {
 }
 
 function renderSearchPeoplePager() {
-  const canLoadMore = Number(state.searchPeoplePage || 1) < Number(state.searchPeopleTotalPages || 1);
-  if (!canLoadMore && !state.searchPeopleError) return "";
-  const peopleShown = (state.searchResults || []).filter((result) => result.mediaType === "person").length;
-  const totalLabel = state.searchPeopleTotalResults
-    ? `<span class="search-people-count">Showing ${peopleShown.toLocaleString()} of ${Number(state.searchPeopleTotalResults).toLocaleString()} people</span>`
-    : "";
-  const errorLabel = state.searchPeopleError
-    ? `<span class="search-people-error" role="status">${escapeHtml(state.searchPeopleError)}</span>`
-    : "";
+  // No button while idle: more people load as the row is scrolled. The tile shows
+  // only while a page is loading, or after a failed load as a "Try again" button.
+  if (!state.searchPeopleLoading && !state.searchPeopleError) return "";
+  // A dashed "+" tile at the end of the People row, the same shape as the media
+  // pages' "Show more cast" tile. Its subline shows progress or the last error.
+  const peopleShown = Math.min(state.searchPeopleVisible, displayablePeopleCount());
+  const subline = state.searchPeopleError
+    ? `<span class="search-load-more-sub is-error" role="status">${escapeHtml(state.searchPeopleError)}</span>`
+    : state.searchPeopleTotalResults
+      ? `<span class="search-load-more-sub">Showing ${peopleShown.toLocaleString()} of ${Number(state.searchPeopleTotalResults).toLocaleString()}</span>`
+      : "";
   return `
-    <div class="search-people-pager">
-      ${totalLabel}
-      <button class="button-ghost search-load-more-people" type="button" data-search-load-more-people ${state.searchPeopleLoading ? "disabled" : ""}>
-        ${state.searchPeopleLoading ? "Loading people…" : "Load more people"}
-      </button>
-      ${errorLabel}
-    </div>
+    <button class="search-load-more-card search-load-more-people" type="button" data-search-load-more-people ${state.searchPeopleLoading ? "disabled" : ""}>
+      <span class="search-load-more-plus" aria-hidden="true">+</span>
+      <span class="search-load-more-title">${state.searchPeopleLoading ? "Loading people…" : "Try again"}</span>
+      ${subline}
+    </button>
   `;
+}
+
+// Opening a collection card in place (posters-only results) loads its films,
+// as the "Show films" button does. Already-loaded films are left alone.
+if (typeof document !== "undefined") {
+  document.addEventListener("card-opened-in-place", (event) => {
+    const id = event.target?.dataset?.searchCollectionCard;
+    if (!id || state.searchCollectionDetails.has(id) || state.searchCollectionLoading.has(id)) return;
+    loadSearchCollection(id);
+  });
+  // The People row loads the next people as it is scrolled towards its end, so it
+  // has no "Load more" button. Only the People row (the one with the People heading)
+  // reacts, and only while more people are available.
+  document.addEventListener("scroll", (event) => {
+    const row = event.target;
+    if (!(row instanceof Element) || !row.matches(".search-feed > .dashboard-history-row")) return;
+    if (!row.closest(".search-feed")?.querySelector("#search-people-title")) return;
+    if (row.scrollLeft + row.clientWidth < row.scrollWidth - 240) return;
+    const canLoadMore = displayablePeopleCount() > state.searchPeopleVisible
+      || Number(state.searchPeoplePage || 1) < Number(state.searchPeopleTotalPages || 1);
+    if (canLoadMore) loadMoreSearchPeople();
+  }, true);
 }
 
 export function renderSearchPage() {
@@ -589,129 +690,119 @@ export function renderSearchPage() {
     return;
   }
   emptyEl?.classList.add("hidden");
-  const renderCard = (r) => {
-    const posterHtml = r.isLocal
-      ? posterMarkup({ id: r.id, poster_url: r.poster, title: r.title }, "overview-thumb-poster")
-      : (r.poster
-        ? `<img src="${escapeAttribute(r.poster)}" alt="${escapeAttribute(r.title)} poster" class="overview-thumb-poster poster-img search-result-poster" loading="lazy" decoding="async" fetchpriority="auto" referrerpolicy="no-referrer">`
-        : `<span class="overview-thumb-poster poster-fallback" aria-hidden="true"></span>`);
-    const badgesHtml = r.isLocal
+  // Every result is a Recently watched card (dashboard.js), the same renderer
+  // the dashboard rows use. Each category is one row. The posters-only toggle
+  // (data-dashboard-compact="search") folds these cards like the dashboard does.
+  const searchCard = (entry, options) => renderDashboardHistoryPageCard(entry, {
+    explorer: true, searchResult: true, explorerClass: "search-result-card", ...options,
+  });
+  const feedCard = (r) => {
+    if (r.mediaType === "person") {
+      return searchCard({ id: `search:person:${r.id}`, title: r.title, poster_url: r.poster, media_type: "person" }, {
+        explorerSummary: r.overview || "", explorerHref: r.href,
+        searchActionsHtml: `<span class="search-result-type">Cast member</span>`,
+      });
+    }
+    if (r.mediaType === "collection") {
+      const collectionId = String(r.id);
+      const loading = state.searchCollectionLoading.has(collectionId);
+      const expanded = Boolean(state.searchCollectionDetails.get(collectionId));
+      const toggle = `<button class="button-ghost search-collection-toggle" type="button" data-search-collection="${escapeAttribute(collectionId)}" ${loading ? "disabled" : ""}>${loading ? "Loading films…" : (expanded ? "Hide films" : "Show films")}</button>`;
+      // The overview stays visible while its films are open or loading, so the
+      // open card never shows a blank synopsis area.
+      return searchCard({ id: `search:collection:${collectionId}`, title: r.title, poster_url: r.poster, media_type: "collection" }, {
+        explorerSummary: r.overview || "", explorerHref: r.href,
+        explorerClass: "search-result-card search-collection-card",
+        explorerAttributes: ` data-search-collection-card="${escapeAttribute(collectionId)}"`,
+        searchActionsHtml: `<span class="search-result-type">Collection</span>${toggle}`,
+      }) + collectionFilmCards(r);
+    }
+    const localBadge = r.isLocal
       ? `<span class="status-pill status-success" style="font-size: 0.65rem; padding: 0.1rem 0.3rem;">Local</span>`
-      : `<span class="status-pill status-muted" style="font-size: 0.65rem; padding: 0.1rem 0.3rem;">${escapeHtml(r.source || "TMDB")}</span>`;
-    const collectionId = r.isCollection ? String(r.id) : "";
-    const collectionDetail = collectionId ? state.searchCollectionDetails.get(collectionId) : null;
-    const collectionLoading = collectionId && state.searchCollectionLoading.has(collectionId);
-    const collectionParts = Array.isArray(collectionDetail?.parts) ? collectionDetail.parts : [];
-    const collectionPartsHtml = collectionDetail
-      ? `<div class="search-collection-parts">
-          ${collectionParts.length
-            ? collectionParts.map((part) => renderMediaCard({
-              ...part,
-              id: `tmdb:movie:${part.id}`,
-              tmdb_id: part.id,
-              media_type: "movie",
-              source: "TMDB",
-              title: part.title || part.name,
-              poster_path: part.poster_path,
-            }, {
-              variant: "collection-part",
-              compact: true,
-              meta: String(part.release_date || "").slice(0, 4),
-              description: part.overview || "",
-              showSource: false,
-              badge: part.is_watched || (state.history || []).some((history) => (
-                history.media_type === "movie" && String(history.tmdb_id || "") === String(part.id)
-              )) ? "Watched" : "Film",
-            })).join("")
-            : `<div class="gsd-column-empty">No films found in this collection.</div>`}
-        </div>`
       : "";
-    const collectionToggle = r.isCollection
-      ? `<button class="button-ghost search-collection-toggle" type="button" data-search-collection="${escapeAttribute(collectionId)}" ${collectionLoading ? "disabled" : ""}>${collectionLoading ? "Loading films…" : (collectionDetail ? "Hide films" : "Show films")}</button>`
-      : "";
-    return `
-      <article class="explorer-overview-card${r.isCollection ? " search-collection-card" : ""}" data-href="${escapeAttribute(r.href)}">
-        <div class="search-card-art">
-          ${posterHtml}
-        </div>
-        <div class="overview-card-meta">
-          <div class="overview-card-header">
-            <b style="font-size: 0.95rem; font-weight: 800;">${escapeHtml(r.title)}</b>
-            <div class="overview-card-badges">
-              ${badgesHtml}
-            </div>
-          </div>
-          <div class="overview-card-attrs">${escapeHtml(r.sub)}</div>
-          <div class="overview-card-text-wrap"><p class="overview-card-text" style="display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 0.25rem;">${escapeHtml(r.overview || "No synopsis available.")}</p></div>
-          ${collectionToggle}
-          ${collectionPartsHtml}
-        </div>
-      </article>
-    `;
+    return searchCard({ id: `search:${r.mediaType}:${r.id}`, title: r.title, poster_url: r.poster, media_type: r.mediaType === "tv" ? "show" : "movie", tmdb_id: r.tmdbId || "" }, {
+      explorerSummary: r.overview || "", explorerHref: r.href, searchActionsHtml: localBadge,
+    });
   };
-  if (state.searchFilter === "all") {
-    const movies = allResults.filter(r => r.mediaType === "movie");
-    const shows = allResults.filter(r => r.mediaType === "tv");
-    const people = allResults.filter(r => r.mediaType === "person");
-    const collections = allResults.filter(r => r.mediaType === "collection");
-    if (resultsEl) {
-      resultsEl.className = "search-results-view";
-      resultsEl.innerHTML = `
-        <div class="search-columns">
-          <div class="search-column">
-            <h3 class="search-column-title">Movies (${movies.length})</h3>
-            <div class="search-column-grid">
-              ${movies.length ? movies.map(renderCard).join("") : '<div class="gsd-column-empty">No matching movies</div>'}
-            </div>
-          </div>
-          <div class="search-column">
-            <h3 class="search-column-title">TV Shows (${shows.length})</h3>
-            <div class="search-column-grid">
-              ${shows.length ? shows.map(renderCard).join("") : '<div class="gsd-column-empty">No matching TV shows</div>'}
-            </div>
-          </div>
-          <div class="search-column">
-            <h3 class="search-column-title">People (${people.length})</h3>
-            <div class="search-column-grid">
-              ${people.length ? people.map(renderCard).join("") : '<div class="gsd-column-empty">No matching people</div>'}
-              ${renderSearchPeoplePager()}
-            </div>
-          </div>
-          <div class="search-column">
-            <h3 class="search-column-title">Collections (${collections.length})</h3>
-            <div class="search-column-grid">
-              ${collections.length ? collections.map(renderCard).join("") : '<div class="gsd-column-empty">No matching collections</div>'}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-  } else {
-    let filtered = allResults;
-    if (state.searchFilter === "movies") {
-      filtered = allResults.filter((r) => r.mediaType === "movie");
-    } else if (state.searchFilter === "shows") {
-      filtered = allResults.filter((r) => r.mediaType === "tv");
-    } else if (state.searchFilter === "people") {
-      filtered = allResults.filter((r) => r.mediaType === "person");
-    } else if (state.searchFilter === "collections") {
-      filtered = allResults.filter((r) => r.mediaType === "collection");
-    }
-    if (!filtered.length) {
-      emptyEl?.classList.remove("hidden");
-      if (resultsEl) resultsEl.innerHTML = "";
-      return;
-    }
-    if (resultsEl) {
-      resultsEl.className = "search-results-view explorer-overview-view";
-      resultsEl.innerHTML = `${filtered.map(renderCard).join("")}${state.searchFilter === "people" ? renderSearchPeoplePager() : ""}`;
-    }
+  // Under "All", a category with no results is left out entirely. A chip filter
+  // still shows its empty message, so the user sees why nothing is listed.
+  // rowTailHtml is a last card inside the row (e.g. "Load more"), shown only with results.
+  const feedSection = (key, label, items, emptyText, extraHtml = "", rowTailHtml = "") => (!items.length && !extraHtml && state.searchFilter === "all") ? "" : `
+    <section class="discover-feed search-feed" aria-labelledby="search-${key}-title">
+      <div class="discover-feed-heading">
+        <h3 id="search-${key}-title">${escapeHtml(label)}</h3>
+        <span>${items.length} results</span>
+      </div>
+      <div class="dashboard-history-row horizontal-scroll-row${items.length ? "" : " is-empty"}">
+        ${items.length ? items.map(feedCard).join("") + rowTailHtml : `<div class="search-empty-card" role="status">${escapeHtml(emptyText)}</div>`}
+      </div>
+      ${extraHtml}
+    </section>
+  `;
+  // Films of an expanded collection, as Recently watched cards placed right after
+  // that collection's card in the same row. Empty when the collection is folded.
+  const collectionFilmCards = (collection) => {
+    const detail = state.searchCollectionDetails.get(String(collection.id));
+    if (!detail) return "";
+    const parts = Array.isArray(detail.parts) ? detail.parts : [];
+    if (!parts.length) return `<div class="empty-log discover-feed-empty"><b>No films found in this collection.</b></div>`;
+    return parts.map((part) => {
+      const title = part.title || part.name || "";
+      return searchCard({
+        id: `search:film:${part.id}`,
+        title,
+        poster_url: tmdbPoster(part.poster_path),
+        media_type: "movie",
+        tmdb_id: part.id,
+      }, {
+        explorerSummary: part.overview || "",
+        explorerHref: movieTmdbHref(part.id, title),
+      });
+    }).join("") + `<span class="search-collection-divider" aria-hidden="true"></span>`;
+  };
+  const filter = state.searchFilter;
+  const categoryOf = (mediaType) => allResults.filter((r) => r.mediaType === mediaType);
+  const movies = categoryOf("movie");
+  const shows = categoryOf("tv");
+  // A person without a profile photo would render as an empty card, so it is left out.
+  const people = categoryOf("person").filter((r) => r.poster).slice(0, state.searchPeopleVisible);
+  const collections = categoryOf("collection");
+  const wants = (key) => filter === "all" || filter === key;
+  if (filter !== "all" && !allResults.some((r) => (filter === "movies" ? r.mediaType === "movie" : filter === "shows" ? r.mediaType === "tv" : filter === "people" ? r.mediaType === "person" : r.mediaType === "collection"))) {
+    emptyEl?.classList.remove("hidden");
+    if (resultsEl) resultsEl.innerHTML = "";
+    return;
   }
+  const feedsHtml = [
+    wants("movies") && feedSection("movies", "Movies", movies, "No matching movies"),
+    wants("shows") && feedSection("shows", "TV Shows", shows, "No matching TV shows"),
+    wants("people") && feedSection("people", "People", people, "No matching people", "", renderSearchPeoplePager()),
+    wants("collections") && feedSection("collections", "Collections", collections, "No matching collections"),
+  ].filter(Boolean).join("");
   if (resultsEl) {
+    // The class lives in index.html; the posters-only state is kept on this element.
+    // Re-rendering rebuilds the rows, so each row keeps its sideways scroll position
+    // (the People row loads more as it is scrolled).
+    const scrollLeftByFeed = new Map([...resultsEl.querySelectorAll(".search-feed")].map((feed) => [feed.id || feed.querySelector("h3")?.id, feed.querySelector(".dashboard-history-row")?.scrollLeft || 0]));
+    resultsEl.innerHTML = feedsHtml;
+    for (const feed of resultsEl.querySelectorAll(".search-feed")) {
+      const left = scrollLeftByFeed.get(feed.id || feed.querySelector("h3")?.id);
+      const row = feed.querySelector(".dashboard-history-row");
+      if (row && left) row.scrollLeft = left;
+    }
+    // Rows load more as they are scrolled, so a People row that fits without a
+    // scrollbar would never ask for its next people. Fill it until it overflows.
+    const peopleRow = [...resultsEl.querySelectorAll(".search-feed")].find((feed) => feed.querySelector("#search-people-title"))?.querySelector(".dashboard-history-row");
+    const peopleCanLoadMore = displayablePeopleCount() > state.searchPeopleVisible
+      || Number(state.searchPeoplePage || 1) < Number(state.searchPeopleTotalPages || 1);
+    if (peopleRow && peopleRow.scrollWidth <= peopleRow.clientWidth + 1 && peopleCanLoadMore && !state.searchPeopleLoading && state.searchQuery) {
+      setTimeout(() => loadMoreSearchPeople(), 0);
+    }
     hydratePosters(resultsEl);
     for (const image of resultsEl.querySelectorAll("img.search-result-poster")) {
       bindPosterImageErrorHandler(image);
     }
+    syncDashboardCompactControls();
   }
 }
 // ---------------------------------------------------------------------------
@@ -1479,51 +1570,13 @@ export async function refreshShowExplorerInPlace() {
   renderShowExplorer();
 }
 
-// Same idea as refreshMovieExplorerInPlace(), for the flat History page/grid.
+const historyPageOptions = { render: renderHistoryView, firstSize: HISTORY_FIRST_PAINT_COUNT, pageSize: EXPLORER_PAGE_SIZE };
 export async function refreshHistoryViewInPlace() {
-  if (state.historyViewLoading) return;
-  const requestVersion = state.historyViewRequestVersion;
-  const loadedCount = Math.max(state.historyViewOffset, EXPLORER_PAGE_SIZE);
-  const url = new URL("/api/history", window.location.origin);
-  url.searchParams.set("limit", String(loadedCount));
-  url.searchParams.set("offset", "0");
-  url.searchParams.set("stats", "0");
-  url.searchParams.set("dedupe", "false");
-  if (state.historyViewSearch) url.searchParams.set("search", state.historyViewSearch);
-  const mediaType = historyMediaFilterParam();
-  if (mediaType) url.searchParams.set("mediaType", mediaType);
-  let body;
-  try {
-    const res = await fetch(url, { headers: authHeaders(), cache: "reload" });
-    body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `History load failed ${res.status}`);
-  } catch {
-    return;
-  }
-  if (requestVersion !== state.historyViewRequestVersion || state.activeView !== "history") return;
-  const historyItems = Array.isArray(body.history) ? body.history : [];
-  state.historyViewRaw = historyItems;
-  state.historyViewOffset = historyItems.length;
-  state.historyViewHasMore = typeof body.hasMore === "boolean" ? body.hasMore : historyItems.length === loadedCount;
-  renderHistoryView();
+  await loadHistoryPage({ ...historyPageOptions, refresh: true }).catch(() => {});
 }
-// ---------------------------------------------------------------------------
-// History view
-// ---------------------------------------------------------------------------
 export function resetHistoryView(key = "") {
   clearHistoryViewLoadWatchers();
-  state.historyViewRequestVersion += 1;
-  state.historyViewRaw = [];
-  state.historyViewOffset = 0;
-  state.historyViewHasMore = true;
-  state.historyViewLoading = false;
-  state.historyViewQueryKey = key;
-  state.historyViewScrollArmed = false;
-}
-function historyMediaFilterParam() {
-  if (state.historyViewFilter === "movies") return "movie";
-  if (state.historyViewFilter === "shows") return "episode";
-  return "";
+  resetHistoryPage(key);
 }
 function historyEntryDisplay(entry) {
   const isEpisode = entry.media_type === "episode";
@@ -1665,6 +1718,7 @@ export function syncHistorySearchInput(input) {
 }
 export function renderHistoryView() {
   if (state.activeView !== "history" || state.mediaDetailInline) return; renderDroppedView("history");
+  syncHistoryPageScope();
   const key = [state.historyViewSearch, state.historyViewFilter].join("|");
   if (state.historyViewQueryKey !== key) resetHistoryView(key);
   if (!state.historyViewRaw.length && state.historyViewHasMore && !state.historyViewLoading && state.token) {
@@ -1703,40 +1757,7 @@ export function renderHistoryView() {
   });
 }
 export async function loadHistoryView() {
-  if (state.historyViewLoading || !state.historyViewHasMore) return;
-  const requestVersion = state.historyViewRequestVersion;
-  const historyRail = elements.historyPanel?.querySelector(".history-list");
-  const preservedScrollLeft = historyRail?.scrollLeft || 0;
-  state.historyViewLoading = true;
-  if (elements.historyPanel) {
-    const sentinel = elements.historyPanel.querySelector("[data-history-sentinel] span");
-    if (sentinel) sentinel.textContent = "Loading...";
-  }
-  try {
-    const url = new URL("/api/history", window.location.origin);
-    url.searchParams.set("limit", String(EXPLORER_PAGE_SIZE));
-    url.searchParams.set("offset", String(state.historyViewOffset));
-    url.searchParams.set("stats", "0");
-    url.searchParams.set("dedupe", "false");
-    if (state.historyViewSearch) url.searchParams.set("search", state.historyViewSearch);
-    const mediaType = historyMediaFilterParam();
-    if (mediaType) url.searchParams.set("mediaType", mediaType);
-    const res = await fetch(url, { headers: authHeaders() });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `History load failed ${res.status}`);
-    const historyItems = Array.isArray(body.history) ? body.history : [];
-    if (requestVersion !== state.historyViewRequestVersion) return;
-    state.historyViewRaw = [...state.historyViewRaw, ...historyItems];
-    state.historyViewOffset += historyItems.length;
-    state.historyViewHasMore = typeof body.hasMore === "boolean" ? body.hasMore : historyItems.length === EXPLORER_PAGE_SIZE;
-  } finally {
-    if (requestVersion !== state.historyViewRequestVersion) return;
-    state.historyViewLoading = false;
-    renderHistoryView();
-    if (preservedScrollLeft) {
-      elements.historyPanel?.querySelector(".history-list")?.scrollTo({ left: preservedScrollLeft, behavior: "auto" });
-    }
-  }
+  return loadHistoryPage(historyPageOptions);
 }
 export function observeHistorySentinel() {
   clearHistoryViewLoadWatchers();

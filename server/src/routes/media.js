@@ -28,7 +28,7 @@ import { getFanartMovieArt, getFanartTvArt, getAllFanartMovieImages, getAllFanar
 import { getOmdbRating } from "../utils/omdbGateway.js";
 import { canonicalMediaArtworkCacheKey, saveCanonicalPoster, saveCanonicalSeasonPoster } from "../utils/mediaArtwork.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR, PUBLIC_DIR } from "../paths.js";
-import { formatDispatchTelemetry, recordSyncHistory } from "./sync.js";
+import { formatDispatchTelemetry, recordSyncHistory } from "./sync.js"; import { handleHistoryPage, historyCursorEnabled } from "../utils/historyPage.js";
 import { statsPayloadForPeriod } from "../utils/statsPayload.js";
 import {
   countPlaybackProgressRows,
@@ -217,10 +217,10 @@ export async function handleHistory(req, res) {
 
   const dedupe = !["0", "false", "no"].includes(String(req.query.dedupe || "").toLowerCase());
   const includeStats = !["0", "false", "no"].includes(statsMode);
+  if (req.query.artworkIds !== undefined || (req.query.pagination === "cursor" && !dedupe && !includeStats && historyCursorEnabled())) return handleHistoryPage(req, res);
   const requestedLimit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 500);
   const historyPromise = queryWatchHistory({ search: req.query.search || "", mediaType: req.query.mediaType || "", limit: requestedLimit + 1, offset: req.query.offset || 0, dedupe });
   const historyVersionPromise = getHistoryCacheVersion();
-
   if (!includeStats) {
     const [historyRows, historyVersion] = await Promise.all([historyPromise, historyVersionPromise]);
     const hasMore = historyRows.length > requestedLimit;

@@ -10,7 +10,7 @@ import {
   planStaleness,
   summarizePlan,
 } from "../server/src/utils/forceSyncPlanner.js";
-import { mediaKeyFor } from "../server/src/utils/dataRepo.js";
+import { getPlaystateForMediaSync, mediaKeyFor, setPlaystateForMediaIdentitySync } from "../server/src/utils/dataRepo.js";
 
 function movie(title, source, timestamp = "2026-07-19T12:00:00.000Z") {
   return { title, type: "movie", source, imdb: null, tmdb: null, tvdb: null, timestamp: new Date(timestamp) };
@@ -96,6 +96,19 @@ test("Force Sync repairs a remote played flag without deleting Plembfin history"
   assert.deepEqual(plan.actions.map((action) => action.kind), ["mark_unplayed"]);
   assert.equal(plan.actions[0].target, "plex");
   assert.equal(plan.actions.some((action) => ["delete_history_rows", "insert_unwatched_record"].includes(action.kind)), false);
+});
+
+test("Force Sync honors canonical unwatch under a title alias over watched history", () => {
+  const title = "Planner Canonical State Regression";
+  const media = { title, type: "movie", ids: { imdb: "tt23059678" } };
+  setPlaystateForMediaIdentitySync({ title, type: "movie" }, "unwatched", "2026-06-01T00:00:00Z");
+  const historyRows = [{ id: "old-watch", media_key: mediaKeyFor(media), title, media_type: "movie", imdb_id: "tt23059678", sync_action: "watched", watched_at: "2026-07-18T12:00:00Z" }];
+  const options = { historyRows, scannedServers: ["emby"], getCanonicalPlaystate: getPlaystateForMediaSync };
+  const alreadyUnwatched = buildForceSyncPlan({ ...options, itemsByServer: { emby: [] } });
+  assert.equal(alreadyUnwatched.actions.length, 0);
+  const watchedRemotely = buildForceSyncPlan({ ...options, itemsByServer: { emby: [{ ...movie(title, "emby"), imdb: "tt23059678" }] } });
+  assert.deepEqual(watchedRemotely.actions.map((action) => action.kind), ["mark_unplayed"]);
+  assert.equal(watchedRemotely.actions[0].decidedBy.evidence, "Plekt playstate");
 });
 
 test("staleness detects TTL and changed watched counts", () => {
@@ -249,5 +262,64 @@ test("same-titled movies with differing ids are not treated as one split item", 
 test("Emby episode mapping keeps the series item id for series-id resolution", () => {
   const media = mapEmbyLikeWatchedItem({ Type: "Episode", SeriesName: "Alert", SeriesId: "77", ParentIndexNumber: 1, IndexNumber: 2, ProviderIds: { Tmdb: "4044535" } });
   assert.equal(media.seriesItemId, "77");
+  assert.equal(media.tmdb, null, "episode IDs must not be mistaken for series IDs");
   assert.equal(mapEmbyLikeWatchedItem({ Type: "Movie", Name: "Heat", SeriesId: "77" }).seriesItemId, null);
+});
+
+test("Force Sync resolves the server series identity before comparing watched episodes", async () => {
+  const config = { emby: { baseUrl: "http://emby", apiKey: "token", userId: "user" } };
+  const episode = { Type: "Episode", SeriesName: "Based on a True Story", SeriesId: "77", ParentIndexNumber: 1, IndexNumber: 1, ProviderIds: { Imdb: "tt22526238" } };
+  const collected = await collectServerWatchedItems(config, { clients: {
+    fetchEmbyWatchedItems: async () => [episode],
+    resolveSeriesIds: async (source, id) => {
+      assert.equal(source, "emby");
+      assert.equal(id, "77");
+      return { imdb: "tt19500224" };
+    },
+  } });
+  assert.equal(collected.scopeErrors.length, 0);
+  assert.equal(collected.itemsByServer.emby[0].imdb, "tt19500224");
+  const key = mediaKeyFor({ title: "Based on a True Story - S01E01", type: "episode", season: 1, episode: 1, ids: { imdb: "tt19500224" } });
+  const plan = buildForceSyncPlan({ ...collected, config, historyRows: [{ id: "1", media_key: key, title: "Based on a True Story - S01E01", media_type: "episode", season: 1, episode: 1, imdb_id: "tt19500224", sync_action: "watched", watched_at: "2026-01-01T00:00:00Z" }] });
+  assert.equal(plan.actions.length, 0);
+  assert.equal(plan.skipped.length, 0);
+});
+
+test("Force Sync fails closed when a watched episode's series identity cannot be resolved", async () => {
+  const config = { jellyfin: { baseUrl: "http://jellyfin", apiKey: "token", userId: "user" } };
+  const collected = await collectServerWatchedItems(config, { clients: {
+    fetchJellyfinWatchedItems: async () => [{ Type: "Episode", SeriesName: "Example", SeriesId: "77", ParentIndexNumber: 1, IndexNumber: 1, ProviderIds: { Imdb: "tt1234567" } }],
+    resolveSeriesIds: async () => null,
+  } });
+  assert.equal(collected.scannedConnections.length, 0);
+  assert.match(collected.scopeErrors[0].error, /Cannot resolve series identity/);
+});
+
+test("Force Sync resolves each in-scope valid series once", async () => {
+  const config = { emby: { baseUrl: "http://emby", apiKey: "token", userId: "user" } };
+  const episode = (number, seriesId = "77") => ({ Type: "Episode", SeriesName: "Example", SeriesId: seriesId, ParentIndexNumber: 1, IndexNumber: number, ProviderIds: { Imdb: "tt1234567" } });
+  let calls = 0;
+  const clients = {
+    fetchEmbyWatchedItems: async () => [episode(1), episode(2), episode(0, "bad")],
+    resolveSeriesIds: async () => { calls++; await new Promise((resolve) => setTimeout(resolve, 10)); return { imdb: "tt7654321" }; },
+  };
+  const scanned = await collectServerWatchedItems(config, { clients });
+  assert.equal(scanned.itemsByServer.emby.length, 2);
+  assert.equal(calls, 1);
+  calls = 0;
+  const movieScope = await collectServerWatchedItems(config, { scope: { mediaTypes: ["movie"] }, clients });
+  assert.equal(movieScope.scopeErrors.length, 0);
+  assert.equal(calls, 0);
+});
+
+test("Force Sync stops series lookups when the preview is cancelled", async () => {
+  const config = { emby: { baseUrl: "http://emby", apiKey: "token", userId: "user" } };
+  let cancelled = false;
+  const episodes = Array.from({ length: 8 }, (_, i) => ({ Type: "Episode", SeriesName: `Show ${i}`, SeriesId: String(i + 1), ParentIndexNumber: 1, IndexNumber: 1 }));
+  let calls = 0;
+  await assert.rejects(collectServerWatchedItems(config, { isCancelled: async () => cancelled, clients: {
+    fetchEmbyWatchedItems: async () => episodes,
+    resolveSeriesIds: async () => { calls++; cancelled = true; return { imdb: "tt7654321" }; },
+  } }), /cancelled/);
+  assert.ok(calls <= 4);
 });

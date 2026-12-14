@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchPlexWatchedItems } from "../server/src/utils/plexClient.js";
+import { fetchPlexWatchedItems, fetchPlexLibraryItems } from "../server/src/utils/plexClient.js";
 
 const config = { baseUrl: "https://plex-scan.example.test", token: "test" };
 const json = (MediaContainer) => new Response(JSON.stringify({ MediaContainer }));
@@ -84,5 +84,20 @@ test("Plex watched scan follows short capped pages when totalSize is absent", as
 test("Plex watched scan rejects an ambiguous empty success response", async () => {
   await withScanFetch(() => json({}), async () => {
     await assert.rejects(fetchPlexWatchedItems(config, { libraryIds: ["1"] }), /incomplete metadata/);
+  });
+});
+
+test("strict Plex inventory rejects missing totals and incomplete or repeated pages", async () => {
+  await withScanFetch(() => json({ Metadata: [{ ratingKey: "1", viewCount: 1 }] }), async () => {
+    await assert.rejects(fetchPlexWatchedItems(config, { libraryIds: ["1"], strict: true }), /completeness/);
+    await assert.rejects(fetchPlexLibraryItems(config, { libraryIds: ["1"], strict: true }), /completeness/);
+  });
+  await withScanFetch(() => json({ totalSize: 2, Metadata: [{ ratingKey: "1", viewCount: 1 }] }), async () => {
+    await assert.rejects(fetchPlexLibraryItems(config, { libraryIds: ["1"], strict: true }), /duplicate/);
+    await assert.rejects(fetchPlexWatchedItems(config, { libraryIds: ["1"], strict: true }), /invalid item state/);
+  });
+  await withScanFetch(() => json({ totalSize: 1, Metadata: [{ ratingKey: "1", viewCount: 1 }] }), async () => {
+    assert.equal((await fetchPlexWatchedItems(config, { libraryIds: ["1"], strict: true })).length, 1);
+    assert.equal((await fetchPlexLibraryItems(config, { libraryIds: ["1"], strict: true })).length, 1);
   });
 });

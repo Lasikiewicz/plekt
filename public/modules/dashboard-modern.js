@@ -42,8 +42,10 @@ export function createDashboardHistoryLiveRefresh(loadHistory, renderHistory) {
 // when another card opens. The toggle is remembered per browser, per row.
 
 const COMPACT_KEY_PREFIX = "plembfin:dashboard-compact:";
-const COMPACT_ROW_IDS = { tv: "tvHistoryRow", movie: "movieHistoryRow" };
-const compactRows = { tv: readCompactRow("tv"), movie: readCompactRow("movie") };
+// The search results have their own setting, posters only by default.
+const COMPACT_ROW_IDS = { tv: "tvHistoryRow", movie: "movieHistoryRow", search: "searchViewResults" };
+const COMPACT_DEFAULTS = { tv: false, movie: false, search: true };
+const compactRows = { tv: readCompactRow("tv"), movie: readCompactRow("movie"), search: readCompactRow("search") };
 // Card keys, or run keys that open every card of an expanded run.
 const openCompactCards = new Set();
 // Runs expanded by opening their folded stack.
@@ -109,9 +111,15 @@ function openCompactCard(card) {
   holdInPlace(row, findAnchor, left);
 }
 
+// Folds every open compact card, e.g. when a search collection's films are hidden.
+export function closeDashboardCompactCards() {
+  closeCompactCards();
+  syncCompactOpenCards();
+}
+
 function compactRowCards() {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
-  const rows = Object.keys(COMPACT_ROW_IDS).filter(isDashboardRowCompact).map((kind) => `#${COMPACT_ROW_IDS[kind]} > .dashboard-history-page-card`);
+  const rows = Object.keys(COMPACT_ROW_IDS).filter(isDashboardRowCompact).map((kind) => `#${COMPACT_ROW_IDS[kind]} .dashboard-history-page-card`);
   return rows.length ? [...document.querySelectorAll(rows.join(", "))] : [];
 }
 
@@ -125,9 +133,10 @@ function syncCompactOpenCards() {
 
 function readCompactRow(kind) {
   try {
-    return localStorage.getItem(COMPACT_KEY_PREFIX + kind) === "1";
+    const stored = localStorage.getItem(COMPACT_KEY_PREFIX + kind);
+    return stored === null ? COMPACT_DEFAULTS[kind] : stored === "1";
   } catch {
-    return false;
+    return COMPACT_DEFAULTS[kind];
   }
 }
 
@@ -139,9 +148,9 @@ export function setDashboardRowCompact(kind, compact) {
   if (!(kind in compactRows)) return;
   compactRows[kind] = Boolean(compact);
   closeCompactCards();
+  // An explicit "0" is stored, so a default of posters (search) survives a reload.
   try {
-    if (compact) localStorage.setItem(COMPACT_KEY_PREFIX + kind, "1");
-    else localStorage.removeItem(COMPACT_KEY_PREFIX + kind);
+    localStorage.setItem(COMPACT_KEY_PREFIX + kind, compact ? "1" : "0");
   } catch { /* storage unavailable: the choice lasts for this page only */ }
   syncCompactControls();
   // Runs collapse only while the TV row is posters-only.
@@ -149,13 +158,23 @@ export function setDashboardRowCompact(kind, compact) {
   syncCompactOpenCards();
 }
 
+// Re-applies the compact state to the toggles and the rows they fold. Called
+// again after a view re-renders its results, which keep the row element.
+export function syncDashboardCompactControls() {
+  syncCompactControls();
+  syncCompactOpenCards();
+}
+
 function syncCompactControls() {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
   for (const button of document.querySelectorAll("[data-dashboard-compact]")) {
-    const compact = isDashboardRowCompact(button.dataset.dashboardCompact);
+    const kind = button.dataset.dashboardCompact;
+    const compact = isDashboardRowCompact(kind);
     button.setAttribute("aria-pressed", String(compact));
     button.title = compact ? "Show full cards" : "Posters only";
-    button.closest(".dashboard-history-panel")?.classList.toggle("dashboard-row-compact", compact);
+    // Dashboard toggles fold their panel; the search toggle folds its results.
+    const target = button.closest(".dashboard-history-panel") || document.getElementById(COMPACT_ROW_IDS[kind]);
+    target?.classList.toggle("dashboard-row-compact", compact);
   }
 }
 
@@ -276,6 +295,9 @@ const hasDocument = typeof document !== "undefined" && typeof document.addEventL
 if (hasDocument) {
   syncCompactControls();
 
+  // Other modules ask for every open compact card to fold by dispatching this event.
+  document.addEventListener("dashboard-compact-close", () => closeDashboardCompactCards());
+
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-dashboard-compact]");
     if (!button) return;
@@ -286,11 +308,22 @@ if (hasDocument) {
   // Capture phase: a folded card is a link (or holds one), so the first
   // click must open it before the router or the run handler sees it.
   document.addEventListener("click", (event) => {
+    // An open collection card closes on a click, so its link never leads to a blank page.
+    const openCollection = event.target.closest?.(".dashboard-row-compact .dashboard-history-page-card.dashboard-card-open[data-search-collection-card]");
+    if (openCollection && compactRowCards().includes(openCollection) && !event.target.closest("button")) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDashboardCompactCards();
+      openCollection.dispatchEvent(new CustomEvent("card-closed-in-place", { bubbles: true }));
+      return;
+    }
     const card = event.target.closest?.(".dashboard-row-compact .dashboard-history-page-card:not(.dashboard-card-open)");
     if (!card || !compactRowCards().includes(card) || event.target.closest("button")) return;
     event.preventDefault();
     event.stopPropagation();
     openCompactCard(card);
+    // Lets a view react to the card opening (search loads a collection's films).
+    card.dispatchEvent(new CustomEvent("card-opened-in-place", { bubbles: true }));
   }, true);
 
   document.addEventListener("click", (event) => {

@@ -8,19 +8,65 @@ const {saveOnboardingState,getOnboardingState}=await import('../server/src/utils
 const store=await import('../server/src/utils/initialSyncStore.js');
 const {initialSyncDestinations,armInitialSync,runInitialSync,runInitialDestination}=await import('../server/src/utils/initialOutwardSync.js');
 const {saveMediaConfig}=await import('../server/src/utils/configStore.js');
+const {loadMediaConfig}=await import('../server/src/utils/configStore.js');
+const {migrationReview}=await import('../server/src/utils/migrationReview.js');
+const {insertWatchRecord,mediaToWatchRecord,upsertPlaystateForMedia}=await import('../server/src/utils/dataRepo.js');
+const {fakeAdapter}=await import('./syncWizardHelpers.js');
 const config={plex:{disabled:true},emby:{baseUrl:'https://emby.test',apiKey:'fake',userId:'u'},jellyfin:{disabled:true}};
-const movie=(id=1)=>({type:'movie',title:`Movie ${id}`,ids:{tmdb:id},watched_at:'2020-01-01T00:00:00.000Z'});
+const movie=(id=1)=>({type:'movie',title:`Movie ${id}`,ids:{tmdb:id},watched_at:'2021-05-17T20:30:00.000Z'});
 const dest=()=>initialSyncDestinations(config,[])[0];
 function seed(status='running',destination=dest()) {
   return store.saveInitialSync({id:'job',status,startedAt:1,destinations:[destination]});
 }
 const readDestination=()=>store.readInitialSync().destinations[0];
-const options=()=>({configRead:async()=>config,localRead:()=>[movie()],scanServer:async()=>({scopeErrors:[],itemsByServer:{emby:[]}}),
-  backup:async()=>({name:'verified'}),verifyBackup:()=>{},loopStore:()=>({})});
+// Fake media servers and Plekt history: no network. Plekt's own copy is in the real test database.
+const world={items:new Map(),calls:[],noop:new Set()};
+const put=(connectionId,id,tmdb,played)=>world.items.set(id,{connectionId,id,tmdb,played,title:`Movie ${tmdb}`});
+const serverItems=connectionId=>[...world.items.values()].filter(item=>item.connectionId===connectionId).map(item=>({id:item.id,state:item.played?'watched':'unwatched',tmdb:item.tmdb,title:item.title}));
+const adapterFor=()=>{
+  const wrap=method=>(connection,opts)=>fakeAdapter({libraries:{get lib(){return serverItems(connection.connectionId);}}})[method](connection,opts);
+  return {verifiesCompleteness:true,fetchPlayed:wrap('fetchPlayed'),fetchUnplayed:wrap('fetchUnplayed'),
+    normalize:async item=>({itemId:item.id,copies:[item.id],lastPlayedAt:1,media:{type:'movie',title:item.title,ids:{tmdb:item.tmdb}}})};
+};
+const ops={
+  readPlayed:async(_p,_c,id)=>world.items.has(id)?world.items.get(id).played:null,
+  markPlayed:async(provider,_c,{itemId,playedAt})=>{world.calls.push({provider,itemId,playedAt});if(!world.noop.has(itemId))world.items.get(itemId).played=true;return {status:'fulfilled',itemId,dateApplied:true};},
+};
+const pushDeps=(extra={})=>({clients:{listEmbyLibraries:async()=>[{id:'lib'}],listSiloLibraries:async()=>[{id:'lib'}]},
+  adapters:{emby:adapterFor(),silo:adapterFor()},handlerDeps:{ops},...extra});
+const plektWatches=async(id,at='2021-05-17T20:30:00.000Z',extraIds={})=>{
+  const media={type:'movie',title:`Movie ${id}`,ids:{tmdb:String(id),...extraIds},isValid:true};
+  await insertWatchRecord(mediaToWatchRecord({...media,watched_at:at},'plex'),{skipInvalidate:true});
+  await upsertPlaystateForMedia({...media,source:'plex'},'watched',at,{skipInvalidate:true});
+};
+const options=()=>({configRead:async()=>config,localRead:()=>[movie()],pushDeps:pushDeps(),
+  backup:async()=>({name:'verified'}),verifyBackup:()=>{}});
 beforeEach(async()=>{
-  for(const table of ['settings','initial_sync_items','watch_history','playstate','tracker_connections'])db.prepare(`DELETE FROM ${table}`).run();
+  world.items.clear();world.calls.length=0;world.noop.clear();
+  for(const table of ['settings','initial_sync_items','watch_history','playstate','tracker_connections','tracker_write_intents','loop_keys'])db.prepare(`DELETE FROM ${table}`).run();
   await saveMediaConfig({plex:{disabled:true},emby:{disabled:true},jellyfin:{disabled:true}});
   saveOnboardingState({accountClaimed:true,runState:'in_progress',initialSyncEligible:true,currentStep:'imports',backgroundImports:{servers:{},trackers:{}}});
+});
+
+test('reviewed Continue rejects stale revisions, replaces a waiting list and retries only interrupted jobs',async()=>{
+  const review=migrationReview(await loadMediaConfig());
+  const opts={launch:false,requireReview:true,revision:review.revision,excluded:review.targets.map(t=>t.key)};
+  seed('waiting');
+  await assert.rejects(armInitialSync({...opts,revision:'stale'}),/changed/);
+  assert.equal(store.readInitialSync().id,'job');
+  const first=await armInitialSync(opts);
+  assert.deepEqual(first.destinations,[]);
+  assert.notEqual(first.id,'job');
+  assert.equal(await runInitialSync('job'),false);
+  assert.equal((await armInitialSync(opts)).id,first.id);
+  store.replaceInitialSyncItems(first.id,'server:old',[{id:'previous',status:'sending'}]);
+  store.recoverInitialSync();
+  const retry=await armInitialSync(opts);
+  assert.notEqual(retry.id,first.id);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM initial_sync_items WHERE job_id=?').get(first.id).n,0);
+  assert.equal(retry.status,'waiting');
+  assert.equal(await runInitialSync(retry.id),true);
+  assert.equal((await armInitialSync(opts)).id,retry.id);
 });
 
 test('only writable media servers and connected registered trackers become destinations',()=>{
@@ -40,22 +86,17 @@ test('initial Silo sync compares writable profiles separately and ignores changi
   const siloConfig={connections:{alpha:silo('alpha'),beta:silo('beta'),readOnly:silo('readOnly',false)}};
   const destination=initialSyncDestinations(siloConfig,[])[0];
   seed('running',destination);
-  const sent=[];
+  await plektWatches(1);await plektWatches(2);
+  put('alpha','a1','1',true);put('alpha','a2','2',false);put('beta','b1','1',false);put('beta','b2','2',false);
+  const listed=[];
   await runInitialDestination('job',destination,{
     ...options(),configRead:async()=>siloConfig,localRead:()=>[movie(1),movie(2)],
-    scanServer:async(_config,{scope})=>{
-      assert.deepEqual(scope.connectionIds,['alpha','beta']);
-      return {scopeErrors:[],itemsByConnection:{alpha:[{type:'movie',tmdb:1}],beta:[]}};
-    },
-    dispatchServer:async(media)=>{
-      const [connectionId]=media.syncTargets;
-      sent.push([connectionId,media.ids.tmdb]);
-      siloConfig.connections[connectionId].writebackLastVerifiedAt=new Date().toISOString();
-      return {targetStates:[{target:'silo',connectionId,status:'success'}]};
-    },
+    pushDeps:pushDeps({clients:{listSiloLibraries:async conn=>{listed.push(conn.profileId);return [{id:'lib'}];}},handlerDeps:{ops:{...ops,
+      markPlayed:async(...args)=>{siloConfig.connections[args[1].connectionId].writebackLastVerifiedAt=new Date().toISOString();return ops.markPlayed(...args);}}}}),
   });
-  assert.deepEqual(sent,[['alpha',2],['beta',1],['beta',2]]);
-  assert.equal(readDestination().status,'completed');
+  assert.deepEqual(listed.sort(),['alpha','beta'],'only the writable profiles are listed');
+  assert.deepEqual(world.calls.map(call=>call.itemId).sort(),['a2','b1','b2']);
+  assert.equal(readDestination().status,'completed',JSON.stringify(readDestination()));
 });
 test('arming is explicit, idempotent and unavailable on existing completed installs',async()=>{
   saveOnboardingState({runState:'completed'});assert.equal(await armInitialSync({launch:false}),null);
@@ -98,50 +139,92 @@ test('active selected imports prevent the runner starting',async()=>{
   assert.equal(store.readInitialSync().status,'waiting');
 });
 test('media sends are add-only, destination-scoped and backed up first',async()=>{
-  seed();const calls=[];
+  seed();const calls=[];await plektWatches(1);put('legacy:emby','e1','1',false);
   await runInitialDestination('job',dest(),{...options(),backup:async()=>{calls.push('backup');return {name:'b'};},verifyBackup:()=>calls.push('verified'),
-    dispatchServer:async(media,_config,_loop,state,dispatchOptions)=>{
-      calls.push('send');assert.equal(state,'watched');assert.deepEqual(media.syncTargets,['emby']);assert.equal(dispatchOptions.includeTrackers,false);
-      assert.equal(media.watched_at,'2020-01-01T00:00:00.000Z');
+    pushDeps:pushDeps({handlerDeps:{ops:{...ops,markPlayed:async(provider,conn,args)=>{
+      calls.push('send');assert.equal(provider,'emby');assert.equal(args.itemId,'e1');assert.equal(args.playedAt,'2021-05-17T20:30:00.000Z');
       assert.equal(readDestination().items[0].status,'sending');
-      return {targetStates:[{target:'emby',status:'success'}]};
-    }});
-  assert.deepEqual(calls,['backup','verified','send']);assert.equal(readDestination().status,'completed');
+      return ops.markPlayed(provider,conn,args);
+    }}}})});
+  assert.deepEqual(calls,['backup','verified','send']);assert.equal(readDestination().status,'completed',JSON.stringify(readDestination()));
   assert.equal(store.initialSyncSummary().remaining,0);
+  assert.equal(world.items.get('e1').played,true,'the readback saw the server item watched');
 });
 test('already watched media never gets a duplicate send or backup',async()=>{
-  seed();await runInitialDestination('job',dest(),{...options(),scanServer:async()=>({scopeErrors:[],itemsByServer:{emby:[{type:'movie',tmdb:1}]}}),
-    backup:()=>assert.fail('nothing missing'),dispatchServer:()=>assert.fail('already watched')});
-  assert.equal(readDestination().items.length,0);assert.equal(readDestination().status,'completed');
+  seed();await plektWatches(1);put('legacy:emby','e1','1',true);
+  await runInitialDestination('job',dest(),{...options(),backup:()=>assert.fail('nothing missing')});
+  assert.equal(readDestination().items.length,0);assert.equal(readDestination().status,'completed');assert.deepEqual(world.calls,[]);
 });
 test('incomplete scans and changed destination identity fail closed',async()=>{
-  seed();await runInitialDestination('job',dest(),{...options(),scanServer:async()=>({scopeErrors:[{server:'emby'}]}),dispatchServer:()=>assert.fail('incomplete scan')});
-  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/read failed/);
-  seed();await runInitialDestination('job',dest(),{...options(),configRead:async()=>({...config,emby:{...config.emby,userId:'other'}}),dispatchServer:()=>assert.fail('changed user')});
-  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/connection/);
+  seed();await plektWatches(1);put('legacy:emby','e1','1',false);
+  const broken={verifiesCompleteness:true,fetchPlayed:async()=>{throw new Error('feed down');},fetchUnplayed:async()=>[],normalize:async()=>({})};
+  await runInitialDestination('job',dest(),{...options(),pushDeps:pushDeps({adapters:{emby:broken}})});
+  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/read failed/);assert.deepEqual(world.calls,[]);
+  seed();await runInitialDestination('job',dest(),{...options(),configRead:async()=>({...config,emby:{...config.emby,userId:'other'}})});
+  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/connection/);assert.deepEqual(world.calls,[]);
 });
 test('history changes while awaiting configuration stop before any write',async()=>{
-  seed();let local=[movie()];
-  await runInitialDestination('job',dest(),{...options(),localRead:()=>local,configRead:async()=>{local=[];return config;},dispatchServer:()=>assert.fail('newer unwatch')});
-  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/History/);
+  seed();let local=[movie()];await plektWatches(1);put('legacy:emby','e1','1',false);
+  await runInitialDestination('job',dest(),{...options(),localRead:()=>local,configRead:async()=>{local=[];return config;}});
+  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/History/);assert.deepEqual(world.calls,[]);
 });
-test('tracker planning selects only add rows and preserves review holds and per-item outcomes',async()=>{
-  const destination={provider:'simkl',kind:'tracker',label:'Simkl',connectionId:'c',accountId:'a',status:'waiting',items:[]};seed('running',destination);
-  await runInitialDestination('job',destination,{...options(),connectionRead:()=>({id:'c',remoteUserId:'a',status:'connected'}),
-    prepareTracker:async()=>({id:'plan',items:[{id:'add',side:'tracker',operation:'add',selectable:true,media:movie()},
-      {id:'inbound',side:'plekt',operation:'add',selectable:true,media:movie(2)},
-      {id:'date',side:'tracker',operation:'date_difference',selectable:false,media:movie(3)},
-      {id:'hold',side:'tracker',operation:'skip',selectable:false,reason:'Coverage hold',media:movie(4)}]}),
-    startTracker:async(provider,direction,{selectedIds,onItems,isCancelled})=>{
-      assert.equal(provider,'simkl');assert.equal(direction,'push');assert.deepEqual(selectedIds,['add']);assert.equal(isCancelled(),false);
-      onItems([{id:'add',status:'completed'}]);return {promise:Promise.resolve()};
-    }});
-  assert.equal(readDestination().status,'partial');assert.equal(store.initialSyncSummary().remaining,1);
-  assert.equal(store.initialSyncSummary().items[0].detail,'Coverage hold');
+// Fake tracker with the wizard's op shape: complete reads, add-only writes, no removal op exists.
+const tracker={conn:{id:'c',remoteUserId:'a',status:'connected',baselineComplete:true},entries:[],uncertain:[],writes:[],open:[],accept:true};
+const trackerOps={
+  connection:()=>tracker.conn,
+  readWatched:async()=>({complete:true,entries:[...tracker.entries],uncertain:[...tracker.uncertain]}),
+  readWindow:async()=>null,translator:async()=>media=>media,
+  write:async(_provider,items)=>{
+    tracker.writes.push(...items);
+    if(tracker.accept)for(const item of items)tracker.entries.push({type:item.type,ids:item.ids});
+    return items.map(item=>({key:item.key,status:'success'}));
+  },
+  openIntents:()=>tracker.open,ownedIntents:()=>[],settleOwnedIntent(){},
+};
+const trackerOptions=()=>({...options(),connectionRead:()=>tracker.conn,
+  pushDeps:{handlerDeps:{ops:trackerOps,fetchMissingSeasons:async()=>({fetched:0,failed:[]})}}});
+const simklDestination=()=>({provider:'simkl',kind:'tracker',label:'Simkl',connectionId:'c',accountId:'a',status:'waiting',items:[]});
+test('tracker push sends only missing plays; ambiguous and pending-write items are reported, never sent; nothing is removed or re-dated',async()=>{
+  Object.assign(tracker,{entries:[],uncertain:[],writes:[],open:[],accept:true});
+  const destination=simklDestination();seed('running',destination);
+  await plektWatches(1);await plektWatches(2);await plektWatches(3,'2021-05-17T20:30:00.000Z',{imdb:'tt3'});await plektWatches(4);
+  tracker.entries.push({type:'movie',ids:{tmdb:'2'}},{type:'movie',ids:{tmdb:'3',imdb:'tt9'}},{type:'movie',ids:{tmdb:'99'}});
+  tracker.open=[{type:'movie',ids:{tmdb:'4'}}];
+  await runInitialDestination('job',destination,trackerOptions());
+  assert.deepEqual(tracker.writes.map(item=>item.ids.tmdb),['1'],'only the missing movie is written');
+  assert.equal(tracker.writes[0].watchedAt,'2021-05-17T20:30:00.000Z','Plekt\'s date is kept');
+  assert.ok(tracker.entries.some(entry=>entry.ids.tmdb==='99'),'tracker-only entries are untouched');
+  const items=readDestination().items;
+  assert.equal(readDestination().status,'partial');
+  assert.deepEqual(items.map(item=>[item.title,item.status]).sort(),[['Movie 1','completed'],['Movie 3','review'],['Movie 4','review']]);
+  assert.match(items.find(item=>item.title==='Movie 3').detail,/disagree/);
+  assert.match(items.find(item=>item.title==='Movie 4').detail,/already open/);
+});
+test('tracker push rechecks each play: a play already on the tracker or no longer watched in Plekt is not sent',async()=>{
+  Object.assign(tracker,{entries:[],uncertain:[],writes:[],open:[],accept:true});
+  const destination=simklDestination();seed('running',destination);
+  await plektWatches(1);await plektWatches(2);
+  // After the plan and before the sends: the tracker gains movie 1, and Plekt unwatches movie 2.
+  const changeAfterPlan=async()=>{
+    tracker.entries.push({type:'movie',ids:{tmdb:'1'}});
+    await upsertPlaystateForMedia({type:'movie',title:'Movie 2',ids:{tmdb:'2'},source:'manual'},'unwatched',new Date().toISOString(),{skipInvalidate:true});
+    return {name:'b'};
+  };
+  await runInitialDestination('job',destination,{...trackerOptions(),backup:changeAfterPlan});
+  assert.deepEqual(tracker.writes,[]);
+  const items=readDestination().items;
+  assert.deepEqual(items.map(item=>[item.title,item.status]).sort(),[['Movie 1','completed'],['Movie 2','review']]);
+});
+test('an incomplete tracker read fails the destination closed and sends nothing',async()=>{
+  Object.assign(tracker,{entries:[],uncertain:[],writes:[],open:[],accept:true});
+  const destination=simklDestination();seed('running',destination);await plektWatches(1);
+  const ops={...trackerOps,readWatched:async()=>{throw new Error('list incomplete');}};
+  await runInitialDestination('job',destination,{...trackerOptions(),pushDeps:{handlerDeps:{ops,fetchMissingSeasons:async()=>({fetched:0,failed:[]})}}});
+  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/could not be read completely/);assert.deepEqual(tracker.writes,[]);
 });
 test('replacement-account generation is rejected before planning a tracker write',async()=>{
   const destination={provider:'simkl',kind:'tracker',label:'Simkl',connectionId:'old',accountId:'a',items:[]};seed('running',destination);
-  await runInitialDestination('job',destination,{...options(),connectionRead:()=>({id:'new',remoteUserId:'b',status:'connected'}),prepareTracker:()=>assert.fail('replacement account')});
+  await runInitialDestination('job',destination,{...options(),connectionRead:()=>({id:'new',remoteUserId:'b',status:'connected'}),trackerPush:()=>assert.fail('replacement account')});
   assert.equal(readDestination().status,'failed');
 });
 test('restart preserves completed rows and turns uncertain sends into review without replay',()=>{
@@ -157,7 +240,7 @@ test('the real Trakt planner and dispatcher send only a missing movie and persis
   const {saveTrackerConnection}=await import('../server/src/utils/trackerConnectionRepo.js');
   const connection=saveTrackerConnection({provider:'trakt',remoteUserId:'offline',clientId:'offline',accessToken:'fake',refreshToken:'fake',accessTokenExpiresAt:Date.now()+3600_000,baselineComplete:true});
   const destination={provider:'trakt',kind:'tracker',label:'Trakt',connectionId:connection.id,accountId:'offline',status:'waiting',items:[]};
-  for(const id of [1,2])db.prepare("INSERT INTO watch_history(id,title,media_type,watched_at,source,tmdb_id,sync_action,media_key,created_at,updated_at) VALUES(?,?,'movie','2020-01-01T00:00:00Z','plex',?,'watched',?,?,?)")
+  for(const id of [1,2])db.prepare("INSERT INTO watch_history(id,title,media_type,watched_at,source,tmdb_id,sync_action,media_key,created_at,updated_at) VALUES(?,?,'movie','2021-05-17T20:30:00Z','plex',?,'watched',?,?,?)")
     .run(`movie-${id}`,`Movie ${id}`,String(id),`movie:tmdb:${id}`,Date.now(),Date.now());
   saveOnboardingState({backgroundImports:{trackers:{trakt:{status:'complete',enabled:true}}}});seed('waiting',destination);
   const previous=globalThis.fetch,writes=[];
@@ -168,7 +251,8 @@ test('the real Trakt planner and dispatcher send only a missing movie and persis
       const {listWatchBackups}=await import('../server/src/utils/watchHistoryBackups.js');assert.ok(listWatchBackups().length);
       return Response.json({added:{movies:1},not_found:{movies:[],shows:[],episodes:[]}});
     }
-    if(u.pathname==='/sync/watched/movies')return Response.json([{last_watched_at:'2020-01-01T00:00:00Z',movie:{title:'Movie 1',ids:{tmdb:1}}}],{headers:{'x-pagination-page-count':'1'}});
+    const watched=[{last_watched_at:'2021-05-17T20:30:00Z',movie:{title:'Movie 1',ids:{tmdb:1}}},...(writes.length?[{last_watched_at:'2021-05-17T20:30:00Z',movie:{title:'Movie 2',ids:{tmdb:2}}}]:[])];
+    if(u.pathname==='/sync/watched/movies')return Response.json(watched,{headers:{'x-pagination-page-count':'1'}});
     if(u.pathname==='/sync/watched/shows')return Response.json([],{headers:{'x-pagination-page-count':'1'}});
     return Response.json([{type:'movie',movie:{title:'Movie 2',ids:{trakt:2,tmdb:2}}}]);
   };
@@ -181,11 +265,12 @@ test('the real Trakt planner and dispatcher send only a missing movie and persis
 });
 
 test('missing tracker item outcomes stay held rather than being reported completed',async()=>{
-  const destination={provider:'simkl',kind:'tracker',label:'Simkl',connectionId:'c',accountId:'a',items:[]};seed('running',destination);
-  await runInitialDestination('job',destination,{...options(),connectionRead:()=>({id:'c',remoteUserId:'a',status:'connected'}),
-    prepareTracker:async()=>({id:'p',items:[{id:'add',side:'tracker',operation:'add',selectable:true,media:movie()}]}),
-    startTracker:async()=>({promise:Promise.resolve()})});
+  Object.assign(tracker,{entries:[],uncertain:[],writes:[],open:[],accept:false});
+  const destination=simklDestination();seed('running',destination);await plektWatches(1);
+  await runInitialDestination('job',destination,trackerOptions());
+  assert.equal(tracker.writes.length,1,'the tracker accepted the request but never shows the play');
   assert.equal(readDestination().status,'partial');assert.equal(readDestination().items[0].status,'review');
+  assert.match(readDestination().items[0].detail,/did not show this play/);
 });
 
 test('backup round-trip keeps confirmed items and quarantines unfinished items and active headers',async()=>{

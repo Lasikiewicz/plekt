@@ -13,7 +13,8 @@ const ROUTE_MODULES = {
   "app-events": { deps: [], load: () => import("./app-events.js?v=2.5.0.1.0") },
   "install-check": { deps: [], load: () => import("./install-check.js?v=2.5.0.1.0") },
   "help-content": { deps: [], load: () => import("./help-content.js?v=2.5.0.1.0") },
-  onboarding: { deps: ["onboarding-sections", "onboarding-trackers"], load: () => import("./onboarding.js?v=2.5.0.1.0") },
+  "setup-migration": { deps: [], load: () => import("./setup-migration.js?v=2.5.0.1.0") },
+  onboarding: { deps: ["onboarding-sections", "onboarding-trackers", "setup-migration"], load: () => import("./onboarding.js?v=2.5.0.1.0") },
   "onboarding-sections": { deps: ["settings-services", "onboarding-backups"], load: () => import("./onboarding-sections.js?v=2.5.0.1.0") },
   "onboarding-backups": { deps: ["backup-destinations"], load: () => import("./onboarding-backups.js?v=2.5.0.1.0") },
   "onboarding-trackers": { deps: [], load: () => import("./onboarding-trackers.js?v=2.5.0.1.0") },
@@ -34,6 +35,8 @@ const ROUTE_MODULES = {
   "manual-watch-review": { deps: ["tmdb"], load: () => import("./manual-watch-review.js?v=2.5.0.1.0") },
   "sync-activity": { deps: [], load: () => import("./sync-activity.js?v=2.5.0.1.0") },
   "sync-preview": { deps: [], load: () => import("./sync-preview.js?v=2.5.0.1.0") },
+  // Self-initializing Settings > Sync tools wizard; imports only core modules.
+  "full-sync-wizard": { deps: [], load: () => import("./full-sync-wizard.js?v=2.5.0.1.0") },
   "backup-destinations": { deps: [], load: () => import("./backup-destinations.js?v=2.5.0.1.0") },
   "tools-backups": { deps: ["backup-destinations"], load: () => import("./tools-backups.js?v=2.5.0.1.0") },
   dashboard: { deps: ["tmdb"], load: () => import("./dashboard.js?v=2.5.0.1.0") },
@@ -65,7 +68,7 @@ export const SHELL_ROUTE_MODULES = Object.freeze([
   "app-events", "install-check",
 ]);
 export const SETTINGS_ROUTE_MODULES = Object.freeze([
-  "settings-services", "changelog-channels", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events",
+  "settings-services", "changelog-channels", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard",
 ]);
 // Full status pages load on demand. The compact sidebar indicators live in
 // status-indicators.js so opening About/Settings does not pull these pages in.

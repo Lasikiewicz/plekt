@@ -468,6 +468,7 @@ export const docsNav = [
       },
       { slug: "plex", label: "Plex", description: "Connect Plex for library state, playback events, and watch history." },
       { slug: "emby", label: "Emby", description: "Connect Emby for playback events, watch history, and resume progress." },
+      { slug: "silo", label: "Silo", description: "Connect a profile and verify outbound writeback." },
       { slug: "jellyfin", label: "Jellyfin", description: "Connect Jellyfin for playback events, watch history, and resume progress." },
       { slug: "trakt", label: "Trakt", description: "Connect Trakt for two-way watch-history and optional rating sync." },
       { slug: "simkl", label: "Simkl", description: "Connect Simkl for watch-history import and optional rating sync." },

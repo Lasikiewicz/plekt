@@ -10,6 +10,48 @@ const { db } = await import("../server/src/db.js");
 
 const originalState = getOnboardingState();
 
+test("a household member cancelling Plex does not cancel another user's pending retry", async t => {
+  const { runWithUserContext } = await import("../server/src/utils/userContext.js");
+  const other = fn => runWithUserContext({ name: "second" }, fn);
+  const start = async () => {
+    saveOnboardingState({ runState: "in_progress", backgroundImports: { trackers: { trakt: { enabled: true, status: "importing" } } } });
+    assert.equal((await startServerImport("plex")).code, "TRACKER_IMPORTING_RETRYING");
+  };
+  const callbacks = [];
+  t.mock.method(globalThis, "setTimeout", (fn, delay) => { if (delay === 5000) callbacks.push(fn); });
+  try {
+    await start();
+    await other(start);
+    other(() => cancelServerImport("plex"));
+    assert.equal(callbacks.length, 2);
+    callbacks[0]();
+    assert.equal(callbacks.length, 3, "the first user's wait continues");
+    other(callbacks[1]);
+    assert.equal(callbacks.length, 3, "the cancelled wait stays cancelled");
+  } finally {
+    cancelServerImport("plex");
+    saveOnboardingState(originalState);
+  }
+});
+
+test("interrupted one-time commits become retryable and completed commits stay complete", () => {
+  try {
+    saveOnboardingState({ backgroundImports: { oneTime: {
+      a: { source: "silo", enabled: true, status: "importing" },
+      b: { source: "netflix", enabled: true, status: "complete" },
+    } } });
+    assert.deepEqual(recoverInterruptedBackgroundImports().recovered, ["silo"]);
+    const { a, b } = getOnboardingState().backgroundImports.oneTime;
+    assert.equal(a.status, "failed");
+    assert.equal(a.enabled, true);
+    assert.match(a.error, /restart/);
+    assert.equal(b.status, "complete");
+    assert.deepEqual(recoverInterruptedBackgroundImports().recovered, []);
+  } finally {
+    saveOnboardingState(originalState);
+  }
+});
+
 test("a cancelled waiting server import can be started again", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   saveOnboardingState({ runState: "in_progress", backgroundImports: { trackers: { trakt: { enabled: true, status: "importing" } } } });

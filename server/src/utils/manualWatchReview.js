@@ -18,6 +18,7 @@ import { getCachedTmdbExternalIdKind } from "./tmdbGateway.js";
 import { getCachedTvdbEpisodeKind } from "./tvdbGateway.js";
 import { createPerUserState } from "./perUserState.js";
 import { episodeTimingWatchMatch } from "./watchDates.js";
+import { wizardReviewAiredMedia } from "./syncWizardOrderCoordinates.js";
 
 const EXPLICIT_PLAYED_EVENT_KEYS = new Set([
   "itemmarkplayed",
@@ -923,6 +924,13 @@ export function pendingManualWatchReviewAliasLookups() {
 }
 
 function reviewIsAlreadyWatched(review = {}, proof = reviewAliasProof()) {
+  // A wizard review follows playstate before history, by verified IDs and never by title: it is
+  // resolved only when Plekt's playstate for that exact item became watched (an approved import,
+  // or a watch recorded another way). A stale watched history row under an unwatched playstate is
+  // exactly the conflict the review exists for. An uncertain identity is only ever decided by a person.
+  if (review.media?.wizardReview) {
+    return review.media.wizardReview.kind === "uncertain_identity" ? false : wizardReviewPlaystateWatched(manualWatchReviewMedia(review), review.media.wizardReview);
+  }
   try {
     const media = manualWatchReviewMedia(review);
     if (reviewShowMarkedWatched(media)) return true;
@@ -956,4 +964,103 @@ function reviewIsAlreadyWatched(review = {}, proof = reviewAliasProof()) {
     // manually instead of disappearing because a read-only filter failed.
     return false;
   }
+}
+
+// ---- Full Sync wizard reviews ----
+// The wizard queues one review per (item, server): the media_key carries the connection so two
+// servers' watches of one item never overwrite each other. Wizard metadata (source items, reason,
+// reject failures) lives under media_json.wizardReview. A wizard review is created even while the
+// item is unwatched in Plekt (that is the conflict it exists for), so it opts out of the
+// "answered by local state" auto-close.
+const wizardReviewKey = (media, connectionId) => `${mediaKeyFor(media)}|wizard|${connectionId}`;
+
+function pendingReviewForConnection(plainKey, connectionId) {
+  const row = selectReviewByMediaKeyStmt.get(plainKey);
+  return row?.status === "pending" && text(row.connection_id) === text(connectionId) ? row : null;
+}
+
+// True when a pending review (wizard or ordinary) already covers this item on this server.
+export function hasPendingReviewForConnection(media = {}, connectionId = "") {
+  const normalized = serializableMedia(media);
+  const wizard = selectReviewByMediaKeyStmt.get(wizardReviewKey(normalized, connectionId));
+  return wizard?.status === "pending" || Boolean(pendingReviewForConnection(mediaKeyFor(normalized), connectionId));
+}
+
+export function enqueueWizardManualWatchReview(media = {}, { connectionId = "", serverId = "", wizard = {}, observedWatchedAt = "", reason = "" } = {}) {
+  const normalized = serializableMedia({
+    ...media, manualReviewAllowWhenUnwatched: true,
+    connectionId, sourceConnectionId: connectionId, ...(serverId ? { serverId, sourceServerId: serverId } : {}),
+  });
+  const mediaKey = wizardReviewKey(normalized, connectionId);
+  const existing = selectReviewByMediaKeyStmt.get(mediaKey);
+  if (existing?.status === "pending" || pendingReviewForConnection(mediaKeyFor(normalized), connectionId)) {
+    return { queued: false, status: "already_pending", review: existing ? rowToReview(existing) : null };
+  }
+  const now = Date.now();
+  const source = text(normalized.source) || "unknown";
+  const values = {
+    id: existing?.id || crypto.randomUUID(), media_key: mediaKey, source, connection_id: connectionId, server_id: serverId,
+    source_item_id: text(wizard.itemIds?.[0]) || null, title: normalized.title || "Unknown media", media_type: normalized.type,
+    show_title: normalized.showTitle || null, episode_title: null, season: normalized.season, episode: normalized.episode,
+    release_date: null, observed_watched_at: text(observedWatchedAt) || null,
+    source_fingerprint: `wizard:${wizard.runId || ""}:${connectionId}:${text(observedWatchedAt)}`,
+    media_json: toJson({ ...normalized, reason: text(reason), wizardReview: { ...wizard, connectionId } }), updated_at: now,
+  };
+  if (existing) updateReviewStmt.run(values); else insertReviewStmt.run({ ...values, created_at: now });
+  return { queued: true, status: "pending", review: getManualWatchReview(values.id) };
+}
+
+// Exact, ID-and-coordinate lookup of Plekt's current playstate for an item (newest row wins).
+// Never a title match, and history is not consulted.
+export function wizardPlaystateWatched(media = {}) {
+  const namespaces = ["imdb", "tmdb", "tvdb"].filter((namespace) => media.ids?.[namespace]);
+  if (!namespaces.length || !["movie", "episode"].includes(media.type)) return false;
+  const rows = db.prepare(`SELECT state, season, episode, updated_at FROM playstate WHERE media_type = ? AND (${namespaces.map((n) => `${n}_id = ?`).join(" OR ")})`)
+    .all(media.type, ...namespaces.map((namespace) => String(media.ids[namespace])))
+    .filter((row) => media.type !== "episode" || (Number(row.season) === Number(media.season) && Number(row.episode) === Number(media.episode)));
+  const newest = rows.sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))[0];
+  return newest?.state === "watched";
+}
+
+// Cheap digest of Plekt's own state for one item (playstate rows and history rows by verified IDs
+// and coordinates). A wizard preview records it per action so later drift can be judged per item.
+// The same check for a wizard review's item, at Plekt's aired numbers: a DVD-order server's S02E05 is
+// another episode than Plekt's aired S02E05. Unknown aired numbers are never "watched".
+export function wizardReviewPlaystateWatched(media = {}, meta = {}) {
+  const aired = wizardReviewAiredMedia(media, meta);
+  return aired ? wizardPlaystateWatched(aired) : false;
+}
+
+export function wizardItemStateToken(media = {}) {
+  const namespaces = ["imdb", "tmdb", "tvdb"].filter((namespace) => media.ids?.[namespace]);
+  if (!namespaces.length || !["movie", "episode"].includes(media.type)) return "none";
+  const where = `media_type = ? AND (${namespaces.map((n) => `${n}_id = ?`).join(" OR ")})`;
+  const args = [media.type, ...namespaces.map((namespace) => String(media.ids[namespace]))];
+  const coords = (row) => media.type !== "episode" || (Number(row.season) === Number(media.season) && Number(row.episode) === Number(media.episode));
+  const play = db.prepare(`SELECT state, season, episode, updated_at FROM playstate WHERE ${where}`).all(...args).filter(coords)
+    .map((row) => `${row.state}@${row.updated_at}`).sort();
+  const history = db.prepare(`SELECT id, season, episode FROM watch_history WHERE ${where}`).all(...args).filter(coords).map((row) => row.id).sort();
+  return `p:${play.join(",")}|h:${history.join(",")}`;
+}
+
+export function getPendingWizardReview(media = {}, connectionId = "") {
+  const row = selectReviewByMediaKeyStmt.get(wizardReviewKey(serializableMedia(media), connectionId));
+  return row?.status === "pending" ? rowToReview(row, { includeWatchContext: false }) : null;
+}
+
+export function listPendingWizardReviews() {
+  return selectPendingReviewsStmt.all().filter((row) => row.media_json.includes('"wizardReview"'))
+    .map((row) => rowToReview(row, { includeWatchContext: false })).filter((review) => review.media?.wizardReview);
+}
+
+// Merge a patch into the stored wizard metadata (for example a failed reject), which also
+// refreshes updated_at so cached review listings are rebuilt.
+export function updateWizardReviewMeta(id, patch = {}) {
+  const row = selectReviewByIdStmt.get(text(id));
+  if (!row) return null;
+  const media = parseJson(row.media_json, {}) || {};
+  if (!media.wizardReview) return null;
+  media.wizardReview = { ...media.wizardReview, ...patch };
+  db.prepare("UPDATE manual_watch_reviews SET media_json = ?, updated_at = ? WHERE id = ?").run(toJson(media), Date.now(), row.id);
+  return getManualWatchReview(row.id);
 }

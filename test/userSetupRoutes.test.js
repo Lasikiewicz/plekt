@@ -839,6 +839,17 @@ test("Silo household directory and links isolate a restricted profile and keep c
     const publicConfig = JSON.stringify(publicMediaConfig(config));
     assert.ok(!SECRETS.some((secret) => publicConfig.includes(secret)));
   });
+
+  const setupStatus = await call("users/setup-status");
+  assert.equal(setupStatus.statusCode, 200);
+  assertNoSecrets(setupStatus, { allowServerHosts: true });
+  assert.equal(setupStatus.body.servers.silo, true);
+  assert.deepEqual(setupStatus.body.serverAddresses.silo, { serverId: "home-silo", address: "silo.example.test" });
+  assert.ok(setupStatus.body.adminServers.some((entry) => entry.provider === "silo" && entry.serverId === "home-silo"));
+  assert.ok(setupStatus.body.admin.mediaServers.some((entry) => entry.provider === "silo" && entry.address === "silo.example.test"));
+  const daveStatus = setupStatus.body.users.find((entry) => entry.username === "dave");
+  assert.ok(daveStatus?.mediaServers.some((entry) => entry.provider === "silo" && entry.address === "silo.example.test"));
+
   const removed = await call("users/dave/links", { method: "POST", body: { action: "remove", ...selection } });
   assert.equal(removed.statusCode, 200, JSON.stringify(removed.body));
   assert.equal(findLinkByRemote("silo", "home-silo", "tv-only"), null);

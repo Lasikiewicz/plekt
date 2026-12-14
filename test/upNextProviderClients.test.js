@@ -162,3 +162,22 @@ test("Emby and Jellyfin availability inventories paginate the complete unplayed 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("strict Emby and Jellyfin inventory rejects incomplete or malformed pages", async () => {
+  const { fetchEmbyLibraryItems, fetchEmbyWatchedItems } = await import("../server/src/utils/embyClient.js");
+  const { fetchJellyfinLibraryItems, fetchJellyfinWatchedItems } = await import("../server/src/utils/jellyfinClient.js");
+  const original = globalThis.fetch;
+  try {
+    for (const [unplayed, played, config] of [
+      [fetchEmbyLibraryItems, fetchEmbyWatchedItems, { baseUrl: "https://emby.example.test", apiKey: "test", userId: "user" }],
+      [fetchJellyfinLibraryItems, fetchJellyfinWatchedItems, { baseUrl: "https://jellyfin.example.test", apiKey: "test", userId: "user" }],
+    ]) {
+      globalThis.fetch = async () => jsonResponse({ Items: [{ Id: "1" }] });
+      await assert.rejects(unplayed(config, { strict: true, libraryIds: ["lib"] }), /completeness|paging did not advance/);
+      await assert.rejects(played(config, { strict: true, libraryIds: ["lib"] }), /completeness|paging did not advance/);
+      globalThis.fetch = async () => jsonResponse({ Items: [{ Id: "1" }], TotalRecordCount: 1 });
+      assert.equal((await unplayed(config, { strict: true, libraryIds: ["lib"] })).length, 1);
+      assert.equal((await played(config, { strict: true, libraryIds: ["lib"] })).length, 1);
+    }
+  } finally { globalThis.fetch = original; }
+});

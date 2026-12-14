@@ -114,6 +114,7 @@ export function recoverInterruptedBackgroundImports() {
   const recovered = [];
   const servers = { ...state.backgroundImports.servers };
   const trackers = { ...state.backgroundImports.trackers };
+  const oneTime = { ...state.backgroundImports.oneTime };
 
   for (const group of [servers, trackers]) {
     for (const [provider, entry] of Object.entries(group)) {
@@ -129,10 +130,17 @@ export function recoverInterruptedBackgroundImports() {
     }
   }
 
+  // A commit may have applied some rows before shutdown. Require retry or
+  // explicit skip instead of silently continuing with a partial history.
+  for (const [id, entry] of Object.entries(oneTime)) {
+    if (entry?.status !== "importing") continue;
+    oneTime[id] = { ...entry, status: "failed", completedAt: recoveredAt, error: INTERRUPTED_IMPORT_MESSAGE };
+    recovered.push(entry.source);
+  }
   if (!recovered.length) return { state, recovered };
   return {
     state: saveOnboardingState({
-      backgroundImports: { ...state.backgroundImports, servers, trackers },
+      backgroundImports: { ...state.backgroundImports, servers, trackers, oneTime },
     }),
     recovered,
   };

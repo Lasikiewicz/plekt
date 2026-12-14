@@ -136,9 +136,13 @@ export function relinkLedger(listId, provider, ledger, entries, connectionId = n
     if (row && row.provider_item_id === entry.itemId) assigned.set(row, entry.entryId);
     else unmatched.push(entry);
   }
-  for (const entry of unmatched) {
-    const row = ledger.find((candidate) => !assigned.has(candidate) && candidate.provider_item_id === entry.itemId);
-    if (row) assigned.set(row, entry.entryId);
+  if (unmatched.length) {
+    // Reserve exact entry matches first, then consume duplicate IDs in ledger order.
+    const available = Map.groupBy(ledger.filter(row => !assigned.has(row)).reverse(), row => row.provider_item_id);
+    for (const entry of unmatched) {
+      const row = available.get(entry.itemId)?.pop();
+      if (row) assigned.set(row, entry.entryId);
+    }
   }
   const liveIds = new Set(entries.map((entry) => entry.entryId));
   const changed = [];
@@ -209,8 +213,9 @@ function planEntries(groups, entries, ledger, { oneWay = false } = {}) {
 
   const claimed = new Set();
   const seenItemIds = new Set();
+  const entriesByItem = Map.groupBy(entries, entry => entry.itemId);
   const takeEntry = (providerItemId, known) => {
-    const match = entries.find((entry) => !claimed.has(entry.entryId) && entry.itemId === providerItemId && known === ledgerByEntry.has(entry.entryId));
+    const match = entriesByItem.get(providerItemId)?.find((entry) => !claimed.has(entry.entryId) && known === ledgerByEntry.has(entry.entryId));
     if (match) claimed.add(match.entryId);
     return match || null;
   };
@@ -381,10 +386,11 @@ async function pushPresentTarget(list, target, items, config, deps) {
   const finalEntries = wrote ? await client.fetchPlaylistItems(providerConfig, playlistId) : entries;
   const ledgerEntryIds = new Set(ledger.map((row) => row.remote_entry_id));
   const claimedIds = new Set(desired.filter((item) => item.entryId).map((item) => item.entryId));
+  const finalByItem = toAdd.length ? Map.groupBy(finalEntries, entry => entry.itemId) : null;
   for (const item of toAdd) {
     if (rejected.has(item.providerItemId)) continue;
-    const entry = finalEntries.find((candidate) => candidate.itemId === item.providerItemId
-      && !ledgerEntryIds.has(candidate.entryId) && !claimedIds.has(candidate.entryId));
+    const entry = finalByItem.get(item.providerItemId)?.find((candidate) =>
+      !ledgerEntryIds.has(candidate.entryId) && !claimedIds.has(candidate.entryId));
     if (!entry) continue;
     item.entryId = entry.entryId;
     item.origin = "plembfin";

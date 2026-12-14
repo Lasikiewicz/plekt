@@ -156,6 +156,7 @@ are in [code-index-server.md](code-index-server.md) and [code-index-public.md](c
 | Server runtime (headers, rate limits, logging, shutdown, outbound HTTP) | `server/server.js`, `server/src/utils/httpPerformance.js`, `outbound.js` | [architecture-flows.md](architecture-flows.md) |
 | Environment variables | `.env.example`, `server/src/utils/brandEnv.js`, `configStore.js` | [README Configuration Reference](../README.md#configuration-reference), [architecture-flows.md](architecture-flows.md#environment-variables) |
 | Force Sync planning and sync health | `server/src/utils/forceSyncPlanner.js`, `forceSyncExecutor.js`, `syncPlans.js`, `libraryForceSync.js`, `outboundGovernor.js` | [architecture-flows.md](architecture-flows.md#synchronization-safety-modules) |
+| Full Sync wizard run state, scan, apply and drift | `server/src/utils/syncWizardStore.js`, `syncWizardScan.js`, `syncWizardApply.js`, `syncWizardEngine.js`, `syncWizardRuntime.js`, `syncWizardPullIn.js`, `syncWizardReview.js`, `syncWizardPushOut.js`, `wizardEchoMarks.js`, `syncWizardProviderOps.js`, `server/src/routes/syncWizard.js` | [scheduled-sync.md](scheduled-sync.md#full-sync-wizard-run-state-backend-only-no-ui-yet) |
 
 ## More detail
 

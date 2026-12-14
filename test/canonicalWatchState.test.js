@@ -74,6 +74,21 @@ test("playstate lookup also survives the same legacy show-title mismatch", async
   assert.equal(state?.media_key, mediaKey);
 });
 
+test("episode lookup keeps ID priority on ties and ignores newer episodes of the same show", () => {
+  const db = repo.requireDb();
+  const add = db.prepare(`INSERT INTO playstate
+    (media_key, title, title_lower, media_type, state, imdb_id, tmdb_id, season, episode, updated_at)
+    VALUES (?, 'Old title', 'old title', 'episode', ?, ?, ?, 9, ?, ?)`);
+  add.run("coordinate-tmdb", "watched", null, "998810", 4, 100);
+  add.run("coordinate-imdb", "unwatched", "tt998810", null, 4, 100);
+  add.run("coordinate-other", "watched", "tt998810", "998810", 5, 200);
+  const media = { type: "episode", title: "New title - S09E04", season: 9, episode: 4,
+    ids: { imdb: "tt998810", tmdb: "998810" } };
+  assert.equal(repo.getPlaystateForMediaSync(media)?.state, "unwatched");
+  assert.equal(repo.getPlaystateForMediaSync({ ...media, episode: 5 })?.state, "watched");
+  assert.equal(repo.getPlaystateForMediaSync({ ...media, episode: 6 }), null);
+});
+
 test("newer rematched playstate aliases override an older exact-key pointer", async () => {
   const db = repo.requireDb();
   const exactMedia = {

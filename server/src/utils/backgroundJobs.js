@@ -11,7 +11,7 @@ const insertJob = db.prepare(`INSERT INTO background_jobs
 const hasActiveJob = db.prepare("SELECT 1 FROM background_jobs WHERE status IN ('queued', 'running') LIMIT 1");
 
 export const BACKGROUND_JOB_STALE_MS = 90_000;
-const RESTORE_PAUSED_JOB_TYPES = new Set(["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "retry_all_sync_activity", "repair_playstate_episode_ids"]);
+const RESTORE_PAUSED_JOB_TYPES = new Set(["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage"]);
 
 function cancelSyncJobsForRestoreInTransaction(now = Date.now()) {
   const placeholders = [...RESTORE_PAUSED_JOB_TYPES].map(() => "?").join(",");
@@ -63,11 +63,11 @@ export function workerAvailable(now = Date.now()) {
   return schedulerLeaseStatus(now).available;
 }
 
-const SUPPORTED_JOB_TYPES = ["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids"];
+const SUPPORTED_JOB_TYPES = ["cron_sync", "force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage"];
 // Job types that may only have one queued/running instance at a time - a
 // second enqueue attempt is rejected with JOB_ACTIVE rather than piling up
 // duplicate work against the same library scan.
-const SINGLETON_JOB_TYPES = new Set(["force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids"]);
+const SINGLETON_JOB_TYPES = new Set(["force_sync", "force_sync_plan", "up_next_sync", "up_next_priority_sync", "refresh_tmdb_metadata", "refresh_tvdb_metadata", "retry_all_sync_activity", "repair_playstate_episode_ids", "sync_wizard_stage"]);
 
 export function enqueueBackgroundJob(type, payload = {}, now = Date.now()) {
   if (!SUPPORTED_JOB_TYPES.includes(type)) throw new Error(`Unsupported background job type: ${type}`);
@@ -164,6 +164,13 @@ export function finishBackgroundJob({ id, holderId, generation, status = "succee
     WHERE id=@id AND status='running' AND claimed_by=@holderId AND claim_generation=@generation`).run({
       id, holderId, generation, status, result: toJson(result), error: error || null, now,
     }).changes === 1;
+}
+
+// Hands a claimed job back to the queue (clean shutdown mid-job) so the next worker
+// resumes it at once instead of waiting for the stale-heartbeat limit.
+export function releaseBackgroundJob({ id, holderId, generation }) {
+  return db.prepare(`UPDATE background_jobs SET status='queued', claimed_by=NULL, started_at=NULL, heartbeat_at=NULL
+    WHERE id=? AND status='running' AND claimed_by=? AND claim_generation=? AND cancel_requested=0`).run(id, holderId, generation).changes === 1;
 }
 
 export function requestBackgroundJobCancellation(id, now = Date.now()) {

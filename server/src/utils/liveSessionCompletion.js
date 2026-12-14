@@ -1,6 +1,7 @@
 // Live-session refresh, completed and stopped session handling, and session watch dispatch (split from scheduled.js).
 import { watchedThresholdPercent } from "./tuning.js";
 import { shouldSyncResumeProgress, syncMediaPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
+import { tryNewestWinsPartial } from "./resumeNewestWinsDeps.js";
 import { buildCacheRow, canInferLiveSessionCompletion, effectiveConnectionsForSessions, fetchLiveSessions, hydrateCachedSession, isStaleLiveSessionRow, siloConnectionHasMonitoringKey } from "./liveSessions.js";
 import { isAuthoritativeRestoreActive, setRuntimeState } from "./configStore.js";
 import { loadWatchBackupRuntime } from "./watchHistoryBackups.js";
@@ -327,6 +328,14 @@ async function processStoppedSessionProgress(row, config, loopStore) {
       getPlaystateForMedia(media).catch(() => null),
       getPlaybackProgressForMedia(media).catch(() => null),
     ]);
+    // Step 8 newest-wins: a counted stopped session newer than a watched mark replaces it.
+    const newestWins = await tryNewestWinsPartial({
+      media: { ...media, phase: "stopped", updatedAt: Number(row.updated_at || 0) },
+      playstate: existingPlaystate,
+      config,
+      loopStore,
+    });
+    if (newestWins.applied) return newestWins.summary;
     const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, row.updated_at);
     if (playstateBlockReason) {
       if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {

@@ -3,7 +3,7 @@ import { storageGet, storageSet, storageRemove, openConfirmDialog } from "./modu
 import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./modules/logs.js?v=2.5.0.1.0";
 import { createLogsViewer } from "./modules/logs-viewer.js?v=2.5.0.1.0";
 import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.5.0.1.0";
-import { state, elements, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS, PERSONAL_MEDIA_VIEWS, PRIMARY_VIEWS } from "./modules/state.js?v=2.5.0.1.0";
+import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS, PERSONAL_MEDIA_VIEWS, PRIMARY_VIEWS } from "./modules/state.js?v=2.5.0.1.0";
 import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, isDemoMode, slug, movieSlug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showName, showTitleFrom, episodeTitle, startOfWeek, addDays, toDateInputValue, toDateTimeInputValue, formatDayName, formatDayDate, formatWeekRange, formatShortTime, formatNumber, formatDate, formatDateShort, shortMonthLabel, normalizePlatformSource, platformName, platformBadge, sourceClass, computeProgress, formatDuration, formatPlaybackClock, formatNowPlayingMeta, idLine, csvRows, normalizeHeader, formatTmdbDate, ordinalDay, formatLongAiringDate, knownShowAirtime, formatEpisodeAirtime, showEpisodeKey, episodeCode, seasonLabel, versionDisplayLabel } from "./modules/utils.js?v=2.5.0.1.0";
 import { isCachedStorageImageUrl, compactPosterUrl, clearPersistentPosterLookupCache, cachedPosterLookup, rememberPosterLookup, posterServerConfig, configuredImageUrl, posterUrlFor, posterMarkup, posterFallbackElement, lookupPosterUrl, hydratePosterFallbacks, bindPosterImageErrorHandler, hydratePosterImages, hydratePosters, tmdbImage, tmdbPoster, bestTmdbLogo, tmdbProfile, proxiedArtworkUrl } from "./modules/images.js?v=2.5.0.1.0";
 import { initSync, nowPlayingUrl, telemetryLineValue, historyAction, isWatchedHistoryAction, syncStatus, historySyncPill, getActiveTargets, sourcePlatform, normalizeTargetStatus, targetStateUnavailable, targetStateNoop, hasConfirmedMediaAvailability, sharedLibraryAvailability, getMediaTargetSyncStatus, getSyncStatusTone, getSyncStatusTooltip, renderSyncStatusDot, showAvailIssuePopup, renderAvailabilityPills, renderShowAvailabilityPills, renderMediaSyncPills, telemetryTargetStates, syncJobSortWeight, renderTargetPills, syncJobMediaType, syncHistoryTone, syncHistoryActionLabel, syncHistoryTargetPills, categorizeIssues, renderIssueCategory, renderSyncJobs, renderSyncHistory, loadSyncJobs, loadSyncHistory, activeSessionsKey, setActiveSessions, renderActiveSessions, loadActiveSessions, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerRetrySync, triggerCronSync, triggerStopSync, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.5.0.1.0";
@@ -481,6 +481,7 @@ function bindElements() {
     syncActivityRetryAllFailed: document.querySelector("#syncActivityRetryAllFailed"),
     syncActivityRefresh: document.querySelector("#syncActivityRefresh"),
     syncActivitySearch: document.querySelector("#syncActivitySearch"),
+    syncActivityBackground: document.querySelector("#syncActivityBackground"),
     syncActivityRows: document.querySelector("#syncActivityRows"),
     syncActivityTraktProgress: document.querySelector("#syncActivityTraktProgress"),
     syncActivityPagination: document.querySelector("#syncActivityPagination"),
@@ -1244,9 +1245,11 @@ function rememberDashboardHistory(history, historyVersion) {
 }
 
 function applyCachedDashboardHistory() {
-  if (state.history.length) return true;
+  const scope = persistentDashboardHistoryCacheKey();
+  ensureDashboardHistoryScope(scope);
+  if (state.historyFetchedAt) return true;
   const cached = readPersistentDashboardHistory();
-  if (!cached?.history?.length) return false;
+  if (!Array.isArray(cached?.history)) return false;
   state.history = cached.history;
   state.historyVersion = String(cached.historyVersion || historyVersionFromRows(cached.history));
   renderDashboard();
@@ -1766,7 +1769,9 @@ function clearSearchInputs() {
     elements.explorerSearchInput.value = "";
     elements.explorerSearchInput.setAttribute("readonly", "true");
   }
-  if (elements.globalSearchInput) {
+  // The top search box owns its text while the search page is showing; every
+  // keystroke navigates, and clearing it is the only thing that empties it there.
+  if (elements.globalSearchInput && window.location.pathname !== "/search") {
     elements.globalSearchInput.value = "";
     elements.globalSearchInput.setAttribute("readonly", "true");
   }
@@ -2337,24 +2342,26 @@ function applyActiveViewNow() {
     settingsSubMenu.classList.toggle("hidden", state.activeView !== "settings");
   }
   if (state.activeView === "dashboard") {
+    // Paint the scoped local snapshot before revalidating it with the server.
+    const hasDashboardHistory = applyCachedDashboardHistory();
     const refreshHistory = state.token && Date.now() - state.historyFetchedAt > HISTORY_REUSE_MS;
     if (refreshHistory) {
-      state.historyLoading = true;
+      state.historyLoading = !hasDashboardHistory;
       state.historyLoadError = "";
       state.upNextFromCache = true;
       state.upNextLoadedAt = 0;
     }
     renderDashboard();
     renderUpNext();
-    // Read the shared server projection after the shell paints. The
-    // dashboard shows a loading state until this authoritative snapshot arrives.
+    // Read the shared server projection after the shell paints. It reconciles
+    // the local copy without blocking the history rows from appearing.
     scheduleDeferredStartupWork(() => loadUpNext(), 0);
     // The route replays once its modules load; reuse a fetch that just finished
     // rather than requesting history twice. Mutations use loadHistory({ force }).
     if (refreshHistory) {
       loadHistory({ force: !state.historyFetchedAt }).catch((error) => {
         state.historyLoading = false;
-        state.historyLoadError = error.message || "Could not load watch history.";
+        state.historyLoadError = hasDashboardHistory ? "" : error.message || "Could not load watch history.";
         renderDashboard();
         setMessage(error.message, "error");
       });
@@ -2616,9 +2623,12 @@ async function loadSavedConfig() {
 
 const HISTORY_REUSE_MS = 5000;
 async function loadHistory({ force = false, silent = false } = {}) {
+  const requestScope = persistentDashboardHistoryCacheKey();
+  const requestToken = state.token;
+  ensureDashboardHistoryScope(requestScope);
   if (state.historyLoadPromise) return state.historyLoadPromise;
 
-  state.historyLoadPromise = (async () => {
+  const request = (async () => {
     if (!force && !silent) applyCachedDashboardHistory();
 
     const url = new URL("/api/history", window.location.origin);
@@ -2626,23 +2636,15 @@ async function loadHistory({ force = false, silent = false } = {}) {
     url.searchParams.set("stats", "0");
     url.searchParams.set("preview", "dashboard");
 
-    // The dashboard preview response is served with Cache-Control: max-age=30
-    // so routine loads/polls can reuse the browser's HTTP cache. A forced
-    // refresh (e.g. right after marking something watched) needs to bypass
-    // that cache on read, or it can silently hand back a pre-mutation
-    // response for up to 30s - the "watched" item would then be missing from
-    // the dashboard's watch-history row until the cache naturally expired.
-    // Using "reload" rather than "no-store" also re-populates the cache with
-    // this fresh response: every dashboard-view entry runs an unforced
-    // loadHistory() right after (see the "dashboard" branch above), and with
-    // "no-store" that follow-up default-mode fetch could still hit the
-    // stale pre-mutation entry left over from the page's original load and
-    // silently undo the forced refresh.
+    // Normal requests can reuse the private 30s HTTP cache. Mutations use
+    // "reload" so the fresh response replaces that entry before the next visit.
     const response = await fetch(url, { headers: authHeaders(), cache: force ? "reload" : "default" });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || `History load failed with ${response.status}`);
+    if (state.historyLoadPromise !== request || requestToken !== state.token || requestScope !== persistentDashboardHistoryCacheKey()) return state.history;
 
     const previousHistoryVersion = state.historyVersion;
+    const hadHistorySnapshot = Boolean(state.historyFetchedAt);
     state.history = Array.isArray(body.history) ? body.history : [];
     state.historyVersion = String(body.historyVersion ?? historyVersionFromRows(state.history));
     state.historyFetchedAt = Date.now();
@@ -2661,7 +2663,8 @@ async function loadHistory({ force = false, silent = false } = {}) {
       if (state.activeView === "discover") renderDiscover();
       if (state.activeView === "dashboard") {
         renderUpNext();
-        loadUpNext({ force }).catch((error) => setMessage(error.message, "error"));
+        // A first History load relies on Dashboard's independent revalidation.
+        if (force && hadHistorySnapshot) loadUpNext({ force: true }).catch((error) => setMessage(error.message, "error"));
       }
       renderStats();
       if (state.activeView === "stats") loadStats({ force: true }).catch((error) => setMessage(error.message, "error"));
@@ -2672,10 +2675,12 @@ async function loadHistory({ force = false, silent = false } = {}) {
     }
     return state.history;
   })().finally(() => {
-    state.historyLoadPromise = null;
+    if (state.historyLoadPromise === request) {
+      state.historyLoadPromise = null;
+    }
   });
-
-  return state.historyLoadPromise;
+  state.historyLoadPromise = request;
+  return request;
 }
 
 function clearDerivedUiCaches({ resetExplorer = true } = {}) {
@@ -3020,14 +3025,10 @@ async function unlockWithToken(password, email = elements.adminEmail?.value) {
   storageRemove(LEGACY_TOKEN_KEY);
   setUnlocked(true);
   selectView(state.activeView);
-  await loadHistory().catch((error) => {
-    renderDbStatus(false);
-    setMessage(`${error.message} Signed in, but dashboard APIs are not responding yet.`, "error");
-  });
-  await loadSavedConfig().catch((error) => {
-    renderSettingsStatus(error.message, "error");
-    setMessage(error.message, "error");
-  });
+  await Promise.all([
+    loadHistory().catch((error) => { renderDbStatus(false); setMessage(`${error.message} Signed in, but dashboard APIs are not responding yet.`, "error"); }),
+    loadSavedConfig().catch((error) => { renderSettingsStatus(error.message, "error"); setMessage(error.message, "error"); }),
+  ]);
   const fullPath = window.location.pathname + window.location.search + window.location.hash;
   if (isConfigSensitiveRoute(fullPath)) {
     handleRouting(fullPath);
@@ -3049,7 +3050,7 @@ async function lockDashboard() {
   resetDiscover();
   resetPersonalMedia();
   state.token = "";
-  state.currentUser = undefined;
+  state.currentUser = undefined; resetHistoryView(); state.upcomingByMonth.clear();
   state.history = [];
   state.historyVersion = "";
   state.historyFetchedAt = 0;
@@ -3312,9 +3313,8 @@ function startAppLiveUpdates() {
       if (state.token) queueLiveHistoryRefresh({ immediate: true, fullRefresh: true });
     },
     onHistoryVersion: (version, { changes = [], reconnect = false } = {}) => {
-      const upNextRelevantChange = changes.length === 0 || changes.some((change) => ["watch_history", "playstate", "playback_progress"].includes(
-        String(change.sourceTable || change.source_table || "").toLowerCase(),
-      ));
+      const changedTables = changes.map((change) => String(change.sourceTable || change.source_table || "").toLowerCase());
+      const upNextRelevantChange = !changes.length || changedTables.some((table) => ["watch_history", "playstate", "playback_progress"].includes(table));
       if (upNextRelevantChange && state.activeView === "dashboard") {
         // The broader history refresh waits for an active sync to go
         // idle, but the local Up Next rail is derived from the same
@@ -3327,6 +3327,7 @@ function startAppLiveUpdates() {
       // changed while this tab was not listening, without saying what.
       // Reload every visible list instead of dropping the empty change set.
       queueLiveHistoryRefresh({ changes, fullRefresh: reconnect });
+      if (!changes.length || changedTables.includes("watch_history")) { ifLoaded("upcoming", "refreshUpcomingHistory")(); ifLoaded("explorer", "invalidateHistoryPageSnapshots")(); }
       if (state.activeView === "syncActivity") queueSyncActivityRefresh();
     },
     onUpNextVersion: (version, { initial = false } = {}) => {
@@ -3495,12 +3496,8 @@ function initialize() {
           applyCachedDashboardHistory();
           loadHistory({ silent: true }).catch((error) => logDebug(`Initial detail history load failed: ${error.message}`));
         }
-        // Paint the media detail immediately using local data (e.g. /api/show)
-        // instead of waiting for loadSavedConfig() - which is three sequential
-        // round-trips (/api/config → /api/seerr/status → /api/appearance). The
-        // local show record (title, poster, episodes, progress) needs no config,
-        // so rendering now removes the blank flash on a direct load/refresh. The
-        // post-config handleRouting below re-renders to layer in TMDB/IMDb data.
+        // Local show data needs no config, so paint first and layer provider
+        // metadata onto the detail after configuration loads.
         handleRouting(fullPath);
       } else {
         selectView(state.activeView);

@@ -79,13 +79,16 @@ test("Emby watch and unwatch use the exact native item for a mapped aired episod
   }
 });
 
-test("Emby adapter sends no mutation when the exact TVDB episode id is absent or ambiguous", async () => {
-  for (const rows of [
-    [{ ...episode, ProviderIds: {} }],
-    [episode, { ...episode, Id: "duplicate-native" }],
-  ]) {
+test("Emby adapter distinguishes missing, duplicate, and multi-episode TVDB mismatches", async () => {
+  const cases = [
+    [[{ ...episode, ProviderIds: {} }], /no episode with an exact matching TVDB episode id/i],
+    [[episode, { ...episode, Id: "duplicate-native" }], /multiple episodes in the verified series share the same TVDB episode id/i],
+    [[{ ...episode, IndexNumberEnd: 11 }], /spans multiple episodes/i],
+  ];
+  for (const [rows, pattern] of cases) {
     const { error, requests } = await invokeAdapter("watched", rows);
-    assert.match(error?.message || "", /DVD order mapping warning/);
-    assert.deepEqual(requests, [], "an unverified mapping must not send a mutation");
+    assert.match(error?.message || "", /^DVD order mapping warning:/);
+    assert.match(error?.message || "", pattern);
+    assert.deepEqual(requests, []);
   }
 });

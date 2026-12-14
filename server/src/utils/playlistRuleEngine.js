@@ -845,12 +845,15 @@ export async function checkDuePlaylistRules({ config, deps = {}, now = Date.now(
   for (const { id } of selectDueListsStmt.all(now - RULE_CHECK_INTERVAL_MS)) {
     results.push(await checkPlaylistRule(id, { config, deps }));
   }
-  const index = (deps.watchIndex || playlistRuleDeps.watchIndex)();
-  const moveOn = automaticPlaylistsToMoveOn({ index });
+  // A pass with no eligible episodes needs no history scan. Share a single
+  // snapshot between the eligibility check and the attempt signatures.
+  let index;
+  const getIndex = () => index ??= (deps.watchIndex || playlistRuleDeps.watchIndex)();
+  const moveOn = automaticPlaylistsToMoveOn({ getIndex });
   for (const id of [...moveOnAttempts.keys()]) if (!moveOn.includes(id)) moveOnAttempts.delete(id);
   for (const id of moveOn) {
     const attempt = selectItemsStmt.all(id).map((item) => {
-      const furthest = item.media_type === "episode" ? index.furthestEpisode({ tmdb: item.tmdb_id, tvdb: item.tvdb_id, imdb: item.imdb_id }) : null;
+      const furthest = item.media_type === "episode" ? getIndex().furthestEpisode({ tmdb: item.tmdb_id, tvdb: item.tvdb_id, imdb: item.imdb_id }) : null;
       return `${item.media_key}@${furthest ? `${furthest.season}x${furthest.episode}` : ""}`;
     }).join("\n");
     if (moveOnAttempts.get(id) === attempt || results.some((entry) => entry.listId === id)) continue;

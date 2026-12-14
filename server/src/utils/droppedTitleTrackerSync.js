@@ -23,7 +23,7 @@ const upsertState = db.prepare(`INSERT INTO dropped_title_tracker_state
   connection_id=excluded.connection_id,account_id=excluded.account_id,
   action_at=excluded.action_at,source=excluded.source,remote_changed_at=excluded.remote_changed_at,
   remote_present=excluded.remote_present,previous_status=COALESCE(excluded.previous_status,dropped_title_tracker_state.previous_status),
-  write_status=excluded.write_status,last_error=excluded.last_error,updated_at=excluded.updated_at`);
+  write_status=excluded.write_status,last_error=excluded.last_error,updated_at=excluded.updated_at RETURNING *`);
 const saveCursor = db.prepare(`INSERT INTO dropped_title_tracker_cursors(provider,connection_id,account_id,activities_json,updated_at)
   VALUES(?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET connection_id=excluded.connection_id,account_id=excluded.account_id,activities_json=excluded.activities_json,updated_at=excluded.updated_at`);
 const setWriteStatus = db.prepare("UPDATE dropped_title_tracker_state SET write_status=?,last_error=?,updated_at=? WHERE provider=? AND identity_key=? AND action_at=? AND write_status='sending' AND updated_at=? AND connection_id=? AND account_id=? AND desired_dropped=?");
@@ -69,13 +69,13 @@ export function pendingDroppedTitleRowsForConnection(rows, connection, now = Dat
 
 function stateId(provider, identity) { return `${provider}:${identity}`; }
 
-function persist(provider, media, patch, connection = null) {
+function persist(provider, media, patch, connection = null, indexedMatches = null) {
   // Claim and metadata updates share SQLite's write lock. Reading ownership
   // outside this transaction could copy a stale pending row over another
   // process's newly acquired sending claim.
   return db.transaction(() => {
   const account = connection || currentAccountStmt.get(provider) || {};
-  const matches = matchingStates(provider, media);
+  const matches = indexedMatches ?? matchingStates(provider, media);
   const old = matches[0];
   if (old && patch.action_at != null && Number(patch.action_at) < Number(old.action_at)) return old;
   const identity = old?.identity_key || stableIdentity(media);
@@ -94,8 +94,7 @@ function persist(provider, media, patch, connection = null) {
     updated_at: old && !newIntent ? old.updated_at : now,
   };
   for (const duplicate of matches.slice(1)) db.prepare("DELETE FROM dropped_title_tracker_state WHERE id=?").run(duplicate.id);
-  upsertState.run(row);
-  return row;
+  return upsertState.get(row);
   }).immediate();
 }
 
@@ -164,39 +163,50 @@ function matchingStates(provider, media) {
   }).sort((a, b) => Number(b.action_at) - Number(a.action_at) || Number(b.updated_at) - Number(a.updated_at));
 }
 
-// Same count as matchingStates(provider, media).length, for many lookups in a
-// row. Calling matchingStates per row reread and reparsed every row each time
-// (a million comparisons at 1,000 Simkl rows held the event loop for 3 s after
-// startup). A match needs a shared alias, so only rows sharing one are compared.
-function matchCounter(provider) {
+// Keep the original selection order for ties, even when several aliases match.
+function stateIndex(provider) {
   const account = currentAccountStmt.get(provider) || {};
   const byAlias = new Map();
-  for (const row of selectRows.all(provider)) {
-    if (row.connection_id !== (account.id || "") || row.account_id !== (account.remote_user_id || "")) continue;
+  const entries = new Map();
+  let nextOrder = 0;
+  function remove(id) {
+    const entry = entries.get(id);
+    if (!entry) return;
+    for (const alias of entry.aliases) byAlias.get(alias).delete(entry);
+    entries.delete(id);
+  }
+  function add(row) {
+    const order = entries.get(row.id)?.order ?? nextOrder++;
+    remove(row.id);
+    if (row.connection_id !== (account.id || "") || row.account_id !== (account.remote_user_id || "")) return;
     let entry;
     try {
       const media = parseJson(row.media_json, {});
-      entry = { media, aliases: droppedTitleAliases(media) };
-    } catch { continue; }
+      entry = { row, order, media, aliases: droppedTitleAliases(media) };
+    } catch { return; }
+    entries.set(row.id, entry);
     for (const alias of entry.aliases) {
-      if (!byAlias.has(alias)) byAlias.set(alias, []);
-      byAlias.get(alias).push(entry);
+      if (!byAlias.has(alias)) byAlias.set(alias, new Set());
+      byAlias.get(alias).add(entry);
     }
   }
-  return (media) => {
+  for (const row of selectRows.all(provider)) add(row);
+  function matches(media) {
     let aliases;
-    try { aliases = droppedTitleAliases(media); } catch { return 0; }
+    try { aliases = droppedTitleAliases(media); } catch { return []; }
     const compared = new Set();
-    let count = 0;
+    const found = [];
     for (const alias of aliases) {
       for (const entry of byAlias.get(alias) || []) {
         if (compared.has(entry)) continue;
         compared.add(entry);
-        try { if (sameTrackerTitle(entry.media, media)) count += 1; } catch { /* as matchingStates */ }
+        try { if (sameTrackerTitle(entry.media, media)) found.push(entry); } catch { /* as matchingStates */ }
       }
     }
-    return count;
-  };
+    return found.sort((a, b) => Number(b.row.action_at) - Number(a.row.action_at)
+      || Number(b.row.updated_at) - Number(a.row.updated_at) || a.order - b.order).map(entry => entry.row);
+  }
+  return { matches, add, remove };
 }
 
 function matchingState(provider, media) {
@@ -231,31 +241,54 @@ function sameTrackerTitle(left = {}, right = {}) {
 
 function applyRemoteSnapshot(provider, remoteDropped, remoteStatuses, activityAt, connection) {
   const beforeStates = selectRows.all(provider).filter((row) => row.connection_id === connection.id && row.account_id === connection.remoteUserId);
-  const remoteByIdentity = remoteDropped.map((entry) => ({ ...entry, identity: stableIdentity(entry.media) }));
+  const remoteByAlias = new Map();
+  for (const entry of remoteDropped) {
+    for (const alias of droppedTitleAliases(entry.media)) {
+      if (!remoteByAlias.has(alias)) remoteByAlias.set(alias, []);
+      remoteByAlias.get(alias).push(entry);
+    }
+  }
   const now = Date.now();
-  for (const entry of remoteStatuses || []) {
-    if (entry.status === "dropped") continue;
+  let index, version;
+  // No awaits between statuses. Check for other connections' commits under
+  // the write lock and reflect this connection's own changes in the index.
+  const recordStatus = db.transaction((entry, dropped) => {
+    assertTrackerGeneration(provider);
+    const current = db.pragma("data_version", { simple: true });
+    if (!index || current !== version) {
+      index = stateIndex(provider);
+      version = current;
+    }
     const media = entry.media;
-    const state = matchingState(provider, media);
-    persist(provider, media, { previous_status: entry.status, remote_present: 0, remote_changed_at: entry.changedAt || null,
+    const matches = index.matches(media);
+    const state = matches[0];
+    // Only use the confirmation shortcut for a settled drop. A pending local
+    // action or a new import still needs the cross-tracker ordering checks.
+    const remoteAt = entry.changedAt || (provider === "simkl" && state?.remote_present === 0 && state.write_status === "done" ? activityAt : 0);
+    if (dropped && !(state?.desired_dropped && state.write_status === "done")) {
+      // The caller may mutate multiple tracker rows through dropTitle.
+      index = null;
+      return { state, remoteAt };
+    }
+    const patch = dropped ? { remote_present: 1, remote_changed_at: remoteAt || null } : {
+      previous_status: entry.status, remote_present: 0, remote_changed_at: entry.changedAt || null,
       action_at: state?.source === "local" ? state.action_at : entry.changedAt || state?.action_at || 0,
       source: state?.source === "local" ? "local" : provider,
-      write_status: state?.write_status || "done" }, connection);
+      write_status: state?.write_status || "done",
+    };
+    const saved = persist(provider, media, patch, connection, matches);
+    if (saved === state) return; // An older remote action was ignored.
+    for (const duplicate of matches.slice(1)) index.remove(duplicate.id);
+    index.add(saved);
+  });
+  for (const entry of remoteStatuses || []) {
+    if (entry.status !== "dropped") recordStatus.immediate(entry, false);
   }
-  for (const remote of remoteByIdentity) {
+  for (const remote of remoteDropped) {
     const media = remote.media;
-    const state = matchingState(provider, media);
-    // Simkl often omits item-level last_listed_at. Use activities.all only as
-    // an ordering fence when the preceding complete snapshot confirmed this
-    // title was absent from Dropped; otherwise there is no safe change time.
-    const remoteAt = remote.changedAt || (provider === "simkl" && state?.remote_present === 0 && state.write_status === "done" ? activityAt : 0);
-    // A drop this account already holds (our own push read back, or an earlier
-    // import) is confirmed, never re-imported: its listed_at is later than the
-    // local action and would relabel it as remote and queue the other tracker.
-    if (state?.desired_dropped && state.write_status === "done") {
-      persist(provider, media, { remote_present: 1, remote_changed_at: remoteAt || null }, connection);
-      continue;
-    }
+    const pending = recordStatus.immediate(remote, true);
+    if (!pending) continue;
+    const { state, remoteAt } = pending;
     const latest = latestCanonicalAction(media);
     if (latest > 0 && !shouldApplyRemoteDroppedChange(latest, remoteAt)) {
       if (state?.source === "local" && !state.desired_dropped) persist(provider, media, { write_status: "pending" }, connection);
@@ -270,8 +303,8 @@ function applyRemoteSnapshot(provider, remoteDropped, remoteStatuses, activityAt
   for (const row of beforeStates) {
     if (!row.remote_present) continue;
     const media = parseJson(row.media_json, {});
+    if (droppedTitleAliases(media).some(alias => snapshotContainsDroppedIdentity(remoteByAlias.get(alias), media))) continue;
     if (matchingState(provider, media)?.identity_key !== row.identity_key) continue;
-    if (snapshotContainsDroppedIdentity(remoteByIdentity, media)) continue;
     const movedTo = (remoteStatuses || []).find((entry) => sameTrackerTitle(entry.media, media));
     // Simkl's item-level last_listed_at can be absent. The changed activities
     // cursor is safe as an ordering fence here because we already confirmed
@@ -341,13 +374,13 @@ async function syncSimkl(connection, trigger) {
 async function flushPending(provider, connection, trigger) {
   // Old versions could give a re-dropped title a second outbox identity. Keep
   // its newest explicit action before selecting work, including after restart.
-  let countMatches = matchCounter(provider);
+  let index = stateIndex(provider);
   for (const row of selectRows.all(provider)) {
     if (row.connection_id !== connection.id || row.account_id !== connection.remoteUserId) continue;
     const media = parseJson(row.media_json, {});
-    if (countMatches(media) > 1) {
+    if (index.matches(media).length > 1) {
       persist(provider, media, {}, connection);
-      countMatches = matchCounter(provider);
+      index = stateIndex(provider);
     }
   }
   const candidates = pendingDroppedTitleRowsForConnection(selectRows.all(provider), connection).sort((a, b) => a.action_at - b.action_at);

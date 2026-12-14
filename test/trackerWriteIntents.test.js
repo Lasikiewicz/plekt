@@ -8,7 +8,7 @@ const repo = await import("../server/src/utils/trackerConnectionRepo.js");
 const ledger = await import("../server/src/utils/trackerWriteIntents.js");
 const { syncPendingTrackerWriteIntents } = await import("../server/src/utils/trackerIntentWorker.js");
 const { trackerIntentRequest } = await import("../server/src/utils/trackerIntentRequest.js");
-const { cancelSelectedTrackerWrites, recheckAllTrackerWrites } = await import("../server/src/utils/trackerWriteReviewActions.js");
+const { cancelSelectedTrackerWrites, recheckAllTrackerWrites, recheckHeldTraktWrites } = await import("../server/src/utils/trackerWriteReviewActions.js");
 const { migrateLegacyTrackerIntents } = await import("../server/src/utils/trackerIntentMigration.js");
 const adapter = (await import("../server/src/utils/trackers/registry.js")).getTrackerAdapter("trakt");
 const media = (date = "2026-10-01T12:00:00.000Z") => ({ type: "movie", title: "Intent test", ids: { tmdb: "123" }, source: "plex", watched_at: date });
@@ -569,4 +569,154 @@ test("an unwatch dispatch uses the Trakt intent captured at the saved transition
   assert.deepEqual(removals, ["POST"]);
   assert.notEqual(saved.watched_at, episode.watchedAt);
   assert.deepEqual(intents, [{ status: "settled", attempts: 1, watched_at: saved.watched_at }]);
+});
+
+test("Simkl duplicate maintenance auto-cancels settled unsent copies and preserves competing or rejected watches", () => {
+  const connection = repo.saveTrackerConnection({ provider: "simkl", remoteUserId: "simkl-account", accessToken: "test", refreshToken: "test", accessTokenExpiresAt: Date.now() + 3600000 });
+  const make = (watchRecordId, date) => ledger.createTrackerWriteIntent({
+    provider: "simkl", connection, media: media(date), action: "watched", watchRecordId,
+  });
+  const original = make("original");
+  const unsentCopy = make("unsent-copy");
+  const other = make("other", "2026-10-01T15:30:00.000Z");
+  const reason = "Full Sync wizard could not confirm this play";
+  ledger.finishTrackerWriteIntent(original.id, "rejected");
+  ledger.finishTrackerWriteIntent(unsentCopy.id, "review", reason);
+  ledger.finishTrackerWriteIntent(other.id, "review", reason);
+
+  // When counterpart is rejected, unsent copy stays held and bulk duplicate cancel ignores it.
+  let items = ledger.trackerWriteAttentionItems();
+  const rejectedCopy = items.find((i) => i.intentId === unsentCopy.id);
+  assert.ok(rejectedCopy);
+  assert.equal(rejectedCopy.duplicate, false);
+  assert.equal(get(unsentCopy.id).status, "review");
+  assert.equal(cancelSelectedTrackerWrites([rejectedCopy.id], { duplicatesOnly: true }), 0);
+
+  // Once the exact counterpart is settled, maintenance auto-cancels only that unsent copy.
+  db.prepare("UPDATE tracker_write_intents SET status='settled' WHERE id=?").run(original.id);
+  items = ledger.trackerWriteAttentionItems();
+  assert.equal(get(original.id).status, "settled");
+  assert.equal(get(unsentCopy.id).status, "cancelled");
+  assert.equal(items.some((i) => i.intentId === unsentCopy.id), false);
+  const otherItem = items.find((i) => i.intentId === other.id);
+  assert.equal(get(other.id).status, "review");
+  assert.equal(otherItem.mayQueueAfterCheck, true);
+  assert.equal(cancelSelectedTrackerWrites([otherItem.id], { duplicatesOnly: true }), 0);
+
+  // When a second open peer shares the same watch, neither copy is auto-cancelled.
+  const original2 = make("original-2", "2026-10-02T12:00:00.000Z");
+  const copyA = make("copy-a", "2026-10-02T12:00:00.000Z");
+  const copyB = make("copy-b", "2026-10-02T12:00:00.000Z");
+  ledger.finishTrackerWriteIntent(original2.id, "settled");
+  ledger.finishTrackerWriteIntent(copyA.id, "review", reason);
+  ledger.finishTrackerWriteIntent(copyB.id, "review", reason);
+
+  items = ledger.trackerWriteAttentionItems();
+  for (const row of [copyA, copyB]) {
+    assert.equal(get(row.id).status, "review");
+    const entry = items.find((i) => i.intentId === row.id);
+    assert.equal(entry.competing, true);
+    assert.equal(entry.duplicate, false);
+    assert.equal(entry.automaticRecheck, false);
+  }
+});
+
+test("recheckHeldTraktWrites settles competing null-watchRecordId Trakt intents with identical fingerprints and preserves mismatched ones", async (t) => {
+  const connection = repo.saveTrackerConnection({
+    provider: "trakt", remoteUserId: "null-record-account", clientId: "offline-client",
+    accessToken: "offline-token", refreshToken: "offline-refresh", accessTokenExpiresAt: Date.now() + 3600000,
+  });
+  const watch = media("2026-11-27T12:00:00.000Z");
+  const pair = ["null-a", "null-b"].map((logicalKey) => ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: watch, action: "watched", watchRecordId: "", logicalKey,
+  }));
+  const reason = `Ambiguous provider event 555666; competing intents: ${pair.map(({ id }) => id).join(", ")}`;
+  for (const { id } of pair) ledger.finishTrackerWriteIntent(id, "review", reason);
+  const now = Date.now();
+  // Only one sibling is due right now; hydration must find and settle both.
+  db.prepare("UPDATE tracker_write_intents SET due_at=? WHERE id=?").run(now - 1000, pair[0].id);
+  db.prepare("UPDATE tracker_write_intents SET due_at=? WHERE id=?").run(now + 3600_000, pair[1].id);
+
+  // Differing fingerprints (distinct timestamps) must stay in review.
+  const mismatchA = ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: media("2026-11-20T12:00:00.000Z"), action: "watched", watchRecordId: "", logicalKey: "mismatch-a",
+  });
+  const mismatchB = ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: media("2026-11-21T12:00:00.000Z"), action: "watched", watchRecordId: "", logicalKey: "mismatch-b",
+  });
+  const mismatchReason = `Ambiguous provider event 777888; competing intents: ${mismatchA.id}, ${mismatchB.id}`;
+  for (const { id } of [mismatchA, mismatchB]) {
+    ledger.finishTrackerWriteIntent(id, "review", mismatchReason);
+    db.prepare("UPDATE tracker_write_intents SET due_at=? WHERE id=?").run(now - 1000, id);
+  }
+
+  const previousFetch = globalThis.fetch;
+  const requests = [];
+  t.after(() => { globalThis.fetch = previousFetch; });
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    requests.push(parsed.pathname);
+    return Response.json([
+      { id: 555666, watched_at: watch.watched_at, movie: { title: watch.title, ids: { tmdb: 123 } } },
+      { id: 777888, watched_at: "2026-11-20T12:00:00.000Z", movie: { title: watch.title, ids: { tmdb: 123 } } },
+    ]);
+  };
+
+  const result = await recheckHeldTraktWrites(() => {});
+  assert.deepEqual(result, { completed: 2, checked: 3 });
+  assert.deepEqual(requests, ["/sync/history/movies"]);
+  assert.ok(pair.every(({ id }) => get(id).status === "settled"));
+  assert.ok(db.prepare("SELECT 1 FROM tracker_play_history WHERE provider='trakt' AND history_id='555666'").get());
+  assert.equal(get(mismatchA.id).status, "review");
+  assert.equal(get(mismatchB.id).status, "review");
+});
+
+test("recheckHeldTraktWrites settles sole surviving competing Trakt intent when sibling was cancelled and exposes confirmedOnTracker", async (t) => {
+  const connection = repo.saveTrackerConnection({
+    provider: "trakt", remoteUserId: "surviving-account", clientId: "offline-client",
+    accessToken: "offline-token", refreshToken: "offline-refresh", accessTokenExpiresAt: Date.now() + 3600000,
+  });
+  const watch = media("2021-03-11T17:23:00.000Z");
+  const survivor = ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: watch, action: "watched", watchRecordId: "", logicalKey: "survive-1",
+  });
+  const cancelledSibling = ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: watch, action: "watched", watchRecordId: "", logicalKey: "survive-2",
+  });
+  const reason = `Ambiguous provider event 771122; competing intents: ${survivor.id}, ${cancelledSibling.id}`;
+  ledger.finishTrackerWriteIntent(survivor.id, "review", reason);
+  ledger.finishTrackerWriteIntent(cancelledSibling.id, "cancelled", reason);
+  db.prepare("UPDATE tracker_write_intents SET due_at=? WHERE id=?").run(Date.now() - 1000, survivor.id);
+
+  const unconfirmed = ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: media("2022-04-01T10:00:00.000Z"), action: "watched", watchRecordId: "", logicalKey: "unconfirmed-1",
+  });
+  ledger.finishTrackerWriteIntent(unconfirmed.id, "review", "Interrupted send; correlate before retry");
+
+  const playHistoryWatch = media("2023-05-05T10:00:00.000Z");
+  const playHistoryIntent = ledger.createTrackerWriteIntent({
+    provider: "trakt", connection, media: playHistoryWatch, action: "watched", watchRecordId: "", logicalKey: "history-1",
+  });
+  ledger.finishTrackerWriteIntent(playHistoryIntent.id, "review", "Not confirmed by readback");
+  repo.recordTrackerPlay("trakt", {
+    historyId: "889900",
+    mediaKey: adapter.identity.key(playHistoryWatch),
+    watchedAt: playHistoryWatch.watched_at,
+    watchRecordId: null,
+  });
+
+  const attention = ledger.trackerWriteAttentionItems();
+  assert.equal(attention.find((item) => item.intentId === survivor.id)?.confirmedOnTracker, true);
+  assert.equal(attention.find((item) => item.intentId === playHistoryIntent.id)?.confirmedOnTracker, true);
+  assert.equal(attention.find((item) => item.intentId === unconfirmed.id)?.confirmedOnTracker, false);
+
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  globalThis.fetch = async () => Response.json([
+    { id: 771122, watched_at: watch.watched_at, movie: { title: watch.title, ids: { tmdb: 123 } } },
+  ]);
+
+  const result = await recheckHeldTraktWrites(() => {});
+  assert.deepEqual(result, { completed: 1, checked: 1 });
+  assert.equal(get(survivor.id).status, "settled");
 });

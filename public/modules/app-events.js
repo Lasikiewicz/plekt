@@ -45,7 +45,6 @@ const dontRecommendDiscoverItem = lazyExport("discover", "dontRecommendDiscoverI
 const syncMediaActionsMenuState = ifLoaded("media-detail", "syncMediaActionsMenuState"), closeDebugModal = ifLoaded("media-detail", "closeDebugModal"), closeMediaDetail = ifLoaded("media-detail", "closeMediaDetail"), closeMediaInfoModal = ifLoaded("media-detail", "closeMediaInfoModal");
 const openHistoryDebugModal = lazyExport("media-detail", "openHistoryDebugModal");
 const closePersonProfile = ifLoaded("media-person", "closePersonProfile");
-import { hydrateDeferredCastDisclosure } from "./cast-disclosure.js?v=2.5.0.1.0";
 
 let _cb = {};
 
@@ -115,126 +114,6 @@ export function initAppEvents(callbacks = {}) {
 
 const authHeaders = (...args) => _cb.authHeaders?.(...args), setMessage = (...args) => _cb.setMessage?.(...args), unlockWithToken = (...args) => _cb.unlockWithToken?.(...args), clearSearchInputs = (...args) => _cb.clearSearchInputs?.(...args), selectView = (...args) => _cb.selectView?.(...args), renderLogs = (...args) => _cb.renderLogs?.(...args), logsText = (...args) => _cb.logsText?.(...args), copyToClipboard = (...args) => _cb.copyToClipboard?.(...args), selectBackupsTab = (...args) => _cb.selectBackupsTab?.(...args), navigateTo = (...args) => _cb.navigateTo?.(...args), renderChangelog = (...args) => _cb.renderChangelog?.(...args), lockDashboard = (...args) => _cb.lockDashboard?.(...args), toggleTheme = (...args) => _cb.toggleTheme?.(...args), showConfirmModal = (...args) => _cb.showConfirmModal?.(...args), openConfirmDialog = (...args) => _cb.openConfirmDialog?.(...args) || Promise.resolve(true), closeGlobalSearchDropdown = (...args) => _cb.closeGlobalSearchDropdown?.(...args), saveAdminCredentials = (...args) => _cb.saveAdminCredentials?.(...args), applyActiveView = (...args) => _cb.applyActiveView?.(...args), handleRouting = (...args) => _cb.handleRouting?.(...args), loadHistory = (...args) => _cb.loadHistory?.(...args), loadSavedConfig = (...args) => _cb.loadSavedConfig?.(...args), renderHelp = (...args) => _cb.renderHelp?.(...args), renderDbStatus = (...args) => _cb.renderDbStatus?.(...args), showErrorExplainModal = (...args) => _cb.showErrorExplainModal?.(...args), runRefreshMetadataWorkflow = (...args) => _cb.runRefreshMetadataWorkflow?.(...args), runRefreshTvdbMetadataWorkflow = (...args) => _cb.runRefreshTvdbMetadataWorkflow?.(...args), showToast = (...args) => _cb.showToast?.(...args), logDebug = (...args) => _cb.logDebug?.(...args), syncPageTopbar = (...args) => _cb.syncPageTopbar?.(...args), setUnlocked = (...args) => _cb.setUnlocked?.(...args), renderSettingsStatus = (...args) => _cb.renderSettingsStatus?.(...args), renderAdminCredentialsStatus = (...args) => _cb.renderAdminCredentialsStatus?.(...args), toggleSet = (...args) => _cb.toggleSet?.(...args), renderGlobalSearchDropdown = (...args) => _cb.renderGlobalSearchDropdown?.(...args), loadGlobalDiscovery = (...args) => _cb.loadGlobalDiscovery?.(...args);
 
-function syncAttentionIssueMediaType(issue = {}) {
-  const type = String(issue.type || issue.mediaType || "").trim().toLowerCase();
-  return ["episode", "movie"].includes(type) ? type : "";
-}
-
-function syncAttentionIssueShowTitle(issue = {}) {
-  return String(issue.showTitle || issue.sourceShowTitle || showTitleFrom(issue.sourceTitle || issue.title || "")).trim();
-}
-
-function syncAttentionIssueSourceKey(issue = {}) {
-  return String(issue.sourceRowId || issue.sourceMediaKey || issue.sourcePlaystateKey || issue.mediaKey || "").trim();
-}
-
-function syncAttentionIssueRowsFromState() {
-  const rows = [];
-  const seen = new Set();
-  const add = (row) => {
-    if (!row?.id || seen.has(String(row.id))) return;
-    seen.add(String(row.id));
-    rows.push(row);
-  };
-
-  for (const row of [...(state.history || []), ...(state.historyViewRaw || []), ...(state.moviesRaw || [])]) add(row);
-  for (const show of state.showsRaw || []) {
-    for (const episode of show.episodes || []) add(episode?.watched || episode);
-  }
-  return rows;
-}
-
-function syncAttentionIssueRowMatch(rows = [], issue = {}) {
-  const type = syncAttentionIssueMediaType(issue);
-  const sourceKey = syncAttentionIssueSourceKey(issue);
-  const byKey = sourceKey && rows.find((row) => String(row.media_key || row.mediaKey || "") === sourceKey);
-  if (byKey) return byKey;
-
-  const sourceIds = issue.sourceIds || issue.ids || {};
-  const byProviderId = rows.find((row) => type === String(row.media_type || row.type || "").toLowerCase()
-    && ["imdb", "tmdb", "tvdb"].some((name) => sourceIds[name] && String(row[`${name}_id`] || row[name] || "") === String(sourceIds[name])));
-  if (byProviderId) return byProviderId;
-
-  if (type === "episode") {
-    const showTitle = syncAttentionIssueShowTitle(issue);
-    const showKey = showTitle ? slug(showTitle) : "";
-    const season = Number(issue.sourceSeason ?? issue.season);
-    const episode = Number(issue.sourceEpisode ?? issue.episode);
-    const coordinateRows = rows.filter((row) => String(row.media_type || row.type || "").toLowerCase() === "episode"
-      && Number(row.season) === season
-      && Number(row.episode) === episode);
-    return (showKey && coordinateRows.find((row) => slug(row.show_title || row.showTitle || showTitleFrom(row.title || "")) === showKey))
-      || coordinateRows[0]
-      || null;
-  }
-
-  const titleKey = slug(issue.sourceTitle || issue.title || "");
-  return rows.find((row) => String(row.media_type || row.type || "").toLowerCase() === "movie" && slug(row.title || "") === titleKey) || null;
-}
-
-async function syncAttentionHistoryRowById(id) {
-  const key = String(id || "").trim();
-  if (!key) return null;
-  const response = await fetch(`/api/history?id=${encodeURIComponent(key)}`, { headers: authHeaders(), cache: "no-store" });
-  const body = await response.json().catch(() => ({}));
-  return response.ok ? body.row || null : null;
-}
-
-async function resolveSyncAttentionFixMatchAnchor(issue = {}) {
-  const sourceRowId = String(issue.sourceRowId || "").trim();
-  if (sourceRowId) {
-    const row = await syncAttentionHistoryRowById(sourceRowId).catch(() => null);
-    if (row?.id) return row;
-  }
-
-  let rows = syncAttentionIssueRowsFromState();
-  let match = syncAttentionIssueRowMatch(rows, issue);
-  if (match?.id) return match;
-
-  const type = syncAttentionIssueMediaType(issue);
-  const search = type === "episode" ? syncAttentionIssueShowTitle(issue) : String(issue.sourceTitle || issue.title || "").trim();
-  if (!search) return null;
-  const url = new URL("/api/history", window.location.origin);
-  url.searchParams.set("search", search);
-  url.searchParams.set("mediaType", type);
-  url.searchParams.set("limit", "500");
-  url.searchParams.set("dedupe", "false");
-  const response = await fetch(url, { headers: authHeaders(), cache: "no-store" });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) return null;
-  rows = Array.isArray(body.history) ? body.history : [];
-  match = syncAttentionIssueRowMatch(rows, issue);
-  return match?.id ? match : null;
-}
-
-async function openSyncAttentionFixMatch(issue = {}) {
-  const type = syncAttentionIssueMediaType(issue);
-  const anchor = await resolveSyncAttentionFixMatchAnchor(issue);
-  if (!anchor?.id) {
-    const href = String(issue.localHref || "").trim();
-    if (href) {
-      navigateTo(href);
-      setMessage("No local watch row was found for a direct match dialog. Opened the affected Plekt item instead.", "warning");
-      return;
-    }
-    throw new Error("Could not find a local watch row to fix-match.");
-  }
-
-  const currentTitle = type === "episode"
-    ? syncAttentionIssueShowTitle(issue)
-    : String(issue.sourceTitle || issue.title || anchor.title || "").trim();
-  if (!currentTitle) throw new Error("This issue does not include a title to match.");
-
-  _cb.openFixMatchDialog?.(null, anchor.id, currentTitle, type, async () => {
-    setMessage("Match updated. Retry this item now; the retry will use the corrected local identity.", "success");
-  }, {
-    headerTitle: `Fix match · ${currentTitle}`,
-    ...(type === "movie" && syncAttentionIssueSourceKey(issue)
-      ? { mediaKey: syncAttentionIssueSourceKey(issue) }
-      : {}),
-  });
-}
-
 function updatePosterMenuAction(button, { label, ariaLabel = label, title = ariaLabel, busy = false, disabled = false }) {
   button.textContent = label;
   button.disabled = disabled;
@@ -254,9 +133,18 @@ function attachEvents() {
   };
   // The library toggle is remembered per library; renderExplorer re-syncs it on a switch.
   const cardModeKey = (target) => (target === "explorer" ? explorerCardModeKey(state.explorerMode) : `plembfin:card-mode:${target}`);
+  const persistCardMode = (target, compact) => {
+    try {
+      if (compact) localStorage.setItem(cardModeKey(target), "1");
+      else localStorage.removeItem(cardModeKey(target));
+    } catch { /* storage unavailable; this page still updates */ }
+  };
   const syncCardMode = (target) => {
     let compact = false;
-    try { compact = localStorage.getItem(cardModeKey(target)) === "1"; } catch { /* storage unavailable */ }
+    try {
+      const stored = localStorage.getItem(cardModeKey(target));
+      if (stored !== null) compact = stored === "1";
+    } catch { /* storage unavailable */ }
     cardModeTargets[target]?.classList.toggle("page-card-mode-compact", compact);
     document.querySelectorAll(`[data-card-mode-toggle="${target}"]`).forEach((button) => {
       const label = compact ? "Show full cards" : "Show poster view";
@@ -277,10 +165,7 @@ function attachEvents() {
     const target = input.dataset.cardModeSelect;
     if (!(target in cardModeTargets)) return;
     const compact = input.dataset.cardMode === "posters";
-    try {
-      if (compact) localStorage.setItem(cardModeKey(target), "1");
-      else localStorage.removeItem(cardModeKey(target));
-    } catch { /* storage unavailable; this page still updates */ }
+    persistCardMode(target, compact);
     syncCardMode(target);
   });
   document.addEventListener("click", (event) => {
@@ -289,10 +174,7 @@ function attachEvents() {
     const target = button.dataset.cardModeToggle;
     if (!(target in cardModeTargets)) return;
     const compact = button.getAttribute("aria-pressed") !== "true";
-    try {
-      if (compact) localStorage.setItem(cardModeKey(target), "1");
-      else localStorage.removeItem(cardModeKey(target));
-    } catch { /* storage unavailable; this page still updates */ }
+    persistCardMode(target, compact);
     syncCardMode(target);
   });
 
@@ -344,11 +226,6 @@ function attachEvents() {
       return;
     }
 
-    const castMore = e.target.closest("[data-cast-more-trigger]");
-    if (castMore) {
-      hydrateDeferredCastDisclosure(castMore);
-      return;
-    }
     const castCard = e.target.closest("[data-person-id]");
     if (castCard) {
       window.showCastMemberDetails(castCard.dataset.personId, castCard.dataset.personName);
@@ -1178,234 +1055,6 @@ function attachEvents() {
     navigateTo("/sync-activity");
   });
 
-  elements.syncActivityAttention?.addEventListener("click", async (event) => {
-    const matchDismiss = event.target.closest("[data-sync-attention-match-dismiss-id]");
-    if (matchDismiss && !matchDismiss.disabled) {
-      const id = String(matchDismiss.dataset.syncAttentionMatchDismissId || "").trim();
-      const title = String(matchDismiss.dataset.syncAttentionMatchDismissTitle || "this item").trim();
-      if (!id) return;
-      const confirmed = await openConfirmDialog({
-        title: "Remove from match issues?",
-        body: `Keep the local watch history for "${title}", but stop reporting this unresolved media match in Sync Activity. You can still use Fix match later to add the correct identity or YouTube URL.`,
-        confirmLabel: "Remove from issues",
-      });
-      if (!confirmed) return;
-      const matchRow = matchDismiss.closest(".sync-attention-match-row");
-      const matchActions = matchRow?.querySelectorAll("button") || [];
-      const originalText = matchDismiss.textContent;
-      const originalLabel = matchDismiss.getAttribute("aria-label");
-      matchRow?.classList.add("sync-attention-match-row--removing");
-      matchActions.forEach((button) => { button.disabled = true; });
-      matchDismiss.textContent = "Removing…";
-      matchDismiss.setAttribute("aria-label", "Removing match issue");
-      try {
-        const response = await fetch("/api/sync-match-report/dismiss", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ id }),
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || !result.ok) throw new Error(result.error || "Could not remove this match issue.");
-        matchRow?.classList.remove("sync-attention-match-row--removing");
-        matchRow?.classList.add("sync-attention-match-row--removed");
-        setMessage(`Removed "${title}" from match issues. Local watch history was kept.`, "success");
-        await new Promise((resolve) => setTimeout(resolve, 240));
-        matchRow?.remove();
-        try {
-          await _cb.loadSyncActivity?.({ force: true, page: 1 });
-        } catch (refreshError) {
-          setMessage(
-            `Removed "${title}" from match issues. Local history was kept, but Sync Activity could not refresh yet.`,
-            "warning",
-          );
-        }
-      } catch (error) {
-        setMessage(error.message || "Could not remove this match issue.", "error");
-        matchRow?.classList.remove("sync-attention-match-row--removing");
-        matchActions.forEach((button) => { button.disabled = false; });
-        if (matchDismiss.isConnected) {
-          matchDismiss.textContent = originalText;
-          if (originalLabel == null) matchDismiss.removeAttribute("aria-label");
-          else matchDismiss.setAttribute("aria-label", originalLabel);
-        }
-      }
-      return;
-    }
-
-    const matchFix = event.target.closest("[data-sync-attention-match-fix-id]");
-    if (matchFix && !matchFix.disabled) {
-      const id = String(matchFix.dataset.syncAttentionMatchFixId || "").trim();
-      const mediaType = String(matchFix.dataset.syncAttentionMatchFixType || "movie").trim().toLowerCase() === "episode" ? "episode" : "movie";
-      const title = String(matchFix.dataset.syncAttentionMatchFixTitle || "").trim();
-      if (!id || !title) {
-        setMessage("This match issue does not contain enough information to fix the media identity.", "error");
-        return;
-      }
-      matchFix.disabled = true;
-      _cb.openFixMatchDialog?.(null, id, title, mediaType, async () => {
-        setMessage("Match updated. Refreshing Sync Activity to confirm the issue is resolved.", "success");
-        await _cb.loadSyncActivity?.({ force: true, page: 1 });
-      }, {
-        headerTitle: `Fix match · ${title}`,
-        onCancel: () => {
-          if (matchFix.isConnected) matchFix.disabled = false;
-        },
-      });
-      return;
-    }
-
-    const clientRetry = event.target.closest("[data-sync-client-retry]");
-    if (clientRetry && !clientRetry.disabled) {
-      const id = String(clientRetry.dataset.syncClientRetry || "");
-      try {
-        const result = await _cb.retryClientAttention?.(id);
-        setMessage(result?.rejected ? "The watch update was retried, but some items were rejected." : "Watch update retried successfully.", result?.rejected ? "warning" : "success");
-        await _cb.loadSyncActivity?.({ force: true, page: 1 });
-      } catch (error) {
-        setMessage(error.message || "Could not retry the watch update.", "error");
-      }
-      return;
-    }
-
-    const fixMatch = event.target.closest("[data-sync-attention-fix-match]");
-    if (fixMatch && !fixMatch.disabled) {
-      const id = String(fixMatch.dataset.syncAttentionFixMatch || "");
-      const itemKey = String(fixMatch.dataset.syncAttentionItemKey || "");
-      const parent = (state.syncAttention || []).find((candidate) => String(candidate.id) === id);
-      const issue = parent?.context?.issueItems?.find((candidate) => String(candidate.key || candidate.sourceRowId || "") === itemKey);
-      if (!issue) {
-        setMessage("That restore issue is no longer available. Refresh Sync Activity and try again.", "error");
-        return;
-      }
-      fixMatch.disabled = true;
-      try {
-        await openSyncAttentionFixMatch(issue);
-      } catch (error) {
-        setMessage(error.message || "Could not open Fix match.", "error");
-      } finally {
-        if (fixMatch.isConnected) fixMatch.disabled = false;
-      }
-      return;
-    }
-
-    const retryShow = event.target.closest("[data-sync-attention-retry-show]");
-    if (retryShow && !retryShow.disabled) {
-      const id = String(retryShow.dataset.syncAttentionRetryShow || "");
-      const showKey = String(retryShow.dataset.syncAttentionShowKey || "");
-      try {
-        const result = await _cb.retrySyncAttentionShow?.(id, showKey);
-        setMessage(result?.message || "Show retry complete.", result?.failed > 0 ? "warning" : "success");
-      } catch (error) {
-        setMessage(error.message || "Could not retry this show.", "error");
-      }
-      return;
-    }
-
-    const skipShow = event.target.closest("[data-sync-attention-skip-show]");
-    if (skipShow && !skipShow.disabled) {
-      const id = String(skipShow.dataset.syncAttentionSkipShow || "");
-      const showKey = String(skipShow.dataset.syncAttentionShowKey || "");
-      const parent = (state.syncAttention || []).find((candidate) => String(candidate.id) === id);
-      const allIssues = Array.isArray(parent?.context?.issueItems) ? parent.context.issueItems : [];
-      const showIssues = allIssues.filter((issue) => {
-        const explicit = String(issue.showTitle || issue.show_title || "").trim();
-        const title = String(issue.title || "").trim();
-        const stripped = explicit || title.replace(/\s*-?\s*S\d{1,3}E\d{1,3}\b.*$/i, "").trim() || title;
-        return String(stripped).toLowerCase().replace(/[^a-z0-9]+/g, "").trim() === showKey;
-      });
-      const showTitle = showIssues[0]?.showTitle || showIssues[0]?.show_title || "this show";
-      const count = showIssues.length || 1;
-      const confirmed = await openConfirmDialog({
-        title: `Skip all plays for ${showTitle}?`,
-        body: `${count} ${count === 1 ? "play" : "plays"} for "${showTitle}" will remain missing from Trakt. The restore fence stays active until every remaining issue is repaired or skipped.`,
-        confirmLabel: `Skip ${count} ${count === 1 ? "play" : "plays"}`,
-      });
-      if (!confirmed) return;
-      try {
-        const result = await _cb.skipSyncAttentionShow?.(id, showKey);
-        setMessage(result?.message || `Plays for "${showTitle}" skipped.`, result?.released ? "warning" : "muted");
-      } catch (error) {
-        setMessage(error.message || `Could not skip plays for "${showTitle}".`, "error");
-      }
-      return;
-    }
-
-    const toggleShow = event.target.closest("[data-sync-attention-toggle-show]");
-    if (toggleShow) {
-      if (event.target.closest("button, a, input")) return;
-      const id = String(toggleShow.dataset.syncAttentionToggleShow || "");
-      const showKey = String(toggleShow.dataset.syncAttentionShowKey || "");
-      const actionKey = `${id}:${showKey}`;
-      if (!state.syncAttentionExpandedShows) state.syncAttentionExpandedShows = new Set();
-      if (state.syncAttentionExpandedShows.has(actionKey)) {
-        state.syncAttentionExpandedShows.delete(actionKey);
-      } else {
-        state.syncAttentionExpandedShows.add(actionKey);
-      }
-      _cb.renderSyncAttention?.();
-      return;
-    }
-
-    const retryItem = event.target.closest("[data-sync-attention-retry-item]");
-    if (retryItem && !retryItem.disabled) {
-      const id = String(retryItem.dataset.syncAttentionRetryItem || "");
-      const itemKey = String(retryItem.dataset.syncAttentionItemKey || "");
-      try {
-        const result = await _cb.retrySyncAttentionItem?.(id, itemKey);
-        setMessage(result?.message || "The restored item was repaired.", "success");
-      } catch (error) {
-        setMessage(error.message || "Could not retry this restored item.", "error");
-      }
-      return;
-    }
-
-    const skipItem = event.target.closest("[data-sync-attention-skip-item]");
-    if (skipItem && !skipItem.disabled) {
-      const id = String(skipItem.dataset.syncAttentionSkipItem || "");
-      const itemKey = String(skipItem.dataset.syncAttentionItemKey || "");
-      const parent = (state.syncAttention || []).find((candidate) => String(candidate.id) === id);
-      const issue = parent?.context?.issueItems?.find((candidate) => String(candidate.key) === itemKey);
-      const confirmed = await openConfirmDialog({
-        title: "Skip this restored play?",
-        body: `${issue?.title || "This play"} will remain missing from Trakt. The restore fence stays active until every remaining issue is repaired or skipped.`,
-        confirmLabel: "Skip this play",
-      });
-      if (!confirmed) return;
-      try {
-        const result = await _cb.skipSyncAttentionItem?.(id, itemKey);
-        setMessage(result?.message || "Restore play skipped.", result?.released ? "warning" : "muted");
-      } catch (error) {
-        setMessage(error.message || "Could not skip this restored play.", "error");
-      }
-      return;
-    }
-
-    const skip = event.target.closest("[data-sync-attention-skip]");
-    if (!skip || skip.disabled) return;
-    const id = String(skip.dataset.syncAttentionSkip || "");
-    const item = (state.syncAttention || []).find((candidate) => String(candidate.id) === id);
-    const confirmed = await openConfirmDialog({
-      title: item?.skipTitle || "Skip this sync issue?",
-      body: `${item?.summary || "This sync operation did not complete."}\n\n${item?.skipNote || "Skipping acknowledges the incomplete projection and releases the restore fence when it belongs to this issue. The missing remote records will not be created automatically."}`,
-      confirmLabel: item?.skipLabel || "Skip and resume sync",
-    });
-    if (!confirmed) return;
-    try {
-      const result = await _cb.skipSyncAttention?.(id);
-      setMessage(result?.message || "Sync issue skipped.", result?.released ? "warning" : "muted");
-    } catch (error) {
-      setMessage(error.message || "Could not skip this sync issue.", "error");
-    }
-  });
-
-  elements.syncActivityAttention?.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    const toggleShow = event.target.closest("[data-sync-attention-toggle-show]");
-    if (!toggleShow) return;
-    event.preventDefault();
-    toggleShow.click();
-  });
-
   elements.appVersion?.addEventListener("click", () => {
     closeMobileMenu();
     navigateTo("/settings/changelog");
@@ -1647,41 +1296,48 @@ function attachEvents() {
     openHistoryDebugModal(historyRow.dataset.historyId).catch((error) => setMessage(error.message, "error"));
   });
 
-  elements.globalSearchInput?.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeGlobalSearchDropdown();
-      elements.globalSearchInput.blur();
+  // Typing drives the search page, as on silo: the main section becomes the results
+  // once the query settles, the URL carries ?q=, and clearing the box returns to
+  // the page the search started from. Typing never opens a dropdown.
+  const GLOBAL_SEARCH_DEBOUNCE_MS = 200;
+  const GLOBAL_SEARCH_MIN_LENGTH = 2; // matches the /api/media-search server rule
+  let globalSearchNavTimer = 0;
+  let globalSearchReturnUrl = "";
+  function syncGlobalSearchRoute(query) {
+    window.clearTimeout(globalSearchNavTimer);
+    const onSearchPage = window.location.pathname === "/search";
+    if (!query) {
+      if (onSearchPage) navigateTo(globalSearchReturnUrl || "/");
       return;
     }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      const first = document.querySelector(".global-search-result");
-      first?.focus();
+    if (query.length < GLOBAL_SEARCH_MIN_LENGTH) return;
+    const url = `/search?q=${encodeURIComponent(query)}`;
+    if (onSearchPage) {
+      if (new URLSearchParams(window.location.search).get("q") === query) return;
+      // Later keystrokes replace the entry so Back returns to the page the search began on.
+      history.replaceState(history.state, "", url);
+      handleRouting(url);
+      applyActiveView();
+      return;
+    }
+    globalSearchReturnUrl = window.location.pathname + window.location.search + window.location.hash;
+    navigateTo(url);
+  }
+
+  elements.globalSearchInput?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      elements.globalSearchInput.blur();
       return;
     }
     if (event.key !== "Enter") return;
     event.preventDefault();
-    const firstResult = document.querySelector(".global-search-result");
-    if (firstResult) {
-      firstResult.click();
-      return;
-    }
-    closeGlobalSearchDropdown();
-    const query = elements.globalSearchInput.value.trim();
-    if (query) {
-      navigateTo(`/search?q=${encodeURIComponent(query)}`);
-    }
+    syncGlobalSearchRoute(elements.globalSearchInput.value.trim());
   });
 
   elements.globalSearchInput?.addEventListener("input", () => {
     const query = elements.globalSearchInput.value.trim();
-    window.clearTimeout(state.globalSearchDropdownTimer);
-    window.clearTimeout(state.globalSearchRemoteTimer);
-    if (!query) { closeGlobalSearchDropdown(); }
-    else {
-      renderGlobalSearchDropdown(query);
-      state.globalSearchRemoteTimer = window.setTimeout(() => loadGlobalDiscovery(query), 260);
-    }
+    window.clearTimeout(globalSearchNavTimer);
+    globalSearchNavTimer = window.setTimeout(() => syncGlobalSearchRoute(query), GLOBAL_SEARCH_DEBOUNCE_MS);
   });
 
   // Browsers ignore autocomplete="off" and will dump the saved login username into
@@ -1695,15 +1351,6 @@ function attachEvents() {
   elements.explorerSearchInput?.addEventListener("pointerdown", unlockExplorerSearch);
   elements.explorerSearchInput?.addEventListener("focus", unlockExplorerSearch);
 
-  elements.globalSearchInput?.addEventListener("focus", () => {
-    const query = elements.globalSearchInput.value.trim();
-    if (query) renderGlobalSearchDropdown(query);
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest(".global-search")) closeGlobalSearchDropdown();
-  });
-
   document.querySelectorAll(".search-filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".search-filter-btn").forEach((b) => b.classList.remove("active"));
@@ -1711,6 +1358,12 @@ function attachEvents() {
       state.searchFilter = btn.dataset.filter;
       renderSearchPage();
     });
+  });
+
+  // A click on an open collection card folds it (dashboard-modern.js) and hides its films.
+  document.getElementById("searchViewResults")?.addEventListener("card-closed-in-place", (e) => {
+    const collectionId = e.target.dataset?.searchCollectionCard;
+    if (collectionId && state.searchCollectionDetails.has(collectionId)) loadSearchCollection(collectionId);
   });
 
   document.getElementById("searchViewResults")?.addEventListener("click", (e) => {
@@ -1724,6 +1377,8 @@ function attachEvents() {
     if (collectionToggle) {
       e.preventDefault();
       e.stopPropagation();
+      // Hiding the films also folds the card, so it does not stay open with no films.
+      if (state.searchCollectionDetails.has(String(collectionToggle.dataset.searchCollection))) document.dispatchEvent(new CustomEvent("dashboard-compact-close"));
       loadSearchCollection(collectionToggle.dataset.searchCollection);
       return;
     }

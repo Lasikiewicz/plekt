@@ -125,7 +125,7 @@ export function renderMediaCard(item = {}, options = {}) {
   const title = escapeHtml(record.title);
   const meta = record.meta ? `<span class="shared-media-card-meta">${escapeHtml(record.meta)}</span>` : "";
   const unifiedMetadata = variant === "discover" || variant === "personal";
-  const mediaTypeLabel = record.media_type === "tv" || record.media_type === "episode" ? "TV show" : "Movie";
+  const mediaTypeLabel = options.typeLabel || (record.media_type === "tv" || record.media_type === "episode" ? "TV show" : "Movie");
   const voteAverage = Number(record.vote_average || 0);
   const inlineRating = options.ratingText || (voteAverage > 0 ? `★${voteAverage.toFixed(1)}` : "");
   const ratingHref = options.ratingSourceHref || (voteAverage > 0 ? tmdbTitleUrl(record.media_type, record.tmdb_id) : "");

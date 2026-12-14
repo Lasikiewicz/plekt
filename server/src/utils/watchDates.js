@@ -1,6 +1,8 @@
 // Shared watched-date/release-date helpers used by the scheduled sync engine
 // (scheduled.js) and the force-sync planner (forceSyncPlanner.js).
 
+import { implausibleWatchDateReason } from "./watchDatePlausibility.js";
+
 export function localCalendarDay(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -267,7 +269,7 @@ export function episodeTimingWatchDate(media = {}, historyRows = [], fallbackDat
  * timestamp is always trusted; the policy only decides what to do with a
  * manual/library flag that has no threshold-reaching playback evidence.
  */
-export function resolveWatchImportDate({
+function resolveWatchImportDateUnchecked({
   mode = "review",
   manualMark = false,
   sourceTimestamp = "",
@@ -314,6 +316,23 @@ export function resolveWatchImportDate({
     };
   }
   return { watchedAt: nowIso, previewWatchedAt: nowIso, requiresReview: false, reason: "now" };
+}
+
+// Every dated result passes the shared plausibility rule (decision 74): a date that is the
+// release day, January 1 of the release year, before release or a placeholder needs review in
+// every mode, so the release_day mode no longer imports it directly.
+export function resolveWatchImportDate(options = {}) {
+  const choice = resolveWatchImportDateUnchecked(options);
+  if (choice.requiresReview || !choice.watchedAt) return choice;
+  const media = options.media || {};
+  const reason = implausibleWatchDateReason(
+    choice.watchedAt,
+    options.releaseDate || "",
+    media.year ?? media.releaseYear ?? media.ProductionYear ?? null,
+    { observed: choice.reason === "source timestamp" },
+  );
+  if (!reason) return choice;
+  return { ...choice, requiresReview: true, implausibleReason: reason, reason: `${choice.reason}; implausible date (${reason})` };
 }
 
 export function runtimeMinutesForSourceItem(item = {}, source = "") {

@@ -213,7 +213,7 @@ test("parent group routes aggregate every child's panel into one view list", () 
     ["tools"],
   );
   const sync = parseSettingsRoute("/settings/sync");
-  assert.deepEqual(sync.subPanels, ["sync-tuning", "sync-tools", "sync-history"]);
+  assert.deepEqual(sync.subPanels, ["sync-tools", "sync-tuning", "sync-history"]);
 });
 
 test("Users page refreshes its account list each time the route opens", () => {
@@ -433,4 +433,38 @@ test("every Settings page uses the landing card title, subtitle and nested summa
   assert.match(styles, /\.settings-pane \.settings-row-main > :is\(\.settings-card, \.sync-panel, \.logs-panel, \.backup-settings-panel\) > \.section-heading \{[\s\S]*?padding: var\(--space-3\) !important;/);
   const docs = fs.readFileSync(path.resolve(import.meta.dirname, "../docs/frontend.md"), "utf8");
   assert.match(docs, /Every Settings page uses the landing card treatment/);
+});
+
+test("Sync Tools task guide cards follow all Settings nested depth surface rules", () => {
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  const depthRule = settingsDepthRule(styles);
+  assert.ok(depthRule && depthRule[0].includes(".sync-task-guide > div,"), ".sync-task-guide > div is in the shared depth rule");
+  const depthBlockStart = styles.indexOf("html #settings-view :is(");
+  const depthBlockEnd = styles.indexOf("/* ==========================================================================", depthBlockStart);
+  assert.ok(depthBlockStart >= 0 && depthBlockEnd > depthBlockStart);
+  const depthBlock = styles.slice(depthBlockStart, depthBlockEnd);
+  assert.equal((depthBlock.match(/\.sync-task-guide > div,/g) || []).length, 36, "all 8 Settings depth rules include .sync-task-guide > div");
+  const baseCard = styles.match(/\n\.sync-task-guide > div \{[^}]*\}/)?.[0] || "";
+  assert.ok(baseCard, ".sync-task-guide > div base rule exists");
+  assert.doesNotMatch(baseCard, /background/, "the surface tone comes from the shared depth rules");
+});
+
+test("Users list wraps user cards inside one shared section box and follows nested depth surface rules", () => {
+  const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
+  const users = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/settings-users.js"), "utf8");
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  assert.match(
+    html,
+    /<div class="settings-row users-accounts-row">\s*<div class="settings-row-main">\s*<article class="glass-panel p-section settings-card tool-section-card users-accounts-panel">[\s\S]*?<div id="usersList" class="users-list" aria-live="polite"><\/div>[\s\S]*?<div class="settings-row-help">[\s\S]*?<p>Users - Help<\/p>/,
+  );
+  assert.match(users, /<article class="user-card" data-user-card="/);
+  assert.doesNotMatch(users, /class="settings-row"|class="settings-row-help"/);
+  const depthBlockStart = styles.indexOf("html #settings-view :is(");
+  const depthBlockEnd = styles.indexOf("/* ==========================================================================", depthBlockStart);
+  assert.ok(depthBlockStart >= 0 && depthBlockEnd > depthBlockStart);
+  const depthBlock = styles.slice(depthBlockStart, depthBlockEnd);
+  assert.equal((depthBlock.match(/\.user-card,/g) || []).length, 36, "all 8 Settings depth rules include .user-card");
+  const userCardRule = styles.match(/\n\.users-list \.user-card \{[^}]*\}/)?.[0] || "";
+  assert.ok(userCardRule, ".users-list .user-card rule exists");
+  assert.doesNotMatch(userCardRule, /background/, "user card surface tone comes from the shared depth rules");
 });

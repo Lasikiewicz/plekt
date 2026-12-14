@@ -44,7 +44,7 @@ import {
   getCanonicalPersonalRating,
   getOutstandingPersonalRatingIntent,
   getPersonalRatingSyncRun,
-  getRatingSourceRow,
+  createTraktEpisodeSourceLookup,
   listCanonicalPersonalRatings,
   listPersonalRatingQueue,
   listRatingSourceRows,
@@ -61,7 +61,7 @@ import {
 } from "./personalRatingRepository.js";
 import {
   normalizePersonalRatingMedia,
-  personalRatingMediaAliases,
+  createRatingSourceLookup,
 } from "./personalRatingIdentity.js";
 
 const MAX_QUEUE_BATCH = 50;
@@ -208,24 +208,7 @@ function canonicalMediaFromRow(row) {
   }, { mediaKey: row.media_key });
 }
 
-function sourceRowsMatch(left, right) {
-  const leftMedia = left?.media || left || {};
-  const rightMedia = right?.media || right || {};
-  const leftAliases = new Set(personalRatingMediaAliases(leftMedia));
-  if (personalRatingMediaAliases(rightMedia).some((alias) => leftAliases.has(alias))) return true;
-  if (leftMedia.media_type !== "episode" || rightMedia.media_type !== "episode") return false;
-  return String(leftMedia.show_title || "").trim().toLowerCase() === String(rightMedia.show_title || "").trim().toLowerCase()
-    && Number(leftMedia.season) === Number(rightMedia.season)
-    && Number(leftMedia.episode) === Number(rightMedia.episode);
-}
-
-function sourceRowForMedia(provider, media) {
-  return getRatingSourceRow(provider, media.media_key)
-    || listRatingSourceRows(provider).find((row) => sourceRowsMatch(row, media))
-    || null;
-}
-
-function enrichTraktEpisodeMedia(media, mediaKey) {
+function enrichTraktEpisodeMedia(media, mediaKey, sourceRowForMedia) {
   if (media.media_type !== "episode") return media;
   const episodeProviderIds = { ...(media.episode_provider_ids || {}) };
   const sourceProviders = PERSONAL_RATING_PROVIDERS.filter((provider) => provider !== "trakt");
@@ -246,10 +229,6 @@ function enrichTraktEpisodeMedia(media, mediaKey) {
   }
   if (!Object.keys(episodeProviderIds).length) return media;
   return normalizePersonalRatingMedia({ ...media, episode_provider_ids: episodeProviderIds }, { mediaKey });
-}
-
-function findPreviousSourceRow(previousRows, media) {
-  return previousRows.find((row) => sourceRowsMatch(row, media)) || null;
 }
 
 function currentLocalTimestamp(row) {
@@ -506,6 +485,7 @@ async function runProviderSnapshotUnfenced(provider, { config, mode, logger = ()
   let processingErrors = 0;
 
   // Review the removal set before changing any observations or their baseline.
+  const findPreviousSourceRow = createRatingSourceLookup(previousRows);
   const observed = new Set();
   let preflightErrors = 0;
   for (const record of records) {
@@ -513,7 +493,7 @@ async function runProviderSnapshotUnfenced(provider, { config, mode, logger = ()
       const media = normalizePersonalRatingMedia(record.media || record);
       const rating = Number(record.rating);
       if (!Number.isInteger(rating) || rating < 1 || rating > 10) throw new Error("Invalid rating observation");
-      const previous = findPreviousSourceRow(previousRows, media);
+      const previous = findPreviousSourceRow(media);
       if (previous) observed.add(previous.media_key);
     } catch { preflightErrors += 1; }
   }
@@ -538,7 +518,7 @@ async function runProviderSnapshotUnfenced(provider, { config, mode, logger = ()
     }
     try {
       const rawMedia = normalizePersonalRatingMedia(record.media || record);
-      const previous = findPreviousSourceRow(previousRows, rawMedia);
+      const previous = findPreviousSourceRow(rawMedia);
       if (previous) seenPrevious.add(previous.media_key);
       const media = normalizePersonalRatingMedia({
         ...rawMedia,
@@ -664,6 +644,7 @@ async function drainPersonalRatingQueue({ config, providers = RATING_SYNC_PROVID
     if (isAuthoritativeRestoreActive()) return { processed, succeeded, failed, notFound, reauthRequired, held, skipped: "authoritative-restore-active" };
     if (!directionAllows(settings.ratingSync.providers[provider], "send")) continue;
     const claimed = claimPersonalRatingQueue({ provider, limit, owner, leaseMs: QUEUE_LEASE_MS });
+    let episodeSources;
     for (const item of claimed.rows) {
       if (isAuthoritativeRestoreActive()) return { processed, succeeded, failed, notFound, reauthRequired, held, skipped: "authoritative-restore-active" };
       processed += 1;
@@ -674,9 +655,11 @@ async function drainPersonalRatingQueue({ config, providers = RATING_SYNC_PROVID
           error.code = "not_configured";
           throw error;
         }
-        const media = provider === "trakt"
-          ? enrichTraktEpisodeMedia(normalizePersonalRatingMedia(item.media, { mediaKey: item.media_key }), item.media_key)
-          : normalizePersonalRatingMedia(item.media, { mediaKey: item.media_key });
+        let media = normalizePersonalRatingMedia(item.media, { mediaKey: item.media_key });
+        if (provider === "trakt" && media.media_type === "episode") {
+          episodeSources ??= createTraktEpisodeSourceLookup();
+          media = enrichTraktEpisodeMedia(media, item.media_key, episodeSources);
+        }
         media.provider_item_ids = item.media.provider_item_ids || {};
         const result = item.desired_state === "rated"
           ? await mediaProviderAdapters[provider].write(connection, media, item.desired_rating, { lane: "sync" })

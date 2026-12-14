@@ -191,7 +191,6 @@ Grandfathered files, already over their limit (measured 2026-09-08):
 | `public/app.js` | 3428 | 3000 |
 | `public/modules/media-detail-show.js` | 2541 | 1500 |
 | `public/modules/app-events.js` | 2225 | 1500 |
-| `public/modules/sync-activity.js` | 2199 | 1500 |
 | `public/modules/manual-watch-review.js` | 2155 (added 2026-09-24) | 1500 |
 | `public/modules/explorer.js` | 2098 | 1500 |
 | `public/modules/edit-dialogs.js` | 1932 | 1500 |

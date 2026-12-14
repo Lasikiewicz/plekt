@@ -1,8 +1,9 @@
+import { SIMKL_REVERIFY_REASON as REVERIFY_REASON } from "../trackerWriteReasons.js";
 import { db } from "../../db.js";
 import { isAuthoritativeRestoreActive } from "../configStore.js";
 import { getTrackerConnection } from "../trackerConnectionRepo.js";
 import { trackerIntentConnectionCurrent } from "../trackerWriteIntents.js";
-import { recheckSimklWatchedDates } from "./simklBatchClient.js";
+import { verifySimklWatchedDates } from "./simklBatchClient.js";
 import { createSimklBatchBudget } from "./simklBatchBudget.js";
 import { freshSimklConnection } from "./simklConnection.js";
 import { recordSimklBacklogResult } from "./simklBacklogDispatch.js";
@@ -11,7 +12,8 @@ const budget = createSimklBatchBudget(db);
 const listDue = db.prepare(`SELECT i.* FROM tracker_write_intents i
   WHERE i.provider='simkl' AND i.connection_id=? AND i.account_id=?
     AND i.action='watched' AND i.status='review'
-    AND (i.attempts>0 OR i.last_error LIKE 'Not watched on Simkl current progress after %audit%')
+    AND (i.attempts>0 OR i.last_error LIKE 'Not watched on Simkl current progress after %audit%'
+      OR i.last_error LIKE 'Full Sync wizard could not confirm this play%' OR i.last_error LIKE 'Simkl readback was unavailable%')
     AND ((? IS NULL AND i.due_at<=?) OR i.id IN (SELECT value FROM json_each(?)))
     AND COALESCE(i.last_error,'') NOT LIKE 'Not sent:%'
     AND NOT EXISTS (SELECT 1 FROM tracker_write_intents other
@@ -19,8 +21,24 @@ const listDue = db.prepare(`SELECT i.* FROM tracker_write_intents i
         AND other.fingerprint=i.fingerprint AND other.id<>i.id AND other.status NOT IN ('cancelled','rejected'))
   ORDER BY i.due_at,i.created_at,i.id LIMIT 100`);
 const defer = db.prepare("UPDATE tracker_write_intents SET due_at=? WHERE id=? AND status='review' AND due_at=?");
+// Held without any recorded send: a full readback that shows the play absent may send it again.
+
+const ABSENT_CANCEL_AFTER_MS = 7 * 86400_000;
+const WATCHED_DIFFERENT_DATE_SETTLE_AFTER_MS = 24 * 3600_000;
+const cancelAbsent = db.prepare("UPDATE tracker_write_intents SET status='cancelled',last_error='Cancelled: Simkl does not show this play after 7 days of rechecks. Local watch history is not changed.',settled_at=?,updated_at=? WHERE id=? AND status='review' AND attempts>0");
+const cancelUnsupported = db.prepare("UPDATE tracker_write_intents SET status='cancelled',last_error='Cancelled: Simkl does not support Season 0 specials in watched history. Local watch history is not changed.',settled_at=?,updated_at=? WHERE id=? AND status='review'");
+const requeue = db.prepare("UPDATE tracker_write_intents SET status='pending',last_error='',settled_at=NULL,due_at=?,updated_at=? WHERE id=? AND status='review' AND attempts=0");
 const settle = db.prepare(`UPDATE tracker_write_intents SET status='settled',last_error='',settled_at=?,updated_at=?
   WHERE id=? AND status='review' AND due_at=? AND watched_at=? AND media_json=?`);
+
+async function updateSimklHoldTelemetry(intent, targetResult, logger) {
+  try {
+    return Boolean(await recordSimklBacklogResult(intent, [targetResult]));
+  } catch (error) {
+    logger(`Simkl watch was confirmed but telemetry could not be updated: ${error.message}`);
+    return false;
+  }
+}
 
 export async function recheckHeldSimklWrites(logger = console.log, { ids = null } = {}) {
   if (isAuthoritativeRestoreActive()) return { completed: 0, telemetryWritten: false };
@@ -50,22 +68,67 @@ export async function recheckHeldSimklWrites(logger = console.log, { ids = null 
       const stamp = Number(intent.created_at);
       return Number.isFinite(stamp) && stamp > 1000 ? Math.min(min, stamp) : min;
     }, Infinity);
-    const confirmed = new Set((await recheckSimklWatchedDates(fresh, media, {
+    const verified = await verifySimklWatchedDates(fresh, media, {
       earliestAt: Number.isFinite(earliestAt) ? Math.max(2000, earliestAt - 60_000) : null,
-    })).map((item) => item.trackerWriteIntentId));
+    });
+    if (verified.deltaError) {
+      logger(`Held Simkl delta check unavailable: ${verified.deltaError}`);
+    }
+    const confirmed = new Set(verified.confirmed.map((item) => item.trackerWriteIntentId));
+    const watchedDifferentDate = new Set((verified.watchedDifferentDate || []).map((item) => item.trackerWriteIntentId));
+    const absent = new Set(verified.absent.map((item) => item.trackerWriteIntentId));
+    const unsupported = new Set((verified.unsupported || []).map((item) => item.trackerWriteIntentId));
     let completed = 0;
     let telemetryWritten = false;
     for (const intent of intents) {
+      if (unsupported.has(intent.id)) {
+        if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) {
+          const cancelledAt = Date.now();
+          if (cancelUnsupported.run(cancelledAt, cancelledAt, intent.id).changes
+              && await updateSimklHoldTelemetry(intent, {
+                target: "simkl", status: "skipped", detail: "Simkl does not support Season 0 specials",
+              }, logger)) {
+            telemetryWritten = true;
+          }
+        }
+        continue;
+      }
+      // Full read says Simkl does not show it and no send was recorded: back to pending so the
+      // normal Simkl worker sends it in a batch (its quota and readback rules still apply).
+      if (absent.has(intent.id) && intent.attempts === 0 && REVERIFY_REASON.test(intent.last_error || "")) {
+        if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) requeue.run(Date.now(), Date.now(), intent.id);
+        continue;
+      }
+      // A send was recorded, the full read says Simkl does not show it, and it has been held 7 days:
+      // cancel it. Cancelling sends nothing, so it cannot create a duplicate; local history is kept.
+      if (absent.has(intent.id) && intent.attempts > 0 && Date.now() - Number(intent.created_at) >= ABSENT_CANCEL_AFTER_MS) {
+        if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) cancelAbsent.run(Date.now(), Date.now(), intent.id);
+        continue;
+      }
+      // Simkl only stores a single watched timestamp per episode. When an attempted hold has waited
+      // over 24h and Simkl already shows it watched (even under another timestamp), settle it.
+      if (watchedDifferentDate.has(intent.id) && intent.attempts > 0 && Date.now() - Number(intent.created_at) >= WATCHED_DIFFERENT_DATE_SETTLE_AFTER_MS) {
+        if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) {
+          const checkedAt = Date.now();
+          if (settle.run(checkedAt, checkedAt, intent.id, nextCheck, intent.watched_at, intent.media_json).changes) {
+            completed++;
+            if (await updateSimklHoldTelemetry(intent, {
+              target: "simkl", status: "success", detail: "Already watched on Simkl",
+            }, logger)) {
+              telemetryWritten = true;
+            }
+          }
+        }
+        continue;
+      }
       if (!confirmed.has(intent.id) || isAuthoritativeRestoreActive() || !trackerIntentConnectionCurrent(intent)) continue;
       const checkedAt = Date.now();
       if (!settle.run(checkedAt, checkedAt, intent.id, nextCheck, intent.watched_at, intent.media_json).changes) continue;
       completed++;
-      try {
-        if (await recordSimklBacklogResult(intent, [{
-          target: "simkl", status: "success", detail: "Watch date confirmed on Simkl",
-        }])) telemetryWritten = true;
-      } catch (error) {
-        logger(`Simkl watch was confirmed but telemetry could not be updated: ${error.message}`);
+      if (await updateSimklHoldTelemetry(intent, {
+        target: "simkl", status: "success", detail: "Watch date confirmed on Simkl",
+      }, logger)) {
+        telemetryWritten = true;
       }
     }
     return { completed, telemetryWritten, checked: media.length };

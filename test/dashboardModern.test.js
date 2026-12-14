@@ -312,3 +312,21 @@ test("desktop Dashboard gives the library selection banner its own auto row", as
     /@media \(min-width: 761px\) \{ \.page-shell\[data-active-view="dashboard"\] \.app-shell:has\(> #librarySelectionBanner:not\(\.hidden\)\) \{ grid-template-rows: auto minmax\(0, 1fr\); \}/,
   );
 });
+
+test("search results default to posters only with their own setting, apart from the dashboard rows", () => {
+  assert.equal(isDashboardRowCompact("search"), true);
+  assert.equal(isDashboardRowCompact("tv"), false);
+  assert.equal(isDashboardRowCompact("movie"), false);
+});
+
+test("search results render the Recently watched card without watch-only rows", async () => {
+  const { renderDashboardHistoryPageCard } = await import("../public/modules/dashboard.js");
+  const html = renderDashboardHistoryPageCard({ id: "search:movie:1", title: "Heat", media_type: "movie", poster_url: "" }, {
+    explorer: true, searchResult: true, explorerHref: "/movie/tmdb/1", explorerSummary: "A crime film.", searchActionsHtml: "<span>Cast member</span>",
+  });
+  assert.match(html, /class="[^"]*dashboard-history-page-card/);
+  assert.match(html, /href="\/movie\/tmdb\/1"/);
+  assert.match(html, /A crime film\./);
+  assert.match(html, /<span>Cast member<\/span>/);
+  assert.doesNotMatch(html, /Last Played|App Used|history-card-meta/);
+});

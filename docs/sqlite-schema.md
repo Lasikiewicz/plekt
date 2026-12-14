@@ -43,7 +43,7 @@ identity. Mirror uses it to protect newly seen items.
 | `manual_watch_reviews` | Provider watched flags awaiting an administrator date decision, plus source mismatch notices with separate dismiss handling; carries `connection_id` and `server_id` (`idx_manual_watch_reviews_connection`) | scheduled library sync, incoming episode mismatch checks, Manual Watch review page | Manual Watch review page |
 | `sync_history` | Permanent log of sync dispatch results, with `activity_group_key` for grouped movie/show activity and `activity_item_key` for latest-result selection per movie/episode | sync outcome changes | sync-history and sync-activity endpoints |
 
-| `runtime_state` | Single-row JSON blob - last cron time, force-sync state/log, `nowPlayingRefresh` signal | scheduler, force-sync, webhooks | dashboard polling |
+| `runtime_state` | Single-row JSON blob - last cron time, force-sync state/log, `nowPlayingRefresh` signal; also a row `identity_repair_scan` (remake-film identity scan result and last apply, migration 78) | scheduler, force-sync, webhooks | dashboard polling |
 | `restore_reports` | A completed authoritative restore's full result and log, keyed by run id | restore job | restore status view, on request |
 | `cache_versions` | Monotone cross-process cache generations (`history` for canonical watch state, `progress` for resume positions, `discover` for changed TMDB feed snapshots, `up_next` for changed dashboard queue snapshots) | SQLite triggers and explicit invalidation | every web/worker process |
 | `scheduler_lease` | Current worker leader, fencing generation, heartbeat and tick time | worker coordinator | health and worker coordination |
@@ -396,6 +396,11 @@ collapse: `history_day` (the calendar date from `watched_at`) and `history_daily
 same-day semantics without sorting the whole table for every page. Because both columns
 are virtual, inserts, edits, imports, restores, merges, and rematches cannot leave a stored
 key stale.
+
+The chronological History read can seek from the last visible timestamp and record ID
+using `idx_watch_history_watched_id` or `idx_watch_history_type_watched_id`. The same-day
+filter still runs before paging. The cursor also carries the stored history generation,
+so edits and imports trigger a fresh traversal. Existing offset reads remain available.
 
 Migration 33 also normalizes existing base fields that used to be repaired on every read:
 HTML entities in `title`, malformed specials coordinates such as `S0?E03`, and missing

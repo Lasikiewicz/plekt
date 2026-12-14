@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-09T17:52:09.624Z",
+  "durationMs": 2579,
+  "workload": {
+    "dataDir": "C:\\Users\\lasik\\AppData\\Local\\Temp\\claude\\25accef1aeb00aac\\aca71e1f-1c87-4301-91b2-a1d4e1e2e05e\\scratchpad\\bench-seed1",
+    "runsPerSurface": 10,
+    "explorerPageSize": 240,
+    "dashboardPreviewLimit": 120,
+    "library": {
+      "generatedAt": "2026-12-09T17:52:04.049Z",
+      "parameters": {
+        "movies": 3000,
+        "shows": 400,
+        "episodesPerShow": 24,
+        "historyRows": 40000,
+        "tmdbEntries": 1500,
+        "tmdbBlobKb": 24,
+        "posters": 8,
+        "seed": 1
+      },
+      "counts": {
+        "watchHistoryRows": 40000,
+        "playstateRows": 12600,
+        "distinctMovies": 3000,
+        "distinctEpisodes": 9600,
+        "distinctShows": 400,
+        "tmdbCacheRows": 758,
+        "posterCacheRows": 12600
+      }
+    },
+    "observedCounts": {
+      "watchHistoryRows": 40000,
+      "distinctMovies": 3000,
+      "distinctEpisodes": 9600,
+      "distinctShows": 400,
+      "tmdbCacheRows": 758
+    },
+    "historyCache": {
+      "rows": 40000,
+      "capped": false,
+      "oldCeilingCrossed": true,
+      "note": "getCachedHistory() and Stats are uncapped. MAX_HISTORY_LIMIT remains an API pagination safety bound only."
+    },
+    "databaseBytes": 87523328
+  },
+  "hardware": {
+    "platform": "win32 10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+    "cores": 20,
+    "totalMemoryBytes": 68498657280,
+    "node": "v22.23.4"
+  },
+  "fullCacheRebuild": {
+    "runs": 1,
+    "totalMs": 1702.968,
+    "perCache": [
+      {
+        "cache": "stats",
+        "rebuilds": 1,
+        "totalMs": 563.452,
+        "trigger": "observed"
+      },
+      {
+        "cache": "history",
+        "rebuilds": 1,
+        "totalMs": 489.847,
+        "trigger": "observed"
+      },
+      {
+        "cache": "shows",
+        "rebuilds": 1,
+        "totalMs": 284.123,
+        "trigger": "observed"
+      },
+      {
+        "cache": "scheduledShows",
+        "rebuilds": 1,
+        "totalMs": 219.548,
+        "trigger": "observed"
+      },
+      {
+        "cache": "historyArtwork",
+        "rebuilds": 1,
+        "totalMs": 173.227,
+        "trigger": "observed"
+      },
+      {
+        "cache": "movies",
+        "rebuilds": 1,
+        "totalMs": 131.884,
+        "trigger": "observed"
+      }
+    ]
+  },
+  "instrumentationOverhead": {
+    "probe": "recordCacheRebuild",
+    "iterations": 200000,
+    "perCallNs": 453.03,
+    "atWorstMeasuredChurnMsPerMinute": 0.521,
+    "note": "1,150 rebuilds per minute is test 5 part 1's worst measured window (an import), used here as an upper bound."
+  },
+  "surfaces": [
+    {
+      "surface": "dashboard-payload",
+      "runs": 10,
+      "medianMs": 2.269,
+      "minMs": 1.68,
+      "maxMs": 493.666,
+      "spreadPercent": 21679.157,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 386950,
+      "items": 696,
+      "resultHash": "da1cc3fe2b16a6adf307ff6633ca7344241f54a2eb87f3cfc22f82d837ac67bf"
+    },
+    {
+      "surface": "stats-cached-read",
+      "runs": 10,
+      "medianMs": 0.002,
+      "minMs": 0.002,
+      "maxMs": 0.032,
+      "spreadPercent": 1578.947,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 332290,
+      "items": null,
+      "resultHash": "99b5e16545316bcb7e70a91d2689599027181caa376ad552f00f628d44086af1"
+    },
+    {
+      "surface": "history-page-1",
+      "runs": 10,
+      "medianMs": 2.69,
+      "minMs": 2.538,
+      "maxMs": 3.496,
+      "spreadPercent": 35.63,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 351291,
+      "items": 240,
+      "resultHash": "635eb2129373fea1ecf7e7eb4f4697dd873086670e9777c5604e1dec683db0de"
+    },
+    {
+      "surface": "movies-page-1",
+      "runs": 10,
+      "medianMs": 0.951,
+      "minMs": 0.375,
+      "maxMs": 34.061,
+      "spreadPercent": 3542.964,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 452953,
+      "items": 240,
+      "resultHash": "4455c09a61f030eec2faa768f32bdb99ca10222272a841696a3a2dbe7a19d93a"
+    },
+    {
+      "surface": "shows-page-1",
+      "runs": 10,
+      "medianMs": 0.397,
+      "minMs": 0.289,
+      "maxMs": 4.546,
+      "spreadPercent": 1071.752,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 341894,
+      "items": 240,
+      "resultHash": "002d0f32b3affab8eb305551fc2be82928f3f6b317eb5323489b864cfdfc54ed"
+    },
+    {
+      "surface": "history-page-5",
+      "runs": 10,
+      "medianMs": 4.35,
+      "minMs": 4.21,
+      "maxMs": 4.917,
+      "spreadPercent": 16.255,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 351924,
+      "items": 240,
+      "resultHash": "292af12802554369d7813a07567fdf187d390f4e7ca2f86ac274a6b07430a924"
+    },
+    {
+      "surface": "movies-page-5",
+      "runs": 10,
+      "medianMs": 0.367,
+      "minMs": 0.321,
+      "maxMs": 1.806,
+      "spreadPercent": 404.794,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 452547,
+      "items": 240,
+      "resultHash": "63d5f589418d7e1ae8299dc3df7f35cddb3452a7cdb24a4f4aca5b1eb24cb044"
+    },
+    {
+      "surface": "shows-page-5",
+      "runs": 10,
+      "medianMs": 0.349,
+      "minMs": 0.281,
+      "maxMs": 1.116,
+      "spreadPercent": 239.135,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 2,
+      "items": 0,
+      "resultHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "surface": "history-page-10",
+      "runs": 10,
+      "medianMs": 6.412,
+      "minMs": 6.133,
+      "maxMs": 6.953,
+      "spreadPercent": 12.784,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 352009,
+      "items": 240,
+      "resultHash": "ced659b0549cdba7a0a72b0adf6182e8cbff589cf66c4defe5b632d19c9cd9d7"
+    },
+    {
+      "surface": "movies-page-10",
+      "runs": 10,
+      "medianMs": 0.471,
+      "minMs": 0.311,
+      "maxMs": 2.31,
+      "spreadPercent": 423.966,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 452908,
+      "items": 240,
+      "resultHash": "175c9fcc3fbfc1cb73a9a018a0088343eac6c4d66edf9f33cf7fade80bcbd526"
+    },
+    {
+      "surface": "shows-page-10",
+      "runs": 10,
+      "medianMs": 0.317,
+      "minMs": 0.258,
+      "maxMs": 1.913,
+      "spreadPercent": 521.676,
+      "spreadRule": "below-50ms-floor",
+      "payloadBytes": 2,
+      "items": 0,
+      "resultHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  ]
+}

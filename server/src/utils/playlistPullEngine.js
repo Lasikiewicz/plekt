@@ -185,20 +185,43 @@ const upsertHoldStmt = db.prepare(`
 const deleteHoldStmt = db.prepare("DELETE FROM personal_list_held_changes WHERE list_id = ? AND provider = ? AND connection_id = ? AND kind = ?");
 const confirmHoldStmt = db.prepare("UPDATE personal_list_held_changes SET confirmed_at = ? WHERE list_id = ? AND provider = ? AND connection_id = ? AND kind = ?");
 
-// Finds the Plembfin item an app entry stands for.
-function sameId(left, right) {
-  return Boolean(text(left) && text(left) === text(right));
-}
-
-function matchItem(items, media) {
-  if (media.media_type === "movie") {
-    return items.find((row) => row.media_type === "movie"
-      && (sameId(row.tmdb_id, media.tmdb_id) || sameId(row.imdb_id, media.imdb_id) || sameId(row.tvdb_id, media.tvdb_id))) || null;
+// The first matching list row wins, even if another ID points to a later row.
+// Only stored episodes without series IDs may match by show title.
+function playlistItemIndex(items) {
+  const first = new Map();
+  let position = 0;
+  function keys(item, incoming) {
+    const movie = item.media_type === "movie";
+    const result = [];
+    if (!movie && incoming && (typeof item.season !== "number" || typeof item.episode !== "number")) return result;
+    const season = Number(item.season);
+    const episode = Number(item.episode);
+    if (!movie && (Number.isNaN(season) || Number.isNaN(episode))) return result;
+    const prefix = movie ? "movie:" : `episode:${season}:${episode}:`;
+    for (const field of ["tmdb_id", "imdb_id", "tvdb_id"]) {
+      const id = text(item[!movie && incoming ? "show_" + field : field]);
+      if (id) result.push(prefix + field + ":" + id);
+    }
+    if (!movie && (incoming || (!item.tmdb_id && !item.tvdb_id && !item.imdb_id))) {
+      result.push(prefix + "title:" + text(item.show_title).toLowerCase());
+    }
+    return result;
   }
-  const sameShow = (row) => sameId(row.tmdb_id, media.show_tmdb_id) || sameId(row.tvdb_id, media.show_tvdb_id) || sameId(row.imdb_id, media.show_imdb_id);
-  return items.find((row) => row.media_type === "episode" && Number(row.season) === media.season && Number(row.episode) === media.episode
-      && (sameShow(row) || (!row.tmdb_id && !row.tvdb_id && !row.imdb_id && text(row.show_title).toLowerCase() === text(media.show_title).toLowerCase())))
-    || null;
+  function add(row) {
+    if (row.media_type !== "movie" && row.media_type !== "episode") return;
+    const entry = { row, position: position++ };
+    for (const key of keys(row, false)) if (!first.has(key)) first.set(key, entry);
+  }
+  for (const row of items) add(row);
+  function match(media) {
+    let best;
+    for (const key of keys(media, true)) {
+      const entry = first.get(key);
+      if (entry && (!best || entry.position < best.position)) best = entry;
+    }
+    return best?.row || null;
+  }
+  return { add, match };
 }
 
 function newItemRow(listId, media) {
@@ -270,9 +293,11 @@ function appReorder(ledger, entries, positions) {
 // items already occupy, so items missing from the app keep their places.
 function applyAppOrder(listId, appKeys) {
   const items = selectItemsStmt.all(listId).map((row) => row.media_key);
-  const inApp = new Set(appKeys.filter((key) => items.includes(key)));
+  const present = new Set(items);
+  const inApp = new Set(appKeys.filter((key) => present.has(key)));
   const queue = appKeys.filter((key) => inApp.has(key));
-  const next = items.map((key) => (inApp.has(key) ? queue.shift() : key));
+  let cursor = 0;
+  const next = items.map((key) => (inApp.has(key) ? queue[cursor++] : key));
   if (next.every((key, index) => key === items[index])) return false;
   next.forEach((key, index) => setPositionStmt.run(index, listId, key));
   return true;
@@ -429,12 +454,13 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
     const additionByEntry = new Map(additions.map((addition) => [addition.entry.entryId, addition]));
     const keyByEntry = new Map(ledger.filter((row) => row.media_key).map((row) => [row.remote_entry_id, row.media_key]));
     let previousKey = null;
+    let itemIndex;
     for (const entry of entries) {
       const addition = additionByEntry.get(entry.entryId);
       if (addition?.media) {
         const { media } = addition;
-        const current = [...itemsByKey.values()];
-        const match = matchItem(current, media);
+        itemIndex ??= playlistItemIndex(itemsByKey.values());
+        const match = itemIndex.match(media);
         let key;
         let season = null;
         let episode = null;
@@ -452,6 +478,9 @@ async function pullTarget(list, target, config, deps, { countNotFound }) {
           if (!list.kind && setKindStmt.run(row.media_type === "movie" ? "movie" : "tv", list.id).changes) {
             list.kind = row.media_type === "movie" ? "movie" : "tv";
           }
+          // A key collision replaces an existing map entry in its original slot.
+          if (itemsByKey.has(row.media_key)) itemIndex = null;
+          else itemIndex.add(row);
           itemsByKey.set(row.media_key, { ...row, position });
           key = row.media_key;
           season = row.season;

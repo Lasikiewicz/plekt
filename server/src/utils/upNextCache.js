@@ -52,6 +52,16 @@ function cacheState(dataDir = getActiveDataDir()) {
   return state;
 }
 
+// The identity repair writes history rows and then invalidates the caches. A
+// projection built from the generation that repair produced is a side effect of
+// the repair, so it must not queue a provider push. Any later history write moves
+// the generation, and automatic sync resumes for it.
+let repairHistoryVersion = null;
+
+export function markIdentityRepairGeneration(historyVersion) {
+  repairHistoryVersion = Number(historyVersion);
+}
+
 function queueAutomaticUpNextSync(reason) {
   void import("./upNextAutoSync.js")
     .then(({ requestUpNextAutoSync }) => requestUpNextAutoSync(reason))
@@ -240,7 +250,12 @@ async function storeCache(result, fallbackSourceVersion, builtFrom = null, state
     stored = { ...next, changed };
   });
   await state.writeChain;
-  if (stored?.changed) queueAutomaticUpNextSync("Up Next projection changed");
+  if (stored?.changed) {
+    const fromRepairGeneration = Boolean(builtFrom) && repairHistoryVersion !== null
+      && Number(builtFrom.historyVersion) === repairHistoryVersion;
+    if (fromRepairGeneration) console.log("Up Next projection changed after the identity repair; provider auto-sync not queued.");
+    else queueAutomaticUpNextSync("Up Next projection changed");
+  }
   return stored;
 }
 

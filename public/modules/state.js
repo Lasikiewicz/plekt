@@ -139,7 +139,6 @@ const initialState = {
   upcomingRangeStart: "",
   upcomingRangeEnd: "",
   upcomingByMonth: new Map(),
-  upcomingLoadingMonth: "",
   upcomingSearch: "",
   upcomingSearchLoading: false,
   explorerMode: "movies",
@@ -203,10 +202,13 @@ const initialState = {
   globalDiscoveryResults: new SessionCache(),
   globalSearchRequestToken: 0,
   searchQuery: "",
+  // True while the results shown are the loaded results narrowed to a longer query.
+  searchNarrowed: false,
   searchFilter: "all",
   searchResults: [],
   searchLoading: false,
   searchPeoplePage: 1,
+  searchPeopleVisible: 10,
   searchPeopleTotalPages: 1,
   searchPeopleTotalResults: 0,
   searchPeopleLoading: false,
@@ -349,6 +351,17 @@ globalThis[storeKey] = sharedStore;
 
 export const state = sharedStore.state;
 export const elements = sharedStore.elements;
+
+export function ensureDashboardHistoryScope(scope) {
+  if (state.dashboardHistoryScope === scope) return;
+  state.dashboardHistoryScope = scope;
+  state.history = [];
+  state.historyVersion = "";
+  state.historyFetchedAt = 0;
+  state.historyLoading = false;
+  state.historyLoadError = "";
+  state.historyLoadPromise = null;
+}
 
 export function currentTenantCacheKey(user = state.currentUser) {
   const base = user?.uid || user?.email || user?.username || "local";

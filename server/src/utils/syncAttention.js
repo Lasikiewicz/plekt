@@ -233,7 +233,7 @@ function restoreIssueItems(result = {}, tracker = null, runId = "", reason = "")
       && (isTracker || ["plex", "emby", "jellyfin"].includes(item.provider));
     item.repairLabel = item.provider && !isTracker
       ? `Retry on ${providerLabel(item.provider)}`
-      : "Retry this play";
+      : "Retry this watch";
     return item;
   });
   const expectedSkipCount = Math.max(
@@ -266,52 +266,51 @@ function recommendationsFor(reason, { source = "sync", provider = "", requiresMa
   if (source === "restore" && requiresMatch) {
     const target = providerLabel(provider || "the affected app");
     return [
-      `Use Fix match on each affected Plekt item to confirm its title, season, episode, and provider IDs match the ${target} library.`,
-      "Retry each affected item after saving the match; the retry will use the corrected local identity.",
-      "If the item is intentionally unavailable on that app, skip the issue to let the remaining restore targets complete.",
+      `Use Fix match on each affected item to make sure its title, episode number, and IDs match ${target}.`,
+      "Retry each affected item after saving the match.",
+      "If the item isn’t on that app, skip it to let syncing resume.",
     ];
   }
   if (isTrackerProvider(provider) && /rejected .*restored play|could not match|not_found/.test(lower)) {
     const tracker = providerLabel(provider);
     return [
-      `Check the listed titles on ${tracker} and confirm their series, season, and episode numbering.`,
-      `For split or combined episodes, confirm the canonical mapping used by ${tracker} and rerun the restore.`,
-      `If the items do not exist on ${tracker}, skip this issue to accept the partial ${tracker} replay.`,
+      `Check the listed titles on ${tracker} and confirm their season and episode numbers.`,
+      `For split or combined episodes, update the match or numbering and retry.`,
+      `If those items aren’t on ${tracker}, skip them to resume syncing.`,
     ];
   }
   if (source === "restore" && /no matching item|not found|did not confirm|projection/.test(lower)) {
     const target = providerLabel(provider || "the target app");
     return [
-      `Open the listed item in Plekt and confirm its title, season, episode, and provider IDs match the ${target} library.`,
-      `Refresh or reconnect ${target}, then retry the individual item once it is available.`,
-      "If this item is intentionally unavailable on that app, skip the issue; the other restored targets can remain complete.",
+      `Open the listed item and confirm its title and episode numbers match ${target}.`,
+      `Check that ${target} is connected, then retry the item.`,
+      "If the item isn’t on that app, skip it to resume syncing.",
     ];
   }
   if (/unauthorized|forbidden|401|403|token|credential|api key/.test(lower)) {
     return [
-      `Check the ${provider || "target"} connection credentials in Settings and test the connection.`,
-      "Save the corrected connection, then retry the initial import or restore.",
-      "If this source is not available, skip the issue to continue with the remaining projections.",
+      `Check the ${provider || "target"} connection sign-in in Settings and test the connection.`,
+      "Save the updated connection, then retry.",
+      "If you don’t need this connection updated, skip this issue to resume.",
     ];
   }
   if (/timeout|network|refused|connect|fetch|econn|socket/.test(lower)) {
     return [
-      `Confirm ${provider || "the target"} is running and reachable from the Plekt server.`,
-      "Check firewall, proxy, and DNS settings, then retry once the connection is stable.",
-      "If the source is intentionally unavailable, skip the issue to continue.",
+      `Make sure ${provider || "the target app"} is running and reachable from Plekt.`,
+      "Retry once the connection is back.",
+      "If it isn’t available, skip this issue to resume.",
     ];
   }
   if (source === "initial_import") {
     return [
-      `Check the ${provider || "source"} connection and retry the initial import.`,
-      "Review Settings → Logs for the detailed failure if the retry fails again.",
-      "If you do not want to import this source, skip it to finish the remaining setup sync.",
+      `Check the ${provider || "source"} connection in Settings and retry the initial import.`,
+      "Check Settings → Logs if it fails again.",
+      "Or skip this import to finish setup without it.",
     ];
   }
   return [
-    "Review Settings → Logs for the detailed failure and confirm the connected app is available.",
-    "Retry the operation after correcting the reported problem.",
-    "If the affected items are intentionally unavailable, skip this issue to accept the incomplete projection.",
+    "Check Settings → Logs for the detailed error and make sure the app is reachable.",
+    "Retry after fixing the problem, or skip this issue to resume syncing.",
   ];
 }
 
@@ -343,27 +342,27 @@ function restoreAttention(runtime = {}) {
   const id = trackerOnly
     ? `restore:${idPart(runId)}:${tracker}-rejected`
     : `restore:${idPart(runId)}:projection-failed`;
-  const operationLabel = kind === "backup_restore" ? "Authoritative watch-history restore" : "Authoritative watch-state restore";
+  const operationLabel = kind === "backup_restore" ? "Backup restore" : "Watch history restore";
   const providerSummary = providers.map((provider) => {
     const count = restoreIssues.items.filter((issue) => issue.provider === provider).length;
-    return `${count} ${providerLabel(provider)}`;
+    return `${count} on ${providerLabel(provider)}`;
   }).join(", ");
   const explanation = trackerOnly
-    ? `${operationLabel} is still paused because ${trackerName} rejected ${trackerSummary.rejectedCount} restored play${trackerSummary.rejectedCount === 1 ? "" : "s"}. This can happen when a source represents a split, combined, or special episode differently from ${trackerName} (for example, two parts versus one longer episode), so Plekt cannot confirm those records are the same plays. Normal sync is fenced so it cannot overwrite the partially restored state while this issue is unresolved.`
+    ? `${operationLabel} is paused because ${trackerName} couldn’t accept ${trackerSummary.rejectedCount} restored ${trackerSummary.rejectedCount === 1 ? "watch" : "watches"}. This can happen when a split, combined, or special episode is numbered differently on ${trackerName}. Normal syncing is paused so your restored watch history isn’t overwritten until you fix or skip these items.`
     : targetIssues.length
-      ? `${operationLabel} is still paused because ${providerSummary || "one or more connected apps"} did not confirm every restored item. ${expectedSkipCount ? `${expectedSkipCount} item${expectedSkipCount === 1 ? " was" : "s were"} absent from a connected library and was recorded as an expected skip. ` : ""}${requiresMatch ? "At least one failed item no longer has enough saved row data for a direct retry; fix its local match and run the restore again to capture a fresh item-level repair. " : ""}Other targets and trackers may already have completed; normal sync remains fenced until each outstanding item is repaired or skipped.`
-    : `${operationLabel} is still paused because this failure means the connected projections are not known to be complete. Normal sync is fenced so it cannot overwrite the partially restored state while this issue is unresolved.`;
+      ? `${operationLabel} is paused because ${providerSummary || "one or more apps"} didn’t confirm every restored item. ${expectedSkipCount ? `${expectedSkipCount} ${expectedSkipCount === 1 ? "item" : "items"} not in those libraries were skipped automatically. ` : ""}${requiresMatch ? "Some items need Fix match before retrying. " : ""}Normal syncing stays paused until each remaining item is retried or skipped.`
+    : `${operationLabel} is paused because some apps didn’t confirm the restored watches. Normal syncing is paused so your restored history isn’t overwritten until you retry or skip this.`;
 
   return {
     id,
     source: "restore",
     kind: trackerOnly ? "restore_tracker_rejections" : "restore_projection_failures",
     severity: "blocking",
-    title: trackerOnly ? `${trackerName} rejected part of the restored watch history` : `${operationLabel} needs attention`,
+    title: trackerOnly ? `${trackerName} couldn’t accept ${trackerSummary.rejectedCount} restored ${trackerSummary.rejectedCount === 1 ? "watch" : "watches"}` : `${operationLabel} is paused`,
     summary: trackerOnly
-      ? `${trackerSummary.rejectedCount} restored ${trackerName} play${trackerSummary.rejectedCount === 1 ? "" : "s"} could not be accepted after ${trackerSummary.retryCount} retries.`
+      ? `${trackerSummary.rejectedCount} restored ${trackerName} ${trackerSummary.rejectedCount === 1 ? "watch" : "watches"} couldn’t be matched after ${trackerSummary.retryCount} retries.`
       : targetIssues.length
-        ? `${restoreIssues.issueCount} restored item${restoreIssues.issueCount === 1 ? "" : "s"} still need attention${providerSummary ? ` (${providerSummary})` : ""}.${expectedSkipCount ? ` ${expectedSkipCount} expected availability skip${expectedSkipCount === 1 ? "" : "s"} omitted.` : ""}`
+        ? `${restoreIssues.issueCount} restored ${restoreIssues.issueCount === 1 ? "item" : "items"} need attention (${providerSummary}).${expectedSkipCount ? ` ${expectedSkipCount} not in library skipped.` : ""}`
         : reason,
     explanation,
     recommendations: recommendationsFor(reason, {
@@ -372,7 +371,10 @@ function restoreAttention(runtime = {}) {
       requiresMatch,
     }),
     canSkip: true,
-    skipLabel: trackerOnly ? "Skip all remaining and resume sync" : "Skip and resume sync",
+    skipLabel: trackerOnly ? "Skip remaining & resume syncing" : "Skip & resume syncing",
+    skipTitle: "Resume normal syncing?",
+    skipNote: "Skips the remaining unresolved items and lets normal syncing resume. Your watch history in Plekt stays intact.",
+    explanationHeading: "Why syncing is paused",
     createdAt: Number(result.finishedAt || runtime.restoreSyncStartedAt || 0) || null,
     context: {
       restoreKind: kind,
@@ -409,12 +411,15 @@ function initialImportAttention(provider, entry = {}) {
     source: "initial_import",
     kind: "initial_import_failure",
     severity: "blocking",
-    title: `${sourceLabel} initial import needs attention`,
+    title: `${sourceLabel} initial import failed`,
     summary: reason,
-    explanation: `The initial ${sourceLabel} import is marked as failed, so Plekt cannot treat the initial sync as complete for this source.`,
+    explanation: `The initial import from ${sourceLabel} didn’t finish.`,
+    explanationHeading: "What happened",
     recommendations: recommendationsFor(reason, { source: "initial_import", provider: sourceLabel }),
     canSkip: true,
     skipLabel: `Skip ${sourceLabel} import`,
+    skipTitle: `Skip ${sourceLabel} import?`,
+    skipNote: `Skips importing from ${sourceLabel} so the rest of setup can finish.`,
     createdAt: Number(entry.completedAt || entry.startedAt || 0) || null,
     context: { scope: "initial_import", provider: String(provider || "") },
   };
@@ -431,12 +436,15 @@ function pushSyncAttention(onboarding = {}) {
     source: "initial_import",
     kind: "initial_push_failure",
     severity: "blocking",
-    title: "Initial push sync needs attention",
+    title: "Initial sync to your apps failed",
     summary: reason,
-    explanation: "The initial push did not complete, so connected apps may not match Plekt's canonical watch history yet.",
+    explanation: "The initial sync didn’t finish sending your history to connected apps.",
+    explanationHeading: "What happened",
     recommendations: recommendationsFor(reason, { source: "initial_import", provider: "connected apps" }),
     canSkip: true,
-    skipLabel: "Skip initial push",
+    skipLabel: "Skip initial sync",
+    skipTitle: "Skip initial sync?",
+    skipNote: "Marks the initial sync as skipped. New watches will still sync going forward.",
     createdAt: Number(push.completedAt || push.startedAt || 0) || null,
     context: { scope: "initial_push" },
   };
@@ -452,12 +460,15 @@ function forceSyncAttention(runtime = {}) {
     source: "force_sync",
     kind: "force_sync_failure",
     severity: "blocking",
-    title: "Force Sync needs attention",
+    title: "Force Sync didn’t finish",
     summary: reason,
-    explanation: "The operation stopped before all requested destinations were confirmed, so its result remains incomplete until you retry or explicitly skip it.",
+    explanation: "Force Sync stopped before all selected apps were updated.",
+    explanationHeading: "What happened",
     recommendations: recommendationsFor(reason, { source: "force_sync" }),
     canSkip: true,
-    skipLabel: "Skip this Force Sync",
+    skipLabel: "Dismiss",
+    skipTitle: "Dismiss this Force Sync failure?",
+    skipNote: "Clears this warning without changing your watch history.",
     createdAt: Number(result.finishedAt || runtime.forceSyncHeartbeat || 0) || null,
     context: { runId },
   };

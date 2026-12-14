@@ -410,3 +410,20 @@ test("handleServerInitialSyncStatus supports ?active=1 lookup while preserving ?
   assert.equal(afterFinish.status, 200);
   assert.deepEqual(afterFinish.body, { ok: true, active: false, activity: null });
 });
+
+test("a quiet scan remains cancellable past the completed activity expiry", async t => {
+  const activity = await import("../server/src/utils/mediaForceSyncActivity.js");
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const id = activity.createMediaForceSyncActivity();
+  try {
+    now += 31 * 60_000;
+    assert.equal(activity.getMediaForceSyncActivity(id)?.status, "running");
+    activity.requestMediaForceSyncCancellation(id);
+    assert.equal(activity.isMediaForceSyncCancellationRequested(id), true);
+  } finally {
+    activity.finishMediaForceSyncActivity(id, {});
+  }
+  now += 31 * 60_000;
+  assert.equal(activity.getMediaForceSyncActivity(id), null);
+});

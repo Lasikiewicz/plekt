@@ -2,7 +2,7 @@ import { escapeHtml, escapeAttribute } from "./utils.js?v=2.5.0.1.0";
 
 // Status comes from the server registry. No separate frontend provider list
 // can expose a tracker whose synchronization is still gated off.
-export function createOnboardingTrackers({ getStatus, api, renderSetupPage, loadSetupStatus, setMessage }) {
+export function createOnboardingTrackers({ suggestedChoice = () => true, getStatus, api, renderSetupPage, loadSetupStatus, setMessage }) {
   const flows = new Map();
   const timers = new Map();
   const preferences = new Map();
@@ -10,7 +10,7 @@ export function createOnboardingTrackers({ getStatus, api, renderSetupPage, load
   const connecting = new Set();
   const providers = () => getStatus()?.trackers || [];
   const importState = (provider) => getStatus()?.onboarding?.backgroundImports?.trackers?.[provider];
-  const selected = (provider) => choices.has(provider) ? choices.get(provider) : importState(provider)?.enabled !== false;
+  const selected = (provider) => choices.has(provider) ? choices.get(provider) : importState(provider)?.enabled != null ? importState(provider).enabled !== false : suggestedChoice(provider, provider);
 
   function render() {
     const html = `<p class="muted-copy setup-step-intro">Connect any watch trackers you use, or skip this step. Review selected imports first; approved watches are then propagated to connected media servers.</p>
@@ -108,6 +108,7 @@ export function createOnboardingTrackers({ getStatus, api, renderSetupPage, load
     render, connect, startImports,
     hasSelectedImports: () => providers().some((tracker) => tracker.connected && selected(tracker.provider)),
     checkFlows: () => Promise.all([...flows.keys()].map(check)),
+    resetChoices: () => choices.clear(),
     setImportChoice: (provider, enabled) => choices.set(provider, enabled),
     handleChange(target) {
       if (!target.matches("[data-setup-tracker-date-pref]")) return false;

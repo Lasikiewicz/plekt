@@ -1099,32 +1099,25 @@ export async function clearPlexProgress(config, media = {}, options = {}) {
 // Mark unplayed directly by ratingKey, skipping the search/match step. Used by the
 // authoritative restore clear pass, which already has the native ratingKey from
 // fetchPlexWatchedItems and doesn't need to re-resolve the item.
-export async function markPlexUnplayedByRatingKey(config, ratingKey, { lane = "sync" } = {}) {
+// Plex's scrobble cannot carry a play date: it always stamps the server's current time.
+async function setPlexPlayedByRatingKey(config, ratingKey, played, { lane = "sync" } = {}) {
   requirePlexConfig(config);
   if (!ratingKey) return { platform: "plex", status: "not_found" };
   if (plexLibraryEnforced(config)) {
     const decision = await resolveItemLibraryMembership("plex", config, { ratingKey }, { lane });
-    if (!decision.allowed) {
-      return { platform: "plex", status: "skipped", detail: decision.reason || "Plex item is outside monitored libraries" };
-    }
+    if (!decision.allowed) return { platform: "plex", status: "skipped", detail: decision.reason || "Plex item is outside monitored libraries" };
   }
-
-  const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/unscrobble`);
+  const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/${played ? "scrobble" : "unscrobble"}`);
   url.searchParams.set("key", String(ratingKey));
   url.searchParams.set("identifier", "com.plexapp.plugins.library");
   await addConfiguredPlexAccountId(url, config, { lane });
-
   const response = await fetchPlexWithRefresh(config, url, { lane });
-  if (!response.ok) {
-    throw new Error(`Plex unscrobble failed with status ${response.status} for ratingKey ${ratingKey}`);
-  }
-  syncPlexCachedEpisodeState(config, {
-    ratingKey,
-    viewCount: 0,
-    viewOffset: 0,
-  });
+  if (!response.ok) throw new Error(`Plex ${played ? "scrobble" : "unscrobble"} failed with status ${response.status} for ratingKey ${ratingKey}`);
+  syncPlexCachedEpisodeState(config, { ratingKey, viewCount: played ? 1 : 0, viewOffset: 0 });
   return { platform: "plex", status: "fulfilled", itemId: ratingKey, httpStatus: response.status };
 }
+export const markPlexUnplayedByRatingKey = (config, ratingKey, options) => setPlexPlayedByRatingKey(config, ratingKey, false, options);
+export const markPlexPlayedByRatingKey = (config, ratingKey, options) => setPlexPlayedByRatingKey(config, ratingKey, true, options);
 
 // Plex stores Continue Watching dismissal separately from playstate. Apply the
 // native dismissal as well as Plembfin's canonical progress clear so the item
@@ -1332,7 +1325,7 @@ function selectPlexSections(directories, libraryIds) {
 // reconciliation. Unlike fetchPlexWatchedItems this intentionally includes
 // unplayed items, because a newly added quality/library variant is normally
 // unplayed on Plex even when Plembfin already knows the episode was watched.
-export async function fetchPlexLibraryItems(config, { libraryIds } = {}) {
+export async function fetchPlexLibraryItems(config, { libraryIds, isCancelled = async () => false, strict = false, onPage = null, resumePage = null } = {}) {
   requirePlexConfig(config);
   const scopedIds = effectivePlexLibraryIds(config, libraryIds);
   if (Array.isArray(scopedIds) && scopedIds.length === 0) return [];
@@ -1342,11 +1335,15 @@ export async function fetchPlexLibraryItems(config, { libraryIds } = {}) {
   const libraryItems = [];
   const pageSize = 200;
 
-  for (const dir of selectPlexSections(directories, scopedIds)) {
+  const selectedDirectories = selectPlexSections(directories, scopedIds);
+  if (strict && Array.isArray(scopedIds) && scopedIds.some((id) => !selectedDirectories.some((dir) => String(dir.key) === String(id)))) throw new Error("Plex selected library is unavailable.");
+  for (const dir of selectedDirectories) {
     let start = 0;
     let totalSize = 0;
     const seen = new Set();
+    let expectedTotal = null;
     while (start <= 10_000_000) {
+      if (await isCancelled()) throw new Error("Plex library scan cancelled.");
       const allUrl = new URL(`${baseUrl}/library/sections/${dir.key}/all`);
       allUrl.searchParams.set("type", dir.type === "movie" ? "1" : "4");
       allUrl.searchParams.set("unwatched", "1");
@@ -1357,16 +1354,29 @@ export async function fetchPlexLibraryItems(config, { libraryIds } = {}) {
       allUrl.searchParams.set("X-Plex-Container-Size", String(pageSize));
       if (accountId != null) allUrl.searchParams.set("accountID", String(accountId));
 
-      const response = await fetchPlexWithRefresh(config, allUrl, { lane: "sync" });
-      if (!response.ok) {
-        throw new Error(`Plex library inventory failed with status ${response.status} for section ${dir.key}`);
+      // A page persisted by an interrupted scan replays through the same checks as a live one.
+      const replayed = typeof resumePage === "function" ? await resumePage({ libraryId: String(dir.key), cursorIn: start }) : null;
+      let body = replayed;
+      if (!replayed) {
+        const response = await fetchPlexWithRefresh(config, allUrl, { lane: "sync" });
+        if (!response.ok) {
+          throw new Error(`Plex library inventory failed with status ${response.status} for section ${dir.key}`);
+        }
+        body = await response.json();
       }
-      const body = await response.json();
       const container = body?.MediaContainer || {};
+      if (strict) {
+        const total = container.totalSize;
+        if (!Number.isSafeInteger(total) || total < 0 || (expectedTotal !== null && expectedTotal !== total)
+          || (!Array.isArray(container.Metadata) && !(total === 0 && container.Metadata == null))) throw new Error("Plex library inventory completeness could not be verified.");
+        expectedTotal = total;
+      }
       const page = Array.isArray(container.Metadata) ? container.Metadata : [];
+      if (typeof onPage === "function") await onPage({ libraryId: String(dir.key), cursorIn: start, cursorOut: start + page.length, count: page.length, total: Number.isSafeInteger(container.totalSize) ? container.totalSize : null, raw: body, replayed: Boolean(replayed) });
       let newItems = 0;
       for (const item of page) {
         const id = String(item?.ratingKey || item?.key || "").trim();
+        if (strict && (!id || seen.has(id))) throw new Error("Plex library inventory contained missing or duplicate item IDs.");
         if (id && seen.has(id)) continue;
         if (id) seen.add(id);
         // Keep the evidence that this item came from the explicit
@@ -1377,15 +1387,17 @@ export async function fetchPlexLibraryItems(config, { libraryIds } = {}) {
       }
 
       totalSize = Number(container.totalSize || 0);
+      if (strict && ((!page.length && start < totalSize) || start + page.length > totalSize)) throw new Error("Plex library inventory paging did not advance.");
       if (!page.length || !newItems || (totalSize > 0 && start + page.length >= totalSize) || (totalSize <= 0 && page.length < pageSize)) break;
       start += page.length;
     }
+    if (strict && seen.size !== expectedTotal) throw new Error("Plex library inventory was incomplete.");
   }
 
   return libraryItems;
 }
 
-export async function fetchPlexWatchedItems(config, { libraryIds, isCancelled = async () => false } = {}) {
+export async function fetchPlexWatchedItems(config, { libraryIds, isCancelled = async () => false, strict = false, onPage = null, resumePage = null } = {}) {
   requirePlexConfig(config);
   const scopedIds = effectivePlexLibraryIds(config, libraryIds);
   if (Array.isArray(scopedIds) && scopedIds.length === 0) return [];
@@ -1396,7 +1408,9 @@ export async function fetchPlexWatchedItems(config, { libraryIds, isCancelled = 
   const watchedItems = [];
   const pageSize = 200;
 
-  for (const dir of selectPlexSections(directories, scopedIds)) {
+  const selectedDirectories = selectPlexSections(directories, scopedIds);
+  if (strict && Array.isArray(scopedIds) && scopedIds.some((id) => !selectedDirectories.some((dir) => String(dir.key) === String(id)))) throw new Error("Plex selected library is unavailable.");
+  for (const dir of selectedDirectories) {
     const sectionId = dir.key;
     const type = dir.type;
 
@@ -1414,29 +1428,41 @@ export async function fetchPlexWatchedItems(config, { libraryIds, isCancelled = 
 
     let start = 0;
     const seen = new Set();
+    let expectedTotal = null;
     while (true) {
       if (start > 10_000_000) throw new Error(`Plex watched scan exceeded paging limit for section ${sectionId}`);
       if (await isCancelled()) throw new Error("Plex watched scan cancelled.");
       allUrl.searchParams.set("X-Plex-Container-Start", String(start));
       allUrl.searchParams.set("X-Plex-Container-Size", String(pageSize));
-      const allRes = await fetchPlexWithRefresh(config, allUrl);
-      if (!allRes.ok) {
-        throw new Error(`Plex watched scan failed with status ${allRes.status} for section ${sectionId}`);
+      const replayed = typeof resumePage === "function" ? await resumePage({ libraryId: String(dir.key), cursorIn: start }) : null;
+      let allData = replayed;
+      if (!replayed) {
+        const allRes = await fetchPlexWithRefresh(config, allUrl);
+        if (!allRes.ok) {
+          throw new Error(`Plex watched scan failed with status ${allRes.status} for section ${sectionId}`);
+        }
+        allData = await allRes.json();
       }
-      const allData = await allRes.json();
       const container = allData?.MediaContainer;
       if (!container || typeof container !== "object" || Array.isArray(container)
           || (!Array.isArray(container.Metadata) && container.size !== 0)) {
         throw new Error(`Plex watched scan returned incomplete metadata for section ${sectionId}`);
       }
       const totalSize = Number(container.totalSize || 0);
+      if (strict) {
+        const total = container.totalSize;
+        if (!Number.isSafeInteger(total) || total < 0 || (expectedTotal !== null && expectedTotal !== total)) throw new Error("Plex watched inventory completeness could not be verified.");
+        expectedTotal = total;
+      }
       if ((container.Metadata != null && !Array.isArray(container.Metadata)) || (!container.Metadata && totalSize > start)) {
         throw new Error(`Plex watched scan returned incomplete metadata for section ${sectionId}`);
       }
       const page = Array.isArray(container.Metadata) ? container.Metadata : [];
+      if (typeof onPage === "function") await onPage({ libraryId: String(dir.key), cursorIn: start, cursorOut: start + page.length, count: page.length, total: Number.isSafeInteger(container.totalSize) ? container.totalSize : null, raw: allData, replayed: Boolean(replayed) });
       let newItems = 0;
       for (const item of page) {
         const id = String(item?.ratingKey || item?.key || "").trim();
+        if (strict && (!id || seen.has(id) || !Number.isFinite(Number(item.viewCount)) || Number(item.viewCount) <= 0)) throw new Error("Plex watched inventory contained invalid item state.");
         if (id && seen.has(id)) continue;
         if (id) seen.add(id);
         newItems += 1;
@@ -1447,9 +1473,11 @@ export async function fetchPlexWatchedItems(config, { libraryIds, isCancelled = 
       if ((!page.length && totalSize > start) || (page.length && !newItems)) {
         throw new Error(`Plex watched scan paging did not advance for section ${sectionId}`);
       }
+      if (strict && start + page.length > totalSize) throw new Error("Plex watched inventory exceeded its stated size.");
       if (!page.length || (totalSize > 0 && start + page.length >= totalSize)) break;
       start += page.length;
     }
+    if (strict && seen.size !== expectedTotal) throw new Error("Plex watched inventory was incomplete.");
   }
 
   return watchedItems;

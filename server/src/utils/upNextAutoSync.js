@@ -168,6 +168,18 @@ export function buildUpNextSyncStatusSummary({
     .map((entry) => ({ provider: String(entry?.provider || ""), reason: String(entry?.reason || "").slice(0, 160) }))
     .filter((entry) => PROVIDERS.includes(entry.provider))
     .slice(0, 3);
+  // Persist only the public diagnostic fields, never provider item IDs or raw
+  // error URLs (which can contain credentials). Bound storage for large queues.
+  const railOutcomes = (Array.isArray(summary?.providerRails) ? summary.providerRails : [])
+    .filter((rail) => PROVIDERS.includes(rail?.provider))
+    .flatMap((rail) => (Array.isArray(rail.results) ? rail.results : []).slice(0, 100)
+      .filter((result) => ["refreshed", "skipped", "failed"].includes(result?.status))
+      .map((result) => ({
+        provider: rail.provider,
+        title: String(result.title || "Item").slice(0, 160),
+        status: result.status,
+        reason: String(result.reason || "").replace(/https?:\/\/\S+/gi, "[server]").slice(0, 240),
+      })));
   const complete = upNextSyncCompleted(configuredProviders, summary);
   const status = summary?.disabled
     ? "disabled"
@@ -190,6 +202,7 @@ export function buildUpNextSyncStatusSummary({
     unreachableProviders: unreachableProvidersList,
     failedFeedProviders,
     ...(railFailedProviders.length ? { railFailedProviders } : {}),
+    ...(railOutcomes.length ? { railOutcomes } : {}),
     ...(summary.mirrorHides?.length ? { mirrorHides: summary.mirrorHides.slice(0, 100).map(({ provider, title, reason, status, at: hideAt }) => ({
       provider, title, reason, status, at: Number(hideAt) || Number(at) || Date.now(),
     })) } : {}),

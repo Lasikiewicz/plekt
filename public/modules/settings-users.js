@@ -104,9 +104,7 @@ function renderAdminRow(user, supervised) {
   const isCurrent = Boolean(user.active);
   const state = user.instance?.state || "running";
   return `
-    <div class="settings-row">
-      <div class="settings-row-main">
-        <article class="glass-panel p-section settings-card tool-section-card" data-user-card="${key}" data-install-admin>
+        <article class="user-card" data-user-card="${key}" data-install-admin>
           ${userCardDisclosure(user.key || "admin", {
             name: user.name,
             pills: `<span class="status-pill ${summary.pillTone}">${escapeHtml(summary.pillText)}</span>`,
@@ -133,29 +131,6 @@ function renderAdminRow(user, supervised) {
             </details>
           </div>` : "")}
         </article>
-      </div>
-      <div class="settings-row-help">
-        <article class="glass-panel p-section settings-card">
-          <div class="section-heading">
-            <p>${escapeHtml(user.name)} - Help</p>
-          </div>
-          <div class="settings-help-content">
-            <div>
-              <ul>
-                <li>
-                  <b>Administrator</b>
-                  <span>Can open any user's instance and manage users. The administrator account cannot be stopped, disabled, renamed, or removed.</span>
-                </li>
-                <li>
-                  <b>Data folder</b>
-                  <span><code>data/</code> (the root data folder).</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
   `;
 }
 
@@ -168,9 +143,7 @@ function renderUserRow(user, supervised) {
   const isCurrent = Boolean(user.active);
 
   return `
-    <div class="settings-row">
-      <div class="settings-row-main">
-        <article class="glass-panel p-section settings-card tool-section-card" data-user-card="${attr}">
+        <article class="user-card" data-user-card="${attr}">
           ${userCardDisclosure(user.name, {
             name: user.name,
             pills: `<span class="status-pill ${summary.pillTone}">${escapeHtml(summary.pillText)}</span>${user.disabled ? `<span class="status-pill status-muted">Disabled</span>` : ""}`,
@@ -261,37 +234,6 @@ function renderUserRow(user, supervised) {
             ${renderUserBackupsSection(user)}
           </div>`)}
         </article>
-      </div>
-      <div class="settings-row-help">
-        <article class="glass-panel p-section settings-card">
-          <div class="section-heading">
-            <p>${name} - Help</p>
-          </div>
-          <div class="settings-help-content">
-            <div>
-              <ul>
-                <li>
-                  <b>Data folder</b>
-                  <span><code>data/users/${name}</code></span>
-                </li>
-                <li>
-                  <b>Backups</b>
-                  <span>Back up, restore, download or delete this user's watch-history backups. Remote copies go to the user's own folder on each shared destination.</span>
-                </li>
-                <li>
-                  <b>Webhook path</b>
-                  <span><code>/u/${name}/api/webhook</code></span>
-                </li>
-                <li>
-                  <b>Sign-in</b>
-                  <span>This user signs in with their user name and password and sees only their own instance.</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
   `;
 }
 

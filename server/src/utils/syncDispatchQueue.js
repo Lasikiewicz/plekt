@@ -14,7 +14,7 @@ import { trackerProviderIds } from "./trackers/registry.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
 import { createPerUserState } from "./perUserState.js";
 import { authorizeQueuedLibraryWatch } from "./queuedLibraryMonitoring.js";
-import { deferPendingLibraryWatch, isLibraryDeferred, pendingLibraryDeferrals } from "./pendingLibraryDeferrals.js";
+import { clearPendingLibraryDeferral, deferPendingLibraryWatchBackoff, isLibraryDeferred, pendingLibraryDeferrals } from "./pendingLibraryDeferrals.js";
 
 // Automatic re-dispatch backoff for records whose sync targets keep failing.
 // Attempt N waits SYNC_RETRY_BACKOFF_MS[N-1] (last entry repeats) before the
@@ -137,6 +137,20 @@ function samePendingDispatchSnapshot(snapshot, current) {
     && Number(current.updated_at || 0) === Number(snapshot.updated_at || 0);
 }
 const pendingRowNow = db.prepare("SELECT sync_action,watched_at,updated_at FROM watch_history WHERE id=?");
+const COMPLETED_FORCE_SYNC_ACTIONS = new Set([
+  "set plekt as source of truth",
+  "pushed canonical state",
+  "import watched status",
+  "pulled watched",
+]);
+const NON_TERMINAL_TARGET_STATUSES = new Set(["error", "failed", "pending", "queued", "in_progress", "in progress"]);
+
+function isCompletedForceSyncRow(parsed, row, intentRetryIds) {
+  if (!COMPLETED_FORCE_SYNC_ACTIONS.has(parsed.action)) return false;
+  if (["pending", "error", "failed"].includes(parsed.status)) return false;
+  if (intentRetryIds.has(String(row.id))) return false;
+  return !parsed.targets.some((entry) => NON_TERMINAL_TARGET_STATUSES.has(entry.status));
+}
 // Per user data folder: one user's sweep or cache must not evict another user's.
 const pendingManualDispatchSweepState = createPerUserState(() => ({ inFlight: false }));
 const retryCandidateCacheState = createPerUserState(() => ({ key: "", rows: [], historyRows: null }));
@@ -159,6 +173,7 @@ function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRet
       const source = dispatchSourceForPendingRow(row, action);
       const parsed = parseDispatchTelemetry(row);
       if (parsed.settled || parsed.forceSyncResolved) continue;
+      if (isCompletedForceSyncRow(parsed, row, intentRetryIds)) continue;
       let needsSync = parsed.status === "pending";
       if (!needsSync && activeDescriptors.length > 0) {
         needsSync = activeDescriptors.some((desc) => descriptorNeedsSync(row, parsed, desc, source));
@@ -223,8 +238,21 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     // capped at 15/tick - a fresh edit made directly on Trakt (or any other
     // non-bulk change) would otherwise land at the back of that queue and
     // wait behind the whole backlog before it ever reaches Plex/Emby/Jellyfin.
-    const isBulkHistoricalImport = (row) => parseDispatchTelemetry(row).ingestPath === "historical_import";
-    toRetry.sort((a, b) => Number(isBulkHistoricalImport(a)) - Number(isBulkHistoricalImport(b)));
+    // Previously deferred rows sit in Tier 2 so looping library holds can never
+    // starve fresh edits or bulk historical retries.
+    const retryTier = (row) => {
+      if (libraryDeferrals.has(String(row.id))) return 2;
+      return parseDispatchTelemetry(row).ingestPath === "historical_import" ? 1 : 0;
+    };
+    toRetry.sort((a, b) => {
+      const tierDiff = retryTier(a) - retryTier(b);
+      if (tierDiff !== 0) return tierDiff;
+      if (retryTier(a) === 2) {
+        return Number(libraryDeferrals.get(String(a.id))?.retry_at || 0)
+          - Number(libraryDeferrals.get(String(b.id))?.retry_at || 0);
+      }
+      return 0;
+    });
 
     const maxRetries = 15;
     const batchToRetry = toRetry.slice(0, maxRetries);
@@ -286,10 +314,11 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
       const isLibraryCurrent = await authorizeQueuedLibraryWatch(media, config);
       if (!isLibraryCurrent) {
         if (stillCurrent()) {
-          deferPendingLibraryWatch(row, Date.now() + syncRetryDelayMs(2));
+          deferPendingLibraryWatchBackoff(row, Date.now());
         }
         continue;
       }
+      if (libraryDeferrals.has(String(row.id))) clearPendingLibraryDeferral(row.id);
       const dispatchConfig = config.libraryMonitoring ? await loadMediaConfig() : config;
 
       logger(`Background Queue: retrying/dispatching sync for ${media.title} (${id})...`);

@@ -7,7 +7,7 @@ makeTempDataDir('plekt-simkl-backlog-');
 const { db } = await import('../server/src/db.js');
 const repo = await import('../server/src/utils/trackerConnectionRepo.js');
 const data = await import('../server/src/utils/dataRepo.js');
-const { listDueTrackerWriteIntents, cancelTrackerWriteIntent } = await import('../server/src/utils/trackerWriteIntents.js');
+const { listDueTrackerWriteIntents, cancelTrackerWriteIntent, maintainTrackerWriteIntents } = await import('../server/src/utils/trackerWriteIntents.js');
 const { appendSyncHistory } = await import('../server/src/utils/configStore.js');
 const { syncPendingTrackerWriteIntents } = await import('../server/src/utils/trackerIntentWorker.js');
 const { simklTransport } = await import('../server/src/utils/trackers/simklTransport.js');
@@ -349,5 +349,90 @@ test('Simkl held write recheck confirms split watch-through episodes via /sync/a
   assert.ok(calls[1].query.date_from);
   assert.equal(db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(intents[0].id).status, 'settled');
   assert.equal(db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(intents[1].id).status, 'review');
+});
+
+test('held Simkl writes with a different remote watch date settle after 24h while fresh ones stay held', async () => {
+  reset();
+  const stale = addWatch(10);
+  const fresh = addWatch(11);
+  const oldCreated = Date.now() - 25 * 3600_000;
+  const freshCreated = Date.now() - 2 * 3600_000;
+  const due = Date.now() - 1000;
+  db.prepare("UPDATE tracker_write_intents SET status='review',attempts=1,created_at=?,due_at=?,last_error=? WHERE id=?")
+    .run(oldCreated, due, 'Simkl batch item was not confirmed by readback', stale.intent.id);
+  db.prepare("UPDATE tracker_write_intents SET status='review',attempts=1,created_at=?,due_at=?,last_error=? WHERE id=?")
+    .run(freshCreated, due, 'Simkl batch item was not confirmed by readback', fresh.intent.id);
+
+  await withFetch(async (calls) => {
+    const result = await recheckHeldSimklWrites(() => {});
+    assert.equal(result.completed, 1);
+    assert.equal(result.telemetryWritten, true);
+    assert.deepEqual(calls.map((c) => c.path), ['/sync/watched']);
+  }, {
+    recheckDates: {
+      10010: '2026-10-22T15:00:00.000Z',
+      10011: '2026-10-22T15:00:00.000Z',
+    },
+  });
+
+  assert.equal(db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(stale.intent.id).status, 'settled');
+  assert.match(db.prepare('SELECT sync_dispatch_telemetry FROM watch_history WHERE id=?').get(stale.id).sync_dispatch_telemetry, /Already watched on Simkl/);
+  assert.equal(db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(fresh.intent.id).status, 'review');
+});
+
+test('season 0 held Simkl episodes cancel without contacting Simkl', async () => {
+  reset();
+  const addSpecial = (episode) => {
+    const inserted = data.insertWatchRecordSync({
+      type: 'episode',
+      title: `Letterkenny - S00E0${episode}`,
+      show_title: 'Letterkenny',
+      season: 0,
+      episode,
+      ids: { tmdb: '65798', tvdb: '302938', imdb: 'tt4647692' },
+      tmdb_id: '65798',
+      tvdb_id: '302938',
+      imdb_id: 'tt4647692',
+      watched_at: '2026-07-06T20:29:00.000Z',
+      source: 'manual',
+      sync_action: 'watched',
+      sync_dispatch_telemetry: 'Target simkl status: pending\nDispatch status: pending',
+    });
+    const intent = db.prepare("SELECT * FROM tracker_write_intents WHERE watch_record_id=? AND provider='simkl'").get(inserted.id);
+    return { id: inserted.id, intent };
+  };
+
+  const zeroAttempt = addSpecial(1);
+  const attempted = addSpecial(2);
+  db.prepare("UPDATE tracker_write_intents SET status='review',attempts=0,due_at=?,last_error='Full Sync wizard could not confirm this play' WHERE id=?")
+    .run(Date.now() - 1000, zeroAttempt.intent.id);
+  db.prepare("UPDATE tracker_write_intents SET status='review',attempts=1,due_at=?,last_error='Interrupted Simkl write needs review' WHERE id=?")
+    .run(Date.now() - 1000, attempted.intent.id);
+
+  maintainTrackerWriteIntents();
+  assert.equal(db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(zeroAttempt.intent.id).status, 'cancelled');
+  assert.equal(db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(attempted.intent.id).status, 'review');
+
+  const previous = globalThis.fetch;
+  let fetchCalls = 0;
+  simklTransport.resetForTests();
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error('Should not contact Simkl for Season 0 specials');
+  };
+  try {
+    const result = await recheckHeldSimklWrites(() => {});
+    assert.equal(fetchCalls, 0);
+    assert.equal(result.completed, 0);
+    assert.equal(result.telemetryWritten, true);
+  } finally {
+    globalThis.fetch = previous;
+    simklTransport.resetForTests();
+  }
+
+  const cancelledAttempted = db.prepare('SELECT status, last_error FROM tracker_write_intents WHERE id=?').get(attempted.intent.id);
+  assert.equal(cancelledAttempted.status, 'cancelled');
+  assert.match(cancelledAttempted.last_error, /Season 0 specials/);
+  assert.match(db.prepare('SELECT sync_dispatch_telemetry FROM watch_history WHERE id=?').get(attempted.id).sync_dispatch_telemetry, /Season 0 specials/);
 });
 

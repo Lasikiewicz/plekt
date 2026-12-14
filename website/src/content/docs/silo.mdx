@@ -1,0 +1,36 @@
+---
+title: Silo
+description: Connect a Silo profile, choose monitored libraries and verify that the profile can receive existing Plex watches.
+category: Connect services
+order: 4.35
+sourceVersion: "2.5.0"
+sourcePaths:
+  - docs/onboarding.md
+  - public/modules/silo-writeback-settings.js
+  - server/src/utils/siloWriteback.js
+screenshots: []
+---
+
+Use this guide to send existing watched movies and episodes to Silo or to bring a Silo profile’s history into Plekt. Choose the profile that belongs to the same person as your Plex account.
+
+## Connect your profile
+
+1. Open **Media Servers** during [setup](/docs/onboarding/) or go to [Settings → Media Servers](/docs/settings/media-servers/). Choose **Set up Silo**.
+2. Enter the server address and API key. Verify the key, choose your profile and select the movie and TV libraries that contain the matching files.
+3. Choose **Receive only** to send watches into Silo or **Two-way** to share new activity in both directions. **Send only** means activity leaves Silo. It prevents Plekt from adding watched flags there.
+4. Check **Outbound Writeback**. An **Auto-configured** connection already has a return path to Silo. If Silo asks for manual configuration, follow the steps below.
+5. Select **Connect Silo**. Expand the saved connection to check the profile, libraries and writeback status.
+
+## Set up manual writeback
+
+In Silo, open **Settings → Webhook Sync** and create a **Jellyfin** connection for the selected profile. This is the webhook format Silo accepts. You do not need to run a Jellyfin server. Copy the URL into **Outbound Writeback Webhook URL** in Plekt. Enter the same **External User ID** mapped to the profile in Silo. Keep the URL and API key private.
+
+An inbound plugin is optional. A successful connection test alone does not prove that Silo can receive a watched flag.
+
+## Check a transfer
+
+If [moving from Plex](/docs/run-plex-with-emby-or-jellyfin/), select Plex as the import source. Leave **Preview and import history** alone unless you also want to import Silo’s existing plays. Check that Silo is included as a recipient on **Import & sync**.
+
+Choose a movie watched on Plex and unwatched on Silo. After the transfer, open the same profile in Silo and check that movie. Check another unwatched movie stayed unwatched.
+
+If the profile is blocked, check the role, webhook mapping and selected libraries. If a library read fails, check access and retry after correcting it. For a missing title, check that both servers identify the same edition and episode. Use [Sync tools](/docs/sync-tools/) to review counts and matches before sending again.

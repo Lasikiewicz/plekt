@@ -10,11 +10,18 @@ function authHeaders() {
 }
 
 const INITIAL_SYNC_MODE_LABELS = {
+  add_missing: "Add missing watches",
   skip: "Skip initial backfill",
   plekt_source_of_truth: "Set Plekt as Source of Truth",
   combine: "Combine Watched States",
   server_source_of_truth: "Set Server as Source of Truth",
 };
+
+export function transferOutcome(result) {
+  if (!Number.isInteger(result?.confirmed) || !Number.isInteger(result?.held)) return "";
+  return `${result.confirmed} added, ${result.already ?? 0} already watched, ${result.held} held.` +
+    (result.held ? " Check the activity log. Review uncertain matches in Full Sync before rechecking." : "");
+}
 
 function initialSyncModeLabel(mode = "") {
   return INITIAL_SYNC_MODE_LABELS[mode] || mode || "Initial sync";
@@ -55,7 +62,7 @@ function bannerStatusText() {
   if (bannerState.status === "running") {
     return bannerState.cancelling ? "Cancelling initial sync…" : "Running in background…";
   }
-  if (bannerState.status === "completed") return "Initial watch-state sync complete.";
+  if (bannerState.status === "completed") return transferOutcome(bannerState.result) || "Initial watch-state sync complete.";
   if (bannerState.status === "cancelled") return bannerState.error || "Initial sync was cancelled.";
   if (bannerState.status === "error") return bannerState.error || "Initial sync failed.";
   return "";
@@ -125,6 +132,7 @@ function syncBannerWithModalOperation({
   if (!operationId) return null;
   if (handledCompletion) handledCompletionIds.add(operationId);
   bannerState.operationId = operationId;
+  bannerState.result = activity?.result;
   bannerState.dismissedId = "";
   if (title) bannerState.title = title;
   if (mode) bannerState.mode = mode;
@@ -169,12 +177,18 @@ async function pollBannerOperation(operationId) {
         cache: "no-store",
       });
       if (!stRes.ok) {
-        if (stRes.status === 404) break;
+        if (stRes.status === 404) {
+          bannerState.status = "error";
+          bannerState.error = "Transfer status unavailable. Check Sync Activity before starting another transfer.";
+          renderInitialServerSyncBanner();
+          break;
+        }
         continue;
       }
       const activity = await stRes.json().catch(() => null);
       if (!activity) continue;
       bannerState.status = activity.status || bannerState.status;
+      bannerState.result = activity.result;
       if (Array.isArray(activity.lines)) bannerState.lines = activity.lines;
       bannerState.error = activity.error || "";
       bannerState.cancelling = Boolean(activity.cancellationRequested);
@@ -186,8 +200,8 @@ async function pollBannerOperation(operationId) {
           handledCompletionIds.add(operationId);
           if (activity.status === "completed") {
             bannerState.onToast?.(
-              `${initialSyncModeLabel(bannerState.mode)} finished for ${bannerState.title || "Connected server"}.`,
-              "success",
+              transferOutcome(activity.result) || `${initialSyncModeLabel(bannerState.mode)} finished for ${bannerState.title || "Connected server"}.`,
+              activity.result?.held ? "warning" : "success",
             );
             await bannerState.reloadConfig?.();
           } else {
@@ -270,21 +284,28 @@ function serverDisplayName(conn = {}, config = state.savedConfig) {
   );
 }
 
-function connectionSyncCapabilities(conn = {}, config = state.savedConfig) {
+export function connectionSyncCapabilities(conn = {}, config = state.savedConfig) {
   const connEntry = conn?.connectionId && config?.connections?.[conn.connectionId]
     ? config.connections[conn.connectionId]
     : conn;
-  const syncPreset = String(connEntry?.syncPreset || conn?.syncPreset || "bidirectional").trim().toLowerCase();
-  const canReceive = syncPreset !== "source_only" && syncPreset !== "monitor_only" && connEntry?.forceSyncEnabled !== false;
+  const sync = connEntry?.sync || conn?.sync || {};
+  const syncPreset = String(sync.preset || connEntry?.syncPreset || conn?.syncPreset || "bidirectional").trim().toLowerCase();
+  const receives = key => syncPreset === "custom"
+    ? ["receive", "send_receive"].includes(sync[key] || "send_receive")
+    : !["source_only", "monitor", "monitor_only"].includes(syncPreset);
+  const enabled = connEntry?.forceSyncEnabled !== false && !connEntry?.disabled;
+  const canReceive = enabled && receives("watched");
   const provider = String(conn?.provider || connEntry?.provider || "").trim().toLowerCase();
   const siloNeedsWriteback = provider === "silo" && !Boolean(connEntry?.writebackConfigured ?? conn?.writebackConfigured);
   return {
     provider,
     syncPreset,
     canReceive: canReceive && !siloNeedsWriteback,
+    canReceiveUnwatched: enabled && receives("unwatched") && !siloNeedsWriteback,
     outboundDisabledReason: siloNeedsWriteback
       ? "Requires Outbound Writeback Webhook configured on this Silo connection (or use Combine once writeback is set)."
-      : (!canReceive ? "Change this server's Sync role from Send only / Monitor only before writing states to it." : ""),
+      : !enabled ? "Enable this server for sync first."
+      : (!canReceive ? "Choose a sync role that receives watched items before transferring history." : ""),
     hasMonitoredLibraries: Array.isArray(connEntry?.libraryMonitoring?.selectedIds)
       ? connEntry.libraryMonitoring.selectedIds.length > 0
       : (Array.isArray(conn?.monitoredLibraryIds) ? conn.monitoredLibraryIds.length > 0 : false),
@@ -307,6 +328,16 @@ export function initialSyncOptionDefinitions(serverName = "this server", caps = 
       disabledReason: "",
     },
     {
+      id: "add_missing",
+      title: "Preview missing watches",
+      badge: "Add only",
+      summary: "Copy missing watches to " + serverName + " without importing, removing or re-dating existing plays.",
+      warning: "Only matched watches in the selected libraries will be sent. Uncertain matches stay unchanged." +
+        (caps.provider === "silo" ? " Silo may confirm a watch without preserving its original date." : ""),
+      confirmCheckboxLabel: "Scan these libraries and show the counts before I decide.",
+      danger: false, disabled: !canOutbound, disabledReason,
+    },
+    {
       id: "plekt_source_of_truth",
       title: "Set Plekt as Source of Truth",
       badge: "Overwrites server",
@@ -314,8 +345,8 @@ export function initialSyncOptionDefinitions(serverName = "this server", caps = 
       warning: `Warning: This overwrites watch states on ${serverName} with Plekt's current history. Items watched on ${serverName} that are unwatched in Plekt will be marked unplayed on ${serverName}. Plekt's history is not modified.`,
       confirmCheckboxLabel: `I understand this will overwrite conflicting watch states on ${serverName}.`,
       danger: true,
-      disabled: !canOutbound,
-      disabledReason,
+      disabled: !canOutbound && !caps.canReceiveUnwatched,
+      disabledReason: caps.canReceiveUnwatched ? "" : disabledReason,
     },
     {
       id: "combine",
@@ -342,7 +373,12 @@ export function initialSyncOptionDefinitions(serverName = "this server", caps = 
   ];
 }
 
+export function transferOptions(serverName, caps, addOnly = true) {
+  return initialSyncOptionDefinitions(serverName, caps).filter(o => !addOnly || ["skip", "add_missing"].includes(o.id));
+}
+
 export function openInitialServerSyncModal(connections = [], {
+  addOnly = true,
   reloadConfig = null,
   onToast = () => {},
 } = {}) {
@@ -362,6 +398,7 @@ export function openInitialServerSyncModal(connections = [], {
   let libsLoading = false;
   let activeOperationId = "";
   let confirmOpen = false;
+  let previewController = null;
   let cancelled = false;
   let closed = false;
 
@@ -373,12 +410,14 @@ export function openInitialServerSyncModal(connections = [], {
   overlay.appendChild(dialog);
 
   const onKeydown = (event) => trapDialogKey(event, overlay, () => {
-    if (!activeOperationId && !confirmOpen) close();
+    if (previewController) previewController.abort();
+    else if (!activeOperationId && !confirmOpen) close();
   });
 
   function close() {
     if (closed) return;
     closed = true;
+    previewController?.abort();
     if (confirmOpen) dismissActiveConfirmDialog();
     if (activeOperationId) {
       bannerState.ownedByModal = false;
@@ -390,11 +429,13 @@ export function openInitialServerSyncModal(connections = [], {
   }
 
   async function loadServerLibrariesIfNeeded() {
+    const requested = activeConn;
     const caps = connectionSyncCapabilities(activeConn, state.savedConfig);
     if (caps.hasMonitoredLibraries) {
       libsLoaded = true;
       libsLoading = false;
       libraries = [];
+      render();
       return;
     }
     libsLoading = true;
@@ -405,11 +446,13 @@ export function openInitialServerSyncModal(connections = [], {
       const connId = encodeURIComponent(activeConn.connectionId);
       const res = await fetch(`/api/library-monitoring/${provider}?connectionId=${connId}`, { headers: authHeaders(), cache: "no-store" });
       const body = await res.json().catch(() => ({}));
+      if (activeConn.connectionId !== requested.connectionId) return;
       libraries = Array.isArray(body?.libraries) ? body.libraries : [];
       selectedLibIds = new Set(Array.isArray(body?.selectedIds) ? body.selectedIds.map(String) : []);
     } catch {
-      libraries = [];
+      if (activeConn.connectionId === requested.connectionId) libraries = [];
     } finally {
+      if (activeConn.connectionId !== requested.connectionId) return;
       libsLoading = false;
       libsLoaded = true;
       render();
@@ -431,6 +474,9 @@ export function openInitialServerSyncModal(connections = [], {
       throw new Error(body.error || "Could not save monitored libraries.");
     }
     await reloadConfig?.();
+    if (!connectionSyncCapabilities(activeConn, state.savedConfig).hasMonitoredLibraries) {
+      throw new Error("Reopen the server after saving your libraries.");
+    }
   }
 
   function render() {
@@ -439,7 +485,7 @@ export function openInitialServerSyncModal(connections = [], {
     activeConn = freshConn;
     const serverName = serverDisplayName(activeConn, config);
     const caps = connectionSyncCapabilities(activeConn, config);
-    const options = initialSyncOptionDefinitions(serverName, caps);
+    const options = transferOptions(serverName, caps, addOnly);
     const activeOption = options.find((opt) => opt.id === selectedMode) || options[0];
     if (activeOption.disabled) selectedMode = "skip";
     const currentOption = options.find((opt) => opt.id === selectedMode) || options[0];
@@ -481,14 +527,14 @@ export function openInitialServerSyncModal(connections = [], {
 
     dialog.innerHTML = `
       <header class="settings-modal-head">
-        <h3>Initial Watch-State Sync — ${escapeHtml(serverName)}</h3>
+        <h3>${addOnly ? "Add missing watches" : "Initial Watch-State Sync"} — ${escapeHtml(serverName)}</h3>
         <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
       </header>
       <div class="settings-modal-body initial-sync-modal-body">
         ${multiServerBar}
-        <p class="muted-copy initial-sync-intro">Choose how Plekt should reconcile existing watch history with <b>${escapeHtml(serverName)}</b> now that it is connected. Every sync option requires reviewing its warning and confirming before running.</p>
+        <p class="muted-copy initial-sync-intro">${addOnly ? "Preview what Plekt can add to this server. Existing watches stay unchanged. You can return later in Sync tools." : "Choose how to merge or replace watch history. Review the direction and warning before confirming."}</p>
         ${librarySection}
-        <div class="initial-sync-options" role="radiogroup" aria-label="Initial sync options">
+        <div class="initial-sync-options${needsLibSelection ? " hidden" : ""}" role="radiogroup" aria-label="Initial sync options">
           ${options.map((opt) => `
             <label class="settings-choice-option initial-sync-option${selectedMode === opt.id ? " is-selected" : ""}${opt.disabled ? " is-disabled" : ""}">
               <input type="radio" name="initialSyncMode" value="${escapeAttribute(opt.id)}" ${selectedMode === opt.id ? "checked" : ""} ${opt.disabled ? "disabled" : ""} />
@@ -533,6 +579,7 @@ export function openInitialServerSyncModal(connections = [], {
     const skipBtn = dialog.querySelector("[data-initial-sync-skip]");
     const cancelOpBtn = dialog.querySelector("[data-initial-sync-cancel-op]");
 
+    if (skipBtn && needsLibSelection) skipBtn.textContent = selectedLibIds.size ? "Save libraries and continue" : "Close";
     const syncRunEnabled = () => {
       if (!runBtn) return;
       if (selectedMode === "skip") {
@@ -544,16 +591,18 @@ export function openInitialServerSyncModal(connections = [], {
     };
 
     dialog.querySelector(".settings-modal-close")?.addEventListener("click", () => {
-      if (!activeOperationId && !confirmOpen) close();
+      if (previewController || (!activeOperationId && !confirmOpen)) close();
     });
     skipBtn?.addEventListener("click", async () => {
       if (activeOperationId || confirmOpen) return;
       try {
         if (needsLibSelection && selectedLibIds.size > 0) {
           await persistSelectedLibrariesIfNeeded();
+          if (selectedMode === "skip") { await loadServerLibrariesIfNeeded(); render(); return; }
         }
       } catch (error) {
-        onToast(error?.message || "Could not save monitored libraries.", "error");
+        if (statusEl) statusEl.textContent = error?.message || "Could not save monitored libraries.";
+        return;
       }
       close();
     });
@@ -573,6 +622,7 @@ export function openInitialServerSyncModal(connections = [], {
         const id = String(box.value || "");
         if (box.checked) selectedLibIds.add(id);
         else selectedLibIds.delete(id);
+        if (skipBtn) skipBtn.textContent = selectedLibIds.size ? "Save libraries and continue" : "Close";
         syncRunEnabled();
       });
     });
@@ -587,6 +637,7 @@ export function openInitialServerSyncModal(connections = [], {
     confirmBox?.addEventListener("change", syncRunEnabled);
 
     cancelOpBtn?.addEventListener("click", async () => {
+      if (previewController) { previewController.abort(); return; }
       if (!activeOperationId || cancelled) return;
       cancelled = true;
       cancelOpBtn.disabled = true;
@@ -603,17 +654,50 @@ export function openInitialServerSyncModal(connections = [], {
       const opt = options.find((o) => o.id === selectedMode);
       if (!opt || opt.id === "skip") return;
       let ok = false;
+      let preview;
       confirmOpen = true;
+      const choices = dialog.querySelectorAll('input[name="initialSyncMode"], [data-initial-sync-confirm-box], [data-initial-sync-lib]');
+      const enabled = [...choices].filter(el => !el.disabled);
+      enabled.forEach(el => { el.disabled = true; });
       try {
+        if (opt.id === "add_missing") {
+          await persistSelectedLibrariesIfNeeded();
+          if (closed) return;
+          previewController = new AbortController();
+          cancelOpBtn.textContent = "Cancel preview";
+          cancelOpBtn.classList.remove("hidden");
+          if (statusEl) statusEl.textContent = "Checking watched items. Large libraries can take several minutes.";
+          const response = await fetch("/api/server-initial-sync", {
+            signal: previewController.signal,
+            method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ connectionId: activeConn.connectionId, mode: opt.id, preview: true }),
+          });
+          preview = await response.json();
+          previewController.signal.throwIfAborted();
+          previewController = null;
+          cancelOpBtn.classList.add("hidden");
+          cancelOpBtn.textContent = "Cancel operation";
+          if (!response.ok || !preview.revision) throw new Error(preview.error || "Preview unavailable.");
+          if (statusEl) statusEl.textContent = "";
+        }
         ok = await openConfirmDialog({
           title: `Confirm: ${opt.title}`,
-          body: `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
-          confirmLabel: `Yes, run ${opt.title}`,
+          body: preview ? [preview.label, preview.libraries.join(", "), preview.missing + " missing · " + preview.already + " already watched · " + preview.held + " held", opt.warning].join("\n") : `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
+          confirmLabel: preview ? "Add missing watches" : `Yes, run ${opt.title}`,
           cancelLabel: "Back",
           danger: opt.danger,
         });
+      } catch (error) {
+        if (statusEl) statusEl.textContent = previewController?.signal.aborted ? "Preview cancelled. No watches sent." : error.message;
+        return;
       } finally {
+        if (previewController) {
+          previewController = null;
+          cancelOpBtn.classList.add("hidden");
+          cancelOpBtn.textContent = "Cancel operation";
+        }
         confirmOpen = false;
+        enabled.forEach(el => { el.disabled = false; });
       }
       if (!ok || closed) return;
 
@@ -626,13 +710,14 @@ export function openInitialServerSyncModal(connections = [], {
       }
 
       try {
-        await persistSelectedLibrariesIfNeeded();
+        if (!preview) await persistSelectedLibrariesIfNeeded();
         const startRes = await fetch("/api/server-initial-sync", {
           method: "POST",
           headers: { ...authHeaders(), "Content-Type": "application/json" },
           body: JSON.stringify({
             connectionId: activeConn.connectionId,
             mode: opt.id,
+            revision: preview?.revision,
             confirmed: true,
           }),
         });
@@ -659,6 +744,9 @@ export function openInitialServerSyncModal(connections = [], {
             cache: "no-store",
           });
           const activity = await stRes.json().catch(() => ({}));
+          if (!stRes.ok || !activity.status) {
+            throw new Error("Transfer status unavailable. Check Sync Activity before starting another transfer.");
+          }
           if (terminal && Array.isArray(activity.lines)) {
             terminal.textContent = formatTerminalLines(activity.lines);
             terminal.scrollTop = terminal.scrollHeight;
@@ -679,12 +767,14 @@ export function openInitialServerSyncModal(connections = [], {
             skipBtn.disabled = false;
             skipBtn.textContent = "Close";
             if (activity.status === "completed") {
-              if (progressState) progressState.textContent = `${opt.title} complete`;
+              const message = transferOutcome(activity.result) || `${opt.title} finished for ${serverName}.`;
+              const tone = activity.result?.held ? "warning" : "success";
+              if (progressState) progressState.textContent = activity.result?.held ? "Needs review" : "Complete";
               if (statusEl) {
-                statusEl.textContent = `✓ ${opt.title} finished for ${serverName}.`;
-                statusEl.dataset.tone = "success";
+                statusEl.textContent = message;
+                statusEl.dataset.tone = tone;
               }
-              onToast(`${opt.title} finished for ${serverName}.`, "success");
+              onToast(message, tone);
               await reloadConfig?.();
             } else {
               const errMsg = activity.error || (activity.status === "cancelled" ? "Initial sync was cancelled." : "Initial sync failed.");
@@ -700,10 +790,18 @@ export function openInitialServerSyncModal(connections = [], {
           await waitPollInterval(1200);
         }
       } catch (error) {
+        const started = Boolean(activeOperationId);
         activeOperationId = "";
         skipBtn.disabled = false;
-        dialog.querySelectorAll('input[name="initialSyncMode"], [data-initial-sync-confirm-box], [data-initial-sync-lib]').forEach((el) => { el.disabled = false; });
-        syncRunEnabled();
+        if (started) {
+          skipBtn.textContent = "Close";
+          cancelOpBtn?.classList.add("hidden");
+          bannerState.ownedByModal = false;
+          void refreshInitialServerSyncBanner({ reloadConfig, onToast });
+        } else {
+          enabled.forEach(el => { el.disabled = false; });
+          syncRunEnabled();
+        }
         if (statusEl) {
           statusEl.textContent = `✘ ${error?.message || "Initial server sync failed."}`;
           statusEl.dataset.tone = "error";

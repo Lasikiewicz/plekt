@@ -50,6 +50,7 @@ const { dispatch } = await import("./src/index.js");
 const { db } = await import("./src/db.js");
 const { closeAllTenantDatabases } = await import("./src/utils/tenantDatabase.js");
 const { runWithUserContext } = await import("./src/utils/userContext.js");
+const { listActiveTenants } = await import("./src/utils/tenancy.js");
 const { resolveSessionTenantContext } = await import("./src/utils/auth.js");
 const { enableTmdbMetadataWarmup } = await import("./src/utils/tmdbGateway.js");
 const { clearRestoreSyncState, loadMediaConfig, loadRuntimeState, RESTORE_KIND_FULL_SYNC } = await import("./src/utils/configStore.js");
@@ -87,12 +88,19 @@ if (roleHasWeb(ROLE)) {
 }
 
 if (roleHasWeb(ROLE)) {
-  const recoveredImports = recoverInterruptedBackgroundImports();
-  recoverInitialSync();
-  if (recoveredImports.recovered.length) {
-    console.warn("Cancelled background imports interrupted by server restart", {
-      providers: recoveredImports.recovered,
-    });
+  const recoverSetup = () => {
+    const recoveredImports = recoverInterruptedBackgroundImports();
+    recoverInitialSync();
+    if (recoveredImports.recovered.length) {
+      console.warn("Recovered background imports interrupted by server restart", {
+        count: recoveredImports.recovered.length,
+      });
+    }
+  };
+  recoverSetup();
+  for (const tenant of listActiveTenants()) {
+    try { runWithUserContext(tenant, recoverSetup); }
+    catch (error) { console.warn("Could not recover a household member's setup", error.message); }
   }
 }
 
@@ -237,7 +245,7 @@ app.use(async (_req, res, next) => {
       // Fail-safe: ignore configuration errors
     }
     contentSecurityPolicy =
-      `default-src 'self'; img-src 'self' data: blob: https://image.tmdb.org https://img.youtube.com https://assets.fanart.tv https://fanart.tv https://artworks.thetvdb.com https://thetvdb.com${extraImgSrc}; ` +
+      `default-src 'self'; img-src 'self' data: blob: https://image.tmdb.org https://img.youtube.com https://assets.fanart.tv https://fanart.tv https://artworks.thetvdb.com https://thetvdb.com https://images.plex.tv${extraImgSrc}; ` +
       "script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; " +
       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; " +
       "frame-src https://www.youtube.com https://www.youtube-nocookie.com;";

@@ -59,16 +59,19 @@ conversation. Keep both small without cutting any verification.
   checks, API verification, log inspection, broad searches and other straightforward
   independent work to a lower-cost capable model instead of doing it in the main
   agent. This is standing authorization to delegate; do not ask again for each task.
-  Discover the current model catalogue and choose a cheaper model suited to the task
-  from the current agent's own provider only, using standard service rather than a
-  paid speed tier. For Codex, use Codex/OpenAI models through its own provider instance;
-  never route subagents through Cursor, Claude, or another provider. This restriction
+  Check the available models and explicitly pass the selected model on every launch,
+  including implementation and review. For Codex routine work, use `gpt-6-luna` at low
+  reasoning when available and capable. For other tasks, select the least expensive
+  capable model for the scope and record a short reason in the delegation brief if the
+  task needs a model at or above the main agent's tier. Use the current provider only
+  and standard service when it is offered. In Codex, use Codex/OpenAI models through
+  its own provider instance. This restriction
   applies to native and T3 delegated tasks alike. Never switch providers as a fallback.
   Give it only the relevant context, exact scope, success criteria, environment and
   authorized actions, including test-login instructions when needed. Ask for a short
   result with evidence and limitations. Keep implementation decisions, integration
   and final review with the main agent. Do not duplicate delegated work. If no cheaper
-  capable model from the same provider is available, or the child cannot complete the task, handle the
+  capable model from the same provider is available for routine work, or the child cannot complete the task, handle the
   remaining work directly and briefly explain the fallback; avoid repeated blind
   retries. Trivial single-command tasks may stay local when delegation would cost
   more than the task itself. Delegation does not grant browser, provider-write or

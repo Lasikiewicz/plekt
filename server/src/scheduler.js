@@ -27,9 +27,9 @@ import { providerWatchFingerprint } from "./utils/recentWatchImport.js";
 import { recoverStaleSyncOperation, runScheduledSync } from "./scheduled.js";
 import { watchedPlayedSyncEnabled } from "./utils/syncFlags.js";
 import { watchedThresholdPercent, watchImportMode } from "./utils/tuning.js";
-import { isRecentOutboundPlayedEcho, isRecentOutboundUnplayedFlagEcho, lastOutboundPlayedMarkAt, syncCanonicalPlaystate, syncMediaPlaystate } from "./utils/syncOrchestrator.js";
+import { isRecentOutboundPlayedEcho, isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, lastOutboundPlayedMarkAt, syncCanonicalPlaystate, syncMediaPlaystate } from "./utils/syncOrchestrator.js";
 import { keepOrderProvenance, plexUnwatchCheckTarget, resolveOrderMediaForPolling } from "./utils/episodeOrderWatch.js";
-import { applyUnwatchedTransition } from "./utils/watchStateTransitions.js";
+import { applyUnwatchedTransition, playbackOutranksUnwatch as playbackOutranksCanonicalUnwatch } from "./utils/watchStateTransitions.js";
 import { isNewerPlexNotificationWatch, plexUnplayedHasWatchEvidence, plexUnplayedIsPartWatchedClear, shouldRepairRecentPlexUnwatch } from "./utils/plexWatchstate.js";
 import { pollConnectedTrackers } from "./utils/trackerSync.js";
 import { kickSimklFullSyncRuns } from "./utils/trackers/simklFullSyncRunner.js";
@@ -763,7 +763,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
     const isNewerWatch = isNewerPlexNotificationWatch(watchDate, playstate?.watched_at);
 
     // Echo check scoped to the originating Plex connection.
-    const isOwnMarkEcho = await isRecentOutboundPlayedEcho(media, "plex", loopStore, { connectionId: realConnId });
+    const isOwnMarkEcho = await isRecentOutboundPlayedEcho(media, "plex", loopStore, { connectionId: realConnId }) || await isRecentWizardPlayedEcho({ ...media, itemId: ratingKey }, "plex", loopStore, { connectionId: realConnId }).catch(() => false);
 
     if (isOwnMarkEcho || (playstate?.state === "watched" && !isNewerWatch)) {
       if (isOwnMarkEcho) {
@@ -783,10 +783,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
     // unwatched state is a real later watch, so it continues. A manual Plekt
     // unwatch stays held: only the exact live-session completion may revive it
     // (docs/decisions.md entry 31), and that path records it separately.
-    const playbackOutranksUnwatch = playstate?.state === "unwatched"
-      && !watchDate.manualMark
-      && String(playstate.source || "").toLowerCase() !== "manual"
-      && Date.parse(watchDate.sourceTimestamp || "") > Number(playstate.updated_at || 0);
+    const playbackOutranksUnwatch = playbackOutranksCanonicalUnwatch(playstate, watchDate);
     if (playstate?.state === "unwatched" && !playbackOutranksUnwatch) {
       if (dateChoice.requiresReview) {
         const queued = enqueueManualWatchReview(media, {
@@ -947,6 +944,10 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
 
   const loopStore = createLoopStore();
   if (viewCount === 0) {
+    if (await isRecentWizardUnplayedEcho({ ...media, itemId: ratingKey }, "plex", loopStore, { connectionId: realConnId }).catch(() => false)) {
+      console.log("Plex notifications: ignored Full Sync wizard unplayed echo", { ratingKey, title: media.title });
+      return;
+    }
     const ownUnplayedEcho = await isRecentOutboundUnplayedFlagEcho({ ...media, itemId: ratingKey }, "plex", loopStore, { connectionId: realConnId }).catch(() => false);
     if (ownUnplayedEcho) {
       console.log("Plex notifications: ignored outbound unplayed echo", { ratingKey, title: media.title });

@@ -66,7 +66,7 @@ test("Simkl read timeout preserves cursor and inbox through production sync adap
   const originalSetTimeout = globalThis.setTimeout;
   globalThis.fetch = async (_url, options) => {
     calls++;
-    return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true }));
+    return hang(options);
   };
   // Compress only the adapter's 30-second outbound timeout for a deterministic offline test.
   globalThis.setTimeout = (callback, delay, ...args) => originalSetTimeout(callback, delay >= 20_000 ? 5 : delay, ...args);
@@ -125,7 +125,11 @@ async function injected(history, work) {
   try { await work(paths); } finally { globalThis.fetch = previous; globalThis.setTimeout = prevTimeout; simklTransport.resetForTests(); }
 }
 
-const hang = (options) => new Promise((_res, rej) => options.signal.addEventListener("abort", () => rej(options.signal.reason), { once: true }));
+// Like fetch, reject even if the compressed deadline expired during request preparation.
+const hang = ({ signal }) => new Promise((_resolve, reject) => {
+  signal.throwIfAborted();
+  signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+});
 const intentRows = () => db.prepare("SELECT status,attempts FROM tracker_write_intents ORDER BY id").all();
 
 for (const [label, history] of [

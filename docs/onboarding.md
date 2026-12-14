@@ -53,6 +53,11 @@ its header, and status badges use the Settings dot-and-text style. Every collaps
 any depth, keeps its chevron at the right, and named services show their icons, as in Settings
 ([`frontend.md`](frontend.md) "Settings Disclosures and Service Icons").
 
+- **Setup goal** - On Trackers or Media Servers, moving from Plex or keeping Plex alongside
+  other servers suggests Plex alone. Combining selects eligible sources and starting fresh
+  clears them. Silo requires a separate preview and commit. Changing the goal replaces
+  pending suggestions without changing roles or undoing started imports. Each account
+  saves its choices, including connection-specific overrides.
 - **Media servers** - each connected server is a collapsible card laid out like Settings →
   Media Servers: the same summary, and the same editor when opened (display name, sync role,
   libraries, Seerr check and the other per-server options). Set up or add a Plex, Emby,
@@ -91,11 +96,9 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   bring in their Plex history and check Plex watch reviews. The one-time Tautulli import on
   **Import & sync** uses this connection. Skipping leaves the dashboard **Configure Seerr**
   checklist item until a connection is saved later.
-- **Background imports** - once a server passes its connection test, Plekt
-  automatically starts pulling its watched status in the background (the same "Import
-  Watched Status" pull already offered from Settings → Sync → Force Sync, scoped to that
-  one server). Unchecking the box on the server's card cancels the in-progress pull and
-  marks it opted-out; re-checking it starts a fresh pull. These pulls run concurrently
+- **Background imports** - testing a server makes it available for selection. Press
+  **Continue** on **Import & sync** to start the selected Plex, Emby and Jellyfin
+  imports. Each pull reads only that connection's monitored libraries. Pulls run concurrently
   across servers and continue in the background even after setup is closed - none of them
   push anything outward, so they don't take the same lock a full Force Sync push does.
   The **Import & sync** step also hosts the **One-time imports** card (Tautulli and Netflix)
@@ -107,13 +110,16 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Users → Add from server.
   For a tested Silo connection, open its watch-history preview on this step. Review the rows
   and commit the import before continuing if you want those watches included in initial sync.
+  Silo can confirm a watched flag without returning the original date. When adding
+  missing watches later, you can cancel the library preview before confirming any writes.
 - **Tracker baseline imports** - same idea, using each provider's first-sync path
   once a connection's baseline snapshot isn't complete yet. An import is only
   started by an explicit onboarding choice, an import request for a newly connected
   tracker account, or an explicit Sync Now/reconciliation request; routine polls never
   launch a full import.
-  Because the onboarding import is an in-process operation, a server restart cancels
-  any stale `Importing` marker rather than silently starting it again.
+  After a restart, Plekt cancels interrupted tracker and server pulls for each
+  active household account. Interrupted one-time imports may have saved some
+  rows. Retry or explicitly skip them before continuing.
   Chosen tracker imports run in parallel, with separate progress and reconcile passes.
   Media-server pulls wait for all importing trackers under one shared 30-minute cap,
   so earlier tracker watch dates are available before server history is pulled.
@@ -127,12 +133,29 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   this later in Settings →
   Sync → Sync Tuning. These choices are saved together when continuing past the step
   and remain editable in Settings → Sync → Sync Tuning.
+- **Destination review** - Check the named profiles, library selections and roles. Fix
+  blocked destinations or exclude them from this transfer. A changed destination needs a
+  fresh review. Held titles include next steps based on the reason. Check dates
+  in History, confirm the monitored libraries for missing titles, and compare
+  ambiguous matches in Full Sync. In Settings → Sync tools, open Initial sync results or use Add missing
+  watches to a server to recheck one destination without replaying onboarding.
 - **Initial sync** - Continue on **Import & sync** arms one add-only outward pass
   after all selected tracker/server imports and active Silo, Tautulli and Netflix commits finish.
   Failed imports wait for retry or an explicit skip; uncommitted previews are skipped.
   Each connected writable tracker or media server receives only missing watches,
   once per item at its earliest Plekt date. Existing watches and dates are preserved;
-  removals and rewatch replay are excluded. A user's own data (Settings → Users) never
+  removals and rewatch replay are excluded. Matching follows the Full Sync wizard's rules:
+  servers are planned with the wizard's push-out planner over the libraries Force Sync
+  would use (monitored libraries when monitoring is enforced, otherwise every library of
+  that server) and trackers with its tracker-diff planner. Each write is rechecked just
+  before sending and read back afterwards. Ambiguous, missing, unsupported or
+  unproven-order items, and plays with a no-ID, bad-date or open-write hold, are listed as
+  held for review and never sent. This includes episodes whose alternate-order catalogue
+  is unavailable and tracker batches whose account changed before dispatch.
+  A server with no library in scope is reported, not
+  scanned. Simkl sends go through the wizard's batch write in one pass rather than a
+  paced multi-day run, so a very large first push that reaches Simkl's daily limit ends as
+  held items. A user's own data (Settings → Users) never
   claims the account, so its onboarding `runState` stays `not_started`: Continue still
   moves on (`POST /api/setup/step` refuses `startInitialSync` only off the step or once
   setup is completed), but no initial sync is armed there. Its notice instead reads
@@ -142,8 +165,10 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   the existing paced dispatch and tracker batch paths.
   A chip above **Sync / Idle** opens the **Initial sync** screen with destination
   counts and remaining/held items. Progress is stored in SQLite. A process restart
-  marks interrupted work honestly; uncertain sends are held for review rather than
-  automatically replayed. Resolve remaining work through Settings full sync or
+  holds uncertain sends for review. During setup, changing exclusions stops a waiting
+  transfer. Press **Continue** on **Import & sync** to confirm the updated list or
+  retry an interrupted transfer. Plekt checks what is missing again before sending.
+  After setup, resolve remaining work through Settings full sync or
   Sync Activity. If all imports were skipped or nothing is missing, the pass is skipped.
   Reopening completed onboarding or adding a tracker in Settings does not arm another
   initial pass.

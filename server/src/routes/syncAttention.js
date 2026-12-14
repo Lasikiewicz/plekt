@@ -639,7 +639,7 @@ export async function handleSyncAttention(req, res) {
     const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string" && id.startsWith("tracker-intent-")) : [];
     const cancel = requestedAction === "cancel-tracker-writes";
     if (cancel && !ids.length) return sendJson(res, { error: "Select at least one tracker write." }, 400);
-    const result = cancel ? { cancelled: cancelSelectedTrackerWrites(ids) } : await recheckAllTrackerWrites();
+    const result = cancel ? { cancelled: cancelSelectedTrackerWrites(ids, { duplicatesOnly: body.duplicatesOnly === true }) } : await recheckAllTrackerWrites();
     if (cancel && result.cancelled) writeAuditLog("sync.attention.tracker-writes-cancelled", { detail: { count: result.cancelled } });
     return sendJson(res, { ok: true, ...result });
   }

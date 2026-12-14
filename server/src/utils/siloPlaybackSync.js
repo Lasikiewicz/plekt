@@ -27,6 +27,7 @@ import {
 import { canSourceSendState } from "./syncConnectionRouting.js";
 import { buildProgressTelemetry, buildTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { syncMediaPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
+import { tryNewestWinsPartial } from "./resumeNewestWinsDeps.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 
@@ -437,6 +438,13 @@ async function handlePartialPlaybackRow(ctx, row) {
       getPlaystateForMedia(media).catch(() => null),
       getPlaybackProgressForMedia(media).catch(() => null),
     ]);
+    // Step 8 newest-wins: a counted Silo partial newer than a watched mark replaces it.
+    const newestWins = await tryNewestWinsPartial({ media: { ...media, source: "silo" }, playstate: existingPlaystate, config: effectiveConfig, loopStore });
+    if (newestWins.applied) {
+      upsertSiloPlaybackReceipt({ ...baseReceipt, outcome: "partial_progress", mediaKey }, { db: database });
+      stats.partialProgress += 1;
+      return;
+    }
     if (resumeProgressBlockedByPlaystate(existingPlaystate, row.endedAtMs)) {
       if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress) && !isRestoreActive()) {
         await deletePlaybackProgress({ ...media, source: "silo" }).catch(() => null);

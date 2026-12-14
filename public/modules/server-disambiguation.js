@@ -314,7 +314,7 @@ export function normalizeTargetDispatchStates(config, entry) {
       serverName: cleanStr(item.serverName || item.server_name || conn?.serverName),
       profileName: cleanStr(item.profileName || item.profile_name || conn?.profileName),
       serverOwned: item.serverOwned ?? conn?.serverOwned, linkedViaAdmin: item.linkedViaAdmin ?? conn?.linkedViaAdmin,
-      status, reason: cleanStr(item.reason ?? item.detail ?? item.message),
+      status, reason: cleanStr(item.detail) || cleanStr(item.message) || cleanStr(item.reason),
       settled: typeof item.settled === "boolean" ? item.settled : (dispatchSettled || SETTLED_STATUSES.has(status)),
       retryable: typeof item.retryable === "boolean" ? item.retryable : (status === "error" && RETRYABLE_TARGETS.has(provider)),
     });

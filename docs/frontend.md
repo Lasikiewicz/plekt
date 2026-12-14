@@ -51,7 +51,10 @@ with no background, border or rounded pill. The dot colour follows the meaning: 
 `status-pending`, `is-warning` or `data-status="pending"` is amber; `status-error`,
 `status-danger`, `is-error` or `data-status="error"` is red; anything else is muted. One shared
 rule set at the end of `styles.css` does this; use `.status-dot` with a tone class for new
-Settings statuses instead of per-section pill CSS. Pills outside Settings keep their styles.
+Settings statuses instead of per-section pill CSS. The Sync Activity page (`#sync-activity-view`)
+uses the same dot style for its status labels, target results (`.sync-target-chip`), item badges
+and counts: `data-tone`/`data-status` success is green, warning/pending amber, error red, anything
+else muted. Pills elsewhere keep their styles.
 
 Every Settings page uses the landing card treatment. Top-level section cards (and the landing
 cards) have 0.94rem medium-weight (600) titles with a muted 0.9rem subtitle, var(--space-3)
@@ -187,7 +190,7 @@ Rules that keep this correct:
   episode in that run; a run longer than the preview sent shows the real length from the
   newest entry's `run_episode_total` and expands to the sent entries only. The same module owns the compact toggle beside each
   "Recently watched" title (stored per row under `plembfin:dashboard-compact:tv`
-  and `:movie`): every card in the row folds to its poster (the details slide closed behind
+  and `:movie`; the search results have their own `:search` setting, posters by default): every card in the row folds to its poster (the details slide closed behind
   it), clicking a folded poster opens that card, and a further click behaves as normal. The
   Now Playing heading is hidden; the panel holds 3 items by default. Live sessions come
   first, and the slots they leave (all of them when nothing is playing) take the Up Next
@@ -377,14 +380,17 @@ stays set to the slug throughout, so the address bar keeps the `/tvshow/:key` fo
   the rest of the page in idle-time chunks (`appendRestInChunks()` in `utils.js`); its
   paging sentinel is observed only after the last chunk. Re-renders while scrolled into
   the list (paging, in-place refresh) draw the whole list at once so scroll holds.
+- The dedicated History page reuses a short-lived snapshot for the matching account and
+  filters. Its chronological feed reads SQLite in watch timestamp and record ID order,
+  with a versioned cursor. An edit or sync can restart traversal. Episode artwork can
+  arrive after the watch rows while the view keeps its scroll position.
 - Poster hydration is observer-gated and cached - see
   [posters-artwork.md](posters-artwork.md).
 - Now Playing polls only while the dashboard is visible - see
   [now-playing.md](now-playing.md).
-- Upcoming loads one month at a time through `/api/upcoming`, growing the rendered range
-  by a month as the user scrolls toward either end; server-side month results persist
-  locally across restarts, while search can prefetch the next 12 months to list matches
-  outside the visible range - see [upcoming.md](upcoming.md).
+- Upcoming loads the current or selected month through `/api/upcoming` before requesting
+  adjacent months. Stored month results persist across restarts. Search can prefetch the
+  next 12 months to list matches outside the visible range. See [Upcoming](upcoming.md).
 - Up Next loads through `/api/up-next` on every dashboard entry without a client freshness
   window; a reload first paints the last confirmed cards from a per-user, per-dashboard
   localStorage snapshot as checking until the reply replaces them (decision 65), and
@@ -775,8 +781,11 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Core movie lookups and Now Playing route links | `modules/media-routing.js` |
 | Core deferred cast disclosure markup and focus handling | `modules/cast-disclosure.js` |
 | Sync status, sync history, now-playing polling | `modules/sync.js`, `modules/sync-preview.js` |
-| Sync Activity page (`/sync-activity`), including its route-scoped action/event handlers | `modules/sync-activity.js` |
-| Sync Attention card rendering, including compact tracker-write cards, watched-date guidance and tracker history buttons | `modules/sync-attention-cards.js` (loaded with `sync-activity.js`) |
+| Sync Activity page (`/sync-activity`), orchestration, SSE/polling refresh, and route-scoped action/event handlers | `modules/sync-activity.js` |
+| Sync Activity plain-English labels and error diagnoses | `modules/sync-activity-copy.js` (loaded with `sync-activity.js`) |
+| Sync Activity attention/work grouping, background check strip, and tracker/Simkl review cards | `modules/sync-activity-issues.js` (loaded with `sync-activity.js`) |
+| Sync Activity group feed rendering, group caching/pagination, expanded details, and `.log` export | `modules/sync-activity-history.js` (loaded with `sync-activity.js`) |
+| Sync Activity restore/match/client attention loading and repair/skip handlers | `modules/sync-activity-attention.js` (loaded with `sync-activity.js`) |
 | Dashboard rendering | `modules/dashboard.js` |
 | Dashboard behaviour (TV runs collapsed only in posters-only mode, Now Playing feature layout, the page backdrop), compact Recently watched rows and coalesced live history preview refresh | `modules/dashboard-modern.js` |
 | Backdrop artwork behind cards on every page (Card Art) | `modules/card-art.js` |
@@ -835,12 +844,14 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Maintenance diagnostics, cache tools, sync repair tools, and sync health | `modules/tools-maintenance.js`, `modules/tools-health.js` |
 | Library-wide duplicate-watch cleanup (Settings → Tools → Database Repairs) | `modules/tools-duplicates.js` |
 | Repair Split Episode Shows card: audit, per-show repair and undo of episode-id watch rows (Settings → Tools → Database Repairs) | `modules/tools-split-episode-repair.js` |
+| Repair Remake Film Identities card: scan counts, review list and merge (Settings → Tools → Database Repairs) | `modules/tools-identity-repair.js` |
 | Watch-state aliases card: fold or dismiss unproven episode-id playstate rows (Settings → Tools → Database Repairs) | `modules/tools-playstate-aliases.js` |
 | Wipe data (Settings → Tools → Wipe data): watch history, sync history/logs, and full factory reset | `modules/tools-wipe-data.js` |
 | Auth, session, tokens | `modules/auth.js` |
 | Guided first-run setup (`/setup`), account-claim form wiring, Finish Setup sidebar reminder, Settings resume banner and navigation | `modules/onboarding.js` |
 | Initial outward-sync sidebar chip, authenticated progress reads, destination counts and pending/held item dialog | `modules/initial-sync.js` (core graph through status indicators) |
 | Dashboard import card for a signed-in user after the administrator imported their history: per-source counts, note of possible rewatches or duplicates not imported, Dismiss (`GET /api/dashboard/import-summary`, `POST .../dismiss`); started and stopped with the status indicators | `modules/dashboard-import-card.js` (core graph through status indicators) |
+| Setup goals, editable import suggestions and per-profile destination review | `modules/setup-migration.js` |
 | Setup step rendering: Media Servers (Settings-style server cards and editor), metadata, Plugins, Connections (Seerr and the borrowed Tautulli live card), Import & sync (borrowed One-time imports), options and review | `modules/onboarding-sections.js` |
 | Setup encrypted backup configuration and shared remote-destination form | `modules/onboarding-backups.js` |
 | Registry-driven setup tracker cards, per-provider authorization flows, import choices and parallel import requests | `modules/onboarding-trackers.js` |

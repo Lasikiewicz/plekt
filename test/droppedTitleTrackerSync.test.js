@@ -40,6 +40,34 @@ function clear() {
   db.prepare("DELETE FROM dropped_titles").run();
 }
 
+test("Simkl snapshot matches an earlier status by shared ID and keeps conflicting namesakes separate", async () => {
+  clear();
+  simklTransport.resetForTests();
+  trackerConnections.saveTrackerConnection({ provider: "simkl", clientId: "client", remoteUserId: "status-account",
+    accessToken: "token", refreshToken: "refresh", accessTokenExpiresAt: Date.now() + 3600_000 });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/sync/activities") return Response.json({ all: new Date().toISOString() });
+    const status = path.split("/").at(-1);
+    if (!path.includes("/movies/") || status === "dropped") return Response.json({});
+    const ids = status === "plantowatch" ? [{ tmdb: "101" }, { tmdb: "102" }] : [{ tmdb: "101", imdb: "tt123" }];
+    return Response.json({ movies: ids.map(ids => ({ status, movie: { title: "Namesake", year: 2020, ids } })) });
+  };
+  try {
+    await syncDroppedTitleTracker("simkl", { trigger: "user" });
+    const rows = db.prepare("SELECT media_json, previous_status FROM dropped_title_tracker_state WHERE provider='simkl'").all();
+    assert.equal(rows.length, 2);
+    assert.deepEqual(Object.fromEntries(rows.map(row => [JSON.parse(row.media_json).ids.tmdb, row.previous_status])),
+      { 101: "completed", 102: "plantowatch" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    trackerConnections.deleteTrackerConnection("simkl");
+    simklTransport.resetForTests();
+    clear();
+  }
+});
+
 test("overlapping drop drains claim once and preserve a new explicit action during the write", async () => {
   clear();
   db.prepare("DELETE FROM tracker_connections").run();
@@ -435,6 +463,12 @@ test("Simkl imports drop and un-drop changes from complete snapshots without ite
     await syncDroppedTitleTracker("simkl", { trigger: "user" });
     let row = db.prepare("SELECT desired_dropped,remote_present,write_status FROM dropped_title_tracker_state WHERE provider='simkl'").get();
     assert.deepEqual(row, { desired_dropped: 1, remote_present: 1, write_status: "done" }, "confirmed local drop records known Simkl presence");
+    const localState = () => db.prepare("SELECT source,action_at,write_status FROM dropped_title_tracker_state WHERE provider='simkl'").get();
+    const confirmed = localState();
+    activities = new Date(testStarted - 12_000).toISOString();
+    await syncDroppedTitleTracker("simkl", { trigger: "user" });
+    assert.deepEqual(localState(), confirmed, "confirming a known drop preserves the local action and its date");
+    assert.equal(postCount, 1, "confirmation does not send another write");
     await setSimklDroppedTitleStatus(connection, { type: "movie", title: "Arrival", year: 2016, ids: { tmdb: "329865", imdb: "tt2543164" } }, "plantowatch", { trigger: "user" });
     await syncDroppedTitleTracker("simkl", { trigger: "user" });
     assert.equal(listDroppedTitles().length, 0, "changed complete snapshot imports the Simkl un-drop");
@@ -459,9 +493,9 @@ test("Simkl imports drop and un-drop changes from complete snapshots without ite
     assert.equal(listDroppedTitles().length, 0, "local un-drop queues restoration to Simkl");
     const restoredRows = db.prepare("SELECT desired_dropped,remote_present,previous_status,write_status FROM dropped_title_tracker_state WHERE provider='simkl'").all();
     assert.ok(restoredRows.some((state) => state.desired_dropped === 0 && state.remote_present === 0 && state.write_status === "done"));
-    // Three complete 13-partition snapshots: after the drain's own write, the
-    // Simkl un-drop and the Simkl re-drop.
-    assert.equal(paths.filter((path) => path.startsWith("/sync/all-items/")).length, 39);
+    // Four 13-partition snapshots: the drain's write, its confirmation,
+    // the Simkl un-drop and the Simkl re-drop.
+    assert.equal(paths.filter((path) => path.startsWith("/sync/all-items/")).length, 52);
     assert.equal(paths.some((path) => /sync\/(history|watched|unwatched)/.test(path)), false);
   } finally {
     globalThis.fetch = originalFetch;

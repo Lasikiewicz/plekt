@@ -94,7 +94,10 @@ Cards surface context pills where applicable (**Rewatch** and **New episode** wh
 lane splits from newly aired episodes, and **Pinned** for manually added shows), and resume
 cards show remaining playback time beside the watched percentage when a duration is known.
 The Up Next header sync button also displays the latest auto or manual sync outcome (status dot,
-relative timestamp, and per-app details in its tooltip).
+relative timestamp, and per-app details in its tooltip). The tooltip lists up to 20 skipped or
+failed episode refreshes and their reasons from that push. The authenticated Up Next API retains
+up to 100 results per provider for the latest push; a successful push can still skip individual
+episodes to protect resume positions or because provider eligibility checks did not pass.
 
 Dropped titles are excluded from the queue and its provider push payloads. A completed live
 play dated after the drop restores the title; played flags, imports, history backfills and
@@ -462,33 +465,15 @@ Clicking the line opens the Sync Activity page at `/sync-activity`.
 
 ### Sync Activity page
 
-`/sync-activity` (`public/modules/sync-activity.js`) lists what Plekt has synced,
-one row per movie or show, newest group activity first. `GET /api/sync-activity`
-groups the durable `sync_history` events before pagination, so a busy movie cannot
-fill a page by itself. The older event-shaped `GET /api/sync-history` endpoint remains
-for retry tooling and compatibility. The same Idle / N of M status appears at the top
-of the page, and the page reloads itself every 15 seconds while it is visible.
+`/sync-activity` uses a single unified page instead of separate view tabs: header bar (plain status indicator, search box, **Retry all failed** when retryable failures exist, and **Refresh**), active sync progress banner (hidden when idle), **Background checks** strip (hidden when clear), **Needs attention** cards (hidden when clear), and the **Recent activity** feed with pagination. Statuses, target results, badges and counts use the same small coloured dot and muted text as Settings, with no pills.
 
-Each group row shows the title, movie/show type, number of recorded events, latest
-timestamp/source/action, the latest route and target results, and whether the newest
-event for any movie or episode in the group has an issue. A group moves to the top
-whenever any new checkpoint, watch, retry, or target result is recorded. Pending groups
-use "Awaiting dispatch" and "Waiting for dispatch" rather than presenting missing target
-results as an error. Older failures stop counting as issues as soon as a newer result
-for that same movie or episode succeeds.
+All user-facing cards, target chips, and summaries use plain-English phrasing translated from technical status codes and provider errors. **Needs attention** groups related failures by connection and root cause (`HTTP 401/403` sign-in errors, connection timeouts/unreachable servers, Trakt show-match gaps, DVD episode-order warnings, paused restores, and unconfirmed tracker copies). Single-item **Retry** and **Dismiss** controls act in one click with inline feedback; confirmation prompts remain only for bulk actions (**Retry all**, **Dismiss all**, **Clear extra copies**, **Cancel selected**, and skipping a paused restore).
 
-An item that is not present in a connected library is an expected **skipped** result,
-not a failure. It remains available in the audit history for context, but it does not
-increase the issue count, appear in **Issues only**, or enter **Retry all failed**.
-An actual target error, including a Trakt error, remains actionable.
+Exact already-synced unsent Simkl duplicate intents (`attempts = 0` matching a `settled` peer on the same `(connection_id, account_id, fingerprint, media_key, watched_at, action)`) are cleared automatically during tracker maintenance. Remaining automatic rechecks and queued updates sit together in the **Background checks** strip at the top so the issue list stays focused on items that need action.
 
-Unresolved cross-platform matches also appear in the Sync Activity attention area and
-the **Issues only** view. These are watched items for which the target server has no
-reliable provider identity; each item has a **Fix match** action and a **Remove** action.
-Remove keeps the local watch history but stops reporting that unresolved match issue.
-Items that already
-have a provider identity but are absent from a connected library remain availability
-differences and are not raised as issues.
+**Recent activity** shows one newest-first row per movie or show (`GET /api/sync-activity?work=1`), using a clean two-zone row layout (title, media type, timestamp, source-to-target results, and optional summary on the left; quick inline **Retry**, status indicator, update count, and chevron on the right). Expanding a group opens an action header (**Open show/movie** and **Download log**), pins any current failures above clean updates, and shows an **Earlier activity** toggle only when older attempts exist beyond the current results; raw error details and payloads live behind **Technical details** disclosures. The page refreshes every 15 seconds while visible and not paused, and includes a **Failed only** toggle beside the feed summary.
+
+Pending items show **Waiting to retry** / **Syncing…** rather than error badges, and items missing from a connected library show **Not in library** (skipped) without inflating error counts or entering **Retry all failed**. Unresolved cross-platform matches appear under **Check title matches** with **Fix match** and one-click **Dismiss**.
 
 When an episode's Trakt target reports `not_found`, the current result explains that
 the show identity may need correcting and offers **Fix show match**. This opens the

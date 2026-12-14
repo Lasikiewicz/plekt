@@ -12,6 +12,7 @@ import {
   configuredSyncServers, SYNC_SERVERS,
 } from "./forceSyncPlanner.js";
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
+import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { syncCanonicalPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
 import {
   countWatchedPlaystateRows,
@@ -97,6 +98,7 @@ export function plannerMediaToSyncMedia(item = {}, _now = Date.now(), sourceOver
     episode_title: clean(item.episodeTitle) || undefined,
     watched_at: watchedAt,
     isValid: Boolean(clean(item.title)),
+    ...(item.needsDateReview ? { needsDateReview: true, releaseDate: item.releaseDate || "" } : {}),
     watchProvenance: {
       source,
       ingest_path: "force_sync",
@@ -218,23 +220,52 @@ function titleKey(value = "") {
   return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
-function sameLibraryItem(media = {}, group = {}) {
+export function sameLibraryItem(media = {}, group = {}) {
   if (media.type !== group.type) return false;
   if (media.type === "episode" && (
     Number(media.season) !== Number(group.season)
     || Number(media.episode) !== Number(group.episode)
   )) return false;
 
+  // Exact-id rule for movies: a shared IMDb or TMDB id that differs is another film.
+  if (media.type === "movie" && ["imdb", "tmdb"].some((key) => media[key] && group[key]
+    && String(media[key]).toLowerCase() !== String(group[key]).toLowerCase())) return false;
   for (const key of ["imdb", "tmdb", "tvdb"]) {
     if (media[key] && group[key] && String(media[key]).toLowerCase() === String(group[key]).toLowerCase()) return true;
   }
   return titleKey(media.title) === titleKey(group.title);
 }
 
-function mergeLibraryItems(items = []) {
+function libraryMatchKeys(item) {
+  const prefix = item.type === "episode"
+    ? `episode:${Number(item.season)}:${Number(item.episode)}:`
+    : `${item.type}:`;
+  const keys = [prefix + "title:" + titleKey(item.title)];
+  for (const field of ["imdb", "tmdb", "tvdb"]) {
+    if (item[field]) keys.push(prefix + field + ":" + String(item[field]).toLowerCase());
+  }
+  return keys;
+}
+
+export function mergeLibraryItems(items = []) {
   const groups = [];
+  const byKey = new Map();
+  function indexGroup(position) {
+    for (const key of libraryMatchKeys(groups[position])) {
+      if (!byKey.has(key)) byKey.set(key, new Set());
+      byKey.get(key).add(position);
+    }
+  }
   for (const item of items) {
-    const group = groups.find((candidate) => sameLibraryItem(item, candidate));
+    // A title and an ID can point to different groups. Preserve the original
+    // first-match order across all buckets and still reject conflicting IDs.
+    let first = Infinity;
+    for (const key of libraryMatchKeys(item)) {
+      for (const position of byKey.get(key) || []) {
+        if (position < first && sameLibraryItem(item, groups[position])) first = position;
+      }
+    }
+    const group = groups[first];
     if (!group) {
       groups.push({
         title: item.title,
@@ -246,19 +277,29 @@ function mergeLibraryItems(items = []) {
         tvdb: item.tvdb || null,
         timestamp: item.timestamp || null,
         timestampInferredFromRelease: Boolean(item.timestampInferredFromRelease),
+        needsDateReview: Boolean(item.needsDateReview),
+        releaseDate: item.releaseDate || "",
         episodeTitle: item.episodeTitle || null,
         watchedOn: new Set([item.source]),
       });
+      indexGroup(groups.length - 1);
       continue;
     }
     group.watchedOn.add(item.source);
     if (item.timestamp && (!group.timestamp || item.timestamp > group.timestamp)) {
       group.timestamp = item.timestamp;
       group.timestampInferredFromRelease = Boolean(item.timestampInferredFromRelease);
+      group.needsDateReview = Boolean(item.needsDateReview);
+      group.releaseDate = item.releaseDate || group.releaseDate || "";
     }
-    if (!group.imdb && item.imdb) group.imdb = item.imdb;
-    if (!group.tmdb && item.tmdb) group.tmdb = item.tmdb;
-    if (!group.tvdb && item.tvdb) group.tvdb = item.tvdb;
+    let gainedId = false;
+    for (const field of ["imdb", "tmdb", "tvdb"]) {
+      if (!group[field] && item[field]) {
+        group[field] = item[field];
+        gainedId = true;
+      }
+    }
+    if (gainedId) indexGroup(first);
     if (!group.episodeTitle && item.episodeTitle) group.episodeTitle = item.episodeTitle;
   }
   return groups;
@@ -299,14 +340,18 @@ export async function withLibrarySeriesIds(items = [], config = {}, resolveSerie
 
 async function collectLibraryItems(config, requested, now, logger) {
   const scope = requested.source ? { servers: [requested.source] } : {};
+  if (requested.connectionId) scope.connectionIds = [requested.connectionId];
   const scan = await collectServerWatchedItems(config, { scope, logger });
+  if (requested.connectionId && !scan.scannedConnections?.some(conn => conn.connectionId === requested.connectionId)) {
+    throw new Error("The selected server could not be scanned. Check the connection and selected libraries.");
+  }
   const remoteItems = await withLibrarySeriesIds(MEDIA_SERVERS.flatMap((source) => scan.itemsByServer?.[source] || []), config);
   const groups = mergeLibraryItems(remoteItems);
-  const items = groups.map((group) => plannerMediaToSyncMedia(
+  const items = routeImplausibleDatesToReview(groups.map((group) => plannerMediaToSyncMedia(
     group,
     now,
     sourcePriority([...group.watchedOn]),
-  )).filter(Boolean);
+  )).filter(Boolean), { logger });
 
   // See the identical comment in mediaForceSync.js - a media server's own
   // "last watched" date can be reset by a library rebuild/rescan; prefer an
@@ -527,7 +572,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
 
   const collection = requested.mode === "push"
     ? await collectPushItems(logger, now, isCancelled)
-    : await collectLibraryItems(resolvedConfig, requested, now, logger);
+    : await collectLibraryItems(resolvedConfig, { ...requested, connectionId: requested.mode === "pull" ? input.connectionId : "" }, now, logger);
   const loopStore = createLoopStore();
   const siloCatalogCache = new Map();
   const results = [];

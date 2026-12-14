@@ -233,6 +233,7 @@ test("lost acknowledgement is confirmed from the profile occurrence before any r
   const second = await markSiloPlayed(media, connection, options);
   assert.equal(second.status, "ok");
   assert.equal(second.skippedDuplicateSend, true);
+  assert.equal(second.dateApplied, true);
   assert.equal(posts, 1);
   assert.equal(exports, 1);
 });
@@ -506,6 +507,7 @@ test("Silo writeback falls back to native REST endpoints when webhook returns 20
   const watchedRes = await markSiloPlayed(episode, connection, makeOptions("ep-1"));
   assert.equal(watchedRes.status, "ok");
   assert.equal(watchedRes.via, "rest_api");
+  assert.equal(watchedRes.dateApplied, false, "a watched flag alone does not confirm the supplied date");
   assert.equal(played, true);
   assert.ok(calls.some((c) => c.method === "POST" && c.path === "/api/v2/watched/ep-1"));
 

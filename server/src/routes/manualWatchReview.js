@@ -45,6 +45,7 @@ import { resolveEpisodeSeriesItemId, withSeriesIdentity } from "../utils/seriesI
 import { providerItemScopeKey } from "../utils/providerItemIds.js";
 import { keepOrderProvenance, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
 import { readEpisodeOrder, episodeOrderError } from "../utils/episodeOrder.js";
+import { approveWizardReview, isWizardReview, rejectWizardReview } from "../utils/syncWizardReview.js";
 
 const approvalQueues = new Map();
 const BACKGROUND_PROPAGATION_CONCURRENCY = 3;
@@ -321,7 +322,10 @@ async function reviewMediaWithIdentity(review, config) {
   return media;
 }
 
+// A Full Sync wizard review is decided per server: dismiss rejects it (the source server is
+// marked unwatched on every copy) instead of the Plekt-wide unwatch ordinary reviews perform.
 async function dismissReview(review) {
+  if (isWizardReview(review)) return rejectWizardReview(review);
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; manual watch-state changes are paused until it completes."), { status: 409 });
   }
@@ -539,6 +543,8 @@ async function propagateApprovedReview(media, config, watchRecordId, review, mod
 }
 
 async function approveReview(review, requestedMode = "", requestedWatchedAt = "", { deferSync = false } = {}) {
+  // Wizard reviews import by verified IDs and coordinates only, never the title-tolerant path below.
+  if (isWizardReview(review)) return approveWizardReview(review);
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; manual watch-state changes are paused until it completes."), { status: 409 });
   }
@@ -875,6 +881,15 @@ export async function handleManualWatchReview(req, res, path) {
     }, 200, { "Cache-Control": "no-store" });
   }
   if (review.review_kind === "episode_order_conflict") {
+    // Plekt-only personal-media rows are not conflicts (narrow rule): dismissing one only clears the review row, no watch state moves.
+    if (action === "dismiss" && review.source === "plex_personal_media" && review.status === "pending") {
+      const updated = setManualWatchReviewStatus(id, "dismissed", "episode_order_personal_media");
+      const pendingReviews = visiblePendingReviews(listPendingManualWatchReviews({ includeWatchContext: false }));
+      return sendJson(res, {
+        ok: true, id, status: "dismissed", review: updated,
+        count: countPendingManualWatchReviewItems(pendingReviews), reviewCount: pendingReviews.length,
+      }, 200, { "Cache-Control": "no-store" });
+    }
     try {
       const { previewEpisodeOrderConflict, repairEpisodeOrderConflict } = await import("../utils/episodeOrderConflict.js");
       if (action === "episode-order-preview") return sendJson(res, await previewEpisodeOrderConflict(id), 200, { "Cache-Control": "no-store" });

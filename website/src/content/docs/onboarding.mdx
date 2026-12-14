@@ -61,10 +61,10 @@ Follow the stages in order when possible. Each step explains what it configures 
 skipped if you are not ready to set it up yet:
 
 1. **Overview**: confirm the instance is running and see which optional services are available.
-2. **Trackers**: optionally connect Trakt or Simkl, or import an existing history archive.
+2. **Trackers**: choose a [setup goal](/docs/run-plex-with-emby-or-jellyfin/) to suggest history sources. You can change each choice. Optionally connect Trakt or Simkl, or import an existing history archive.
 3. **Metadata**: add a TMDB key first; add optional personal keys for TheTVDB, Fanart.tv,
    OMDb, or YouTube when you need their additional data or higher quotas.
-4. **Media Servers**: connect and test Plex, Emby, Jellyfin, or several servers. Each server
+4. **Media Servers**: connect and test Plex, Emby, Jellyfin, [Silo](/docs/silo/) or several servers. Each server
    expands in place like a card in Settings. Tick the libraries to monitor; each tick is saved at
    once and **Continue** unlocks when every connected server has at least one library selected. See
    [Connect several media servers](/docs/multi-server/).
@@ -78,7 +78,7 @@ skipped if you are not ready to set it up yet:
    (Backblaze B2, S3-compatible / Cloudflare R2, WebDAV, Dropbox, or an external mounted
    folder).
 8. **Import & sync**: run optional **One Time Imports** (such as Tautulli or a Netflix CSV
-   export) and monitor import progress. Selecting **Continue** queues the initial outward sync
+   export) and monitor import progress. Check the named sources, recipients and libraries. Fix or explicitly exclude blocked destinations. Selecting **Continue** starts the selected server imports and queues the initial outward sync
    after selected imports finish. For a user added from a media server, **Continue** simply moves
    on, because their history is already imported and new plays sync automatically.
 9. **Options**: configure **When you manually mark an item as watched in Plex / Emby /

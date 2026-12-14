@@ -91,3 +91,14 @@ test("the dashboard preview returns the other shows after a 150-episode binge", 
   assert.equal(tv.filter((row) => row.show_title === "Preview Binge").length, 120);
   assert.equal(tv[0].run_episode_total, 150);
 });
+
+test("the dashboard preview sends at most as many movie cards as it shows", async () => {
+  const { db, bumpDataVersion } = await import("../server/src/db.js");
+  const insert = db.prepare(`INSERT INTO watch_history (
+    id, title, title_lower, media_type, tmdb_id, watched_at, source, sync_action
+  ) VALUES (?, ?, LOWER(?), 'movie', ?, ?, 'manual', 'watched')`);
+  for (let i = 0; i < 40; i += 1) insert.run(`cap-movie-${i}`, `Cap Movie ${i}`, `Cap Movie ${i}`, String(80_000 + i), at(i));
+  bumpDataVersion("test: movie cap rows");
+  const preview = await repo.queryWatchHistoryPreview({ limit: 120 });
+  assert.equal(preview.filter((row) => row.media_type === "movie").length, 24);
+});

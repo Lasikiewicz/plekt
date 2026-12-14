@@ -81,7 +81,7 @@ test("restore failures become actionable attention items with split-episode guid
   assert.equal(items.length, 1);
   assert.equal(items[0].severity, "blocking");
   assert.equal(items[0].canSkip, true);
-  assert.match(items[0].title, /Trakt rejected/);
+  assert.match(items[0].title, /Trakt couldn’t accept/);
   assert.match(items[0].explanation, /paused/);
   assert.match(items[0].explanation, /split, combined, or special episode/i);
   assert.ok(items[0].recommendations.some((item) => /split or combined episodes/i.test(item)));
@@ -219,7 +219,7 @@ test("expected media availability skips do not become restore blockers", () => {
   assert.equal(item.context.issueCount, 1);
   assert.equal(item.context.issueItems.length, 1);
   assert.equal(item.context.issueItems[0].provider, "jellyfin");
-  assert.match(item.summary, /2 expected availability skips omitted/i);
+  assert.match(item.summary, /2 not in library skipped/i);
 });
 
 test("intentional cancellation/reset results do not become blockers and skips are durable", () => {

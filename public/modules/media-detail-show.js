@@ -3,7 +3,7 @@ import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, safeCssBackgr
 import { posterUrlFor, tmdbImage, tmdbPoster, episodeStillUrl, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, isLocalArtworkUrl } from "./images.js?v=2.5.0.1.0";
 import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml, renderSyncStatusDot } from "./sync.js?v=2.5.0.1.0";
 import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.5.0.1.0";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.5.0.1.0";
+import { fetchTmdbDetails, fetchPageMetadata, enrichPageMetadata, mediaPageCardMetadata, fetchTmdbSeasonDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.5.0.1.0";
 import { renderWatchDatePrompt, seasonUnwatchButtonHtml, showUnwatchButtonHtml, savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.5.0.1.0";
 import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.5.0.1.0";
 import { personalRatingPillHtml, personalEpisodeRatingButtonHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.5.0.1.0"; import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.5.0.1.0";
@@ -22,6 +22,7 @@ let _playbackProgressRows = [];
 let _playbackProgressLoaded = false;
 let _playbackProgressLoadPromise = null;
 const _seasonDetailsInflight = new Set();
+const activeSeasonHydrations = new WeakMap();
 const SEASON_HYDRATION_CONCURRENCY = 4;
 // Season posters saved in Edit Images (season-posters-panel.js), keyed by show
 // identity, so the season rows show the same poster the user picked.
@@ -294,66 +295,36 @@ function localShowSeedForTvdbId(tvdbId) {
   };
 }
 
-async function fetchLocalShowByTmdbId(tmdbId) {
-  const seed = localShowSeedForTmdbId(tmdbId);
-  if (seed) return seed;
-  const alreadyResolved = cachedShowDetail({ tmdb_id: tmdbId });
+async function fetchCanonicalShow(identity) {
+  const alreadyResolved = cachedShowDetail(identity);
   if (alreadyResolved) return alreadyResolved;
-  if (cachedShowDetailMiss({ tmdb_id: tmdbId })) return null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4000);
+  if (cachedShowDetailMiss(identity)) return null;
+  const params = new URLSearchParams();
+  if (identity.tmdb_id) params.set("tmdbId", identity.tmdb_id);
+  if (identity.tvdb_id) params.set("tvdbId", identity.tvdb_id);
   try {
-    const response = await fetch(`/api/show?tmdbId=${encodeURIComponent(String(tmdbId || ""))}`, {
-      headers: authHeaders(),
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      if (response.status === 404) rememberShowDetailMiss({ tmdb_id: tmdbId });
+    const response = await fetch(`/api/show?${params}`, { headers: authHeaders(), cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (response.status === 404) {
+      rememberShowDetailMiss(identity);
       return null;
     }
-    const body = await response.json().catch(() => ({}));
-    if (!body.show) {
-      rememberShowDetailMiss({ tmdb_id: tmdbId });
-      return null;
+    if (response.ok) {
+      const body = await response.json();
+      if (body.show) return rememberShowDetail(body.show);
     }
-    return rememberShowDetail(body.show);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
+  } catch { /* Keep watch history pending when the lookup could not be confirmed. */ }
+  return undefined;
 }
 
-async function fetchLocalShowByTvdbId(tvdbId) {
-  const seed = localShowSeedForTvdbId(tvdbId);
-  if (seed) return seed;
-  const alreadyResolved = cachedShowDetail({ tvdb_id: tvdbId });
-  if (alreadyResolved) return alreadyResolved;
-  if (cachedShowDetailMiss({ tvdb_id: tvdbId })) return null;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4000);
-  try {
-    const response = await fetch(`/api/show?tvdbId=${encodeURIComponent(String(tvdbId || ""))}`, {
-      headers: authHeaders(),
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      if (response.status === 404) rememberShowDetailMiss({ tvdb_id: tvdbId });
-      return null;
-    }
-    const body = await response.json().catch(() => ({}));
-    if (!body.show) {
-      rememberShowDetailMiss({ tvdb_id: tvdbId });
-      return null;
-    }
-    return rememberShowDetail(body.show);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
+function paintShowSeed(seed, renderToken, metadata = null, pending = true) {
+  const current = state.activeShowRenderContext;
+  if (!seed || currentMediaRenderToken() !== renderToken || (current?.renderToken === renderToken && current.tmdbData?.seasons)) return;
+  state.activeShowModalKey = slug(seed.title);
+  state.activeShowModalTitle = seed.title;
+  renderShowModalContent(seed, {
+    activeSeasonNum: state.activeShowModalSeason, tmdbData: metadata, loading: true,
+    watchHistoryLoading: pending, tmdbOnly: !seed.episodes?.length, patchExisting: Boolean(mediaDetailRoot().querySelector(".media-detail-page")),
+  });
 }
 
 export async function openShowImmersiveModalByTitle(showTitle, seedEpisode = null, requestedSeason = null) {
@@ -494,7 +465,7 @@ export async function openShowImmersiveModalByTmdbId(tmdbId) {
   }
   const localDetailPromise = initialLocalSeed
     ? loadShowDetail(initialLocalSeed).catch(() => null)
-    : fetchLocalShowByTmdbId(tmdbId);
+    : fetchCanonicalShow({ tmdb_id: tmdbId });
   const localSeedPromise = initialLocalSeed ? Promise.resolve(initialLocalSeed) : localDetailPromise;
   state.activeShowTvdbId = null;
   syncInlineMediaDetailHeading("shows");
@@ -516,23 +487,12 @@ export async function openShowImmersiveModalByTmdbId(tmdbId) {
     `;
   }
 
-  // Library cards already carry the local watched record. Paint that record
-  // before the canonical TMDB route asks the provider gateway for enrichment;
-  // the metadata request must not be the first-paint gate.
-  if (initialLocalSeed && currentMediaRenderToken() === renderToken) {
-    state.activeShowModalKey = slug(initialLocalSeed.title);
-    state.activeShowModalTitle = initialLocalSeed.title;
-    renderShowModalContent(initialLocalSeed, {
-      activeSeasonNum: state.activeShowModalSeason,
-      tmdbData: null,
-      seasonDetailsByNumber: new Map(),
-      loading: true,
-      watchHistoryLoading: true,
-    });
-  }
-
+  const card = mediaPageCardMetadata("tv", tmdbId);
+  paintShowSeed(initialLocalSeed || (card && { title: card.name || card.title, tmdb_id: tmdbId }), renderToken, card);
+  localDetailPromise.then((local) => paintShowSeed(local, renderToken, card, false));
   state.activeShowTvdbId = lookupIds.tvdbId || null;
-  let tmdbData = await fetchTmdbDetails("tv", tmdbId, initialLocalSeed?.title || "", lookupIds, { immediate: true });
+  const title = initialLocalSeed?.title || card?.name || card?.title || "";
+  let tmdbData = await fetchPageMetadata("tv", tmdbId, title, lookupIds);
   if (currentMediaRenderToken() !== renderToken) return;
   if (!tmdbData) {
     // The stored TMDB ID may not map to a valid show (e.g. episode-level ID from
@@ -545,7 +505,7 @@ export async function openShowImmersiveModalByTmdbId(tmdbId) {
       const fallbackTitle = showTitleFrom(
         matchingSession.showTitle || matchingSession.show_title || matchingSession.title || ""
       );
-      if (fallbackTitle) tmdbData = await fetchTmdbDetails("tv", null, fallbackTitle);
+      if (fallbackTitle) tmdbData = await fetchPageMetadata("tv", null, fallbackTitle);
       if (currentMediaRenderToken() !== renderToken) return;
     }
   }
@@ -612,104 +572,63 @@ export async function openShowImmersiveModalByTmdbId(tmdbId) {
     state.activeShowModalEpisode,
     tmdbData.external_ids?.tvdb_id,
   );
-  await renderShowDetailFromMetadata(tmdbData, renderToken, localDetailPromise);
+  await renderShowDetailFromMetadata(tmdbData, renderToken, localDetailPromise, [tmdbId, title, lookupIds]);
 }
 
-// Renders a show from a resolved metadata document. The document is TVDB-backed
-// with TMDB merged in where available, so it renders the same whether it was
-// reached by TMDB id or by TVDB id.
-async function renderShowDetailFromMetadata(tmdbData, renderToken, localShowPromise = null) {
+// Each hydration patches the current render context so out-of-order responses
+// retain the watch rows, season selection, playback and artwork already shown.
+async function renderShowDetailFromMetadata(tmdbData, renderToken, localShowPromise = null, lookup = []) {
   if (tmdbData?.id) state.activeShowTmdbId = String(tmdbData.id);
-  const showTitle = tmdbData.name || "Untitled TV Show";
-  const tvdbIdCandidate = String(tmdbData.external_ids?.tvdb_id || state.activeShowTvdbId || "");
-  state.activeShowModalTitle = showTitle;
+  const title = tmdbData.name || "Untitled TV Show";
+  const tvdbId = String(tmdbData.external_ids?.tvdb_id || state.activeShowTvdbId || "");
+  state.activeShowModalTitle = title;
   syncPageTopbar();
-  const seasons = [...(tmdbData.seasons || [])]
-    .filter((season) => Number(season.season_number) > 0)
-    .sort((a, b) => Number(b.season_number) - Number(a.season_number));
-
-  const seasonDetailsByNumber = new Map();
-  const localShow = state.showsRaw.find((show) => (
-    (tmdbData.id && String(show.tmdb_id || "") === String(tmdbData.id))
-    || (tvdbIdCandidate && String(show.tvdb_id || "") === tvdbIdCandidate)
-  ));
-  // A show's own tmdb_id/tvdb_id can be temporarily unresolved right after a
-  // Fix Match rematch (the identity fields are cleared and re-backfilled in
-  // the background), and its display title can legitimately differ from the
-  // provider's own name (preferredShowTitle() favors a title with no
-  // trailing year, which the provider's name may still carry) - so neither
-  // the tmdb_id nor the slug branch alone is reliable then. Matching on tvdb
-  // id too, when the provider returned one, keeps this from silently falling
-  // back to an empty placeholder (and rendering 0 watched episodes) right
-  // when a repaired show's identity is still catching up.
-  const existingShow = state.showsRaw.find((show) => (
-    (tmdbData.id && String(show.tmdb_id || "") === String(tmdbData.id))
-    || (tvdbIdCandidate && String(show.tvdb_id || "") === tvdbIdCandidate)
-  )) || (!tmdbData.id && !tvdbIdCandidate
-    ? state.showsRaw.find((show) => slug(show.title) === slug(showTitle))
-    : null);
-  const show = mergeShowWithLoadedHistory(existingShow || {
-    title: showTitle,
-    tmdb_id: tmdbData.id ? String(tmdbData.id) : "",
-    tvdb_id: String(tmdbData.external_ids?.tvdb_id || ""),
-    episodes: [],
-    episode_count: 0, ...(tmdbData.episode_order && tmdbData.episode_order !== "official" ? {episode_order:tmdbData.episode_order,episode_order_label:tmdbData.episode_order_label || "",season_numbering:{source:tmdbData.episode_order,translate:true,ready:true,pairs:{}}} : {}),
-    season_count: seasons.length,
-  });
-  // The detail request is deliberately still no-store: it contains mutable
-  // per-episode watch state. It runs beside the first render, not before it.
-  const detailLookup = {
-    id: localShow?.id || "",
-    title: showTitle,
-    tmdb_id: tmdbData.id ? String(tmdbData.id) : "",
-    tvdb_id: tvdbIdCandidate,
+  const matches = (show) => (tmdbData.id && String(show.tmdb_id || "") === String(tmdbData.id))
+    || (tvdbId && String(show.tvdb_id || "") === tvdbId);
+  const current = state.activeShowRenderContext;
+  const seed = state.showsRaw.find(matches) || (current?.renderToken === renderToken && current.show && matches(current.show) ? current.show : null);
+  const show = seed || {
+    title, tmdb_id: tmdbData.id || "", tvdb_id: tvdbId, episodes: [],
+    ...(tmdbData.episode_order && tmdbData.episode_order !== "official" ? {
+      episode_order: tmdbData.episode_order, episode_order_label: tmdbData.episode_order_label || "",
+      season_numbering: { source: tmdbData.episode_order, translate: true, ready: true, pairs: {} },
+    } : {}),
   };
-  const detailPromise = (localShowPromise
-    ? Promise.resolve(localShowPromise).catch(() => null)
-    : Promise.resolve(null)
-  ).then((resolvedShow) => {
-    if (resolvedShow || currentMediaRenderToken() !== renderToken) return resolvedShow;
-    return loadShowDetail(detailLookup).catch(() => null);
-  });
-  const playbackProgressPromise = ensurePlaybackProgressLoaded();
-  const savedSeasonPostersPromise = loadSavedSeasonPosters(tmdbData.id ? String(tmdbData.id) : "", tvdbIdCandidate, showTitle);
-  const imdbPillPromise = fetchShowImdbPillHtml(
-    show,
-    tmdbData,
-    () => currentMediaRenderToken() === renderToken && String(state.activeShowTmdbId || "") === String(tmdbData.id || "")
-  );
+  const stillCurrent = () => currentMediaRenderToken() === renderToken;
+  const patch = (makeChange) => {
+    const active = state.activeShowRenderContext;
+    if (!stillCurrent() || active?.renderToken !== renderToken) return;
+    const next = makeChange(active);
+    renderShowModalContent(next.show, { ...next, activeSeasonNum: state.activeShowModalSeason, patchExisting: true });
+  };
 
-  // The canonical-id path now paints its metadata shell immediately. Watched
-  // rows already in memory are visible now; a fresh page can show the shell
-  // while its no-store local detail request catches up.
   renderShowModalContent(show, {
-    activeSeasonNum: state.activeShowModalSeason,
-    tmdbData,
-    seasonDetailsByNumber,
-    loading: true,
-    watchHistoryLoading: true,
-    tmdbOnly: !existingShow,
-    imdbPillHtml: "",
+    activeSeasonNum: state.activeShowModalSeason, tmdbData, watchHistoryLoading: true,
+    tmdbOnly: !seed,
     patchExisting: Boolean(mediaDetailRoot().querySelector(".media-detail-page")),
   });
-  if (currentMediaRenderToken() !== renderToken) return;
 
-  const [detailedShow, imdbPillHtml] = await Promise.all([detailPromise, imdbPillPromise, savedSeasonPostersPromise]);
-  await playbackProgressPromise;
-  if (currentMediaRenderToken() !== renderToken) return;
+  ensurePlaybackProgressLoaded().then(() => patch((active) => active)).catch(() => {});
+  loadSavedSeasonPosters(String(tmdbData.id || ""), tvdbId, title).then(() => patch((active) => active)).catch(() => {});
+  fetchShowImdbPillHtml(show, tmdbData, stillCurrent).then((imdbPillHtml) => {
+    if (imdbPillHtml) patch((active) => ({ ...active, imdbPillHtml }));
+  }).catch(() => {});
+  enrichPageMetadata(tmdbData, "tv", ...lookup).then((details) => {
+    if (!details || !stillCurrent()) return;
+    if (details.id) state.activeShowTmdbId = String(details.id);
+    patch((active) => ({ ...active, tmdbData: details }));
+  }).catch(() => {});
 
-  const hydratedShow = mergeShowWithLoadedHistory(detailedShow || show);
-  state.activeShowModalTitle = hydratedShow.title || showTitle;
-  renderShowModalContent(hydratedShow, {
-    activeSeasonNum: state.activeShowModalSeason,
-    tmdbData,
-    seasonDetailsByNumber,
-    loading: false,
-    watchHistoryLoading: false,
-    tmdbOnly: !detailedShow && !existingShow,
-    imdbPillHtml,
-    patchExisting: true,
-  });
+  let local = await (localShowPromise || Promise.resolve(undefined));
+  if (!stillCurrent()) return;
+  const [requestedTmdbId, , requestedIds] = lookup;
+  const corrected = (!requestedIds?.tvdbId && tvdbId) || (tmdbData.id && String(requestedTmdbId || "") !== String(tmdbData.id));
+  if (!local && (corrected || !localShowPromise)) {
+    const identity = tvdbId ? { tvdb_id: tvdbId } : { tmdb_id: tmdbData.id };
+    local = await fetchCanonicalShow(identity);
+  }
+  if (!stillCurrent()) return;
+  if (local !== undefined) patch((active) => ({ ...active, show: local || active.show, watchHistoryLoading: false, tmdbOnly: !local && active.tmdbOnly }));
 }
 
 // Series that TMDB has no record of are reached by TVDB id instead. If the
@@ -743,20 +662,11 @@ export async function openShowImmersiveModalByTvdbId(tvdbId) {
   const initialLocalSeed = localShowSeedForTvdbId(tvdbId);
   const localDetailPromise = initialLocalSeed
     ? loadShowDetail(initialLocalSeed).catch(() => null)
-    : fetchLocalShowByTvdbId(tvdbId);
-  if (initialLocalSeed && currentMediaRenderToken() === renderToken) {
-    state.activeShowModalKey = slug(initialLocalSeed.title);
-    state.activeShowModalTitle = initialLocalSeed.title;
-    renderShowModalContent(initialLocalSeed, {
-      activeSeasonNum: state.activeShowModalSeason,
-      tmdbData: null,
-      seasonDetailsByNumber: new Map(),
-      loading: true,
-      watchHistoryLoading: true,
-    });
-  }
-
-  const tmdbData = await fetchTmdbDetails("tv", null, initialLocalSeed?.title || "", { tvdbId }, { immediate: true });
+    : fetchCanonicalShow({ tvdb_id: tvdbId });
+  paintShowSeed(initialLocalSeed, renderToken);
+  localDetailPromise.then((local) => paintShowSeed(local, renderToken, null, false));
+  const title = initialLocalSeed?.title || "";
+  const tmdbData = await fetchPageMetadata("tv", null, title, { tvdbId });
   if (currentMediaRenderToken() !== renderToken) return;
   if (!tmdbData) {
     const localShow = await localDetailPromise.catch(() => null);
@@ -791,7 +701,7 @@ export async function openShowImmersiveModalByTvdbId(tvdbId) {
     state.activeShowModalEpisode,
     tvdbId,
   );
-  await renderShowDetailFromMetadata(tmdbData, renderToken, localDetailPromise);
+  await renderShowDetailFromMetadata(tmdbData, renderToken, localDetailPromise, [null, title, { tvdbId }]);
 }
 
 function watchedEpisodesByKey(show = {}) {
@@ -868,13 +778,13 @@ async function ensurePlaybackProgressLoaded() {
 
 function hydrateMissingSeasonDetails(show, activeSeasonNum, tmdbData, seasonDetailsByNumber, loading) {
   const lookupId = showSeasonLookupId(tmdbData);
-  if (loading || !lookupId || activeSeasonNum == null) return;
+  if (loading || tmdbData?.season_source_pending || !lookupId || activeSeasonNum == null) return;
   const seasonNumber = Number(activeSeasonNum);
   if (!Number.isFinite(seasonNumber) || seasonDetailsByNumber.has(seasonNumber)) return;
-  const cacheKey = `${lookupId}|${seasonNumber}`;
-  if (_seasonDetailsInflight.has(cacheKey)) return;
-
-  _seasonDetailsInflight.add(cacheKey);
+  if (!activeSeasonHydrations.has(seasonDetailsByNumber)) activeSeasonHydrations.set(seasonDetailsByNumber, new Set());
+  const pending = activeSeasonHydrations.get(seasonDetailsByNumber);
+  if (pending.has(seasonNumber)) return;
+  pending.add(seasonNumber);
   fetchTmdbSeasonDetails(lookupId, seasonNumber)
     .catch((error) => {
       console.error("Failed to hydrate season episode thumbnails", error);
@@ -887,22 +797,19 @@ function hydrateMissingSeasonDetails(show, activeSeasonNum, tmdbData, seasonDeta
       seasonDetailsByNumber.set(seasonNumber, details || { episodes: [] });
       const current = state.activeShowRenderContext;
       const currentLookupId = showSeasonLookupId(current?.tmdbData) || lookupId;
-      if (Number(state.activeShowModalSeason) !== seasonNumber || currentLookupId !== lookupId) return;
+      if (Number(state.activeShowModalSeason) !== seasonNumber || currentLookupId !== lookupId || current?.seasonDetailsByNumber !== seasonDetailsByNumber) return;
       renderShowModalContent(current?.show || show, {
         ...current,
         activeSeasonNum: seasonNumber,
-        tmdbData,
-        seasonDetailsByNumber,
-        loading: false,
         patchExisting: true,
       });
     })
-    .finally(() => _seasonDetailsInflight.delete(cacheKey));
+    .finally(() => pending.delete(seasonNumber));
 }
 
 function hydrateAllSeasonEpisodeDetails(show, tmdbData, seasonDetailsByNumber, loading, seasonsList = []) {
   const lookupId = showSeasonLookupId(tmdbData);
-  if (loading || !lookupId || !seasonsList.length) return;
+  if (loading || tmdbData?.season_source_pending || !lookupId || !seasonsList.length) return;
   const pending = [];
   const cacheKeys = [];
 
@@ -943,13 +850,10 @@ function hydrateAllSeasonEpisodeDetails(show, tmdbData, seasonDetailsByNumber, l
       }
       const current = state.activeShowRenderContext;
       const currentLookupId = showSeasonLookupId(current?.tmdbData) || lookupId;
-      if (!changed || !state.showModalAllSeasonsExpanded || currentLookupId !== lookupId) return;
+      if (!changed || !state.showModalAllSeasonsExpanded || currentLookupId !== lookupId || current?.seasonDetailsByNumber !== seasonDetailsByNumber) return;
       renderShowModalContent(current?.show || show, {
         ...current,
         activeSeasonNum: state.activeShowModalSeason,
-        tmdbData,
-        seasonDetailsByNumber,
-        loading: false,
         patchExisting: true,
       });
     })
@@ -1032,74 +936,14 @@ export async function ensureAllShowEpisodeDetailsForWatch() {
   return true;
 }
 
-function hydrateUnknownSeasonSummaryDetails(show, tmdbData, seasonDetailsByNumber, loading, seasonsList = []) {
-  const lookupId = showSeasonLookupId(tmdbData);
-  if (loading || !lookupId || !seasonsList.length) return;
-  const pending = [];
-  const cacheKeys = [];
-
-  for (const season of seasonsList) {
-    const seasonNumber = Number(season.season_number);
-    if (!Number.isFinite(seasonNumber) || seasonNumber <= 0) continue;
-    if (Number(season.episode_count || 0) > 0 || seasonDetailsByNumber.has(seasonNumber)) continue;
-
-    const cacheKey = `${lookupId}|${seasonNumber}`;
-    if (_seasonDetailsInflight.has(cacheKey)) continue;
-
-    _seasonDetailsInflight.add(cacheKey);
-    cacheKeys.push(cacheKey);
-    pending.push({ seasonNumber, cacheKey });
-  }
-
-  if (!pending.length) return;
-
-  const results = [];
-  let nextIndex = 0;
-  const worker = async () => {
-    while (nextIndex < pending.length) {
-      const entry = pending[nextIndex++];
-      try {
-        results.push({ seasonNumber: entry.seasonNumber, details: await fetchTmdbSeasonDetails(lookupId, entry.seasonNumber) });
-      } catch (error) {
-        console.error(`Failed to hydrate season ${entry.seasonNumber} summary`, error);
-        results.push({ seasonNumber: entry.seasonNumber, details: null });
-      }
-    }
-  };
-  Promise.all(Array.from({ length: Math.min(SEASON_HYDRATION_CONCURRENCY, pending.length) }, () => worker()))
-    .then(() => {
-      let changed = false;
-      for (const { seasonNumber, details } of results) {
-        if (!details) continue;
-        seasonDetailsByNumber.set(Number(seasonNumber), details);
-        changed = true;
-      }
-      const current = state.activeShowRenderContext;
-      const currentLookupId = showSeasonLookupId(current?.tmdbData) || lookupId;
-      if (!changed || currentLookupId !== lookupId) return;
-      renderShowModalContent(current?.show || show, {
-        ...current,
-        activeSeasonNum: state.activeShowModalSeason,
-        tmdbData,
-        seasonDetailsByNumber,
-        loading: false,
-        patchExisting: true,
-      });
-    })
-    .catch((error) => console.error("Failed to refresh season summaries", error))
-    .finally(() => {
-      for (const cacheKey of cacheKeys) _seasonDetailsInflight.delete(cacheKey);
-    });
-}
-
 function buildShowEpisodeRows(show, seasonsList, seasonDetailsByNumber, resolvedTmdbId = "", tmdbData = null) {
   const watchedMap = watchedEpisodesByKey(show);
   const progressMap = playbackProgressByEpisode(show, resolvedTmdbId);
   const localSeasons = seasonsFromShowRecord(show);
+  let showPoster;
   const showTvdbId = tmdbData?.tvdb_id || tmdbData?.external_ids?.tvdb_id || show.tvdb_id || "";
   const showImdbId = tmdbData?.imdb_id || tmdbData?.external_ids?.imdb_id || show.imdb_id || "";
   const rows = [];
-
   const knownNextEpisodes = new Map();
   for (const ep of [tmdbData?.next_episode_to_air, tmdbData?.last_episode_to_air]) {
     if (ep?.season_number != null && ep?.episode_number != null) {
@@ -1117,7 +961,7 @@ function buildShowEpisodeRows(show, seasonsList, seasonDetailsByNumber, resolved
     const bundledSeasonPoster = season.poster_url || season.cached_poster_url || season.poster?.path || "";
     const fallbackPosterUrl = proxiedArtworkUrl(bundledSeasonPoster, "poster")
       || (!isDemoMode() && /^https?:\/\//i.test(season.poster_path || "") ? season.poster_path : tmdbPoster(season.poster_path))
-      || posterUrlFor(representativeEpisode(localSeasons));
+      || (showPoster ??= posterUrlFor(representativeEpisode(localSeasons)));
     const knownEpNums = new Set();
 
     if (tmdbEpisodes.length) {
@@ -1214,10 +1058,28 @@ function episodeThumbMarkup(episode, hideSpoilers = false) {
     : (isDemoMode() ? "" : safeImageUrl(episode.posterUrl));
   const url = stillUrl || posterUrl;
   if (!url) return `<span class="episode-thumb poster-fallback" aria-hidden="true"></span>`;
-  const onerrorAttr = stillUrl && posterUrl && stillUrl !== posterUrl
-    ? ` onerror="this.onerror=null;this.src=this.dataset.fallback" data-fallback="${escapeAttribute(posterUrl)}"`
+  // No inline onerror: the CSP (script-src 'self') blocks inline handlers. A delegated listener does the fallback.
+  const fallbackAttr = stillUrl && posterUrl && stillUrl !== posterUrl
+    ? ` data-fallback="${escapeAttribute(posterUrl)}"`
     : "";
-  return `<img class="episode-thumb" src="${escapeAttribute(url)}" alt="${escapeAttribute(episode.title)} thumbnail" loading="lazy" decoding="async" referrerpolicy="no-referrer"${onerrorAttr} />`;
+  if (fallbackAttr) installEpisodeThumbFallback();
+  return `<img class="episode-thumb" src="${escapeAttribute(url)}" alt="${escapeAttribute(episode.title)} thumbnail" loading="lazy" decoding="async" referrerpolicy="no-referrer"${fallbackAttr} />`;
+}
+
+let episodeThumbFallbackInstalled = false;
+
+/** Swap a failed episode still for its poster, once. Image error events do not bubble, so listen in the capture phase. */
+function installEpisodeThumbFallback() {
+  if (episodeThumbFallbackInstalled) return;
+  episodeThumbFallbackInstalled = true;
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    const fallback = img.dataset.fallback;
+    if (!fallback || img.dataset.fallbackApplied === "1") return;
+    img.dataset.fallbackApplied = "1";
+    img.src = fallback;
+  }, true);
 }
 
 function episodeReleaseLabel(airDate) {
@@ -1511,7 +1373,7 @@ function renderEpisodeRowHtml(episode, {
     season: episode.seasonNumber,
     episode: episode.episodeNumber,
   });
-  const episodeActionMarkup = episodeIsUnreleased
+  const episodeActionMarkup = watchHistoryLoading ? "" : episodeIsUnreleased
     ? `<span class="unreleased-pill">Not yet released</span>`
     : !episode.watched
       ? episodeBusy || episodeSyncing
@@ -1585,11 +1447,12 @@ function renderSeasonPanelHtml(seasonNumber, seasonRecord, episodeRows, showTitl
     && seasonSummary.watchedInSeason >= seasonSummary.seasonTotal;
   const seasonActionControlsHtml = `
           ${seasonSeerrControls}
+          ${watchHistoryLoading ? "" : `
           ${seasonSummary.watchedInSeason ? `<button class="action-pill" type="button" data-edit-season-date="${seasonNumber}" ${(seasonBusy || seasonRemoving || seasonSyncing) ? "disabled" : ""}>Edit season date</button>` : ""}
           <button class="action-pill" type="button" data-watch-scope="season" data-season-number="${seasonNumber}" ${(seasonEpisodes.length && !seasonBusy && !seasonRemoving && !seasonSyncing) ? "" : "disabled"}
             title="${seasonUnreleased.length ? "Some episodes are unreleased and will require confirmation" : seasonUnwatched.length ? "" : "Re-push this season's watched state to Plex, Emby, Jellyfin & Trakt"}">
             ${seasonSyncing ? "Syncing…" : seasonBusy ? "Saving…" : seasonUnwatched.length || seasonUnreleased.length ? "Mark season watched" : "Resync season"}
-          </button>${seasonUnwatchButtonHtml(seasonEpisodes.filter((episode) => episode.watched).map((episode) => episode.watched.id), seasonNumber, showTitle, seasonBusy || seasonSyncing, seasonRemoving)}`;
+          </button>${seasonUnwatchButtonHtml(seasonEpisodes.filter((episode) => episode.watched).map((episode) => episode.watched.id), seasonNumber, showTitle, seasonBusy || seasonSyncing, seasonRemoving)}`}`;
   return `
     <section class="show-season-block" id="showSeason${seasonNumber}">
       <div class="show-season-head">
@@ -1687,12 +1550,12 @@ export function renderShowModalContent(show, {
     : "";
   const progressPercent = Math.max(0, Math.min(100, Math.round((watchedCount / totalCount) * 100)));
   const showRemoving = watchedRows.some((episode) => episode.watched && state.savingUnwatchIds.has(episode.watched.id));
-  const watchProgressLabel = showRemoving ? "Removing…" : `${watchedCount} of ${totalCount} episodes watched${watchHistoryLabel}`;
+  const watchProgressLabel = watchHistoryLoading ? "Checking watch history…" : showRemoving ? "Removing…" : `${watchedCount} of ${totalCount} episodes watched${watchHistoryLabel}`;
   const representative = representativeEpisode(seasonsMap);
   const backdropUrl = proxiedArtworkUrl(show.backdrop_url, "backdrop") || tmdbData?.cached_backdrop_url || tmdbImage(tmdbData?.backdrop_path, "original");
   const showPosterUrl = show.show_poster_url || show.canonical_poster_url || "";
   const posterUrl = posterUrlFor({ ...show, poster_url: showPosterUrl, prefer_raw_poster: true, prefer_show_poster: true })
-    || proxiedArtworkUrl(tmdbData?.cached_poster_url, "poster")
+    || proxiedArtworkUrl(tmdbData?.cached_poster_url || tmdbData?.tvdb_poster_url, "poster")
     || tmdbPoster(tmdbData?.poster_path, tmdbData?.id, "tv")
     || posterUrlFor(representative)
     || posterUrlFor(show);
@@ -1747,7 +1610,7 @@ export function renderShowModalContent(show, {
 
   state.showModalEpisodes = episodeRows;
   state.showModalEpisodeIndex = new Map(episodeRows.map((episode) => [episode.key, episode]));
-  state.activeShowRenderContext = { show, activeSeasonNum, selectLatestSeason, renderToken: currentMediaRenderToken(), tmdbData, seasonDetailsByNumber, loading, watchHistoryLoading, imdbPillHtml };
+  state.activeShowRenderContext = { show, activeSeasonNum, selectLatestSeason, renderToken: currentMediaRenderToken(), tmdbData, seasonDetailsByNumber, loading, watchHistoryLoading, tmdbOnly, imdbPillHtml };
 
   const allSeasonsExpanded = state.showModalAllSeasonsExpanded;
   const selectedSeasonRecord = selectedSeason == null
@@ -1768,7 +1631,7 @@ export function renderShowModalContent(show, {
   // the show has episodes outside the active season, so keep the show-wide
   // action available until the full episode set has been hydrated.
   const hasPotentialUnwatchedEpisodes = unwatchedRows.length > 0 || unreleasedRows.length > 0 || watchedCount < metadataEpisodeCount;
-  const canStartShowWatch = episodeRows.length > 0 || metadataEpisodeCount > 0;
+  const canStartShowWatch = !watchHistoryLoading && (episodeRows.length > 0 || metadataEpisodeCount > 0);
   const hideSpoilers = state.hideEpisodeSpoilers;
 
   setMediaInfoContext({
@@ -1800,7 +1663,6 @@ export function renderShowModalContent(show, {
   } else {
     hydrateMissingSeasonDetails(show, selectedSeasonNumber, tmdbData, seasonDetailsByNumber, loading);
   }
-  hydrateUnknownSeasonSummaryDetails(show, tmdbData, seasonDetailsByNumber, loading, seasonsList);
 
   // Season poster thumbnail in each row: a poster saved in Edit Images wins, then
   // TMDB's season poster; Specials fall back to the series poster.
@@ -1914,7 +1776,7 @@ export function renderShowModalContent(show, {
           ${checkIcon}
           <span>${showSyncing ? "Syncing…" : isShowBusy ? "Saving..." : "Mark watched"}</span>
         </button>` : ""}
-      ${showUnwatchButtonHtml(watchedRows.map((episode) => episode.watched.id), showTitle, isShowBusy || showSyncing, showRemoving)}
+      ${watchHistoryLoading ? "" : showUnwatchButtonHtml(watchedRows.map((episode) => episode.watched.id), showTitle, isShowBusy || showSyncing, showRemoving)}
       ${mediaForceSyncActionHtml({
         type: "show",
         title: showTitle,
@@ -1974,7 +1836,7 @@ export function renderShowModalContent(show, {
               <section class="progress-section" style="border: 0; padding-top: 0; margin-top: 0.5rem; width: 100%;">
                 <div class="progress-label-row">
                   <span>${watchProgressLabel}</span>
-                  <span>${progressPercent}% complete</span>
+                  ${watchHistoryLoading ? "" : `<span>${progressPercent}% complete</span>`}
                 </div>
                 <div class="progress-bar-track">
                   <div class="progress-bar-fill" style="width: ${progressPercent}%;"></div>
@@ -1999,7 +1861,7 @@ export function renderShowModalContent(show, {
   if (patchExisting) patchShowModalDom(root, modalMarkup);
   else root.innerHTML = modalMarkup;
   positionSeasonDetails(root);
-  if (!loading && !watchHistoryLoading && !tmdbOnly) markDetailPrimaryReady("show");
+  if (!loading && !watchHistoryLoading) markDetailPrimaryReady("show");
   // A season named in the URL on navigation (path segment or #seasonN hash)
   // scrolls into view once, here - not via the click handler, since no click
   // happened. The flag is consumed and cleared immediately so a later
@@ -2182,7 +2044,7 @@ function episodeIsUnreleasedForWatchControl(episode) {
 export function syncShowModalWatchActionControls() {
   const current = state.activeShowRenderContext;
   const root = mediaDetailRoot();
-  if (!current?.show || !root) return false;
+  if (!current?.show || !root || current.watchHistoryLoading) return false;
   const actionRoot = typeof document?.getElementById === "function"
     ? document.getElementById("mediaDetailActions") || root
     : root;
@@ -2645,41 +2507,17 @@ async function hydrateImmersiveShowModal(showKey, activeSeasonNum, requestToken)
     console.error("Failed to load show watch history", error);
     return null;
   });
-  const tmdbData = await fetchTmdbDetails("tv", show.tmdb_id, show.title, tmdbLookupIdsFromShow(show), { immediate: true });
+  const ids = tmdbLookupIdsFromShow(show);
+  const tmdbData = await fetchPageMetadata("tv", show.tmdb_id, show.title, ids);
   if (!stillCurrent()) return;
-  if (tmdbData?.id) state.activeShowTmdbId = String(tmdbData.id);
-
-  // Paint now. Season episodes hydrate themselves through
-  // hydrateMissingSeasonDetails, and the IMDb pill is folded in below, so
-  // neither has to hold up the first complete render.
-  const seasonDetailsByNumber = new Map();
-  renderShowModalContent(show, {
-    activeSeasonNum: state.activeShowModalSeason,
-    tmdbData,
-    seasonDetailsByNumber,
-    loading: true,
-    watchHistoryLoading: true,
-    imdbPillHtml: "",
-    patchExisting: Boolean(mediaDetailRoot().querySelector(".media-detail-page")),
-  });
-
-  const [detailedShow, imdbPillHtml] = await Promise.all([
-    detailPromise,
-    fetchShowImdbPillHtml(show, tmdbData, stillCurrent),
-  ]);
-  if (!stillCurrent()) return;
-  const current = state.activeShowRenderContext;
-  const hydratedShow = mergeShowWithLoadedHistory(detailedShow || current?.show || show);
-  renderShowModalContent(hydratedShow, {
-    ...(current || {}),
-    activeSeasonNum: state.activeShowModalSeason,
-    tmdbData,
-    seasonDetailsByNumber: current?.seasonDetailsByNumber || seasonDetailsByNumber,
-    loading: false,
-    watchHistoryLoading: false,
-    imdbPillHtml: imdbPillHtml || "",
-    patchExisting: true,
-  });
+  if (tmdbData) {
+    await renderShowDetailFromMetadata(tmdbData, currentMediaRenderToken(), detailPromise, [show.tmdb_id, show.title, ids]);
+  } else {
+    const detailedShow = await detailPromise;
+    if (stillCurrent()) renderShowModalContent(detailedShow || show, {
+      activeSeasonNum: state.activeShowModalSeason, patchExisting: true,
+    });
+  }
 }
 
 export async function renderImmersiveShowModal(showKey, activeSeasonNum = null, activeEpisodeNum = null, historyId = "") {
@@ -2847,13 +2685,7 @@ export async function renderImmersiveShowModal(showKey, activeSeasonNum = null, 
         console.error("Failed to load title-only show detail", error);
         return null;
       });
-      const titleMetadata = await fetchTmdbDetails(
-        "tv",
-        "",
-        title,
-        tmdbLookupIdsFromShow(show),
-        { immediate: true },
-      ).catch((error) => {
+      const titleMetadata = await fetchPageMetadata("tv", "", title, tmdbLookupIdsFromShow(show)).catch((error) => {
         console.error("Failed to resolve title-only show metadata", error);
         return null;
       });
@@ -2866,7 +2698,7 @@ export async function renderImmersiveShowModal(showKey, activeSeasonNum = null, 
           activeEpisodeNum ?? state.activeShowModalEpisode,
           titleMetadata.external_ids?.tvdb_id,
         );
-        await renderShowDetailFromMetadata(titleMetadata, renderToken, localDetailPromise);
+        await renderShowDetailFromMetadata(titleMetadata, renderToken, localDetailPromise, ["", title, tmdbLookupIdsFromShow(show)]);
         return;
       }
     }

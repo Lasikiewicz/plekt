@@ -441,8 +441,9 @@ function evaluateReadbackAgainstAction(readback, {
   if (action === "watched") {
     const samePlaySecond = readback.lastPlayedAtMs !== null && sourceTimestampMs !== null
       && Math.floor(readback.lastPlayedAtMs / 1000) === Math.floor(sourceTimestampMs / 1000);
-    if (readback.played && (readback.verifiedOccurrence || samePlaySecond || (manualFlagOnly && !eventNewer))) {
-      return { verdict: "confirmed", detail: "readback_played_true" };
+    const dateApplied = readback.verifiedOccurrence === true || samePlaySecond;
+    if (readback.played && (dateApplied || (manualFlagOnly && !eventNewer))) {
+      return { verdict: "confirmed", detail: "readback_played_true", dateApplied };
     }
     const obsUnwatchedNewer = Boolean(
       existingObservation && !existingObservation.played
@@ -583,6 +584,7 @@ async function resolveOpenUncertainDelivery({ openUncertain, ctx, creds, target,
         shortCircuit: true,
         result: {
           platform: "silo", status: "ok", verifiedByReadback: true, skippedDuplicateSend: true,
+          ...(openUncertain.action === "watched" ? { dateApplied: evalRes.dateApplied === true } : {}),
           itemId: checkContentId, deliveryId: openUncertain.id, readback: "confirmed",
           ...(openUncertain.action === "progress" ? { positionMs: Math.round((toFiniteNumber(openUncertain.positionSeconds) ?? 0) * 1000) } : {}),
         },
@@ -715,6 +717,7 @@ async function sendAndVerifyDelivery({
     if (evalRes.verdict === "confirmed") {
       return {
         platform: "silo", status: "ok", itemId: target.contentId, deliveryId: delivery.id, readback: "confirmed", httpStatus,
+        ...(action === "watched" ? { dateApplied: evalRes.dateApplied === true } : {}),
         ...(usedNativeFallback ? { via: "rest_api" } : {}),
         ...(action === "progress" ? { positionMs: Math.round(Math.max(0, targetPositionSeconds) * 1000) } : {}),
       };
@@ -954,6 +957,7 @@ async function executeSiloWriteback({ action, media = {}, positionMs = 0, durati
       if (evalRes.verdict === "confirmed") {
         return {
           platform: "silo", status: "ok", via: "rest_api", itemId: target.contentId, readback: "confirmed",
+          ...(action === "watched" ? { dateApplied: evalRes.dateApplied === true } : {}),
           ...(action === "progress" ? { positionMs: Math.round(Math.max(0, targetPositionSeconds) * 1000) } : {}),
         };
       }

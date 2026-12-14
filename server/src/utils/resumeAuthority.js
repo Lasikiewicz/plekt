@@ -41,6 +41,32 @@ export function resumeProgressBlockedByPlaystate(playstate = null, resumeUpdated
   return "";
 }
 
+// Newest-wins for resume positions (step 8, decisions entry pending): a counted partial
+// beats a watched mark only on exact playback evidence, both clocks newer, and above the floor.
+export const PARTIAL_MIN_MS = 60000;
+export const PARTIAL_MIN_PERCENT = 2;
+
+export function partialIsCountable({ positionMs = 0, durationMs = 0 } = {}) {
+  const position = Number(positionMs || 0);
+  const duration = Number(durationMs || 0);
+  if (!(duration > 0)) return false;
+  return position >= PARTIAL_MIN_MS && position >= duration * (PARTIAL_MIN_PERCENT / 100);
+}
+
+// Returns { wins, reason }. Ties and missing timestamps keep the watched mark.
+export function partialWinsOverWatched(playstate = null, partial = {}) {
+  if (String(playstate?.state || "").toLowerCase() !== "watched") return { wins: false, reason: "not watched" };
+  if (partial.railSeed) return { wins: false, reason: "rail seed" };
+  if (partial.playedFlagOnly || !partial.exactEvidence) return { wins: false, reason: "no playback evidence" };
+  if (!partialIsCountable(partial)) return { wins: false, reason: "below floor" };
+  const watchedAt = Number(playstate.updated_at || 0);
+  const sourceAt = Number(partial.sourceAt || 0);
+  const receivedAt = Number(partial.receivedAt || 0);
+  if (!(watchedAt > 0) || !(sourceAt > 0) || !(receivedAt > 0)) return { wins: false, reason: "missing timestamp" };
+  if (sourceAt <= watchedAt || receivedAt <= watchedAt) return { wins: false, reason: "watched is newer" };
+  return { wins: true, reason: "newer partial" };
+}
+
 export function playstateBlocksStoredResumeProgress(playstate = null, existingProgress = null) {
   if (!existingProgress) return false;
   return Boolean(resumeProgressBlockedByPlaystate(playstate, existingProgress.updated_at));

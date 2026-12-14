@@ -315,6 +315,7 @@ remain cache-only.
 
 | Endpoint | Backing |
 | --- | --- |
+| `GET /api/media-detail-core` | Stored core metadata for a movie or show, with the movie's local watch history and an explicit pending flag when identity resolution is needed. `provider=true` allows a cold provider lookup. Full enrichment keeps using the existing details endpoint. |
 | `GET /api/tmdb-details` (alias `media-details`) | `getTmdbDetails` - merged movie/TV details |
 | `POST /api/tmdb-details-batch` | Batched details for explorer prefetch (bounded worker pool; items may set `light: true` to skip next-airing/artwork enrichment on cold fetches - light-cached rows are refetched in full by detail pages) |
 | `GET /api/tmdb-season` | Season episode list (TVDB-backed for TV). Takes `tmdbId` or, for series that only exist on TVDB, `tvdbId` |

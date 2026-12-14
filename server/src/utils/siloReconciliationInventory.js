@@ -1,0 +1,128 @@
+import { fetchSiloPaged } from "./siloClient.js";
+import { normalizeProviderIds } from "./parsers.js";
+import { fetchSiloCatalogItemDetail } from "./siloSyncClient.js";
+import { runWithConcurrency } from "./concurrency.js";
+import { fetchWithTimeout } from "./outbound.js";
+import { createSiloScanPacer } from "./siloScanPacer.js";
+
+const number = (value) => value !== null && value !== undefined && value !== "" && Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+const idOf = (item) => String(item?.content_id ?? item?.contentId ?? item?.id ?? "").trim();
+// Silo content IDs such as movie-tmdb-1108427 or episode-tvdb-73871-1-1 embed the
+// external ID. Used only when the item has no explicit ID fields; local-* IDs
+// carry none and stay ID-less (fail closed).
+function idsFromContentId(item) {
+  const match = /^(?:movie|series|episode)-(imdb|tmdb|tvdb)-([A-Za-z0-9]+)/i.exec(idOf(item));
+  return match ? { [match[1].toLowerCase()]: match[2] } : {};
+}
+const idsOf = (item) => {
+  const ids = item?.provider_ids || item?.providerIds || {};
+  const values = { imdb: item?.imdb_id || item?.imdbId || ids.imdb || ids.Imdb, tmdb: item?.tmdb_id || item?.tmdbId || ids.tmdb || ids.Tmdb, tvdb: item?.tvdb_id || item?.tvdbId || ids.tvdb || ids.Tvdb };
+  const explicit = Object.fromEntries(Object.entries(values).filter(([, value]) => value != null && value !== ""));
+  return normalizeProviderIds(Object.keys(explicit).length ? explicit : idsFromContentId(item));
+};
+
+function normalizeItem(item, media) {
+  const itemId = idOf(item);
+  const state = item?.user_state || item?.userState || item?.user_data || item?.userData || {};
+  const played = state.played ?? item?.played;
+  if (!itemId || typeof played !== "boolean") throw new Error("Silo item is missing an explicit watched state or ID");
+  const positionMs = number(state.position_ms ?? state.positionMs);
+  const updatedAt = state.progress_updated_at ?? state.progressUpdatedAt;
+  const timestamp = updatedAt ? Date.parse(updatedAt) : NaN;
+  const lastPlayed = Date.parse(state.last_played_at ?? state.lastPlayedAt ?? "");
+  const copies = (Array.isArray(item?.versions) ? item.versions : []).map((v) => String(v?.file_id ?? v?.fileId ?? "")).filter(Boolean);
+  return { itemId, media, played, copies: copies.length ? copies : [itemId], lastPlayedAt: Number.isFinite(lastPlayed) ? lastPlayed : null, releaseDate: item.release_date || item.releaseDate || item.premiere_date || item.air_date || null, ...(positionMs !== null && Number.isFinite(timestamp) ? { progress: { positionMs, updatedAt: timestamp } } : {}) };
+}
+
+// Silo exposes per-library catalogs and per-series seasons/episodes rather
+// than separate watched and unwatched feeds. Scan each path to exhaustion once
+// and split that single result so the two halves describe the same snapshot.
+// The season episode list carries no per-episode played state, so each episode
+// is read from /api/v2/catalog/items/{content_id} (user_state.played), the same
+// per-item endpoint the sync client uses. Season and series counts are used
+// only as a consistency check, never as the source of an episode's state.
+export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, fetchDetail = fetchSiloCatalogItemDetail, detailConcurrency = 2 } = {}) {
+  const scans = new WeakMap();
+  async function scan(connection, options) {
+    const cfg = connection.config || {};
+    const profileId = String(cfg.profileId || cfg.userId || cfg.remoteUserId || "").trim();
+    const apiKey = cfg.apiKey || cfg.credential || "";
+    if (!profileId || !cfg.baseUrl || !apiKey) throw new Error("Silo connection is missing its profile or credentials");
+    const items = [];
+    // One pacer per scan: every Silo request below (pages and item details) shares it.
+    const pacedFetch = createSiloScanPacer().wrap(options.fetchImpl || fetchWithTimeout);
+    // Per-item detail reads are the slow part of a Silo scan: persist each one so a
+    // restart replays the stored detail instead of reading the item again.
+    const detailOf = async (contentId, libraryId) => {
+      const stored = options.resumePage ? await options.resumePage({ libraryId, detail: contentId }) : null;
+      const detail = stored || await fetchDetail({ baseUrl: cfg.baseUrl, apiKey, profileId, contentId, fetchImpl: pacedFetch });
+      if (options.onPage && detail?.item && !detail.notFound) await options.onPage({ libraryId, detail: contentId, raw: detail, count: 1, replayed: Boolean(stored) });
+      return detail;
+    };
+    const read = async (path, libraryId, query = {}) => {
+      if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
+      const page = await fetchPaged(cfg.baseUrl, apiKey, { path, profileId, query, isCancelled: options.isCancelled, strictResponse: true, fetchImpl: pacedFetch, onPage: options.onPage ? (p) => options.onPage({ ...p, libraryId, path }) : undefined,
+        resumePage: options.resumePage ? (p) => options.resumePage({ ...p, libraryId, path }) : undefined });
+      if (!Array.isArray(page?.items) || page.nextCursor) throw new Error("Silo inventory is incomplete");
+      return page.items;
+    };
+    for (const libraryId of options.libraryIds) {
+      const catalog = await read("/api/v2/catalog", libraryId, { library_id: libraryId, limit: 200 });
+      for (const item of catalog) {
+        const type = String(item?.type ?? item?.kind ?? item?.media_type ?? "").toLowerCase();
+        if (type === "movie" || type === "movies") {
+          if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
+          // Per-copy file IDs only exist on the item detail (versions[].file_id).
+          const detail = await detailOf(idOf(item), libraryId);
+          if (!detail?.item || detail.notFound) throw new Error("Silo movie versions could not be read");
+          items.push(normalizeItem({ ...item, versions: detail.item.versions }, { type: "movie", title: String(item.title || item.name || ""), ids: idsOf(item), idScope: "series" }));
+          continue;
+        }
+        if (!["series", "show", "tv", "tvshow"].includes(type)) throw new Error("Silo catalog contains an unsupported item type");
+        const seriesId = idOf(item);
+        if (!seriesId) throw new Error("Silo series is missing its ID");
+        let seriesWatched = 0;
+        const seasons = await read(`/api/v2/catalog/series/${encodeURIComponent(seriesId)}/seasons`, libraryId);
+        for (const season of seasons) {
+          const seasonNumber = number(season?.season_number ?? season?.seasonNumber ?? season?.number) ?? ((season?.is_specials || season?.isSpecials) ? 0 : null);
+          if (seasonNumber === null) throw new Error("Silo season is missing its number");
+          const episodes = await read(`/api/v2/catalog/series/${encodeURIComponent(seriesId)}/seasons/${seasonNumber}/episodes`, libraryId);
+          const details = new Array(episodes.length);
+          await runWithConcurrency(episodes, async (episode, index) => {
+            if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
+            const hasState = (episode?.user_state || episode?.userState || episode?.user_data || episode?.userData || {}).played !== undefined || typeof episode?.played === "boolean";
+            if (hasState) { details[index] = episode; return; }
+            const detail = await detailOf(idOf(episode), libraryId);
+            if (!detail?.item || detail.notFound) throw new Error("Silo episode state could not be read");
+            details[index] = { ...episode, user_state: detail.item.user_state ?? detail.item.userState, versions: detail.item.versions };
+          }, detailConcurrency);
+          const seasonStart = items.length;
+          for (const [index, episode] of episodes.entries()) {
+            const episodeNumber = number(episode?.episode_number ?? episode?.episodeNumber ?? episode?.episode);
+            if (episodeNumber === null) throw new Error("Silo episode is missing its number");
+            items.push(normalizeItem(details[index], { type: "episode", title: String(item.title || item.name || ""), season: seasonNumber, episode: episodeNumber, ids: idsOf(item), idScope: "series" }));
+          }
+          const seasonCounts = season?.user_data ?? season?.userData;
+          const seasonWatched = number(seasonCounts?.watched_count ?? seasonCounts?.watchedCount);
+          const playedCount = items.slice(seasonStart).filter((entry) => entry.played).length;
+          if (seasonWatched !== null) {
+            if (seasonWatched !== playedCount) throw new Error("Silo episode states disagree with the season watched count");
+          }
+          seriesWatched += playedCount;
+        }
+        const seriesCounts = item?.user_state ?? item?.userState;
+        const expectedSeries = number(seriesCounts?.watched_count ?? seriesCounts?.watchedCount);
+        if (expectedSeries !== null && expectedSeries !== seriesWatched) throw new Error("Silo episode states disagree with the series watched count");
+      }
+    }
+    return items;
+  }
+  return {
+    // A scan only resolves when strict pagination, per-item state and the season/series
+    // watched-count cross-checks all passed; any failure rejects instead.
+    verifiesCompleteness: true,
+    fetchPlayed: async (connection, options) => { const pending = scan(connection, options); scans.set(connection, pending); return (await pending).filter((item) => item.played); },
+    fetchUnplayed: async (connection) => { const pending = scans.get(connection); if (!pending) throw new Error("Silo inventory scan not started"); scans.delete(connection); return (await pending).filter((item) => !item.played); },
+    normalize: async (item) => ({ itemId: item.itemId, media: item.media, copies: item.copies?.length ? item.copies : [item.itemId], lastPlayedAt: item.lastPlayedAt ?? null, releaseDate: item.releaseDate ?? null, ...(item.progress ? { progress: item.progress } : {}) }),
+  };
+}

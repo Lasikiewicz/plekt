@@ -1,5 +1,5 @@
 import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.0";
-import { state, elements } from "./state.js?v=2.5.0.1.0";
+import { currentTenantCacheKey, state, elements } from "./state.js?v=2.5.0.1.0";
 import { escapeHtml, escapeAttribute, tvShowTmdbHref } from "./utils.js?v=2.5.0.1.0";
 import { posterMarkup, hydratePosters } from "./images.js?v=2.5.0.1.0";
 
@@ -31,6 +31,12 @@ const UPCOMING_ANCHOR_FILL_PASSES = 6;
 let upcomingSearchTimer = undefined;
 let upcomingSearchRequestId = 0;
 const upcomingBackgroundLoads = new Map();
+const upcomingMonthChecked = new Map();
+const UPCOMING_RECHECK_DELAYS = [1500, 2500, 4000, 8000, 12000, 15000, 20000];
+const UPCOMING_CLIENT_FRESH_MS = 5 * 60 * 1000;
+let upcomingScope = "";
+let upcomingHistoryRevision = 0;
+let upcomingAnchorRevision = 0;
 // Selector of the element that must stay pinned to the top of the viewport
 // across re-renders. Set while opening the page or jumping to a month, so the
 // anchor survives the re-render that lands when episode data arrives.
@@ -375,6 +381,7 @@ function fillBelowAnchor() {
 }
 
 async function anchorTo(selector, { revalidateMonth = "" } = {}) {
+  const revision = ++upcomingAnchorRevision;
   pendingAnchorSelector = selector;
   renderUpcoming();
   // The title normally tracks scrolling, but nothing has scrolled yet - name
@@ -388,6 +395,7 @@ async function anchorTo(selector, { revalidateMonth = "" } = {}) {
   } catch (error) {
     _cb.setMessage?.(error.message, "error");
   }
+  if (revision !== upcomingAnchorRevision) return;
   applyPendingAnchor();
   pendingAnchorSelector = "";
   // Scroll events are delivered asynchronously, so the ones this jump just
@@ -470,13 +478,8 @@ function extendRangeForScrollPosition() {
   const distanceFromBottom = root.scrollHeight - root.scrollTop - root.clientHeight;
 
   if (root.scrollTop < UPCOMING_EXTEND_THRESHOLD_PX) {
-    const previousHeight = root.scrollHeight;
-    const previousTop = root.scrollTop;
     if (!extendRangePast()) return;
     renderUpcoming();
-    // Prepending a month pushes everything down; offset the scroll position by
-    // the height that was inserted so the view stays where the user left it.
-    root.scrollTop = previousTop + (root.scrollHeight - previousHeight);
     syncVisibleMonthTitle();
   } else if (distanceFromBottom < UPCOMING_EXTEND_THRESHOLD_PX) {
     if (!extendRangeFuture()) return;
@@ -517,59 +520,84 @@ function syncVisibleMonthTitle() {
   elements.upcomingMonthTitle.textContent = monthTitle(visibleMonth);
 }
 
-// `revalidateMonth` refetches a single month even when it is already held in
-// client state, and asks the server to refresh that month in the background.
-// Only the current month is worth revalidating on open - doing it for the whole
-// range would turn every page visit into a burst of requests.
+function activeUpcomingScope() {
+  return state.token ? `${window.location.origin}|${currentTenantCacheKey()}|${state.token}|${upcomingHistoryRevision}` : "";
+}
+
+function syncUpcomingScope() {
+  const scope = activeUpcomingScope();
+  if (scope !== upcomingScope) {
+    upcomingScope = scope;
+    state.upcomingByMonth.clear();
+    upcomingBackgroundLoads.clear();
+    upcomingMonthChecked.clear();
+    upcomingSearchRequestId += 1;
+    state.upcomingSearchLoading = false;
+  }
+  return scope;
+}
+
+export function refreshUpcomingHistory() {
+  upcomingHistoryRevision += 1;
+  syncUpcomingScope();
+  if (state.activeView !== "upcoming") return;
+  renderUpcoming();
+  if (shouldLoadSearchWindow()) scheduleUpcomingSearchWindow();
+  else loadUpcoming().catch((error) => _cb.setMessage?.(error.message, "error"));
+}
+
 export async function loadUpcoming({ revalidateMonth = "" } = {}) {
   ensureUpcomingRange();
-  if (state.upcomingLoadingMonth) return;
-
-  let staleMonth = revalidateMonth;
-  // The range can grow while a fetch is in flight, so keep going until every
-  // month currently on screen has data.
-  for (;;) {
-    const monthsToFetch = monthKeysInRange(state.upcomingRangeStart, state.upcomingRangeEnd)
-      .filter((m) => m === staleMonth || !state.upcomingByMonth.has(m));
-    if (!monthsToFetch.length) break;
-
-    state.upcomingLoadingMonth = monthsToFetch[0];
-    renderUpcoming();
-    try {
-      // Fetched in parallel and rendered as each month lands, so the calendar
-      // fills in as soon as the server answers instead of after the slowest
-      // month in the batch.
-      await Promise.all(monthsToFetch.map(async (month) => {
-        // The current month is revalidated server-side in the background: the
-        // response is the cached month, and the rebuild happens behind it.
-        const query = month === staleMonth ? "&revalidate=1" : "";
-        const response = await fetch(`/api/upcoming?month=${encodeURIComponent(month)}${query}`, { headers: authHeaders() });
-        if (!response.ok) throw new Error("Failed to load upcoming episodes");
-        const payload = await response.json();
-        state.upcomingByMonth.set(month, Array.isArray(payload.episodes) ? payload.episodes : []);
-        renderUpcoming();
-      }));
-    } finally {
-      state.upcomingLoadingMonth = "";
-      renderUpcoming();
-    }
-    staleMonth = "";
+  const scope = syncUpcomingScope();
+  if (!scope) return;
+  const foreground = revalidateMonth || activeMonth();
+  const months = monthKeysInRange(state.upcomingRangeStart, state.upcomingRangeEnd);
+  const background = months.filter((month) => month !== foreground && !hasFreshUpcomingMonth(month));
+  try {
+    await fetchUpcomingMonth(foreground, { revalidate: Boolean(revalidateMonth) });
+  } finally {
+    // Give the visible month's render a frame before issuing adjacent requests.
+    window.requestAnimationFrame(() => {
+      if (scope !== activeUpcomingScope() || state.activeView !== "upcoming") return;
+      for (const month of background) fetchUpcomingMonth(month).catch((error) => _cb.setMessage?.(error.message, "error"));
+    });
   }
 }
 
-async function fetchUpcomingMonth(month) {
-  if (state.upcomingByMonth.has(month)) return;
+function shouldRecheckMonth(month, scope) {
+  if (scope !== activeUpcomingScope() || state.activeView !== "upcoming") return false;
+  return (month >= state.upcomingRangeStart && month <= state.upcomingRangeEnd)
+    || (shouldLoadSearchWindow() && searchWindowMonths(activeMonth()).includes(month));
+}
+
+function hasFreshUpcomingMonth(month) {
+  return state.upcomingByMonth.has(month) && Date.now() - (upcomingMonthChecked.get(month) || 0) < UPCOMING_CLIENT_FRESH_MS;
+}
+
+async function fetchUpcomingMonth(month, { revalidate = false, attempt = -1 } = {}) {
+  const scope = syncUpcomingScope();
+  if (!scope || (!revalidate && attempt < 0 && hasFreshUpcomingMonth(month))) return;
   if (upcomingBackgroundLoads.has(month)) return upcomingBackgroundLoads.get(month);
-  const promise = fetch(`/api/upcoming?month=${encodeURIComponent(month)}`, { headers: authHeaders() })
+  const query = revalidate ? "&revalidate=1" : "";
+  const promise = fetch(`/api/upcoming?month=${encodeURIComponent(month)}&stored=1${query}`, { headers: authHeaders() })
     .then((response) => {
       if (!response.ok) throw new Error("Failed to load upcoming episodes");
       return response.json();
     })
     .then((payload) => {
+      if (scope !== activeUpcomingScope()) return;
       state.upcomingByMonth.set(month, Array.isArray(payload.episodes) ? payload.episodes : []);
+      upcomingMonthChecked.set(month, Date.now());
+      if (state.activeView === "upcoming") renderUpcoming();
+      const nextAttempt = attempt + 1;
+      if (payload.pending && nextAttempt < UPCOMING_RECHECK_DELAYS.length) {
+        window.setTimeout(() => {
+          if (shouldRecheckMonth(month, scope)) fetchUpcomingMonth(month, { attempt: nextAttempt }).catch(() => {});
+        }, UPCOMING_RECHECK_DELAYS[nextAttempt]);
+      }
     })
     .finally(() => {
-      upcomingBackgroundLoads.delete(month);
+      if (upcomingBackgroundLoads.get(month) === promise) upcomingBackgroundLoads.delete(month);
     });
   upcomingBackgroundLoads.set(month, promise);
   return promise;
@@ -600,10 +628,11 @@ function scheduleUpcomingSearchWindow() {
 }
 
 async function loadUpcomingSearchWindow() {
+  if (!syncUpcomingScope()) return;
   const requestId = upcomingSearchRequestId + 1;
   upcomingSearchRequestId = requestId;
   const months = searchWindowMonths(activeMonth());
-  const missingMonths = months.filter((month) => !state.upcomingByMonth.has(month));
+  const missingMonths = months.filter((month) => !hasFreshUpcomingMonth(month));
   if (!missingMonths.length) {
     state.upcomingSearchLoading = false;
     renderUpcoming();
@@ -787,6 +816,14 @@ function renderMonthGridView() {
 
   const root = scrollContainerEl();
   const previousTop = root ? root.scrollTop : 0;
+  const mobile = window.matchMedia("(max-width: 760px)").matches;
+  const anchorAttribute = mobile ? "data-day" : "data-week";
+  const viewportTop = document.querySelector(".page-topbar")?.getBoundingClientRect().bottom || root?.getBoundingClientRect().top || 0;
+  const anchor = root && !pendingAnchorSelector && [...container.querySelectorAll(`[${anchorAttribute}]`)]
+    .find((entry) => entry.getBoundingClientRect().bottom > viewportTop);
+  const anchorTop = anchor && anchor.getBoundingClientRect().top;
+  const anchorSelector = anchor && `[${anchorAttribute}="${anchor.getAttribute(anchorAttribute)}"]`;
+  const anchorMonth = anchor && !mobile ? `[data-month="${anchor.dataset.month}"]` : "";
 
   container.innerHTML = blocks.join("");
 
@@ -794,7 +831,11 @@ function renderMonthGridView() {
   // collapses its scroll position. Every render that is not about to reposition
   // deliberately has to put it back, or a background month load drops the user
   // back at the top of the range.
-  if (root && !pendingAnchorSelector && root.scrollTop !== previousTop) root.scrollTop = previousTop;
+  if (root && !pendingAnchorSelector) {
+    root.scrollTop = previousTop;
+    const replacement = anchorSelector && container.querySelector(anchorSelector + anchorMonth);
+    if (replacement) root.scrollTop += replacement.getBoundingClientRect().top - anchorTop;
+  }
 
   hydratePosters(container);
   applyPendingAnchor();
@@ -854,6 +895,7 @@ function renderSearchResultsView(searchQuery) {
 }
 
 export function renderUpcoming() {
+  syncUpcomingScope();
   if (elements.upcomingSearchInput && elements.upcomingSearchInput.value !== state.upcomingSearch) {
     elements.upcomingSearchInput.value = state.upcomingSearch || "";
   }

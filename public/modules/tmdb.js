@@ -146,6 +146,47 @@ export async function fetchTmdbDetails(mediaType, tmdbId, title, ids = {}, { lig
   return promise;
 }
 
+export async function fetchMediaPageCore(mediaType, tmdbId, title, ids = {}, { provider = true } = {}) {
+  const params = new URLSearchParams({ mediaType });
+  for (const [key, value] of Object.entries({ tmdbId, title, ...normalizeTmdbLookupIds(ids) })) {
+    if (value) params.set(key, String(value));
+  }
+  if (provider) params.set("provider", "true");
+  try {
+    const response = await fetch(`/api/media-detail-core?${params}`, { headers: authHeaders(), cache: "no-store" });
+    const body = await response.json();
+    if (response.ok) return body;
+    if (response.status === 404 && body?.error !== "Not found") return { details: null, watchPending: true };
+  } catch { /* The individual detail APIs remain usable if the fast read fails. */ }
+  return null;
+}
+
+export async function fetchPageMetadata(mediaType, tmdbId, title, ids = {}) {
+  const core = await fetchMediaPageCore(mediaType, tmdbId, title, ids);
+  return core ? core.details : fetchTmdbDetails(mediaType, tmdbId, title, ids, { immediate: true });
+}
+
+export async function enrichPageMetadata(details, mediaType, tmdbId, title, ids = {}) {
+  if (!details) return null;
+  if (details.details_light) return fetchTmdbDetails(mediaType, tmdbId, title, ids, { immediate: true });
+  if (details.anidb || state.savedConfig?.metadata?.anidbEnabled !== true) return null;
+  const request = { mediaType, tmdbId, ...normalizeTmdbLookupIds(ids) };
+  const [enriched] = await enrichAnidbDetails([request], [details]);
+  return enriched === details ? null : enriched;
+}
+
+export function mediaPageCardMetadata(mediaType, tmdbId) {
+  if (!tmdbId) return null;
+  const id = String(tmdbId);
+  const card = (state.searchResults || []).find((item) => item.mediaType === mediaType && !item.isLocal && String(item.id) === id);
+  if (card) return { id, title: card.title, name: card.title, overview: card.overview, cached_poster_url: card.poster };
+  for (const feed of Object.values(state.discoverFeeds || {})) {
+    const item = feed?.results?.find((candidate) => candidate.media_type === mediaType && String(candidate.tmdb_id || candidate.id) === id);
+    if (item) return { ...item, id };
+  }
+  return null;
+}
+
 export async function fetchTmdbSeasonDetails(showId, seasonNumber, { displayOrder = true } = {}) {
   // Per-season episode data is TVDB-backed server-side (built-in project key), so
   // this doesn't depend on the user having a personal TMDB key configured.

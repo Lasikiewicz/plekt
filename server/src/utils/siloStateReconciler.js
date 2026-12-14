@@ -31,7 +31,7 @@ import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { recordSyncHistory } from "./syncHistoryTelemetry.js";
 import {
   clearOutboundPlayedMarks, isRecentOutboundPlayedFlagEcho, isRecentOutboundProgressEcho,
-  isRecentOutboundUnplayedFlagEcho, lastOutboundPlayedMarkAt, shouldSyncResumeProgress,
+  isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, lastOutboundPlayedMarkAt, shouldSyncResumeProgress,
   syncMediaProgress,
 } from "./syncOrchestrator.js";
 import { watchImportMode } from "./tuning.js";
@@ -302,7 +302,8 @@ function hasRecentWritebackRecord({ action, contentId, mediaKey, priorObservatio
 async function isWritebackEcho({ action, media, contentId, mediaKey, priorObservation, observedPositionSeconds = null, observedUpdatedAt = 0, scope, loopStore, nowMs, windowMs = WRITEBACK_ECHO_WINDOW_MS, deps }) {
   if (loopStore) {
     const opts = { connectionId: scope.connectionId, serverId: scope.serverId, now: nowMs, windowMs };
-    if (action === "watched" && await deps.isRecentOutboundPlayedFlagEcho({ ...media, playedFlagOnly: true }, "silo", loopStore, opts).catch(() => false)) return true;
+    if (action === "watched" && (await deps.isRecentOutboundPlayedFlagEcho({ ...media, playedFlagOnly: true }, "silo", loopStore, opts).catch(() => false) || await isRecentWizardPlayedEcho(media, "silo", loopStore, opts).catch(() => false))) return true;
+    if (action === "unwatched" && await isRecentWizardUnplayedEcho(media, "silo", loopStore, opts).catch(() => false)) return true;
     if (action === "unwatched" && await deps.isRecentOutboundUnplayedFlagEcho(media, "silo", loopStore, opts).catch(() => false)) return true;
     if (action === "progress") {
       // If a recorded recent progress writeback exists for a different position,

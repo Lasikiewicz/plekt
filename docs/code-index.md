@@ -82,9 +82,11 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `media-auth/silo/connect` | `handleSiloConnect` | `routes/mediaAuth.js` |
 | `media-auth/silo/writeback` | `handleSiloWritebackConfig` | `routes/mediaAuth.js` |
 | `media-connections`, `/]+$/i` | `handleMediaConnections` | `routes/mediaAuth.js` |
+| `media-detail-core` | `handleMediaDetailCore` | `routes/mediaDetail.js` |
 | `media-details` | `handleTmdbDetails` | `routes/metadata.js` |
 | `media-search` | `handleMediaSearch` | `routes/metadata.js` |
 | `merge-shows` | `handleMergeShows` | `routes/media.js` |
+| `movie-identity-repair`, `startsWith("movie-identity-repair/")` | `handleIdentityRepair` | `routes/identityRepair.js` |
 | `movies` | `handleMovies` | `routes/media.js` |
 | `netflix/import/preview/review` | `handleNetflixImport` | `routes/netflixImport.js` |
 | `netflix/import/preview/start` | `handleNetflixImport` | `routes/netflixImport.js` |
@@ -143,6 +145,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `stale-trakt-import-audit` | `handleStaleTraktImportAudit` | `routes/maintenance.js` |
 | `stale-trakt-import-repair` | `handleStaleTraktImportRepair` | `routes/maintenance.js` |
 | `startsWith("silo/history/")` | `handleSiloHistory` | `routes/siloHistory.js` |
+| `startsWith("sync-wizard/")` | `handleSyncWizard` | `routes/syncWizard.js` |
 | `startsWith("webhook-test/")` | `handleWebhookTest` | `routes/webhookTest.js` |
 | `stop-force-sync` | `handleStopForceSync` | `routes/sync.js` |
 | `storage/compact-db` | `handleStorageCompactDb` | `routes/storage.js` |

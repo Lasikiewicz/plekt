@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const appSource = fs.readFileSync(path.resolve(import.meta.dirname, "../public/app.js"), "utf8");
+const stateSource = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/state.js"), "utf8");
 const routeModulesSource = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/route-modules.js"), "utf8");
 const upNextSource = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/up-next.js"), "utf8");
 
@@ -155,6 +156,19 @@ test("the dashboard reads the server snapshot without forcing provider refresh a
   assert.match(fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/dashboard.js"), "utf8"), /up-next-checking-status.*Checking/);
   assert.doesNotMatch(upNextSource, /state\.upNextFromCache && \(state\.upNextLoading/);
   assert.doesNotMatch(upNextSource, /allowStale|UP_NEXT_STALE_FOLLOW_UP_MS/);
+});
+
+test("the Dashboard paints a scoped history snapshot before revalidation and does not chain Up Next onto history", () => {
+  const apply = appSource.match(/function applyActiveViewNow\(\) \{[\s\S]*?\n}/)?.[0] || "";
+  const cache = appSource.match(/function applyCachedDashboardHistory\(\) \{[\s\S]*?\n}/)?.[0] || "";
+  const history = appSource.match(/async function loadHistory\(\{[\s\S]*?\n}\n\nfunction clearDerivedUiCaches/)?.[0] || "";
+  assert.match(apply, /const hasDashboardHistory = applyCachedDashboardHistory\(\)/);
+  assert.match(apply, /state\.historyLoading = !hasDashboardHistory/);
+  assert.match(cache, /Array\.isArray\(cached\?\.history\)/);
+  assert.match(stateSource, /export function ensureDashboardHistoryScope\(scope\)[\s\S]*?state\.history = \[\];[\s\S]*?state\.historyFetchedAt = 0/);
+  assert.match(history, /const hadHistorySnapshot = Boolean\(state\.historyFetchedAt\)/);
+  assert.match(history, /ensureDashboardHistoryScope\(requestScope\)/);
+  assert.match(history, /if \(force && hadHistorySnapshot\) loadUpNext\(\{ force: true \}\)/, "forced provider refreshes stay attached to explicit refreshes and mutations");
 });
 
 test("a history-paired queue version refreshes the open dashboard immediately", () => {

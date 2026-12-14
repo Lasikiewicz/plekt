@@ -6,6 +6,7 @@ import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { createPerUserState } from "./perUserState.js";
 import { updateSyncHistoryTargetOutcome } from "./syncHistoryTargetUpdate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
+import { trackerWriteReviewReason } from "./trackerWriteReasons.js";
 
 export const TRACKER_INTENT_RETENTION_MS = 30 * 86400_000;
 // Ordinary Simkl watched intents share one due time so the worker can send them
@@ -72,6 +73,31 @@ const closeCompletedUnsentTraktUnwatches = db.prepare(`UPDATE tracker_write_inte
             AND json_extract(CASE WHEN target.type='object' THEN target.value END, '$.detail')='Marked unwatched on Trakt'
         )
       ))`);
+const closeCompletedDuplicateSimklIntents = db.prepare(`UPDATE tracker_write_intents AS i
+    SET status='cancelled',settled_at=?,updated_at=?,
+        last_error='Cleared duplicate copy: watch already completed on Simkl'
+    WHERE i.provider='simkl' AND i.action='watched' AND i.status='review' AND i.attempts=0
+      AND COALESCE(i.fingerprint,'')<>'' AND COALESCE(i.media_key,'')<>'' AND COALESCE(i.watched_at,'')<>''
+      AND EXISTS (
+        SELECT 1 FROM tracker_write_intents p
+        WHERE p.id<>i.id AND p.provider='simkl'
+          AND p.connection_id=i.connection_id AND p.account_id=i.account_id
+          AND p.fingerprint=i.fingerprint AND p.media_key=i.media_key
+          AND p.watched_at=i.watched_at AND p.action=i.action AND p.status='settled'
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM tracker_write_intents p
+        WHERE p.id<>i.id AND p.provider='simkl'
+          AND p.connection_id=i.connection_id AND p.account_id=i.account_id
+          AND p.fingerprint=i.fingerprint AND p.status NOT IN ('settled','cancelled','rejected')
+      )`);
+const closeUnsupportedSeasonZeroSimklIntents = db.prepare(`UPDATE tracker_write_intents
+    SET status='cancelled',settled_at=?,updated_at=?,
+        last_error='Cancelled: Simkl does not support Season 0 specials in watched history. Local watch history is not changed.'
+    WHERE provider='simkl' AND action='watched' AND status='review' AND attempts=0
+      AND json_valid(media_json)
+      AND lower(coalesce(json_extract(media_json, '$.type'), json_extract(media_json, '$.mediaType'), '')) = 'episode'
+      AND (json_extract(media_json, '$.season') = 0 OR json_extract(media_json, '$.season') = '0')`);
 const reviewExpiredIntents = db.prepare(`UPDATE tracker_write_intents SET status='review',last_error='Unresolved tracker write is older than 30 days',updated_at=? WHERE ${KNOWN} AND settled_at IS NULL AND created_at<? AND status NOT IN ('review','sending')`);
 
 export function maintainTrackerWriteIntents(now = Date.now(), { prune = true } = {}) {
@@ -81,6 +107,8 @@ export function maintainTrackerWriteIntents(now = Date.now(), { prune = true } =
   recoverSimklSends.run(now, now + 5 * 60_000, now);
   closeSkippedUnsentTraktIntents.run(now, now);
   closeCompletedUnsentTraktUnwatches.run(now, now, cutoff);
+  closeCompletedDuplicateSimklIntents.run(now, now);
+  closeUnsupportedSeasonZeroSimklIntents.run(now, now);
   const maintenance = intentMaintenanceState();
   if (prune || maintenance.lastPruneAt === null || now < maintenance.lastPruneAt || now - maintenance.lastPruneAt >= INTENT_PRUNE_INTERVAL_MS) {
     pruneSettledIntents.run(providers, cutoff);
@@ -146,9 +174,13 @@ export function listDueTrackerWriteIntents(now = Date.now(), limit = 15, provide
   // Paced Simkl full-sync intents belong to their run's quota policy only.
   return db.prepare(`SELECT i.* ${DUE_INTENTS} AND i.status IN ('pending','retry','uncertain')
     AND i.logical_key NOT LIKE 'simkl-full-sync:%'
+    AND i.logical_key NOT LIKE 'wizard:%'
     AND (? OR i.watch_record_id IS NULL OR NOT EXISTS (SELECT 1 FROM watch_history w WHERE w.id=i.watch_record_id))
     AND (?='' OR i.provider=?) ORDER BY i.created_at,i.id LIMIT ?`).all(known(), now, Number(includeLinked), provider, provider, limit);
 }
+
+// Intents whose logical key starts with 'wizard:' belong to the Full Sync wizard: the worker never retries them,
+// the wizard settles them by readback.
 
 // Watch records whose failed or interrupted tracker write is due again.
 export function trackerRetryRecordIds(now = Date.now()) {
@@ -328,14 +360,51 @@ export function correlateTrackerObservation(provider, connection, entry) {
   }).immediate();
 }
 
+const hasRecordedTrackerPlay = db.prepare(`SELECT 1 FROM tracker_play_history
+  WHERE provider=? AND media_key=? AND unixepoch(watched_at)=unixepoch(?) LIMIT 1`);
+const hasSettledSamePlay = db.prepare(`SELECT 1 FROM tracker_write_intents
+  WHERE id<>? AND provider=? AND connection_id=? AND account_id=? AND media_key=? AND action=?
+    AND unixepoch(watched_at)=unixepoch(?) AND status='settled' LIMIT 1`);
+
 export function trackerWriteAttentionItems() {
   maintainTrackerWriteIntents();
+  // Mirror the worker's fingerprint exclusion. Restrict duplicate cleanup to
+  // unsent watches with an exact, completed counterpart in the same account.
+  const peers = new Map();
+  const matchKey = row => JSON.stringify([row.connection_id, row.account_id, row.fingerprint]);
+  for (const row of db.prepare(`SELECT id, connection_id, account_id, fingerprint, media_key, watched_at, action, status
+      FROM tracker_write_intents WHERE provider='simkl' AND status NOT IN ('cancelled','rejected')
+      AND fingerprint IN (SELECT fingerprint FROM tracker_write_intents WHERE provider='simkl' AND status='review')`).all()) {
+    const key = matchKey(row);
+    if (!peers.has(key)) peers.set(key, []);
+    peers.get(key).push(row);
+  }
   return db.prepare(`SELECT * FROM tracker_write_intents WHERE status='review' AND (${KNOWN} OR (provider='simkl' AND EXISTS
     (SELECT 1 FROM tracker_connections c WHERE c.provider='simkl' AND c.id=connection_id AND c.remote_user_id=account_id))) ORDER BY created_at`).all(known()).map((intent) => {
     const reason = String(intent.last_error || "");
     const knownUnsent = reason.startsWith("Not sent:")
       || (intent.attempts === 0 && !reason.startsWith("Not watched on Simkl current progress after"));
-    const competing = /^(?:Ambiguous provider event |Competing Simkl watched intents)/.test(reason);
+    const others = intent.provider === "simkl" ? (peers.get(matchKey(intent)) || []).filter(row => row.id !== intent.id) : [];
+    const duplicate = others.length > 0 && intent.action === "watched" && intent.attempts === 0 && Boolean(intent.fingerprint && intent.media_key && intent.watched_at)
+      && others.every(row => row.status === "settled" && row.action === intent.action
+        && row.media_key === intent.media_key && row.watched_at === intent.watched_at);
+    const confirmedOnTracker = Boolean(
+      duplicate
+      || /^Ambiguous provider event \d+/.test(reason)
+      || (intent.media_key && intent.watched_at && (
+        hasRecordedTrackerPlay.get(intent.provider, intent.media_key, intent.watched_at)
+        || hasSettledSamePlay.get(
+          intent.id,
+          intent.provider,
+          intent.connection_id,
+          intent.account_id,
+          intent.media_key,
+          intent.action,
+          intent.watched_at,
+        )
+      )),
+    );
+    const competing = others.length > 0 || /^(?:Ambiguous provider event |Competing Simkl watched intents)/.test(reason);
     const media = JSON.parse(intent.media_json);
     const title = media.title || intent.media_key;
     const episodeCode = /\bS\d+E\d+\b/i.exec(title)?.[0];
@@ -346,12 +415,20 @@ export function trackerWriteAttentionItems() {
     const season = media.season == null ? NaN : Number(media.season);
     const episode = media.episode == null ? NaN : Number(media.episode);
     const providerLabel = getTrackerAdapter(intent.provider).label;
-    const explanation = knownUnsent
-      ? `Plekt stopped this write before contacting ${providerLabel}. It was not sent.`
-      : "Plekt cannot tell whether this write reached the tracker, so it will not send it again automatically. Another send could create a duplicate play.";
-    const recommendations = knownUnsent
-      ? ["Correct this title's identity or watch date in Plekt, then create a new sync write if it is still needed.", "Cancel this held write to remove the warning. Local watch history is not changed."]
-      : [`Plekt rechecks ${providerLabel} automatically every 6 hours and clears this hold when it confirms the watch.`, "If the play is already there, or you do not want it sent, cancel this write. Local watch history is not changed."];
+    const review = trackerWriteReviewReason(intent, { providerLabel, notSent: knownUnsent });
+    if (others.length) {
+      review.automaticRecheck = review.mayQueueAfterCheck = false;
+      review.nextCheckAt = null;
+      review.reason = duplicate
+        ? "Plekt already completed a Simkl update for this title and watch time. This extra copy was never sent."
+        : "Two copies of this watch are waiting for Simkl, so Plekt paused them to avoid a duplicate.";
+    }
+    const explanation = others.length ? review.reason : review.mayQueueAfterCheck ? review.reason : knownUnsent
+      ? `Plekt stopped this update before contacting ${providerLabel}. It was not sent.`
+      : `Plekt cannot tell whether this update reached ${providerLabel}, so it will not send it again automatically.`;
+    const recommendations = duplicate ? ["Clear the extra copy. Your watch history stays unchanged."] : review.mayQueueAfterCheck ? ["Wait for the next check or check Simkl history now."] : knownUnsent
+      ? ["Fix this title’s match or watch date in Plekt, then retry if needed.", "Cancel this update to remove the warning. Your watch history won’t change."]
+      : [`Plekt checks ${providerLabel} automatically every 6 hours and clears this when confirmed.`, "If the play is already there, or you don’t want it sent, cancel this update. Your watch history won’t change."];
     return {
       id: `tracker-intent-${intent.id}`, kind: "tracker_write_review", provider: intent.provider, severity: "warning",
       title: `${getTrackerAdapter(intent.provider).label}: ${title}`,
@@ -359,12 +436,15 @@ export function trackerWriteAttentionItems() {
       groupTitle, isShow,
       episodeCode: Number.isInteger(season) && Number.isInteger(episode)
         ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : isShow ? episodeCode : undefined,
+      watchRecordId: intent.watch_record_id || "",
+      ids: media.ids || {},
       watchedAt: intent.watched_at,
       reason: intent.last_error || "Tracker write requires review", intentId: intent.id,
-      notSent: knownUnsent, competing,
+      notSent: knownUnsent, competing, duplicate, confirmedOnTracker, mayQueueAfterCheck: review.mayQueueAfterCheck,
+      reasonText: review.reason, automaticRecheck: review.automaticRecheck, nextCheckAt: review.nextCheckAt,
       source: "tracker_write", status: "review", createdAt: intent.created_at, canSkip: true, skipLabel: "Cancel update",
       skipTitle: "Cancel this watch update?", explanationHeading: "Why this update is on hold",
-      skipNote: "Cancelling removes the update from Plekt’s sync queue and keeps watch history in Plekt and on your trackers.",
+      skipNote: "Removes this queued update. Your watch history in Plekt and on your tracker stays unchanged.",
       summary: intent.last_error || "Tracker write requires review", explanation, recommendations,
     };
   }).concat(unknownTrackerAttentionItems());

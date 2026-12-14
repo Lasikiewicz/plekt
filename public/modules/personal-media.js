@@ -607,12 +607,12 @@ function renderPersonalRatingSections(ratings) {
 
     const headingId = `personal-ratings-${type}-title`;
     return `
-      <section class="personal-media-rating-section" aria-labelledby="${headingId}">
+      <section class="personal-media-list-section personal-media-rating-section" aria-labelledby="${headingId}">
         <div class="personal-media-list-heading">
-          <b id="${headingId}">${escapeHtml(label)}</b>
+          <h2 id="${headingId}">${escapeHtml(label)}</h2>
           <span>${items.length} item${items.length === 1 ? "" : "s"}</span>
         </div>
-        <div class="personal-media-card-grid">
+        <div class="personal-media-list-row horizontal-scroll-row" data-personal-list-rail>
           ${items.map((item) => personalCard(item, { section: "ratings", rating: item.rating })).join("")}
         </div>
       </section>

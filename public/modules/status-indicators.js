@@ -4,6 +4,7 @@ import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from ".
 import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.5.0.1.0";
 import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.5.0.1.0";
 import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.5.0.1.0";
+import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.5.0.1.0";
 
 const REVIEW_POLL_MS = 30000;
 
@@ -260,10 +261,12 @@ export function startStatusSummaryPolling() {
   startPluginUpdateNotice();
   startInitialSyncUi().catch(() => null);
   startImportCard();
+  loadFullSyncRuns().catch(() => null);
   reviewPollTimer = window.setInterval(() => {
     if (document.visibilityState === "hidden" || !state.token) return;
     loadManualWatchReviewSummary().catch(() => null);
     loadInitialSyncSummary().catch(() => null);
+    loadFullSyncRuns().catch(() => null);
   }, REVIEW_POLL_MS);
 }
 
@@ -273,6 +276,7 @@ export function stopStatusSummaryPolling() {
   stopInitialSyncUi();
   stopImportCard();
   stopPluginUpdateNotice();
+  resetFullSyncIndicator();
   resetLibraryMonitoringCache();
   renderLibrarySelectionBanner({});
 }

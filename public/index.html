@@ -25,6 +25,7 @@
     <link rel="modulepreload" href="/modules/dashboard-import-card.js?v=2.5.0.1.0" />
     <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.5.0.1.0" />
     <link rel="modulepreload" href="/modules/initial-sync.js?v=2.5.0.1.0" />
+    <link rel="modulepreload" href="/modules/full-sync-indicator.js?v=2.5.0.1.0" />
     <link rel="modulepreload" href="/modules/media-routing.js?v=2.5.0.1.0" />
     <link rel="modulepreload" href="/modules/explorer-page-cache.js?v=2.5.0.1.0" />
     <link rel="modulepreload" href="/modules/cast-disclosure.js?v=2.5.0.1.0" />
@@ -210,6 +211,10 @@
             <button id="initialSyncChip" class="initial-sync-chip hidden" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="initialSyncDialog" aria-label="Open Initial sync screen">
               <span class="initial-sync-chip-dot" aria-hidden="true"></span>
               <span id="initialSyncChipText">Initial sync</span>
+            </button>
+            <button id="fullSyncIndicator" class="sync-progress-indicator full-sync-indicator hidden" type="button" data-sync-state="idle" data-settings-path="/settings/sync#sync-tools-full-sync" title="Open the Full Sync wizard to resume this run">
+              <span class="sync-progress-dot" aria-hidden="true"></span>
+              <span id="fullSyncIndicatorText" class="sync-progress-text" role="status">Full Sync</span>
             </button>
             <button id="syncProgressIndicator" class="sync-progress-indicator" type="button" data-sync-state="idle" title="Open sync activity">
               <span class="sync-progress-dot" aria-hidden="true"></span>
@@ -717,19 +722,18 @@
             <div class="sync-activity-header">
               <div class="sync-activity-status" id="syncActivityStatus" data-sync-state="idle" role="status" aria-live="polite">
                 <span class="sync-progress-dot" aria-hidden="true"></span>
-                <span id="syncActivityStatusText">Sync - Idle</span>
+                <span id="syncActivityStatusText">Up to date</span>
               </div>
               <label class="sync-activity-search">
                 <span class="sr-only">Search sync activity</span>
-                <input id="syncActivitySearch" class="field" type="search" placeholder="Search movies, shows, platforms..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+                <input id="syncActivitySearch" class="field" type="search" placeholder="Search titles, apps, or status..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
               </label>
               <div class="sync-activity-header-actions">
-                <div id="syncActivitySummary" class="sync-activity-summary"><span class="sync-activity-summary-text">No activity</span></div>
-                <button id="syncActivityRetryAllFailed" class="button-ghost" type="button" title="Retry the latest failed destinations, one at a time" hidden disabled>Retry all failed</button>
+                <button id="syncActivityRetryAllFailed" class="button-ghost" type="button" title="Retry the latest failed updates, one at a time" hidden disabled>Retry all failed</button>
                 <button id="syncActivityRefresh" class="button-ghost" type="button">Refresh</button>
               </div>
             </div>
-            <section id="syncActivityCurrentProgress" class="sync-activity-current-progress" data-sync-state="idle" aria-live="polite" aria-label="Current sync progress">
+            <section id="syncActivityCurrentProgress" class="sync-activity-current-progress hidden" data-sync-state="idle" aria-live="polite" aria-label="Current sync progress">
               <div class="sync-activity-current-progress-header">
                 <div class="sync-activity-current-progress-copy">
                   <span class="sync-activity-current-progress-kicker">Currently syncing</span>
@@ -737,7 +741,7 @@
                 </div>
                 <div class="sync-activity-current-progress-actions">
                   <button id="syncActivityTargetLink" class="button-ghost button-small sync-activity-target-link hidden" type="button" data-settings-path="/settings/media-servers">View on Media Servers</button>
-                  <button id="syncActivityPause" class="button-ghost sync-activity-pause" type="button" aria-pressed="false">Pause page updates</button>
+                  <button id="syncActivityPause" class="button-ghost sync-activity-pause" type="button" aria-pressed="false">Pause updates</button>
                 </div>
               </div>
               <div id="syncActivityCurrentProgressTrack" class="sync-activity-current-progress-track" role="progressbar" aria-label="Current sync progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -748,8 +752,13 @@
                 <span id="syncActivityPauseStatus" class="sync-activity-pause-status hidden">Page updates paused; sync continues in the background.</span>
               </div>
             </section>
+            <section id="syncActivityBackground" class="sync-bg-strip hidden" aria-live="polite" aria-label="Background checks"></section>
             <section id="syncActivityAttention" class="sync-attention-panel hidden" aria-live="polite" aria-label="Sync attention"></section>
             <div id="syncActivityTraktProgress" class="guide-callout sync-activity-trakt-progress hidden"></div>
+            <div class="sync-activity-feed-header">
+              <h2>Recent activity</h2>
+              <div id="syncActivitySummary" class="sync-activity-summary"><span class="sync-activity-summary-text">No activity</span></div>
+            </div>
             <div id="syncActivityRows" class="sync-activity-rows"></div>
             <div id="syncActivityPagination" class="sync-activity-pagination hidden" aria-label="Sync activity pages">
               <span id="syncActivityPageRange" class="sync-activity-page-range">Showing 0-0 of 0</span>
@@ -2061,6 +2070,26 @@
                             </div>
                           </div>
                         </details>
+
+                        <!-- Inner Box 7: Repair Remake Film Identities -->
+                        <details id="identity-repair" class="sync-tool-details">
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title">
+                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                              <b>Repair Remake Film Identities</b>
+                            </div>
+                            <span id="identityRepairStatus" class="status-pill status-muted">Idle</span>
+                            <span>Merge films stored by title only into the matching film that has an id</span>
+                          </summary>
+                          <div class="tool-item-row">
+                            <div id="identityRepairLog" class="import-terminal compact-terminal hidden" style="margin-top: var(--space-2);"></div>
+                            <div id="identityRepairList" class="playstate-alias-list hidden"></div>
+                            <div class="settings-actions" style="margin-top: var(--space-2);">
+                              <button id="identityRepairScanButton" class="button-ghost sync-action-btn sync-tool-button" type="button">Check Again</button>
+                              <button id="identityRepairApplyButton" class="button-danger sync-tools-cancel-button hidden" type="button">Merge Matching Films</button>
+                            </div>
+                          </div>
+                        </details>
                       </div>
                     </article>
                   </div>
@@ -2080,6 +2109,7 @@
                             <li><b>Restore Missing Episode Names</b><span>Finds episode rows with a missing or coordinate-only name and restores the real title using stored rows, cached season metadata, and a metadata lookup when needed. Read-only audit results are kept separate from retryable failures.</span></li>
                             <li><b>Watch-State Aliases</b><span>Lists unresolved episode watch states stored under episode ids or a title only, including newer conflicting entries. Per show, choose Belongs to this show (the newest watch state wins and the entries join the show) or Different show (they are left alone and hidden until restored from the Dismissed list). Only Plekt's local watch state changes; nothing is sent to connected platforms.</span></li>
                             <li><b>Repair Split Episode Shows</b><span>Finds Emby or Jellyfin watches stored under an episode's own ids and lists what it can prove. Tick shows to move those watches back onto their show. Plekt takes a full backup first, sends nothing to connected platforms, and lists each run with an undo.</span></li>
+                            <li><b>Repair Remake Film Identities</b><span>After an upgrade, Plekt checks (read-only) for films stored by title only, with no IMDb, TMDB or TVDB id. Films with exactly one matching film that has an id can be merged into it after a full backup. Films whose title belongs to more than one film (remakes such as Moana or The Lion King), or with no match, are listed for your review and never changed. Nothing is sent to connected platforms.</span></li>
                           </ul>
                         </div>
                       </div>
@@ -2687,67 +2717,6 @@
 
               <section class="settings-pane hidden" data-settings-panel="sync">
 
-                <!-- Sync Tuning Tab -->
-                <div class="settings-row hidden" data-sub-panel="sync-tuning">
-                  <div class="settings-row-main">
-                    <article class="glass-panel p-section settings-card tool-section-card">
-                      <div class="section-heading sync-heading sync-static-heading">
-                        <div class="sync-heading-title">
-                          <p style="margin: 0;">Sync Tuning</p>
-                        </div>
-                        <span>Choose how watches are dated, when playback counts, and how quickly sync runs</span>
-                      </div>
-                      <div id="syncTuningContent">
-                        <form id="syncTuningForm" class="sync-tuning-form">
-                          <div id="syncTuningFields" class="sync-tuning-fields media-force-sync-options sync-tools-content"></div>
-                          <p id="syncTuningStatus" class="message" role="status" aria-live="polite" style="display: none;"></p>
-                          <div class="settings-actions">
-                            <button id="saveSyncTuningButton" class="button-primary sync-action-btn sync-tool-button" type="submit">Save Sync Tuning</button>
-                          </div>
-                        </form>
-                      </div>
-                    </article>
-                  </div>
-
-                  <div class="settings-row-help">
-                    <article class="glass-panel p-section settings-card">
-                      <div class="section-heading" style="margin-bottom: var(--space-2);">
-                        <p>Sync Tuning - Help</p>
-                        <a class="settings-help-link" href="https://plekt.net/docs/settings/sync/#sync-tuning" target="_blank" rel="noopener noreferrer">Website guide</a>
-                      </div>
-
-                      <div class="settings-help-content">
-                        <div>
-                          <ul>
-                            <li>
-                              <b>When you manually mark an item as watched in Plex / Emby / Jellyfin</b>
-                              <span>Choose how app-marked watches are dated or reviewed. Require review is the default and recommended option: it holds the item for a decision in Manual Watch review, where it appears above Sync - Idle.</span>
-                              <ul>
-                                <li><b>Mark as watched now</b> - Use the time the scanner sees the watched flag.</li>
-                                <li><b>Mark as watched on release day</b> - Use the movie or episode release date.</li>
-                                <li><b>Mark as watched at the same time as other episodes</b> - Use the before/after timing from the media pages.</li>
-                              </ul>
-                            </li>
-                            <li><b>Watched Threshold (%)</b><span>Sets the playback percentage at which a play counts as watched. Default: 90%. Valid range: 50-100.</span></li>
-                            <li><b>Minimum Resume Position (sec)</b><span>Sets the minimum playback position saved as a resume point. Default: 60 seconds. Valid range: 0-3600.</span></li>
-                            <li><b>Active Session TTL (min)</b><span>Sets how long an inactive now-playing session remains valid. Default: 5 minutes. Valid range: 1-120.</span></li>
-                            <li><b>Outbound Request Timeout (sec)</b><span>Sets how long Plekt waits for a media server response before giving up. Default: 10 seconds. Valid range: 2-120.</span></li>
-                            <li>
-                              <b>Per-Server Settings</b>
-                              <span>Fast Local-Network Sync, Sync historical watched items to Plex, Continue Watching / Next Up mirroring, and Seerr availability checks are configured per server under Settings → Media Servers.</span>
-                            </li>
-                            <li>
-                              <b>Sync Up Next to media apps</b>
-                              <span>On by default. Keeps Plekt's Up Next queue aligned with Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up.</span>
-                              <span>Turn it off to leave those app lists unchanged; Plekt's own Up Next view remains available.</span>
-                            </li>
-                          </ul>
-                        </div>
-                      </div>
-                    </article>
-                  </div>
-                </div>
-
                 <!-- Sync Tools Row -->
                 <div class="settings-row hidden" data-sub-panel="sync-tools">
                   <div class="settings-row-main">
@@ -2756,10 +2725,28 @@
                         <div class="sync-heading-title">
                           <p style="margin: 0;">Sync Tools</p>
                         </div>
-                          <span>Repair recent items, then pull, combine, and push watched status across your connected servers</span>
+                          <span>New plays sync automatically according to your server roles. Use these tools to move history or investigate a difference.</span>
                       </div>
 
                       <div id="syncToolsContent" class="media-force-sync-options sync-tools-content">
+                        <section class="sync-task-guide" aria-label="Choose a sync task">
+                          <div>
+                            <strong>Added a server?</strong>
+                            <p>Preview missing watches on one server. This adds watched marks without copying resume positions or replaying history.</p>
+                            <button type="button" class="button-ghost" data-backfill-id="">Add missing watches to a server</button>
+                          </div>
+                          <div>
+                            <strong>Checking a recent play?</strong>
+                            <p>See where a watch came from, which servers received it and why a change was skipped.</p>
+                            <a href="/sync-activity">Open Sync Activity</a>
+                          </div>
+                          <div>
+                            <strong>Finished setup?</strong>
+                            <p>Check the first history transfer and recheck any watches that still need attention.</p>
+                            <button type="button" class="button-ghost" id="reviewInitialResults">Initial sync results</button>
+                          </div>
+                        </section>
+                        <span id="transferNotice" role="status"></span>
                         <!-- Sync Tool: Repair Recent Items -->
                         <details id="syncToolsRepairDetails" class="sync-tool-details">
                           <summary class="accordion-header">
@@ -2845,16 +2832,43 @@
                           </div>
                         </details>
 
-                        <!-- Force Sync actions -->
+                        <!-- Full Sync wizard (full-sync-wizard.js) -->
+                        <details id="sync-tools-full-sync" class="sync-tool-details full-sync-details">
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title">
+                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                              <b>Full Sync</b>
+                            </div>
+                            <span>Compare selected libraries across servers, review conflicts and approve changes before sending them.</span>
+                          </summary>
+                          <div class="tool-item-row">
+                            <div id="fullSyncWizardPanel" class="full-sync-wizard" aria-live="polite">
+                              <p class="muted-copy">Loading Full Sync...</p>
+                            </div>
+                          </div>
+                        </details>
+
+                        <details class="sync-tool-details" id="advancedHistoryTransfer">
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title"><b>Advanced merge or overwrite</b></div>
+                            <span>Combine histories or replace watched states in Plekt or on one server.</span>
+                          </summary>
+                          <div class="tool-item-row">
+                            <p class="muted-copy">Replacing watched states can mark existing watches as unwatched. Check your backup and the direction before confirming.</p>
+                            <button type="button" class="button-ghost" data-backfill-id="" data-advanced-transfer>Review advanced options</button>
+                          </div>
+                        </details>
+                        <!-- Legacy Force Sync actions -->
                         <details id="forceSyncDetails" class="sync-tool-details">
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <b>Force Sync</b>
+                              <b>Legacy Force Sync</b>
                             </div>
                             <span>Push Plekt's recorded state to connected servers, or import watched status from them</span>
                           </summary>
                           <div class="tool-item-row">
+                            <p class="muted-copy legacy-force-sync-note">These legacy tools will be removed once the Full Sync wizard above is verified.</p>
                             <div id="settingsForceSyncPanel" class="settings-force-sync-panel" aria-label="Force Sync options">
                                 <div id="forceSyncPreviewPanel" class="sync-preview-panel hidden" aria-live="polite"></div>
                                 <div class="activity-log hidden" style="margin-top: var(--space-3);">
@@ -2959,7 +2973,69 @@
                             <li><b>Repair Recent Items</b><span>Performs a rapid incremental scan of recent watch activity and active sessions across Plex, Emby, and Jellyfin.</span></li>
                             <li><b>Personal Rating Sync</b><span>Exchanges personal ratings through the durable rating queue without mixing them into watched-state synchronization.</span></li>
                             <li><b>Plex Watchlist Sync</b><span>Reconciles the Plekt watchlist with Plex using the canonical local list and provider observations.</span></li>
-                            <li><b>Force Sync</b><span>Runs a deliberate library-wide sync with live progress. <b>Set Plekt as Source of Truth</b> pushes Plekt's watched status and resume positions out; <b>Import Watched Status</b> only adds missing server watches; stop/reset cancels a run or clears a stale lock after a restart.</span></li>
+                            <li><b>Full Sync</b><span>A resumable wizard, one stage at a time: choose servers and libraries (with an optional Plekt backup), scan every library completely, pull watched items Plekt lacks into Plekt (conflicts are sent to Review automatically, with no approval), decide every item on the Pull in and Review steps (approve, reject, hold or fix the match, including the writes Push out will make), check the Review summary (writes per server, and a warning that Push out writes to all your media servers), then push Plekt's watched state out. Push out has no decisions: it only applies what you approved and will not start if nothing is approved. Going back from the Review summary keeps your decisions. The Summary lists what was written, what was skipped and each issue with a fix: <b>Retry failed writes</b> (only for writes that are safe to repeat), <b>Fix in</b> Plex, Emby, Jellyfin or Silo (done in that app, never retried), or <b>Decide on Review</b>. Tracker sync (Trakt and Simkl) is switched off for now. Items a server does not have are counted as <b>Not on server</b>. <b>Couldn't match</b> counts titles: each is listed once with the servers it affects, the reason in plain words and a link to the Database repairs tool that fixes it; these items are never written. A tracker whose own IDs differ from Plekt's is shown as a separate <b>ID mismatch</b> line. A run survives restarts and can be resumed from the left menu.</span></li>
+                            <li><b>Legacy Force Sync</b><span>Runs a deliberate library-wide sync with live progress. <b>Set Plekt as Source of Truth</b> pushes Plekt's watched status and resume positions out; <b>Import Watched Status</b> only adds missing server watches; stop/reset cancels a run or clears a stale lock after a restart.</span></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+
+                <!-- Sync Tuning Tab -->
+                <div class="settings-row hidden" data-sub-panel="sync-tuning">
+                  <div class="settings-row-main">
+                    <article class="glass-panel p-section settings-card tool-section-card">
+                      <div class="section-heading sync-heading sync-static-heading">
+                        <div class="sync-heading-title">
+                          <p style="margin: 0;">Sync Tuning</p>
+                        </div>
+                        <span>Choose how watches are dated, when playback counts, and how quickly sync runs</span>
+                      </div>
+                      <div id="syncTuningContent">
+                        <form id="syncTuningForm" class="sync-tuning-form">
+                          <div id="syncTuningFields" class="sync-tuning-fields media-force-sync-options sync-tools-content"></div>
+                          <p id="syncTuningStatus" class="message" role="status" aria-live="polite" style="display: none;"></p>
+                          <div class="settings-actions">
+                            <button id="saveSyncTuningButton" class="button-primary sync-action-btn sync-tool-button" type="submit">Save Sync Tuning</button>
+                          </div>
+                        </form>
+                      </div>
+                    </article>
+                  </div>
+
+                  <div class="settings-row-help">
+                    <article class="glass-panel p-section settings-card">
+                      <div class="section-heading" style="margin-bottom: var(--space-2);">
+                        <p>Sync Tuning - Help</p>
+                        <a class="settings-help-link" href="https://plekt.net/docs/settings/sync/#sync-tuning" target="_blank" rel="noopener noreferrer">Website guide</a>
+                      </div>
+
+                      <div class="settings-help-content">
+                        <div>
+                          <ul>
+                            <li>
+                              <b>When you manually mark an item as watched in Plex / Emby / Jellyfin</b>
+                              <span>Choose how app-marked watches are dated or reviewed. Require review is the default and recommended option: it holds the item for a decision in Manual Watch review, where it appears above Sync - Idle.</span>
+                              <ul>
+                                <li><b>Mark as watched now</b> - Use the time the scanner sees the watched flag.</li>
+                                <li><b>Mark as watched on release day</b> - Use the movie or episode release date. Because a release-day date is not a real watch date, the item is still held in Manual Watch review for you to confirm.</li>
+                                <li><b>Mark as watched at the same time as other episodes</b> - Use the before/after timing from the media pages.</li>
+                              </ul>
+                            </li>
+                            <li><b>Watched Threshold (%)</b><span>Sets the playback percentage at which a play counts as watched. Default: 90%. Valid range: 50-100.</span></li>
+                            <li><b>Minimum Resume Position (sec)</b><span>Sets the minimum playback position saved as a resume point. Default: 60 seconds. Valid range: 0-3600.</span></li>
+                            <li><b>Active Session TTL (min)</b><span>Sets how long an inactive now-playing session remains valid. Default: 5 minutes. Valid range: 1-120.</span></li>
+                            <li><b>Outbound Request Timeout (sec)</b><span>Sets how long Plekt waits for a media server response before giving up. Default: 10 seconds. Valid range: 2-120.</span></li>
+                            <li>
+                              <b>Per-Server Settings</b>
+                              <span>Fast Local-Network Sync, Sync historical watched items to Plex, Continue Watching / Next Up mirroring, and Seerr availability checks are configured per server under Settings → Media Servers.</span>
+                            </li>
+                            <li>
+                              <b>Sync Up Next to media apps</b>
+                              <span>On by default. Keeps Plekt's Up Next queue aligned with Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up.</span>
+                              <span>Turn it off to leave those app lists unchanged; Plekt's own Up Next view remains available.</span>
+                            </li>
                           </ul>
                         </div>
                       </div>
@@ -3034,7 +3110,34 @@
                   </div>
                 </div>
 
-                <div id="usersList" class="users-list" aria-live="polite"></div>
+                <div class="settings-row users-accounts-row">
+                  <div class="settings-row-main">
+                    <article class="glass-panel p-section settings-card tool-section-card users-accounts-panel">
+                      <div class="section-heading sync-heading sync-static-heading">
+                        <div class="sync-heading-title"><p style="margin: 0;">Users</p></div>
+                        <span>Open, manage, and back up user instances on this server</span>
+                      </div>
+                      <div id="usersList" class="users-list" aria-live="polite"></div>
+                    </article>
+                  </div>
+
+                  <div class="settings-row-help">
+                    <article class="glass-panel p-section settings-card">
+                      <div class="section-heading"><p>Users - Help</p></div>
+                      <div class="settings-help-content">
+                        <div>
+                          <ul>
+                            <li><b>Administrator</b><span>Can open any user's instance and manage users. The install administrator uses <code>data/</code> and cannot be stopped, disabled, renamed, or removed.</span></li>
+                            <li><b>Data folder</b><span>Each added user has their own folder under <code>data/users/&lt;name&gt;</code>.</span></li>
+                            <li><b>Backups</b><span>Open a user to back up, restore, download, or delete their watch-history backups. Remote copies go to the user's own folder on each shared destination.</span></li>
+                            <li><b>Webhook path</b><span>Each added user receives webhooks at <code>/u/&lt;name&gt;/api/webhook</code>.</span></li>
+                            <li><b>Sign-in</b><span>Added users sign in with their user name and password and see only their own instance.</span></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
                 <div id="userSetupPanel" class="settings-row users-add-from-server-row hidden"></div>
                 <div class="settings-row users-add-user-row">
                   <div class="settings-row-main">
@@ -3270,8 +3373,12 @@
                 <button class="explorer-view-btn search-filter-btn" data-filter="people" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">People</button>
                 <button class="explorer-view-btn search-filter-btn" data-filter="collections" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">Collections</button>
               </div>
+              <button class="icon-button dashboard-compact-toggle" type="button" data-dashboard-compact="search" aria-pressed="true" aria-label="Show search results as posters only" title="Show full cards">
+                <svg class="dashboard-compact-icon-card" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="3" width="21" height="18" rx="2"/><rect x="4" y="5.5" width="8" height="13" rx="1" fill="currentColor" stroke="none"/><path d="M14.5 8h5.5M14.5 12h5.5M14.5 16h4"/></svg>
+                <svg class="dashboard-compact-icon-posters" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="1" width="16" height="22" rx="2"/><circle cx="9" cy="7.5" r="1.5" fill="currentColor" stroke="none"/><path d="m6.5 17 3-4 2.5 2.25 3-3.75 2.5 5.5Z" fill="currentColor" stroke="none"/><path d="M6.5 19.5h11"/></svg>
+              </button>
             </div>
-            <div id="searchViewResults" class="search-results-view explorer-overview-view"></div>
+            <div id="searchViewResults" class="search-results-view search-feeds"></div>
             <div id="searchViewLoading" class="gsd-loading hidden" style="padding: 3rem 1rem; text-align: center; font-size: 0.9rem;">Searching TMDB and local database…</div>
             <div id="searchViewEmpty" class="gsd-loading hidden" style="padding: 3rem 1rem; text-align: center; font-size: 0.9rem; color: var(--muted);">No results found.</div>
           </section>

@@ -343,7 +343,7 @@ function renderHeaderServers() {
     if (!cell) continue;
     const userStatus = _status.get(card.getAttribute("data-user-card") || "");
     const servers = card.hasAttribute("data-install-admin") ? _adminServers : (userStatus?.connections?.length ? userStatus.connections : userStatus?.mediaServers);
-    // Three fixed slots (Plex, Emby, Jellyfin), empty ones kept, so a server
+    // Four fixed slots (Plex, Emby, Jellyfin, Silo), empty ones kept, so a server
     // sits at the same place on every card.
     const icons = serverIcons(servers);
     cell.innerHTML = SERVER_ICON_ORDER.map((provider) => {

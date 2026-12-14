@@ -1,5 +1,5 @@
 ---
-title: Run Plex alongside Emby or Jellyfin
+title: Move from Plex or use it alongside Jellyfin, Emby or Silo
 description: Keep watch history, resume progress, and rewatches aligned while running Plex with Emby or Jellyfin on the same media library, or while migrating off Plex.
 category: Guides
 order: 4.58
@@ -23,28 +23,19 @@ Plex, Emby, and Jellyfin can all read the same movie and TV folders in parallel.
 writes NFO files or modifies media files on disk; it reads and writes watch state exclusively
 through each server's API.
 
-## Recommended setup order
+## Set up a new Plekt installation
 
-Follow this order so your first server establishes a clean baseline before Plekt writes state
-to a second server:
+1. Create a [watch history backup](/docs/settings/backup/) if Plekt already has history. Pause [other sync tools](/docs/move-from-other-sync-tools/) to avoid duplicate plays.
+2. In [onboarding](/docs/onboarding/), choose **Move from Plex** for a one-way move or **Keep using Plex alongside other servers** for continued use. Both suggest importing Plex alone. Choose **Combine existing histories** to include other servers or **Start fresh** to skip historical imports. You can change each selection.
+3. Connect [Plex](/docs/plex/) and select your movie and TV libraries. Check **Import watched status from** Plex. If you need older plays that Plex no longer reports, review your [Tautulli import](/docs/tautulli/). Adding household members requires [separate accounts](/docs/multi-user-setup/).
+4. Connect [Jellyfin](/docs/jellyfin/), [Emby](/docs/emby/) or [Silo](/docs/silo/) and select matching libraries. Each role describes what that server does. For a one-way move choose **Send only** on Plex and **Receive only** on the new server. For ongoing shared activity choose **Two-way**. Setup suggestions leave roles unchanged.
+5. Use one event sender per Emby or Jellyfin server. Plex uses WebSockets. Check Silo writeback for the receiving profile. Preview Silo history only if you want to bring its watches into Plekt.
+6. On **Import & sync**, confirm the source list and receiving profiles. Exclude a send-only Plex source from receiving, then fix or exclude any other blocked recipient. **Continue** starts selected server imports. Plekt then adds missing watched flags without removing existing ones, replacing dates or replaying every rewatch.
+7. Open **Initial sync results** in [Sync tools](/docs/sync-tools/). Check a movie, a TV episode and a title that should stay unwatched. If an item is held, compare the library, external IDs and episode order. Correct the match and choose **Recheck missing watches**. Check [resume positions](/docs/cross-platform-resume/) and [Up Next](/docs/up-next/) separately.
 
-1. **Connect your primary server first.** In most setups this is [Plex](/docs/plex/) via
-   account sign-in under [Settings → Media servers](/docs/settings/media-servers/). No Plex
-   Pass is required because Plex reports events to Plekt over WebSockets rather than webhooks.
-   Select only the Movie and TV libraries you want monitored.
-2. **Verify your initial history.** Check [Dashboard](/docs/dashboard/) and **History** to
-   confirm your existing plays imported cleanly. If you want older Plex plays beyond Plex's
-   current library state, import them from [Tautulli](/docs/tautulli/).
-3. **Create a local backup.** Open [Settings → Backup](/docs/settings/backup/) and download a
-   Watch History backup before connecting the second server.
-4. **Connect Emby or Jellyfin.** Add [Emby](/docs/emby/) or [Jellyfin](/docs/jellyfin/) in
-   [Settings → Media servers](/docs/settings/media-servers/) and pick its monitored libraries.
-   Configure **one** event sender (either the Plekt plugin or the server's built-in Webhooks
-   plugin, never both) and confirm delivery with the **Test** button in that server's
-   [Plugin & webhook](/docs/settings/media-servers/#plugin-and-webhook) section.
-5. **Reconcile state carefully.** Let Plekt sync or run a targeted pull or push from
-   [Sync Activity](/docs/sync-tools/) (`/sync-activity`). Only use **Force Sync → Set Plekt as
-   Source of Truth** (`Push state`) after verifying that Plekt's archive matches what you expect.
+## Add a server later
+
+In [Media Servers](/docs/settings/media-servers/), connect the new account, test it and save its monitored libraries. Choose **Preview missing watches** and review the destination, missing and held counts before selecting **Add missing watches**. To postpone, skip the transfer. Return to **Add missing watches to a server** in [Sync tools](/docs/sync-tools/) when ready. Full Sync offers a wider review of conflicts across servers.
 
 ## Differences between Plex, Emby, Jellyfin, Trakt, and Simkl
 

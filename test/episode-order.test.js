@@ -211,6 +211,25 @@ test("manual displayed episode uses the selected alternate order when numbering_
   assert.equal(resolved.watch_provenance.episode_order.airedId, OFFICIAL_2101);
 });
 
+test("a Plex Personal Media row at the aired coordinate does not block translation", async () => {
+  const { insertWatchRecordSync } = await import("../server/src/utils/dataRepo.js");
+  seedCatalogue();
+  saveRaw({ order: "official", mappings: [] });
+  insertWatchRecordSync({ type: "episode", tvdb_id: TVDB_ID, season: 2, episode: 1,
+    title: "Futurama - S02E01 - Personal", source: "plex_personal_media", watched_at: "1999-01-01T00:00:00Z" }, { id: "personal-order-collision" });
+  try {
+    saveRaw({ order: "dvd", mappings: [] });
+    await saveMapping(DVD_110, OFFICIAL_2101);
+    const [resolved] = await preflightOrderRecords([{ type: "episode", tvdb_id: TVDB_ID, season: 1, episode: 10,
+      title: "Futurama - S01E10", source: "manual" }], {});
+    assert.deepEqual([resolved.season, resolved.episode], [2, 1]);
+    assert.equal(resolved.watch_provenance.episode_order.airedId, OFFICIAL_2101);
+    assert.equal(db.prepare("SELECT source FROM watch_history WHERE id=?").get("personal-order-collision").source, "plex_personal_media");
+  } finally {
+    db.prepare("DELETE FROM watch_history WHERE id=?").run("personal-order-collision");
+  }
+});
+
 test("legacy history at the aired coordinate blocks translation without changing history", async () => {
   const { insertWatchRecordSync } = await import("../server/src/utils/dataRepo.js");
   seedCatalogue();

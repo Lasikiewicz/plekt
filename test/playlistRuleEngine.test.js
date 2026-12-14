@@ -65,6 +65,28 @@ function createRuleList({ kind = "movie", rule, targets = [], items = [] } = {})
 const titles = (listId) => db.prepare("SELECT title FROM personal_list_items WHERE list_id = ? ORDER BY position").all(listId).map((row) => row.title);
 const listRow = (listId) => db.prepare("SELECT * FROM personal_lists WHERE id = ?").get(listId);
 
+test("scheduled move-on reads history only for episodes, once per pass", async () => {
+  let reads = 0;
+  const deps = { watchIndex: () => { reads++; return { furthestEpisode: () => null }; } };
+  await checkDuePlaylistRules({ config, deps, now: NOW });
+  assert.equal(reads, 0);
+  const id = createRuleList({ kind: "tv", rule: { limit: 2 } });
+  db.prepare("UPDATE personal_lists SET rule_checked_at = ?, remove_watched = 0 WHERE id = ?").run(NOW, id);
+  try {
+    await checkDuePlaylistRules({ config, deps, now: NOW });
+    assert.equal(reads, 0);
+    for (const episode of [1, 2]) {
+      db.prepare("INSERT INTO personal_list_items (list_id, media_key, media_type, title, season, episode, position, created_at, updated_at) VALUES (?, ?, 'episode', 'Show', 1, ?, ?, 1, 1)")
+        .run(id, "ep" + episode, episode, episode);
+    }
+    await checkDuePlaylistRules({ config, deps, now: NOW });
+    assert.equal(reads, 1);
+  } finally {
+    db.prepare("DELETE FROM personal_list_items WHERE list_id = ?").run(id);
+    db.prepare("DELETE FROM personal_lists WHERE id = ?").run(id);
+  }
+});
+
 test("rules are validated: catalogue has a maximum and no recently added, genres must be TMDB's for it", () => {
   const rule = normalizePlaylistRule({ genres: ["Drama", "drama", " "] }, "movie");
   assert.deepEqual(rule, { source: "library", type: "top", genres: ["Drama"], genreMatch: "any", languages: [], yearFrom: null, yearTo: null, watched: "any", addedWithinDays: null, limit: null, order: "ranked" });

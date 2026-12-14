@@ -1696,11 +1696,9 @@ export async function handleUpcoming(req, res) {
     const requested = String(req.query.month || "").trim();
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : new Date().toISOString().slice(0, 7);
     const refresh = ["1", "true", "yes"].includes(String(req.query.refresh || "").toLowerCase());
-    // `revalidate` serves the cached month immediately and rebuilds behind the
-    // response; `refresh` is the blocking rebuild, kept for explicit re-syncs.
+    const stored = req.query.stored === "1";
     const revalidate = ["1", "true", "yes"].includes(String(req.query.revalidate || "").toLowerCase());
-    const payload = await getUpcomingCalendarMonth(month, { refresh, revalidate });
-    return sendJson(res, payload);
+    return sendJson(res, await getUpcomingCalendarMonth(month, { refresh, revalidate, stored }));
   } catch (error) {
     console.error("Upcoming calendar request failed", error);
     const status = Number(error?.status);

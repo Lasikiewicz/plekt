@@ -220,3 +220,13 @@ test('a watched readback whose echoed ids disagree with the request holds the ba
   const {request}=fixture({post:{added:{movies:1},not_found:{movies:[]}},watched:[{ids:{tmdb:'99'},result:true,list:'completed',last_watched_at:media[0].watched_at}]});
   await assert.rejects(sendSimklWatchedBatch(connection,[media[0]],{trigger:'user',preSendCursor:cursor,request}),{code:'TRACKER_REVIEW_REQUIRED',uncertainOutcome:true,noResend:true});
 });
+
+test("an episode Simkl silently recorded nothing for (added 0, empty not_found, not in watched) is flagged as recorded nothing", async () => {
+  // Live: POST /sync/history answered added 0 / not_found empty for ted S02E07, and /sync/watched never showed it.
+  const { request } = fixture({
+    post: { added: { movies: 0, shows: 0, episodes: 0 }, not_found: { movies: [], shows: [], episodes: [] } },
+    simkl: emptyState,
+  });
+  const result = await sendSimklWatchedBatch(connection, [media[2]], { trigger: "user", preSendCursor: cursor, request });
+  assert.deepEqual(result.outcomes.map(({ status, recordedNothing }) => [status, recordedNothing]), [["review", true]]);
+});

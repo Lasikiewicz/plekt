@@ -559,7 +559,12 @@ export function upNextSyncButtonState({
     const when = Number(at) > 0 ? ` · ${formatUpNextRelativeTime(at, now)}` : "";
     return `${app} · ${title} · ${reason} · ${outcome}${when}`;
   });
-  const baseTitle = ["Push Plekt Up Next to Plex, Emby, and Jellyfin", ...hideLog].join("\n");
+  const outcomes = (Array.isArray(syncStatus?.railOutcomes) ? syncStatus.railOutcomes : [])
+    .filter((entry) => entry.status === "skipped" || entry.status === "failed");
+  const outcomeLog = outcomes.slice(0, 20).map(({ provider, title, reason, status: outcome }) =>
+    `${SYNC_PROVIDER_NAMES[provider] || provider} · ${title} · ${outcome === "failed" ? "Failed" : "Skipped"}${reason ? `: ${reason}` : ""}`);
+  if (outcomes.length > 20) outcomeLog.push(`${outcomes.length - 20} more outcomes available in sync status.`);
+  const baseTitle = ["Push Plekt Up Next to Plex, Emby, and Jellyfin", ...outcomeLog, ...hideLog].join("\n");
   const status = syncStatus && typeof syncStatus === "object" && Number(syncStatus.at) > 0
     ? String(syncStatus.status || "idle")
     : "idle";

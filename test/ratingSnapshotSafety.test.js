@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plekt-rating-safety-");
 const { db, getDataVersion } = await import("../server/src/db.js");
 const repo = await import("../server/src/utils/personalRatingRepository.js");
 const sync = await import("../server/src/utils/personalRatingSync.js");
-const { normalizePersonalRatingMedia } = await import("../server/src/utils/personalRatingIdentity.js");
+const { createRatingSourceLookup, normalizePersonalRatingMedia } = await import("../server/src/utils/personalRatingIdentity.js");
 const { fetchEmbyPersonalRatingSnapshot } = await import("../server/src/utils/embyClient.js");
 const { fetchJellyfinPersonalRatingSnapshot } = await import("../server/src/utils/jellyfinClient.js");
 const { fetchPlexPersonalRatingSnapshot } = await import("../server/src/utils/plexClient.js");
@@ -38,6 +39,55 @@ function seed(count = 7) {
 }
 const run = () => sync.runRatingSync({ providers: ["emby"], config, drain: false });
 const remaining = () => db.prepare("SELECT COUNT(*) AS n FROM personal_ratings").get().n;
+
+test("rating lookup preserves snapshot order across aliases and duplicate keys on both passes", () => {
+  const first = { media: { media_type: "movie", imdb_id: "tt123" } };
+  const second = { media: { media_type: "movie", tmdb_id: "123" } };
+  const lookup = createRatingSourceLookup([first, second, { ...first }]);
+  const both = { ...first.media, ...second.media };
+  assert.equal(lookup(both), first);
+  assert.equal(lookup(second.media), second);
+  assert.equal(lookup({ media_type: "tv", tmdb_id: "123" }), null);
+  assert.equal(lookup(both), first);
+});
+
+test("episode source fallback requires the same title and coordinates even with different IDs", () => {
+  const media = { media_type: "episode", show_title: "Series", show_tmdb_id: "12", season: 1, episode: 2 };
+  const lookup = createRatingSourceLookup([media]);
+  const other = { ...media, show_title: " SERIES ", show_tmdb_id: "13", season: "1" };
+  assert.equal(lookup({ ...other, episode: 3 }), null);
+  assert.equal(lookup({ ...other, show_title: "Other" }), null);
+  assert.equal(lookup(other), media);
+});
+
+test("a malformed later rating does not block earlier matches or get silently skipped", () => {
+  const movie = { media_type: "movie", tmdb_id: "123" };
+  const lookup = createRatingSourceLookup([movie, { media: {} }]);
+  assert.equal(lookup(movie), movie);
+  assert.throws(() => lookup({ ...movie, tmdb_id: "456" }), /media type/);
+  assert.equal(lookup(movie), movie);
+});
+
+test("Trakt episode fallback sees local writes and another connection's changes within a batch", () => {
+  const lookup = repo.createTraktEpisodeSourceLookup();
+  const episode = { media_type: "episode", show_title: "Series", season: 1, episode: 2 };
+  const target = normalizePersonalRatingMedia({ ...episode, show_trakt_id: "456" });
+  const source = normalizePersonalRatingMedia({ ...episode, show_tmdb_id: "123" });
+  const save = (media, id) => repo.upsertRatingSourceObservation({
+    provider: "emby", media, providerIds: { tvdb: id }, remoteRating: 8, remoteState: "rated",
+  });
+  assert.equal(lookup("emby", target), null);
+  save(source, "1");
+  assert.equal(lookup("emby", target).provider_ids.tvdb, "1");
+  save(source, "2");
+  assert.equal(lookup("emby", target).provider_ids.tvdb, "2");
+  save(target, "3");
+  assert.equal(lookup("emby", target).provider_ids.tvdb, "3");
+  const other = new Database(db.name);
+  try { other.prepare("DELETE FROM personal_rating_sources WHERE provider='emby'").run(); }
+  finally { other.close(); }
+  assert.equal(lookup("emby", target), null);
+});
 
 test("an unchanged completed rating scan leaves the Up Next history version alone", async () => {
   seed(1);

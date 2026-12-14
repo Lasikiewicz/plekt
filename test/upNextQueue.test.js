@@ -2142,6 +2142,19 @@ test("provider Up Next cannot jump past the first unwatched detail-page episode"
       episode: 4,
       show_ids: { tmdb: "70001", tvdb: "70001" },
       air_date: "2026-08-22",
+    }, {
+      // A translated title and only one matching ID must still resolve to
+      // the same local show, even after the first observation built the index.
+      provider: "emby",
+      feed_kind: "next_up",
+      provider_item_id: "queue-truth-three",
+      media_type: "episode",
+      title: "Verdad - S01E03",
+      show_title: "Verdad",
+      season: 1,
+      episode: 3,
+      show_ids: { tvdb: "70001" },
+      air_date: "2026-08-15",
     }],
     resolveProviderItems: async () => ({ plex: ["queue-truth-two"] }),
   });

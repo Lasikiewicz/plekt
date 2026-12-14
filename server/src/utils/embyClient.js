@@ -5,6 +5,7 @@ import { nativeProviderItemIds } from "./providerItemIds.js";
 import { canonicalPlayedDateIso } from "./watchSyncPolicy.js";
 import { embyLikePlayedDate, isEmbyLikePlayed } from "./watchDates.js";
 import { traceLog } from "./logVerbose.js";
+import { noteMovieIdsLookup } from "./conflictingOwnIds.js";
 import { ratingSnapshotPage } from "./ratingSnapshotSafety.js";
 import {
   filterAuthorizedTargetItems,
@@ -68,10 +69,10 @@ async function fetchJson(url, config, media = null) {
   return response.json();
 }
 
-async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false, onSnapshot = null } = {}) {
+async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false, onSnapshot = null, onPage = null, resumePage = null } = {}) {
   const requestedLimit = Number(limit) > 0 ? Math.max(1, Math.round(Number(limit))) : 0;
   const maximumPageSize = Math.min(Math.max(1, Math.round(Number(preferredPageSize) || 100)), 500);
-  const pageSize = requestedLimit ? Math.min(requestedLimit, maximumPageSize) : maximumPageSize;
+  let pageSize = requestedLimit ? Math.min(requestedLimit, maximumPageSize) : maximumPageSize;
   const items = [];
   const seen = new Set();
   const snapshotItems = [];
@@ -89,7 +90,20 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
     for (let start = 0; ;) {
     if (start > 10_000_000) throw new Error("Emby scan exceeded paging limit.");
     if (await isCancelled()) throw new Error("Emby scan cancelled.");
-    const data = await fetchJson(buildUrl(start, pageSize), config);
+    // A page persisted by an interrupted scan replays through the same checks as a live one.
+    const replayed = typeof resumePage === "function" ? await resumePage({ cursorIn: start }) : null;
+    let data = replayed;
+    if (!data) {
+      try {
+        data = await fetchJson(buildUrl(start, pageSize), config);
+      } catch (error) {
+        // Retry only a timed-out inventory read. Keep the same cursor and
+        // smaller page size for the rest of this library, including snapshots.
+        if (!completeScan || pageSize <= 100 || (error.code !== "UPSTREAM_TIMEOUT" && error.status !== 504)) throw error;
+        pageSize = 100;
+        continue;
+      }
+    }
     if (typeof onSnapshot === "function") {
       const rawPage = data?.Items;
       if (!Array.isArray(rawPage)) snapshotComplete = false;
@@ -109,6 +123,7 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
       }
     }
     const page = Array.isArray(data?.Items) ? data.Items : [];
+    if (typeof onPage === "function") await onPage({ cursorIn: start, cursorOut: start + page.length, count: page.length, total: Number.isSafeInteger(data?.TotalRecordCount) ? data.TotalRecordCount : null, raw: data, replayed: Boolean(replayed) });
     let newItems = 0;
     for (const item of page) {
       const id = String(item?.Id || item?.id || "").trim();
@@ -240,6 +255,19 @@ function yearMatches(dbTitle, resultYear) {
 function seriesIdsConflict(media = {}, providerIds = {}) {
   return [["tmdb", "Tmdb"], ["tvdb", "Tvdb"]].some(([key, field]) => {
     const wanted = String(media?.[`show_${key}_id`] || "").trim().toLowerCase();
+    const actual = String(providerIds?.[field] || "").trim().toLowerCase();
+    return Boolean(wanted && actual && wanted !== actual);
+  });
+}
+
+// Exact-id rule for movies: when the request and an item both carry an IMDb or
+// TMDB id, the film matches only if they are equal. A shared id that differs is
+// a different film of the same name, and a request whose own IMDb and TMDB ids
+// name two films matches neither (the item matched by one id fails the other).
+function movieIdsConflict(media = {}, providerIds = {}) {
+  const ids = media?.ids || {};
+  return [["imdb", "Imdb"], ["tmdb", "Tmdb"]].some(([key, field]) => {
+    const wanted = String(ids[key] || media?.[`${key}_id`] || "").trim().toLowerCase();
     const actual = String(providerIds?.[field] || "").trim().toLowerCase();
     return Boolean(wanted && actual && wanted !== actual);
   });
@@ -448,6 +476,7 @@ async function searchEmbyFallback(config, media, targetType) {
       if (!titleMatches(queryTitle, item.Name)) return false;
       if (!yearMatches(media.title, item.ProductionYear)) return false;
       if (targetType === "Series" && seriesIdsConflict(media, item.ProviderIds)) return false;
+      if (targetType === "Movie" && movieIdsConflict(media, item.ProviderIds)) return false;
       return true;
     });
 
@@ -470,6 +499,7 @@ async function findByProviderIds(config, media, itemTypes, onLookupError = () =>
   const baseUrl = trimTrailingSlash(config.baseUrl);
   const allMatched = new Map();
   const terms = providerTerms(media.ids);
+  const idsOutcome = { blocked: false };
   const lookups = terms.map(async (providerTerm) => {
     const url = new URL(`${baseUrl}/Users/${config.userId}/Items`);
     url.searchParams.set("Recursive", "true");
@@ -485,12 +515,17 @@ async function findByProviderIds(config, media, itemTypes, onLookupError = () =>
 
       const items = body?.Items?.filter((it) => {
         const pIds = it.ProviderIds || {};
+        if (itemTypes === "Movie" && movieIdsConflict(media, pIds)) {
+          if (String(pIds[providerKey] || "").toLowerCase() === String(val).toLowerCase()) idsOutcome.blocked = true;
+          return false;
+        }
         return String(pIds[providerKey] || "").toLowerCase() === String(val).toLowerCase();
       }) || [];
 
     return { providerTerm, items };
   });
   const settled = await Promise.allSettled(lookups);
+  if (itemTypes === "Movie" && settled.some((result) => result.status === "fulfilled")) await noteMovieIdsLookup(config, media, { blocked: idsOutcome.blocked });
   settled.forEach((result, index) => {
     if (result.status === "rejected") {
       onLookupError(result.reason);
@@ -796,27 +831,26 @@ export async function fetchEmbySeriesEpisodes(config, media) {
   return episodeGroups.flat();
 }
 
-// Mark unplayed directly by native item Id, skipping the search/match step. Used by the
-// authoritative restore clear pass, which already has the Id from fetchEmbyWatchedItems.
-export async function markEmbyUnplayedById(config, itemId, { lane = "sync" } = {}) {
+// Mark played (with `playedAt` as DatePlayed, dropped if the server rejects it) or unplayed by native Id.
+async function setEmbyPlayedById(config, itemId, played, { lane = "sync", playedAt = "" } = {}) {
   requireEmbyConfig(config);
   if (!itemId) return { platform: "emby", status: "not_found" };
-  if (embyLibraryEnforced(config)) {
-    const decision = await resolveItemLibraryMembership("emby", config, { Id: itemId }, { lane });
-    if (!decision.allowed) {
-      return { platform: "emby", status: "skipped", detail: decision.reason || "Emby item is outside monitored libraries" };
-    }
-  }
-
-  const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/PlayedItems/${itemId}`);
-  url.searchParams.set("api_key", config.apiKey);
-
-  const response = await fetchWithTimeout(url, { method: "DELETE", headers: authHeaders(config), lane });
-  if (!response.ok) {
-    throw new Error(`Emby mark unplayed failed with status ${response.status} for item ${itemId}`);
-  }
-  return { platform: "emby", status: "fulfilled", itemId, httpStatus: response.status };
+  const decision = embyLibraryEnforced(config) ? await resolveItemLibraryMembership("emby", config, { Id: itemId }, { lane }) : { allowed: true };
+  if (!decision.allowed) return { platform: "emby", status: "skipped", detail: decision.reason || "Emby item is outside monitored libraries" };
+  const date = played ? embyDatePlayedParam({ watched_at: playedAt }) : "";
+  const send = (withDate) => {
+    const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/PlayedItems/${itemId}`);
+    url.searchParams.set("api_key", config.apiKey);
+    if (withDate && date) url.searchParams.set("DatePlayed", date);
+    return fetchWithTimeout(url, { method: played ? "POST" : "DELETE", headers: authHeaders(config), lane });
+  };
+  let response = await send(true);
+  if (!response.ok && date && response.status >= 400 && response.status < 500 && response.status !== 404) response = await send(false);
+  if (!response.ok) throw new Error(`Emby mark ${played ? "played" : "unplayed"} failed with status ${response.status} for item ${itemId}`);
+  return { platform: "emby", status: "fulfilled", itemId, httpStatus: response.status, ...(date ? { datePlayed: date } : {}) };
 }
+export const markEmbyUnplayedById = (c, id, o) => setEmbyPlayedById(c, id, false, o);
+export const markEmbyPlayedById = (c, id, o) => setEmbyPlayedById(c, id, true, o);
 
 export async function hideEmbyFromResume(config, itemId, { lane = "interactive" } = {}) {
   requireEmbyConfig(config);
@@ -857,13 +891,14 @@ function buildEmbyWatchedItemsUrl(config, { limit = 0, parentId = "" } = {}) {
 
 // Paged so a large watch history never depends on one response finishing
 // inside the outbound timeout; a single unpaged request timed out on big libraries.
-export async function fetchEmbyWatchedItems(config, { limit = 0, libraryIds, isCancelled } = {}) {
+export async function fetchEmbyWatchedItems(config, { limit = 0, libraryIds, isCancelled, strict = false, onPage = null, resumePage = null } = {}) {
   requireEmbyConfig(config);
   const scopedIds = effectiveEmbyLibraryIds(config, libraryIds);
   if (Array.isArray(scopedIds) && scopedIds.length === 0) return [];
   const parents = Array.isArray(scopedIds) && scopedIds.length ? scopedIds : [""];
   const items = [];
   for (const parentId of parents) {
+    let verified = false;
     const page = await fetchPagedFeed(
       config,
       (start, pageSize) => {
@@ -873,8 +908,9 @@ export async function fetchEmbyWatchedItems(config, { limit = 0, libraryIds, isC
         return url;
       },
       limit,
-      { pageSize: 500, isCancelled, completeScan: true },
+      { pageSize: 500, isCancelled, completeScan: true, ...(onPage ? { onPage: (p) => onPage({ ...p, libraryId: String(parentId) }) } : {}), ...(resumePage ? { resumePage: (p) => resumePage({ ...p, libraryId: String(parentId) }) } : {}), ...(strict ? { onSnapshot: ({ complete }) => { verified = complete; } } : {}) },
     );
+    if (strict && !verified) throw new Error("Emby watched inventory completeness could not be verified.");
     items.push(...(parentId ? page.map((item) => ({ ...item, __queryLibraryId: String(parentId) })) : page));
   }
   return items;
@@ -898,13 +934,14 @@ function buildEmbyLibraryItemsUrl(config, { parentId = "" } = {}) {
 // Full paginated unplayed inventory used by the scheduled availability
 // reconciliation. A new duplicate/quality variant is normally unplayed on
 // Emby even when Plembfin already knows that the same episode was watched.
-export async function fetchEmbyLibraryItems(config, { limit = 0, libraryIds } = {}) {
+export async function fetchEmbyLibraryItems(config, { limit = 0, libraryIds, isCancelled, strict = false, onPage = null, resumePage = null } = {}) {
   requireEmbyConfig(config);
   const scopedIds = effectiveEmbyLibraryIds(config, libraryIds);
   if (Array.isArray(scopedIds) && scopedIds.length === 0) return [];
   const parents = Array.isArray(scopedIds) && scopedIds.length ? scopedIds : [""];
   const items = [];
   for (const parentId of parents) {
+    let verified = false;
     items.push(...await fetchPagedFeed(
       config,
       (start, pageSize) => {
@@ -914,8 +951,9 @@ export async function fetchEmbyLibraryItems(config, { limit = 0, libraryIds } = 
         return url;
       },
       limit,
-      { pageSize: 500 },
+      { pageSize: 500, isCancelled, completeScan: strict, ...(onPage ? { onPage: (p) => onPage({ ...p, libraryId: String(parentId) }) } : {}), ...(resumePage ? { resumePage: (p) => resumePage({ ...p, libraryId: String(parentId) }) } : {}), ...(strict ? { onSnapshot: ({ complete }) => { verified = complete; } } : {}) },
     ));
+    if (strict && !verified) throw new Error("Emby unplayed inventory completeness could not be verified.");
   }
   return items;
 }

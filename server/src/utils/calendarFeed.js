@@ -85,7 +85,7 @@ export async function regenerateCalendarFeedToken(types = DEFAULT_CALENDAR_FEED_
 
 export async function getCalendarFeed(token, {
   now = new Date(),
-  upcomingMonth = getUpcomingCalendarMonth,
+  upcomingMonth = (month) => getUpcomingCalendarMonth(month, { stored: true, feed: true }),
   listMovies = getCachedMovies,
   cachedMovieDetails = getCachedTmdbDetails,
 } = {}) {

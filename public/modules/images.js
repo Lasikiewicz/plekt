@@ -265,6 +265,9 @@ export function posterMarkup(item = {}, className = "media-poster") {
   const label = item.title || "Media poster";
   const idValue = item.id != null ? item.id : item.media_key;
   const posterId = idValue != null ? ` data-poster-id="${escapeAttribute(String(idValue))}"` : "";
+  if (!url && item.no_poster_label) {
+    return `<span class="${className} poster-fallback poster-no-art"${posterId} role="img" aria-label="${escapeAttribute(item.no_poster_label)}"><span class="poster-no-art-text">${escapeAttribute(item.no_poster_label)}</span></span>`;
+  }
   if (!url) return `<span class="${className} poster-fallback"${posterId} aria-hidden="true"></span>`;
   // When the card shows a season poster, keep the series poster so a broken
   // season image can switch to it (see bindPosterImageErrorHandler).

@@ -452,16 +452,19 @@ function adminServerAddresses(admin) {
     const address = displayAddress(section?.baseUrl, section?.serverName, { preferName });
     return address ? { serverId: String(section?.serverId || ""), address } : null;
   };
+  const siloSection = adminServersOf(admin, "silo").find((s) => s?.configured);
+  const silo = siloSection ? entry(siloSection) : null;
   return {
     emby: admin.emby?.configured ? entry(admin.emby) : null,
     jellyfin: admin.jellyfin?.configured ? entry(admin.jellyfin) : null,
     plex: admin.plex?.serverId ? entry(admin.plex, { preferName: true }) : null,
+    ...(silo ? { silo } : {}),
   };
 }
 
 function adminServerAddressList(admin) {
   const entries = [];
-  for (const provider of ["plex", ...EMBY_LIKE]) {
+  for (const provider of ["plex", ...EMBY_LIKE, "silo"]) {
     for (const section of adminServersOf(admin, provider)) {
       if (provider === "plex" ? !section?.serverId : !section?.configured) continue;
       entries.push({
@@ -484,9 +487,11 @@ async function handleUserSetupStatus(req, res) {
   const adminServers = adminServerAddressList(admin);
   const users = [];
   for (const user of listNonAdminUsers(DATA_DIR).filter((entry) => [USER_ROLE, ADMINISTRATOR_ROLE].includes(entry.role))) users.push(await userSetupStatus(user, admin, serverAddresses));
+  const hasSilo = adminServersOf(admin, "silo").some((s) => s.configured);
   const servers = {
     emby: adminServersOf(admin, "emby").some((s) => s.configured),
     jellyfin: adminServersOf(admin, "jellyfin").some((s) => s.configured),
+    ...(hasSilo ? { silo: true } : {}),
   };
   const adminConnections = await adminMediaServers();
   return sendJson(

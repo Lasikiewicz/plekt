@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { fetchEmbyWatchedItems } from "../server/src/utils/embyClient.js";
 import { fetchJellyfinWatchedItems } from "../server/src/utils/jellyfinClient.js";
+import { applyTuningConfig, resetTuningForTests } from "../server/src/utils/tuning.js";
 
 function jsonResponse(body) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -30,6 +31,38 @@ const clients = [
   ["Emby", fetchEmbyWatchedItems, { baseUrl: "https://emby.example.test", apiKey: "api-key", userId: "emby-user" }],
   ["Jellyfin", fetchJellyfinWatchedItems, { baseUrl: "https://jellyfin.example.test", apiKey: "api-key", userId: "jellyfin-user" }],
 ];
+
+test("Emby retries a timed-out page at the same cursor and verifies the complete inventory", async t => {
+  applyTuningConfig({ outboundTimeoutSec: 2 });
+  t.after(resetTuningForTests);
+  const calls = mockWatchedFeed(t, 1201);
+  const serve = globalThis.fetch;
+  let timedOut = false;
+  globalThis.fetch = async (input, { signal }) => {
+    const url = new URL(input);
+    if (!timedOut && url.searchParams.get("StartIndex") === "500") {
+      timedOut = true;
+      signal.throwIfAborted();
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    }
+    return serve(input);
+  };
+  const items = await fetchEmbyWatchedItems(clients[0][2], { strict: true });
+  assert.equal(timedOut, true);
+  assert.equal(items.length, 1201);
+  assert.equal(calls[1].searchParams.get("StartIndex"), "500");
+  assert.ok(calls.slice(1).every(url => url.searchParams.get("Limit") === "100"));
+});
+
+test("Emby stops after a repeated gateway timeout", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async input => {
+    calls.push(new URL(input).searchParams.get("Limit"));
+    return new Response(null, { status: 504 });
+  });
+  await assert.rejects(fetchEmbyWatchedItems(clients[0][2]), /504/);
+  assert.deepEqual(calls, ["500", "100"]);
+});
 
 test("Emby full scan bounds repeated pages without silently returning a partial result", async (t) => {
   let calls = 0;

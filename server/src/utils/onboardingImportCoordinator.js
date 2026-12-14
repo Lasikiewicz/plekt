@@ -15,6 +15,7 @@
 // to start while an unrelated push/scheduled sync is actively running, since
 // forceSyncLibraryState() shares the same outbound client/rate-limit state.
 import { forceSyncLibraryState } from "./libraryForceSync.js";
+import { getActiveDataDir } from "./userContext.js";
 import { pollConnectedTrackers } from "./trackerSync.js";
 import { activeSyncOperation, isAuthoritativeRestoreActive, loadRuntimeState, SYNC_OPERATION_SCHEDULED } from "./configStore.js";
 import { countTrackerItemStates, getTrackerConnection } from "./trackerConnectionRepo.js";
@@ -70,18 +71,22 @@ const RESTORE_RETRY_DELAY_MS = 5_000;
 // tab's own JS timer, which silently evaporated on any page reload or
 // navigation, leaving the UI showing "Importing" with nothing actually
 // running behind it. Retrying via a real server-side timer survives that.
-export async function startServerImport(provider, { lockWaitStartedAt = Date.now(), trackerWaitStartedAt = Date.now() } = {}) {
+export async function startServerImport(provider, { connectionId = "", lockWaitStartedAt = Date.now(), trackerWaitStartedAt = Date.now() } = {}) {
   if (!MEDIA_SERVERS.includes(provider)) throw new Error("Unsupported provider");
   if (getOnboardingState().runState === "completed") return { started: false, code: "ONBOARDING_COMPLETE" };
-  const waitToken = cancelTokens.get(`server:${provider}`) || { cancelled: false };
-  cancelTokens.set(`server:${provider}`, waitToken);
+  const key = connectionId || provider;
+  const tokenKey = JSON.stringify([getActiveDataDir(), key]);
+  const active = cancelTokens.get(tokenKey);
+  if (active?.running) return { started: true };
+  const waitToken = active || { cancelled: false };
+  cancelTokens.set(tokenKey, waitToken);
   if (waitToken.cancelled) return { started: false, code: "CANCELLED" };
 
   if (isAuthoritativeRestoreActive()) {
-    patchServerImport(provider, { enabled: true, status: "importing", error: null });
+    patchServerImport(key, { enabled: true, status: "importing", error: null });
     setTimeout(() => {
       if (waitToken.cancelled) return;
-      startServerImport(provider, { lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
+      startServerImport(provider, { connectionId, lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
     }, RESTORE_RETRY_DELAY_MS);
     return { started: false, code: "RESTORE_ACTIVE_RETRYING" };
   }
@@ -89,10 +94,10 @@ export async function startServerImport(provider, { lockWaitStartedAt = Date.now
   const trackerGate = trackerGateDecision(getOnboardingState(), trackerWaitStartedAt);
   if (trackerGate.importing.length) {
     if (trackerGate.wait) {
-      patchServerImport(provider, { enabled: true, status: "importing", error: null });
+      patchServerImport(key, { enabled: true, status: "importing", error: null });
       setTimeout(() => {
         if (waitToken.cancelled) return;
-        startServerImport(provider, { lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
+        startServerImport(provider, { connectionId, lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
       }, TRACKER_WAIT_RETRY_DELAY_MS);
       return { started: false, code: "TRACKER_IMPORTING_RETRYING" };
     }
@@ -104,38 +109,42 @@ export async function startServerImport(provider, { lockWaitStartedAt = Date.now
 
   const runtime = await loadRuntimeState();
   if (waitToken.cancelled) return { started: false, code: "CANCELLED" };
+  if (waitToken.running) return { started: true };
   if (activeSyncOperation(runtime)) {
     if (Date.now() - lockWaitStartedAt < SCHEDULED_LOCK_MAX_WAIT_MS) {
-      patchServerImport(provider, { enabled: true, status: "importing", error: null });
+      patchServerImport(key, { enabled: true, status: "importing", error: null });
       setTimeout(() => {
         if (waitToken.cancelled) return;
-        startServerImport(provider, { lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
+        startServerImport(provider, { connectionId, lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
       }, SCHEDULED_LOCK_RETRY_DELAY_MS);
       return { started: false, code: "SYNC_LOCKED_RETRYING" };
     }
-    cancelTokens.delete(`server:${provider}`);
-    patchServerImport(provider, { enabled: true, status: "failed", error: "A sync operation is already running. Retry once it finishes." });
+    cancelTokens.delete(tokenKey);
+    patchServerImport(key, { enabled: true, status: "failed", error: "A sync operation is already running. Retry once it finishes." });
     return { started: false, code: "SYNC_LOCKED" };
   }
 
   const token = waitToken;
-  patchServerImport(provider, { enabled: true, status: "importing", startedAt: Date.now(), completedAt: null, itemCount: 0, error: null });
+  token.running = true;
+  patchServerImport(key, { provider, connectionId, enabled: true, status: "importing", startedAt: Date.now(), completedAt: null, itemCount: 0, error: null });
 
   let itemCount = 0;
   forceSyncLibraryState(
-    { mode: "pull", source: provider },
+    { mode: "pull", source: provider, connectionId },
     {
       logger: (message) => {
+        if (cancelTokens.get(tokenKey) !== token) return;
         if (message.includes("started for all media") || message.includes("Cancellation acknowledged")) return;
         itemCount += 1;
-        patchServerImport(provider, { itemCount });
+        patchServerImport(key, { itemCount });
       },
       isCancelled: () => token.cancelled,
     },
   )
     .then((result) => {
+      if (cancelTokens.get(tokenKey) !== token) return;
       if (token.cancelled) {
-        patchServerImport(provider, {
+        patchServerImport(key, {
           status: "cancelled",
           completedAt: Date.now(),
           itemCount: Array.isArray(result?.results) ? result.results.length : itemCount,
@@ -143,34 +152,39 @@ export async function startServerImport(provider, { lockWaitStartedAt = Date.now
         return;
       }
       if (result?.cancelled === true || isAuthoritativeRestoreActive()) {
-        patchServerImport(provider, { enabled: true, status: "importing", completedAt: null, error: null });
+        token.running = false;
+        patchServerImport(key, { enabled: true, status: "importing", completedAt: null, error: null });
         setTimeout(() => {
           if (token.cancelled) return;
-          startServerImport(provider, { lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
+          startServerImport(provider, { connectionId, lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
         }, RESTORE_RETRY_DELAY_MS);
         return;
       }
-      patchServerImport(provider, {
-        status: "complete",
+      if (result?.scanErrors?.length || result?.errors) throw new Error("Some watched items could not be read or imported. Check libraries and retry.");
+      patchServerImport(key, {
+        imported: result?.imported ?? null, status: "complete",
         completedAt: Date.now(),
         itemCount: Array.isArray(result?.results) ? result.results.length : itemCount,
       });
     })
     .catch((error) => {
-      patchServerImport(provider, { status: "failed", completedAt: Date.now(), error: error.message || String(error) });
+      if (cancelTokens.get(tokenKey) !== token) return;
+      patchServerImport(key, { status: "failed", completedAt: Date.now(), error: error.message || String(error) });
     })
     .finally(() => {
-      if (cancelTokens.get(`server:${provider}`) === token) cancelTokens.delete(`server:${provider}`);
+      if (token.running && cancelTokens.get(tokenKey) === token) cancelTokens.delete(tokenKey);
     });
 
   return { started: true };
 }
 
-export function cancelServerImport(provider) {
-  const token = cancelTokens.get(`server:${provider}`);
+export function cancelServerImport(provider, connectionId = "") {
+  const key = connectionId || provider;
+  const tokenKey = JSON.stringify([getActiveDataDir(), key]);
+  const token = cancelTokens.get(tokenKey);
   if (token) token.cancelled = true;
-  cancelTokens.delete(`server:${provider}`);
-  patchServerImport(provider, { enabled: false, status: "cancelled", completedAt: Date.now() });
+  cancelTokens.delete(tokenKey);
+  patchServerImport(key, { enabled: false, status: "cancelled", completedAt: Date.now() });
   return { cancelled: true };
 }
 

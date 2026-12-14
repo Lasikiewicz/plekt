@@ -267,8 +267,19 @@ function confirmedWatchedAt(row, item) {
   return episodes.length === 1 && episodes[0].watched === true ? observedTime(episodes[0].last_watched_at) : null;
 }
 
-function confirmedDeltaWatchedAt(delta, item) {
+function isUnsupportedSimklEpisode(record) {
+  const type = String(record?.type || record?.mediaType || "").trim().toLowerCase();
+  if (type !== "episode") return false;
+  if (record?.season == null || record?.season === "") return false;
+  const season = Number(record.season);
+  return Number.isInteger(season) && season < 1;
+}
+
+function findDeltaWatchedAt(delta, item, { exactSecond = true } = {}) {
   if (!delta || typeof delta !== "object") return null;
+  const matchesTimestamp = (time) => (
+    time != null && (!exactSecond || Math.floor(time / 1000) === Math.floor(item.watchedTime / 1000))
+  );
   if (item.type === "movie") {
     for (const entry of Array.isArray(delta.movies) ? delta.movies : []) {
       if (entry?.status !== "completed") continue;
@@ -280,7 +291,7 @@ function confirmedDeltaWatchedAt(delta, item) {
         continue;
       }
       const time = observedTime(entry.last_watched_at);
-      if (time != null && Math.floor(time / 1000) === Math.floor(item.watchedTime / 1000)) return time;
+      if (matchesTimestamp(time)) return time;
     }
     return null;
   }
@@ -300,28 +311,51 @@ function confirmedDeltaWatchedAt(delta, item) {
       for (const episode of Array.isArray(season.episodes) ? season.episodes : []) {
         if (episode?.number !== item.media.episode) continue;
         const time = observedTime(episode.watched_at);
-        if (time != null && Math.floor(time / 1000) === Math.floor(item.watchedTime / 1000)) return time;
+        if (matchesTimestamp(time)) return time;
       }
     }
   }
   return null;
 }
 
-export async function recheckSimklWatchedDates(connection, media, { earliestAt = null, request = null } = {}) {
+function confirmedDeltaWatchedAt(delta, item) {
+  return findDeltaWatchedAt(delta, item, { exactSecond: true });
+}
+
+function deltaHasAnyWatchedAt(delta, item) {
+  return findDeltaWatchedAt(delta, item, { exactSecond: false });
+}
+
+export async function recheckSimklWatchedDates(connection, media, options = {}) {
+  return (await verifySimklWatchedDates(connection, media, options)).confirmed;
+}
+
+// Same read as recheckSimklWatchedDates, plus `absent`: checkable plays Simkl does not show.
+// `absent` is only reported when the full read succeeded (the /sync/watched lookup plus the
+// date-delta fallback). If the fallback is missing or failed, a play could sit under a second
+// watch-through, so nothing is reported absent and the caller must keep it held.
+export async function verifySimklWatchedDates(connection, media, { earliestAt = null, request = null } = {}) {
+  const unsupported = [];
   const entries = media.slice(0, MAX_BATCH).flatMap((record) => {
     try {
       const item = identity(record);
       return item.type === "show" ? [] : [{ item }];
     } catch (error) {
       if (error.code !== "TRACKER_REVIEW_REQUIRED") throw error;
+      if (isUnsupportedSimklEpisode(record)) unsupported.push(record);
       return [];
     }
   });
-  if (!entries.length) return [];
+  if (!entries.length) {
+    return { confirmed: [], watchedDifferentDate: [], absent: [], unsupported, deltaError: null };
+  }
   const call = request || ((scope, path, options) => simklRequest(scope, path, { ...options, allowUnknownQuota: true }));
   const watched = await readWatchedTitles(connection, watchedTitles(entries), call);
   const confirmed = [];
+  const differentDateFromWatched = [];
   const missingFromWatched = [];
+  let deltaComplete = false;
+  let deltaError = null;
   for (const { item } of entries) {
     const title = watched.titles.find((row) => row.type === (item.type === "movie" ? "movie" : "show") && sameIdentity(row, item));
     const timestamp = title ? confirmedWatchedAt(title.row, item) : null;
@@ -329,15 +363,21 @@ export async function recheckSimklWatchedDates(connection, media, { earliestAt =
     // is evidence of a different play, even when the title is already watched.
     if (timestamp != null && Math.floor(timestamp / 1000) === Math.floor(item.watchedTime / 1000)) {
       confirmed.push(item.media);
-    } else if (timestamp == null) {
+    } else if (timestamp != null) {
+      differentDateFromWatched.push(item);
+    } else {
       missingFromWatched.push(item);
     }
   }
+  const watchedDifferentDate = [];
   // When a show has multiple watch-through records on Simkl, POST /sync/history
   // can file new episodes into the secondary record while /sync/watched keeps
   // reporting the primary record as unwatched. A bounded read-only delta from
   // before the earliest held write confirms exact-second matches without resending.
-  if (missingFromWatched.length && Number.isFinite(earliestAt) && earliestAt > 1000) {
+  if (!missingFromWatched.length) {
+    deltaComplete = true;
+    watchedDifferentDate.push(...differentDateFromWatched.map((item) => item.media));
+  } else if (Number.isFinite(earliestAt) && earliestAt > 1000) {
     try {
       const delta = await requestWithMetadata(call, connection, "/sync/all-items", {
         query: {
@@ -349,12 +389,26 @@ export async function recheckSimklWatchedDates(connection, media, { earliestAt =
       });
       for (const item of missingFromWatched) {
         if (confirmedDeltaWatchedAt(delta.data, item) != null) confirmed.push(item.media);
+        else if (deltaHasAnyWatchedAt(delta.data, item) != null) watchedDifferentDate.push(item.media);
       }
-    } catch {
+      for (const item of differentDateFromWatched) {
+        if (confirmedDeltaWatchedAt(delta.data, item) != null) confirmed.push(item.media);
+        else watchedDifferentDate.push(item.media);
+      }
+      deltaComplete = true;
+    } catch (error) {
+      deltaError = error?.message || String(error);
       // Keep any /sync/watched confirmations if the delta fallback is unavailable or hits max_items.
+      watchedDifferentDate.push(...differentDateFromWatched.map((item) => item.media));
     }
+  } else {
+    watchedDifferentDate.push(...differentDateFromWatched.map((item) => item.media));
   }
-  return confirmed;
+  const handledSet = new Set([...confirmed, ...watchedDifferentDate]);
+  const absent = deltaComplete
+    ? missingFromWatched.map((item) => item.media).filter((itemMedia) => !handledSet.has(itemMedia))
+    : [];
+  return { confirmed, watchedDifferentDate, absent, unsupported, deltaError };
 }
 
 /**
@@ -415,12 +469,15 @@ export async function sendSimklWatchedBatch(connection, media, {
     const reason = error.parseReason || error.message || "unknown";
     console.warn(`[simkl-batch] unreadable /sync/history response for ${entries.length} item(s): ${reason}; confirming via watched readback`);
   }
+  // Simkl can answer 200 with added 0 and an empty not_found: it silently recorded nothing.
+  const addedCounts = posted.data?.added && typeof posted.data.added === "object" ? posted.data.added : null;
+  const recordedNothing = !!addedCounts && ["movies", "shows", "episodes"].every((key) => Number(addedCounts[key] || 0) === 0);
   const outcomes = entries.map(({ item, category }, index) => {
     const missing = notFound.includes(entries[index]);
     if (missing) return { media: item.media, status: "not_found", category };
     const title = observed.titles.find((candidate) => candidate.type === (category === "movies" ? "movie" : "show") && sameIdentity(candidate, item));
     const watchedAt = title ? confirmedWatchedAt(title.row, item) : null;
-    if (watchedAt == null) return { media: item.media, status: "review", category };
+    if (watchedAt == null) return { media: item.media, status: "review", category, ...(recordedNothing ? { recordedNothing: true } : {}) };
     return { media: item.media, status: "confirmed", category, watchedAt };
   });
   return {

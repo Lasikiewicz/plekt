@@ -109,7 +109,11 @@ export function onAuthChange(callback) {
         // Which dashboard is open (an admin can view an added user's), so
         // per-user browser caches never show one user's data on another's.
         cachedUser.activeUser = String(data.activeUser || "");
-        await Promise.all([fetchAndCacheApiKey(), fetchAndCacheWebhookToken()]);
+        // The API key stays on the critical path because request headers use it.
+        // The webhook token only feeds Settings and help panels, so it loads in
+        // the background instead of delaying the first paint.
+        fetchAndCacheWebhookToken();
+        await fetchAndCacheApiKey();
         callback(cachedUser, "session", data.mustChangePassword === true, false);
       } else {
         clearSession();

@@ -359,7 +359,10 @@ test("Step 1 & 2: static UI lifecycle and leak regression checks", () => {
 
   const appEventsJs = fs.readFileSync(path.join(root, "public/modules/app-events.js"), "utf8");
   assert.doesNotMatch(appEventsJs, /elements\.syncAttention\?\./);
-  assert.match(appEventsJs, /elements\.syncActivityAttention\?\.addEventListener\("keydown"/);
+  assert.doesNotMatch(appEventsJs, /elements\.syncActivityAttention/);
+
+  const syncActivityJs = fs.readFileSync(path.join(root, "public/modules/sync-activity.js"), "utf8");
+  assert.match(syncActivityJs, /elements\.syncActivityAttention[\s\S]{0,80}addEventListener\("keydown"/);
 
   const settingsUiJs = fs.readFileSync(path.join(root, "public/modules/settings-ui.js"), "utf8");
   assert.match(settingsUiJs, /await onSave\(collectValues\(dialog\), ui\);[\s\S]{0,160}finally\s*\{\s*setBusy\(false\);\s*\}/);

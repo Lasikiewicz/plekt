@@ -11,6 +11,7 @@
 // dataRepo write helpers. Tests assert this stays true.
 
 import { canonicalTitleKey, mediaKeyFor, showTitleFrom } from "./dataRepo.js";
+import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
 import { isPlexLocalOnly, normalizeProviderIds, parsePlexMediaIds } from "./parsers.js";
 import {
@@ -39,6 +40,8 @@ import { fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons } from "./siloSyncClien
 import { canReceiveState, syncRolesRevision } from "./syncRoles.js";
 import { listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
+import { resolveSeriesIds } from "./seriesIdentity.js";
+import { runWithConcurrency } from "./concurrency.js";
 
 export const SYNC_SERVERS = ["plex", "emby", "jellyfin", "silo"];
 export const PLAN_TTL_MS = 15 * 60 * 1000;
@@ -161,7 +164,7 @@ function connectionInScope(scope, conn) {
   return true;
 }
 
-function scopedLibraryIds(scope, serverOrConn, config = null) {
+export function scopedLibraryIds(scope, serverOrConn, config = null) {
   const isConn = Boolean(serverOrConn && typeof serverOrConn === "object");
   const server = isConn ? serverOrConn.provider : serverOrConn;
   const connectionId = isConn ? String(serverOrConn.connectionId || "") : "";
@@ -223,9 +226,16 @@ function historyRowInScope(scope, row) {
 // Server item mapping (identical shaping to the pre-planner runForceSync)
 // ---------------------------------------------------------------------------
 
+// Decision 74: a date inferred from the release, or equal to a release/placeholder date, is reviewed, not written.
+function watchedDateNeedsReview(watchedAt, inferredReleaseDate, releaseDate, year) {
+  const date = watchedAt || inferredReleaseDate;
+  return Boolean(date) && isImplausibleWatchDate(date, releaseDate, year, { observed: Boolean(watchedAt) });
+}
+
 export function mapPlexWatchedItem(item = {}) {
   const { watchedAt } = watchedAtForPlexItem(item);
   const releaseDate = watchedAt ? "" : releaseDateForPlexItem(item);
+  const needsDateReview = watchedDateNeedsReview(watchedAt, releaseDate, releaseDateForPlexItem(item), item.year);
   // Episodes carry their own tmdb/tvdb guid, distinct from the show's - prefer
   // the grandparent (series) guid so imported episodes key on the same show
   // identity every other ingestion path and outbound client resolves.
@@ -243,6 +253,7 @@ export function mapPlexWatchedItem(item = {}) {
       ? new Date(watchedAt || releaseDate)
       : null,
     timestampInferredFromRelease: Boolean(!watchedAt && releaseDate),
+    ...(needsDateReview ? { needsDateReview: true, releaseDate: releaseDateForPlexItem(item) } : {}),
   };
   if (item.type === "episode") {
     media.title = `${item.grandparentTitle} - S${String(media.season ?? "?").padStart(2, "0")}E${String(media.episode ?? "?").padStart(2, "0")}`;
@@ -254,11 +265,12 @@ export function mapPlexWatchedItem(item = {}) {
 export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
   const ids = normalizeProviderIds(
     item.Type === "Episode"
-      ? { ...(item.ProviderIds || {}), ...(item.SeriesProviderIds || {}) }
+      ? (item.SeriesProviderIds || {})
       : (item.ProviderIds || {}),
   );
   const { watchedAt } = watchedAtForEmbyLikeItem(item);
   const releaseDate = watchedAt ? "" : releaseDateForItem(item);
+  const needsDateReview = watchedDateNeedsReview(watchedAt, releaseDate, releaseDateForItem(item), item.ProductionYear);
   return {
     title:
       item.Type === "Episode"
@@ -271,12 +283,13 @@ export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
     tmdb: ids.tmdb || null,
     tvdb: ids.tvdb || null,
     episodeTitle: item.Type === "Episode" ? item.Name : null,
-    // The ids above are usually the episode's own; this lets an importer
-    // resolve the series ids before storing (decision 15).
+    // Episode IDs are not series IDs. A scan resolves missing series IDs
+    // using this handle before comparing with canonical history.
     seriesItemId: item.Type === "Episode" ? item.SeriesId || null : null,
     source,
     timestamp: watchedAt || releaseDate ? new Date(watchedAt || releaseDate) : null,
     timestampInferredFromRelease: Boolean(!watchedAt && releaseDate),
+    ...(needsDateReview ? { needsDateReview: true, releaseDate: releaseDateForItem(item) } : {}),
   };
 }
 
@@ -403,10 +416,11 @@ async function fetchSiloWatchedItems(connConfig = {}, { libraryIds = null, isCan
 
 const countSiloWatchedItems = async (connConfig = {}, opts = {}) => (await fetchSiloWatchedItems(connConfig, { ...opts, includeTimestamps: false })).length;
 
-const DEFAULT_CLIENTS = {
+export const DEFAULT_CLIENTS = {
   fetchPlexWatchedItems, fetchEmbyWatchedItems, fetchJellyfinWatchedItems, fetchSiloWatchedItems,
   listPlexLibraries, listEmbyLibraries, listJellyfinLibraries, listSiloLibraries,
   countPlexWatchedItems, countEmbyWatchedItems, countJellyfinWatchedItems, countSiloWatchedItems,
+  resolveSeriesIds,
 };
 
 function connectionDisplayLabel(conn) {
@@ -550,13 +564,33 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
         }
 
         const scoped = mapped.filter((media) => {
+          if (!itemInScope(scope, media)) return false;
           const rejection = remoteEpisodeImportError(media, { context: "library_scan" });
           if (rejection) {
             logger(`${label}: skipped malformed watched item ${media.title || "unknown"}: ${rejection.message}.`);
             return false;
           }
-          return itemInScope(scope, media);
+          return true;
         });
+        if (server === "emby" || server === "jellyfin") {
+          // Coalesce in-flight lookups as well as cached results: episodes from
+          // one series often appear next to each other in the watched feed.
+          const seriesLookups = new Map();
+          await runWithConcurrency(scoped, async (media) => {
+            if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+            if (media.type !== "episode" || media.imdb || media.tmdb || media.tvdb) return;
+            if (!media.seriesItemId) throw new Error(`Cannot resolve series identity for ${media.title}: missing series item ID.`);
+            if (!seriesLookups.has(media.seriesItemId)) {
+              seriesLookups.set(media.seriesItemId, clients.resolveSeriesIds(server, media.seriesItemId, connConfig));
+            }
+            const ids = await seriesLookups.get(media.seriesItemId);
+            if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+            if (!ids || !(ids.imdb || ids.tmdb || ids.tvdb)) throw new Error(`Cannot resolve series identity for ${media.title}.`);
+            media.imdb = ids.imdb || null;
+            media.tmdb = ids.tmdb || null;
+            media.tvdb = ids.tvdb || null;
+          }, 4);
+        }
         itemsByConnection[targetKey] = scoped;
         itemsByServer[server].push(...scoped);
         fingerprints[targetKey] = {
@@ -694,20 +728,68 @@ export function findLooseMatch(media, groups) {
   return null;
 }
 
+// Each loose match is either a shared, strictly equal provider ID or a
+// normalized title. Episodes additionally require equal numeric coordinates.
+function looseMatchKeys(media) {
+  const isEpisode = media.type === "episode";
+  const season = Number(media.season);
+  const episode = Number(media.episode);
+  if (isEpisode && (Number.isNaN(season) || Number.isNaN(episode))) return [];
+  const prefix = isEpisode ? `episode:${season}:${episode}:` : `${media.type}:`;
+  const title = String(media.title || "");
+  const name = isEpisode ? title.split(" - ")[0] : title;
+  const keys = [prefix + "title:" + name.toLowerCase().replace(/[^a-z0-9]/g, "")];
+  for (const field of ["imdb", "tmdb", "tvdb"]) {
+    const id = media[field];
+    if (id) keys.push(`${prefix}${field}:${typeof id}:${id}`);
+  }
+  return keys;
+}
+
+// Initial sync only needs membership after the exact media-key check misses.
+// Build once on demand, including every ID acquired during grouping.
+export function createLooseMatchLookup(groups) {
+  let keys;
+  return (media) => {
+    if (!keys) {
+      keys = new Set();
+      for (const group of groups) {
+        for (const key of looseMatchKeys(group)) keys.add(key);
+      }
+    }
+    return looseMatchKeys(media).some(key => keys.has(key));
+  };
+}
+
 export function groupWatchedItems(allWatchedItems = []) {
   const groups = [];
+  // A later observation can add an ID to an earlier group. Always retain
+  // the lowest matching position, independent of the order IDs arrived in.
+  const first = new Map();
+  function indexGroup(position) {
+    for (const key of looseMatchKeys(groups[position])) {
+      if (position < (first.get(key) ?? Infinity)) first.set(key, position);
+    }
+  }
   for (const media of allWatchedItems) {
     const targetKey = media.targetKey || media.connectionId || media.source;
-    const group = findLooseMatch(media, groups);
+    let position = Infinity;
+    for (const key of looseMatchKeys(media)) position = Math.min(position, first.get(key) ?? Infinity);
+    const group = groups[position];
     if (group) {
       group.watchedOn.add(media.source);
       if (targetKey) group.watchedOnTargets.add(targetKey);
       if (media.timestamp && (!group.timestamp || media.timestamp > group.timestamp)) {
         group.timestamp = media.timestamp;
       }
-      if (!group.imdb && media.imdb) group.imdb = media.imdb;
-      if (!group.tmdb && media.tmdb) group.tmdb = media.tmdb;
-      if (!group.tvdb && media.tvdb) group.tvdb = media.tvdb;
+      let gainedId = false;
+      for (const field of ["imdb", "tmdb", "tvdb"]) {
+        if (!group[field] && media[field]) {
+          group[field] = media[field];
+          gainedId = true;
+        }
+      }
+      if (gainedId) indexGroup(position);
       if (!group.episodeTitle && media.episodeTitle) group.episodeTitle = media.episodeTitle;
     } else {
       groups.push({
@@ -723,6 +805,7 @@ export function groupWatchedItems(allWatchedItems = []) {
         watchedOn: new Set([media.source]),
         watchedOnTargets: new Set(targetKey ? [targetKey] : []),
       });
+      indexGroup(groups.length - 1);
     }
   }
   return groups;
@@ -865,6 +948,7 @@ export function buildForceSyncPlan({
   scannedConnections = null,
   fingerprints = {},
   scopeErrors = [],
+  getCanonicalPlaystate = null,
   now = Date.now(),
 } = {}) {
   const scope = normalizeScope(rawScope);
@@ -994,11 +1078,20 @@ export function buildForceSyncPlan({
     }
 
     if (!mediaObj) continue;
+    // Current playstate is canonical even when an older watched history row
+    // remains. The caller supplies the same alias-aware lookup used by the
+    // rest of Plekt; pure planner callers can omit it for history fallback.
+    const current = getCanonicalPlaystate ? getCanonicalPlaystate(mediaObj) : null;
+    if (current?.state === "watched" || current?.state === "unwatched") {
+      newestState = current.state;
+      newestTime = Number(current.updated_at) || newestTime;
+      decidedBy = { policy: authority.conflictPolicy, evidence: "Plekt playstate", timestamp: newestTime };
+    }
     mediaObj = {
       ...mediaObj,
       source: "force_sync",
       syncIntent: "historical",
-      watched_at: lastHistoryRecord?.watchedAt || mediaObj.watched_at || undefined,
+      watched_at: (current?.state === "watched" && current.watched_at) || lastHistoryRecord?.watchedAt || mediaObj.watched_at || undefined,
     };
 
     const matchBasis = matchBasisFor(mediaObj);

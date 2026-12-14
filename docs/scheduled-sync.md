@@ -164,10 +164,532 @@ paths share the same operation lock, role-aware destination filtering, and
 restart-safe cancellation behavior.
 
 After confirmation, `POST /api/force-sync` with `{ "planId": "..." }` rechecks the
-server fingerprints and configuration revision. Any drift expires the plan before writes.
+server fingerprints, configuration revision, and Plekt's current watched state for each
+planned remote write. Drift or an unverifiable canonical state expires the plan before writes.
 Destructive plans create and checksum-verify a local Plekt watch-history snapshot first;
 snapshot failure blocks execution. This snapshot covers Plekt watch history, playstate,
 and resume progress, not the databases owned by Plex, Emby, or Jellyfin.
+
+### Full Sync wizard run state
+
+The resumable Full Sync wizard keeps one active run per user in that user's own database
+(`sync_wizard_runs`, `sync_wizard_scan_units`, `sync_wizard_previews`, `sync_wizard_actions`).
+Stages are scope, scan, pull in, review, push out, trackers and summary; a run ends as
+completed, cancelled or discarded. The API is `/api/sync-wizard/runs` (create with an explicit
+server and library scope, get status, `POST .../stage` to start or resume a stage, `.../approve`,
+`.../cancel`, `.../discard`). The scan stage runs as a background job, one unit per server
+library, and stores a unit only when its full inventory arrived. Each fetched provider page (and
+each Silo item detail) is persisted as the scan goes; after a restart finished units are kept and
+the interrupted one replays its stored pages through the same strict checks, then continues from
+the first page not stored. A changed total, a repeated or overlapping page, or pages older than
+six hours fail closed and restart that unit from page one. Starting a stage bumps a per-run lease epoch and every worker write re-checks it in the same
+transaction, so a worker that was replaced (stale heartbeat reclaim, or still alive after a
+restart) stops without writing, and an in-flight action it left behind is settled by readback
+only after a 30 second grace. A clean shutdown stops the stage at the next page or action and
+returns the job to the queue; a hard kill leaves it to be reclaimed after the stale limit. The
+same native item in several libraries of one server is merged into one item (copies united); an
+item whose watched state differs between libraries excludes that server. A server with any unit that keeps failing is
+excluded from later stages, never used partially. Apply stages run approved previews in bounded
+batches, marking each action in flight before its write and reading the result back; on resume
+in-flight actions are settled by readback, so nothing is written twice or lost. Normal webhook
+and scheduled sync keep running; any change to Plekt's revision or a server's state since the
+preview voids it, rescans only the drifted libraries and builds a new preview that needs
+approval again. Server-state drift uses a watched-item count per library (one request each for
+Plex, Emby and Jellyfin; Silo has no cheap count) taken before each scan and compared during the
+scan, pull-in and push-out stages. Silo, and every import or write, is also checked by a per-item
+played read in the action's recheck. Moving to summary completes the run at once and frees the
+active slot; `GET /api/sync-wizard/runs` returns it as `latestCompleted` until a newer run
+completes. The active run there also carries `job` (`id`, `status`, `finishedAt`, `stage`, `mode`
+of its latest `sync_wizard_stage` job). The trackers stage is described under "Tracker difference" below.
+
+#### Settings UI and item list
+
+The wizard lives in **Settings > Sync > Sync Tools > Full Sync**, an accordion directly above
+**Legacy Force Sync** (the old tools, kept unchanged until the wizard is verified live, then
+removed). While a run is open and the accordion is open, the wizard takes over the whole content
+column under the top bar (the other Sync Tools rows, the help column and the card chrome are
+hidden; the left menu and top bar are unchanged; closing the accordion restores the page). It shows one stage at a time with a stepper (numbered dots, a check on done steps, the
+accent on the current one): Scope, Scan, Pull in, Review, Push out, Summary (Trackers stays switched off). At 760px and
+below only the current step keeps its label. It uses the Sync Tools visual language: each stage
+has a one-line header with a status pill, counts are labelled `status-pill` chips (zero counts are
+left out), servers and stages sit in hairline tiles, and item lists are compact disclosure rows
+with a count.
+
+- **Scope:** tick servers (configured, Force Sync enabled, with a connection id) and their
+  monitored libraries, plus Trakt and Simkl. **Back up Plekt now** is optional and uses the normal
+  Plekt backup action with the saved passphrase; it does not cover media-server databases.
+  Starting creates the run and queues the scan. A new run starts from the scope of the latest
+  run that has one (any state): its servers, libraries and trackers are ticked, servers or
+  libraries that no longer exist are ignored, and new ones start unticked. Only the very first
+  run starts with everything ticked. Unticking a server unticks and disables its libraries, and
+  they are never submitted; ticking it again restores its library choice (all libraries if none
+  was chosen). The step shows a Servers box (one switch per server), one box per media type
+  (Movies, TV shows; other library types in their own box) listing every server's and Silo
+  shared location's library of that type as icon, server name and library name. Tracker sync
+  (Trakt and Simkl) is switched off for now (`WIZARD_TRACKERS_ENABLED` in `syncWizardStore.js`):
+  the scope has no Trackers box, the Trackers stage is skipped and cannot be started, and a run
+  writes to media servers only.
+- **Scan:** per library status, item counts, attempts and errors; excluded servers and merged
+  item counts. A failed scan can be resumed; a server excluded after three failed attempts stays
+  excluded for that run. While the scan runs, a server is shown as excluded only once a library of
+  it failed for good; servers not scanned yet are not listed as excluded (`scan.pending` in the run
+  description). Later stages still exclude any server whose scan did not complete.
+- **One decision flow (step 7):** every decision happens on Pull in and Review: each approve, reject, hold
+  and fix match, including the approvals for Push out's writes (the Push out preview is built while Review
+  runs and its actions are approved there). The **Review summary** shows the writes per server by kind
+  (watched mark, ID write, unwatch) and warns that Push out writes to all media servers; going back from it
+  to Pull in and Review keeps the decisions (approvals carry over to actions with the same idempotency
+  key). **Push out has no decisions**: it applies only the approved writes (per-server progress, Cancel),
+  refuses to start if nothing is approved, and if drift forces a rebuild the run goes back to Review. The
+  paragraphs below that describe approving on the Push out screen are superseded by this flow.
+- **Pull in and Review (detail):** **Build preview**, then the preview counts and per-server counts.
+  **Pull in** has no per-server rows and no Items list: it shows one section per
+  issue type (for example "Server match is wrong or missing", "Two Plekt records are the same title"),
+  each with a one-line explanation, its servers (an issue on several servers is one section), its
+  titles with their evidence lines, one section button such as **Approve Plex match fixes (3)**, and per
+  title an **Approve: fix Plex match to Sketch** button and a checkbox (a section with several titles
+  also has **Approve selected**). **Approve all** names the sections and shows only with more than one.
+  Push out's writes are approved on Review (with the same paged list, status and server filters,
+  checkboxes and **Select all on this page**), and Push out only applies them. Pull in's Manual Review items are not in this list and need no
+  approval: the preview job sends them to Review itself, and Pull in shows a count line such as
+  "21 sent to Review" (plus "already in Review" for items that had a pending review from before
+  this run). Items that are never written (the API's `unresolved` status) are
+  shown as neutral grey counts, never as a fault: **not on server** (`missing_item`), **already
+  done** (already-watched skips) and **couldn't match** (every other reason). Already done is a
+  count only. **Not on server** is its own collapsible row in Push out (same row style as Items and Couldn't match; it opens while one of its lists is shown) ("Plekt has these
+  watched; this server does not have the title. Nothing is written."), with a row per server and a
+  **Show items** paged list (title, season and episode for episodes, and the server). The list keeps up to
+  1,000 titles per server; when it is cut it says "Showing the first 1,000 of 8,547 titles. The full
+  count is in the summary." Trackers has a **plays to
+  add** row per tracker (title, season and episode, and the IDs used) and the ID mismatch rows
+  below, each with **Show items**. These lists are read-only reporting: no count or write
+  decision reads them. **Couldn't match** counts distinct titles, not per-server rows
+  (for example "41 titles couldn't match"): its collapsible row lists each title once (one show
+  episode or movie title, whatever the number of Plekt identities or servers), with the servers
+  (or trackers) it affects, a plain reason built from the data ("Plekt has 3 records for Moana",
+  "Episode stored under the show's ID and an episode ID", "Alternate episode order", "Conflicting
+  IDs", "No verified ID on the server", "No usable ID in Plekt") with a short hint beside the title saying
+  which side holds the fix, and, where one fixes it, a button that opens the matching repair in
+  **Settings > Tools > Database repairs**: **Remove Duplicate Watches** (same-title records,
+  more than one Plekt record), **Watch-State Aliases** (alternate episode order) or **Repair Split Episode
+  Shows** (episode stored under the show's ID and an episode ID). "Conflicting IDs" and "Episode ID where the
+  show's ID is expected" name no repair (those Tools repairs do not fix them); their hints say to fix the
+  match on the server, or that Pull in offers to merge the episode's Plekt IDs. A title whose conflict comes
+  from a server copy carrying an ID that belongs to another title (Sketch on Emby carries Lilo & Stitch's
+  TVDB 345428) is not listed under Couldn't match: it gets one line, "Wrong ID on [server]. Fix the match
+  there." (`wrongIdRecords` in `syncWizardIdentityFixes.js`, `wrongIdTitles` in the preview summary).
+  **Match on server (Jellyfin and Emby movies):** a watched server
+  movie whose own copy has no verified ID, and for which Plekt holds exactly one IMDb+TMDB identity,
+  becomes a `match_server` Pull in action (one adapter per server: `syncWizardMatchJellyfin.js`, `syncWizardMatchEmby.js`; shared rules in `syncWizardMatchCore.js`). Before approval nothing is
+  written. At apply, the recheck lists the server's match candidates and reads each candidate's ProviderIds from its identify search;
+  the only write is Identify Apply to a candidate whose IMDb/TMDB equal Plekt's. If no candidate agrees (or two do) nothing is written and the
+  item is queued to Manual Review; the readback reads the item again and fails the action unless
+  Plekt's IMDb and TMDB IDs now appear in its ProviderIds. **Plex is never matched by a Plex write:** the Plex fix-match
+  call (`PUT /library/metadata/:id/match`) and Plex's own match candidates are not used by the wizard, and no
+  `match_server` action is planned for a Plex item that only lacks IDs (that gap is closed by Push out, see below).
+  **Fix match (Plex, wrong IDs):** a Plex movie
+  whose own IMDb/TMDB differ from the one identity every other copy of the same title and year agrees on
+  (at least two copies) becomes a `match_server` action with `fix: "wrong_ids"`. The preview lines state what
+  Plex holds and what the other copies agree on; no Plex lookup is made. **Fix match** opens a popup that
+  searches Plekt's own identity sources, the same `/api/fix-match-search` (local library, TMDB, TVDB) the media
+  page's Fix Match uses, seeded with the title, with a poster card per result. **Fix to this** posts the picked
+  result's IDs to `POST /api/sync-wizard/runs/:id/candidate` (`{ previewId, actionId, pick: { tmdb, tvdb, imdb,
+  title, year } }`); `pickWizardCandidate` (`lockInMatchPick` in `syncWizardLockIn.js`) **locks the pick in at once**:
+  there is no approve step and no batch Apply for a Fix match. The pick must name the same film as Plekt's copies
+  (another film, or one sharing no ID, is refused with an error and the action stays pending: `PICK_DIFFERS`,
+  `PICK_UNCOMPARABLE`; a result with no ID is `IDENTITY_NOT_USABLE`). The write is the one `syncWizardMatchPlex.js`
+  `apply` makes, run right away. **It writes Plekt's copy, not Plex:** it
+  finds Plekt's movie history rows that carry the agreed IMDb/TMDB and writes the IDs they lack (the pick's TMDB,
+  TVDB, IMDb) through `updateWatchRecord`, the function behind the media page's Fix Match (`PATCH /api/update-watch`),
+  which also moves the row's media key. The wizard passes `preserveDispatchState` and `auditSource: "full_sync_wizard"`
+  (as the identity merge does), so a corrected ID is not re-sent to servers or trackers. A row that already holds the IDs
+  is not touched, so a repeat writes nothing (repeating the same pick answers `repeated: true`). If the Plekt write or
+  its readback fails the error goes back to the user and the action is left pending. On success the action is
+  `succeeded` (it leaves the list) with `lockedIn: true`; the popup closes and the page says "Locked in: Plex gets
+  these IDs at Push out". The batch apply (`nextPendingActions`) never runs a `match_server` or `merge_identity` action,
+  and the item counts report undecided ones as `decision`, not `pending` or `held`. The outcome carries `approvedIds` (Plekt's IDs plus the pick's),
+  `plektRowsUpdated`, and `plexWrite: false`; the readback checks Plekt's rows hold the approved IDs and reads the
+  Plex item's Guids for the report only. A pick of a different film than Plekt's copies is still skipped (changing Plekt's
+  history to another film stays with the media page's Fix Match). Plex receives the IDs in **Push out** (below). Send to
+  Manual Review stays the only other choice on the row. **A locked-in title is resolved for the rest of the run:**
+  Plex is still wrong until Push out runs, so a later Pull in rebuild (`planPullIn` in `syncWizardPullIn.js`, given
+  `lockedMatchKeys(run.id)` from `syncWizardLockIn.js`) leaves out the `match:<connection>:<item>` of every succeeded Fix
+  match whose approved IDs Plekt's copy still holds, and Push out plans its `push_ids` from the same outcome.
+  Push out counts an uncertain item as not on server, not
+  couldn't match, on a server that has no candidate for it at all (no shared ID and no item with
+  the same title at the same position); this changes the report only, and ambiguous items are
+  still never written to any server. In the Trackers stage a tracker whose own IDs for a title
+  disagree with Plekt's (`tracker_ambiguous`, detail `tracker_ids_conflict`) is a separate grey,
+  listable line, split by cause: "Simkl ID mismatch: Contradicts" (a shared ID matches but
+  another ID disagrees) and "Simkl ID mismatch: Simkl review list" (listed by Simkl's own
+  review). Each item shows both ID values per namespace ("IMDb: Plekt tt1, Simkl tt2"); a
+  review-list item has no tracker value. They are not counted as couldn't match. Unknown reason
+  codes show the code in words. A preview
+  voided by drift is never shown as approvable: the panel says it was rebuilt, or that it is out
+  of date and offers a fresh preview. **Finish stage** leaves unapproved items as not approved
+  (listed as "Not approved", not skipped; a held item still waiting is "Awaiting approval"). A preview with nothing to write shows **Nothing to
+  write** and a **Continue** button that finishes the stage and starts the next one in one click
+  (never automatically). Push out notes that Plex will record the push time as the watch date;
+  Trackers states that history is never removed and that Simkl may decline titles (shown as
+  failed), and groups and filters by tracker. "Applying approved items..." follows the run and its
+  stage job: it clears when the batch finishes, fails or is cancelled. A stage that throws is
+  marked failed and can be resumed. Stored per-row entries carry the identity's IDs (`ids`), so two
+  Plekt identities sharing a title (for example one with the show's IMDb ID and one with an
+  episode IMDb ID) are told apart; repeats of the same connection, item, identity and reason are
+  stored once.
+- **Review:** "Needs your decision": pending wizard reviews grouped by server, show and season,
+  each with a plain reason ("Watched on <server> but unwatched in Plekt", "Episode order on
+  <server> doesn't match Plekt's", "Watched on <server> with no play date", "<server> has a
+  different item with the same title"), with approve or reject per server, show or season. Items
+  may stay pending and the run continues.
+- **Summary:** lists what was written, what was skipped and each issue (`syncWizardSummaryIssues.js`,
+  `GET /api/sync-wizard/runs/:id/issues`) with one fix: **Retry** (a safe repeat, such as a readback
+  mismatch or an interrupted write; **Retry failed writes**, `POST .../retry-failed`, reopens the run at
+  Review and plans a fresh preview of only those writes, each rechecked first), **Fix in Plex/Emby/Jellyfin/Silo**
+  (app-side, for example Silo holding newer state, a server refusing the write or a Silo copy that
+  stayed unwatched; flagged, never retried) or **Decide on Review** (Plekt changed after the preview, or
+  writes that were not approved). One tile per stage with chips for written (converged), failed, not approved, sent
+  to Review (Pull in), couldn't match (titles), not on server, already done and tracker ID
+  mismatch counts, then **Failed**, **Not approved** and **Couldn't match** disclosures (paged lists
+  and the same per-title list for that stage's latest preview). Pending reviews and excluded servers show as chips only when not zero. **Discard** removes the run's details. With no
+  active run, the panel shows the latest completed run (`latestCompleted`) as **Last completed
+  run** (view only) with **Start a new Full Sync**, even when newer runs were cancelled or
+  discarded; a cancelled run is shown only if no run ever completed. On narrow
+  screens (760px and below) tiles and buttons stack full width with tap-sized controls.
+
+Confirmations (cancel run, discard, finish stage, reject reviews) use Plekt's own confirm dialog.
+
+An active run shows a resume banner (with **Cancel run**) at the top of the section and a
+**Full Sync** indicator in the left menu directly above **Sync - Idle**; clicking it opens the
+section. It uses the Sync indicator's states: pulsing while a stage runs, amber when a preview needs
+approval, red when a stage failed, grey when paused. The indicator reads `GET /api/sync-wizard/runs` on the existing 30 second status poll
+(admin sessions only); the open section polls the run every 3 seconds only while a stage job or
+review decisions are running. API errors are shown with their `code`.
+
+`GET /api/sync-wizard/runs/:id/actions` (admin, tenant scoped, `Cache-Control: no-store`) is the
+read-only paged item list. Query: `stage` (required, not `scope`), `status` (optional: `pending`,
+`in_flight`, `succeeded`, `failed`, `skipped`, `held` = pending and not approved, `not_applied`
+= left unsent by Finish stage (shown as "Not approved"), `unresolved`, or `couldnt_match`),
+`connectionId`, `previewId` (default the stage's
+current preview, else its latest; `all` = every preview of the stage), `offset`, `limit` (default
+50, max 200). It returns `{ ok, total, items, counts, servers, previewId, previewStatus,
+previewApproved }`; `counts` and `servers` are per-status totals for the listed preview(s),
+ignoring the status and server filters. Items carry `id`, `previewId`, `connectionId`,
+`provider`, `kind`, `title`, `season`, `episode`, `status` (`held` for an unapproved held
+action), `approved` (pending only), `watchedAt`, `attempts`, `error` and `detail`. Pull in's
+automatic `queue_review` actions are never listed or counted here (nor in the run's `actions`
+counts); the run description gives `sentToReview` instead: `{ sent, alreadyPending, skipped,
+failed, pending, reviewIds }` for the whole run (also kept in a completed run's summary). Unresolved
+items are not actions: each pull-in, push-out and tracker preview stores a sample in its summary,
+so `status=unresolved` pages that sample. The sample keeps actionable items only, all of them up
+to 1,000 (about 150 KB of JSON per preview); `missing_item` entries (a server does not have the
+title, nothing to do) are counted but never stored in that sample. `unresolvedCount` and `unresolvedByReason`
+stay complete, push out adds per-server `servers[].unresolved`, pull in adds
+`unresolvedByServer`, and trackers keep `trackers[].unresolvedByReason`. Run descriptions
+(`GET /runs`, `GET /runs/:id`) omit the stored sample and give `unresolvedStored` instead. With
+`status=unresolved` an optional `reason` filters the list; the response adds `reasons` (stored
+counts per reason for the server filter), `stored`, `unresolvedCount` and the complete
+`unresolvedByReason`. Items have `reason` and `detail`; for trackers `connectionId` matches the
+tracker provider. Each pull-in, push-out and tracker preview also stores `unresolvedTitleCount`
+(complete) and `unresolvedTitles` (up to 1,000): one entry per couldn't-match title with `key`,
+`title`, `season`, `episode`, `servers` (connection ids, or tracker providers), `causes` (reason
+codes), `rows` (per-row entries it stands for), `plektRecords` (distinct Plekt media keys for that
+title and position), `reason` (plain words) and `fix` (`{ id, label }` of the Database repairs
+entry, or null). `status=couldnt_match` pages that list (`connectionId` keeps titles affecting
+that server, `reason` filters by cause) and adds `titleCount`. Tracker ID mismatches are not in
+it: trackers add `idMismatch` (per tracker) to the summary and `trackers[].idMismatch`, and the rows
+stay in the per-row sample under `tracker_ambiguous`. Run descriptions give `unresolvedTitlesStored`
+instead of the list.
+
+Read-only title lists (reporting only; Full Sync counts and writes never read them):
+`status=not_on_server` pages the push-out preview's `notOnServer` list (`{ connectionId, title,
+season, episode }`, up to 1,000 per server; run descriptions give `notOnServerStored` instead of
+the list); `connectionId` keeps one server, `total` is what is stored and `count` the complete
+number. `status=tracker_writes` pages a trackers preview's plays from its actions with no cap
+(the old 200-item `trackers[].items` sample is gone from the summary); items add `ids`
+(for example `TMDB 2, IMDb tt2`). Tracker ID mismatch entries in the unresolved sample carry
+`cause` (`contradicts` or `tracker_review`) and `conflicts` (`{ namespace, plekt, tracker }`,
+tracker null for a review-list ID); the new `cause` query parameter filters
+`status=unresolved` by it (older rows without a cause count as `contradicts`), and trackers
+add `idMismatchByCause` (per tracker) to the summary. The per-row `unresolvedCount` and `unresolvedByReason` stay complete. Unknown runs are 404,
+a preview of another run or stage is `PREVIEW_NOT_FOUND` (404), bad input is 400.
+
+#### Pull in and Manual Review (backend)
+
+The pull-in preview works from the completed scan and reads Plekt's snapshot with `playstate`
+before history. It never changes Plekt for a server's unwatched or absent items. For each
+verified identity group a server has watched:
+
+- Plekt has no state: **import**. One logical watch is written with settled
+  `sync_dispatch_telemetry`, so the normal sync never sends it to a tracker or another server.
+  Nothing is written to any server. The date is the newest server play; when no server gave one,
+  a movie uses its release date (read from the server item) and an episode uses the nearest
+  preceding, else nearest following, watched episode of the same show on that server. The date
+  source (`server_last_played`, `release_date`, `preceding_episode`, `following_episode`) is on the
+  import action and counted in the preview summary (`dateSources`). When no date exists the item
+  is queued to Manual Review (`undated_import`) instead, and approval dates it at approval time.
+  A release-date-only date, or a server date that is the release day, January 1 of the release year,
+  before release or a placeholder, is queued the same way with reason `implausible_date` and never
+  imported (decision 74).
+- Plekt has any current unwatch (a `playstate` unwatched row whatever its `last_source`, or a
+  history-only unwatch), including a server watch newer than the unwatch: **Manual Review**,
+  one review per server, never an import.
+- Plekt already has it watched: nothing.
+- (Same-title movies with different verified IMDb/TMDB ids are different films and are never flagged `ambiguous_same_title`; Decision 73. A movie whose own IMDb and TMDB ids name different films on an Emby or Jellyfin server is blocked from writing there; the Pull in preview lists it under Couldn't match as `conflicting_own_ids`, read-only.)
+- The identity is uncertain (`ambiguous_same_title`, `conflicting_verified_ids`,
+  `unclassified_id_scope`, `alternate_episode_order`, `episode_series_id_mismatch`) and Plekt does
+  not have it watched: **Manual Review**.
+- A conflicting-ID set Plekt holds watched for one title, joined by another title only through a server
+  copy carrying the first title's ID (Sketch on Emby carries Lilo & Stitch's TVDB 345428): each watched
+  server copy of the joined title is judged on that title's own IDs. With no Plekt watch for them it is
+  queued to Manual Review as `server_watched` and the Review list asks **Is this watched?**, showing
+  Plekt's state, each server's state and IDs, and the metadata problem. The row's choices are **Mark
+  watched in Plekt** (copies the server's watched state into Plekt, without the wrong ID), **Mark unwatched
+  on [server]** and **Leave it** (nothing is sent; the review stays pending). Each choice asks first.
+- One episode Plekt holds under two identities (media keys), where the split blocks a write (Push out lists
+  it under Couldn't match) and servers match exactly one identity by an IMDb or TVDB value the other does
+  not hold: a `merge_identity` action (server "Plekt") previews the move, for example "Moves 1 watch history
+  row and 1 watch state from IMDb tt33480035, TMDB 194583, TVDB 10803216 to IMDb tt19861464, TMDB 194583,
+  TVDB 9691229. Nothing is sent to servers or trackers." **Confirm merge** (`POST .../confirm-merge`,
+  `lockInMerges`) locks the merge in at once, with no batch approve or Apply: each history row moves through the
+  Edit IDs path (`updateWatchRecord`, dispatch state kept), which folds its watch state into the kept key;
+  the readback checks nothing is left under the old key. If no server, or more than one identity, matches,
+  no merge is offered. Identities with resume positions or with no history row are left alone.
+- No verified ID (`missing_verified_id` and the other structural reasons): never queued; counted
+  as unresolved in the preview summary (`unresolvedByReason`, `unresolvedByServer` and a stored sample of
+  up to 1,000 items) for the Summary.
+
+A review is one row per item and server in `manual_watch_reviews` (the key carries the connection;
+`media_json.wizardReview` holds the run, kind, reasons and every native item id on that server).
+An item already pending on that server is not queued again. Reviews are queued automatically by
+the pull-in stage job (user decision, 9 December 2026), with no approve or apply: right after the
+preview is built, and again at the start of every later pull-in job, the job runs the preview's
+`queue_review` actions through the wizard executor (lease fenced, with the Manual Review row
+written in the same transaction as the lease check; each item rechecked against Plekt and the
+server; claimed once; read back from the review table). A restart settles an in-flight item by
+readback and finishes the rest; a rebuilt preview (drift) never queues an item that already has a
+pending review (counted as `alreadyQueued`, with `alreadyQueuedThisRun` for this run's own); a
+cancelled job queues nothing more. Only Plekt review rows are written: nothing goes to a server or
+tracker and nothing is dispatched. Approve and apply in Pull in cover the imports only. Each stores the library id the
+scan found it in, so the library-monitoring guard needs no provider lookup. Pending reviews never
+block the run. Wizard reviews also appear in the normal Manual Watch review page. **Approve**
+imports by verified IDs and coordinates only, never a title: it updates the one exact watched row
+or adds one, with settled telemetry and no dispatch. If the IDs do not name a single Plekt item (no
+IDs, or a row sharing an ID but disagreeing on another) the approval fails with a clear error and
+the review stays pending. **Dismiss** is a **reject**: it marks that source server unwatched on
+every copy of the item (not Plekt-wide, unlike an ordinary review dismissal).
+
+Reject checks the worker lease and reads the item before each write, records the outbound
+unplayed marker (the same loop markers Force Sync uses, before and after the write, keyed by the
+server's native id) so the plugin webhook echo is dropped instead of reaching other servers or
+trackers, then reads the item back and fails unless it reads unwatched. A failure keeps the review
+pending with `attempts`, `lastError` and `failedItems`; a retry skips copies already unwatched.
+If Plekt has since watched the item, the review closes and nothing is written.
+
+A reject writes unplayed to a server, and that server's plugin or poller reports it back. The
+ordinary unplayed marker is deliberately ignored once Plekt is unwatched, which is always true for
+a Plekt-unwatch conflict, so the echo would be processed as a real unwatch and dispatched to every
+target. Reject therefore also records a separate wizard marker (`wizard_unmark`) with no such
+exception, checked by the Emby/Jellyfin webhook, the Plex poller and the Silo reconciler (15
+minute window). A wizard-marked callback is dropped before any playstate change or dispatch.
+
+Wizard reviews follow playstate before history. The pending listing closes one as
+`resolved_by_local_state` only when Plekt's playstate for that exact item (verified IDs and
+coordinates, never a title) became watched, for example after an approved import. A stale watched
+history row under an unwatched playstate is the conflict itself and keeps the review pending.
+Approving on one server therefore resolves the other servers' reviews for the item, and they are not
+rejected.
+
+Revision drift is item scoped. Each pull-in action records a digest of Plekt's playstate and
+history rows for its item (`plektToken`). Normal sync moves the global revision constantly, so when
+it differs only the preview's pending items are rechecked, and the preview is voided only if one of
+them changed; otherwise the preview adopts the new revision. An episode the import cannot place
+(its show uses an alternate episode order with no verified mapping) is queued to review as
+`episode_order_unplaceable` at preview time instead of failing at apply. The plan sorts its input
+records and actions, so unchanged inputs always build the same preview; counts still move between
+rebuilds when pending reviews are created, resolved or dismissed in between.
+
+Alternate-order shows (10 December 2026): a server numbers a DVD (or other alternate) order show by
+its own numbers while Plekt stores aired numbers, so DVD S02E04 used to meet Plekt's aired S02E04,
+a different episode. Before grouping, `utils/syncWizardOrderCoordinates.js` moves each server
+episode of a show Plekt keeps in an alternate order to its aired episode, by the episode's own TVDB
+id from the scan (`episodeIds.tvdb`, the same proof `resolveSourceOrderEpisode` uses). The move
+needs the id listed once in TVDB's aired order, a unique link in Plekt's selected order, and server
+numbers that are that episode's aired or selected-order slot; otherwise the episode keeps the
+server's numbers and behaves as before (for example an item with no TVDB episode id). An episode
+Plekt already has watched at its aired numbers is in sync and is not queued; a real difference (Plekt
+unwatched on the aired episode, or missing) is queued as before, keeping the server's numbers for the
+resolver. Plex's library feeds carry no per-episode Guids, so for these shows only the preview reads
+the show's Plex episode list once (`allLeaves` with Guids) and fills the TVDB episode id by item.
+Read-only: it reads Plekt's saved order, the TVDB catalogue and that Plex list. A queued review stores
+the server's TVDB episode id (`wizardReview.episodeTvdbId`); the checks that compare a review with
+Plekt's playstate (the pending listing's auto-close, reject's "already watched" check and the Pull in
+recheck) use `wizardReviewPlaystateWatched`, which looks at the aired episode that id proves. A review
+of an alternate-order show without a proven aired episode is never closed by those checks. Reviews
+queued before this change stay pending until decided.
+
+Push out uses the same move before grouping, so a server's DVD S02E04 is compared with Plekt's aired
+S02E08, never aired S02E04. A write for such an episode carries Plekt's aired numbers and the proven
+`episode_order` identity, so the write goes through the episode-order resolver. A Plex, Emby or
+Jellyfin episode of an alternate-order show whose aired episode is not proven is never written; it is
+reported under Couldn't match (`ambiguous_identity`, `episode_order_unproven`). Silo keys episodes by
+TVDB aired numbers and is unchanged.
+
+Episode order explanation: `GET .../review` also returns `episodeOrder`, built read-only by
+`utils/syncWizardEpisodeOrder.js` for the pending `episode_order_unplaceable` and
+`alternate_episode_order` rows. Per show and server it reads Plekt's saved order (`readEpisodeOrder`)
+and one server item (Plex GUID, Jellyfin/Emby `ProviderIds.Tvdb`, else the title), and finds which
+TVDB order that episode sits in at the server's own season and episode number. A show is listed only
+when an alternate order (such as DVD) is on one side and the two orders differ; aired against aired
+never is, and an item that cannot be identified is left unexplained (results are cached for 10
+minutes). The Pull in step shows one plain-words block per show above the decision list (what Plekt
+uses, what the server uses, one real example). When every differing server uses the same alternate
+order the block asks "Switch Plekt to DVD order for <show>" or "Keep Plekt's order" (default Keep); a
+Plekt-DVD and server-aired show, or one where Plekt and the server already use the same DVD order
+(the import still has no verified aired episode), is explained with no question. The switch opens a confirmation first,
+then calls the existing `POST /api/episode-order` (`changeEpisodeOrder`), which only saves the show's
+order setting in Plekt: no watch row is rewritten and no server is written. Nothing is approved,
+rejected or applied by it, and the listed rows stay pending.
+
+Routes: `GET /api/sync-wizard/runs/:id/review` lists pending wizard reviews grouped by server,
+show and season, with the run's decision counts. `POST /api/sync-wizard/runs/:id/review/decide`
+takes `{ decision: "approve" | "reject", connectionId, showKey?, season?, ids? }` for one server and
+any number of reviews. It needs an active run past the scan (decisions are possible at any stage, including push out, while
+no other wizard stage job is running; after the run completes the review page decides one item at a
+time), builds an approved `review`
+preview on the run and returns 202 with the job id and preview id. The `sync_wizard_stage` job
+applies it with the same executor as every other stage (in-flight claims, readback from the review
+table, lease fencing, cancel, resume after a restart, bounded batches). Progress is the run's
+per-stage action counts; a failed item stays pending with its error and the rest continue. A second
+batch is refused (`DECISIONS_RUNNING`) until the first finishes. Moving on while items stay pending is
+allowed; the single-item review page still decides one item at a time.
+
+#### Push out (backend)
+
+Push out sends Plekt's watched state to every scoped server and changes nothing in Plekt. For each
+verified identity group Plekt has watched (playstate before history), each scoped server gets one
+action per **unwatched native copy** (every quality copy, Moana-style duplicate entries included);
+copies already watched are left alone. A server that does not have the item at all is reported
+**unresolved: missing item**; an uncertain identity (same-title remake, conflicting IDs, alternate
+episode order) is **unresolved: ambiguous identity**; a provider that cannot mark played is
+**unresolved: provider limitation**. None of these is written. The preview shows writes, converged
+items and unresolved counts per server, plus a capped list. In a conflicting-ID set, an unresolved
+entry whose title holds a wrong ID on a server (an ID that belongs to the set's other title) carries
+`wrongIdOn` (the servers with the wrong ID); the title is listed once as "Wrong ID on [server]. Fix the
+match there." instead of under Couldn't match.
+
+**ID writes (`push_ids`, Plex only).** A Plex movie whose Fix match was locked in (picked) in this run's Pull in
+(`approvedIds` on the succeeded action, read by `approvedIdFixes`) becomes one `push_ids` action when the scanned
+item's Guids lack an approved ID; an item that already holds them, one the scan did not see and any non-Plex server
+get none, so a repeat plans nothing. Emby and Jellyfin get IDs through their own Pull in match path. The recheck needs
+Plekt's copy to still carry the approved IDs and the Plex item to exist and still lack them. Apply is the only
+write: `writeIds` in `syncWizardProviderOps.js` calls `writePlexIds` (`plexIdWrite.js`), which lists Plex's match
+candidates (`GET /library/metadata/:id/matches`), reads each candidate's Guids, and only when exactly one candidate's IDs
+agree with the approved ones sends Plex's own Fix Match (`PUT /library/metadata/:id/match?guid=`); none or several
+agreeing writes nothing and fails the action. The readback reads the item's Guids and fails the action unless every
+approved ID is there. The preview counts them as `idWrites`. **Not verified against a live Plex server.**
+
+The only unwatches are **retries of rejected reviews**: a wizard review whose reject write failed
+(it stays pending with `rejectRequested`), and reject decisions still queued in the run's review
+preview (cancelled or decided later). Items a server has watched and Plekt has not are never
+unwatched.
+
+Writes go to the native item id from the scan, never by title, and only inside the run's scope: the
+recheck skips an action whose connection or library is outside it. Emby and Jellyfin receive Plekt's
+`watched_at` as the play date (`DatePlayed`); Silo receives it as the writeback source timestamp;
+Plex's scrobble cannot set a date, so the server records the time of the push and the action's
+outcome and the preview say so. Before every write the lease is checked, Plekt's own item state is
+compared with the preview (a change is drift and replans) and the server item is read (already
+watched or missing is skipped); afterwards the item is read back and a mismatch is a failure.
+Silo resolves a write by provider IDs, so a Silo group gets one write and every native copy is read back; a copy still unwatched is recorded as `provider_limitation` on the outcome (not a failure, not retried). Apply runs in bounded checkpointed batches with cancel; an interrupted action is settled by readback
+and never repeated. A failed item is planned again by the next preview.
+
+**Finish stage:** `POST .../finish` completes the current pull-in, push-out or trackers stage without
+approving everything. Every action still pending (held or not yet run) stays unsent and is recorded as
+skipped `not_applied`; the Summary counts them per stage (`summary.notApplied`) and pending items never block the
+run. It is refused while a stage job is queued or running, while any action is in flight (`ACTIONS_IN_FLIGHT`,
+`STAGE_RUNNING`, `JOB_ACTIVE`) and for stages with nothing to finish.
+
+**Partial approval:** `POST .../approve` takes `{ previewId, actionIds?, connectionIds? }`. With a
+selection only those pending actions are released; the others are held (shown as `held` in the
+action counts), the preview stays current and the stage stays open (`awaiting_approval`, apply
+returns `partial`). Approve more later in the same run, or call approve without a selection to
+release everything. A held item that changes in Plekt does not void the released part; it is caught
+when it is released.
+
+**Echo suppression:** before and after each write the wizard records a `wizard_mark` marker (the
+mirror of `wizard_unmark`, 15 minutes, scoped to server and item). The Emby/Jellyfin webhook handler
+(played-flag callbacks), the Plex webhook and notification poller, and the Silo reconciler drop a
+callback inside the window before any history row, playstate change, dispatch or tracker intent. The
+markers live in `wizardEchoMarks.js`.
+
+**Drift:** a push-out preview is never voided by drift, because that would skip approved and held actions
+alike. Revision and per-library count changes (including the wizard's own writes, a worker restart that
+lost an adjustment, normal sync and outside watches) only re-baseline the stored count; the per-item
+recheck before each write skips just the items whose Plekt state or server state really changed
+(`plekt_changed_since_preview`, `already_watched_on_server`, `server_item_missing`). Held actions are
+checked when they are released.
+
+#### Tracker difference (backend)
+
+After push out, the trackers stage adds the plays **Trakt and Simkl are missing** and nothing else. Only
+trackers ticked in the run's scope take part. It never removes, unwatches or re-dates tracker history.
+
+- **Read:** each tracker's complete watched history is read with strict pagination. Trakt must report
+  its page count, every page must be an array for the page asked, the count must not change between
+  pages, no show or movie may repeat and the rows must add up to the reported item count. Simkl uses
+  its snapshot reader, which rejects any partition it cannot prove complete. A read that is not
+  provably complete **excludes that tracker** from the run (`excludedTrackers`, reason
+  `incomplete_read` or `read_failed`); it is never treated as empty. A tracker that is not connected
+  or has not finished its first check is excluded the same way.
+- **Backoff:** a 429 or transient failure is retried up to 5 attempts, waiting the `Retry-After` the
+  tracker sent (else 1, 2, 4... seconds, never more than 2 minutes). A longer wait or a Simkl daily
+  or reserve quota stop is not waited out: the read fails closed and the tracker is excluded.
+  Trakt writes keep the existing dispatcher pacing and 429 retry.
+- **Diff:** watched state only. An item is present when the tracker has any play of it: no date
+  matching, no rewatch counting. Movies match on imdb, tmdb, tvdb or the tracker's own id. Episodes
+  match on the **show** ids plus season and episode, never on an episode-scope id, and every id is
+  scoped by type so a movie and a show sharing a TMDB number never meet. A candidate whose ids
+  contradict Plekt's, an item Simkl itself marks ambiguous (anime numbering, specials, partial
+  coverage, a rating that may have created a completed movie), an id-less item, an uncertain
+  identity and an item with no Plekt watched date are **unresolved** and never sent. Trakt
+  numbering overrides are mapped back to Plekt's numbering before comparing.
+- **Preview:** per tracker the tracker count, Plekt watched count, present, missing, batches,
+  unresolved by reason and a capped list of the plays to add. The writes total is the plays to add;
+  `removals` is always 0. Nothing is written by the preview.
+- **Apply:** one action per play, so partial approval by action id or tracker connection id sends exactly
+  those plays. At run time the executor groups the approved pending actions into one request of up to 100
+  plays per tracker. Each play is rechecked just before it is sent: Plekt must still hold the item watched
+  and unchanged, the connection must be the same account, and a fresh read (reused for up to 10 minutes
+  within a stage run) must still lack the play. Plays are added dated with Plekt's `watched_at` through the
+  normal tracker dispatchers (Trakt with `canonicalReplay: false`, so no remove-then-add; Simkl through its
+  durable intent queue and batch readback). The API response is mapped to per-play outcomes: an accepted play
+  succeeds after readback, a rejected one fails with the tracker's reason (`Trakt did not accept this play:
+  ...`), and the other plays in the request are unaffected.
+- **Readback:** Trakt re-reads the history window of the batch dates and falls back to a complete
+  read for anything the window does not show; Simkl has no history window, so a complete re-read
+  confirms the batch. A play not shown fails as `readback_mismatch`; an unreadable
+  readback fails it as unverified. An in-flight batch left by a restart is settled the same way, and
+  a half-landed batch sends only the plays still missing.
+- **Settled:** the dispatch path settles each play's `tracker_write_intents` row, and the wizard
+  settles the tracker target of any matching watch-history row's `sync_dispatch_telemetry` that was
+  still pending or failed, so the normal sync does not retry the play. No history row is created.
+- **Play date:** Plekt's earliest watched date when the tracker connection's prefer-earliest setting is on
+  (the default), else the newest. Items with no Plekt date stay unresolved.
+- **Wizard-owned intents:** the wizard creates each write's intent itself with a `wizard:` logical key, so the
+  normal worker never retries it and it does not hold its own item. After a failure or restart the intent is
+  settled by readback before anything is sent: present is settled, absent is pending again (sent by the wizard
+  only), unreadable or uncertain goes to review and is never resent.
+- **Simkl presence and readback:** Simkl's list view can omit a title that Simkl still reports watched (removed
+  from the list). So Simkl presence, at preview and at readback, comes from `POST /sync/watched` per title, not
+  the list. A title it reports watched is not planned. If the lookup cannot answer, the tracker is excluded.
+- **Intent settle rule:** an owned intent is never left `settled` when the readback does not show the play: it
+  becomes `rejected` (play absent, with the reason) or `review` (readback unreadable). A `settled` owned intent
+  whose play is absent is reset to pending at the next recheck. A Simkl `not_found` answer fails only that play
+  with "could not match this title by its ids (not in the Simkl catalog)".
+- **Concurrency:** a play with a write already open in normal sync (pending, sending, retry,
+  uncertain, review) or settled in the last 30 minutes is **held**: reported as `pending_write`
+  unresolved and not sent, at preview, at recheck and again just before the send.
 
 Confirmed-plan results count only applied actions as completed. Missing provider items
 have a separate count and a persisted title/target list. Mixed results read, for example,
@@ -699,15 +1221,9 @@ respect Simkl's quota reserve and account holds. Only existing captured
 intents qualify, so this does not discover/send old backlog or enable Simkl
 full-sync push before its preview and approval safeguards.
 
-The **Watch updates on hold** panel in Sync Activity groups updates by movie or
-show and shows the destination trackers. A show with updates for one episode
-shows the episode number in its summary. Eligible held watches on Simkl and Trakt
-are rechecked automatically every six hours. **Check watch status** runs a check
-immediately and shows how many were confirmed and how many are still on hold.
-Plekt clears stale unsent Trakt unwatch entries when local records confirm that the
-same unwatch already succeeded.
-**Cancel selected updates** removes the updates for the selected titles from the
-queue after confirmation and preserves local and tracker watch history.
+In Sync Activity, automatic tracker checks appear together in the compact **Background checks** strip at the top of the page. **Needs attention** lists conflicts and updates that require review. Expand a title to see the episodes and watch times. Plekt normally rechecks unconfirmed sends every six hours, subject to tracker availability and quotas. A Simkl Full Sync or history check that could not confirm a play without a recorded send can queue it only after a complete check shows it is missing. Explicitly unsent updates marked `Not sent:` do not enter this flow.
+
+Exact already-synced unsent Simkl duplicate copies are cleared automatically during tracker maintenance. Any remaining extra queued copies show a **Clear extra copies** action under **Needs attention** with a confirmation step before removing them; watch histories stay unchanged. **Check on trackers now** checks eligible updates across trackers, irrespective of title selection. Plekt clears stale unsent Trakt unwatch entries when local records confirm that the same unwatch already succeeded. **Cancel selected** removes the updates for the selected titles from the queue after confirmation and preserves local and tracker watch history.
 
 **Retry failed** on a Sync Activity item shows the watch action, the affected
 destinations and their recorded errors before retrying. Previously recorded
@@ -816,6 +1332,6 @@ addresses.
 - Repeated per-item outcomes are condensed: skipped watched items are reported once
   per run with a count, and a resume-progress item that keeps producing the same
   outcome is logged only when that outcome changes.
-- Force sync from the dashboard: **Settings → Sync → Sync Tools → Force Sync**
+- Force sync from the dashboard: **Settings → Sync → Sync Tools → Legacy Force Sync** (or the **Full Sync** wizard above it)
   (`/settings/sync#sync-tools`) streams the same log in-browser and shows
   per-platform status.

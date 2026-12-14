@@ -8,7 +8,7 @@ import { cacheBackdropFromUrl, cacheLogoFromUrl, cachePosterFromUrl, deadDetails
 import { getFanartMovieArt, getFanartTvArt } from "./fanartGateway.js";
 import { RELATED_TV_SEARCH_MISS_TTL_MS, resolveTvdbSeriesId, resolveTvdbSeriesIdFromEpisodeId, getTvdbSeriesExtended, getTvdbEnglishSeriesOverview, getTvdbSeasonEpisodes, getCachedTvdbSeasonEpisodes, shapeTvdbSeriesAsTmdb, tvdbSeriesTitleMatches } from "./tvdbGateway.js";
 import { isDemoMode } from "./demoMode.js";
-import { readShowNumbering, resolveAndRecordSeasonSource } from "./seasonSource.js";
+import { readSeasonSource, readShowNumbering, resolveAndRecordSeasonSource } from "./seasonSource.js";
 import { buildEpisodeNumberMap, translateEpisode } from "./episodeNumberMap.js";
 import { needsTranslatedSeasonWarmup, warmTranslatedRowSeasons } from "./translatedSeasonWarmup.js";
 import { todayLocalDate } from "./watchDates.js";
@@ -54,6 +54,7 @@ const THROTTLE_PRIORITY = { interactive: 0, sync: 1, enrichment: 2 };
 
 // --- SQLite-backed cache helpers ---
 const metaGetStmt = db.prepare("SELECT * FROM tmdb_metadata_cache WHERE id = ?");
+const metaReadVersionStmt = db.prepare("SELECT updated_at_ms, details IS NOT NULL AS has_details FROM tmdb_metadata_cache WHERE id = ?");
 const metaGetByTmdbIdStmt = db.prepare("SELECT * FROM tmdb_metadata_cache WHERE media_type = 'tv' AND tmdb_id = ? ORDER BY updated_at_ms DESC LIMIT 1");
 // Demo fixture rows are written under their TMDB id. A show detail opened
 // from a local episode can arrive with only the series TVDB id, so keep a
@@ -326,6 +327,62 @@ export function getCachedTmdbDetails({ mediaType, tmdbId = "", title = "", ids =
   const item = normalizeMetadataWarmupItem({ mediaType, tmdbId, title, ids });
   return item ? metadataCacheRow(item)?.details || null : null;
 }
+
+export function getCachedMediaPageDetails(input) {
+  const item = normalizeMetadataWarmupItem(input);
+  const row = item && metadataCacheRow(item);
+  if (!row?.details) return null;
+  if (item.tmdbId && !item.ids.tvdbId && String(row.details.id || row.tmdbId || "") !== item.tmdbId) return null;
+  const imdbId = String(item.ids?.imdbId || "").toLowerCase();
+  const storedImdbId = String(row.details.external_ids?.imdb_id || row.details.imdb_id || "").toLowerCase();
+  if (imdbId && storedImdbId && imdbId !== storedImdbId) return null;
+  const details = withoutDeadDetailsArtwork(row.details);
+  const current = cacheSatisfies(row, { requireEnglishTvSynopsis: item.mediaType === "tv" }) && cachedArtworkIsLive(row);
+  return current || isDemoMode() ? details : { ...details, details_light: true };
+}
+
+const coreDetailsInFlight = new Map();
+
+function collapseMediaPageDetails(key, core, task) {
+  if (!inflight.has(key)) {
+    let publish;
+    const result = new Promise((resolve) => { publish = resolve; });
+    coreDetailsInFlight.set(key, result);
+    collapse(key, () => task(publish)).then(publish, () => publish(null)).finally(() => {
+      if (coreDetailsInFlight.get(key) === result) coreDetailsInFlight.delete(key);
+    });
+  }
+  const full = inflight.get(key);
+  return core ? coreDetailsInFlight.get(key).then((details) => details || full) : full;
+}
+
+function mediaDetailsWriter(force) {
+  const startedAt = Date.now();
+  const ownWrites = new Map();
+  return (cacheIds, value, { core = false } = {}) => {
+    const details = core ? { ...value.details, details_light: true } : value.details;
+    const stored = cacheIds.map((id) => ({ id, row: metaReadVersionStmt.get(id) }));
+    // A delayed normal read must not undo a newer Force Refresh or Fix Match.
+    // The TVDB alias and its TMDB slot are one generation when either changes.
+    const newer = !force && stored.find(({ id, row }) => row?.updated_at_ms > startedAt && row.updated_at_ms !== ownWrites.get(id));
+    if (newer) {
+      const current = metaGet(newer.id)?.details;
+      return current && current.external_ids?.tvdb_id === details.external_ids?.tvdb_id ? current : details;
+    }
+    for (const { id, row } of stored) {
+      if (core && row?.has_details) continue;
+      const updatedAtMs = Math.max(Date.now(), Number(row?.updated_at_ms || 0) + 1);
+      metaSet(id, { ...value, details, schemaVersion: DETAILS_SCHEMA_VERSION, updatedAtMs });
+      ownWrites.set(id, updatedAtMs);
+    }
+    return details;
+  };
+}
+
+const MOVIE_CORE_FIELDS = [
+  "id", "title", "overview", "status", "release_date", "runtime", "genres", "vote_average", "imdb_id", "external_ids",
+  "poster_path", "backdrop_path", "cached_poster_url", "cached_backdrop_url", "cached_logo_url",
+];
 
 function boundedResults(resource, limit) {
   if (!resource || typeof resource !== "object") return resource;
@@ -699,7 +756,7 @@ async function deriveNextAiring(details, tvdbId, lane = "enrichment") {
 // don't need (collection parts, next-airing derivation, artwork/fanart
 // caching). Light-fetched rows are stamped `details_light` so the next full
 // caller refetches and completes them.
-export async function getTmdbDetails({ mediaType, tmdbId = "", title = "", ids = {}, force = false, forceTvdb = force, light = false, verifyTvdbTitle = false, relatedTvLookup = false, lane = "enrichment" }) {
+export async function getTmdbDetails({ mediaType, tmdbId = "", title = "", ids = {}, force = false, forceTvdb = force, light = false, verifyTvdbTitle = false, relatedTvLookup = false, lane = "enrichment", core = false }) {
   if (isDemoMode()) {
     const cached = getCachedTmdbDetails({ mediaType, tmdbId, title, ids });
     if (cached) return cached;
@@ -708,8 +765,8 @@ export async function getTmdbDetails({ mediaType, tmdbId = "", title = "", ids =
     throw error;
   }
   const type = mediaTypeFor(mediaType);
-  if (type === "tv") return getTvShowDetails({ tmdbId, title, ids, force, forceTvdb, light: light && !force, verifyTvdbTitle, relatedTvLookup, lane });
-  return getMovieDetails({ tmdbId, title, ids, force, light: light && !force, lane });
+  if (type === "tv") return getTvShowDetails({ tmdbId, title, ids, force, forceTvdb, light: light && !force, verifyTvdbTitle, relatedTvLookup, lane, core });
+  return getMovieDetails({ tmdbId, title, ids, force, light: light && !force, lane, core });
 }
 
 // The merged show-details payload uses TVDB for its structural season list,
@@ -811,7 +868,7 @@ export function queueTmdbMetadataWarmup(items = [], { reason = "discovery" } = {
   return { queued: accepted.length, pending: metadataWarmupQueue.length };
 }
 
-async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = false, light = false, lane = "enrichment" }) {
+async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = false, light = false, lane = "enrichment", core = false }) {
   const type = "movie";
   const resolvedId = await resolveTmdbId(type, tmdbId, title, ids, { lane });
   if (!resolvedId) {
@@ -820,7 +877,8 @@ async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = fals
     throw error;
   }
   const key = `details:${type}:${resolvedId}:${force ? "force" : "cached"}:${light ? "light" : "full"}`;
-  return collapse(key, async () => {
+  return collapseMediaPageDetails(key, core, async (publish) => {
+    const write = mediaDetailsWriter(force);
     const cacheId = `${type}_${resolvedId}`;
     const cached = metaGet(cacheId);
     if (!force && cacheSatisfies(cached, { light }) && cachedArtworkIsLive(cached, { light })) return serveCachedDetails(type, cached.details, resolvedId);
@@ -830,17 +888,20 @@ async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = fals
       if (light) {
         details.details_light = true;
       } else {
+        if (!force) {
+          const basics = Object.fromEntries(MOVIE_CORE_FIELDS.filter((field) => details[field] !== undefined).map((field) => [field, details[field]]));
+          publish(write([cacheId], { tmdbId: resolvedId, mediaType: type, details: basics }, { core: true }));
+        }
         delete details.details_light;
         if (details.belongs_to_collection?.id) {
           details.belongs_to_collection = {
             ...details.belongs_to_collection,
-            parts: await fetchCollectionParts(details.belongs_to_collection.id, lane),
+            parts: await fetchCollectionParts(details.belongs_to_collection.id, core ? "enrichment" : lane),
           };
         }
         Object.assign(details, await cacheCanonicalArtwork(type, resolvedId, details));
       }
-      metaSet(cacheId, { tmdbId: resolvedId, mediaType: type, details, schemaVersion: DETAILS_SCHEMA_VERSION, updatedAtMs: Date.now() });
-      return details;
+      return write([cacheId], { tmdbId: resolvedId, mediaType: type, details });
     } catch (error) {
       if (cached?.details) return { ...withoutDeadDetailsArtwork(cached.details), cache_stale: true };
       if (error.status === 404 && (title || ids.imdbId || ids.imdb_id || ids.imdb)) {
@@ -860,7 +921,7 @@ async function getMovieDetails({ tmdbId = "", title = "", ids = {}, force = fals
 // trailers, reviews, similar/recommendations, watch providers) and to keep
 // `id` = TMDB id, since Seerr requests and `/tvshow/tmdb/:id` routing are
 // TMDB-keyed throughout the rest of the app.
-async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = false, forceTvdb = force, light = false, verifyTvdbTitle = false, relatedTvLookup = false, lane = "enrichment" }) {
+async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = false, forceTvdb = force, light = false, verifyTvdbTitle = false, relatedTvLookup = false, lane = "enrichment", core = false }) {
   const requestedImdbId = String(ids.imdbId || ids.imdb_id || ids.imdb || "").trim();
   const requestedTvdbId = String(ids.tvdbId || ids.tvdb_id || ids.tvdb || "").trim();
   let tvdbId = String(ids.tvdbId || ids.tvdb_id || ids.tvdb || "").trim();
@@ -877,8 +938,8 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
     tvdbId = String(cachedMapping?.details?.external_ids?.tvdb_id || "").trim();
   }
   if (!tvdbId && tmdbId) {
-    const fallback = await fetchTmdbRaw("tv", tmdbId, lane).catch(() => null);
-    tvdbId = String(fallback?.external_ids?.tvdb_id || "");
+    const externalIds = await collapse(`series-external:${tmdbId}`, () => upstream(`tv/${tmdbId}/external_ids`, {}, 0, { lane })).catch(() => null);
+    tvdbId = String(externalIds?.tvdb_id || "");
   }
   // A TMDB result is already an exact catalogue identity. Only fall back to a
   // title search when the provider did not expose a TVDB mapping; resolving by
@@ -897,8 +958,9 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
     throw error;
   }
 
-  const key = `tv-details:${tvdbId}:${force ? "force" : "cached"}:${light ? "light" : "full"}`;
-  return collapse(key, async () => {
+  const key = `tv-details:${tvdbId}:${requestedImdbId}:${force ? "force" : "cached"}:${light ? "light" : "full"}`;
+  return collapseMediaPageDetails(key, core, async (publish) => {
+    const write = mediaDetailsWriter(force);
     // The caller's tmdbId may be empty (e.g. Fix Match clears it to force re-resolution
     // via the new tvdbId), so the cache row actually written might live under a
     // different key than this initial guess - re-derived below once resolvedTmdbId
@@ -953,8 +1015,7 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
           throw error;
         }
       }
-      const englishSynopsis = await getTvdbEnglishSeriesOverview(seriesTvdbId, { force: forceTvdb, lane });
-      const shaped = shapeTvdbSeriesAsTmdb(extended, { englishOverview: englishSynopsis.overview });
+      const shaped = shapeTvdbSeriesAsTmdb(extended);
       const tvdbTmdbId = String(shaped.external_ids.tmdb_id || "");
       // TVDB is the authoritative identity when it was supplied explicitly.
       // Prefer its remote TMDB id if the caller's TMDB id disagrees, otherwise
@@ -965,12 +1026,21 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
           ? tvdbTmdbId
           : (tmdbId || tvdbTmdbId || ""),
       );
+      if (!force && !light) {
+        const details = { ...shaped, id: resolvedTmdbId || undefined, external_ids: { ...shaped.external_ids, tmdb_id: resolvedTmdbId } };
+        const value = { tmdbId: resolvedTmdbId, mediaType: "tv", details };
+        const alias = `tv_tvdb_${seriesTvdbId}`;
+        publish(write(resolvedTmdbId ? [`tv_${resolvedTmdbId}`, alias] : [alias], value, { core: true }));
+      }
+      const extrasLane = core ? "enrichment" : lane;
+      const englishSynopsis = await getTvdbEnglishSeriesOverview(seriesTvdbId, { force: forceTvdb, lane: extrasLane });
+      if (englishSynopsis.overview) shaped.overview = englishSynopsis.overview;
 
       // A 404 or missing key means TMDB has no data for this show; a timeout, 429 or
       // 5xx means it could not be asked. The second must not be stored as if it were
       // the first, or a warm-up during an outage caches a bare TVDB-only record.
       let tmdbUnreachable = false;
-      const readTmdbShow = (id) => fetchTmdbRaw("tv", id, lane).catch((error) => {
+      const readTmdbShow = (id) => fetchTmdbRaw("tv", id, extrasLane).catch((error) => {
         if (isTransientTmdbError(error)) tmdbUnreachable = true;
         return null;
       });
@@ -979,7 +1049,7 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
         // TVDB's remoteIds mapping is community-submitted and occasionally points at a
         // stale/incorrect TMDB id (the fetch above 404s) - fall back to a title search
         // rather than silently leaving cast/trailers/images empty for this show forever.
-        const fallbackId = await resolveTmdbId("tv", "", shaped.name, {}, { ignoreTmdbId: true, lane }).catch(() => "");
+        const fallbackId = await resolveTmdbId("tv", "", shaped.name, {}, { ignoreTmdbId: true, lane: extrasLane }).catch(() => "");
         if (fallbackId && fallbackId !== resolvedTmdbId) {
           const fallbackRaw = await readTmdbShow(fallbackId);
           if (fallbackRaw) {
@@ -1062,7 +1132,7 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
         }
         details.details_light = true;
       } else {
-        const nextAiring = await deriveNextAiring(details, seriesTvdbId, lane);
+        const nextAiring = await deriveNextAiring(details, seriesTvdbId, extrasLane);
         // When a season read failed temporarily, keep the previously known date
         // rather than dropping it as if nothing were scheduled.
         const lastKnown = previousDetails?.next_airing_date || cached?.details?.next_airing_date;
@@ -1087,13 +1157,11 @@ async function getTvShowDetails({ tmdbId = "", title = "", ids = {}, force = fal
       // Stamp a record built during a TMDB outage so it is retried within minutes
       // instead of living for the continuing/ended lifetime (1 to 30 days).
       if (tmdbUnreachable) details.tmdb_incomplete_at_ms = Date.now();
-      const cacheValue = { tmdbId: resolvedTmdbId, mediaType: "tv", details, schemaVersion: DETAILS_SCHEMA_VERSION, updatedAtMs: Date.now() };
-      metaSet(cacheId, cacheValue);
       // Keep a TVDB-keyed alias as well. A library row may only know the
       // series TVDB id, and cache-only Up Next must be able to find this fully
       // warmed record without repeating a title/provider lookup.
-      if (resolvedTmdbId && seriesTvdbId) metaSet(`tv_tvdb_${seriesTvdbId}`, cacheValue);
-      return details;
+      const cacheIds = resolvedTmdbId && seriesTvdbId ? [cacheId, `tv_tvdb_${seriesTvdbId}`] : [cacheId];
+      return write(cacheIds, { tmdbId: resolvedTmdbId, mediaType: "tv", details });
     } catch (error) {
       if (cached?.details && cachedIdentityIsSafe && cachedTitleIsSafe) return { ...withoutDeadDetailsArtwork(cached.details), cache_stale: true };
       throw error;
@@ -1709,6 +1777,20 @@ export async function getTmdbSeason({ tmdbId, tvdbId: requestedTvdbId = "", seas
     ? await getTmdbSeasonEpisodes({ tmdbId: tmdbSeasonId, seasonNumber: number, lane }).catch(() => null)
     : null;
   return mergeEpisodeText(tvdbSeason, englishSeason, number, { preferSecondary: true });
+}
+
+// Upcoming uses the source that supplies season structure to getTmdbSeason.
+// Unlike Up Next it does not translate it back to stored watch-row numbering.
+export function getStoredCalendarSeason({ tmdbId, tvdbId, seasonNumber, originalLanguage }) {
+  const tvdbSeason = getCachedTvdbSeasonEpisodes({ tvdbId, seasonNumber, allowSeriesFallback: true });
+  const tmdbSeason = () => getCachedTmdbSeasonEpisodes({ tmdbId, seasonNumber });
+  if (readSeasonSource(tvdbId) === "tmdb") {
+    const primary = tmdbSeason();
+    if (primary?.episodes?.length) return needsEpisodeTextFallback(primary) ? mergeEpisodeText(primary, tvdbSeason, seasonNumber) : primary;
+  }
+  return tvdbSeason?.episodes?.length && String(originalLanguage || "").trim().toLowerCase() !== "en"
+    ? mergeEpisodeText(tvdbSeason, tmdbSeason(), seasonNumber, { preferSecondary: true })
+    : tvdbSeason;
 }
 
 // Cache-only companion for Up Next. It deliberately accepts stale season rows:

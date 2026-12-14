@@ -22,9 +22,9 @@ const SECTIONS = {
   },
   sync: {
     label: "Sync",
-    description: "Sync tuning, sync tools, and history",
+    description: "Sync tools, sync tuning, and history",
     panel: "sync",
-    subPanels: ["sync-tuning", "sync-tools", "sync-history"],
+    subPanels: ["sync-tools", "sync-tuning", "sync-history"],
   },
   backup: {
     label: "Backup",
@@ -53,6 +53,19 @@ const SECTIONS = {
     subPanels: ["general-login"],
     isDisplayOnly: true, // Not a navigable route
   },
+  "sync-tools": {
+    label: "Sync Tools",
+    description: "Repair recent items, Full Sync wizard and legacy force sync",
+    panel: "sync",
+    subPanels: ["sync-tools"],
+    subSections: [
+      { id: "sync-tools-repair", label: "Repair Recent Items", description: "Check recent watched items for missing records" },
+      { id: "sync-tools-full-sync", label: "Full Sync", description: "Resumable wizard: scan servers, pull watched items into Plekt, review conflicts, push Plekt's state out and add what Trakt and Simkl are missing" },
+      { id: "sync-tools-push", label: "Set Plekt as Source of Truth", description: "Send Plekt's currently recorded watched status and resume positions to one server or all connected servers, overwriting what they show" },
+      { id: "sync-tools-pull", label: "Import Watched Status", description: "Add watched status Plekt doesn't already have from one server or all connected servers; never sends anything out or removes anything" },
+    ],
+    isDisplayOnly: true,
+  },
   "sync-tuning": {
     label: "Sync tuning",
     description: "Control watched flags, sync thresholds, and whether Up Next updates connected apps",
@@ -67,18 +80,6 @@ const SECTIONS = {
       { id: "sync-field-up_next_sync", label: "Up Next Sync", description: "Allow Up Next sync to push Plekt's queue to connected media apps without removing anything already there" },
     ],
     isDisplayOnly: true, // Not a navigable route
-  },
-  "sync-tools": {
-    label: "Sync Tools",
-    description: "Repair recent items and force sync",
-    panel: "sync",
-    subPanels: ["sync-tools"],
-    subSections: [
-      { id: "sync-tools-repair", label: "Repair Recent Items", description: "Check recent watched items for missing records" },
-      { id: "sync-tools-push", label: "Set Plekt as Source of Truth", description: "Send Plekt's currently recorded watched status and resume positions to one server or all connected servers, overwriting what they show" },
-      { id: "sync-tools-pull", label: "Import Watched Status", description: "Add watched status Plekt doesn't already have from one server or all connected servers; never sends anything out or removes anything" },
-    ],
-    isDisplayOnly: true,
   },
   seerr: {
     label: "Seerr",
@@ -273,6 +274,7 @@ const SECTIONS = {
       { id: "episode-title-gap-fix", label: "Restore Missing Episode Names", description: "Backfill real episode names onto watch rows that only stored a coordinate" },
       { id: "playstate-aliases", label: "Watch-State Aliases", description: "Decide which show unplaced episode watch states belong to" },
       { id: "split-episode-repair", label: "Repair Split Episode Shows", description: "Move Emby or Jellyfin watches stored under an episode's own ids back onto their show" },
+      { id: "identity-repair", label: "Repair Remake Film Identities", description: "Merge films stored by title only into the matching film that has an id" },
     ],
     isDisplayOnly: true,
   },
@@ -301,7 +303,7 @@ const SECTIONS = {
     isDisplayOnly: true,
   },
   "force-sync": {
-    label: "Force Sync",
+    label: "Legacy Force Sync",
     description: "Preview, confirm, and run a safe synchronization plan",
     panel: "sync",
     subPanels: ["sync-tools"],
@@ -340,8 +342,8 @@ const SECTION_GROUPS = [
   {
     id: "sync",
     label: "Sync",
-    sections: ["sync-tuning", "sync-tools", "sync-history"],
-    displayOnly: ["sync-tuning", "sync-tools", "sync-history"],
+    sections: ["sync-tools", "sync-tuning", "sync-history"],
+    displayOnly: ["sync-tools", "sync-tuning", "sync-history"],
   },
   {
     id: "backup",

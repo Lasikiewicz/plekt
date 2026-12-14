@@ -69,7 +69,7 @@ export async function resolveOrderWatch(record, config, {
     const catalogue = await getTvdbOrderCatalogue(tvdbId);
     const links = orderLinks(catalogue, readEpisodeOrder(tvdbId), order);
     if (!identity && (record.id || record.watchRecordId || record.watch_record_id)) throw episodeOrderError("This stored episode has no verified aired identity. No watched state was changed.");
-    const sourceAired = !identity ? await resolveSourceOrderEpisode({media:record,config:sourceConfigForOrder(record, config),catalogue}) : null;
+    const sourceAired = !identity ? await resolveSourceOrderEpisode({media:record,config:sourceConfigForOrder(record, config),catalogue,order,links}) : null;
     if (identity && String(identity.tvdbId) !== tvdbId) throw episodeOrderError();
     const link = sourceAired ? links.find(m=>m.airedId === sourceAired.id) : links.find(m => m.dvdId === Number(identity.dvdId) && m.airedId === Number(identity.airedId));
     dvd = link && catalogue.orders[order]?.find(e=>e.id === link.dvdId);
@@ -87,7 +87,8 @@ export async function resolveOrderWatch(record, config, {
   // episode under a media server's own order. Never merge or replace those.
   const collisions = db.prepare("SELECT * FROM watch_history WHERE media_type='episode' AND tvdb_id=? AND season=? AND episode=?").all(tvdbId, aired.season, aired.episode);
   const catalogue = await getTvdbOrderCatalogue(tvdbId);
-  const conflicts = collisions.filter(row=>Number(provenanceOf(row).episode_order?.airedId) !== aired.id);
+  // Plex Personal Media rows are Plekt-only (never dispatched, placeholder dates) and are not an episode-order identity, so they never block a write.
+  const conflicts = collisions.filter(row=>row.source !== "plex_personal_media" && Number(provenanceOf(row).episode_order?.airedId) !== aired.id);
   if (conflicts.length) {
     for (const row of conflicts.filter(row => !provenanceOf(row).episode_order)) enqueueEpisodeOrderConflict(row, { season: aired.season, episode: aired.episode, name: aired.name, id: aired.id }, episodeOrderRevision(catalogue, readEpisodeOrder(tvdbId)));
     throw episodeOrderError("Existing history at this coordinate needs episode identity review. No watched state was changed.");

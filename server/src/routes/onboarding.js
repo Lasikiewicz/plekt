@@ -19,8 +19,9 @@ import { tvdbBuiltInAvailable } from "../utils/tvdbGateway.js";
 import { fanartBuiltInAvailable } from "../utils/fanartGateway.js";
 import { startServerImport, cancelServerImport, startTrackerImport, cancelTrackerImport } from "../utils/onboardingImportCoordinator.js";
 import { getTrackerAdapter, trackerProviderIds } from "../utils/trackers/registry.js";
+import { migrationReview } from "../utils/migrationReview.js";
 import { armInitialSync } from '../utils/initialOutwardSync.js';
-import { assertInitialImportsOpen } from '../utils/initialSyncStore.js';
+import { assertInitialImportsOpen, readInitialSyncHeader, patchInitialSync } from '../utils/initialSyncStore.js';
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const CONNECTION_PROVIDERS = [...MEDIA_SERVERS, "silo"];
@@ -130,7 +131,8 @@ export async function handleSetupStatus(req, res) {
   if (!(await requireAdmin(req, res))) return;
 
   const state = getOnboardingState();
-  const config = publicMediaConfig(await loadMediaConfig({ resolveConnections: false }));
+  const fullConfig = await loadMediaConfig({ resolveConnections: false });
+  const config = publicMediaConfig(fullConfig);
   const servers = MEDIA_SERVERS.map((provider) => serverSummary(provider, config));
   const connections = connectionSummaries(config);
   const trackers = trackerProviderIds().map(trackerSummary);
@@ -156,7 +158,7 @@ export async function handleSetupStatus(req, res) {
   const liveServers = Object.fromEntries(
     Object.entries(serverImportStates).map(([provider, importState]) => [
       provider,
-      importState?.status === "importing"
+      importState?.status === "importing" && MEDIA_SERVERS.includes(provider)
         ? { ...importState, itemCount: countWatchHistoryRowsBySource(provider) }
         : importState,
     ]),
@@ -173,7 +175,9 @@ export async function handleSetupStatus(req, res) {
   };
 
   return sendJson(res, {
+    migrationReview: state.initialSyncEligible && state.runState === "in_progress" ? migrationReview(fullConfig) : null,
     onboarding: {
+      initialSyncEligible: state.initialSyncEligible && state.runState === "in_progress",
       version: state.version,
       currentOnboardingVersion: CURRENT_ONBOARDING_VERSION,
       runState: state.runState,
@@ -222,9 +226,29 @@ export async function handleSetupStep(req, res) {
     // "not_started" through the wizard. Continue must still advance there;
     // armInitialSync() arms nothing for a run that is not eligible.
     if(state.currentStep!=='imports'||state.runState==='completed')return sendJson(res,{error:'Initial sync starts from Import & sync during setup',code:'INITIAL_SYNC_NOT_AVAILABLE'},409);
-    await armInitialSync();
+    try { await armInitialSync({ revision: body.revision, excluded: body.excluded, requireReview: true }); }
+    catch (error) { return sendJson(res, { error: error.message }, 409); }
   }
   const patch = {};
+  if (body.migration && typeof body.migration === "object") {
+    const { goal, imports, excluded } = body.migration;
+    const migration = {
+      goal: ["migrate", "together", "merge", "fresh"].includes(goal) ? goal : "",
+      imports: Object.fromEntries(Object.entries(imports || {}).filter(([, value]) => typeof value === "boolean")),
+      excluded: Array.isArray(excluded) ? excluded.filter(key => typeof key === "string") : [],
+    };
+    const acknowledgements = getOnboardingState().acknowledgements;
+    const previous = new Set(acknowledgements.migration?.excluded || []);
+    const job = readInitialSyncHeader();
+    const changed = previous.size !== migration.excluded.length || migration.excluded.some(key => !previous.has(key));
+    if (changed && ["planning", "running", "waiting_quota"].includes(job?.status)) {
+      return sendJson(res, { error: "Initial sync has started. Check its progress in Sync tools." }, 409);
+    }
+    if (job?.status === "waiting" && changed) {
+      patchInitialSync(job.id, { status: "interrupted", completedAt: Date.now(), error: "Destinations changed. Review them and press Continue to recheck missing watches." });
+    }
+    patch.acknowledgements = { ...acknowledgements, migration };
+  }
   if (body.currentStep) patch.currentStep = String(body.currentStep).slice(0, 64);
   if (body.webhookAck && typeof body.webhookAck === "object") {
     const state = getOnboardingState();
@@ -283,7 +307,7 @@ export async function handleSetupImport(req, res) {
       const conn = getMediaConnectionById(requestedConnId) || getConnectionConfig(await loadMediaConfig({ resolveConnections: false }), requestedConnId);
       if (!conn || conn.provider !== target) return sendJson(res, { error: "Media connection not found", code: "CONNECTION_NOT_FOUND" }, 404);
     }
-    const result = action === "start" ? await startServerImport(target) : cancelServerImport(target);
+    const result = action === "start" ? await startServerImport(target, { connectionId: requestedConnId }) : cancelServerImport(target, requestedConnId);
     writeAuditLog(`onboarding.import.${target}.${action}`, { ip: req.ip || req.socket?.remoteAddress, ...(requestedConnId ? { detail: { connectionId: requestedConnId } } : {}) });
     if (result?.code === "SYNC_LOCKED") return sendJson(res, { error: "A sync operation is already running.", code: "SYNC_LOCKED", retryable: true }, 409);
     return sendJson(res, { ok: true, ...(requestedConnId ? { connectionId: requestedConnId, provider: target } : {}), ...result });
@@ -292,7 +316,7 @@ export async function handleSetupImport(req, res) {
   if (connIdCandidate) {
     const conn = getMediaConnectionById(connIdCandidate) || getConnectionConfig(await loadMediaConfig({ resolveConnections: false }), connIdCandidate);
     if (conn && MEDIA_SERVERS.includes(conn.provider)) {
-      const result = action === "start" ? await startServerImport(conn.provider) : cancelServerImport(conn.provider);
+      const result = action === "start" ? await startServerImport(conn.provider, { connectionId: connIdCandidate }) : cancelServerImport(conn.provider, connIdCandidate);
       writeAuditLog(`onboarding.import.${conn.provider}.${action}`, { ip: req.ip || req.socket?.remoteAddress, detail: { connectionId: connIdCandidate } });
       if (result?.code === "SYNC_LOCKED") return sendJson(res, { error: "A sync operation is already running.", code: "SYNC_LOCKED", retryable: true }, 409);
       return sendJson(res, { ok: true, connectionId: connIdCandidate, provider: conn.provider, ...result });

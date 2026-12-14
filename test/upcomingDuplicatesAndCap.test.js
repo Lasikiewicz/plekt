@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { sortAndDedupeEpisodes } from "../server/src/utils/upcomingCalendarCache.js";
+import { getStoredUpcomingCalendarMonth, sortAndDedupeEpisodes } from "../server/src/utils/upcomingCalendarCache.js";
+import { db, getDataVersion } from "../server/src/db.js";
 
 const upcomingSource = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/upcoming.js"), "utf8");
 
@@ -88,4 +89,45 @@ test("the Upcoming month range stops 24 months from the current month", () => {
   // A capped extend returns false, so a loop that retries it must stop on false.
   assert.match(upcomingSource, /&& extendRangePast\(\)\);/);
   assert.match(upcomingSource, /&& extendRangeFuture\(\)\);/);
+});
+
+const insertEpisode = db.prepare(`INSERT INTO watch_history
+  (id, title, title_lower, show_title, show_title_lower, media_type, source, watched_at, tmdb_id, tvdb_id, season, episode)
+  VALUES (@id, @show || ' - S01E01', LOWER(@show || ' - S01E01'), @show, LOWER(@show), 'episode', 'plex', '2026-02-24T12:00:00.000Z', @tmdb, @tvdb, 1, 1)`);
+
+test("a stored historical month survives its old age but loses a show removed from the library", async () => {
+  insertEpisode.run({ id: "removed-episode", show: "Removed show", tmdb: "28765", tvdb: "30001" });
+  insertEpisode.run({ id: "retained-episode", show: "Retained show", tmdb: "29444", tvdb: "30002" });
+  const storedEpisodes = [
+    episode({ showId: "tmdb:28765", tmdbId: "28765", tvdbId: "30001", showTitle: "Removed show", airDate: "2024-02-25" }),
+    episode({ showId: "tmdb:29444", tmdbId: "29444", tvdbId: "30002", showTitle: "Retained show", airDate: "2024-02-29" }),
+  ];
+  const payload = { month: "2024-02", start: "2024-02-01", end: "2024-02-29", episodes: storedEpisodes };
+  fs.writeFileSync(path.join(process.env.DATA_DIR, "upcoming-calendar-cache.json"), JSON.stringify({ months: {
+    "2024-02": { builtAt: 1, historyVersion: getDataVersion({ fresh: true }), showKeys: ["tmdb:28765", "tmdb:29444"], payload },
+  } }));
+  assert.equal((await getStoredUpcomingCalendarMonth("2024-02", { feed: true })).episodes.length, 2);
+  db.prepare("DELETE FROM watch_history WHERE id = ?").run("removed-episode");
+  const result = await getStoredUpcomingCalendarMonth("2024-02", { feed: true });
+  assert.deepEqual(result.episodes.map((item) => item.showTitle), ["Retained show"]);
+  assert.equal(result.end, "2024-02-29");
+});
+
+test("a cold calendar month uses the saved episode schedule without fetching or writing a cache", async () => {
+  insertEpisode.run({ id: "cached-season-episode", show: "Stored season", tmdb: "29445", tvdb: "30003" });
+  db.prepare("INSERT INTO tmdb_metadata_cache (id, tmdb_id, media_type, title, details) VALUES (?, ?, 'tv', ?, ?)")
+    .run("tv_29445", "29445", "Stored season", JSON.stringify({
+      id: 29445, name: "Stored season", original_language: "en", external_ids: { tvdb_id: 30003 }, seasons: [{ season_number: 1 }],
+    }));
+  db.prepare("INSERT INTO tvdb_season_cache (id, tvdb_id, season_number, details) VALUES (?, ?, 1, ?)")
+    .run("30003_1", "30003", JSON.stringify({ episodes: [
+      { number: 1, name: "First", aired: "2024-03-10" },
+      { number: 2, name: "Outside", aired: "2024-04-01" },
+    ] }));
+  const cacheFile = path.join(process.env.DATA_DIR, "upcoming-calendar-cache.json");
+  const initial = fs.readFileSync(cacheFile, "utf8");
+  const result = await getStoredUpcomingCalendarMonth("2024-03", { feed: true });
+  assert.deepEqual(result.episodes.map(({ airDate, episodeTitle }) => [airDate, episodeTitle]), [["2024-03-10", "First"]]);
+  assert.equal(result.pending, false);
+  assert.equal(fs.readFileSync(cacheFile, "utf8"), initial);
 });

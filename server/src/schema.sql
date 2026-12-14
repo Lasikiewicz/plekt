@@ -97,7 +97,9 @@ CREATE TABLE IF NOT EXISTS watch_history (
   ) VIRTUAL
 );
 CREATE INDEX IF NOT EXISTS idx_watch_history_watched_at ON watch_history(watched_at DESC);
+CREATE INDEX IF NOT EXISTS idx_watch_history_watched_id ON watch_history(watched_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_watch_history_type_watched ON watch_history(media_type, watched_at DESC);
+CREATE INDEX IF NOT EXISTS idx_watch_history_type_watched_id ON watch_history(media_type, watched_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_watch_history_media_key ON watch_history(media_key);
 CREATE INDEX IF NOT EXISTS idx_watch_history_show_lower ON watch_history(show_title_lower);
 

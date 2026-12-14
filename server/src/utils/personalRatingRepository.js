@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { db, parseJson, toJson, transaction } from "../db.js";
 import { resolveDefaultConnectionId } from "./mediaConnectionRepo.js";
-import { personalRatingMediaAliases, ratingMediaForStorage, showTitleKey } from "./personalRatingIdentity.js";
+import { createRatingSourceLookup, personalRatingMediaAliases, ratingMediaForStorage, showTitleKey } from "./personalRatingIdentity.js";
 import { trackerRatingProviderIds } from "./trackers/registry.js";
 
 // The rating tables' provider columns are free text (migration 58); this list,
@@ -178,6 +178,37 @@ export function getRatingSourceRow(provider, mediaKey, { connectionId = null } =
   const source = providerOrThrow(provider);
   const connId = resolveRatingConnectionId(source, connectionId);
   return mapSourceRow(db.prepare("SELECT * FROM personal_rating_sources WHERE provider = ? AND connection_id = ? AND media_key = ?").get(source, connId, String(mediaKey || "")));
+}
+
+// One Trakt queue batch can span many network awaits. SQLite data_version
+// covers other connections. Temporary triggers cover writes by this connection
+// without invalidating on the queue's own Trakt acknowledgements.
+export function createTraktEpisodeSourceLookup() {
+  db.exec(`
+    CREATE TEMP TABLE IF NOT EXISTS rating_source_changes (revision INTEGER NOT NULL);
+    INSERT INTO rating_source_changes SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM rating_source_changes);
+    CREATE TEMP TRIGGER IF NOT EXISTS rating_source_insert AFTER INSERT ON main.personal_rating_sources
+      WHEN NEW.provider != 'trakt' BEGIN UPDATE rating_source_changes SET revision = revision + 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS rating_source_delete AFTER DELETE ON main.personal_rating_sources
+      WHEN OLD.provider != 'trakt' BEGIN UPDATE rating_source_changes SET revision = revision + 1; END;
+    CREATE TEMP TRIGGER IF NOT EXISTS rating_source_update AFTER UPDATE OF provider, connection_id, media_key, media_json, provider_ids_json
+      ON main.personal_rating_sources WHEN OLD.provider != 'trakt' OR NEW.provider != 'trakt'
+      BEGIN UPDATE rating_source_changes SET revision = revision + 1; END;
+  `);
+  const revision = db.prepare("SELECT revision FROM temp.rating_source_changes");
+  const lookups = new Map();
+  let lastVersion;
+  return (provider, media) => {
+    const exact = getRatingSourceRow(provider, media.media_key);
+    if (exact) return exact;
+    const version = db.pragma("data_version", { simple: true }) + ":" + revision.get().revision;
+    if (version !== lastVersion) {
+      lookups.clear();
+      lastVersion = version;
+    }
+    if (!lookups.has(provider)) lookups.set(provider, createRatingSourceLookup(listRatingSourceRows(provider)));
+    return lookups.get(provider)(media);
+  };
 }
 
 export function upsertRatingSourceObservation({

@@ -4,10 +4,10 @@ import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, s
 import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.5.0.1.0";
 import { fetchTmdbDetails } from "./tmdb.js?v=2.5.0.1.0";
 import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.5.0.1.0";
-import { hydrateDeferredCastDisclosure, renderCastActor } from "./cast-disclosure.js?v=2.5.0.1.0";
+import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.5.0.1.0";
 import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.5.0.1.0";
 
-export { movieById, movieBySlugOrId, nowPlayingHref, hydrateDeferredCastDisclosure };
+export { movieById, movieBySlugOrId, nowPlayingHref };
 
 // Performance milestone: the detail page shows its title, artwork, watch state,
 // and primary actions from real data. Cast, images, trailers, and other
@@ -120,24 +120,17 @@ function writeAppLinksCacheEntry(cacheKey, links, partial = false) {
 export function renderCastSection(tmdbData) {
   const cast = tmdbData?.credits?.cast || [];
   if (!cast.length) return "";
-  // The browser's lazy-image threshold still eagerly fetches a long cast row
-  // when the detail page is tall. Keep the first visible credits available and
-  // put the remainder behind an explicit card so opening a detail page does not
-  // fan out into one profile request per actor.
-  const visibleCast = cast.slice(0, 8);
-  const deferredCast = cast.slice(8, 30);
+  // Like the People row in search: the first 10 actors render now, and the rest
+  // are kept in the row as pending data. More are revealed as the row is scrolled
+  // towards its end, or until it overflows, so opening a detail page does not fan
+  // out into one profile request per actor.
+  const visibleCast = cast.slice(0, CAST_STEP);
+  const pendingCastList = cast.slice(CAST_STEP, 30);
   return `
     <section class="seasons-section cast-section">
       <div class="show-section-title"><h3>Cast</h3></div>
-      <div class="cast-compact-row cast-scroll-row">
+      <div class="cast-compact-row cast-scroll-row"${pendingCastList.length ? ` data-cast-pending="${escapeAttribute(JSON.stringify(pendingCastList))}"` : ""}>
         ${visibleCast.map(renderCastActor).join("")}
-        ${deferredCast.length ? `
-          <button class="cast-more-card" type="button" data-cast-more-trigger data-cast-more="${escapeAttribute(JSON.stringify(deferredCast))}" aria-label="Show ${deferredCast.length} more cast members">
-            <span class="cast-more-card-image" aria-hidden="true"><span class="cast-more-card-plus">+</span></span>
-            <span class="cast-actor-name">Show more cast</span>
-            <span class="cast-character-name">${deferredCast.length} more</span>
-          </button>
-        ` : ""}
       </div>
     </section>
   `;

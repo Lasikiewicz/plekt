@@ -114,16 +114,32 @@ test("initial server watch-state sync modal defines warned, confirmed choices an
   const prevHistory = globalThis.history;
   globalThis.history = globalThis.history || { state: null };
   t.after(() => { globalThis.history = prevHistory; });
-  const { initialSyncOptionDefinitions } = await import("../public/modules/server-initial-sync.js");
+  const { initialSyncOptionDefinitions, connectionSyncCapabilities, transferOptions, transferOutcome } = await import("../public/modules/server-initial-sync.js");
+  assert.match(transferOutcome({ confirmed: 0, already: 3, held: 2 }), /0 added, 3 already watched, 2 held.*Full Sync/);
+  assert.equal(transferOutcome({ confirmed: 1, held: 0 }), "1 added, 0 already watched, 0 held.");
+  assert.deepEqual(transferOptions("New server", {}).map(o => o.id), ["skip", "add_missing"]);
+  assert.ok(transferOptions("Server", {}, false).some(o => o.id === "combine"));
+  const optionsFor = sync => initialSyncOptionDefinitions("Test", connectionSyncCapabilities(
+    { connectionId: "a", provider: "emby" }, { connections: { a: { sync } } },
+  ));
+  for (const preset of ["source_only", "monitor"]) {
+    assert.equal(optionsFor({ preset }).find(o => o.id === "add_missing").disabled, true);
+  }
+  const custom = optionsFor({ preset: "custom", watched: "send", unwatched: "receive" });
+  assert.equal(custom.find(o => o.id === "add_missing").disabled, true);
+  assert.equal(custom.find(o => o.id === "plekt_source_of_truth").disabled, false);
+  assert.equal(optionsFor({ preset: "destination_only" }).find(o => o.id === "add_missing").disabled, false);
   const fullOpts = initialSyncOptionDefinitions("My Silo", { canReceive: true });
   assert.deepEqual(fullOpts.map((o) => o.id), [
     "skip",
+    "add_missing",
     "plekt_source_of_truth",
     "combine",
     "server_source_of_truth",
   ]);
   for (const opt of fullOpts.filter((o) => o.id !== "skip")) {
-    assert.match(opt.warning, /^Warning:/);
+    if (opt.id === "add_missing") assert.match(opt.warning, /Only matched watches/);
+    else assert.match(opt.warning, /^Warning:/);
     assert.ok(opt.confirmCheckboxLabel.length > 10);
     assert.equal(opt.disabled, false);
   }
@@ -137,6 +153,10 @@ test("initial server watch-state sync modal defines warned, confirmed choices an
 
   const serversSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/settings-servers.js"), "utf8");
   assert.match(serversSrc, /promptInitialServerSyncForNewConnections/);
+  const { newTransferConnections } = await import("../public/modules/settings-servers.js");
+  const connections = ["emby", "jellyfin", "new"].map(connectionId => ({ connectionId }));
+  assert.deepEqual(newTransferConnections(connections, new Set(["emby", "jellyfin"])), [connections[2]]);
+  assert.match(serversSrc, /openInitialServerSyncModal\?\.\(list, \{\s*addOnly: true/);
   assert.match(serversSrc, /loadRouteModule\("server-initial-sync"\)/);
 });
 
@@ -332,7 +352,7 @@ test("openInitialServerSyncModal guards close while confirm dialog is active and
   });
 
   const { openInitialServerSyncModal } = await import("../public/modules/server-initial-sync.js");
-  const modal = openInitialServerSyncModal([state.savedConfig.connections["conn-jf-1"]]);
+  const modal = openInitialServerSyncModal([state.savedConfig.connections["conn-jf-1"]], { addOnly: false });
   assert.ok(modal?.overlay);
   assert.ok(modalDialog);
 

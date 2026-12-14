@@ -10,6 +10,16 @@ export function renderEpisodeOrderConflict(review) {
   return `<article class="manual-watch-review-card source-mismatch-review-card"><div class="manual-watch-review-main"><h3>${escapeHtml(review.title)}</h3><p>Earlier watch history conflicts with ${escapeHtml(incoming.name || "an incoming episode")}. No watched state was changed.</p><button class="button-primary" type="button" data-order-conflict="${escapeAttribute(review.id)}">Review episode identity</button></div></article>`;
 }
 
+// One card per show: every conflicting episode is a row with its own repair button (same click handler as above).
+export function renderEpisodeOrderConflictGroup(reviews = []) {
+  const first = reviews[0] || {};
+  const count = reviews.length;
+  const summary = `${count} episode${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} checking. Plekt has an earlier watch for ${count === 1 ? "this episode" : "each of these episodes"} that may belong to a different episode of this show. Nothing has been changed. Pick the right episode for each one.`;
+  const rows = reviews.map((review) => `<li class="episode-order-conflict-row"><span class="episode-order-conflict-title">${escapeHtml(review.title || "Episode")}</span><button class="button-primary" type="button" data-order-conflict="${escapeAttribute(review.id)}">Choose episode</button></li>`).join("");
+  // Collapsed by default so a long show does not fill the page; the summary names the show and the count.
+  return `<article class="manual-watch-review-card source-mismatch-review-card episode-order-conflict-group"><details class="manual-watch-review-main episode-order-conflict-details"><summary class="episode-order-conflict-summary"><span class="episode-order-conflict-heading"><h3>${escapeHtml(first.show_title || first.title || "Show")}</h3><span class="episode-order-conflict-count">${count} to check</span></span></summary><p>${summary}</p><ul class="episode-order-conflict-list">${rows}</ul></details></article>`;
+}
+
 async function request(id, action, body = {}) {
   const response = await fetch(`/api/manual-watch-review/${encodeURIComponent(id)}/${action}`, { method:"POST", headers:{...buildAuthHeaders(state.token),"Content-Type":"application/json"}, body:JSON.stringify(body), cache:"no-store" });
   const result = await response.json().catch(() => ({}));

@@ -1,4 +1,4 @@
-import { state } from "./state.js?v=2.5.0.1.0"; import { renderEpisodeOrderConflict } from "./episode-order-conflict.js?v=2.5.0.1.0"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.5.0.1.0"; import { state as appState } from "./state.js?v=2.5.0.1.0";
+import { state } from "./state.js?v=2.5.0.1.0"; import { renderEpisodeOrderConflictGroup } from "./episode-order-conflict.js?v=2.5.0.1.0"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.5.0.1.0"; import { state as appState } from "./state.js?v=2.5.0.1.0";
 import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.0";
 import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.5.0.1.0";
 import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.5.0.1.0";
@@ -178,7 +178,19 @@ export function groupManualWatchReviews(reviews = []) {
   const groups = [];
   const byKey = new Map();
   for (const review of Array.isArray(reviews) ? reviews : []) {
-    if (review.review_kind === "source_mismatch" || review.review_kind === "episode_order_conflict") {
+    if (review.review_kind === "episode_order_conflict") {
+      // Episode-order conflicts of one show share a card; each episode keeps its own repair button.
+      const orderKey = `order:${review.show_title || review.title || review.id}`;
+      let orderGroup = byKey.get(orderKey);
+      if (!orderGroup) {
+        orderGroup = { kind: "order", key: orderKey, title: reviewShowTitle(review), reviews: [] };
+        byKey.set(orderKey, orderGroup);
+        groups.push(orderGroup);
+      }
+      orderGroup.reviews.push(review);
+      continue;
+    }
+    if (review.review_kind === "source_mismatch") {
       groups.push({ kind: "mismatch", key: `mismatch:${review.id}`, title: reviewShowTitle(review), reviews: [review] });
       continue;
     }
@@ -1460,9 +1472,11 @@ export function renderManualWatchReviewPage() {
     container.innerHTML = bulkBar + filteredOrderedGroups
       .map((group) => group.kind === "show"
         ? renderReviewShowGroup(group, query, { isTopmost: group.key === topGroupKey })
-        : group.kind === "mismatch"
-          ? (group.reviews[0].review_kind === "episode_order_conflict" ? renderEpisodeOrderConflict(group.reviews[0]) : renderSourceMismatchCard(group.reviews[0]))
-          : renderReviewCard(group.reviews[0], { eagerPoster: group.key === topGroupKey }))
+        : group.kind === "order"
+          ? renderEpisodeOrderConflictGroup(group.reviews)
+          : group.kind === "mismatch"
+            ? renderSourceMismatchCard(group.reviews[0])
+            : renderReviewCard(group.reviews[0], { eagerPoster: group.key === topGroupKey }))
       .join("");
     syncIndeterminateCheckboxes(container);
     bindRenderedReviewDetails(container);
@@ -1538,9 +1552,9 @@ export async function loadManualWatchReview({ summaryOnly = false, refresh = fal
     // still contains (for example when the action and provider refresh race).
     // Only the newest full snapshot may retire the suppression; otherwise that
     // older response can let a stale newer response repaint the item once.
-    if (isLatestFullRequest) {
-      for (const id of suppressedManualWatchReviewIds.keys()) {
-        if (!responseIds.has(id)) suppressedManualWatchReviewIds.delete(id);
+    if (isLatestFullRequest && Array.isArray(body.reviews)) {
+      for (const [id, decision] of suppressedManualWatchReviewIds) {
+        if (requestId > decision.afterRequest && !responseIds.has(id)) suppressedManualWatchReviewIds.delete(id);
       }
     }
     // Subtract only hidden reviews the server still counts. A decided review
@@ -1548,7 +1562,7 @@ export async function loadManualWatchReview({ summaryOnly = false, refresh = fal
     // flagged one and hide the sidebar notice until a reload.
     const hiddenReviews = [
       ...pendingManualWatchReviewActions.values(),
-      ...suppressedManualWatchReviewIds.values(),
+      ...Array.from(suppressedManualWatchReviewIds.values(), decision => decision.review),
     ].filter((review) => !summaryIds || summaryIds.has(String(review.id)));
     const hiddenCount = manualWatchReviewDisplayCount(hiddenReviews);
     const visibleServerCount = Math.max(0, serverCount - hiddenCount);
@@ -1663,7 +1677,7 @@ function completeOptimisticReview(id) {
   const key = String(id);
   const review = pendingManualWatchReviewActions.get(key);
   pendingManualWatchReviewActions.delete(key);
-  if (review) suppressedManualWatchReviewIds.set(key, review);
+  if (review) suppressedManualWatchReviewIds.set(key, { review, afterRequest: manualWatchReviewRequestSerial });
   state.manualWatchReviewCount = manualWatchReviewDisplayCount(state.manualWatchReviews);
 }
 

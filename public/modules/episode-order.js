@@ -19,9 +19,9 @@ let showAll = false;
 let simklAck = false;
 
 export function episodeOrderButtonHtml(show = {}) {
-  initEpisodeOrder();
   const tvdbId = String(show.tvdb_id || show.show_tvdb_id || "");
-  if (!tvdbId || !document.documentElement.classList.contains("admin-session")) return "";
+  if (!tvdbId || !document.documentElement?.classList.contains("admin-session")) return "";
+  initEpisodeOrder();
   return `<button class="action-pill" type="button" data-episode-order-tvdb="${escapeAttribute(tvdbId)}" aria-label="Episode order for ${escapeAttribute(show.title || show.name || "this show")}">${ORDER_ICON}<span>Episode order${show.episode_order && show.episode_order !== "official" ? `: ${escapeHtml(show.episode_order_label || orderLabel(show.episode_order))}` : ""}</span></button>`;
 }
 

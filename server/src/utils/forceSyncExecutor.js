@@ -1,4 +1,4 @@
-import { getCachedHistory, deleteWatchRecordById, insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
+import { getCachedHistory, getCanonicalWatchState, deleteWatchRecordById, insertWatchRecord, mediaToWatchRecord, upsertPlaystateForMedia } from "./dataRepo.js";
 import { markPlexPlayed, markPlexUnplayed } from "./plexClient.js";
 import { markEmbyPlayed, markEmbyUnplayed } from "./embyClient.js";
 import { markJellyfinPlayed, markJellyfinUnplayed } from "./jellyfinClient.js";
@@ -94,6 +94,27 @@ async function remoteWrite(action, config) {
   return fn(resolveActionConfig(action, config), action.media);
 }
 
+// A preview can remain open while Plekt's own state changes. Provider counts
+// do not detect that change, so reject the entire plan before sending writes.
+// Resolve each distinct planned identity once, even when it targets many servers.
+export async function findStaleCanonicalAction(actions, resolveState = getCanonicalWatchState, isCancelled = async () => false) {
+  const checked = new Set();
+  for (const action of actions || []) {
+    if (await isCancelled()) return { cancelled: true };
+    if (action.kind !== "mark_played" && action.kind !== "mark_unplayed") continue;
+    const expected = action.kind === "mark_played" ? "watched" : "unwatched";
+    // Two actions can share a media key while carrying different aliases.
+    // Only identical media payloads can safely share a canonical lookup.
+    const key = `${JSON.stringify(action.media)}:${expected}`;
+    if (checked.has(key)) continue;
+    checked.add(key);
+    const actual = await resolveState(action.media);
+    if (await isCancelled()) return { cancelled: true };
+    if (actual !== expected) return { title: action.media?.title || "Item", expected, actual: actual || "unknown" };
+  }
+  return null;
+}
+
 export async function executeForceSyncPlan(id, config, logger = () => {}, { signal, shouldCancel = async () => false } = {}) {
   const plan = getSyncPlanFull(id);
   if (!plan) return { success: false, error: "Plan not found.", planId: id };
@@ -107,6 +128,17 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
       scopeErrors: plan.summary.scopeErrors,
     };
   }
+  if (plan.summary?.overLimit) {
+    setSyncPlanStatus(id, "blocked_over_limit");
+    return { success: false, planId: id, error: "Plan exceeds its maximum-change limit." };
+  }
+  const cancelledBeforeWrite = async () => signal?.aborted || isAuthoritativeRestoreActive() || await shouldCancel();
+  const finishCancelledPreflight = () => {
+    const result = { success: false, planId: id, aborted: true, cancelled: true, error: "Force Sync cancelled" };
+    finishSyncPlan(id, "cancelled", result);
+    return result;
+  };
+  if (await cancelledBeforeWrite()) return finishCancelledPreflight();
   const fingerprintErrors = [];
   const counts = await collectServerFingerprintCounts(config, {
     scope: plan.scope,
@@ -126,9 +158,11 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
     setSyncPlanStatus(id, "expired");
     return { success: false, planId: id, code: "plan_stale", error: freshness.reasons.join(" "), reasons: freshness.reasons };
   }
-  if (plan.summary?.overLimit) {
-    setSyncPlanStatus(id, "blocked_over_limit");
-    return { success: false, planId: id, error: "Plan exceeds its maximum-change limit." };
+  const staleAction = await findStaleCanonicalAction(plan.actions, getCanonicalWatchState, cancelledBeforeWrite);
+  if (staleAction?.cancelled) return finishCancelledPreflight();
+  if (staleAction) {
+    setSyncPlanStatus(id, "expired");
+    return { success: false, planId: id, code: "plan_stale", error: `Plekt's watch state for ${staleAction.title} changed or could not be verified. Create a fresh preview.` };
   }
   setSyncPlanStatus(id, "executing");
   const loopStore = createLoopStore();
@@ -144,8 +178,9 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
       logger(`Force Sync: recovery snapshot verified (${snapshot.name}).`);
     }
     let cancelled = false;
+    let staleDuringExecution = null;
     await runWithConcurrency(plan.actions, async (action) => {
-      if (cancelled) return;
+      if (cancelled || staleDuringExecution) return;
       if (signal?.aborted || isAuthoritativeRestoreActive() || await shouldCancel()) {
         cancelled = true;
         return;
@@ -153,6 +188,9 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
       const bucket = ensureConnectionBucket(result, action);
       try {
         if (action.kind === "mark_played" || action.kind === "mark_unplayed") {
+          const current = await findStaleCanonicalAction([action], getCanonicalWatchState, cancelledBeforeWrite);
+          if (current?.cancelled) { cancelled = true; return; }
+          if (current) { staleDuringExecution = current; return; }
           const marker = action.kind === "mark_played" ? recordOutboundPlayedMarks : recordOutboundUnplayedMarks;
           const markerTarget = actionMarkerTarget(action);
           if (action.target !== "silo") await marker(action.media, [markerTarget], loopStore).catch(() => null);
@@ -160,6 +198,7 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
             cancelled = true;
             return;
           }
+          if (staleDuringExecution) return;
           const remoteResult = await remoteWrite(action, config);
           if (remoteResult?.status === "not_found") {
             result.missingActions += 1;
@@ -218,6 +257,14 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
       }
     }, FORCE_SYNC_CONCURRENCY);
 
+    if (staleDuringExecution) {
+      result.error = `Plekt's watch state for ${staleDuringExecution.title} changed or could not be verified during execution. Create a fresh preview.`;
+      result.code = "plan_stale";
+      finishResult(result);
+      result.status = result.completedActions > 0 ? "partial" : "expired";
+      finishSyncPlan(id, result.status, result);
+      return result;
+    }
     if (cancelled) {
       result.success = false;
       result.aborted = true;

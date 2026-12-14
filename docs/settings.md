@@ -1,5 +1,19 @@
 # Settings
 
+## Add missing watches to one server
+
+After connecting a server, save its monitored libraries and choose **Preview missing watches**.
+Review the profile and counts before confirming. If the library or proposed writes change,
+preview again. This option adds missing watches only. It does not pull history, replace dates,
+change IDs or remove plays. A Silo recipient needs outbound writeback. Return through
+**Sync tools → Add missing watches to a server** or open **Initial sync results** to recheck
+a destination. See [Onboarding](onboarding.md) for setup goals and import selection.
+
+Plekt checks the historical sync setting for each Plex server before a transfer.
+For full Emby inventory scans, a timed-out 500-item page is retried from the same
+position with 100 items. A second timeout stops the scan instead of treating the
+partial inventory as complete.
+
 Simkl checks run on demand and after media-server events, never on unattended
 polling. Event-driven checks are throttled to at most once per 30 minutes; Check
 now is immediate. Ordinary outbound watches wait up to 30 minutes so several can
@@ -112,7 +126,7 @@ and mobile use the **Settings section** select control for the full settings cat
 | Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin, Silo). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
 | Connections | `/settings/connections` | External trackers (Trakt and Simkl), One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
-| Sync | `/settings/sync` | Sync Tuning, Sync Tools (Repair Recent Items, Full Sync Watchstates, Force Sync, Personal Rating Sync, Plex Watchlist Sync), Sync History | `/settings/sync#sync-tuning`, `/settings/sync#sync-tools`, `/settings/sync#sync-history` |
+| Sync | `/settings/sync` | Sync Tools (Repair Recent Items, Personal Rating Sync, Plex Watchlist Sync, Full Sync, Legacy Force Sync), Sync Tuning, Sync History | `/settings/sync#sync-tools`, `/settings/sync#sync-tuning`, `/settings/sync#sync-history` |
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Database Repairs, Library Rebuilds and Backfills, Wipe data (Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
@@ -321,7 +335,7 @@ of the same Plex item by the user's own linked Plex account closes the review an
 watch with Tautulli's play time and sends it on once to the other servers and trackers. See [Plex](plex.md).
 
 During first-run setup, active one-time import commits join the initial-sync completion
-barrier. Continue on Import & sync then sends missing watches to writable destinations;
+barrier. Continue on Import & sync then sends missing watches to writable destinations using the Full Sync wizard's matching and checks;
 the Initial sync chip exposes progress and held work. See [onboarding](onboarding.md).
 
 The Netflix importer reads `CONTENT_INTERACTION/ViewingActivity.csv`
@@ -578,7 +592,15 @@ send older backlog automatically; use its explicit compare/full-sync controls.
 
 ### Initial watch-state sync when adding a server
 
-Right after adding a new media server (Plex, Emby, Jellyfin, or Silo), Plekt opens an **Initial Watch-State Sync** step (and lets you select monitored libraries first if none are checked yet). Choose one of:
+Use the shortcuts in Sync tools to check a recent play in Sync Activity, inspect
+Initial sync results, or add missing watches. A finished add-only transfer reports
+how many watches were added, already present and held. If any were held, check the
+activity log and compare the affected titles in Full Sync before sending again.
+Open the separate Advanced merge or overwrite section only when you need those modes.
+
+After connecting a new server and saving its libraries, choose **Preview missing watches** or skip the transfer. Signing back into an existing connection does not repeat the offer. Return to **Sync tools → Add missing watches to a server** at any time.
+
+Only **Sync tools → Advanced merge or overwrite** offers the broader modes alongside the safe options:
 
 - **Skip initial backfill (Ongoing sync only)**: keeps existing histories as-is on both sides and syncs new activity going forward.
 - **Set Plekt as Source of Truth**: warns that Plekt's current watched states, unwatched markers, and resume positions will overwrite conflicting states on the connected server, and requires confirmation before running.
@@ -643,6 +665,9 @@ evidence. The default is **Require review**. **Mark as watched on release day** 
 the item's release date; **Mark as watched at the same time as other episodes** uses the
 nearest watched episode in the same season with the same runtime-plus-one-minute spacing
 as the media-page watch-date picker. A real provider playback timestamp is always kept.
+Whatever the policy, a date that is the title's release day, January 1 of its release year, earlier
+than its release or a placeholder is never written: the item goes to **Manual Watch review**
+instead (decision 74).
 
 **Require review** leaves the item out of canonical watch history until an administrator
 chooses a policy on the **Manual Watch review** page. The page is linked in the sidebar
@@ -700,7 +725,8 @@ shows the checklist directly.
   libraries.
 
 Plex Personal Media watches with only a local identifier are kept in Plekt history
-without catalogue matching or outbound watch sync.
+without catalogue matching or outbound watch sync. They are recorded once per item, and a watch
+you remove stays removed: later Plex plays of that item are not re-added automatically.
 
 ### Per-server setting: historical watched items and Plex
 
@@ -1067,6 +1093,21 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
   merging into an existing watch: an episode the show already has a watch for, under any key
   sharing a series id, is skipped for Fix Match. Nothing is dispatched; watches already sent elsewhere under
   the wrong ids are flagged for a manual check. Each run is listed with **Undo this repair**.
+  **Repair Remake Film Identities** (`routes/identityRepair.js`, `utils/identityRepairScan.js`,
+  `utils/identityRepair.js`): upgrade migration 78 runs a read-only scan of movie rows keyed
+  `title:<slug>` (no IMDb, TMDB or TVDB id) in `playstate` and `watch_history` and stores the
+  counts in `runtime_state` (`identity_repair_scan`); it changes no watch or playstate row. Per
+  title: **mergeable** when exactly one ID-keyed identity exists for the title; **review** when
+  there is no sibling, more than one distinct id (remakes such as Moana 2016 and 2026, The Lion
+  King 1994 and 2019), or a title-only watch state is newer than and disagrees with its one
+  sibling. The Settings card shows the counts, the review list and a **Merge Matching Films**
+  button with the standard confirm dialog. Apply is user-triggered only, takes a full Plekt
+  backup first (stopping if it fails), merges mergeable playstate rows into the ID-keyed row (the
+  ID row keeps its state and date and gains sources and a missing poster, or is rekeyed when only
+  watch history holds the id) and rekeys mergeable history rows. Review rows are never changed,
+  and wrong dates are not corrected here. It reads and writes Plekt's database only: no Trakt,
+  Simkl or media-server call. Review rows are listed in the card, not queued in Manual Review,
+  because approving a Manual Review row imports a watch.
 - Trakt owns the Trakt/CSV importer; Backup and Restore own their respective workflows.
 - Wipe data (`server/src/routes/wipeData.js`, `GET/POST /api/wipe-data(/preview)`) offers four
   destructive scopes: Watch History, Sync History & Logs, Everything Tracked (both together),

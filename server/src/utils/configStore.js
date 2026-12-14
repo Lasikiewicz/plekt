@@ -1975,6 +1975,40 @@ const syncActivityLatestItemExpression = `NOT EXISTS (
     AND newer.activity_item_key = sync_history.activity_item_key
     AND (newer.timestamp > sync_history.timestamp OR (newer.timestamp = sync_history.timestamp AND newer.id > sync_history.id))
 )`;
+// Build the inbox before history pagination or search. A newer result for
+// another episode of the same show must never hide a failed episode.
+const currentActivityWork = db.prepare(`
+  SELECT id, timestamp, media_type, title, source, status, details, action,
+         target_states, activity_group_key, activity_item_key, raw_payload_debug
+  FROM sync_history
+  WHERE (${syncActivityProblemExpression} OR ${syncActivityPendingExpression}
+    OR (status IN ('success', 'partial', 'skipped') AND target_states LIKE '%"status":"pending"%'))
+    AND ${syncActivityLatestItemExpression}
+  ORDER BY timestamp DESC, id DESC`);
+
+const scheduledActivityRetry = db.prepare(`
+  SELECT sync_next_retry_at AS due, sync_dispatch_json AS telemetry FROM watch_history
+  WHERE id = ? AND sync_action = ? AND sync_retry_count > 0 AND sync_next_retry_at > 0`);
+
+export function getCurrentActivityWork() {
+  return currentActivityWork.all().map(row => {
+    const entry = syncHistoryRow(row);
+    const debug = entry.rawPayloadDebug || {};
+    if (debug.watchRecordId) {
+      const retry = scheduledActivityRetry.get(String(debug.watchRecordId), entry.action);
+      if (retry && parseJson(retry.telemetry, {})?.retry?.exhausted === false) entry.retryAt = retry.due;
+    }
+    // Keep only the coordinates needed to repair a match.
+    entry.rawPayloadDebug = {
+      showTitle: debug.showTitle || debug.show_title || "",
+      ids: debug.ids || debug.media?.ids,
+      season: debug.season ?? debug.media?.season,
+      episode: debug.episode ?? debug.media?.episode,
+    };
+    return entry;
+  });
+}
+
 const countSyncActivityGroupsStmt = db.prepare(`SELECT COUNT(DISTINCT ${syncActivityGroupExpression}) AS count FROM sync_history`);
 const countSyncActivityGroupsSearchStmt = db.prepare(`SELECT COUNT(DISTINCT ${syncActivityGroupExpression}) AS count FROM sync_history WHERE ${syncHistorySearchExpression}`);
 const countSyncActivityIssueGroupsStmt = db.prepare(`
@@ -1999,8 +2033,8 @@ const countSyncActivityIssuesSearchStmt = db.prepare(`SELECT COUNT(*) AS count F
 // The bulk retry action only handles actual target failures. Missing library
 // items are deliberately stored as skipped results, and an overall error with
 // no failed target response has nothing safe for the action to retry.
-const countSyncActivityRetryableStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncActivityLatestItemExpression} AND (${syncActivityFailureTargetExpression})`);
-const countSyncActivityRetryableSearchStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE ${syncHistorySearchExpression} AND ${syncActivityLatestItemExpression} AND (${syncActivityFailureTargetExpression})`);
+const countSyncActivityRetryableStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE action <> 'progress' AND ${syncActivityLatestItemExpression} AND (${syncActivityFailureTargetExpression})`);
+const countSyncActivityRetryableSearchStmt = db.prepare(`SELECT COUNT(*) AS count FROM sync_history WHERE action <> 'progress' AND ${syncHistorySearchExpression} AND ${syncActivityLatestItemExpression} AND (${syncActivityFailureTargetExpression})`);
 const selectSyncActivityGroupsStmt = db.prepare(`
   SELECT
     ${syncActivityGroupExpression} AS activity_group_key,

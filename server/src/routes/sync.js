@@ -13,7 +13,7 @@ import { runWithConcurrency } from "../utils/concurrency.js";
 import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "../utils/activeSessions.js";
 import { loadLiveTrackingCache } from "../utils/liveSessions.js";
 import { mergeNowPlayingSessions } from "./nowPlayingSessions.js";
-import { activeSyncOperation, appendSyncHistory, clearSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistoryById, getSyncHistoryPage, getSyncActivityGroupsPage, getSyncActivityGroupEvents, getLatestSyncActivityByItemKey, updateSyncHistoryStatus, loadRuntimeState, setRuntimeState, appendRuntimeLog, SYNC_OPERATION_FORCE, SYNC_OPERATION_SCHEDULED } from "../utils/configStore.js";
+import { activeSyncOperation, appendSyncHistory, clearSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistoryById, getSyncHistoryPage, getSyncActivityGroupsPage, getCurrentActivityWork, getSyncActivityGroupEvents, getLatestSyncActivityByItemKey, updateSyncHistoryStatus, loadRuntimeState, setRuntimeState, appendRuntimeLog, SYNC_OPERATION_FORCE, SYNC_OPERATION_SCHEDULED } from "../utils/configStore.js";
 import { forceSyncStopAction } from "../utils/forceSyncControl.js";
 import { getSyncPlanActionsPage, getSyncPlanSummary, confirmSyncPlan } from "../utils/syncPlans.js";
 import {
@@ -35,7 +35,7 @@ import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetc
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
 import { listEffectiveServerConnections } from "../utils/connectionConfig.js";
 import { buildPlexMediaFromMetadata, normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexMediaIds, parsePlexWebhook } from "../utils/parsers.js";
-import { clearOutboundPlayedMarks, completeDispatchTracking, dispatchProgressKey, finishDispatchTracking, getTargetsForSource, isRecentOutboundJellyfinNextUpNudge, isRecentOutboundRailRefresh,isRecentOutboundPlayedEcho, isRecentOutboundPlayedFlagEcho, isRecentOutboundProgressEcho, isRecentOutboundUnplayedFlagEcho, markReservedDispatchStarted, recordOutboundPlayedMarks, reserveDispatchBatch, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
+import { clearOutboundPlayedMarks, completeDispatchTracking, dispatchProgressKey, finishDispatchTracking, getTargetsForSource, isRecentOutboundJellyfinNextUpNudge, isRecentOutboundRailRefresh,isRecentOutboundPlayedEcho, isRecentOutboundPlayedFlagEcho, isRecentOutboundProgressEcho, isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, markReservedDispatchStarted, recordOutboundPlayedMarks, reserveDispatchBatch, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
 import { canReceiveState } from "../utils/syncRoles.js";
 import {
   playstateBlocksStoredResumeProgress,
@@ -48,6 +48,7 @@ import {
 import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { forceSyncMediaState, normalizeMediaForceSyncRequest } from "../utils/mediaForceSync.js";
 import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js"; import { acquireKeyedLock } from "../utils/keyedLock.js"; import { outboundStateLeaseIdentity } from "../utils/syncOrchestrator.js"; import { forceSyncLibraryState, normalizeLibraryForceSyncRequest } from "../utils/libraryForceSync.js";
+import { tryNewestWinsPartial } from "../utils/resumeNewestWinsDeps.js";
 import { appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getActiveMediaForceSyncActivity, getMediaForceSyncActivity, isMediaForceSyncCancellationRequested, requestMediaForceSyncCancellation } from "../utils/mediaForceSyncActivity.js";
 import { dispatchTrackerWatchBatch } from "../utils/trackerBulkDispatch.js"; import { checkTrackersAfterMediaEvent } from "../utils/trackerSync.js";
 import { buildWatchProvenance, provenanceTelemetryLines } from "../utils/watchProvenance.js";
@@ -64,6 +65,7 @@ import {
   enqueueManualWatchReview,
 } from "../utils/manualWatchReview.js";
 import { applyUnwatchedTransition } from "../utils/watchStateTransitions.js";
+import { previewBackfill } from "../utils/migrationBackfill.js";
 import { executeServerInitialSync, preflightServerInitialSync, serverInitialSyncModeLabel } from "../utils/serverInitialSync.js";
 import { auditSourceEventPayload, recordWatchAuditEvent, recordWatchAuditEvents } from "../utils/watchAudit.js";
 import { captureWebhookTestMark, discountEchoForWebhookTest, isHeldWebhookTestEvent, noteRejectedWebhookForTest, observeWebhookForTest } from "../utils/webhookTest.js"; import { ROUTED_WEBHOOK, routeLinkedWebhook, webhookUserMismatch } from "../utils/webhookUserRouting.js"; import { annotateWebhookMediaConnection, checkWebhookOutboundEcho, clearWebhookOutboundMarks, configForWebhookConnection, resolveWebhookConnection } from "../utils/webhookConnectionScope.js"; import { listAllSyncLibraries } from "../utils/syncConnectionRouting.js";
@@ -171,7 +173,7 @@ async function currentSyncActivityMatchReport() {
   }
   if (slot.promise) return slot.promise;
   slot.promise = (async () => {
-    const value = unresolvedSyncMatchReport(buildSyncMatchReport(await getCachedHistory().catch(() => [])));
+    const value = unresolvedSyncMatchReport(buildSyncMatchReport(await getCachedHistory()));
     slot.cache = { expiresAt: Date.now() + SYNC_ACTIVITY_MATCH_REPORT_TTL_MS, value };
     return value;
   })();
@@ -1085,6 +1087,7 @@ export async function handleSyncActivity(req, res) {
   const traktDispatchProgress = countTraktImportPendingDispatch();
   return sendJson(res, {
     groups: resolved.groups,
+    ...(req.query.work === "1" ? { work: getCurrentActivityWork() } : {}),
     failedOnly,
     currentIssueGroupCount: Number(resolved.currentIssueGroupCount) || 0,
     currentIssueCount: Number(resolved.currentIssueCount) || 0,
@@ -1249,6 +1252,8 @@ async function listAllRetryableSyncActivityIds() {
 }
 
 function retryableSyncActivityTargets(entry = {}) {
+  // A historical resume checkpoint cannot safely be replayed as a watched mark.
+  if (entry.action === "progress") return [];
   return [...new Set((entry.targetStates || [])
     .filter((target) => ["error", "failed"].includes(String(target.status || "").toLowerCase()))
     .map((target) => String(target.target || "").trim().toLowerCase())
@@ -1352,12 +1357,15 @@ export async function dismissSyncActivityEntry(rawId, { scope = "item" } = {}) {
 function mergeTargetStates(originalTargetStates = [], retrySummaryTargetStates = [], retriedTargets = [], retryDetail = "") {
   if (!originalTargetStates.length) return [...retrySummaryTargetStates];
   const retriedSet = new Set(retriedTargets);
-  const byTarget = new Map(retrySummaryTargetStates.map((t) => [String(t.target || "").trim().toLowerCase(), t]));
+  const provider = t => String(t.target || "").trim().toLowerCase();
   return originalTargetStates.map((t) => {
     const key = String(t.target || "").trim().toLowerCase();
-    if (byTarget.has(key)) return byTarget.get(key);
-    if (retriedSet.has(key)) return { target: key, status: "skipped", detail: retryDetail || "No destination currently configured" };
-    return t;
+    if (!retriedSet.has(key) || !["error", "failed"].includes(String(t.status).toLowerCase())) return t;
+    const candidates = retrySummaryTargetStates.filter(result => provider(result) === key
+      && (!t.connectionId || result.connectionId === t.connectionId)
+      && (t.connectionId || !t.serverId || result.serverId === t.serverId));
+    return candidates.length === 1 ? candidates[0]
+      : { ...t, status: "error", detail: retryDetail || "No response from the selected destination" };
   });
 }
 
@@ -1427,6 +1435,9 @@ async function retryQueuedWatchRecord(watchRecordId) {
 
   const originalTargetStates = extractTargetStates(record);
   const retriedTargets = retryableSyncActivityTargets({ targetStates: originalTargetStates });
+  if (!retriedTargets.length) throw Object.assign(new Error("No failed destinations remain."), { status: 409 });
+  media.syncTargets = retriedTargets;
+  media.syncTargetConnections = originalTargetStates.filter(t => ["error", "failed"].includes(String(t.status).toLowerCase()));
   const action = String(record.sync_action || "watched").toLowerCase();
   const loopStore = createLoopStore();
   let summary;
@@ -1495,6 +1506,7 @@ async function retrySyncActivityEntry(rawId, retryContext = {}) {
   const existing = await findWatchedByAnyMediaKey(media).catch(() => null);
   if (existing?.watched_at) media.watched_at = existing.watched_at;
   if (existing?.id && !media.watchRecordId) media.watchRecordId = existing.id;
+  media.syncTargetConnections = entry.targetStates.filter(t => ["error", "failed"].includes(String(t.status).toLowerCase()));
   Object.assign(media, { syncTargets: targets, reopenUnsentTrackerWrite: targets.includes("simkl") });
   const action = String(entry.action || "watched").toLowerCase();
   const loopStore = createLoopStore();
@@ -1688,8 +1700,11 @@ export async function handleRetrySyncActivityGroup(req, res) {
 // runTmdbMetadataRefreshJob in maintenance.js. Discovery selects only the
 // newest event for each movie/episode identity; older duplicate rows and rows
 // already superseded by a later success are never retried.
-export async function runRetryAllSyncActivityJob(log, { isCancelled } = {}) {
-  const ids = await listAllRetryableSyncActivityIds();
+export async function runRetryAllSyncActivityJob(log, { isCancelled, selectedIds } = {}) {
+  // Intersect the confirmed selection with current failures at execution time.
+  // An empty intersection must never turn into an unrestricted retry.
+  const selected = selectedIds === undefined ? null : new Set(selectedIds);
+  const ids = (await listAllRetryableSyncActivityIds()).filter(id => !selected || selected.has(id));
   const total = ids.length;
   log(`Found ${total} failed item${total === 1 ? "" : "s"} to retry.`);
 
@@ -1736,6 +1751,7 @@ export async function handleRetryAllSyncActivity(req, res) {
     }
     return sendJson(res, {
       active: ["queued", "running"].includes(job.status),
+      ...(job.payload?.selectedIds ? { selectedIds: job.payload.selectedIds } : {}),
       log: getBackgroundJobLogs(job.id).map((entry) => entry.message),
       result: job.result || (job.error ? { success: false, error: job.error } : null),
       startedAt: job.startedAt || job.requestedAt,
@@ -1754,9 +1770,15 @@ export async function handleRetryAllSyncActivity(req, res) {
   if (existingJob && ["queued", "running"].includes(existingJob.status)) {
     return sendJson(res, { ok: false, error: "A retry-all run is already in progress.", jobId: existingJob.id }, 409);
   }
+  const body = await readJson(req);
+  const selectedIds = body?.selectedIds;
+  if (selectedIds !== undefined && (!Array.isArray(selectedIds) || !selectedIds.length
+    || selectedIds.some(id => typeof id !== "string" || !id.trim()))) {
+    return sendJson(res, { error: "Select the affected updates again." }, 400);
+  }
   let queuedJob;
   try {
-    queuedJob = enqueueBackgroundJob("retry_all_sync_activity", {});
+    queuedJob = enqueueBackgroundJob("retry_all_sync_activity", selectedIds ? { selectedIds } : {});
   } catch (error) {
     if (error?.code === "JOB_ACTIVE") return sendJson(res, { ok: false, error: error.message }, 409);
     throw error;
@@ -1908,6 +1930,11 @@ export async function handleServerInitialSync(req, res) {
       return sendJson(res, { ok: false, code: "RESTORE_ACTIVE", error: "An authoritative watch-history restore is active; initial sync is paused until it completes." }, 409);
     }
     const config = await loadMediaConfig();
+    if (body.preview === true && body.mode === "add_missing") {
+      const check = preflightServerInitialSync({ ...body, confirmed: true }, config);
+      const preview = await previewBackfill(config, check.connectionId, () => res.destroyed);
+      return sendJson(res, preview, 200, { "Cache-Control": "no-store" });
+    }
     const preflight = preflightServerInitialSync(body, config);
     const operationId = createMediaForceSyncActivity({
       title: preflight.serverLabel,
@@ -1918,7 +1945,7 @@ export async function handleServerInitialSync(req, res) {
     void (async () => {
       try {
         const result = await executeServerInitialSync(
-          { connectionId: preflight.connectionId, mode: preflight.mode, confirmed: true, operationOwnerId: operationId },
+          { connectionId: preflight.connectionId, mode: preflight.mode, revision: body.revision, confirmed: true, operationOwnerId: operationId },
           {
             config: await loadMediaConfig(),
             isCancelled: () => isMediaForceSyncCancellationRequested(operationId),
@@ -1930,19 +1957,18 @@ export async function handleServerInitialSync(req, res) {
         );
         finishMediaForceSyncActivity(operationId, result);
       } catch (error) {
+        if (isMediaForceSyncCancellationRequested(operationId) && /cancelled|canceled/i.test(error?.message)) {
+          finishMediaForceSyncActivity(operationId, { cancelled: true });
+          return;
+        }
         console.error("Server Initial Sync failed", error);
         finishMediaForceSyncActivity(operationId, null, error.message || `${serverInitialSyncModeLabel(preflight.mode)} failed`);
       }
     })();
-    return sendJson(res, {
-      ok: true,
-      operationId,
-      status: "running",
-      connectionId: preflight.connectionId,
-      mode: preflight.mode,
-      serverLabel: preflight.serverLabel,
-    }, 202, { "Cache-Control": "no-store" });
+    const { connectionId, mode, serverLabel } = preflight;
+    return sendJson(res, { ok: true, operationId, status: "running", connectionId, mode, serverLabel }, 202, { "Cache-Control": "no-store" });
   } catch (error) {
+    if (res.destroyed) return;
     console.error("Server Initial Sync request rejected", error);
     return sendApiError(res, error, { ok: false, error: error.message || "Could not start initial server sync." }, Number(error?.status || 400));
   }
@@ -3408,6 +3434,13 @@ export async function handleWebhook(req, res) {
     media.phase = resumeWebhookPhaseForPlaystate(media, currentPlaystate);
   }
 
+  const wizardCheck = media.phase === "unplayed" ? isRecentWizardUnplayedEcho : media.phase === "completed" && (media.playedFlagOnly || media.source === "plex") ? isRecentWizardPlayedEcho : null; // Full Sync wizard write coming back
+  const wizardEcho = wizardCheck && await checkWebhookOutboundEcho(wizardCheck, [media, media.source, loopStore], connOpts, config, media.source);
+  if (wizardEcho) {
+    discountEchoForWebhookTest(media);
+    await deleteActiveSession(media).catch(() => null);
+    return sendJson(res, { ok: true, inserted: false, skipped: true, reason: wizardCheck === isRecentWizardPlayedEcho ? "Played callback followed a Full Sync wizard push" : "Unplayed callback followed a Full Sync wizard reject" });
+  }
   if (media.phase === "unplayed") {
     let ownUnplayedEcho = await checkWebhookOutboundEcho(isRecentOutboundUnplayedFlagEcho, [media, media.source, loopStore], connOpts, config, media.source);
     if (ownUnplayedEcho) {
@@ -3749,7 +3782,12 @@ export async function handleWebhook(req, res) {
       );
       const missingAuthority = incomingUpdatedAt <= 0;
 
-      if (playstateBlockReason) {
+      // Step 8 newest-wins: a counted partial newer than a watched mark replaces it.
+      const newestWins = await tryNewestWinsPartial({ media, playstate: existingPlaystate, config, loopStore });
+      if (newestWins.applied) {
+        progressSummary = newestWins.summary;
+        await recordSyncHistory(media, progressSummary, "progress");
+      } else if (playstateBlockReason) {
         if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
           await deletePlaybackProgress(media).catch(() => null);
         }

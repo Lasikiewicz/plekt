@@ -978,6 +978,12 @@ the unwatch: the provider's `source_timestamp` and Plembfin's own `created_at` f
 Every other provider watched signal stays subordinate to the manual unwatch and continues
 to go to manual review.
 
+**Stored source:** an explicit Plekt unwatch (bulk Mark unwatched, Clear progress, Up Next remove,
+manual watch review dismissal) stores `playstate.last_source = "manual"`, set on the local media in
+`applyUnwatchedTransition`; provider unwatches keep their provider. The Plex notification guard in
+`playbackOutranksUnwatch` and the reconciliation snapshot (`plektUnwatch`) both read this value. Rows
+written before this change are not migrated.
+
 **Rejected:**
 
 - *Keeping the unwatch absolute.* It drops real later watches, which the user then has to
@@ -1851,3 +1857,221 @@ revivals).
 `server/src/utils/upNextRemovalPropagation.js`, `server/src/utils/upNextDismissals.js`,
 `server/src/scheduled.js`, `server/src/utils/siloStateReconciler.js`, and migration 73 in
 `server/src/db.js`.
+
+---
+
+### 72. Full Sync wizard: any Plekt unwatch is a review conflict, and reject unwatches only the source server
+**Date:** 2026-12-08  |  **Status:** Active
+
+**Context:** The Full Sync wizard pulls every selected server's watches into Plekt. Decisions 31, 32
+and 64 keep a Plekt unwatch from being undone by an unproven provider watched flag. The wizard reads
+a complete server scan, so it can see watches the normal sync dropped.
+
+**Decision:** A server watch that meets any current Plekt unwatch (`playstate` unwatched whatever its
+`last_source`, or a history-only unwatch with no playstate), including a watch newer than the unwatch,
+is queued to Manual Review, never imported directly. An uncertain identity match (same-title remake,
+conflicting verified IDs, unclassified ID scope, alternate episode order, series/episode ID mismatch)
+is queued when a server has it watched and Plekt does not. An item with no verified ID is only
+reported unresolved. Queueing is automatic (user decision, 9 December 2026, replacing the earlier
+approve-then-apply queueing): the pull-in stage job itself applies the preview's `queue_review` actions
+right after building the preview and at the start of every later pull-in job, through the same executor
+(lease fenced with the review row written in the lease-check transaction, item recheck, single claim,
+readback, in-flight settled by readback after a restart), and never queues an item that already has a
+pending review. It writes only Plekt Manual Review rows: nothing to a server or tracker, no dispatch.
+These items are not approvable, are not counted with the stage's writes, and are reported as "sent to
+Review"; Pull in's approve and apply cover the real imports only. Approve imports by verified IDs and coordinates only, never a title (it fails
+clearly when they do not name one Plekt item), with settled dispatch telemetry (Decision 4) and no
+dispatch. An import with no server play date uses the movie's release date or the nearest watched
+sibling episode on that server; with neither it is queued to review rather than guessed. Reject marks that one source server unwatched on every copy, with a lease check, a
+per-item readback and the outbound unplayed marker recorded so the plugin webhook echo is dropped;
+a failure keeps the review pending and retryable. Dismissing a wizard review in the review page is
+this reject, not the Plekt-wide unwatch an ordinary review dismissal performs.
+
+Bulk decisions are a background stage on the wizard executor, so they resume and fence like every
+other write. A reject also records a dedicated wizard unplayed marker that every webhook, poller and
+reconciler honours even when Plekt is already unwatched (the ordinary marker is ignored then, which
+let the echo dispatch to trackers). Wizard reviews resolve by playstate only, never by history or
+title. Preview drift is judged per previewed item, not by the global revision.
+
+Push out sends Plekt's watched state to each scoped server on every unwatched native copy and
+changes nothing in Plekt. The only unwatches are retries of rejected reviews whose reject write
+failed or was decided after the review stage; a server-only watch or a Plekt unwatch never produces
+one. An item a server lacks, or whose identity is ambiguous, is reported unresolved, never written.
+Writes use the scanned native item id inside the run's scope and carry Plekt's `watched_at` where the
+provider can (Emby, Jellyfin, Silo); Plex cannot and the outcome says so. A watched write records a
+`wizard_mark` marker (mirror of `wizard_unmark`) that the webhook handler, Plex poller and Silo
+reconciler honour, so a pushed watch never becomes history, dispatch or a tracker intent. Review
+decisions are allowed at any stage of an active run (one stage job at a time). A preview may be
+approved in part (by action id or server); held actions neither run nor void the rest, and drift never
+voids a push-out preview: each item is rechecked just before its own write and only changed items are skipped.
+A stage with unapproved actions is completed by an explicit finish action: they stay unsent and are recorded as not approved in the Summary (API code `not_applied`), and it is refused while a batch runs.
+
+Reporting (user decision, 9 December 2026): "couldn't match" counts and lists distinct titles, each once with
+the servers it affects, a plain reason from the data and the matching Database repairs tool; the per-row
+counts stay complete in the API. Push out reports an uncertain item as not on server on a server that has no
+candidate for it at all (no shared verified ID, no same title at the same position). This is reporting only:
+an ambiguous item is still never written to any server. A tracker's own ID mismatch (`tracker_ids_conflict`)
+is a separate "ID mismatch" line, not couldn't match.
+Title lists (read-only reporting): "not on server" (per server), a tracker's plays to add and tracker ID
+mismatches (split into "contradicts" and the tracker's own review list, each with the Plekt and tracker ID
+values) each open a paged "Show items" list from the actions route. The not-on-server titles are stored
+separately from the unresolved sample (up to 1,000 per server), the plays are the uncapped actions, and no count
+or write decision changed.
+
+The trackers stage then adds only the plays Trakt and Simkl lack: watched state only (any play of an item
+counts, no date or rewatch matching), matched by verified ids (movies by imdb/tmdb/tvdb or the tracker's id;
+episodes by show ids plus season and episode, never an episode-scope id), type scoped. Uncertain, id-less and
+undated items are unresolved, never sent. No removal, unwatch or date change is ever planned or sent. A tracker
+history read that is not provably complete excludes that tracker, never reads as empty. Plays carry Plekt's
+`watched_at`, are sent in checkpointed batches per play (grouped into requests at run time) with per-play outcomes and readback, settle the matching tracker write intents and
+history telemetry, and skip any play normal sync has open or just settled. The play date honours the connection's prefer-earliest setting. Write intents are wizard-owned (`wizard:` key, never retried by the worker) and settled by readback, never blindly resent, and never left `settled` without a readback showing the play. Simkl presence uses `POST /sync/watched` because its list view can omit titles it still reports watched.
+
+**Rejected:** Importing a newer server watch over a Plekt unwatch (Decision 64's phantom-watch
+risk); letting reject unwatch every server (the user chose per-server); queuing items with no
+verified ID (nothing to decide on).
+
+**Enforced by:** `server/src/utils/syncWizardPullIn.js`, `server/src/utils/syncWizardReview.js`,
+`server/src/utils/syncWizardPushOut.js`, `server/src/utils/syncWizardTrackers.js`,
+`server/src/utils/syncWizardTrackerDiff.js`, `server/src/utils/syncWizardTrackerRead.js`,
+`server/src/utils/syncWizardTrackerOps.js`, `server/src/utils/wizardEchoMarks.js`,
+`server/src/routes/manualWatchReview.js`, `server/src/utils/syncWizardEngine.js` (`applyAutoActions`),
+`server/src/utils/syncWizardUnresolved.js`; `test/syncWizardPullIn.test.js`, `test/syncWizardAutoReview.test.js`, `test/syncWizardReview.test.js`,
+`test/syncWizardPushOut.test.js`, `test/syncWizardPushEcho.test.js`, `test/syncWizardTrackers.test.js`.
+
+### 73. Movies match on exact verified ids; the same title with different ids is a different film
+**Date:** 2026-12-09  |  **Status:** Active (extends Decision 40 to movie ids)
+
+**Context:** Same-title movies (Moana 2016 and Moana 2: 2024) were flagged `ambiguous_same_title`,
+library Force Sync merged items on title alone, and Emby/Jellyfin title search could pick a film
+whose ids differed.
+
+**Decision (user-approved):** When both movie records carry a verified IMDb or TMDB id they match only
+if the ids are equal; a shared id that differs never matches, even with the same title, and is not
+flagged as ambiguous. The title-only fallback (one side has no ids) is kept and matches only when
+the trailing `(YYYY)` years do not disagree (an unknown year agrees, since no year column is stored).
+A request whose own IMDb and TMDB name two library films writes to neither (`not_found`). Remakes
+with no shared id namespace (IMDb on one, TMDB on the other) stay `ambiguous_same_title`.
+
+**Rejected:** Removing the title-only fallback (a later decision; its callers remain). Queuing the
+conflicting-own-ids record to Manual Review: no single write choke point or id-to-film lookup exists
+yet, so it is blocked, not reviewed.
+
+**Recorded and shown (user-approved, 9 December 2026):** Each such block is recorded in runtime state
+(`conflictingOwnIds`, keyed by server, IMDb id and TMDB id: title, both ids, lookup kind, last seen) when the
+Emby/Jellyfin provider-id lookup finds an item by one id whose other id differs. The entry is refreshed each time
+the block fires and removed when a later lookup for the same key on that server no longer conflicts. The Full Sync
+Pull in preview lists the entries under "Couldn't match" with cause `conflicting_own_ids` ("This title's IMDb and
+TMDB ids point to different films on this server") and counts them like other unresolved causes. Read-only: no
+extra provider lookup, no Manual Review item, no write.
+
+**Enforced by:** `sameFilmAs`/`sameShowAs` in `server/src/utils/dataRepo.js`, `sameLibraryItem` in
+`server/src/utils/libraryForceSync.js`, `movieIdsConflict` in `embyClient.js` and `jellyfinClient.js`,
+`flagGroups` in `server/src/utils/reconciliationIdentity.js`, `server/src/utils/conflictingOwnIds.js`;
+`test/exactMovieIdMatching.test.js`, `test/conflictingOwnIds.test.js`.
+
+### 74. An implausible watch date goes to Manual Review in every path
+**Date:** 2026-12-09  |  **Status:** Active (user-approved; refines the watched-flag policy and the Full Sync wizard date sources)
+
+**Context:** Library fallbacks stamp the release day or January 1 of the release year when a server has
+no real play date, and the release-day policy wrote that date straight into history.
+
+**Decision:** A watch date is implausible when it equals the title's release date, equals January 1 of the
+release year, is earlier than the release date, or is a clear placeholder (midnight UTC January 1 or the
+Unix epoch that matches no release year). It is never written automatically, in any mode or path: the item
+goes to the existing Manual Review queue (no new table) and a person approves it later. A timestamp a
+server really reported counts as release-day only at exactly midnight UTC, since a genuine play on
+premiere night is normal. Non-implausible dates behave as before. Paths: watched-flag resolution
+(`resolveWatchImportDate`, so the release-day policy now needs review too, plus the scheduler, Plex
+notifications, recent-watch import and silo reconciler), Full Sync wizard Pull in (`implausible_date`),
+detail and library Force Sync and the initial server sync, and the file import (`POST /api/import`).
+
+**Limits:** File-import records carry a release date or year only when the file has one, so a file without
+them is checked for placeholders only. The Trakt earlier-date substitution in Force Sync runs after the
+review split, so a flagged item stays queued even if Trakt has an earlier watch. Playback webhooks with a
+real timestamp are not date-checked.
+
+**Enforced by:** `server/src/utils/watchDatePlausibility.js`, `watchDates.js` (`resolveWatchImportDate`),
+`syncWizardPullIn.js`, `forceSyncDateReview.js`, `importDateReview.js`; `test/watchDatePlausibility.test.js`,
+`test/syncWizardPullIn.test.js`.
+
+### 75. A counted partial newer than a watched mark turns the item back to partly watched
+**Date:** 2026-12-11  |  **Status:** Active (supersedes the "watched always wins" rule in `resumeProgressBlockedByPlaystate`)
+
+**Context:** The Curse of Oak Island S14E03 was marked watched in Plekt on 24 November 2026. Silo then recorded a
+stop at 286 seconds on 7 December 2026. The old rule ignored every partial while the item was watched, so the
+newer truth never reached Plekt or the other servers, and Silo's own outbound write was refused as "newer state".
+
+**Decision:** A resume position beats a watched mark only when all of these hold: it comes from a real stop or
+ended event with a position (not a played flag, not a completed phase, not an Up Next rail seed); it is at least
+60 seconds and at least 2% of the runtime; and both the provider's event time and Plekt's receipt time are newer
+than the watched mark. A tie keeps the watched mark. When it wins, Plekt clears the watched row, sets the playstate
+unwatched with the provider as its source, stores the position, then sends unplayed to the media servers and the
+position after it. Trackers (Trakt, Simkl) never receive an unwatch from this path.
+
+**Rejected:**
+- *Keeping watched absolute.* The item then stays watched on every server after the user has stopped partway
+  through it on another.
+- *Trusting the provider clock alone.* A skewed clock could flip a watch; receipt time must agree too (Decision 31's rule).
+- *Counting any partial.* A few seconds of accidental play would clear a real watch.
+- *Sending the unwatch to trackers.* Trakt and Simkl keep no resume position, so a partial is not evidence of an
+  unwatch on them.
+
+**Enforced by:** `partialWinsOverWatched` and `partialIsCountable` in `server/src/utils/resumeAuthority.js`;
+`applyNewestWinsPartial` in `server/src/utils/resumeNewestWinsApply.js`; `tryNewestWinsPartial` in
+`server/src/utils/resumeNewestWinsDeps.js`, called from the webhook ended path (`server/src/routes/sync.js`), Silo
+playback (`server/src/utils/siloPlaybackSync.js`) and live-session stops (`server/src/utils/liveSessionCompletion.js`).
+Scan paths (`scheduled.js`, `siloStateReconciler.js`) keep the old rule: a feed scan has no stop event, so it is not
+exact playback evidence (Decision 1). `test/resumeNewestWins.test.js`, `test/resumeNewestWinsApply.test.js`.
+
+### 76. Onboarding's initial sync matches with the Full Sync wizard's rules
+**Date:** 2026-12-11  |  **Status:** Active (keeps the initial push of Decision 30; pull stays on Force Sync)
+
+**Context:** Import & sync's initial pass compared by tracker identity keys and sent each missing watch with no
+identity grouping, no conflict or ambiguity holds, no alternate-order placement, no recheck before a write and no
+readback. The Full Sync wizard already had all of these, so the same title could be sent by onboarding in a way
+the wizard would have held.
+
+**Decision:** The initial push keeps its add-only scope (missing watches only, no removal, unwatch or re-dating)
+but plans and sends through the wizard's code. Servers use `planPushOut` and `createPushOutHandlers` over a scan
+of the libraries Force Sync would use for that server (monitored libraries when monitoring is enforced, otherwise
+the live library listing); trackers use `plektWatchedItems`, `planTrackerDiff` and `createTrackerHandlers`
+(prefer-earliest date rule kept). Every write is rechecked first and read back after. Held items (ambiguous
+identity, missing item, provider limitation, unproven episode order, `tracker_ambiguous`, `pending_write`, no
+verified id, bad date) are shown as `review` rows and never written. A server with no library in scope is
+reported and not scanned; an incomplete read fails the destination closed. Onboarding supplies a synthetic run and
+its own job lease, so no wizard run is created.
+
+**Rejected:**
+- *Dropping the initial push.* Normal sync does not propagate historical watches (Decision 30), so existing
+  history would never reach other destinations.
+- *Copying the wizard's checks.* Two definitions would drift; the handlers take injected `loadRun` instead.
+- *Keeping the Simkl durable paced run for onboarding.* Sends now use the wizard's batch write in one pass; a very
+  large first push that hits Simkl's daily limit ends as `review` rows instead of resuming on its own.
+
+**Enforced by:** `server/src/utils/initialSyncServerPush.js`, `server/src/utils/initialSyncTrackerPush.js`,
+`runInitialDestination` in `server/src/utils/initialOutwardSync.js`; `test/initialSyncServerPush.test.js`,
+`test/initialSyncTrackerPush.test.js`, `test/initialOutwardSync.test.js`.
+
+### 77. A removed Plex Personal Media watch stays suppressed by item, and repeat events add no rows
+**Date:** 2026-12-11  |  **Status:** Active (user-approved; extends deleted-watch suppression to `plex_personal_media`)
+
+**Context:** The Young Midwives of Essex S01E07 gained a `plex_personal_media` row about every 15 minutes (16 rows
+since 18:00 on 11 December 2026). Plex re-sends a completed view-state event for the same item with later times,
+the writer deduplicated only against rows at or after the new event's time, and removing a personal-media row
+recorded no suppression (only plex, emby and jellyfin were suppressed, and by exact watch date).
+
+**Decision:** `storePlexPersonalWatch` records one row per media key: if a `plex_personal_media` row for that key
+exists, or the key is suppressed, nothing is inserted. Removing a `plex_personal_media` row records a suppression
+for its media key (not its exact watch date), so later events for the same item are ignored. A removed item stays
+suppressed until the owner re-adds it manually in Plekt; a new Plex play of that item is NOT recorded
+automatically after removal. Suppression for plex, emby and jellyfin is unchanged.
+
+**Tradeoff:** A genuine rewatch of a local-only item is not recorded as a second row, and a removed item cannot
+come back from Plex on its own. Both were chosen over duplicate rows that survive deletion.
+
+**Rejected:**
+- *Matching on exact watch date.* Each repeat event carries a new time, so it never matches.
+- *Time-window dedupe.* Plex repeats arrive for as long as the item stays played, so any window eventually fails.
+
+**Enforced by:** `server/src/utils/plexPersonalSuppression.js`, `server/src/utils/plexPersonalWatch.js`,
+`recordDeletedWatchSuppression` in `server/src/utils/dataRepo.js`; `test/plexPersonalWatchDedupe.test.js`.

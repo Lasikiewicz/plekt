@@ -3,6 +3,7 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
+import { setupGoal, suggestedImport, destinationReview } from "./setup-migration.js?v=2.5.0.1.0";
 import { createOnboardingSections } from "./onboarding-sections.js?v=2.5.0.1.0";
 import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.5.0.1.0";
 import { state, elements } from "./state.js?v=2.5.0.1.0";
@@ -333,10 +334,22 @@ async function loadBackupSetupData({ force = false } = {}) {
   return backupSetupLoading;
 }
 
-// Checked by default but not started until Continue is clicked on the
-// servers step (see startPendingServerImports) - checking the box before
-// then would defeat the point of being able to opt a server out first.
-const pendingServerImportChoice = new Map();
+// Saved per user. Start server pulls only after the Import & sync review.
+let startingImports = false;
+let savingMigration = Promise.resolve();
+const migration = () => cachedStatus?.onboarding?.acknowledgements?.migration || {};
+function saveMigration(change) {
+  const next = { ...migration(), ...change };
+  const session = state.token;
+  (cachedStatus.onboarding.acknowledgements ||= {}).migration = next;
+  savingMigration = savingMigration.catch(() => {}).then(() => session === state.token && api("/api/setup/step", {
+    method: "POST", body: JSON.stringify({ migration: next }),
+  }));
+  savingMigration.catch(error => setMessage(error.message, "error"));
+}
+function suggestedChoice(key, provider) {
+  return migration().imports?.[key] ?? suggestedImport(migration().goal, provider);
+}
 // Watchlist sync is on unless the user clears it here. This is first-run setup,
 // so an untouched box means "keep the default", not "the stored value" - the
 // stored value is still the pre-setup default of off at this point.
@@ -368,7 +381,7 @@ const sections = createOnboardingSections({
   },
 });
 const { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer } = sections;
-const trackers = createOnboardingTrackers({ getStatus: () => cachedStatus, api, renderSetupPage, loadSetupStatus, setMessage });
+const trackers = createOnboardingTrackers({ suggestedChoice, getStatus: () => cachedStatus, api, renderSetupPage, loadSetupStatus, setMessage });
 
 function savedWatchImportMode() {
   const configured = state.savedConfig?.tuning?.watchImportMode ?? cachedStatus?.options?.watchImportMode;
@@ -401,10 +414,9 @@ function setupPlexHistoricalSync() {
 }
 
 function serverImportPending(key, provider = key) {
-  if (pendingServerImportChoice.has(key)) return pendingServerImportChoice.get(key);
-  if (provider && provider !== key && pendingServerImportChoice.has(provider)) return pendingServerImportChoice.get(provider);
   const existing = importState(provider || key, key !== provider ? key : "");
-  return existing ? existing.enabled !== false : true;
+  if (existing?.enabled && ["complete", "importing", "failed"].includes(existing.status)) return true;
+  return migration().imports?.[key] ?? (existing?.enabled === false ? false : suggestedChoice(key, provider));
 }
 
 function watchlistSyncPending() {
@@ -465,14 +477,13 @@ async function startPendingServerImports() {
     if (!server.tested) continue;
     const choiceKey = serverChoiceKey(server);
     if (!serverImportPending(choiceKey, server.provider)) continue;
-    if (importState(server.provider, server.connectionId)) continue; // already started/finished
+    if (["importing", "complete", "failed"].includes(importState(server.provider, server.connectionId)?.status)) continue;
     const payload = { target: server.provider, action: "start" };
     if (server.connectionId && !server.isFallback && !String(server.connectionId).startsWith("legacy:")) {
       payload.connectionId = server.connectionId;
     }
-    await api("/api/setup/import", { method: "POST", body: JSON.stringify(payload) }).catch(() => {});
+    await api("/api/setup/import", { method: "POST", body: JSON.stringify(payload) });
   }
-  pendingServerImportChoice.clear();
   await savePendingWatchlistChoice();
   await loadSetupStatus();
 }
@@ -486,7 +497,9 @@ function setCurrentStep(stepId) {
   cachedStatus.onboarding.currentStep = stepId;
   renderSetupPage();
   if (isPreClaimSetup()) return;
-  api("/api/setup/step", { method: "POST", body: JSON.stringify({ currentStep: stepId }) }).catch(() => {});
+  api("/api/setup/step", { method: "POST", body: JSON.stringify({ currentStep: stepId }) })
+    .then(() => { if (stepId === "imports" && currentStep() === stepId) return loadSetupStatus(); })
+    .catch(error => setMessage(error.message, "error"));
 }
 
 function currentStep() {
@@ -801,12 +814,12 @@ function scheduleImportStatusRefresh(step) {
 
 function renderStep(step, hasTestedServer) {
   if (step === "overview") return renderOverview();
-  if (step === "servers") return renderServers();
+  if (step === "servers") return setupGoal(cachedStatus) + renderServers();
   if (step === "metadata") return renderMetadata();
   if (step === "webhooks") return renderWebhooks();
   if (step === "seerr") return renderConnections();
-  if (step === "trackers") return trackers.render();
-  if (step === "imports") return renderImports();
+  if (step === "trackers") return setupGoal(cachedStatus) + trackers.render();
+  if (step === "imports") return renderImports() + destinationReview(cachedStatus);
   if (step === "options") return renderOptions();
   if (step === "backup") return renderBackup();
   if (step === "review") return renderReview(hasTestedServer);
@@ -839,6 +852,18 @@ function handleSetupChange(event) {
     updateBackupContinueAction();
     return;
   }
+  if (event.target.matches("[data-setup-goal]")) {
+    trackers.resetChoices();
+    saveMigration({ goal: event.target.value, imports: {} });
+    renderSetupPage();
+    elements.setupPageRoot.querySelector('[data-setup-goal]:checked')?.focus();
+    return;
+  }
+  if (event.target.matches("[data-exclude-target]")) {
+    const excluded = Array.from(elements.setupPageRoot.querySelectorAll("[data-exclude-target]:checked"), el => el.dataset.excludeTarget);
+    saveMigration({ excluded });
+    return;
+  }
   if (trackers.handleChange(event.target)) return;
   if (event.target.matches("[data-setup-watchlist-toggle]")) {
     pendingWatchlistChoice = event.target.checked;
@@ -868,9 +893,9 @@ function handleSetupChange(event) {
   if (importToggle) {
     const target = importToggle.dataset.setupImportToggle;
     const provider = importToggle.dataset.setupImportProvider || target;
+    saveMigration({ imports: { ...migration().imports, [target]: importToggle.checked } });
     if (MEDIA_SERVERS.includes(provider)) {
       // Servers wait for Continue (startPendingServerImports); only record intent here.
-      pendingServerImportChoice.set(target, importToggle.checked);
       renderSetupPage();
     } else {
       trackers.setImportChoice(target, importToggle.checked);
@@ -957,13 +982,13 @@ async function handleSetupClick(event) {
     }
     return;
   }
-  const retryButton = event.target.closest("[data-setup-import-retry]");
+  const retryButton = event.target.closest("[data-setup-import-retry], [data-setup-skip-source]");
   if (retryButton) {
     event.preventDefault();
     const card = retryButton.closest("[data-setup-server]");
     const provider = card?.dataset.setupServer;
     const connectionId = card?.dataset.setupConnectionId || "";
-    if (provider) toggleImport(provider, true, connectionId);
+    if (provider) toggleImport(provider, !retryButton.hasAttribute("data-setup-skip-source"), connectionId);
     return;
   }
   const restoreViewChoice = event.target.closest("[data-setup-restore-view]");
@@ -983,15 +1008,22 @@ async function handleSetupClick(event) {
   const action = event.target.closest("[data-setup-action]")?.dataset.setupAction;
   if (!action) return;
   if (action === "continue") {
-    if(currentStep()==='imports') {
-      try {await api('/api/setup/step',{method:'POST',body:JSON.stringify({startInitialSync:true})});}
-      catch(error) {setMessage(error.message,'error');return;}
+    try { await savingMigration; } catch (error) { setMessage(error.message, "error"); return; }
+    if (currentStep() === "imports") {
+      if (startingImports) return;
+      const review = cachedStatus.migrationReview;
+      const excluded = migration().excluded || [];
+      const blocked = review?.targets.find(t => t.reason && !excluded.includes(t.key));
+      if (blocked) { setMessage(blocked.label + " — " + blocked.reason + " Fix or exclude this destination.", "error"); return; }
+      try {
+        startingImports = true;
+        await startPendingServerImports();
+        await api("/api/setup/step", { method: "POST", body: JSON.stringify({ startInitialSync: true, revision: review?.revision, excluded }) });
+      } catch (error) { setMessage(error.message, "error"); return; }
+      finally { startingImports = false; }
     }
     if (currentStep() === "servers") {
       if (serversMissingLibraries().length) return;
-      // The coordinator persists the shared tracker wait server-side,
-      // so queued server imports survive navigation and page reloads.
-      await startPendingServerImports().catch(() => {});
     }
     if (currentStep() === "trackers") {
       const started = await trackers.startImports();

@@ -175,6 +175,9 @@ export async function fetchSiloPaged(url, apiKey, {
   lane = "sync",
   isCancelled = async () => false,
   fetchImpl = fetchWithTimeout,
+  strictResponse = false,
+  onPage = null,
+  resumePage = null,
 } = {}) {
   const baseUrl = normalizeSiloBaseUrl(url);
   const key = requireApiKey(apiKey);
@@ -188,8 +191,12 @@ export async function fetchSiloPaged(url, apiKey, {
   for (let page = 0; page < pageCap; page += 1) {
     if (await isCancelled()) throw new Error("Silo request cancelled");
     const pageQuery = cursor ? { ...query, cursor } : { ...query };
-    const data = await siloRequestJson(baseUrl, path, key, { query: pageQuery, profileId, timeoutMs, lane, fetchImpl });
+    // A page persisted by an interrupted scan replays through the same checks as a live one.
+    const replayed = typeof resumePage === "function" ? await resumePage({ path, cursorIn: cursor }) : null;
+    const data = replayed || await siloRequestJson(baseUrl, path, key, { query: pageQuery, profileId, timeoutMs, lane, fetchImpl });
+    if (strictResponse && !Array.isArray(data) && !Array.isArray(data?.items)) throw new Error("Silo returned an invalid inventory page");
     const batch = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+    if (typeof onPage === "function") await onPage({ cursorIn: cursor, cursorOut: cleanString(data?.page?.next_cursor ?? data?.next_cursor ?? data?.nextCursor), count: batch.length, raw: data, replayed: Boolean(replayed) });
     for (const item of batch) {
       items.push(item);
       if (requestedLimit && items.length >= requestedLimit) {

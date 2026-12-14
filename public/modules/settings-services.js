@@ -227,7 +227,7 @@ const WATCH_IMPORT_FIELD = {
   options: [
     { value: "review", label: "Require review -", inlineDescription: "Default and recommended.", description: "Hold for a decision in Manual Watch review; items appear above Sync - Idle." },
     { value: "now", label: "Mark as watched now", description: "Use the time the scanner sees the watched flag." },
-    { value: "release_day", label: "Mark as watched on release day", description: "Use the movie or episode release date." },
+    { value: "release_day", label: "Mark as watched on release day", description: "Use the movie or episode release date. The item is still held in Manual Watch review to confirm." },
     { value: "episode_timing", label: "Mark as watched at the same time as other episodes", description: "Use the before/after from the media pages." },
   ],
   help: "",

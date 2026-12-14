@@ -161,12 +161,34 @@ Behavior:
   because Seerr requests are keyed on TMDB ids.
 - The filter chips (all / movies / shows / people / collections) drive `state.searchFilter`; person
   results open `/person/:id`.
-- The results page lays the four categories out as columns (`.search-columns` in
-  `styles.css`). Above 1200px the row is capped at the viewport height and each column
-  scrolls its own list; below that the columns stack. The cap is a `max-height`, so
-  short result sets size the panels to their content.
-- The topbar also has a compact search dropdown (wired in `app.js`) that reuses the
-  same search plumbing and links to the full page.
+- The results page (`renderSearchPage` in `explorer.js`) has one heading and horizontal row
+  per category (Movies, TV Shows, People, Collections). Every result is a "Recently watched"
+  card from `renderDashboardHistoryPageCard` in `dashboard.js`, rendered with
+  `searchResult: true`, which drops the watch-only parts (poster menu, Last Played, App Used).
+  The card's summary is the TMDB overview; People and Collections carry a type label, and
+  Collections keep their "Show films" toggle. Results open as posters only, as the dashboard
+  rows do: a first click on a folded poster opens its card in place and a second click goes
+  to the page (`dashboard-modern.js`). The Posters-only toggle on the search panel
+  (`data-dashboard-compact="search"`) has its own setting in the dashboard compact store (`COMPACT_ROW_IDS` in `dashboard-modern.js`),
+  defaulting to posters, with an explicit "0" for full cards. The dashboard's TV and Movie
+  settings do not change it. The search card styles are the dashboard card rules widened in
+  `styles.css` to `[data-view-panel="search"]`. Expanded collections show their films in a
+  row under the Collections rail.
+- A TMDB result is dropped as a duplicate of a local or earlier result only when it has
+  the same type and title and no conflicting id or year (`isSameSearchTitle` in
+  `explorer.js`: TMDB id when both sides have one, else year). A same-named remake, such as
+  the 2026 *Moana* beside the 2016 original, therefore stays listed. TVDB series use the
+  same check with their year.
+- Typing in the topbar search no longer opens a dropdown. Like silo, the main section
+  becomes the results: once the query settles (200 ms debounce, two characters minimum,
+  matching the server rule) the app navigates to `/search?q=`. The first navigation
+  pushes history and remembers the page the search started on; later keystrokes replace
+  the entry so Back returns there. Clearing the box, or the Back to that page, leaves the
+  results. Enter runs the search immediately. `clearSearchInputs` in `app.js` keeps the
+  topbar box's text while the search page is open. The wiring lives in `app-events.js`
+  (`syncGlobalSearchRoute`).
+- The older dropdown code in `app.js` (`renderGlobalSearchDropdown`, `loadGlobalDiscovery`)
+  is no longer called by typing.
 - TMDB collections/franchises are a distinct result type. A collection result can expand
   in place to show its TMDB movie members, and each member uses the shared media-card
   navigation contract. Collection details are cached for seven days and a failed expansion

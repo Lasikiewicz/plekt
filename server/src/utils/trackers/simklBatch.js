@@ -73,7 +73,7 @@ const enqueue = createSimklBatchQueue({
       return simklRequest(scope, path, init);
     } });
     budget.complete(ticket,result.quota.quotaRemaining);
-    return result.outcomes.map(outcome => ({ status: outcome.status === 'confirmed' ? 'settled' : outcome.status === 'not_found' ? 'rejected' : 'review', detail: outcome.status === 'not_found' ? 'Simkl did not match this batch item' : outcome.status === 'confirmed' ? '' : 'Simkl batch item was not confirmed by readback' }));
+    return result.outcomes.map(outcome => ({ status: outcome.status === 'confirmed' ? 'settled' : outcome.status === 'not_found' ? 'rejected' : 'review', detail: outcome.status === 'not_found' ? 'Simkl did not match this batch item' : outcome.status === 'confirmed' ? '' : outcome.recordedNothing ? 'Simkl accepted the request but recorded 0 plays (added 0), and the play is not in its watched history' : 'Simkl batch item was not confirmed by readback' }));
   },
   finish(item, status, detail) { finishTrackerWriteIntent(item.intent.id, status, detail); },
 });

@@ -5,7 +5,7 @@ import { claimSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, load
 import { createLoopStore } from "./loopStore.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { executeForceSyncPlan } from "./forceSyncExecutor.js";
-import { configuredSyncConnections, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
+import { configuredSyncConnections, groupWatchedItems, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
 import { canReceiveState } from "./syncRoles.js";
 import { deleteWatchRecordById, getCachedHistory, invalidateHistoryDerivedCaches, mediaKeyFor } from "./dataRepo.js";
 import { runWithConcurrency } from "./scheduledConcurrency.js";
@@ -163,68 +163,8 @@ export async function runForceSync(logger = console.log, {
   }
   logger(`Database: loaded ${allWatchRows.length} historical sync records.`);
 
-  function findLooseMatch(media, groups) {
-    for (const group of groups) {
-      if (media.type !== group.type) continue;
-      if (media.type === "episode" && (
-        Number(media.season) !== Number(group.season)
-        || Number(media.episode) !== Number(group.episode)
-      )) continue;
-      if (media.imdb && group.imdb && media.imdb === group.imdb) return group;
-      if (media.tmdb && group.tmdb && media.tmdb === group.tmdb) return group;
-      if (media.tvdb && group.tvdb && media.tvdb === group.tvdb) return group;
-
-      const cleanTitle = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (media.type === "episode") {
-        const getShowName = (t) => t.split(" - ")[0].trim();
-        const mediaShow = getShowName(media.title);
-        const groupShow = getShowName(group.title);
-        if (cleanTitle(mediaShow) === cleanTitle(groupShow) &&
-            Number(media.season) === Number(group.season) &&
-            Number(media.episode) === Number(group.episode)) {
-          return group;
-        }
-      } else {
-        if (cleanTitle(media.title) === cleanTitle(group.title)) {
-          return group;
-        }
-      }
-    }
-    return null;
-  }
-
-  // 3. Group watched items loose-matched
   logger("Force Sync: grouping and matching items across servers...");
-  const groups = [];
-  for (const media of allWatchedItems) {
-    const targetKey = media.targetKey || media.connectionId || media.source;
-    const group = findLooseMatch(media, groups);
-    if (group) {
-      group.watchedOn.add(media.source);
-      if (targetKey) group.watchedOnTargets.add(targetKey);
-      if (media.timestamp && (!group.timestamp || media.timestamp > group.timestamp)) {
-        group.timestamp = media.timestamp;
-      }
-      if (!group.imdb && media.imdb) group.imdb = media.imdb;
-      if (!group.tmdb && media.tmdb) group.tmdb = media.tmdb;
-      if (!group.tvdb && media.tvdb) group.tvdb = media.tvdb;
-      if (!group.episodeTitle && media.episodeTitle) group.episodeTitle = media.episodeTitle;
-    } else {
-      groups.push({
-        title: media.title,
-        type: media.type,
-        season: media.season,
-        episode: media.episode,
-        imdb: media.imdb,
-        tmdb: media.tmdb,
-        tvdb: media.tvdb,
-        timestamp: media.timestamp,
-        episodeTitle: media.episodeTitle || null,
-        watchedOn: new Set([media.source]),
-        watchedOnTargets: new Set(targetKey ? [targetKey] : []),
-      });
-    }
-  }
+  const groups = groupWatchedItems(allWatchedItems);
 
   // 4. Compute canonical media keys and watched state entries
   const watchedMap = new Map();

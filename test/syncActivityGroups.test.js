@@ -228,3 +228,21 @@ test("missing library media is skipped, while a Trakt error remains an issue", a
   assert.equal(skippedOnlyPage.currentIssueGroupCount, 0);
   assert.equal(skippedOnlyPage.currentIssueCount, 0);
 });
+
+test("current work spans history pages and clears only the episode with a newer result", async () => {
+  const { getCurrentActivityWork } = await import("../server/src/utils/configStore.js");
+  const send = (episode, status) => appendSyncHistory({
+    title: "Inbox fixture S01E0" + episode, mediaType: "episode", action: "watched", source: "plex", status,
+    rawPayloadDebug: { showTitle: "Inbox fixture", ids: { tvdb: "838300" }, season: 1, episode, private: "omit" },
+    targetStates: [{ target: "emby", status }],
+  });
+  await send(1, "error");
+  await send(2, "pending");
+  await send(3, "skipped");
+  await send(4, "success");
+  const rows = () => getCurrentActivityWork().filter(row => row.title.startsWith("Inbox fixture"));
+  assert.deepEqual(rows().map(r => r.rawPayloadDebug.episode).sort(), [1, 2]);
+  assert.equal(rows()[0].rawPayloadDebug.private, undefined);
+  await send(1, "success");
+  assert.deepEqual(rows().map(r => r.rawPayloadDebug.episode), [2]);
+});

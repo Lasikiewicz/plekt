@@ -93,6 +93,23 @@ test("an app-added movie is imported in place, pushed to the other app, and not 
   assert.deepEqual(fakes.jellyfin.state.calls.slice(jellyfinCalls).map(([name]) => name), reads);
 });
 
+test("two app entries for one episode link in the same pull without merging a different episode", async () => {
+  const listId = createList({ items: [{ key: "episode:tmdb:77:s2e1", type: "episode", tmdb: "77" }], targets: ["emby"] });
+  const episode = { media_type: "episode", title: "Second", show_title: "Show", season: 2, episode: 2, show_tmdb_id: "77" };
+  const { fakes, sync } = setup({
+    library: { emby: { "episode:tmdb:77:s2e1": "A", "episode:tmdb:77:s2e2": "B" } },
+    identities: { B: episode, C: { ...episode, title: "Other copy" } },
+  });
+  await sync(listId);
+  const id = remoteId(listId, "emby");
+  fakes.emby.appAdd(id, "B");
+  fakes.emby.appAdd(id, "C");
+  const pull = pullOf(await sync(listId), "emby");
+  assert.equal(pull.added, 1);
+  assert.equal(pull.linked, 1);
+  assert.deepEqual(keys(listId), ["episode:tmdb:77:s2e1", "episode:tmdb:77:s2e2"]);
+});
+
 test("an app-added episode becomes an episode item keyed by its show", async () => {
   const listId = createList({ items: [{ key: "movie:a", tmdb: "1" }], targets: ["emby"] });
   const { fakes, sync } = setup({

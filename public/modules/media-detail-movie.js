@@ -2,7 +2,7 @@ import { state, elements } from "./state.js?v=2.5.0.1.0";
 import { escapeHtml, escapeAttribute, safeHttpUrl, safeCssBackgroundUrl, formatDate, formatTmdbDate, isDemoMode } from "./utils.js?v=2.5.0.1.0";
 import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters } from "./images.js?v=2.5.0.1.0";
 import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.5.0.1.0";
-import { fetchTmdbDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.5.0.1.0";
+import { fetchTmdbDetails, fetchMediaPageCore, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.5.0.1.0";
 import { renderWatchDatePrompt, isMovieSavingWatchAction } from "./watch-action.js?v=2.5.0.1.0";
 import { authHeaders, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.5.0.1.0";
 import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.5.0.1.0";
@@ -75,148 +75,174 @@ export function syncRewatchHistoryToggle(root) {
   }
 }
 
-// Authoritatively check whether a movie is already in watch history. state.history
-// is only the dashboard preview, so fall back to the server (which holds the full
-// history) to avoid showing a saved movie as unwatched after a refresh.
-export async function fetchWatchedMovieByTmdb(tmdbId, title) {
+async function legacyMovieWatchLookup(tmdbId, title) {
+  if (!title) return undefined;
   try {
-    const url = new URL("/api/movies", window.location.origin);
-    url.searchParams.set("search", title || "");
-    url.searchParams.set("limit", "30");
-    const response = await fetch(url, { headers: authHeaders(), cache: "no-store" });
-    const body = await response.json().catch(() => ({}));
+    const params = new URLSearchParams({ search: title, limit: "30" });
+    const response = await fetch(`/api/movies?${params}`, { headers: authHeaders(), cache: "no-store" });
+    if (!response.ok) return undefined;
+    const body = await response.json();
     const movies = Array.isArray(body.movies) ? body.movies : [];
-    const byTmdbId = tmdbId
-      ? movies.find((movie) => String(movie.tmdb_id || "") === String(tmdbId))
-      : null;
-    if (byTmdbId) return byTmdbId;
-    const normalizedTitle = String(title || "").trim().toLowerCase();
-    return normalizedTitle
-      ? movies.find((movie) => String(movie.title || "").trim().toLowerCase() === normalizedTitle) || null
-      : null;
+    return movies.find((movie) => tmdbId && String(movie.tmdb_id || "") === String(tmdbId))
+      || movies.find((movie) => (!tmdbId || !movie.tmdb_id)
+        && String(movie.title || "").trim().toLowerCase() === title.trim().toLowerCase())
+      || null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-export async function renderMovieImmersiveModalContent(movie) {
-  // Half of a two-token handshake with media-detail-show.js - capture this
-  // before any rehydration request. If navigation clears the detail while the
-  // request is in flight, its response must not become a new render by taking
-  // a token after the user has already left the page.
-  const renderToken = bumpMediaRenderToken();
-  state.showModalRequestToken += 1; // invalidate any in-flight show hydrate
-  state.activeMovieModalId = movie?.id || null;
-  state.activeMovieTmdbId = movie?.tmdb_id ? String(movie.tmdb_id) : null;
+export async function fetchWatchedMovieByTmdb(tmdbId, title) {
+  const local = await fetchMediaPageCore("movie", tmdbId, title, {}, { provider: false });
+  return local?.movie || (local && !local.watchPending ? null : await legacyMovieWatchLookup(tmdbId, title)) || null;
+}
 
-  // Route state can contain the lightweight latest-play record rather than the
-  // server's collapsed movie record. Rehydrate before the first paint so every
-  // detail entry point shows the same complete watch history. A dashboard
-  // preview row also has no sync or watch-source record, so it is always
-  // swapped for the full record the Info panel reads them from.
-  if (movie && (!Array.isArray(movie.playHistory) || movie.playHistory.length < 2)) {
-    const lacksWatchRecord = !movie.sync_dispatch_telemetry && !movie.watch_provenance;
-    const fullMovie = await fetchWatchedMovieByTmdb(movie.tmdb_id, movie.title);
-    if (currentMediaRenderToken() !== renderToken) return false;
-    if (fullMovie && (lacksWatchRecord || (Array.isArray(fullMovie.playHistory) && fullMovie.playHistory.length > (movie.playHistory?.length || 0)))) {
-      movie = fullMovie;
-    }
-  }
-  state.activeMovieModalId = movie.id;
-  state.activeMovieTmdbId = movie.tmdb_id ? String(movie.tmdb_id) : null;
+let activeMovieRender = null;
+
+export function renderMovieImmersiveModalContent(movie) {
+  return loadMoviePage(movie.tmdb_id, movie);
+}
+
+async function loadMoviePage(tmdbId, seed = null) {
+  const renderToken = bumpMediaRenderToken();
+  const stillCurrent = () => currentMediaRenderToken() === renderToken;
+  state.showModalRequestToken += 1;
+  state.activeMovieModalId = seed?.id || null;
+  state.activeMovieTmdbId = tmdbId ? String(tmdbId) : null;
+  setMediaDetailActions("");
   if (!state.mediaDetailInline) {
     elements.debugModal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
-    const modalPanel = elements.debugModal.querySelector(".modal-panel");
-    if (modalPanel) {
-      modalPanel.classList.add("modal-panel--immersive");
-    }
+    elements.debugModal.querySelector(".modal-panel")?.classList.add("modal-panel--immersive");
   }
   const root = mediaDetailRoot();
-  const isSaving = isMovieSavingWatchAction(movie.tmdb_id);
-
-  // Phase 1: Render immediately with all available local data - no blank screen.
-  _renderWatchedMovieContent(root, movie, { tmdbData: null, loading: true, imdbPillHtml: "", tvRecommendations: [], isSaving });
-
-
-  // Fetch TMDB details (primary enrichment).
-  const tmdbData = await fetchTmdbDetails("movie", movie.tmdb_id, movie.title, {}, { immediate: true });
-  if (currentMediaRenderToken() !== renderToken) return false; // navigated away while loading
-
-  if (tmdbData && tmdbData.id) {
-    state.activeMovieTmdbId = String(tmdbData.id);
-  }
-
-  // For YouTube-only content, fetch metadata from our backend.
+  let movie = seed;
+  let watchPending = true;
+  let metadataPending = true;
+  let tmdbData = mediaPageCardMetadata("movie", tmdbId);
   let youtubeMeta = null;
-  if (!tmdbData && movie.youtube_url) {
-    try {
-      const ytRes = await fetch(`/api/youtube-meta?url=${encodeURIComponent(movie.youtube_url)}`, { headers: authHeaders() });
-      const ytData = await ytRes.json();
-      if (!ytData.error) youtubeMeta = ytData;
-    } catch { /* non-fatal */ }
-    if (currentMediaRenderToken() !== renderToken) return false; // navigated away while loading
-  }
-
-  // Phase 2: Render with TMDB data immediately - don't wait for OMDb/TV recs.
-  _renderWatchedMovieContent(root, movie, { tmdbData, youtubeMeta, loading: false, imdbPillHtml: "", tvRecommendations: [], isSaving });
-
-  // Phase 3: Fetch the OMDb rating. The "Recommended TV Shows" rail is started
-  // here but deliberately NOT awaited: it asks TMDB "is there a series named
-  // like this film?" for up to four title candidates, one after another, and a
-  // cold candidate measured 241-380ms against the live API - up to about a
-  // second of speculative lookups for a rail below the fold that usually ends
-  // up empty. Awaiting it here held the IMDb rating pill back for that whole
-  // time. It now patches itself in when it arrives, the same way the unwatched
-  // path below already did.
-  const imdbId = movie.imdb_id || tmdbData?.imdb_id || "";
-  const tvRecommendationsPromise = tmdbData
-    ? recommendedTvShowsForMovie(movie.title, tmdbData).catch(() => [])
-    : Promise.resolve([]);
-  const omdbRes = await (imdbId && state.savedConfig?.omdb?.configured
-    ? fetch(`/api/omdb-rating?imdbId=${encodeURIComponent(imdbId)}`, { headers: authHeaders() }).catch(() => null)
-    : Promise.resolve(null));
-  if (currentMediaRenderToken() !== renderToken) return false;
-
   let imdbPillHtml = "";
-  if (omdbRes?.ok) {
-    const omdbData = await omdbRes.json().catch(() => null);
-    if (omdbData?.imdbRating) {
-      imdbPillHtml = ratingPillHtml({
-        label: "IMDb",
-        value: `${Math.round(parseFloat(omdbData.imdbRating) * 10)}%`,
-        href: `https://www.imdb.com/title/${escapeAttribute(imdbId)}`,
-        title: `IMDb rating: ${omdbData.imdbRating}/10`,
-      });
+  let tvRecommendations = [];
+  let lastImdbId = "";
+  let watchRevision = 0;
+  activeMovieRender = { renderToken, applyWatchUpdate(record) {
+    watchRevision += 1;
+    movie = record;
+    watchPending = false;
+  } };
+
+  function render() {
+    if (!stillCurrent()) return false;
+    const resolvedId = tmdbData?.id || movie?.tmdb_id || tmdbId;
+    state.activeMovieTmdbId = resolvedId ? String(resolvedId) : null;
+    state.activeMovieModalId = movie?.id || null;
+    const isSaving = isMovieSavingWatchAction(resolvedId);
+    if (movie) {
+      _renderWatchedMovieContent(root, movie, { tmdbData, youtubeMeta, loading: metadataPending, imdbPillHtml, tvRecommendations, isSaving });
+    } else if (tmdbData) {
+      renderUnwatchedMovieContent(root, resolvedId, tmdbData, { tvRecommendations, watchPending });
+    } else {
+      root.innerHTML = metadataPending
+        ? `<div class="immersive-container">${mediaDetailLoaderHtml("Loading movie details")}</div>`
+        : '<div class="immersive-container"><div class="empty-log"><b>Could not load movie details</b><span>Please check your TMDB API Key in Settings.</span></div></div>';
     }
-  }
-  if (currentMediaRenderToken() !== renderToken) return false;
-
-  // Phase 3 render: patch in the OMDb pill as soon as it is known.
-  if (imdbPillHtml) {
-    _renderWatchedMovieContent(root, movie, { tmdbData, youtubeMeta, loading: false, imdbPillHtml, tvRecommendations: [], isSaving });
+    return true;
   }
 
-  // Phase 4: the speculative rail, whenever it finishes. Re-rendering only when
-  // it actually found something keeps an empty result completely free.
-  tvRecommendationsPromise.then((tvRecommendations) => {
-    if (!tvRecommendations.length) return;
-    if (currentMediaRenderToken() !== renderToken) return;
-    _renderWatchedMovieContent(root, movie, { tmdbData, youtubeMeta, loading: false, imdbPillHtml, tvRecommendations, isSaving });
-  }).catch(() => { /* non-fatal: the rail simply stays absent */ });
-
-  const movieSeerrTmdbId = tmdbData?.id || movie.tmdb_id;
-  if (movieSeerrTmdbId) {
-    fetchSeerrMediaStatus("movie", movieSeerrTmdbId)
-      .then((status) => { if (status) refreshActiveMediaDetailAfterSeerrStatus("movie", movieSeerrTmdbId); });
+  function applyLocal(result) {
+    if (!stillCurrent() || !result || !Object.hasOwn(result, "movie") || watchRevision !== 0) return;
+    if (result.movie || !result.watchPending) movie = result.movie || null;
+    watchPending = result.watchPending === true;
   }
-  hydratePosters(root);
+
+  function refreshImdb() {
+    const imdbId = movie?.imdb_id || tmdbData?.imdb_id || "";
+    if (!imdbId || imdbId === lastImdbId || !state.savedConfig?.omdb?.configured) return;
+    lastImdbId = imdbId;
+    fetch(`/api/omdb-rating?imdbId=${encodeURIComponent(imdbId)}`, { headers: authHeaders() })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (!stillCurrent() || lastImdbId !== imdbId || !data?.imdbRating) return;
+        imdbPillHtml = ratingPillHtml({
+          label: "IMDb",
+          value: `${Math.round(parseFloat(data.imdbRating) * 10)}%`,
+          href: `https://www.imdb.com/title/${escapeAttribute(imdbId)}`,
+          title: `IMDb rating: ${data.imdbRating}/10`,
+        });
+        if (movie) render();
+      }).catch(() => {});
+  }
+
+  render();
+  refreshImdb();
+  const title = seed?.title || tmdbData?.title || "";
+  const ids = { imdbId: seed?.imdb_id || "", tvdbId: seed?.tvdb_id || "" };
+  const local = await fetchMediaPageCore("movie", tmdbId, title, ids, { provider: false });
+  if (!stillCurrent()) return false;
+  applyLocal(local);
+  if (local?.details) {
+    tmdbData = local.details;
+    metadataPending = false;
+  }
+  if (local) {
+    render();
+    refreshImdb();
+  }
+
+  let details = local?.details;
+  if (!details) {
+    const provider = await fetchMediaPageCore("movie", tmdbId, title, ids);
+    if (!stillCurrent()) return false;
+    applyLocal(provider);
+    details = provider ? provider.details : await fetchTmdbDetails("movie", tmdbId, title, ids, { immediate: true }).catch(() => null);
+    if (!stillCurrent()) return false;
+  }
+  tmdbData = details || tmdbData;
+  metadataPending = false;
+  render();
+  refreshImdb();
+
+  // Older servers, a failed cache lookup, and a watch state still pending after
+  // the provider lookup use the individual APIs, so it resolves rather than sticking.
+  if (watchPending && movie?.playHistory == null) {
+    legacyMovieWatchLookup(tmdbData?.id || tmdbId, tmdbData?.title || title).then((movie) => {
+      if (movie === undefined) return;
+      applyLocal({ movie, watchPending: false });
+      render();
+      refreshImdb();
+    });
+  }
+
+  const resolvedId = tmdbData?.id || movie?.tmdb_id || tmdbId;
+  if (resolvedId) {
+    fetchSeerrMediaStatus("movie", resolvedId)
+      .then((status) => { if (status && stillCurrent()) refreshActiveMediaDetailAfterSeerrStatus("movie", resolvedId); });
+  }
+  if (!details && movie?.youtube_url) {
+    fetch(`/api/youtube-meta?url=${encodeURIComponent(movie.youtube_url)}`, { headers: authHeaders() })
+      .then((response) => response.json())
+      .then((data) => {
+        if (!stillCurrent() || data.error) return;
+        youtubeMeta = data;
+        render();
+      }).catch(() => {});
+  }
+  if (details) {
+    enrichPageMetadata(details, "movie", tmdbId, title, ids).then((enriched) => {
+      if (!stillCurrent() || !enriched) return;
+      tmdbData = enriched;
+      render();
+      refreshImdb();
+    }).catch(() => {});
+    recommendedTvShowsForMovie(details.title, details).then((recommendations) => {
+      if (!stillCurrent() || !recommendations.length) return;
+      tvRecommendations = recommendations;
+      render();
+    }).catch(() => {});
+  }
   return true;
 }
 
-// Shared renderer for a watched movie. Called up to three times per navigation:
-// (1) immediately with local data only, (2) once TMDB resolves, (3) once OMDb +
-// TV recs resolve. Only re-renders when there is new data to add.
 function _renderWatchedMovieContent(root, movie, {
   tmdbData = null,
   youtubeMeta = null,
@@ -229,7 +255,7 @@ function _renderWatchedMovieContent(root, movie, {
   const isSyncing = isMediaSyncing(movie);
   let backdropUrl = proxiedArtworkUrl(movie.backdrop_url, "backdrop") || "";
   let posterUrl = posterUrlFor(movie);
-  let overview = loading ? "Loading synopsis…" : "No synopsis available.";
+  let overview = movie.overview || (loading ? "Loading synopsis…" : "No synopsis available.");
   let released = "Unknown Release Date";
   let rating = "";
   let recommendations = [];
@@ -384,6 +410,7 @@ export function patchMovieWatchedState(movie) {
   const page = root?.querySelector?.(".media-detail-page");
   if (!page) return false;
 
+  if (activeMovieRender?.renderToken === currentMediaRenderToken()) activeMovieRender.applyWatchUpdate(movie);
   state.activeMovieModalId = movie.id;
   state.activeMovieTmdbId = movie.tmdb_id ? String(movie.tmdb_id) : state.activeMovieTmdbId;
 
@@ -508,63 +535,15 @@ export function syncMovieWatchActionControls() {
   return true;
 }
 
-export async function openMovieImmersiveModalByTmdbId(tmdbId) {
-  const renderToken = bumpMediaRenderToken();
-  state.showModalRequestToken += 1;
-  state.activeMovieTmdbId = String(tmdbId);
-  // Fast path: if it's in the loaded preview, show its watched detail immediately.
-  const existingWatched = state.history.find(
-    (entry) => entry.media_type === "movie" && isWatchedHistoryAction(entry) && String(entry.tmdb_id || "") === String(tmdbId),
-  );
-  if (existingWatched) {
-    // The history preview is intentionally lightweight and does not include
-    // the deduped playHistory array. Paint it immediately, then replace it
-    // with the authoritative movie record so rewatches are visible on first
-    // open instead of only after editing/saving a watch date.
-    const rendered = await renderMovieImmersiveModalContent(existingWatched);
-    if (!rendered) return;
-    const firstRenderToken = currentMediaRenderToken();
-    const fullMovie = await fetchWatchedMovieByTmdb(tmdbId, existingWatched.title);
-    if (currentMediaRenderToken() !== firstRenderToken || state.activeMovieTmdbId !== String(tmdbId)) return;
-    if (fullMovie) {
-      await renderMovieImmersiveModalContent(fullMovie);
-    }
-    return;
-  }
-  setMediaDetailActions("");
-  if (!state.mediaDetailInline) {
-    elements.debugModal.classList.remove("hidden");
-    document.body.style.overflow = "hidden";
-    const modalPanel = elements.debugModal.querySelector(".modal-panel");
-    if (modalPanel) {
-      modalPanel.classList.add("modal-panel--immersive");
-    }
-  }
-  const root = mediaDetailRoot();
-  root.innerHTML = `
-    <div class="immersive-container">
-      ${mediaDetailLoaderHtml("Loading movie details")}
-    </div>
-  `;
-  const tmdbData = await fetchTmdbDetails("movie", tmdbId, null, {}, { immediate: true });
-  if (currentMediaRenderToken() !== renderToken) return;
-  if (!tmdbData) {
-    root.innerHTML = `
-      <div class="immersive-container">
-        <div style="display: flex; justify-content: center; align-items: center; min-height: 200px; flex-direction: column; gap: var(--space-2);">
-          <span style="color: var(--danger); font-size: 1.1rem; font-weight: bold;">Could not load movie details</span>
-          <span style="color: var(--muted); font-size: 0.9rem;">Please check your TMDB API Key in Settings.</span>
-        </div>
-      </div>
-    `;
-    return;
-  }
+export function openMovieImmersiveModalByTmdbId(tmdbId) {
+  const local = [...state.moviesRaw, ...state.history, ...state.historyViewRaw].find((entry) => (
+    entry.media_type === "movie" && isWatchedHistoryAction(entry) && String(entry.tmdb_id || "") === String(tmdbId)
+  ));
+  return loadMoviePage(tmdbId, local);
+}
+
+function renderUnwatchedMovieContent(root, tmdbId, tmdbData, { tvRecommendations, watchPending }) {
   const movieTitle = tmdbData.title;
-  // state.history is only the dashboard preview; confirm against the server so a
-  // movie marked watched (especially with an old release date) still shows watched.
-  const persistedWatched = await fetchWatchedMovieByTmdb(tmdbId, movieTitle);
-  if (currentMediaRenderToken() !== renderToken) return;
-  if (persistedWatched) return renderMovieImmersiveModalContent(persistedWatched);
   const isSaving = isMovieSavingWatchAction(tmdbId);
   const isSyncing = isMediaSyncing({ media_type: "movie", title: movieTitle, tmdb_id: tmdbId });
   const backdropUrl = tmdbData.cached_backdrop_url || tmdbImage(tmdbData.backdrop_path, "original");
@@ -591,7 +570,7 @@ export async function openMovieImmersiveModalByTmdbId(tmdbId) {
     tmdbData,
     posterUrl,
     overview,
-    summary: { watchedCount: 0, totalCount: 1, progressPercent: 0 },
+    summary: watchPending ? {} : { watchedCount: 0, totalCount: 1, progressPercent: 0 },
     records: [],
   });
   setMediaDetailActions(`${personalMediaActionsHtml(personalMediaItem)}${droppedTitleActionHtml(personalMediaItem)}${mediaToolsActionHtml(`
@@ -604,7 +583,7 @@ export async function openMovieImmersiveModalByTmdbId(tmdbId) {
   `)}`);
 
   const safeUnwatchedBackdropUrl = safeCssBackgroundUrl(backdropUrl || posterUrl);
-  const buildUnwatchedHtml = (tvRecommendations = []) => `
+  root.innerHTML = `
     <div class="modal-backdrop-image"${safeUnwatchedBackdropUrl ? ` style="background-image: url('${escapeAttribute(safeUnwatchedBackdropUrl)}');"` : ""}></div>
     <div class="immersive-container media-detail-page">
       ${mediaSyncNoticeHtml([{ media_type: "movie", title: movieTitle, tmdb_id: tmdbId }], "this movie")}
@@ -617,6 +596,7 @@ export async function openMovieImmersiveModalByTmdbId(tmdbId) {
             <p class="immersive-overview">${escapeHtml(overview)}</p>${anidbAttributionHtml(tmdbData)}
             <section class="progress-section" style="border: 0; padding-top: 0; margin-top: 0.5rem; width: 100%;">
               <h3>Watch Status</h3>
+              ${watchPending ? `<p role="status">Checking watch history…</p>` : `
               <div class="progress-label-row">
                 <span>Unwatched (local archive)</span>
                 <span>0% complete</span>
@@ -630,7 +610,7 @@ export async function openMovieImmersiveModalByTmdbId(tmdbId) {
                   data-movie-title="${escapeAttribute(movieTitle)}"
                   data-movie-poster="${escapeAttribute(posterUrl)}"
                   data-movie-release="${escapeAttribute(tmdbData.release_date || "")}">${isSyncing ? "Syncing…" : isSaving ? "Saving watched state…" : "Mark watched"}</button>
-              </div>
+              </div>`}
             </section>
           </div>
         </div>
@@ -649,20 +629,7 @@ export async function openMovieImmersiveModalByTmdbId(tmdbId) {
     </div>
   `;
 
-  // Render immediately with TMDB data - no waiting for TV recs.
-  root.innerHTML = buildUnwatchedHtml([]);
   hydratePosters(root);
   hydrateMediaAppLinks(root);
-  fetchSeerrMediaStatus("movie", tmdbId)
-    .then((status) => { if (status) refreshActiveMediaDetailAfterSeerrStatus("movie", tmdbId); });
-
-  // Fetch TV recommendations non-blocking and patch the page when ready.
-  recommendedTvShowsForMovie(movieTitle, tmdbData).then((tvRecommendations) => {
-    if (!tvRecommendations.length) return;
-    // Only patch if this render is still active (e.g. user hasn't navigated away or marked the movie watched).
-    if (currentMediaRenderToken() !== renderToken || String(state.activeMovieTmdbId) !== String(tmdbId)) return;
-    root.innerHTML = buildUnwatchedHtml(tvRecommendations);
-    hydratePosters(root);
-    hydrateMediaAppLinks(root);
-  }).catch(() => {/* non-fatal */});
+  if (!watchPending) markDetailPrimaryReady("movie");
 }

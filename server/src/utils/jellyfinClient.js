@@ -6,6 +6,7 @@ import { jellyfinAuthHeaders, jellyfinCredential } from "./jellyfinAuth.js";
 import { canonicalPlayedDateIso } from "./watchSyncPolicy.js";
 import { embyLikePlayedDate, isEmbyLikePlayed } from "./watchDates.js";
 import { traceLog } from "./logVerbose.js";
+import { noteMovieIdsLookup } from "./conflictingOwnIds.js";
 import { ratingSnapshotPage } from "./ratingSnapshotSafety.js";
 import {
   filterAuthorizedTargetItems,
@@ -49,7 +50,7 @@ async function fetchJson(url, config, media = null) {
   return response.json();
 }
 
-async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false, onSnapshot = null } = {}) {
+async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferredPageSize = 100, isCancelled = async () => false, completeScan = false, onSnapshot = null, onPage = null, resumePage = null } = {}) {
   const requestedLimit = Number(limit) > 0 ? Math.max(1, Math.round(Number(limit))) : 0;
   const maximumPageSize = Math.min(Math.max(1, Math.round(Number(preferredPageSize) || 100)), 500);
   const pageSize = requestedLimit ? Math.min(requestedLimit, maximumPageSize) : maximumPageSize;
@@ -69,7 +70,9 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
   try {
     for (let start = 0; start <= 10_000_000;) {
     if (await isCancelled()) throw new Error("Jellyfin scan cancelled.");
-    const data = await fetchJson(buildUrl(start, pageSize), config);
+    // A page persisted by an interrupted scan replays through the same checks as a live one.
+    const replayed = typeof resumePage === "function" ? await resumePage({ cursorIn: start }) : null;
+    const data = replayed || await fetchJson(buildUrl(start, pageSize), config);
     if (typeof onSnapshot === "function") {
       const rawPage = data?.Items;
       if (!Array.isArray(rawPage)) snapshotComplete = false;
@@ -89,6 +92,7 @@ async function fetchPagedFeed(config, buildUrl, limit = 0, { pageSize: preferred
       }
     }
     const page = Array.isArray(data?.Items) ? data.Items : [];
+    if (typeof onPage === "function") await onPage({ cursorIn: start, cursorOut: start + page.length, count: page.length, total: Number.isSafeInteger(data?.TotalRecordCount) ? data.TotalRecordCount : null, raw: data, replayed: Boolean(replayed) });
     let newItems = 0;
     for (const item of page) {
       const id = String(item?.Id || item?.id || "").trim();
@@ -222,6 +226,19 @@ function yearMatches(dbTitle, resultYear) {
 function seriesIdsConflict(media = {}, providerIds = {}) {
   return [["tmdb", "Tmdb"], ["tvdb", "Tvdb"]].some(([key, field]) => {
     const wanted = String(media?.[`show_${key}_id`] || "").trim().toLowerCase();
+    const actual = String(providerIds?.[field] || "").trim().toLowerCase();
+    return Boolean(wanted && actual && wanted !== actual);
+  });
+}
+
+// Exact-id rule for movies: when the request and an item both carry an IMDb or
+// TMDB id, the film matches only if they are equal. A shared id that differs is
+// a different film of the same name, and a request whose own IMDb and TMDB ids
+// name two films matches neither (the item matched by one id fails the other).
+function movieIdsConflict(media = {}, providerIds = {}) {
+  const ids = media?.ids || {};
+  return [["imdb", "Imdb"], ["tmdb", "Tmdb"]].some(([key, field]) => {
+    const wanted = String(ids[key] || media?.[`${key}_id`] || "").trim().toLowerCase();
     const actual = String(providerIds?.[field] || "").trim().toLowerCase();
     return Boolean(wanted && actual && wanted !== actual);
   });
@@ -471,6 +488,7 @@ async function searchJellyfinFallback(config, media, targetType) {
       if (!titleMatches(queryTitle, item.Name)) return false;
       if (!yearMatches(media.title, item.ProductionYear)) return false;
       if (targetType === "Series" && seriesIdsConflict(media, item.ProviderIds)) return false;
+      if (targetType === "Movie" && movieIdsConflict(media, item.ProviderIds)) return false;
       return true;
     });
 
@@ -493,6 +511,7 @@ async function findByProviderIds(config, media, itemTypes) {
   const baseUrl = trimTrailingSlash(config.baseUrl);
   const allMatched = new Map();
   const terms = providerTerms(media.ids);
+  const idsOutcome = { blocked: false };
   const lookups = terms.map(async (providerTerm) => {
     const url = new URL(`${baseUrl}/Users/${config.userId}/Items`);
     url.searchParams.set("Recursive", "true");
@@ -506,12 +525,17 @@ async function findByProviderIds(config, media, itemTypes) {
 
       const items = body?.Items?.filter((it) => {
         const pIds = it.ProviderIds || {};
+        if (itemTypes === "Movie" && movieIdsConflict(media, pIds)) {
+          if (String(pIds[providerKey] || "").toLowerCase() === String(val).toLowerCase()) idsOutcome.blocked = true;
+          return false;
+        }
         return String(pIds[providerKey] || "").toLowerCase() === String(val).toLowerCase();
       }) || [];
 
     return { providerTerm, items };
   });
   const settled = await Promise.allSettled(lookups);
+  if (itemTypes === "Movie" && settled.some((result) => result.status === "fulfilled")) await noteMovieIdsLookup(config, media, { blocked: idsOutcome.blocked });
   settled.forEach((result, index) => {
     if (result.status === "rejected") {
       console.error("Jellyfin lookup failed for providerTerm: %s", terms[index], result.reason);
@@ -820,28 +844,26 @@ export async function fetchJellyfinSeriesEpisodes(config, media) {
 
 // Mark unplayed directly by native item Id, skipping the search/match step. Used by the
 // authoritative restore clear pass, which already has the Id from fetchJellyfinWatchedItems.
-export async function markJellyfinUnplayedById(config, itemId, { lane = "sync" } = {}) {
+async function setJellyfinPlayedById(config, itemId, played, { lane = "sync", playedAt = "" } = {}) {
   requireJellyfinConfig(config);
   if (!itemId) return { platform: "jellyfin", status: "not_found" };
   if (jellyfinLibraryEnforced(config)) {
     const decision = await resolveItemLibraryMembership("jellyfin", config, { Id: itemId }, { lane });
-    if (!decision.allowed) {
-      return { platform: "jellyfin", status: "skipped", detail: decision.reason || "Jellyfin item is outside monitored libraries" };
-    }
+    if (!decision.allowed) return { platform: "jellyfin", status: "skipped", detail: decision.reason || "Jellyfin item is outside monitored libraries" };
   }
-
-  const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/PlayedItems/${itemId}`);
-  const response = await fetchWithTimeout(url, {
-    method: "DELETE",
-    headers: { ...authHeaders(config), "Content-Type": "application/json" },
-    lane,
-    body: JSON.stringify({}),
-  });
-  if (!response.ok) {
-    throw new Error(`Jellyfin mark unplayed failed with status ${response.status} for item ${itemId}`);
-  }
-  return { platform: "jellyfin", status: "fulfilled", itemId, httpStatus: response.status };
+  const date = played ? canonicalPlayedDateIso({ watched_at: playedAt }) : "";
+  const send = (withDate) => {
+    const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/PlayedItems/${itemId}`);
+    if (withDate && date) url.searchParams.set("datePlayed", date);
+    return fetchWithTimeout(url, { method: played ? "POST" : "DELETE", headers: { ...authHeaders(config), "Content-Type": "application/json" }, lane, body: JSON.stringify({}) });
+  };
+  let response = await send(true);
+  if (!response.ok && date && response.status >= 400 && response.status < 500 && response.status !== 404) response = await send(false);
+  if (!response.ok) throw new Error(`Jellyfin mark ${played ? "played" : "unplayed"} failed with status ${response.status} for item ${itemId}`);
+  return { platform: "jellyfin", status: "fulfilled", itemId, httpStatus: response.status, ...(date ? { datePlayed: date } : {}) };
 }
+export const markJellyfinUnplayedById = (config, itemId, options) => setJellyfinPlayedById(config, itemId, false, options);
+export const markJellyfinPlayedById = (config, itemId, options) => setJellyfinPlayedById(config, itemId, true, options);
 
 // Jellyfin has no resume dismissal: HideFromResume is Emby's, and Jellyfin
 // 12.0.0 answers it with 404. An item leaves Jellyfin's Resume list when its
@@ -910,13 +932,14 @@ function buildJellyfinWatchedItemsUrl(config, { limit = 0, parentId = "" } = {})
 
 // Paged so a large watch history never depends on one response finishing
 // inside the outbound timeout; a single unpaged request timed out on big libraries.
-export async function fetchJellyfinWatchedItems(config, { limit = 0, libraryIds, isCancelled } = {}) {
+export async function fetchJellyfinWatchedItems(config, { limit = 0, libraryIds, isCancelled, strict = false, onPage = null, resumePage = null } = {}) {
   requireJellyfinConfig(config);
   const scopedIds = effectiveJellyfinLibraryIds(config, libraryIds);
   if (Array.isArray(scopedIds) && scopedIds.length === 0) return [];
   const parents = Array.isArray(scopedIds) && scopedIds.length ? scopedIds : [""];
   const items = [];
   for (const parentId of parents) {
+    let verified = false;
     const page = await fetchPagedFeed(
       config,
       (start, pageSize) => {
@@ -926,8 +949,9 @@ export async function fetchJellyfinWatchedItems(config, { limit = 0, libraryIds,
         return url;
       },
       limit,
-      { pageSize: 500, isCancelled, completeScan: true },
+      { pageSize: 500, isCancelled, completeScan: true, ...(onPage ? { onPage: (p) => onPage({ ...p, libraryId: String(parentId) }) } : {}), ...(resumePage ? { resumePage: (p) => resumePage({ ...p, libraryId: String(parentId) }) } : {}), ...(strict ? { onSnapshot: ({ complete }) => { verified = complete; } } : {}) },
     );
+    if (strict && !verified) throw new Error("Jellyfin watched inventory completeness could not be verified.");
     items.push(...(parentId ? page.map((item) => ({ ...item, __queryLibraryId: String(parentId) })) : page));
   }
   return items;
@@ -950,13 +974,14 @@ function buildJellyfinLibraryItemsUrl(config, { parentId = "" } = {}) {
 // Full paginated unplayed inventory used by the scheduled availability
 // reconciliation. A new duplicate/quality variant is normally unplayed on
 // Jellyfin even when Plembfin already knows that the same episode was watched.
-export async function fetchJellyfinLibraryItems(config, { limit = 0, libraryIds } = {}) {
+export async function fetchJellyfinLibraryItems(config, { limit = 0, libraryIds, isCancelled, strict = false, onPage = null, resumePage = null } = {}) {
   requireJellyfinConfig(config);
   const scopedIds = effectiveJellyfinLibraryIds(config, libraryIds);
   if (Array.isArray(scopedIds) && scopedIds.length === 0) return [];
   const parents = Array.isArray(scopedIds) && scopedIds.length ? scopedIds : [""];
   const items = [];
   for (const parentId of parents) {
+    let verified = false;
     items.push(...await fetchPagedFeed(
       config,
       (start, pageSize) => {
@@ -966,8 +991,9 @@ export async function fetchJellyfinLibraryItems(config, { limit = 0, libraryIds 
         return url;
       },
       limit,
-      { pageSize: 500 },
+      { pageSize: 500, isCancelled, completeScan: strict, ...(onPage ? { onPage: (p) => onPage({ ...p, libraryId: String(parentId) }) } : {}), ...(resumePage ? { resumePage: (p) => resumePage({ ...p, libraryId: String(parentId) }) } : {}), ...(strict ? { onSnapshot: ({ complete }) => { verified = complete; } } : {}) },
     ));
+    if (strict && !verified) throw new Error("Jellyfin unplayed inventory completeness could not be verified.");
   }
   return items;
 }

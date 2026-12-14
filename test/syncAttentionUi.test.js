@@ -2,39 +2,63 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./domStubs.js";
 
-const { attentionIssueMarkup, clientAttentionItemMarkup, recordClientAttention, renderSyncActivityStatus, renderSyncAttention, retryClientAttention, syncAttentionItemMarkup } = await import("../public/modules/sync-activity.js");
+const {
+  attentionIssueMarkup,
+  clientAttentionItemMarkup,
+  recordClientAttention,
+  renderSyncActivityStatus,
+  renderSyncAttention,
+  retryClientAttention,
+  syncAttentionItemMarkup,
+} = await import("../public/modules/sync-activity.js");
 const { elements, state } = await import("../public/modules/state.js");
-const { renderTrackerWriteReview } = await import("../public/modules/sync-attention-cards.js");
+const {
+  renderBackgroundStrip,
+  renderManualTrackerCard,
+  renderTrackerWriteReview,
+} = await import("../public/modules/sync-activity-issues.js");
 
 test("tracker review groups episodes across providers under one show", () => {
   const items = ["simkl", "trakt"].map((provider, index) => ({
-    id: provider, provider, source: "tracker_write", title: "Example", groupTitle: "Example",
-    groupKey: "example-show", episodeCode: `S01E0${index + 1}`, competing: true,
+    id: provider,
+    provider,
+    source: "tracker_write",
+    title: "Example",
+    groupTitle: "Example",
+    groupKey: "example-show",
+    episodeCode: `S01E0${index + 1}`,
+    competing: true,
   }));
   const html = renderTrackerWriteReview(items, (item) => `<p>${item.id}</p>`);
   assert.equal((html.match(/data-tracker-review-group=/g) || []).length, 1);
   assert.match(html, /2 episodes · 2 updates · Simkl, Trakt/);
   assert.match(html, /<h4>S01E01<\/h4>/);
   assert.match(html, /<h4>S01E02<\/h4>/);
-  assert.match(html, /Cancel selected updates/);
-  assert.match(html, /Check watch status/);
-  assert.match(html, /keeps watch history in Plekt and on your trackers/);
+  assert.match(html, /Cancel selected/);
+  assert.match(html, /Check all now/);
+  assert.match(html, /without changing your watch history/);
   assert.match(html, /data-tracker-review-status role="status"/);
 });
 
-test("a held Simkl episode shows its number and explains the missing confirmation", () => {
+test("a held Simkl episode shows its number, reason, and Cancel update button", () => {
   const item = {
-    id: "simkl", provider: "simkl", source: "tracker_write", title: "Simkl: Example - S02E03",
-    groupTitle: "Example", groupKey: "example-show", episodeCode: "S02E03", watchedAt: "2026-10-22T12:34:56.000Z",
+    id: "simkl",
+    provider: "simkl",
+    source: "tracker_write",
+    title: "Simkl: Example - S02E03",
+    groupTitle: "Example",
+    groupKey: "example-show",
+    episodeCode: "S02E03",
+    watchedAt: "2026-10-22T12:34:56.000Z",
+    reasonText: "Simkl didn’t confirm this watch yet. Plekt will check again.",
   };
   const html = renderTrackerWriteReview([item], syncAttentionItemMarkup);
   assert.match(html, /<strong>Example<\/strong><span>S02E03 · 1 update · Simkl<\/span>/);
-  assert.match(html, /Plekt couldn’t confirm that Simkl recorded the watch for Example - S02E03/);
-  assert.match(html, /when the date and time match/);
+  assert.match(html, /Simkl didn’t confirm this watch yet/);
   assert.match(html, />Cancel update<\/button>/);
 });
 
-test("sync status reflects current activity issues after an otherwise idle run", () => {
+test("sync status reflects current activity issues while showing plain status on page", () => {
   const previous = {
     progress: state.syncActivityProgress,
     issueCount: state.syncActivityCurrentIssueCount,
@@ -63,7 +87,7 @@ test("sync status reflects current activity issues after an otherwise idle run",
   try {
     renderSyncActivityStatus();
     assert.equal(indicatorText.textContent, "Sync - Attention Needed");
-    assert.equal(pageStatusText.textContent, "Sync - Attention Needed");
+    assert.equal(pageStatusText.textContent, "Needs attention");
     assert.equal(indicator.dataset.syncState, "attention");
     assert.equal(indicator.dataset.attentionTone, "error");
   } finally {
@@ -96,6 +120,7 @@ test("cross-platform match issues render in the Sync Activity attention panel", 
     classList: {
       add: (...names) => names.forEach((name) => classes.add(name)),
       remove: (...names) => names.forEach((name) => classes.delete(name)),
+      toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); },
     },
     dataset: {},
     innerHTML: "",
@@ -119,7 +144,7 @@ test("cross-platform match issues render in the Sync Activity attention panel", 
 
   try {
     renderSyncAttention();
-    assert.match(container.innerHTML, /Cross-Platform Match Issues/);
+    assert.match(container.innerHTML, /Check title matches/);
     assert.match(container.innerHTML, /The Missing Episode/);
     assert.match(container.innerHTML, /Fix match/);
     assert.equal(classes.has("hidden"), false);
@@ -203,6 +228,7 @@ test("client attention keeps the affected media and a safe retry payload", async
     state.clientAttentionRetrying = previousRetrying;
   }
 });
+
 test("media-server rows with retained source data stay retryable when the capability flag is stale", () => {
   const markup = attentionIssueMarkup("restore:run-789:projection-failed", {
     key: "restore-target:jellyfin:episode-key:1:1",
@@ -252,7 +278,6 @@ test("groupAttentionIssues groups episodes by show and separates movies", async 
 
 test("attentionIssueList groups multiple show episodes under an expandable show group", async () => {
   const syncActivity = await import("../public/modules/sync-activity.js");
-  const { state } = await import("../public/modules/state.js");
 
   const item = {
     id: "restore:run-123:trakt-rejected",
@@ -266,18 +291,15 @@ test("attentionIssueList groups multiple show episodes under an expandable show 
     },
   };
 
-  // When collapsed (default)
   state.syncAttentionExpandedShows.clear();
   const collapsedMarkup = syncActivity.syncAttentionItemMarkup(item);
   assert.match(collapsedMarkup, /data-sync-attention-toggle-show/);
   assert.match(collapsedMarkup, /data-sync-attention-retry-show/);
   assert.match(collapsedMarkup, /data-sync-attention-skip-show/);
   assert.match(collapsedMarkup, />Risky Rewards<\/h4>/);
-  assert.match(collapsedMarkup, /2 affected plays/);
-  // Episodes should not be rendered when collapsed
+  assert.match(collapsedMarkup, /2 affected watches/);
   assert.doesNotMatch(collapsedMarkup, /data-sync-attention-retry-item/);
 
-  // When expanded
   const actionKey = `${item.id}:riskyrewards`;
   state.syncAttentionExpandedShows.add(actionKey);
   const expandedMarkup = syncActivity.syncAttentionItemMarkup(item);
@@ -286,4 +308,71 @@ test("attentionIssueList groups multiple show episodes under an expandable show 
   assert.match(expandedMarkup, /Risky Rewards - S01E02/);
   assert.match(expandedMarkup, /data-sync-attention-retry-item="restore:run-123:trakt-rejected"/);
   assert.match(expandedMarkup, /data-sync-attention-skip-item/);
+});
+
+test("background strip groups automatic tracker checks separately from manual review", () => {
+  const autoTrackers = [
+    { id: "t1", provider: "simkl", automaticRecheck: true, nextCheckAt: Date.now() + 600000 },
+    { id: "t2", provider: "simkl", automaticRecheck: true, nextCheckAt: Date.now() + 1200000 },
+  ];
+  const bg = renderBackgroundStrip({ autoCheckTrackers: autoTrackers });
+  assert.match(bg, /Checking 2 Simkl watches in the background/);
+  assert.match(bg, /data-tracker-recheck-all/);
+  const manual = renderManualTrackerCard([
+    { id: "m1", provider: "simkl", source: "tracker_write", title: "Dune", groupTitle: "Dune", competing: true },
+    { id: "d1", provider: "simkl", source: "tracker_write", title: "Arrival", groupTitle: "Arrival", duplicate: true },
+  ]);
+  assert.match(manual, /Clear 1 extra copy/);
+  assert.match(manual, /Watch updates needing review/);
+});
+
+test("renderManualTrackerCard clearly marks tracker-confirmed copies and renders busy animation attributes", () => {
+  const pairHtml = renderManualTrackerCard([
+    {
+      id: "tracker-intent-1",
+      provider: "trakt",
+      source: "tracker_write",
+      title: "Trakt: Outlander - S02E10",
+      groupTitle: "Outlander",
+      groupKey: '["show","outlander"]',
+      episodeCode: "S02E10",
+      watchedAt: "2026-11-27T12:00:00.000Z",
+      competing: true,
+      confirmedOnTracker: true,
+    },
+    {
+      id: "tracker-intent-2",
+      provider: "trakt",
+      source: "tracker_write",
+      title: "Trakt: Outlander - S02E10",
+      groupTitle: "Outlander",
+      groupKey: '["show","outlander"]',
+      episodeCode: "S02E10",
+      watchedAt: "2026-11-27T12:00:00.000Z",
+      competing: true,
+      confirmedOnTracker: true,
+    },
+  ], { syncAttentionSkipping: "tracker-intent-1" });
+
+  assert.match(pairHtml, /sync-issue-item-badge--success">Already on Trakt<\/span>/);
+  assert.match(pairHtml, /Already on Trakt — Plekt paused 2 extra queued copies to avoid duplicates\. Safe to cancel all copies; nothing in Plekt or Trakt will be lost\./);
+  assert.match(pairHtml, /class="sync-tracker-copy-row is-busy"/);
+  assert.match(pairHtml, /data-sync-attention-skip="tracker-intent-1" disabled aria-busy="true">Cancelling…<\/button>/);
+
+  const singleHtml = renderManualTrackerCard([
+    {
+      id: "tracker-intent-3",
+      provider: "trakt",
+      source: "tracker_write",
+      title: "Trakt: Marcella - S03E07",
+      groupTitle: "Marcella",
+      groupKey: '["show","marcella"]',
+      episodeCode: "S03E07",
+      watchedAt: "2021-03-11T17:23:00.000Z",
+      competing: true,
+      confirmedOnTracker: true,
+    },
+  ]);
+  assert.match(singleHtml, /Already on Trakt — Plekt paused this extra queued copy to avoid a duplicate\. Safe to cancel; nothing in Plekt or Trakt will be lost\./);
+  assert.doesNotMatch(singleHtml, /Two copies of this watch/);
 });

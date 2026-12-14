@@ -7,6 +7,7 @@ import { watchTargetPolicy, resolveWatchSyncIntent } from "./watchSyncPolicy.js"
 import { fetchPlexSeriesEpisodes } from "./plexClient.js";
 import { fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
+import { AIRED_ORDER, isAlternateOrder } from "./tvdbOrderTypes.js";
 
 const API_BASE = "https://api.trakt.tv";
 const API_VERSION = "2";
@@ -111,11 +112,16 @@ function matchingSourceEpisode(items, { provider, season, episode, itemId }) {
   return { tvdbEpisodeId, ...coordinates };
 }
 
+function tvdbEpisodeMatches(items, { episodeId, provider }) {
+  const exactId = String(episodeId || "").trim();
+  if (!exactId || !["plex", "emby", "jellyfin"].includes(provider)) return [];
+  return (Array.isArray(items) ? items : []).filter((item) => providerEpisodeId(item, provider) === exactId);
+}
+
 /** Match only an exact, unique episode TVDB id in a result already scoped to the verified series. */
 export function matchEpisodeOrderTarget(items, { episodeId, provider }) {
   const exactId = String(episodeId || "").trim();
-  if (!exactId || !["plex", "emby", "jellyfin"].includes(provider)) return null;
-  const matches = (Array.isArray(items) ? items : []).filter((item) => providerEpisodeId(item, provider) === exactId);
+  const matches = tvdbEpisodeMatches(items, { episodeId: exactId, provider });
   if (matches.length !== 1) return null;
   const item = matches[0];
   if (spansMultipleEpisodes(item)) return null;
@@ -123,6 +129,14 @@ export function matchEpisodeOrderTarget(items, { episodeId, provider }) {
   const coordinates = nativeCoordinates(item, provider);
   if (!id || !coordinates) return null;
   return { id, ...coordinates, episodeId: exactId };
+}
+
+export function describeEpisodeOrderTargetMismatch(items, { episodeId, provider }) {
+  const matches = tvdbEpisodeMatches(items, { episodeId, provider });
+  if (matches.length > 1) return "multiple episodes in the verified series share the same TVDB episode id (duplicate or misidentified files)";
+  if (matches.length === 0) return "no episode with an exact matching TVDB episode id was found in the verified series";
+  if (spansMultipleEpisodes(matches[0])) return "the matched item spans multiple episodes and cannot be updated individually";
+  return "no unique, single-episode exact TVDB-id match was found in the verified series";
 }
 
 function mappingWarning(destination, aired, reason) {
@@ -262,7 +276,7 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
     try {
       const rows = await fetchers[provider](config[provider], seriesMedia);
       const target = matchEpisodeOrderTarget(rows, { episodeId, provider });
-      if (!target) throw mappingWarning(provider, aired, "no unique, single-episode exact TVDB-id match was found in the verified series");
+      if (!target) throw mappingWarning(provider, aired, describeEpisodeOrderTargetMismatch(rows, { episodeId, provider }));
       return [provider, target];
     } catch (error) {
       if (String(error?.message || "").startsWith("DVD order mapping warning:")) throw error;
@@ -299,10 +313,38 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
   return { providerItems, targets };
 }
 
-/** Resolve an inbound media-server episode's native coordinate to one exact TVDB episode. */
-export async function resolveSourceOrderEpisode({ media = {}, config = {}, catalogue = {}, dependencies = {} } = {}) {
+/**
+ * A play with no media-server item (Silo, manual, tracker) carries the show's TVDB id and its numbers in the
+ * show's alternate order (such as DVD). Those numbers pick one episode in that order's TVDB table; TVDB gives
+ * the same episode id in aired order, so that aired episode is the play's episode. Plekt's saved links are
+ * used, so a manual mapping wins and an aired episode claimed twice stays unproven.
+ */
+export function airedEpisodeForAlternateNumbers(catalogue = {}, { order, links, media = {} } = {}) {
+  if (!isAlternateOrder(order) || !Array.isArray(links)) return null;
+  const season = positiveInteger(media.season);
+  const episode = Number(media.episode);
+  if (season === null || !Number.isInteger(episode) || episode < 1) return null;
+  const sourceMatches = (catalogue?.orders?.[order] || []).filter((item) => item.season === season && item.episode === episode);
+  // The order has no episode at these numbers, so they can only be the actual (aired) episode: match that.
+  if (sourceMatches.length === 0) {
+    const actual = (catalogue?.orders?.[AIRED_ORDER] || []).filter((item) => item.season === season && item.episode === episode);
+    return actual.length === 1 ? actual[0] : null;
+  }
+  if (sourceMatches.length !== 1) return null;
+  const link = links.find((item) => item.dvdId === sourceMatches[0].id);
+  if (!link) return null;
+  const airedMatches = (catalogue?.orders?.[AIRED_ORDER] || []).filter((item) => item.id === link.airedId);
+  return airedMatches.length === 1 ? airedMatches[0] : null;
+}
+
+/** Resolve an inbound episode's numbers to one exact aired TVDB episode. Media-server events use their native item id. */
+export async function resolveSourceOrderEpisode({ media = {}, config = {}, catalogue = {}, order = "", links = null, dependencies = {} } = {}) {
   const provider = sourceProvider(media.source);
-  if (!provider) throw mappingWarning("source", media, "only Plex, Emby, and Jellyfin source events can be resolved");
+  if (!provider) {
+    const aired = airedEpisodeForAlternateNumbers(catalogue, { order, links, media });
+    if (aired) return aired;
+    throw mappingWarning("source", media, "only Plex, Emby, and Jellyfin source events can be resolved, and these numbers are not one exact episode in the show's alternate order");
+  }
   const seriesId = String(catalogue.tvdbId ?? catalogue.seriesId ?? media.show_tvdb_id ?? media.showTvdbId ?? "").trim();
   if (!seriesId) {
     throw mappingWarning(provider, media, "the verified TVDB series id is missing");

@@ -4,8 +4,9 @@ import { runTmdbMetadataRefreshJob, runTvdbMetadataRefreshJob } from "./routes/m
 import { PLAYSTATE_ALIAS_REPAIR_JOB, runPlaystateAliasRepairJob } from "./utils/playstateAliasRepair.js";
 import { handleWebhook, runRetryAllSyncActivityJob } from "./routes/sync.js";
 import { collectServerWatchedItems, buildForceSyncPlan } from "./utils/forceSyncPlanner.js";
+import { requestWizardShutdown, resetWizardShutdown, runSyncWizardJob } from "./utils/syncWizardRuntime.js";
 import { createSyncPlanRecord } from "./utils/syncPlans.js";
-import { getCachedHistory } from "./utils/dataRepo.js";
+import { getCachedHistory, getPlaystateForMediaSync } from "./utils/dataRepo.js";
 import { loadMediaConfig } from "./utils/configStore.js";
 import {
   runScheduledTick,
@@ -43,6 +44,7 @@ import {
   finishBackgroundJob,
   getBackgroundJob,
   heartbeatBackgroundJob,
+  releaseBackgroundJob,
   pruneBackgroundJobs,
 } from "./utils/backgroundJobs.js";
 
@@ -315,10 +317,13 @@ export function createWorkerCoordinator({ holderId, role }) {
         const isCancelled = async () => getBackgroundJob(job.id)?.cancelRequested === true;
         const collected = await collectServerWatchedItems(config, { scope: job.payload?.scope, logger: log, isCancelled });
         if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
-        const plan = buildForceSyncPlan({ ...collected, historyRows: await getCachedHistory(), config });
+        const plan = buildForceSyncPlan({ ...collected, historyRows: await getCachedHistory(), config, getCanonicalPlaystate: getPlaystateForMediaSync });
         const record = createSyncPlanRecord(plan);
         result = { success: true, planId: record.id, summary: record.summary, status: record.status };
         log(`Force Sync preview complete: ${record.id}`);
+      } else if (job.type === "sync_wizard_stage") {
+        log(`Full Sync wizard ${job.payload?.stage || "stage"} started...`);
+        result = await runSyncWizardJob(job.payload || {}, { jobId: job.id, logger: log });
       } else if (job.type === "refresh_tmdb_metadata") {
         log("Refresh All TMDB Metadata started...");
         result = await runTmdbMetadataRefreshJob(log, {
@@ -337,6 +342,7 @@ export function createWorkerCoordinator({ holderId, role }) {
       } else if (job.type === "retry_all_sync_activity") {
         log("Retry all failed sync activity started...");
         result = await runRetryAllSyncActivityJob(log, {
+          selectedIds: job.payload?.selectedIds,
           isCancelled: async () => getBackgroundJob(job.id)?.cancelRequested === true,
         });
       } else {
@@ -353,6 +359,10 @@ export function createWorkerCoordinator({ holderId, role }) {
             isCancelled: async () => getBackgroundJob(job.id)?.cancelRequested === true,
           });
         }
+      }
+      if (job.type === "sync_wizard_stage" && result?.interrupted && releaseBackgroundJob(token)) {
+        appendBackgroundJobLog(job.id, "Full Sync wizard stage paused for shutdown; the job was returned to the queue.");
+        return;
       }
       const current = getBackgroundJob(job.id);
       const cancelled = current?.cancelRequested || result?.aborted;
@@ -426,6 +436,7 @@ export function createWorkerCoordinator({ holderId, role }) {
   return {
     async start() {
       stopped = false;
+      resetWizardShutdown();
       try { await maintainLease(); } catch (error) { console.error("Worker coordinator task failed", error); }
       // Durable jobs can contain provider-backed syncs. Keep the queue asleep
       // through the same first-request window as scheduled work so a stale
@@ -434,6 +445,7 @@ export function createWorkerCoordinator({ holderId, role }) {
     },
     async stop() {
       stopped = true;
+      requestWizardShutdown();
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
       const stoppingStartupGeneration = startupScanGeneration;

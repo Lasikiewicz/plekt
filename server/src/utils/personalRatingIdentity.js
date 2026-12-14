@@ -181,6 +181,44 @@ export function personalRatingMediaAliases(media = {}) {
   return [...new Set(aliases)];
 }
 
+// Source snapshots also match episodes by title and coordinate when providers
+// disagree on IDs. Keep this fallback out of canonical rating aliases.
+function ratingSourceKeys(media) {
+  const keys = personalRatingMediaAliases(media);
+  if (media.media_type === "episode") {
+    const season = Number(media.season);
+    const episode = Number(media.episode);
+    if (!Number.isNaN(season) && !Number.isNaN(episode)) {
+      const title = String(media.show_title || "").trim().toLowerCase();
+      keys.push(`source-episode:${season}:${episode}:${title}`);
+    }
+  }
+  return keys;
+}
+
+export function createRatingSourceLookup(rows) {
+  const firstByKey = new Map();
+  // Extend the index only as far as a linear search would have read. A malformed
+  // later observation must not prevent a valid earlier match.
+  let cursor = 0;
+  return (media) => {
+    const keys = ratingSourceKeys(media);
+    let first = Infinity;
+    for (const key of keys) first = Math.min(first, firstByKey.get(key) ?? Infinity);
+    if (first !== Infinity) return rows[first];
+    while (cursor < rows.length) {
+      const row = rows[cursor];
+      const aliases = ratingSourceKeys(row.media || row);
+      for (const alias of aliases) {
+        if (!firstByKey.has(alias)) firstByKey.set(alias, cursor);
+      }
+      cursor++;
+      if (aliases.some((alias) => keys.includes(alias))) return row;
+    }
+    return null;
+  };
+}
+
 export function ratingMediaForStorage(media = {}) {
   const normalized = normalizePersonalRatingMedia(media);
   return {

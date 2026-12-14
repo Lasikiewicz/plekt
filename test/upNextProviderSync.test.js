@@ -784,6 +784,7 @@ function unwatchRaceFixture(t, seriesTmdb, { onPlayedWrite = null, onInventoryRe
   t.after(() => { globalThis.fetch = originalFetch; });
   return {
     calls,
+    episodes,
     host,
     run: (extra = {}) => refreshProviderRail({
       provider: "jellyfin",
@@ -796,6 +797,29 @@ function unwatchRaceFixture(t, seriesTmdb, { onPlayedWrite = null, onInventoryRe
     }),
   };
 }
+
+test("duplicate target versions are not treated as earlier episodes", async (t) => {
+  const { episodes, run } = unwatchRaceFixture(t, "rail-duplicate-target");
+  episodes.splice(1, 0, { ...episodes[1], Id: "rail-duplicate-target-e2-4k" });
+  const result = await run();
+  assert.equal(result.refreshed_count, 1);
+  assert.equal(result.failed_count, 0);
+});
+
+test("an unwatched copy of the predecessor still blocks a season boundary refresh", async (t) => {
+  const { episodes, run, calls } = unwatchRaceFixture(t, "rail-duplicate-predecessor");
+  episodes[0].IndexNumber = 13;
+  episodes[1].ParentIndexNumber = 2;
+  episodes[1].IndexNumber = 1;
+  episodes.splice(1, 0, { ...episodes[0], Id: "rail-duplicate-predecessor-e1-4k", UserData: { Played: false } });
+  const result = await run({ targets: [{ providerItemId: "rail-duplicate-predecessor-e2", item: {
+    media_type: "episode", title: "Unwatch Race - S02E01", show_title: "Unwatch Race",
+    season: 2, episode: 1, show_tmdb_id: "rail-duplicate-predecessor", position_ms: 0,
+  } }] });
+  assert.equal(result.refreshed_count, 0);
+  assert.match(result.results[0].reason, /immediately preceding episode is not watched/);
+  assert.equal(calls.some((call) => call.method === "POST"), false);
+});
 
 test("the native rail refresh never restamps a predecessor Plembfin has as unwatched", async (t) => {
   const { setPlaystateForMediaIdentitySync } = await import("../server/src/utils/dataRepo.js");

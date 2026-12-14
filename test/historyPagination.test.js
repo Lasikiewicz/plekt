@@ -5,6 +5,7 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plembfin-history-pagination-");
 
 const repo = await import("../server/src/utils/dataRepo.js");
+const { db } = await import("../server/src/db.js");
 
 async function insert(record) {
   const result = repo.insertWatchRecordSync(record);
@@ -49,4 +50,40 @@ test("flat history applies search before same-day collapsing", async () => {
 
   const rows = await repo.queryWatchHistory({ search: "plex", limit: 20, offset: 0, dedupe: false });
   assert.ok(rows.some((row) => row.id === matchingOlder));
+});
+
+test("cursor traversal keeps ties and legacy null dates stable and expires after a write", async () => {
+  const rows = [
+    ["test-tie-a", "2026-08-30T09:00:00.000Z"],
+    ["test-tie-b", "2026-08-30T09:00:00.000Z"],
+    ["test-tie-c", "2026-08-30T09:00:00.000Z"],
+    ["test-null-a", null],
+    ["test-null-b", null],
+  ];
+  const add = db.prepare("INSERT INTO watch_history(id, title, title_lower, media_type, watched_at, source) VALUES (?, ?, ?, 'movie', ?, 'plex')");
+  for (const [id, at] of rows) add.run(id, `Cursor fixture ${id}`, `cursor fixture ${id}`, at);
+
+  const params = { limit: 3, search: "cursor fixture", mediaType: "movie", dedupe: false };
+  const first = await repo.queryWatchHistory({ ...params, page: {} });
+  const behind = await repo.queryWatchHistory({ ...params, page: { version: first.version, after: first.after } });
+  const last = await repo.queryWatchHistory({ ...params, page: { version: behind.version, after: behind.after } });
+  assert.deepEqual([...first.history, ...behind.history, ...last.history].map(({ id }) => id), [
+    "test-tie-c", "test-tie-b", "test-tie-a", "test-null-b", "test-null-a",
+  ]);
+  assert.equal(last.hasMore, false);
+  db.prepare("UPDATE watch_history SET watched_at = ? WHERE id = ?").run("2026-08-31T09:00:00.000Z", "test-tie-a");
+  assert.deepEqual(await repo.queryWatchHistory({ ...params, page: { version: first.version, after: first.after } }), { restart: true });
+});
+
+test("cursor mode collapses each day across page boundaries and searches before choosing its winner", async () => {
+  const options = { limit: 2, search: "plex", dedupe: false, page: {} };
+  const flat = await repo.queryWatchHistory({ search: "plex", dedupe: false, limit: 50 });
+  const ids = [];
+  let page;
+  do {
+    page = await repo.queryWatchHistory(options);
+    ids.push(...page.history.map(({ id }) => id));
+    options.page = { version: page.version, after: page.after };
+  } while (page.hasMore);
+  assert.deepEqual([...ids].sort(), flat.map(({ id }) => id).sort());
 });

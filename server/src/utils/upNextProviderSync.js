@@ -728,16 +728,25 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
       continue;
     }
 
-    const earlier = ordered.slice(0, targetIndex);
-    const crossesSeasonBoundary = targetIndex > 0
-      && coordinate.season > ordered[targetIndex - 1].coordinate.season
+    // Multiple provider items can represent the same episode (for example,
+    // separate 1080p and 4K copies). They are not predecessors of each other.
+    // Keep every earlier copy in the watched checks so a conflicting copy
+    // never causes us to restamp an episode that the provider says is unwatched.
+    const targetCoordinate = ordered[targetIndex].coordinate;
+    const earlier = ordered.filter(({ coordinate: candidate }) => candidate.season < targetCoordinate.season
+      || (candidate.season === targetCoordinate.season && candidate.episode < targetCoordinate.episode));
+    const crossesSeasonBoundary = earlier.length > 0
+      && coordinate.season > earlier[earlier.length - 1].coordinate.season
       && coordinate.episode === 1;
     if (!crossesSeasonBoundary && earlier.some(({ episode }) => !providerItemPlayed(provider, episode) && providerEpisodeReleased(provider, episode))) {
       addSkipped(title, `An earlier released episode is still unwatched, so ${provider} cannot calculate this as Up Next.`);
       continue;
     }
     const predecessor = earlier[earlier.length - 1];
-    if (!predecessor || !providerItemPlayed(provider, predecessor.episode)) {
+    if (!predecessor || earlier.some(({ episode, coordinate: candidate }) =>
+      candidate.season === predecessor.coordinate.season
+      && candidate.episode === predecessor.coordinate.episode
+      && !providerItemPlayed(provider, episode))) {
       addSkipped(title, `The immediately preceding episode is not watched in ${provider}.`);
       continue;
     }
