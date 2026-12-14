@@ -1,14 +1,14 @@
 {
-  "version": "2.5.0.1.1",
-  "build": 1,
+  "version": "2.5.0.1.2",
+  "build": 2,
   "resetCommit": "8ea16382b2e0e93a476cd0cf93cc91454fa7061a",
-  "updatedAt": "2026-12-14T11:56:43.945Z",
+  "updatedAt": "2026-12-14T16:08:26.969Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-12-14T11:56:43.945Z",
-      "commit": "5c004cc166b96beff3e8d80d206554df2c032887",
-      "message": "Feature - Full sync wizard, unified sync activity, guided plex migration and faster sync and show pages",
+      "build": 2,
+      "date": "2026-12-14T16:08:26.969Z",
+      "commit": "d2d1a52b9c6f6cc235babf5fbf22a866258e57d0",
+      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages and verify and report Up Next rail consistency across media apps.",
       "author": "Lasikiewicz",
       "details": [
         "Full Sync scans Plex, Emby, Jellyfin and Silo libraries with checkpoints, stops on incomplete data and resumes after a restart",
@@ -37,7 +37,15 @@
         "Full Emby inventory scans retry a timed-out page with a smaller batch and stop instead of treating a partial inventory as complete",
         "Up Next, ratings sync, Simkl status and drop checks, Trakt rating sends, Library Force Sync, Full Sync grouping, initial sync matching and playlist sync run many times faster on large libraries",
         "The idle playlist scheduler does not read the whole watch history every five minutes",
-        "TV show pages open faster on repeat visits and still show watch changes immediately, and long shows without season posters build their episode list faster"
+        "TV show pages open faster on repeat visits and still show watch changes immediately, and long shows without season posters build their episode list faster",
+        "Preserve Silo watch sources and library progress timestamps in Full Sync scans and history lookups",
+        "Resolve duplicate media copies, guard partial or stale feeds, and skip redundant Jellyfin rewrites when the episode is already listed",
+        "Verify Plex, Emby, and Jellyfin Continue Watching / Next Up changes and Mirror hides against independent post-write rail readbacks",
+        "Report separate membership and display-order outcomes across Plex, Emby, Jellyfin, and Silo with eight reconciled reasons via GET /api/up-next/report, Up Next sync status, README, and in-app help"
+      ],
+      "messageFragments": [
+        "Feature - Full sync wizard, unified sync activity, guided plex migration and faster sync and show pages",
+        "Feature - Verify and report Up Next rail consistency across media apps"
       ]
     }
   ]

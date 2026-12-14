@@ -1,10 +1,10 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.1";
-import { state, elements } from "./state.js?v=2.5.0.1.1";
-import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.5.0.1.1";
-import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.5.0.1.1";
-import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.5.0.1.1";
-import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.5.0.1.1";
-import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.5.0.1.1";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.2";
+import { state, elements } from "./state.js?v=2.5.0.1.2";
+import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.5.0.1.2";
+import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.5.0.1.2";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.5.0.1.2";
+import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.5.0.1.2";
+import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.5.0.1.2";
 
 const REVIEW_POLL_MS = 30000;
 
