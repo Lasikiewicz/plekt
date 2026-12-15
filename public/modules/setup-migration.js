@@ -1,4 +1,4 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.5.0.2.0";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.6.0.0.0";
 
 const goals = {
   migrate: ["Move from Plex", "Start with Plex history. For a one-way move, set Plex to Send only and the new server to Receive only."],

@@ -3,7 +3,7 @@ title: Set up multi-user household sync
 description: Add household members from your connected servers, link their Plex, Emby, and Jellyfin accounts, and route webhooks without exposing admin plugins.
 category: Guides
 order: 4.55
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/settings-users.js
   - public/modules/user-setup-panel.js
@@ -29,7 +29,8 @@ while reusing shared artwork and metadata.
 
 **Add from server** is the main way to add additional users to your Plekt server. It is
 available to the install administrator in [Settings → Users](/docs/settings/users/) once you
-have connected Emby, Jellyfin, or [Tautulli](/docs/tautulli/) on your administrator account.
+have connected Emby, Jellyfin, [Silo](/docs/silo/), or [Tautulli](/docs/tautulli/) on your
+administrator account.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-users-add-from-server-dark.png"
@@ -40,9 +41,11 @@ have connected Emby, Jellyfin, or [Tautulli](/docs/tautulli/) on your administra
 
 1. Sign in as the install administrator and open [Settings → Users](/docs/settings/users/).
 2. Under **Add from server**, expand **Show people on your servers**.
-3. Tick the accounts you want to bring in under **Emby**, **Jellyfin**, and **Plex** (Tautulli):
+3. Tick the accounts you want to bring in under **Emby**, **Jellyfin**, **Plex** (Tautulli), and
+   **Silo**:
    - **Matching names share one row:** If a person uses the same username across Emby, Jellyfin,
-     and Plex, Plekt groups them onto a single row with one tick box per server.
+     and Plex, Plekt groups them onto a single row with one tick box per server. Silo profiles
+     always have their own row and show their account label.
    - **Different names across servers:** If the same person has different usernames on two
      servers, tick both rows and type the exact same **Plekt username** in both text fields.
      Plekt combines them into one user with every selected link.
@@ -66,14 +69,14 @@ have connected Emby, Jellyfin, or [Tautulli](/docs/tautulli/) on your administra
 ### What happens after you add users from a server
 
 - **Backup and one-time history import:** Plekt automatically backs up each new user and runs a
-  one-time import of their watched history from linked Emby or Jellyfin accounts and from
+  one-time import of their watched history from linked Emby, Jellyfin, or Silo accounts and from
   Tautulli for Plex. Nothing is pushed out to Trakt, Simkl, or other servers during this import.
 - **No password yet:** Users added from a server start with a **No password yet** badge and
   cannot sign in until you use **Set password** on their card. You can leave them without a
   Plekt login and manage their instance yourself at any time using **Open**.
 - **Linking existing Plekt users:** If someone already has a Plekt user, expand their card and
-  choose **Link Emby**, **Link Jellyfin**, or **Link Plex** under **Links**. Linking Emby or
-  Jellyfin runs the same backup and one-time history import.
+  choose **Link Emby**, **Link Jellyfin**, **Link Silo**, or **Link Plex** under **Links**. Linking
+  Emby, Jellyfin, or Silo runs the same backup and one-time history import.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-users-card-links-dark.png"
@@ -81,6 +84,17 @@ have connected Emby, Jellyfin, or [Tautulli](/docs/tautulli/) on your administra
   alt="Expanded Plekt user card showing history import status and linked Emby, Jellyfin, and Plex accounts under Links"
   caption="After adding a user, expand their card to check history import progress, manage Links (Emby, Jellyfin, and Link Plex), set a password, or open their instance."
 />
+
+## Link a Silo profile
+
+Each Silo profile is a separate person's history, so link them one at a time:
+
+1. Expand the user's card and choose **Link Silo** under **Links**.
+2. Choose the person's profile in the list. An account label shows which Silo account it belongs to.
+3. Enter that profile's **Profile API key** and select the link.
+
+Each linked profile keeps its own credentials, watch history, and library selections. Keep the
+key private. For the connection itself, see [Silo](/docs/silo/).
 
 ## Plex account compatibility
 

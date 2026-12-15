@@ -3,7 +3,7 @@ title: Up Next
 description: One queue of resume cards and next episodes, pushed to the Plex, Emby, and Jellyfin rails.
 category: Features
 order: 3.2
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/up-next.js
   - public/modules/dropped-titles.js
@@ -33,6 +33,7 @@ progress lives here; it is not a separate history rail.
 | Plex | Continue Watching | Plekt hides the matching item. | Plex lists the next episode with no position, so it appears as a next-up card. |
 | Emby | Continue Watching (Resume) | Plekt hides the matching item. | |
 | Jellyfin | Next Up | Not possible. | Next Up holds one episode per show and no movies. Plekt keeps its own queue authoritative while Jellyfin catches up. |
+| Silo | Continue Watching (Silo calculates it) | Plekt clears the resume position on Silo. | Silo orders and filters its own rail, so Plekt does not reorder or hide items there. Order differences are reported in the sync tooltip. |
 | Trakt, Simkl | Not applicable | Not applicable | They are not part of the queue. |
 
 **Why it differs.** These rails are calculated by each app, so Plekt cannot hand an app an
@@ -64,8 +65,9 @@ mode for Plex or Emby also hides dismissed, dropped, finished, and superseded it
 - When your latest play is behind the furthest episode you have watched, the episode after it gets
   its own card beside the show's ordinary next episode. See [Rewatch tracking](/docs/rewatch-tracking/).
 
-Each card shows the episode name, its season and episode code, and **Watch now** links that open
-a matching item in Plex, Emby, or Jellyfin when a connected server can provide one. A cached local
+Each card shows the episode name, its season and episode code, icon-only **App Used** (or **Apps
+Used**) badges with the app name in a tooltip, and **Watch now** links that open a matching item
+in Plex, Emby, Jellyfin, or Silo when a connected server can provide one. A cached local
 resume card stays useful without a provider connection.
 
 For a show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), the
@@ -102,6 +104,11 @@ controls the same saved setting.
 The [Works on](#works-on) table shows the rail each app uses. For a ready episode, Plekt checks that it is unwatched, released, and follows a fully watched run.
 It then refreshes the app's calculated rail from the watched episode just before it. Genuine
 part-watches in an app are never overwritten.
+
+After each write, Plekt reads the app's rail back and checks it independently. The sync tooltip
+reports episode membership and display order separately, with an outcome for each check such as
+**Matched**, **Corrected**, **Unsupported**, or **Unverified**. A refresh that could not be read
+back is reported as unverified rather than assumed to have worked.
 
 By default (outside Mirror mode), the push only adds. An item that an app lists but Plekt's queue
 does not is left in place and reported as an app-only item. An item leaves an app's rail only when

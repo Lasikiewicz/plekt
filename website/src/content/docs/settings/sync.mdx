@@ -3,7 +3,7 @@ title: Sync
 description: Tune synchronization, run controlled repair tools, and review delivery history.
 category: Settings
 order: 5.6
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -87,6 +87,9 @@ Dashboard is closed. Use the Dashboard's **Sync Up Next** action when you need a
 push instead of waiting for the background worker. Turn the toggle off when those provider lists
 should remain unchanged; Plekt's own Up Next view remains available.
 
+After each push, Plekt reads the Plex, Emby, and Jellyfin rail back and reports episode
+membership and display order separately in the dashboard sync tooltip.
+
 Provider feed failures retain the last successful observation and do not clear the local queue.
 For the target mapping and native-rail behavior, see [Dashboard → Up Next](/docs/dashboard/#up-next).
 The dashboard's Now Playing and Up Next options cog changes this same saved toggle.
@@ -155,6 +158,30 @@ Use these actions deliberately and keep a current backup before library-wide ope
 Checks recent watched items for missing or incomplete local records and repairs data that can be
 resolved safely.
 
+### Full Sync
+
+Full Sync is a resumable wizard that compares the libraries you select across your media servers.
+Open it under **Sync tools → Full Sync**. It has six steps:
+
+- **Scope** chooses the servers, libraries, and an optional Plekt backup.
+- **Scan** reads each selected server. Servers are scanned in parallel, one library at a time per
+  server.
+- **Pull in** imports watched items that Plekt lacks and locks in match fixes.
+- **Review** decides Manual Watch review items and approves, holds, or rejects each server write.
+- **Push out** writes only the approved changes to your servers.
+- **Summary** lists the outcomes and next steps for anything skipped or failed.
+
+Decisions are made on Pull in and Review, so Push out has nothing new to decide. A completed run
+can be reopened at Review to resolve remaining issues, and earlier decisions are kept. Active runs
+survive restarts and can be resumed from the left menu. Trakt and Simkl are not written by Full
+Sync in this release.
+
+### Legacy Force Sync
+
+The **Legacy Force Sync** card runs a deliberate library-wide sync with live progress. Its two
+actions are **Set Plekt as Source of Truth** and **Import Watched Status**, described below. Stop or
+reset cancels a run, or clears a stale lock after a restart.
+
 ### Set Plekt as Source of Truth
 
 Pushes the local canonical watched state and resume positions to one selected server or all
@@ -168,11 +195,16 @@ not send changes out or remove remote state. For a show using a non-Aired
 [episode order](/docs/tv-shows/media-page/#episode-order), Plekt verifies episode identity
 before saving so differently ordered media-server episodes remain distinct.
 
+### Advanced merge or overwrite
+
+Combines histories or replaces watched states in Plekt or on one server. Replacing watched states
+can mark existing watches as unwatched, so check your backup and the direction before you confirm.
+
 ## Sync history
 
 Sync History lists recent operations with their source, destination, outcome, and reason. Use it
 to confirm that a manual action or webhook reached every intended destination. For delivery
-issues and Cross-Platform Match Issues, open [Sync Activity](/docs/sync-tools/); use
+issues and Check title matches, open [Sync Activity](/docs/sync-tools/); use
 [Logs](/docs/settings/logs/) for the lower-level request detail.
 
 ## Recovery after an interrupted restore

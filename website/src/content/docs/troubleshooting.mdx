@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Start with the symptom, confirm the source of truth, and take the smallest safe action.
 category: Guides
 order: 7
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - docs/troubleshooting.md
   - docs/webhooks.md
@@ -431,7 +431,7 @@ Some skips and holds are deliberate:
   episode marked **No match**, and replay the watch.
 - **Trakt accepted only part of a batch.** The items Trakt took stay marked as delivered, and
   only the rejected ones show a Trakt `not_found` result to repair with
-  [Fix show match & retry all](/docs/sync-tools/#trakt-show-match-repair). If Trakt's rejection
+  [Fix show match & retry (N)](/docs/sync-tools/#trakt-show-match-repair). If Trakt's rejection
   cannot be matched to a specific item, no item in that batch is marked delivered, so nothing
   is hidden as a success.
 
@@ -512,7 +512,7 @@ See [Webhook secret](/docs/settings/media-servers/#webhook-secret) and the provi
 A second writer can reapply older state after Plekt has already corrected it.
 
 For an episode-level Trakt `not_found` result, open the show group in Sync Activity and use
-[Fix show match & retry all](/docs/sync-tools/#trakt-show-match-repair). If the show is not
+[Fix show match & retry (N)](/docs/sync-tools/#trakt-show-match-repair). If the show is not
 available in Trakt, dismiss the Trakt error instead of retrying the same unresolved match.
 
 Read [Trakt setup](/docs/trakt/) for the intended ownership model.

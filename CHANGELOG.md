@@ -4,6 +4,87 @@ Release history for Plekt. This file covers published releases on `main` only -
 for the current pre-release build on `alpha` or `develop`, open **Settings → About**
 in a running instance, which lists that channel's build history separately.
 
+## v2.6.0 - 15 December 2026
+
+Silo support, a rebuilt Full Sync wizard with separate Pull in and Review steps, a new Up Next sync details dialog, and faster Sync Activity and show pages.
+
+[Plekt.net](https://plekt.net) · [Discord](https://discord.gg/7ZmEGKcRC5) · [Reddit](https://www.reddit.com/r/plekt/) · [GitHub](https://github.com/Lasikiewicz/plekt)
+
+### New Features
+
+#### Settings
+
+- Add an active Initial Watch-State Sync status banner with live logs and cancellation on Settings -> Media servers that persists across navigation and reloads
+
+#### Sync & connection recovery
+
+- Connect Silo with profile or account keys, choose monitored libraries, and preview and import watch history with review and backups.
+- Sync Silo movie and episode watches, unwatches and resume progress, recover missed playback, and show scoped sessions in Now Playing.
+- Configure timestamped Silo writeback, verify delivery, and protect newer visible state from stale writes.
+- Deliver Silo watches to trackers using the originating connection and monitored libraries.
+- Repair Silo watch state with title, season and full-library Force Sync, and run initial outward sync after a reviewed setup import.
+
+### Tweaks
+
+#### Up Next & watch-state
+
+- Full Sync push out gives each server the watched state it is missing on every copy, with readback, no echo back through webhooks, and a recheck of local watch state after each destination is read so concurrent unwatches cannot send stale updates
+- Up Next rail changes are verified against independent post-write readbacks on Plex, Emby and Jellyfin, and membership and display-order outcomes are reported separately across Plex, Emby, Jellyfin and Silo with eight reconciled reasons in Up Next sync status and help
+- The "Synced …" text beside Up Next is now its own button that opens a sync details dialog; the sync icon still pushes the queue
+- Up Next push reports list skipped or failed episode refreshes, and hovering the status text still shows the breakdown as a tooltip
+- Prevent closing the Initial Watch-State Sync modal from starting an orphaned sync after dismissal, and keep the modal open with its live progress terminal when confirmed
+- Show descriptive Initial Watch-State Sync progress text (such as "Sending Plekt watch state to Silo") and a View on Media Servers link in Sync Activity's Currently syncing panel
+- Keep library-held sync retries from repeatedly refreshing Up Next and interrupting provider sync.
+
+#### Manual Watch review
+
+- Manual Watch review groups episode-order conflicts for one show into one collapsed card, and Plekt-only personal-media episode-order rows can be dismissed
+- Remove blocked Manual Watch reviews individually or in bulk without changing watch state.
+
+#### Sync & connection recovery
+
+- Full Sync scans Plex, Emby, Jellyfin and Silo libraries with checkpoints, scanning selected servers in parallel while libraries stay sequential within each server, then stops on incomplete data and resumes after a restart
+- Full Sync Pull in (Step 3) and Review (Step 4) are separate steps: Pull in imports server watches Plekt lacks without re-sending them to trackers and lets you fix matches, then continues directly to Review once every item is handled; Review decides conflicts and approves each server write, including the writes Push out will make, and Push out applies only the approved ones
+- Full Sync unwatch conflicts and uncertain matches are queued to Manual Review, where reject marks that server unwatched
+- The Full Sync summary lists what was written and skipped with a plain fix for each issue, and completed runs can be reopened at Review to resolve remaining issues without losing earlier decisions
+- Full Sync help, step and Review wording, Fix Match cards, Push out status and Summary recovery actions are clarified, with documentation updated for the six-step wizard while tracker delivery stays disabled
+- Hide Sync Tools helper cards during fullscreen Full Sync, style Open Sync Activity as a button, and refresh run state when opening Summary
+- Identity repair, the history page, media detail pages and Silo scan pacing are updated for Full Sync
+- Preserve Silo watch sources and library progress timestamps in Full Sync scans and history lookups
+- Full Emby inventory scans retry a timed-out page in smaller batches and stop instead of treating a partial inventory as complete; per-request timeout overrides apply to Silo and provider scans
+- Unwatching in Plekt records the unwatch as manual, so a later Plex threshold playback does not re-watch it; only a completed live session does
+- Sync Activity is one page: a status bar, a Background checks strip, grouped Needs attention cards and a Recent activity feed with plain-English labels, inline Retry and a per-title log download
+- Sync Activity statuses, destination results, item labels and counts show a small coloured dot with plain text instead of pills, matching Settings
+- Held watch updates show why each title is held and when it is next checked
+- Ordinary unsent Simkl updates can return to the queue after a complete read confirms absence. Inconclusive reads stay on hold
+- Held Simkl updates that were sent and still do not appear on Simkl are cancelled after 7 days without sending anything, and local history is kept
+- Extra unsent Simkl duplicate copies are cleared automatically, and any remaining ones offer Clear extra copies with a confirmation
+- Verify held Simkl updates only after a complete unfiltered read, pause queued writes when their local watch record disappears, and verify stranded wizard holds by read-only receipts without automatic resending
+- Resume positions use the newest position when servers disagree
+- Initial sync rechecks missing watches and reports held titles without removing existing history
+- Setup lets you choose editable history sources without changing ongoing sync roles, review each destination, exclude blocked servers and preview missing watches when adding a server later
+- Uncertain writes are rechecked, interrupted household imports recover, and unverified episode matches are held
+- Silo dates are reported only when confirmed, and duplicate Plex personal media watches are prevented
+- Signing back into an existing server does not repeat the initial transfer offer; merge and overwrite modes live under Sync tools, Advanced merge or overwrite
+- Initial sync results show destination counts and next steps for held titles, and changing exclusions during setup stops a waiting transfer until Continue is pressed
+- Large libraries use less repeated work when grouping Full Sync items and planning updates
+- The idle playlist scheduler does not read the whole watch history every five minutes
+- TV show pages open faster on repeat visits and still show watch changes immediately, and long shows without season posters build their episode list faster
+- Resolve duplicate media copies, guard partial or stale feeds, and skip redundant Jellyfin rewrites when the episode is already listed
+- Block Plex match ID writes when target IDs change, copies conflict, approvals expire, or a match lacks approved IDs, and require fresh migration review after legacy Plex credential changes
+- Search Plex match candidates using picked identity titles/years, IMDb/TMDB queries, and movie ID rules without requiring optional TVDB IDs, and poll briefly after writing IDs for asynchronous match updates
+- The sync details dialog gives a short summary of the last run and says what to check when an app could not be reached, groups items that need attention by cause with the fix in one sentence and the affected shows as posters (click one to open it on Plekt), counts items that are already fine in one line, and shows custom order problems and recent Mirror hides only when there are any
+- Link household profiles with separate credentials, history and library selections.
+- Sync confirmed Continue Watching removals and newer playback across connected servers while preserving watch history and retrying failed destinations.
+- Show compact provider badges and tooltips on dashboard cards, and exclude Silo from Seerr availability checks.
+- Update Undici to address published security vulnerabilities.
+- Layer confirmation dialogs above settings modals and prevent underlying modals from stealing Escape or Tab while a confirmation prompt is open
+- Open titles from icon-only Watch Now links, including Silo, and choose between matching servers.
+- Keep empty seasons legible and clarify sync activity status and media types.
+- Dismiss current sync issues while retaining local history and audit records.
+- Refresh website descriptions and integration icons.
+- Load server picker icons reliably.
+
 ## v2.5.0 - 5 December 2026
 
 Plekt goes multi-server and multi-user: connect several Plex, Emby and Jellyfin servers, including ones shared with you, and give everyone in your household their own watch history, servers and backups.

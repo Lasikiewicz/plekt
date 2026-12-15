@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.2.0";
-import { state } from "./state.js?v=2.5.0.2.0";
-import { listConfiguredConnections } from "./server-disambiguation.js?v=2.5.0.2.0";
-import { escapeHtml, isDemoMode } from "./utils.js?v=2.5.0.2.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.0";
+import { listConfiguredConnections } from "./server-disambiguation.js?v=2.6.0.0.0";
+import { escapeHtml, isDemoMode } from "./utils.js?v=2.6.0.0.0";
 
 const VISIBLE_STATUSES = new Set(["waiting", "planning", "running", "waiting_quota", "interrupted", "partial", "failed"]);
 const ACTIVE_STATUSES = new Set(["waiting", "planning", "running", "waiting_quota"]);
@@ -233,7 +233,7 @@ export function openInitialSyncDialog(force = false) {
 }
 
 async function openTransfer(connectionId, addOnly = true) {
-  const { loadRouteModule } = await import("./route-modules.js?v=2.5.0.2.0");
+  const { loadRouteModule } = await import("./route-modules.js?v=2.6.0.0.0");
   const mod = await loadRouteModule("server-initial-sync");
   const list = listConfiguredConnections(state.savedConfig).filter(c => !connectionId || c.connectionId === connectionId);
   if (!list.length) {

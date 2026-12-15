@@ -100,8 +100,8 @@
       ],
       "sizes": {
         "dark": {
-          "height": 950,
-          "width": 1396
+          "width": 1440,
+          "height": 683
         },
         "light": {
           "height": 950,
@@ -232,12 +232,12 @@
       ],
       "sizes": {
         "dark": {
-          "width": 1247,
-          "height": 232
+          "width": 1221,
+          "height": 177
         },
         "light": {
-          "width": 1247,
-          "height": 232
+          "width": 1221,
+          "height": 177
         }
       },
       "steps": [
@@ -1019,12 +1019,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 682,
-          "width": 1231
+          "width": 1190,
+          "height": 683
         },
         "light": {
-          "height": 682,
-          "width": 1231
+          "width": 1190,
+          "height": 683
         }
       }
     },
@@ -1217,12 +1217,12 @@
       ],
       "sizes": {
         "dark": {
-          "width": 609,
-          "height": 62
+          "width": 754,
+          "height": 66
         },
         "light": {
-          "width": 609,
-          "height": 62
+          "width": 754,
+          "height": 66
         }
       }
     },
@@ -2294,12 +2294,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 785,
-          "width": 1196
+          "width": 1190,
+          "height": 683
         },
         "light": {
-          "height": 785,
-          "width": 1196
+          "width": 1190,
+          "height": 683
         }
       },
       "viewport": {
@@ -2488,12 +2488,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 323,
-          "width": 733
+          "width": 717,
+          "height": 309
         },
         "light": {
-          "height": 323,
-          "width": 733
+          "width": 717,
+          "height": 309
         }
       }
     },
@@ -3048,12 +3048,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 287,
-          "width": 1231
+          "width": 1190,
+          "height": 620
         },
         "light": {
-          "height": 287,
-          "width": 1231
+          "width": 1190,
+          "height": 620
         }
       }
     },
@@ -3668,12 +3668,12 @@
       ],
       "sizes": {
         "dark": {
-          "width": 1196,
-          "height": 957
+          "width": 1151,
+          "height": 1026
         },
         "light": {
-          "width": 1196,
-          "height": 957
+          "width": 1151,
+          "height": 1026
         }
       },
       "viewport": {
@@ -3721,12 +3721,12 @@
       ],
       "sizes": {
         "dark": {
-          "height": 498,
-          "width": 711
+          "width": 686,
+          "height": 437
         },
         "light": {
-          "height": 498,
-          "width": 711
+          "width": 686,
+          "height": 437
         }
       },
       "viewport": {

@@ -3,7 +3,7 @@ title: Sync Activity and tools
 description: Read grouped per-destination results, retry safely, run repairs, and understand match reports.
 category: Sync and maintain
 order: 8
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/index.html
   - public/modules/sync-activity.js
@@ -48,13 +48,15 @@ An activity row can identify:
 - the reason a destination was skipped or failed; and
 - a retry or log action when one is available.
 
-The list header shows how many media groups are loaded and how many have issues on the current
-page. Select **Issues only** to show only groups with issues, and **Show all activity** to
-restore the full page. Search and filtering do not delete or hide the underlying history.
+Sync Activity is one page: a status bar, a **Background checks** strip, **Needs attention** cards,
+and a **Recent activity** feed with one newest-first row per movie or show. The list header shows
+how many media groups are loaded and how many have issues on the current page. Select **Failed
+only** to show only groups with issues, and **Show all** to restore the full page. Search and
+filtering do not delete or hide the underlying history.
 
 Open a group to load its current activity inline. The expanded group shows the newest current
 result for each movie or episode, resume checkpoints, and target results, newest first, with
-**Failed audit history** and **Load older failed audit records** for older failed sync attempts.
+**Load older updates** for earlier sync attempts.
 Expected missing-library and unconfigured-target
 skips remain separate from real failures. Sync Activity retains every row, retry, and dismissal
 while trimming recognized raw request and response bodies after 90 days (configurable under
@@ -78,7 +80,7 @@ Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) and
 A **skipped** result usually means there was no matching item, the destination was not
 configured, or the item was outside the operation scope.
 
-Check **Cross-Platform Match Issues** in [Sync Activity](#sync-issues-and-match-report) (`/sync-activity`).
+Check the **Check title matches** card in [Sync Activity](#sync-issues-and-match-report) (`/sync-activity`).
 
 A **failed** result means the request or provider operation did not complete. Retry and dismiss
 actions keep their public failure response generic; use the current result and
@@ -97,12 +99,11 @@ Use a row-level retry after correcting the specific cause:
 2. Find the newest row for the title.
 3. Expand or open the row and read the destination reason.
 4. Correct the match, connection, or provider setting named by that reason.
-5. Choose **Retry failed…** or the available item retry. The popup displays the watch action,
-   affected apps, and their recorded errors before retrying, then stays open to show the outcome
-   and any updated app errors. **Retry failed…** covers media servers, Trakt, and Simkl (including
-   Simkl updates that were never sent because the watch arrived without IDs), and only offers
-   retry for apps that can be retried; a refused retry displays the server's specific reason.
-   For a Trakt `not_found` result, use the show-match repair described below.
+5. Choose **Retry** on the item, or **Retry all (N)** for its title group. The confirmation names
+   the failed updates that will be retried. **Retry** covers media servers (including Silo), Trakt,
+   and Simkl (including Simkl updates that were never sent because the watch arrived without IDs),
+   and only offers retry for apps that can be retried; a refused retry displays the server's
+   specific reason. For a Trakt `not_found` result, use the show-match repair described below.
 6. Confirm that the result updates in place and shows success or a useful reason.
 
 Retrying is safe because duplicate delivery is protected by the event and media identity. A
@@ -126,14 +127,14 @@ resolved group can leave the failed count without creating a stale duplicate row
 ## Watch updates on hold
 
 When an outbound Trakt or Simkl watch update cannot be confirmed immediately, Sync Activity
-groups it in the **Watch updates on hold** panel by movie or show rather than resending blindly
-and risking duplicates.
+groups it in the **Watch updates needing review** card by movie or show rather than resending
+blindly and risking duplicates.
 
 - **Automatic 6-hour verification:** Plekt checks both Trakt and Simkl in the background every 6
   hours (including a read-only Simkl history delta check for episodes Simkl filed into a
   secondary watch-through record) and clears confirmed watches automatically.
-- **Check watch status:** runs that verification check immediately.
-- **Cancel selected updates:** closes the selected holds in Plekt while keeping your local and
+- **Check on trackers now:** runs that verification check immediately.
+- **Cancel selected:** closes the selected holds in Plekt while keeping your local and
   tracker watch history untouched.
 
 ### Review Simkl updates
@@ -171,13 +172,13 @@ is repaired or deliberately skipped.
 ### Trakt show-match repair
 
 When an episode's Trakt result is `not_found`, the saved show identity may no longer resolve in
-Trakt. Open the affected show group and choose **Fix show match & retry all**. Plekt repairs
+Trakt. Open the affected show group and choose **Fix show match & retry (N)**, where N is the number of results in the group. Plekt repairs
 the show identity, rematches every stored episode, warms the corrected TV metadata and posters,
 and retries the current failed entries. The individual **Fix show match** action is available
 when only one result needs attention.
 
-If Trakt does not contain the show, choose **Dismiss Trakt errors** for the group or
-**Dismiss Trakt error** for one item. This intentionally skips only the Trakt target; it does not
+If Trakt does not contain the show, choose **Ignore on Trakt (N)** for the group or
+**Ignore on Trakt** for one item. This intentionally skips only the Trakt target; it does not
 delete local watch history or suppress delivery to other configured destinations. Older audit
 events are preserved, while retry actions operate only on the newest unresolved targets.
 
@@ -201,9 +202,17 @@ Revisits recent watch records and attempts to repair incomplete delivery or matc
 
 Use this for a small recent problem before starting a library-wide operation.
 
+### Full Sync
+
+Full Sync is the resumable, reviewed wizard for comparing the libraries you select across your
+servers. Open it under **Sync tools → Full Sync**. Decisions are made on Pull in and Review, and
+Push out sends only the writes you approved. Full Sync does not write to Trakt or Simkl. See
+[Settings → Sync](/docs/settings/sync/#full-sync) for its six steps.
+
 ### Force Sync
 
-Force Sync has two deliberate directions:
+The title-level **Force Sync** on a media page and the **Legacy Force Sync** card in Sync tools
+share two deliberate directions:
 
 - **Set Plekt as Source of Truth** replays local watched and resume state to one selected
   destination or all destinations, overwriting the selected destination's state.
@@ -235,12 +244,12 @@ If an Emby or Jellyfin import left watches on an episode's own IDs instead of it
 <ScreenshotFigure
   darkSrc="/assets/app-captures/sync-activity-issues-focused-dark.png"
   lightSrc="/assets/app-captures/sync-activity-issues-focused-light.png"
-  alt="Plekt Sync Activity showing current sync issues, failed groups, and the Issues only filter"
-  caption="Issues only filters Sync Activity to current problems and shows the issue and media-group counts beside the failed groups."
+  alt="Plekt Sync Activity showing current sync issues, failed groups, and the Failed only filter"
+  caption="Failed only filters Sync Activity to current problems and shows the issue and media-group counts beside the failed groups."
 />
 
-Open **Sync Activity** (`/sync-activity`) and review **Cross-Platform Match Issues** in the
-attention panel at the top of the page. Expected missing-library items remain skips and are not
+Open **Sync Activity** (`/sync-activity`) and review the **Check title matches** card in the
+**Needs attention** area at the top of the page. Expected missing-library items remain skips and are not
 treated as broken identity matches.
 
 Cross-platform match issues separate two different cases:
@@ -250,10 +259,10 @@ Cross-platform match issues separate two different cases:
 
 Resolve listed items like this:
 
-1. Review each item in **Cross-Platform Match Issues**.
+1. Review each item in **Check title matches**.
 2. Choose **Fix match** on an item when an identity choice is required, and complete the
    title-level [Fix Match](/docs/media-details/#fix-match) flow.
-3. Choose **Remove** on an item to keep its local history while stopping Plekt from reporting
+3. Choose **Dismiss** on an item to keep its local history while stopping Plekt from reporting
    that unresolved match.
 4. Inspect the updated status in **Sync Activity**.
 

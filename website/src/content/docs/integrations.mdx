@@ -3,7 +3,7 @@ title: Integrations
 description: Connect media servers, Trakt, Tautulli, Seerr, and metadata providers with the right expectations.
 category: Connect services
 order: 4
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - docs/plex.md
   - docs/emby.md
@@ -51,6 +51,7 @@ Add the other services once the first connection is healthy.
 - [Plex](/docs/plex/)
 - [Emby](/docs/emby/)
 - [Jellyfin](/docs/jellyfin/)
+- [Silo](/docs/silo/)
 - [Trakt](/docs/trakt/) and the [Plex and Trakt sync walkthrough](/docs/sync-plex-with-trakt/)
 - [Simkl](/docs/simkl/)
 - [Tautulli](/docs/tautulli/)
@@ -70,6 +71,7 @@ Add the other services once the first connection is healthy.
 | Plex | Library state, playback, watch history, resume progress, artwork context, and playlists | Built-in WebSocket notification channel and scheduled checks, including for servers shared with you |
 | Emby | Library state, playback, watch history, resume progress, and playlists | Plekt Emby plugin (beta) or Webhooks, plus polling; shared servers use the owner's plugin feed or polling |
 | Jellyfin | Library state, playback, watch history, resume progress, and playlists | Plekt plugin or Webhooks plugin, plus polling; shared servers use the owner's plugin feed or polling |
+| Silo | Watch history, unwatch and resume progress for one chosen profile, and Now Playing sessions | Polling of the profile; an inbound plugin is optional. Watch writeback uses a webhook you copy from Silo. See [Silo](/docs/silo/). |
 
 You can connect several servers of each app, including servers friends share with you; Plekt keeps
 one watch history across them. Each server's [plugin or webhook](/docs/settings/media-servers/#plugin-and-webhook)

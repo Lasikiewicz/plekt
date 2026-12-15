@@ -4,7 +4,7 @@ seoTitle: "Plex Watch History Sync (No Plex Pass Needed)"
 description: Connect Plex to sync watched status and resume progress across media servers, with Trakt and Simkl history sync. No Plex Pass required.
 category: Connect services
 order: 4.1
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - docs/plex.md
   - docs/webhooks.md
@@ -32,6 +32,9 @@ every 5 minutes while idle and every 10 seconds once playback is detected.
 Manual watched or unwatched changes made in Plex Web also use this notification connection;
 background checks reconcile missed changes, including a cleared resume position.
 
+Unwatching a title in Plekt is recorded as a manual unwatch. A later Plex playback that passes
+the watched threshold does not mark it watched again; only a completed live session does.
+
 Each Plekt user should connect their own Plex account. Account sign-in refuses a Plex account
 that is already connected to another Plekt user, so watch histories stay separate. When an
 added user plays on a Plex server another Plekt user owns, Now Playing uses the owner's
@@ -57,6 +60,11 @@ In Plex, turn off **Refresh library metadata periodically**.
 
 During a rematch, Plex can reset watched state, and Plekt would otherwise treat that reset
 as a real unwatch.
+
+[Full Sync](/docs/settings/sync/#full-sync) can send Plex unwatch conflicts and uncertain
+matches to [Manual Watch review](/docs/manual-watch-review/). Rejecting one there marks that
+Plex item unwatched. Fix Match IDs are written to Plex at Push out. Plekt holds a write instead
+of sending it when the target IDs have changed, copies conflict, or the approval has expired.
 
 Configure the connection and choose which movie and TV libraries Plekt monitors in
 [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries). Newly selected

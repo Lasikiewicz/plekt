@@ -3,7 +3,7 @@ title: Fix episode ordering and show matches
 description: Match DVD, absolute, or TVDB alternate episode orders across servers, resolve mismatched shows without duplicating plays, and review manual watches in bulk.
 category: Guides
 order: 4.65
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/episode-order.js
   - public/modules/edit-dialogs.js
@@ -59,6 +59,9 @@ Open the affected movie or show page and select **Options → Fix Match**:
   Trakt/TMDB split-identity controls are available in the same dialog when needed.
 - Plekt updates existing watch history and playstate records **in place** inside a single
   database transaction, so past plays are preserved rather than duplicated.
+- When Plekt writes a Plex match ID, it blocks the write if the target IDs have changed, copies
+  conflict, an approval has expired, or the match has no approved IDs. It does not apply the
+  write in those cases.
 
 ## Review manual watches and Match Reports in bulk
 
@@ -69,6 +72,9 @@ Open the affected movie or show page and select **Options → Fix Match**:
     per batch), then apply **Set selected dates**, **Confirm selected**, or
     **Dismiss selected**.
   - For episode-order conflicts, choose **Review episode identity → Confirm and repair**.
-- **Cross-Platform Match Issues:** Open [Sync Activity](/docs/sync-tools/) (`/sync-activity`)
-  to check **Cross-Platform Match Issues** attention cards for unmatched titles, and use inline
-  **Review Simkl updates** on skipped show groups for pending Simkl review items.
+    Conflicts for one show appear as a single collapsed card. Plekt-only personal-media
+    episode-order rows can be dismissed.
+- **Check title matches:** Open [Sync Activity](/docs/sync-tools/) (`/sync-activity`) and check
+  the **Check title matches** card for unmatched titles. Each item offers **Fix match** and
+  **Dismiss**. Use inline **Review Simkl updates** on skipped show groups for pending Simkl
+  review items.

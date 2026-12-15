@@ -1,9 +1,9 @@
 ---
 title: Now Playing
-description: See live sessions from Plex, Emby, and Jellyfin, with source, position, and progress.
+description: See live sessions from Plex, Emby, Jellyfin, and Silo, with source, position, and progress.
 category: Features
 order: 3.1
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/dashboard.js
   - public/modules/up-next.js
@@ -30,6 +30,7 @@ Now Playing is session information, not completed watch history. It sits at the 
 | Plex | Yes | Sessions arrive through Plex's notification connection and a session check. A user added to a Plex server that another Plekt user owns appears through the owner's connected account. |
 | Emby | Yes, after setup | Needs the Plekt plugin or a webhook. See [Emby](/docs/emby/). |
 | Jellyfin | Yes, after setup | Needs the Plekt plugin or a webhook. See [Jellyfin](/docs/jellyfin/). |
+| Silo | Yes, after setup | Needs a monitoring key on the Silo connection, and sessions follow that profile's monitored libraries. Household sessions depend on Silo granting that key access. See [Silo](/docs/silo/). |
 | Trakt, Simkl | Not applicable | They record history, not live playback. |
 
 **Why it differs.** Each media server reports playback in its own way. Plex's own webhooks only

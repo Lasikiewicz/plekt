@@ -4,7 +4,7 @@ seoTitle: "Sync Plex, Jellyfin & Emby with Simkl"
 description: Import and sync watch history and ratings between Simkl and Plex, Jellyfin or Emby. No Plex Pass required.
 category: Connect services
 order: 4.5
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/help-content.js
 screenshots: []
@@ -20,3 +20,8 @@ checks run on demand and after media-server events. Optional rating sync and two
 title sync (shows and movies) also support Simkl. Held Simkl updates are verified automatically
 every 6 hours in [Sync Activity](/docs/sync-tools/#watch-updates-on-hold), and alternate-order
 shows skipped for Simkl can be reviewed episode by episode using **Review Simkl updates**.
+
+A held Simkl update that Simkl does not show is sent again in one bulk batch only after a full,
+unfiltered Simkl read confirms it is missing. If that read fails, the update stays held. An update
+that was sent but still does not appear on Simkl is cancelled after 7 days of rechecks without
+sending it again, and your local watch history is kept.

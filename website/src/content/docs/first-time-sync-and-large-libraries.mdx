@@ -3,7 +3,7 @@ title: First-time sync and large libraries
 description: Know what to configure before your first import, how large libraries page and time out, and how to confirm progress without interrupting sync.
 category: Guides
 order: 4.52
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/onboarding.js
   - public/modules/library-monitoring.js
@@ -14,7 +14,7 @@ sourcePaths:
 screenshots: []
 ---
 
-Large Plex, Emby, and Jellyfin libraries can take several minutes to scan and enrich on the
+Large Plex, Emby, Jellyfin, and Silo libraries can take several minutes to scan and enrich on the
 first run. Configuring metadata, monitored libraries, and timeouts up front prevents avoidable
 retries and makes it clear whether Plekt is still making progress.
 
@@ -41,10 +41,21 @@ retries and makes it clear whether Plekt is still making progress.
 - **Connecting a second server:** You do not need to wait for one server's background history
   fetch to finish before adding another media server, though confirming one server first makes
   troubleshooting simpler.
+- **Setup transfers are reviewed:** The initial sync during onboarding writes to servers and
+  trackers one item at a time, rechecking and reading back each write. Held items are reported
+  and never sent, and the transfer does not remove, unwatch, or re-date anything. Changing
+  exclusions during setup stops a waiting transfer until you select **Continue**.
+- **Adding a server later:** Signing back into a server you already use does not repeat the
+  initial transfer offer. Adding a new server can preview its missing watches first. Merge and
+  overwrite modes are under **Settings → Sync → Sync Tools → Advanced merge or overwrite**.
+- **Full Sync checkpoints:** [Full Sync](/docs/sync-tools/) records checkpoints as it scans
+  libraries. An incomplete scan stops rather than continuing with partial data, and it resumes
+  after a restart.
 - **Automatic library paging:** Plekt reads large libraries in pages automatically: **200**
   items per page on **Plex**, and **500** items per page on **Emby** and **Jellyfin** (without
-  requesting images during the scan). Libraries with tens of thousands of items can still take
-  several minutes to pull and enrich.
+  requesting images during the scan). A timed-out Emby page is retried in smaller batches; if it
+  still fails, the scan stops instead of treating a partial library as complete. Libraries with
+  tens of thousands of items can still take several minutes to pull and enrich.
 - **Confirming progress when the UI looks quiet:** Avoid restarting the container while an
   initial scan is running. Check progress in:
   - [Sync Activity](/docs/sync-tools/) (`/sync-activity`) for live dispatches and attention cards.
@@ -68,9 +79,11 @@ If a very large or slow server times out during initial scans, adjust **Sync Tun
 ## Safe first-sync rule
 
 While validating a fresh setup, stick to single-server **Pull state** (`Import Watched Status`)
-or **Repair Recent Items** rather than forcing a full overwrite.
+under **Legacy Force Sync**, or **Repair Recent Items**, rather than forcing a full overwrite.
+To compare whole libraries and approve each change before it is sent, use the **Full Sync**
+wizard in [Sync Tools](/docs/sync-tools/).
 
 Once your pulled history looks right, download a local backup in
 [Settings → Backup](/docs/settings/backup/) before using **Settings → Sync → Sync Tools →
-Force Sync → Set Plekt as Source of Truth** (`Push state`). For day-to-day maintenance checks,
-see [Safe daily workflows](/docs/safe-daily-workflows/).
+Legacy Force Sync → Set Plekt as Source of Truth** (`Push state`). For day-to-day maintenance
+checks, see [Safe daily workflows](/docs/safe-daily-workflows/).

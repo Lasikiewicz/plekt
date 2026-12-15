@@ -2,9 +2,9 @@
 // no state. The controller (full-sync-wizard.js) wires the data-fs-* controls.
 // Visual language follows the neighbouring Sync Tools panels: status-pill chips, hairline
 // tiles, sync-progress bars and compact disclosure rows; copy stays to one short line per stage.
-import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.5.0.2.0";
-import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.5.0.2.0";
-import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.5.0.2.0";
+import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.6.0.0.0";
+import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.6.0.0.0";
+import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.6.0.0.0";
 
 // Tracker sync is switched off for now (server WIZARD_TRACKERS_ENABLED); its step and scope box are hidden.
 export const TRACKERS_ENABLED = false;
@@ -433,7 +433,7 @@ export function resumeBannerHtml(run, { showCancel = true } = {}) {
 // ---- scope ----
 // The Settings service icons (public/icons); Silo, Trakt and Simkl have their own artwork there.
 const ICONS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
-const serviceIcon = (key) => (ICONS.has(key) ? `<img class="settings-service-icon" src="/icons/${key}.svg?v=2.5.0.2.0" alt="" width="18" height="18">` : "");
+const serviceIcon = (key) => (ICONS.has(key) ? `<img class="settings-service-icon" src="/icons/${key}.svg?v=2.6.0.0.0" alt="" width="18" height="18">` : "");
 // Library type (Plex movie/show, Emby/Jellyfin movies/tvshows) to its media-type box.
 const MEDIA_TYPES = [["movies", "Movies"], ["shows", "TV shows"], ["other", "Other libraries"]];
 export function mediaTypeOf(type) {

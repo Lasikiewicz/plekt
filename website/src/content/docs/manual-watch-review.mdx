@@ -3,7 +3,7 @@ title: Manual Watch review
 description: Resolve uncertain watch events, correct provider state, and recheck stale reviews.
 category: Features
 order: 6.5
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/index.html
   - public/modules/manual-watch-review.js
@@ -28,6 +28,7 @@ place to confirm, correct, or dismiss the event.
 | Plex | Yes | Held when a library notification reports an item watched with no usable time. |
 | Emby | Yes | A "marked played" flag arrives with no play date, so it is held for review. |
 | Jellyfin | Yes | Same as Emby. |
+| Silo | Yes | A watched flag that Silo reports with no playback evidence is held for review (reason: manual watched in Silo). |
 | Trakt, Simkl | Not applicable | Review covers watched flags reported by media servers. |
 
 Review only applies while **Require review** is on in [Settings → Sync](/docs/settings/sync/).
@@ -46,6 +47,9 @@ sidebar. This includes an item that Plekt currently considers unwatched: the pro
 event is held for a decision instead of being silently rejected or sent on to the other
 media servers. The link is shown while there are decisions to make, including when a new
 item is flagged after you already decided an earlier review.
+
+Full Sync also sends unwatch conflicts and uncertain matches to this queue. On one of those
+cards, **Reject** marks that server unwatched.
 
 
 Episode reviews are grouped by show with flush show posters and collapsed season groups, while
@@ -83,8 +87,9 @@ and stored identity to match it before you confirm the watch.
 
 ## Resolve an earlier episode-order conflict
 
-An earlier watch whose episode identity conflicts with a new event appears separately in the
-queue. Choose **Review episode identity** to compare the incoming episode with the verified
+An earlier watch whose episode identity conflicts with a new event appears in the queue.
+Conflicts for one show share a single collapsed card, and each episode keeps its own
+**Review episode identity** button. Choose it to compare the incoming episode with the verified
 selected-order and aired candidates. An administrator selects the episode the earlier watch
 represents and chooses **Confirm and repair**. Plekt saves a backup before the repair; watched
 or progress state may move with that watch. If no candidate can be verified, leave it pending.
@@ -103,6 +108,15 @@ Use the show, season, or episode checkboxes and the top bulk bar when multiple p
 should receive the same decision. If a provider correction fails, the review remains pending so
 it can be retried. An explicit unwatch clears an existing review, while a later deliberate
 provider event can create a new one.
+
+## Remove a blocked review
+
+Some reviews cannot be decided yet because Plekt has blocked the decision. The queue banner
+explains why. On a blocked card, **Remove review** replaces **Dismiss (mark unwatched)**.
+Removing it closes the review in Plekt's list and does not change watch state in any media app.
+
+To remove several at once, select the blocked items and choose **Remove selected reviews (N)**
+in the bulk bar. Plekt asks you to confirm first.
 
 ## Recheck status
 

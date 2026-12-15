@@ -3,7 +3,7 @@ title: Understand Up Next sync, activity logs, and dropped shows
 description: Learn how Plekt updates Continue Watching and Next Up on Plex, Emby, and Jellyfin, why Plekt Up Next appears in Emby logs, and when to drop vs. remove a show.
 category: Guides
 order: 4.72
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - server/src/utils/upNextProviderSync.js
   - server/src/utils/upNextRailSeed.js
@@ -25,10 +25,12 @@ hiding a card behaves differently on Jellyfin.
 | **Plex** | Continue Watching | Touches the watched predecessor episode (requires **Sync historical watched items to Plex** enabled). | Supports hiding removed/dropped titles and opt-in **Mirror Plex Continue Watching** (reordering + hiding). |
 | **Emby** | Continue Watching | Touches the watched predecessor (restoring its original play date unless Mirror ordering is on) and sends a brief zero-position session (`Device="Plekt Up Next"`) so Emby recalculates its resume rail, then restores watched state, play count, and position. | Supports hiding removed/dropped titles and opt-in **Mirror Emby Continue Watching** (reordering + hiding). |
 | **Jellyfin** | Next Up | Updates `LastPlayedDate` on the watched predecessor without toggling unplayed/played. | Cannot hide existing `Next Up` cards without clearing progress; **Mirror Jellyfin Next Up (order only)** reorders only. |
+| **Silo** | Continue Watching (Silo calculates it) | Not refreshed by Plekt. Silo builds its own rail from playback. | Plekt cannot hide items on Silo's rail. Order differences are reported, not forced. |
 | **Trakt, Simkl** | None | Not targeted by Up Next rail pushes. | Drops sync two ways with Trakt and Simkl for TV shows. |
 
-Plekt updates each app's native rail directly. It does **not** create a `Plembfin Up Next`
-playlist or write 6% fake resume positions.
+Plekt updates each app's native rail directly. It does **not** create a `Plekt Up Next`
+playlist or write 6% fake resume positions. After each write, Plekt reads the rail back and
+reports whether the change took effect in the Up Next sync tooltip.
 
 ## Why "Plekt Up Next" appears in Emby activity logs
 

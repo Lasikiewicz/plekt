@@ -3,7 +3,7 @@ title: Media details and actions
 description: Understand the detail page, watch dates, Fix Match, artwork, the Options menu, and provider content.
 category: Features
 order: 5
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/modules/media-detail.js
   - public/modules/media-detail-context.js
@@ -66,6 +66,7 @@ actions together so a correction can be made against the correct record.
 | Plex | Yes | Mark watched, Mark unwatched, Edit watch date, and Force Sync (push or pull) all work. A backdated mark keeps the Plex server's clock, because Plex has no historical-date setter. |
 | Emby | Yes | The same actions work, and the original watch date is kept. |
 | Jellyfin | Yes | The same actions work, and the original watch date is kept. |
+| Silo | Yes | Mark watched, Mark unwatched, and Force Sync work. Silo keeps the original watch date only when it confirms one; otherwise Plekt says Silo did not confirm the date. |
 | Trakt | Partly | Watched state is pushed to Trakt, but Force Sync never pulls it back. |
 | Simkl | Partly | Marking watched is pushed. Unwatching is disabled. For a TV show set to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Simkl receives watches it can match in both catalogues, and skipped episodes can be reviewed via **Review Simkl updates** in Sync Activity. |
 
@@ -140,7 +141,9 @@ Depending on the media type and configured providers, details can include:
 - reviews, image galleries, recommendations, and related shows;
 - network and availability information;
 - Seerr request controls when Seerr is connected; and
-- links back to a matching Plex, Emby, or Jellyfin item.
+- links back to a matching Plex, Emby, Jellyfin, or Silo item. These **Watch Now** links are
+  icon-only, one per app. If more than one of that app's servers has the title, its icon opens
+  a server picker so you can choose which one to open.
 
 Optional sections are controlled by [Appearance](/docs/appearance/#media-detail-options).
 For page-specific guidance, see [Movies media page](/docs/movies/media-page/#appearance)

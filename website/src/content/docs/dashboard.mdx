@@ -3,7 +3,7 @@ title: Dashboard
 description: Read live playback, the mixed Up Next queue, and durable watch history from one screen.
 category: Features
 order: 3
-sourceVersion: "2.5.0"
+sourceVersion: "2.6.0"
 sourcePaths:
   - public/index.html
   - public/modules/dashboard.js
@@ -118,7 +118,7 @@ the apps it works on, is [Now Playing](/docs/now-playing/).
 
 It can show the title, the episode title with its season and episode, source service,
 current position, duration, and a progress bar for active sessions reported by Plex, Emby,
-or Jellyfin.
+Jellyfin, or Silo.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/now-playing-dark.png"
@@ -191,8 +191,8 @@ does not erase its watch history or resume progress. The **TV Shows** and **Hist
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-up-next-dark.png"
   lightSrc="/assets/app-captures/dashboard-up-next-light.png"
-  alt="Plekt dashboard Up Next row showing current resume cards with provider Watch now links"
-  caption="Up Next presents the current continuation queue with provider availability and Watch now links."
+  alt="Plekt dashboard Up Next row showing current resume cards with icon-only app badges"
+  caption="Up Next presents the current continuation queue, with resume progress and icon-only app badges on each card."
 />
 
 Up Next is the dashboard's mixed continuation rail. It combines actionable resume records
@@ -210,11 +210,11 @@ furthest episode you have watched and the episode after it is released and unwat
 episode gets its own card beside the show's ordinary next episode. The provider lists hold one
 episode per show and follow the rewatch.
 
-Each card shows its real episode name, with the season and episode code directly under it, and
-the media servers where it is available. A resume card shows its progress bar above the
-**Watch now** apps; Up Next cards carry no availability line. **Watch now** links open a matching
-item in Plex, Emby, or Jellyfin when a connected server can provide one. A cached local
-resume card remains useful without a provider connection.
+Each card shows its real episode name, with the season and episode code directly under it.
+Its **App Used** footer (**Apps Used** when more than one source holds the item) uses icon-only
+badges, and each badge's tooltip gives the app name. A local-only item shows **Plekt**, and an
+item with no sources shows **None**. A resume card shows its progress bar above that footer.
+A cached local resume card remains useful without a provider connection.
 
 For a show with a selected non-Aired [episode order](/docs/tv-shows/media-page/#episode-order),
 Up Next displays that order while Plekt keeps the verified aired identity for syncing.
@@ -234,6 +234,14 @@ superseded items there. The worker uses the latest queue and continues even when
 closed. Use the sync icon button beside **Up Next** for an explicit immediate push; turning the
 setting off leaves those provider lists unchanged while Plekt's own Up Next view remains
 available.
+
+The status text beside the sync icon (for example **Synced 3m ago**) opens the **Up Next sync**
+dialog. It summarises the last run and, when an app could not be reached, says what to check.
+Items that need attention are grouped by cause, each with its fix in one sentence and the
+affected shows as posters; select a poster to open that show. Items that are already fine
+(watched, in Continue Watching, partly watched, or not yet released) are counted in one line.
+Hovering the status text shows the same details as a tooltip, including up to 20 skipped or
+failed episode refreshes from the latest push.
 
 If a provider feed fails, Plekt keeps the last good observation and shows a compact
 source-status message instead of deleting the queue. An offline server is skipped by the push
@@ -276,7 +284,6 @@ progress is recorded.
 Resume progress lives in **Up Next**. A resume card appears while its progress has not crossed
 the configured watched threshold and keeps the actions needed to decide what happens next:
 
-- **Watch now** links in the card footer open the title so playback can continue in a connected media service.
 - **Clear** (inline in the resume card footer) or **Clear progress** (in **More options**) removes the resume marker without marking the title watched.
 - **Mark watched** (in **More options**) records a completed watch and sends it through the normal sync path.
 
@@ -324,7 +331,8 @@ a previous watch.
 ## Dashboard history cards
 
 Dashboard TV and movie history rows always use Card View. Each card combines the poster,
-title, watch information, and state in a compact layout. Episode cards use the episode's own
+title, watch information, and state in a compact layout. The app badge on each card is
+icon-only, and its tooltip gives the app name. Episode cards use the episode's own
 still as their backdrop, falling back to the show's backdrop, and show the season and episode
 code directly under the episode name and **Last Played** directly above the app used. Across
 desktop widths the details sit beside the episode artwork, with the poster filling the card
