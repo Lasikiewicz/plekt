@@ -447,6 +447,10 @@ test("Sync Tools task guide cards follow all Settings nested depth surface rules
   const baseCard = styles.match(/\n\.sync-task-guide > div \{[^}]*\}/)?.[0] || "";
   assert.ok(baseCard, ".sync-task-guide > div base rule exists");
   assert.doesNotMatch(baseCard, /background/, "the surface tone comes from the shared depth rules");
+  const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
+  assert.match(html, /<a class="button-ghost" href="\/sync-activity">Open Sync Activity<\/a>/, "Open Sync Activity uses button styling like the other task actions");
+  assert.match(styles, /\.sync-task-guide a\.button-ghost\s*\{[^}]*text-decoration:\s*none/);
+  assert.match(styles, /#syncToolsContent > :not\(\.full-sync-details\)\s*\{\s*display:\s*none !important;\s*\}/, "Full Sync takeover hides the task chooser cards and notices too");
 });
 
 test("Users list wraps user cards inside one shared section box and follows nested depth surface rules", () => {

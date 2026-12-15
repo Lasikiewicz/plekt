@@ -10,7 +10,7 @@ import { switchEpisodeOrder } from "./full-sync-episode-order.js?v=2.5.0.1.3";
 import { isFullSyncChecking, loadFullSyncRuns, onFullSyncChecking, onFullSyncRuns, setFullSyncPollHold } from "./full-sync-indicator.js?v=2.5.0.1.3";
 import { buildScopeDraft, cancelledRunToDiscard, effectiveRun, isStageRunning, latestRunScope, pushDecisionBody, scopePayloadFrom, setScopeServerChecked, shouldKeepStagePolling } from "./full-sync-model.js?v=2.5.0.1.3";
 import {
-  APPROVAL_STAGES, PAGE_SIZE, fixMatchDialogHtml, fixMatchResultsHtml, messageHtml, previewPanelHtml, pullInReviewPanelHtml, resumeBannerHtml, reviewDecisionCopy, scanPanelHtml, scopeFormHtml, selectedReviewIds, stepIndicatorHtml, summaryPanelHtml,
+  APPROVAL_STAGES, PAGE_SIZE, fixMatchDialogHtml, fixMatchResultsHtml, messageHtml, previewPanelHtml, pullInReviewPanelHtml, resumeBannerHtml, reviewDecisionCopy, reviewStagePanelHtml, scanPanelHtml, scopeFormHtml, selectedReviewIds, stepIndicatorHtml, summaryPanelHtml,
 } from "./full-sync-wizard-render.js?v=2.5.0.1.3";
 import { pushWritesHtml, reviewSummaryHtml } from "./full-sync-review-view.js?v=2.5.0.1.3";
 import { summaryIssuesHtml } from "./full-sync-issues-view.js?v=2.5.0.1.3";
@@ -193,7 +193,7 @@ async function loadStageData(run) {
   if (!run) return;
   const stage = run.active ? run.stage : "summary";
   const jobs = [];
-  // Review shares the Pull in and Review step, so its item list is Pull in's.
+  // Review's locked-in summary reads Pull in's items alongside Review's own data.
   const listStage = stage === "review" ? "pull_in" : stage;
   if (APPROVAL_STAGES.includes(listStage)) {
     const { preview } = previewState(run, listStage);
@@ -286,7 +286,10 @@ function render() {
       const push = previewState(run, "push_out");
       const pushCtx = { run, preview: push.current, list: ui.lists.push, serverLabel, serverIdentity };
       if (stage === "review" && ui.reviewSummary && run.stageStatus === "awaiting_approval") stageHtml = reviewSummaryHtml({ ...pushCtx, all: ui.lists.pushAll, busy: ui.busy });
-      else stageHtml = pullInReviewPanelHtml(run, { run, ...states, pushWritesHtml: pushWritesHtml(pushCtx), list: ui.lists.items, unresolved: ui.lists.unresolved, unresolvedView: ui.unresolvedView, titles: ui.lists.titles, titleView: ui.titleView, wrongIdsOpen: ui.wrongIdsOpen, filters: ui.filters, selected: ui.selected, serverLabel, serverIdentity, review: ui.review, reviewSelected: ui.reviewSelected, openShows: ui.openShows, orderChoices: ui.orderChoices, leftItems: ui.leftItems, decisionsRunning: decisionsRunning(run) });
+      else {
+        const panelCtx = { stage, run, ...states, pushWritesHtml: pushWritesHtml(pushCtx), list: ui.lists.items, unresolved: ui.lists.unresolved, unresolvedView: ui.unresolvedView, titles: ui.lists.titles, titleView: ui.titleView, wrongIdsOpen: ui.wrongIdsOpen, filters: ui.filters, selected: ui.selected, serverLabel, serverIdentity, review: ui.review, reviewSelected: ui.reviewSelected, openShows: ui.openShows, orderChoices: ui.orderChoices, leftItems: ui.leftItems, decisionsRunning: decisionsRunning(run) };
+        stageHtml = stage === "review" ? reviewStagePanelHtml(run, panelCtx) : pullInReviewPanelHtml(run, panelCtx);
+      }
     } else if (stage === "push_out") {
       ui.reviewSummary = false;
       const push = previewState(run, "push_out");
@@ -328,7 +331,9 @@ function render() {
 // The shared poller (full-sync-indicator.js) keeps polling while a stage runs; the wizard only adds reasons to keep going.
 const keepPolling = (run) => shouldKeepStagePolling(run, { openDecisions: openDecisions(run), decidedAt: ui.decidedAt, queuedJob: ui.queuedJob });
 
+let runsSeq = 0;
 async function handleRuns(runs) {
+  const seq = ++runsSeq;
   ui.runs = runs;
   const active = runs?.active ? effectiveRun(runs.active) : null;
   const nextStage = active?.stage || "";
@@ -344,7 +349,9 @@ async function handleRuns(runs) {
   ui.forceLoad = false;
   if (!panelVisible() && !forced) { render(); return; }
   await loadDetail();
+  if (seq !== runsSeq) return;
   await loadStageData(displayedRun());
+  if (seq !== runsSeq) return;
   render();
   // Retry failed writes: the run waits on Review once the retry is planned; then Push out applies it.
   const now = displayedRun();
@@ -354,8 +361,8 @@ async function handleRuns(runs) {
   }
 }
 
-async function refresh() {
-  const runs = await loadFullSyncRuns();
+async function refresh(options = {}) {
+  const runs = await loadFullSyncRuns(options);
   if (runs === null) { ui.runs = null; render(); }
 }
 
@@ -377,7 +384,7 @@ async function act(work, { success = "" } = {}) {
   ui.lists.items = null;
   ui.lists.push = null;
   ui.forceLoad = true;
-  try { await refresh(); } catch (error) { ui.message = { text: error.message, tone: "error" }; render(); }
+  try { await refresh({ force: true }); } catch (error) { ui.message = { text: error.message, tone: "error" }; render(); }
 }
 
 function currentStagePreview(run) {
@@ -387,7 +394,14 @@ function currentStagePreview(run) {
 function startStage(run, stage, mode = "preview") {
   const preview = mode === "apply" ? currentStagePreview(run) : null;
   const body = ["review", "summary"].includes(stage) ? { stage } : { stage, mode, ...(preview ? { previewId: preview.id } : {}) };
-  return api(runPath(run, "/stage"), { method: "POST", body });
+  return api(runPath(run, "/stage"), { method: "POST", body }).then((result) => {
+    if (stage === "summary" && result?.run) {
+      ui.queuedJob = null;
+      ui.showScope = false;
+      ui.detail = result.run;
+    }
+    return result;
+  });
 }
 
 async function approve(run, selection = null) {
@@ -539,8 +553,8 @@ function onClick(event) {
       return result;
     }, { success: (result) => (result.jobId ? "Preparing the retry. Push out starts by itself." : "Nothing is safe to retry.") });
   } else if (action === "issue-decide") {
-    // Back to Review: an open run goes back to Pull in and Review. A finished run is read-only, so a new run is needed.
-    if (run.active) act(() => api(runPath(run, "/rebuild-pull-in"), { method: "POST" }), { success: "Back at Pull in and Review." });
+    // Back to Pull in / Review: an open run rebuilds Pull in cleanly. A finished run is read-only, so a new run is needed.
+    if (run.active) act(() => api(runPath(run, "/rebuild-pull-in"), { method: "POST" }), { success: "Back at Pull in." });
     else {
       const REOPEN_ERRORS = { RUN_ACTIVE: "Another Full Sync run is active.", NOTHING_TO_DECIDE: "Nothing is left to decide in this run.", JOB_ACTIVE: "A batch is running. Wait for it to finish, then try again.", RESTORE_ACTIVE: "A watch-history restore is active. Try again when it ends.", NO_WORKER: "No background worker is available." };
       act(async () => {
@@ -588,7 +602,7 @@ function onClick(event) {
   } else if (action === "finish-continue") {
     // Nothing to write: finish the stage and start the next one in one click.
     const next = button.dataset.next;
-    // The Pull in and Review step shows this button while the run is already at review (done): review cannot be finished,
+    // Pull in or Review shows this button when nothing is left to wait on: review cannot be finished,
     // so only the next stage starts.
     act(async () => { if (run.stage !== "review") await api(runPath(run, "/finish"), { method: "POST" }); if (next) await startStage(run, next); });
   } else if (action === "finish") {

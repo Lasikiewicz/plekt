@@ -83,7 +83,7 @@ export function pushWritesHtml({ run, preview, list, serverLabel, serverIdentity
 }
 
 /**
- * The Review summary: what Push out will write, per server and kind. No decisions here, only Back (to Pull in and Review,
+ * The Review summary: what Push out will write, per server and kind. No decisions here, only Back (to Review,
  * decisions are kept) and Push out.
  */
 export function reviewSummaryHtml({ run, list, all = null, serverLabel, serverIdentity = null, busy = false }) {

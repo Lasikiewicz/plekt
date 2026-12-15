@@ -881,7 +881,7 @@ h2 {
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) > .settings-row:not(:has(.full-sync-wizard)),
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .settings-row-help,
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .tool-section-card > .sync-heading,
-.settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) #syncToolsContent > details:not(.full-sync-details) { display: none !important; }
+.settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) #syncToolsContent > :not(.full-sync-details) { display: none !important; }
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .tool-section-card { padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; gap: 0 !important; }
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .full-sync-details { min-height: calc(100dvh - var(--right-topbar-height) - 2.25rem - var(--control-inline-padding)); align-content: start; }
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .full-sync-details > .tool-item-row { align-content: start; }
@@ -14466,8 +14466,9 @@ html.light-mode .sidebar-website-letter {
   min-width: 0;
 }
 .sync-task-guide p { flex: 1; margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
-.sync-task-guide button { max-width: 100%; white-space: normal; }
-.sync-task-guide a, .initial-sync-next a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+.sync-task-guide button,
+.sync-task-guide a.button-ghost { max-width: 100%; white-space: normal; display: inline-flex; align-items: center; text-decoration: none; }
+.sync-task-guide a:not(.button-ghost), .initial-sync-next a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
 .initial-sync-next { margin: var(--space-2) 0 0; font-size: 0.8rem; line-height: 1.5; overflow-wrap: anywhere; }
 .initial-sync-item-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .initial-sync-destination-heading h3 { min-width: 0; margin: 0; font-size: 0.8rem; overflow-wrap: anywhere; }

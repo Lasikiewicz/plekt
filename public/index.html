@@ -2738,7 +2738,7 @@
                           <div>
                             <strong>Checking a recent play?</strong>
                             <p>See where a watch came from, which servers received it and why a change was skipped.</p>
-                            <a href="/sync-activity">Open Sync Activity</a>
+                            <a class="button-ghost" href="/sync-activity">Open Sync Activity</a>
                           </div>
                           <div>
                             <strong>Finished setup?</strong>
@@ -2973,7 +2973,7 @@
                             <li><b>Repair Recent Items</b><span>Performs a rapid incremental scan of recent watch activity and active sessions across Plex, Emby, and Jellyfin.</span></li>
                             <li><b>Personal Rating Sync</b><span>Exchanges personal ratings through the durable rating queue without mixing them into watched-state synchronization.</span></li>
                             <li><b>Plex Watchlist Sync</b><span>Reconciles the Plekt watchlist with Plex using the canonical local list and provider observations.</span></li>
-                            <li><b>Full Sync</b><span>Resumable wizard across five steps: <b>Scope</b> (choose servers, libraries, and an optional Plekt backup), <b>Scan</b> (full read of each selected library), <b>Pull in and Review</b> (import watched items Plekt lacks, lock in match fixes, decide Manual Watch review items, and approve/hold/reject planned Server writes), <b>Push out</b> (applies only approved server writes), and <b>Summary</b> (outcomes and plain-English next steps; app-side fixes are done in that app and never retried). <b>Not on server</b> only counts titles absent from a server; <b>Couldn't match</b> lists titles that need an ID or repair. Active runs survive restarts and can be resumed from the left menu.</span></li>
+                            <li><b>Full Sync</b><span>Resumable wizard across six steps: <b>Scope</b> (choose servers, libraries, and an optional Plekt backup), <b>Scan</b> (full parallel scan per selected server, one library at a time per server), <b>Pull in</b> (import watched items Plekt lacks and lock in match fixes), <b>Review</b> (decide Manual Watch review items and approve, hold, or reject planned Server writes), <b>Push out</b> (applies only approved server writes), and <b>Summary</b> (outcomes and plain-English next steps; app-side fixes are done in that app and never retried). <b>Not on server</b> only counts titles absent from a server; <b>Couldn't match</b> lists titles that need an ID or repair. Active runs survive restarts and can be resumed from the left menu.</span></li>
                             <li><b>Legacy Force Sync</b><span>Runs a deliberate library-wide sync with live progress. <b>Set Plekt as Source of Truth</b> pushes Plekt's watched status and resume positions out; <b>Import Watched Status</b> only adds missing server watches; stop/reset cancels a run or clears a stale lock after a restart.</span></li>
                           </ul>
                         </div>

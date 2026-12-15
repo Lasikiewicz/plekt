@@ -51,6 +51,9 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
     const items = [];
     // One pacer per scan: every Silo request below (pages and item details) shares it.
     const pacedFetch = createSiloScanPacer().wrap(options.fetchImpl || fetchWithTimeout);
+    let libraryStart = 0;
+    let detailProgress = 0;
+    const progressCount = (fallback = 0) => Math.max(items.length - libraryStart, detailProgress, fallback);
     // Per-item detail reads are the slow part of a Silo scan: persist each one so a
     // restart replays the stored detail instead of reading the item again.
     const detailOf = async (contentId, libraryId) => {
@@ -73,18 +76,21 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
           }
         }
       }
-      if (options.onPage && detail?.item && !detail.notFound) await options.onPage({ libraryId, detail: contentId, raw: detail, count: 1, replayed: Boolean(stored) });
+      if (detail?.item && !detail.notFound) detailProgress += 1;
+      if (options.onPage && detail?.item && !detail.notFound) await options.onPage({ libraryId, detail: contentId, raw: detail, count: progressCount(detailProgress), replayed: Boolean(stored) });
       return detail;
     };
     const read = async (path, libraryId, query = {}) => {
       if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
-      const page = await fetchPaged(cfg.baseUrl, apiKey, { path, profileId, query, isCancelled: options.isCancelled, strictResponse: true, fetchImpl: pacedFetch, onPage: options.onPage ? (p) => options.onPage({ ...p, libraryId, path }) : undefined,
+      const page = await fetchPaged(cfg.baseUrl, apiKey, { path, profileId, query, isCancelled: options.isCancelled, strictResponse: true, fetchImpl: pacedFetch, onPage: options.onPage ? (p) => options.onPage({ ...p, libraryId, path, count: progressCount(Number(p.count) || 0) }) : undefined,
         resumePage: options.resumePage ? (p) => options.resumePage({ ...p, libraryId, path }) : undefined });
       if (!Array.isArray(page?.items) || page.nextCursor) throw new Error("Silo inventory is incomplete");
       return page.items;
     };
     for (const libraryId of options.libraryIds) {
       const first = items.length;
+      libraryStart = first;
+      detailProgress = 0;
       const catalog = await read("/api/v2/catalog", libraryId, { library_id: libraryId, limit: 200 });
       for (const item of catalog) {
         const type = String(item?.type ?? item?.kind ?? item?.media_type ?? "").toLowerCase();

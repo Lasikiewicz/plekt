@@ -15,79 +15,101 @@ export const scanPageKey = (info) => [info.feed, info.path || "", info.detail ? 
 // units are skipped. Page cursors are persisted for progress and diagnosis; the
 // provider feeds cannot start mid-library, so an interrupted unit restarts from
 // its first page. A unit that keeps failing excludes its whole server.
+// Servers scan concurrently (one worker per server connection) so one slow server never blocks another;
+// within each server, its selected libraries still scan one at a time in bounded retry passes.
+async function scanUnitAttempt({ runId, unit, connection, adapters, fingerprint, stopped, maxAttempts, log }) {
+  if (!connection) {
+    failScanUnit(runId, unit.connectionId, unit.libraryId, "connection_unavailable", { exclude: true });
+    return;
+  }
+  if (unit.attempts >= maxAttempts) {
+    failScanUnit(runId, unit.connectionId, unit.libraryId, unit.error || "scan_attempts_exhausted", { exclude: true });
+    return;
+  }
+  let print = "";
+  try { print = String(await fingerprint({ connectionId: unit.connectionId, libraryId: unit.libraryId, connection }) || ""); } catch { print = ""; }
+  if (!beginScanUnit(runId, unit.connectionId, unit.libraryId, print)) return;
+  try {
+    // Page-level resume: pages persisted by an interrupted attempt replay through the
+    // provider's normal strict checks (total, duplicates, overlap) and the scan
+    // continues from the first page that was not stored. If that fails closed, the
+    // stored pages are discarded and the unit restarts from page one.
+    const stored = loadScanPages(runId, unit.connectionId, unit.libraryId);
+    const attemptScan = async (replay) => {
+      let replayedPages = 0;
+      const result = await collectReconciliationInventory({
+        connections: [{ ...connection, libraryIds: [unit.libraryId] }], adapters, isCancelled: stopped, log,
+        ...(replay ? { resumePage: async (info) => { const payload = stored.get(scanPageKey(info)); if (payload) replayedPages += 1; return payload ? JSON.parse(payload) : null; } } : {}),
+        onCheckpoint: async (page) => {
+          if (page.replayed) return;
+          checkpointScanUnit(runId, unit.connectionId, unit.libraryId,
+            { feed: page.feed, libraryId: page.libraryId, cursorIn: page.cursorIn, cursorOut: page.cursorOut }, page.count);
+          if (page.raw) recordScanPage(runId, unit.connectionId, unit.libraryId, scanPageKey(page), page.raw);
+        },
+      });
+      return { result, replayedPages };
+    };
+    let { result, replayedPages } = await attemptScan(stored.size > 0);
+    if ((!result.complete || result.inventories.length !== 1) && replayedPages > 0 && !(await stopped())) {
+      log(`Resume of ${unit.connectionId} library ${unit.libraryId} failed closed (${result.errors.map((e) => e.message || e.reason).join("; ")}); restarting from page one.`);
+      clearScanPages(runId, unit.connectionId, unit.libraryId);
+      stored.clear();
+      ({ result, replayedPages } = await attemptScan(false));
+    }
+    if (await stopped()) return;
+    if (!result.complete || result.inventories.length !== 1) {
+      const reason = result.errors.map((entry) => entry.message || entry.reason).join("; ") || "inventory_incomplete";
+      failScanUnit(runId, unit.connectionId, unit.libraryId, reason, { exclude: unit.attempts + 1 >= maxAttempts });
+      log(`Scan of ${unit.connectionId} library ${unit.libraryId} failed: ${reason}`);
+    } else {
+      // Each item remembers the library it was scanned in, so a later review needs no provider lookup.
+      const inventory = result.inventories[0];
+      completeScanUnit(runId, unit.connectionId, unit.libraryId, {
+        ...inventory, records: inventory.records.map((record) => (record.kind === "playstate" ? { ...record, libraryIds: [unit.libraryId] } : record)),
+      });
+    }
+  } catch (error) {
+    if (error?.code === "LEASE_LOST") throw error;
+    if (await stopped()) return;
+    failScanUnit(runId, unit.connectionId, unit.libraryId, error?.message || String(error), { exclude: unit.attempts + 1 >= maxAttempts });
+  }
+}
+
 export async function runScanStage({
   runId, connections, adapters, fingerprint = async () => "", isCancelled = async () => false,
   maxAttempts = SCAN_MAX_ATTEMPTS, log = () => {}, onlyUnits = null,
 }) {
   const byId = new Map(connections.map((connection) => [connection.connectionId, connection]));
-  const stopped = async () => !isWizardRunActive(runId) || await isCancelled();
+  let cancelled = false;
+  const stopped = async () => {
+    if (cancelled) return true;
+    if (!isWizardRunActive(runId) || await isCancelled()) {
+      cancelled = true;
+      return true;
+    }
+    return false;
+  };
   const wanted = onlyUnits ? new Set(onlyUnits.map((unit) => `${unit.connectionId}\u0001${unit.libraryId}`)) : null;
-  for (let pass = 0; pass < maxAttempts; pass += 1) {
-    const todo = getScanUnits(runId).filter((unit) => ["pending", "running", "failed"].includes(unit.status)
-      && (!wanted || wanted.has(`${unit.connectionId}\u0001${unit.libraryId}`)));
-    if (!todo.length) break;
-    for (const unit of todo) {
-      if (await stopped()) return { status: "cancelled", ...scanSummary(runId) };
-      const connection = byId.get(unit.connectionId);
-      if (!connection) {
-        failScanUnit(runId, unit.connectionId, unit.libraryId, "connection_unavailable", { exclude: true });
-        continue;
-      }
-      if (unit.attempts >= maxAttempts) {
-        failScanUnit(runId, unit.connectionId, unit.libraryId, unit.error || "scan_attempts_exhausted", { exclude: true });
-        continue;
-      }
-      let print = "";
-      try { print = String(await fingerprint({ connectionId: unit.connectionId, libraryId: unit.libraryId, connection }) || ""); } catch { print = ""; }
-      if (!beginScanUnit(runId, unit.connectionId, unit.libraryId, print)) continue;
-      try {
-        // Page-level resume: pages persisted by an interrupted attempt replay through the
-        // provider's normal strict checks (total, duplicates, overlap) and the scan
-        // continues from the first page that was not stored. If that fails closed, the
-        // stored pages are discarded and the unit restarts from page one.
-        const stored = loadScanPages(runId, unit.connectionId, unit.libraryId);
-        const attemptScan = async (replay) => {
-          let replayedPages = 0;
-          const result = await collectReconciliationInventory({
-            connections: [{ ...connection, libraryIds: [unit.libraryId] }], adapters, isCancelled: stopped, log,
-            ...(replay ? { resumePage: async (info) => { const payload = stored.get(scanPageKey(info)); if (payload) replayedPages += 1; return payload ? JSON.parse(payload) : null; } } : {}),
-            onCheckpoint: async (page) => {
-              if (page.replayed) return;
-              checkpointScanUnit(runId, unit.connectionId, unit.libraryId,
-                { feed: page.feed, libraryId: page.libraryId, cursorIn: page.cursorIn, cursorOut: page.cursorOut }, page.count);
-              if (page.raw) recordScanPage(runId, unit.connectionId, unit.libraryId, scanPageKey(page), page.raw);
-            },
-          });
-          return { result, replayedPages };
-        };
-        let { result, replayedPages } = await attemptScan(stored.size > 0);
-        if ((!result.complete || result.inventories.length !== 1) && replayedPages > 0 && !(await stopped())) {
-          log(`Resume of ${unit.connectionId} library ${unit.libraryId} failed closed (${result.errors.map((e) => e.message || e.reason).join("; ")}); restarting from page one.`);
-          clearScanPages(runId, unit.connectionId, unit.libraryId);
-          stored.clear();
-          ({ result, replayedPages } = await attemptScan(false));
-        }
-        if (await stopped()) return { status: "cancelled", ...scanSummary(runId) };
-        if (!result.complete || result.inventories.length !== 1) {
-          const reason = result.errors.map((entry) => entry.message || entry.reason).join("; ") || "inventory_incomplete";
-          failScanUnit(runId, unit.connectionId, unit.libraryId, reason, { exclude: unit.attempts + 1 >= maxAttempts });
-          log(`Scan of ${unit.connectionId} library ${unit.libraryId} failed: ${reason}`);
-        } else {
-          // Each item remembers the library it was scanned in, so a later review needs no provider lookup.
-          const inventory = result.inventories[0];
-          completeScanUnit(runId, unit.connectionId, unit.libraryId, {
-            ...inventory, records: inventory.records.map((record) => (record.kind === "playstate" ? { ...record, libraryIds: [unit.libraryId] } : record)),
-          });
-        }
-      } catch (error) {
-        if (await stopped()) return { status: "cancelled", ...scanSummary(runId) };
-        failScanUnit(runId, unit.connectionId, unit.libraryId, error?.message || String(error), { exclude: unit.attempts + 1 >= maxAttempts });
+  const isTodo = (unit) => ["pending", "running", "failed"].includes(unit.status)
+    && (!wanted || wanted.has(`${unit.connectionId}\u0001${unit.libraryId}`));
+  const connectionIds = [...new Set(getScanUnits(runId).filter(isTodo).map((unit) => unit.connectionId))];
+
+  await Promise.all(connectionIds.map(async (connectionId) => {
+    const connection = byId.get(connectionId);
+    for (let pass = 0; pass < maxAttempts; pass += 1) {
+      const todo = getScanUnits(runId).filter((unit) => unit.connectionId === connectionId && isTodo(unit));
+      if (!todo.length) break;
+      for (const unit of todo) {
+        if (await stopped()) return;
+        await scanUnitAttempt({ runId, unit, connection, adapters, fingerprint, stopped, maxAttempts, log });
       }
     }
-  }
+  }));
+
+  if (await stopped()) return { status: "cancelled", ...scanSummary(runId) };
   // Anything still unfinished after the bounded retries is excluded, never partial.
   for (const unit of getScanUnits(runId)) {
-    if (["pending", "running", "failed"].includes(unit.status) && (!wanted || wanted.has(`${unit.connectionId}\u0001${unit.libraryId}`))) {
+    if (isTodo(unit)) {
       failScanUnit(runId, unit.connectionId, unit.libraryId, unit.error || "scan_attempts_exhausted", { exclude: true });
     }
   }

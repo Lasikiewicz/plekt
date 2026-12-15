@@ -109,3 +109,43 @@ test("polling stops at a finished state after one final fetch", async () => {
   await new Promise((r) => setImmediate(r));
   assert.equal(h.calls, 1, "wake-ups do nothing once finished");
 });
+
+
+test("loadFullSyncRuns({ force: true }) waits past an in-flight stale poll and fetches the completed run", async () => {
+  globalThis.history ??= { state: null, pushState() {}, replaceState() {} };
+  globalThis.window ??= globalThis;
+  globalThis.location ??= { pathname: "/", search: "", hash: "", href: "http://localhost/" };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.document ??= {
+    documentElement: { classList: { contains: (cls) => cls === "admin-session" } },
+    visibilityState: "visible",
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: () => null,
+  };
+  const { state } = await import("../public/modules/state.js");
+  state.token = "tok";
+  const indicator = await import("../public/modules/full-sync-indicator.js");
+
+  let releaseStale;
+  const staleGate = new Promise((resolve) => { releaseStale = resolve; });
+  let calls = 0;
+  const fetchImpl = async () => {
+    const call = ++calls;
+    if (call === 1) {
+      await staleGate;
+      return { ok: true, status: 200, json: async () => ({ ok: true, active: { id: "r1", stage: "push_out", stageStatus: "done" }, runs: [] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, active: null, latestCompleted: { id: "r1", stage: "completed", stageStatus: "completed", active: false }, runs: [] }) };
+  };
+
+  const stalePoll = indicator.loadFullSyncRuns({ fetchImpl });
+  const forcedRefresh = indicator.loadFullSyncRuns({ force: true, fetchImpl });
+  releaseStale();
+  const [staleBody, forcedBody] = await Promise.all([stalePoll, forcedRefresh]);
+  assert.equal(calls, 2);
+  assert.equal(staleBody.active.stage, "push_out");
+  assert.equal(forcedBody.active, null);
+  assert.equal(state.fullSyncRuns.active, null);
+  assert.equal(state.fullSyncRuns.latestCompleted.stage, "completed");
+});

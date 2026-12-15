@@ -26,7 +26,7 @@ function issueHtml(issue, serverLabel) {
     : issue.fix === "decide"
       ? `<button type="button" class="button-ghost button-small" data-fs-action="issue-decide">Decide on Review</button>`
       : "";
-  const actions = `<div class="full-sync-row-actions">${pill(issue.fixLabel || issue.fix, FIX_TONE[issue.fix] || "muted")}${fix}</div>`;
+  const actions = `<div class="full-sync-row-actions">${fix || pill(issue.fixLabel || issue.fix, FIX_TONE[issue.fix] || "muted")}</div>`;
   return `<li class="full-sync-row"><span class="full-sync-row-title">${esc(heading)}${count > 1 ? ` <small>${esc(num(count))} items</small>` : ""}${detail ? `<small>${esc(detail)}</small>` : ""}</span>${actions}${note ? `<small class="full-sync-row-note">${esc(note)}</small>` : ""}</li>`;
 }
 

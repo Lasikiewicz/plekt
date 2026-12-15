@@ -73,6 +73,8 @@ test("the Summary lists each issue with its fix, and offers Retry failed writes 
   const html = issues.summaryIssuesHtml(data);
   assert.match(html, /data-fs-action="issue-retry">Retry</);
   assert.match(html, /data-fs-action="issue-decide">Decide on Review</);
+  assert.equal((html.match(/>Retry</g) || []).length, 1, "Retry pill does not duplicate Retry button");
+  assert.equal((html.match(/>Decide on Review</g) || []).length, 1, "Decide pill does not duplicate button");
   assert.match(html, /Fix in Plex/);
   assert.equal((html.match(/data-fs-action="issue-/g) || []).length, 2);
   assert.match(html, /data-fs-action="retry-failed">Retry failed writes \(2\)/);
@@ -122,10 +124,11 @@ test("Push out shows one progress row per server and no approval controls", () =
   assert.doesNotMatch(done, /cancel-run/);
 });
 
-test("the Pull in and Review step is one step and Trackers stays hidden", () => {
+test("Pull in and Review are separate steps and Trackers stays hidden", () => {
   assert.equal(render.TRACKERS_ENABLED, false);
   assert.equal(render.WIZARD_STEPS.includes("trackers"), false);
   const html = render.stepIndicatorHtml("review", reviewRun);
-  assert.equal((html.match(/class="full-sync-step"/g) || []).length, 5);
-  assert.doesNotMatch(html, />Review</);
+  assert.equal((html.match(/class="full-sync-step"/g) || []).length, 6);
+  assert.match(html, />Review</);
+  assert.doesNotMatch(html, /Pull in and Review/);
 });

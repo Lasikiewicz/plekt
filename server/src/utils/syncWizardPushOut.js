@@ -4,7 +4,7 @@ import { loadMediaConfig } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
 import { getCanonicalWatchState } from "./dataRepo.js";
 import { db } from "../db.js";
-import { missingPlexIds, sameServerIds } from "./plexIdWrite.js";
+import { missingPlexIds, missingPlexMovieIds, sameServerIds } from "./plexIdWrite.js";
 import { createLoopStore } from "./loopStore.js";
 import { getManualWatchReview, listPendingWizardReviews, manualWatchReviewMedia, wizardItemStateToken } from "./manualWatchReview.js";
 import { recordOutboundWizardPlayedMarks } from "./wizardEchoMarks.js";
@@ -105,7 +105,13 @@ export function approvedIdFixes(run) {
     for (const action of listActionsByStatus(preview.id, "succeeded")) {
       const ids = action.outcome?.approvedIds;
       if (action.kind !== "match_server" || action.payload?.fix !== "wrong_ids" || !ids || !Object.keys(ids).length) continue;
-      found.set(`${action.payload.connectionId}:${action.payload.itemId}`, { connectionId: action.payload.connectionId, itemId: String(action.payload.itemId), ids, serverIds: action.payload.serverIds, title: action.payload.media?.title || "", year: action.payload.year || null, plexOnly: action.outcome.plexOnly === true });
+      found.set(`${action.payload.connectionId}:${action.payload.itemId}`, {
+        connectionId: action.payload.connectionId, itemId: String(action.payload.itemId), ids, serverIds: action.payload.serverIds,
+        title: action.payload.media?.title || "", year: action.payload.year || null,
+        searchTitle: action.payload.pickedIdentity?.title || action.payload.media?.title || "",
+        searchYear: action.payload.pickedIdentity?.year || action.payload.year || null,
+        plexOnly: action.outcome.plexOnly === true,
+      });
     }
   }
   return [...found.values()];
@@ -224,10 +230,13 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   for (const fix of idFixes) {
     const server = servers.get(fix.connectionId);
     const record = ID_WRITE_PROVIDERS.has(server?.provider) ? inventories.find((inventory) => inventory.connectionId === fix.connectionId)?.records.find((row) => String(row.itemId) === String(fix.itemId)) : null;
-    if (!record || (record.media?.media_type || record.media?.type) !== "movie" || !missingPlexIds(record.media?.ids || {}, fix.ids).length) continue;
+    const missingIds = server?.provider === "plex" ? missingPlexMovieIds(record?.media?.ids || {}, fix.ids) : missingPlexIds(record?.media?.ids || {}, fix.ids);
+    if (!record || (record.media?.media_type || record.media?.type) !== "movie" || !missingIds.length) continue;
     server.idWrites += 1;
     idWrites.push({ key: `ids:${fix.connectionId}:${fix.itemId}`, connectionId: fix.connectionId, kind: PUSH_IDS_KIND, payload: {
-      connectionId: fix.connectionId, provider: server.provider, itemId: String(fix.itemId), libraryIds: (record.libraryIds || []).map(String), ids: { ...fix.ids }, year: fix.year, plexOnly: fix.plexOnly === true,
+      connectionId: fix.connectionId, provider: server.provider, itemId: String(fix.itemId), libraryIds: (record.libraryIds || []).map(String), ids: { ...fix.ids }, year: fix.year,
+      searchTitle: fix.searchTitle || fix.title || String(record.media?.title || ""), searchYear: fix.searchYear ?? fix.year ?? null,
+      plexOnly: fix.plexOnly === true,
       expectedIds: fix.serverIds ?? recordIds(record),
       media: { type: "movie", title: fix.title || String(record.media?.title || ""), ids: { ...fix.ids }, isValid: true },
     } });
@@ -291,11 +300,15 @@ const inScope = (run, payload) => {
   return payload.libraryIds?.length > 0 && payload.libraryIds.every((id) => allowed.has(String(id)));
 };
 
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const DEFAULT_PUSH_IDS_READBACK_DELAYS = Object.freeze([500, 1000, 1500, 2000]);
+
 /** Stage handlers for push_out (see syncWizardApply for the contract). */
 export function createPushOutHandlers(deps = {}) {
   const d = {
     loadConfig: loadMediaConfig, ops: defaultProviderOps, loopStore: null, assertLease: assertWizardLease, loadRun: getWizardRun,
-    loadRejectRetries: pendingRejectRetries, loadIdFixes: approvedIdFixes, plektHoldsIds, rejectDeps: {}, loadOrders: loadAlternateOrders, fillEpisodeIds: fillPlexEpisodeIds, ...deps,
+    loadRejectRetries: pendingRejectRetries, loadIdFixes: approvedIdFixes, plektHoldsIds, rejectDeps: {}, loadOrders: loadAlternateOrders, fillEpisodeIds: fillPlexEpisodeIds,
+    sleep: defaultSleep, readbackDelays: DEFAULT_PUSH_IDS_READBACK_DELAYS, ...deps,
   };
   const configOf = async (ctx) => (ctx.config ||= await d.loadConfig());
   const connectionOf = async (action, ctx) => getConnectionConfig(await configOf(ctx), action.payload.connectionId);
@@ -358,7 +371,8 @@ export function createPushOutHandlers(deps = {}) {
         if (!d.plektHoldsIds(payload.ids, payload.plexOnly === true)) return { skip: true, reason: "plekt_ids_changed_since_approval" };
         const held = await d.ops.readIds(payload.provider, connection, payload.itemId);
         if (held === null) return { skip: true, reason: "server_item_missing" };
-        if (!missingPlexIds(held, payload.ids).length) return { skip: true, reason: "already_has_ids" };
+        const missingFn = payload.provider === "plex" ? missingPlexMovieIds : missingPlexIds;
+        if (!missingFn(held, payload.ids).length) return { skip: true, reason: "already_has_ids" };
         if (!payload.expectedIds || !sameServerIds(held, payload.expectedIds)) return { skip: true, reason: "server_ids_changed_since_preview" };
         return { ok: true };
       }
@@ -394,7 +408,7 @@ export function createPushOutHandlers(deps = {}) {
           if (!d.plektHoldsIds(payload.ids, payload.plexOnly === true)) throw new Error("plekt_ids_changed_since_approval");
         };
         beforeWrite();
-        const result = await d.ops.writeIds(payload.provider, connection, { itemId: payload.itemId, ids: payload.ids, expectedIds: payload.expectedIds, title: payload.media?.title, year: payload.year }, beforeWrite);
+        const result = await d.ops.writeIds(payload.provider, connection, { itemId: payload.itemId, ids: payload.ids, expectedIds: payload.expectedIds, title: payload.media?.title, year: payload.year, searchTitle: payload.searchTitle, searchYear: payload.searchYear }, beforeWrite);
         if (!result || !["fulfilled", "already_has_ids"].includes(result.status)) throw new Error(result?.error || result?.detail || result?.status || "no result");
         return { outcome: { itemId: payload.itemId, approvedIds: payload.ids, writeStatus: result.status, ...(result.matchedTo ? { matchedTo: result.matchedTo } : {}) } };
       }
@@ -421,10 +435,18 @@ export function createPushOutHandlers(deps = {}) {
       const connection = await connectionOf(action, ctx);
       if (!connection) return { applied: null };
       if (action.kind === PUSH_IDS_KIND) {
-        const held = await d.ops.readIds(action.payload.provider, connection, action.payload.itemId);
-        if (held === null) return { applied: null };
-        const missing = missingPlexIds(held, action.payload.ids);
-        return { applied: !missing.length, outcome: { readIds: held, approvedIds: action.payload.ids, ...(missing.length ? { stillMissing: missing } : {}) } };
+        const missingFn = action.payload.provider === "plex" ? missingPlexMovieIds : missingPlexIds;
+        const delays = action.payload.provider === "plex" && Array.isArray(d.readbackDelays) ? d.readbackDelays : [];
+        for (let attempt = 0; ; attempt += 1) {
+          const held = await d.ops.readIds(action.payload.provider, connection, action.payload.itemId);
+          if (held === null) return { applied: null };
+          const missing = missingFn(held, action.payload.ids);
+          if (!missing.length || attempt >= delays.length) {
+            return { applied: !missing.length, outcome: { readIds: held, approvedIds: action.payload.ids, ...(missing.length ? { stillMissing: missing } : {}) } };
+          }
+          // Plex processes PUT /match metadata refreshes asynchronously for 1-3s after returning 200 OK.
+          await d.sleep(delays[attempt]);
+        }
       }
       const played = await d.ops.readPlayed(action.payload.provider, connection, action.payload.itemId);
       if (played === null) return { applied: null };

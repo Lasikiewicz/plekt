@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plekt-plex-id-write-");
-const { missingPlexIds, plexIdsFromItem, writePlexIds } = await import("../server/src/utils/plexIdWrite.js");
+const { missingPlexIds, missingPlexMovieIds, plexIdsFromItem, findAgreeingPlexCandidates, writePlexIds } = await import("../server/src/utils/plexIdWrite.js");
 const { db } = await import("../server/src/db.js");
 test.after(() => db.close());
 
@@ -142,4 +142,51 @@ test("a failed write, retry and rescan only correct the selected copy's metadata
 test("a failed PUT throws so the action fails", async () => {
   const f = plex({ putOk: false, candidates: { "plex://movie/a": { ids: wanted } } });
   await assert.rejects(() => writePlexIds(config, "1", wanted, { fetchImpl: f.fetchImpl, readItem: f.readItem }), /match write failed/);
+});
+
+test("sparse movie TVDB on Plex still agrees on IMDb and TMDB, while conflicting TVDB rejects", () => {
+  const withTvdb = { imdb: "tt30325968", tmdb: "1395316", tvdb: "999999" };
+  assert.deepEqual(missingPlexMovieIds({ imdb: "tt30325968", tmdb: "1395316" }, withTvdb), []);
+  assert.deepEqual(missingPlexMovieIds({ imdb: "tt30325968", tmdb: "1395316", tvdb: "888888" }, withTvdb), ["tvdb"]);
+  assert.deepEqual(missingPlexMovieIds({}, { tvdb: "999999" }), ["tvdb"]);
+});
+
+test("homonymous Plex movies fall back to imdb- query when title+year finds no agreeing candidate", async () => {
+  const edenWanted = { imdb: "tt23149780", tmdb: "1042834", tvdb: "358377" };
+  const queries = [];
+  const candidates = {
+    "plex://movie/wrong2025": { year: 2025, ids: { imdb: "tt36206460", tmdb: "1451271" } },
+    "plex://movie/right2024": { year: 2024, ids: { imdb: "tt23149780", tmdb: "1042834" } },
+  };
+  const fetchImpl = async (_config, url, options = {}) => {
+    if (url.pathname.endsWith("/matches")) {
+      const q = `${url.searchParams.get("title") || ""}|${url.searchParams.get("year") || ""}`;
+      queries.push(q);
+      const list = q === `imdb-${edenWanted.imdb}|`
+        ? [{ guid: "plex://movie/right2024", name: "Eden", year: 2024 }]
+        : [{ guid: "plex://movie/wrong2025", name: "Eden", year: 2025 }];
+      return json({ MediaContainer: { SearchResult: list } });
+    }
+    if (url.host === "metadata.provider.plex.tv") {
+      const entry = candidates[`plex://movie/${decodeURIComponent(url.pathname.split("/").pop())}`];
+      return json({ MediaContainer: { Metadata: [{ Guid: Object.entries(entry.ids).map(([name, value]) => ({ id: `${name}://${value}` })) }] } });
+    }
+    if (options.method === "PUT") {
+      queries.push(`PUT:${url.search}`);
+      return json({});
+    }
+    return json({});
+  };
+  const found = await findAgreeingPlexCandidates(config, "7620", edenWanted, { searchTitle: "Eden", searchYear: 2025, fetchImpl });
+  assert.equal(found.agreeing.length, 1);
+  assert.equal(found.agreeing[0].guid, "plex://movie/right2024");
+  assert.ok(queries.includes("Eden|2025"));
+  assert.ok(queries.includes("imdb-tt23149780|"));
+
+  const wrote = await writePlexIds(config, "7620", edenWanted, {
+    searchTitle: "Eden", searchYear: 2025, fetchImpl,
+    readItem: async () => ({ ratingKey: "7620", type: "movie", title: "Eden", year: 2025, Guid: [{ id: "imdb://tt36206460" }] }),
+  });
+  assert.equal(wrote.status, "fulfilled");
+  assert.equal(wrote.matchedTo, "plex://movie/right2024");
 });

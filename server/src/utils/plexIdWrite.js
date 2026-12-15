@@ -15,7 +15,7 @@ import { fetchPlexWithRefresh } from "./plexFetch.js";
 
 const MOVIE_AGENT = "tv.plex.agents.movie";
 const METADATA_HOST = "https://metadata.provider.plex.tv";
-const MAX_CANDIDATES = 8;
+const MAX_CANDIDATES = 20;
 const clean = (value) => String(value ?? "").trim();
 const trim = (value) => clean(value).replace(/\/+$/, "");
 
@@ -31,6 +31,18 @@ export function plexIdsFromItem(item = {}) {
 /** Wanted IDs the item does not hold yet (a held ID that differs counts as missing). */
 export function missingPlexIds(have = {}, wanted = {}) {
   return ["imdb", "tmdb", "tvdb"].filter((name) => clean(wanted[name]) && clean(have[name]).toLowerCase() !== clean(wanted[name]).toLowerCase());
+}
+
+/**
+ * Movie IDs Plex must carry to satisfy `wanted`: IMDb/TMDB when any is wanted (movie TVDB IDs on Plex are sparse),
+ * still rejecting a conflicting TVDB ID when both carry one. Falls back to TVDB only when no IMDb/TMDB is wanted.
+ */
+export function missingPlexMovieIds(have = {}, wanted = {}) {
+  const hasCore = ["imdb", "tmdb"].some((name) => clean(wanted[name]));
+  if (!hasCore) return missingPlexIds(have, wanted);
+  const missing = ["imdb", "tmdb"].filter((name) => clean(wanted[name]) && clean(have[name]).toLowerCase() !== clean(wanted[name]).toLowerCase());
+  if (clean(wanted.tvdb) && clean(have.tvdb) && clean(have.tvdb).toLowerCase() !== clean(wanted.tvdb).toLowerCase()) missing.push("tvdb");
+  return missing;
 }
 
 export async function listPlexMatchCandidates(config, ratingKey, { title = "", year = null, fetchImpl = fetchPlexWithRefresh, lane = "interactive" } = {}) {
@@ -59,28 +71,48 @@ export async function fetchPlexCandidateIds(config, candidate, { fetchImpl = fet
 
 export const sameServerIds = (left, right) => !missingPlexIds(left, right).length && !missingPlexIds(right, left).length;
 
-const agrees = (ids, wanted) => ["imdb", "tmdb", "tvdb"].some((name) => clean(wanted[name])) && !missingPlexIds(ids, wanted).length;
+const agrees = (ids, wanted) => ["imdb", "tmdb", "tvdb"].some((name) => clean(wanted[name])) && !missingPlexMovieIds(ids, wanted).length;
 
 /**
  * The Plex candidates whose own IDs agree with the approved ones (read only). Exactly one is needed to write.
- * `year` narrows the list to one year either side, the way Plex's own picker does.
+ * Searches title+year first, then falls back to direct IMDb/TMDB ID queries and an unyeared title scan when ambiguous
+ * titles (such as remakes or festival-year offsets) push the real match out of the initial filtered slice.
  */
-export async function findAgreeingPlexCandidates(config, ratingKey, wanted, { title = "", year = null, ...options } = {}) {
-  const all = await listPlexMatchCandidates(config, ratingKey, { title, year, ...options });
-  const near = all.filter((entry) => !year || !entry.year || Math.abs(entry.year - Number(year)) <= 1).slice(0, MAX_CANDIDATES);
-  const found = [];
-  for (const candidate of near) {
-    const ids = await fetchPlexCandidateIds(config, candidate, options);
-    if (agrees(ids, wanted)) found.push({ ...candidate, ids });
+export async function findAgreeingPlexCandidates(config, ratingKey, wanted, { title = "", year = null, searchTitle = "", searchYear = null, ...options } = {}) {
+  const queryTitle = clean(searchTitle) || clean(title);
+  const queryYear = searchYear ?? year;
+  const checked = new Map();
+  const inspect = async (list, nearYear = null) => {
+    const near = (nearYear ? list.filter((entry) => !entry.year || Math.abs(entry.year - Number(nearYear)) <= 1) : list).slice(0, MAX_CANDIDATES);
+    for (const candidate of near) {
+      if (checked.has(candidate.guid)) continue;
+      const ids = await fetchPlexCandidateIds(config, candidate, options);
+      checked.set(candidate.guid, { candidate, ok: agrees(ids, wanted), ids });
+    }
+    return near.length;
+  };
+  const agreeing = () => [...checked.values()].filter((entry) => entry.ok).map((entry) => ({ ...entry.candidate, ids: entry.ids }));
+
+  const firstCount = await inspect(await listPlexMatchCandidates(config, ratingKey, { title: queryTitle, year: queryYear, ...options }), queryYear);
+  if (agreeing().length) return { candidates: checked.size, agreeing: agreeing() };
+
+  // Fallback queries: Plex's /matches accepts `imdb-tt...` and `tmdb-...` directly and ignores year skew.
+  const idQueries = [clean(wanted.imdb) ? `imdb-${clean(wanted.imdb)}` : "", clean(wanted.tmdb) ? `tmdb-${clean(wanted.tmdb)}` : ""].filter(Boolean);
+  for (const idQuery of idQueries) {
+    await inspect(await listPlexMatchCandidates(config, ratingKey, { title: idQuery, year: null, ...options }), null);
+    if (agreeing().length) return { candidates: checked.size, agreeing: agreeing() };
   }
-  return { candidates: near.length, agreeing: found };
+  if (queryYear && queryTitle) {
+    await inspect(await listPlexMatchCandidates(config, ratingKey, { title: queryTitle, year: null, ...options }), null);
+  }
+  return { candidates: checked.size || firstCount, agreeing: agreeing() };
 }
 
 /**
  * Re-matches one Plex movie to the single candidate that carries the approved IDs. Refuses (and writes nothing) when the
  * item is gone, already holds the IDs, or no candidate or more than one candidate agrees. Returns { status, ... }.
  */
-export async function writePlexIds(config, ratingKey, wanted, { title = "", year = null, expectedIds, beforeWrite, fetchImpl = fetchPlexWithRefresh, lane = "interactive", readItem = fetchPlexMetadataItem } = {}) {
+export async function writePlexIds(config, ratingKey, wanted, { title = "", year = null, searchTitle = "", searchYear = null, expectedIds, beforeWrite, fetchImpl = fetchPlexWithRefresh, lane = "interactive", readItem = fetchPlexMetadataItem } = {}) {
   const item = await readItem(config, ratingKey, { lane });
   if (!item) return { platform: "plex", status: "not_found", itemId: String(ratingKey) };
   const before = plexIdsFromItem(item);
@@ -92,10 +124,10 @@ export async function writePlexIds(config, ratingKey, wanted, { title = "", year
     || (row.type && row.type !== "movie")
     || clean(row.title).toLowerCase() !== expectedTitle || clean(row.year) !== expectedYear;
   if (wrongTarget(item)) return changed;
-  if (!missingPlexIds(before, wanted).length) return { platform: "plex", status: "already_has_ids", itemId: String(ratingKey) };
+  if (!missingPlexMovieIds(before, wanted).length) return { platform: "plex", status: "already_has_ids", itemId: String(ratingKey) };
   if (expectedIds && !sameServerIds(before, expectedIds)) return changed;
   if (expectedIds && !Object.keys(before).length && (!clean(title) || !clean(year))) return changed;
-  const { candidates, agreeing } = await findAgreeingPlexCandidates(config, ratingKey, wanted, { title: title || item.title, year: year || item.year, fetchImpl, lane });
+  const { candidates, agreeing } = await findAgreeingPlexCandidates(config, ratingKey, wanted, { title: title || item.title, year: year || item.year, searchTitle: clean(searchTitle) || clean(title) || item.title, searchYear: searchYear ?? year ?? item.year, fetchImpl, lane });
   if (agreeing.length !== 1) return { platform: "plex", status: "skipped", detail: agreeing.length ? "ambiguous_candidates" : "no_agreeing_candidate", candidates, itemId: String(ratingKey) };
   const [chosen] = agreeing;
   // Candidate lookups take multiple network round trips. Re-read the target before the PUT.

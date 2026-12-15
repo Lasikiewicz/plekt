@@ -14,6 +14,7 @@ export const FULL_SYNC_STAGE_LABELS = Object.freeze({
 
 const listeners = new Set();
 let inflight = null;
+let loadSeq = 0;
 let disabled = false;
 
 // The wizard API is admin-only; other sessions never poll it.
@@ -76,19 +77,28 @@ export function publishFullSyncRuns(body) {
   }
 }
 
-export function loadFullSyncRuns() {
-  if (!canUseWizard()) { renderFullSyncIndicator(null); return Promise.resolve(null); }
-  if (inflight) return inflight;
-  inflight = fetch("/api/sync-wizard/runs", { headers: buildAuthHeaders(state.token), cache: "no-store" })
+export async function loadFullSyncRuns({ force = false, fetchImpl = globalThis.fetch } = {}) {
+  if (!canUseWizard()) { renderFullSyncIndicator(null); return null; }
+  if (inflight) {
+    if (!force) return inflight;
+    try { await inflight; } catch { /* ignore stale poll error before forced fetch */ }
+    if (inflight) return loadFullSyncRuns({ force, fetchImpl });
+  }
+  const seq = ++loadSeq;
+  const current = fetchImpl("/api/sync-wizard/runs", { headers: buildAuthHeaders(state.token), cache: "no-store" })
     .then(async (response) => {
-      if (response.status === 401 || response.status === 403) { disabled = true; publishFullSyncRuns(null); return null; }
+      if (response.status === 401 || response.status === 403) {
+        if (seq === loadSeq) { disabled = true; publishFullSyncRuns(null); }
+        return null;
+      }
       const body = await response.json().catch(() => ({}));
       if (!response.ok || body.ok === false) throw new Error(body.error || `Full Sync status failed with ${response.status}`);
-      publishFullSyncRuns(body);
+      if (seq === loadSeq) publishFullSyncRuns(body);
       return body;
     })
-    .finally(() => { inflight = null; });
-  return inflight;
+    .finally(() => { if (inflight === current) inflight = null; });
+  inflight = current;
+  return current;
 }
 
 export function resetFullSyncIndicator() {

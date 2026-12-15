@@ -385,3 +385,39 @@ test("resuming an interrupted unit from its stored pages is not a new attempt", 
   assert.equal(store.getScanUnits(run.id)[0].attempts, 1);
   endRun(run);
 });
+
+
+test("scan processes different servers in parallel while keeping each server's own libraries sequential", async () => {
+  const run = store.createWizardRun({ scope: scopeOf([["s1", "a", "b"], ["s2", "a", "b"]]) });
+  store.setWizardStage(run.id, "scan", "queued");
+  const activePerServer = new Map();
+  const startedServers = new Set();
+  const bothStarted = gate();
+  const baseAdapter = fakeAdapter({ libraries });
+  const adapter = {
+    ...baseAdapter,
+    fetchPlayed: async (connection, options) => {
+      const conn = connection.connectionId;
+      const inFlight = (activePerServer.get(conn) || 0) + 1;
+      assert.equal(inFlight, 1, `server ${conn} must scan only one library at a time`);
+      activePerServer.set(conn, inFlight);
+      startedServers.add(conn);
+      if (startedServers.size === 2) bothStarted.open();
+      await bothStarted.promise;
+      try {
+        return await baseAdapter.fetchPlayed(connection, options);
+      } finally {
+        activePerServer.set(conn, activePerServer.get(conn) - 1);
+      }
+    },
+  };
+  const { deps } = makeDeps({
+    connections: { s1: "plex", s2: "plex" },
+    adapters: { plex: adapter },
+  });
+  const result = await runWizardStage({ runId: run.id, stage: "scan" }, deps);
+  assert.equal(result.status, "done");
+  assert.deepEqual(result.included.sort(), ["s1", "s2"]);
+  assert.equal(loadScanInventories(run.id).length, 2);
+  endRun(run);
+});

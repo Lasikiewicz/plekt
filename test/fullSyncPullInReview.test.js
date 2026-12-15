@@ -23,8 +23,14 @@ const pullIn = {
 };
 const base = { serverLabel: () => "Emby", list: { counts: {}, items: [], servers: [], total: 0 }, filters: { status: "", connectionId: "", open: false }, selected: new Set(), titles: null, titleView: null, unresolved: null, unresolvedView: null };
 
-test("Pull in shows the sent-to-review decisions inline, with approve and reject buttons", () => {
-  const html = render.previewPanelHtml("pull_in", { ...base, run: pullIn, preview: pullIn.previews[0], review });
+test("Pull in keeps manual watch decisions separate on Review while Review shows approve and reject buttons", () => {
+  const pullHtml = render.previewPanelHtml("pull_in", { ...base, run: pullIn, preview: pullIn.previews[0], review });
+  assert.doesNotMatch(pullHtml, /full-sync-review-box/);
+  assert.match(pullHtml, /1 in Manual Watch review/);
+  assert.match(pullHtml, /Continue to Review/);
+
+  const reviewRun = { ...pullIn, stage: "review", stageStatus: "awaiting_approval" };
+  const html = render.reviewStagePanelHtml(reviewRun, { ...base, run: reviewRun, preview: pullIn.previews[0], review });
   assert.match(html, /full-sync-review-box/);
   assert.match(html, /Decide 1 item/);
   assert.match(html, /<b>Mark watched in Plekt<\/b>: copies the server's watched state into Plekt\. Only Plekt changes\./);
@@ -55,11 +61,11 @@ test("inline decisions are disabled while a decision is running", () => {
   assert.match(html, /data-decision="approve"[^>]*disabled/);
 });
 
-test("the Pull in Continue names the items still to decide", () => {
+test("the Pull in Continue names the items to decide on Review", () => {
   const nothing = { ...base, list: { counts: {}, items: [], servers: [], total: 0 } };
   const awaiting = { ...pullIn, stageStatus: "idle" };
   const html = render.previewPanelHtml("pull_in", { ...nothing, run: awaiting, preview: pullIn.previews[0], review });
-  assert.match(html, /Continue to Push out \(1 stay pending\)/);
+  assert.match(html, /Continue to Review \(1 to decide\)/);
 });
 
 test("a decision list header shows icon, app, server name, address and a Pending count", () => {
@@ -75,18 +81,20 @@ test("a server with no known connection keeps the plain label", () => {
   assert.equal(html, "<strong>Trakt</strong>");
 });
 
-test("Pull in and Review is one step: five steps while tracker sync is off, the review stage highlights it", () => {
+test("Pull in and Review are separate steps: six steps while tracker sync is off, the review stage highlights Review", () => {
   const html = render.stepIndicatorHtml("review", { active: true, stage: "review" });
-  assert.equal((html.match(/class="full-sync-step"/g) || []).length, render.TRACKERS_ENABLED ? 6 : 5);
-  assert.match(html, /Pull in and Review/);
-  assert.doesNotMatch(html, />Review</);
-  assert.match(html, /data-state="current" aria-current="step"><span class="full-sync-step-num">3<\/span><span class="full-sync-step-label">Pull in and Review/);
+  assert.equal((html.match(/class="full-sync-step"/g) || []).length, render.TRACKERS_ENABLED ? 7 : 6);
+  assert.doesNotMatch(html, /Pull in and Review/);
+  assert.match(html, />Pull in</);
+  assert.match(html, />Review</);
+  assert.match(html, /data-state="current" aria-current="step"><span class="full-sync-step-num">4<\/span><span class="full-sync-step-label">Review/);
 });
 
-test("the review stage shows its decisions with Continue to Push out on the same screen", () => {
+test("the review stage shows its own Review heading and decisions with Continue to Push out", () => {
   const reviewRun = { ...pullIn, stage: "review", stageStatus: "done", actions: { review: { pending: 1 } } };
   const html = render.pullInReviewPanelHtml(reviewRun, { run: reviewRun, preview: pullIn.previews[0], list: { counts: {}, items: [], servers: [], total: 0 }, filters: { status: "", connectionId: "", open: false }, selected: new Set(), serverLabel: () => "Emby", review, decisionsRunning: false });
-  assert.match(html, /Pull in and Review/);
+  assert.match(html, /<h3 class="full-sync-heading">Review<\/h3>/);
+  assert.doesNotMatch(html, /Pull in and Review/);
   assert.match(html, /full-sync-review-box/);
   assert.match(html, /data-fs-action="stage" data-stage="push_out">Continue to Push out \(1 stay pending\)/);
   assert.match(html, /data-fs-action="resume-decisions">Resume decisions/);
@@ -296,16 +304,21 @@ test("watchQuestionsByLink keys each question by its title link", () => {
   assert.match(map.get("sketch|tt1").html, /Is this watched\?/);
 });
 
-test("a match fix and a watch question with the same link show one card, and the review row points to it", () => {
+test("a match fix on Pull in stays separate from the watch question on Review", () => {
   const awaitingRun = { ...pullIn, stageStatus: "ready", active: true, stage: "pull_in", actions: { review: { pending: 1 } } };
   const matchItem = { id: 5, kind: "match_server", link: "sketch|tt1", title: "Sketch", connectionId: "plex", provider: "plex", status: "pending", approved: false, explain: [], candidates: [] };
-  const html = render.previewPanelHtml("pull_in", {
+  const pullHtml = render.previewPanelHtml("pull_in", {
     ...base, run: awaitingRun, preview: { id: "p1", stage: "pull_in", summary: {}, approvedAt: null }, review: watchedReview,
     list: { counts: { pending: 1 }, items: [matchItem], servers: [], total: 1, previewApproved: false },
     serverLabel: () => "Emby",
   });
-  assert.equal(html.split("Is this watched?").length - 1, 2, "the question appears once as the card's label and once as its heading");
-  assert.match(html, /Asked with its match fix above\./);
+  assert.match(pullHtml, /Sketch/);
+  assert.doesNotMatch(pullHtml, /Is this watched\?/);
+
+  const reviewRun = { ...awaitingRun, stage: "review", stageStatus: "awaiting_approval" };
+  const reviewHtml = render.reviewStagePanelHtml(reviewRun, { ...base, run: reviewRun, review: watchedReview, decisionsRunning: false, serverLabel: () => "Emby" });
+  assert.match(reviewHtml, /Is this watched\?/);
+  assert.match(reviewHtml, /Decide 1 item/);
 });
 
 test("expanded Decide disclosures stay open on checkbox select, selection buttons sit in select bar, and Wrong ID sits in its own disclosure", () => {
@@ -353,7 +366,7 @@ test("Step 3 UX copy, scan pluralization, approved box, decided titles, and push
   assert.match(scanHtml, /Reading item details from Silo/);
 
   const scanDone = render.scanPanelHtml({ active: true, stage: "scan", stageStatus: "done", scan: { units: [] } }, { serverLabel: String, libraryLabel: String });
-  assert.match(scanDone, />Continue to Pull in and Review</);
+  assert.match(scanDone, />Continue to Pull in</);
 
   const approvedImport = render.previewPanelHtml("pull_in", {
     ...base,
@@ -393,3 +406,20 @@ test("Step 3 UX copy, scan pluralization, approved box, decided titles, and push
   assert.doesNotMatch(bannerNoCancel, /cancel-run/);
 });
 
+
+
+test("Pull in offers direct Continue to Review once all items are decided and omits Finish stage", () => {
+  const decidedPullRun = {
+    ...pullIn,
+    stageStatus: "awaiting_approval",
+    lockedIn: [{ id: 20, kind: "match_server", title: "Obsession", lockedIn: true, matchedTo: "Obsession (2026)" }],
+  };
+  const list = {
+    counts: { succeeded: 1 }, total: 1, servers: [],
+    items: [{ id: 20, kind: "match_server", title: "Obsession", connectionId: "plex", provider: "plex", status: "succeeded", lockIn: true, matchedTo: "Obsession (2026)" }],
+  };
+  const html = render.pullInReviewPanelHtml(decidedPullRun, { ...base, run: decidedPullRun, preview: { id: "p1", stage: "pull_in", summary: {} }, list, review: { pending: 2, servers: [] } });
+  assert.match(html, /data-fs-action="finish-continue" data-next="review"[^>]*>Continue to Review \(2 to decide\)</);
+  assert.doesNotMatch(html, /data-fs-action="finish"/);
+  assert.doesNotMatch(html, /Decided in this run/);
+});

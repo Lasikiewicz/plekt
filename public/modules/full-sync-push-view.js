@@ -1,4 +1,4 @@
-// Full Sync wizard, Push out step (step 7c): progress only. Every decision was made on Pull in and Review, so this screen has
+// Full Sync wizard, Push out step (step 7c): progress only. Every decision was made on Pull in or Review before arriving, so this screen has
 // no approval controls: one progress row per server, each write as it happens, and Cancel.
 // Pure string builders: no fetches, no state. The controller (full-sync-wizard.js) wires the data-fs-* controls.
 import { esc, num, itemTitle, itemSubLabel, pill, livePill, chips, countPill, actionsRow, stageHead, progressBar, serverHeadHtml, reasonLabel } from "./full-sync-wizard-render.js?v=2.5.0.1.3";

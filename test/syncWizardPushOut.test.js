@@ -799,14 +799,14 @@ test("the Plex ID write is never called on plan or recheck, only on apply; readb
     readIds: async () => { calls.read += 1; return held; },
     writeIds: async (provider, _config, args) => { calls.write.push([provider, args]); return { status: "fulfilled", itemId: args.itemId, matchedTo: "plex://movie/abc" }; },
   };
-  const handlers = createPushOutHandlers({ ops: fakeOps, loadConfig: async () => ({ connections: { c1: { provider: "plex", connectionId: "c1" } } }), assertLease: () => {}, plektHoldsIds: () => true });
+  const handlers = createPushOutHandlers({ ops: fakeOps, loadConfig: async () => ({ connections: { c1: { provider: "plex", connectionId: "c1" } } }), assertLease: () => {}, plektHoldsIds: () => true, readbackDelays: [] });
   const [action] = plan(snapshot(), [inv("c1", "plex", idServer("5406", held))], { idFixes: [fix] }).idWrites;
   assert.deepEqual(calls.write, [], "planning writes nothing");
   assert.deepEqual(await handlers.recheck(action, { runId: run.id }), { ok: true });
   assert.deepEqual(calls.write, [], "recheck writes nothing");
   const applied = await handlers.apply(action, { runId: run.id });
   assert.equal(calls.write.length, 1);
-  assert.deepEqual(calls.write[0][1], { itemId: "5406", ids: fix.ids, expectedIds: held, title: "Tenet", year: 2020 });
+  assert.deepEqual(calls.write[0][1], { itemId: "5406", ids: fix.ids, expectedIds: held, title: "Tenet", year: 2020, searchTitle: "Tenet", searchYear: 2020 });
   assert.equal(applied.outcome.matchedTo, "plex://movie/abc");
   const notYet = await handlers.readback(action, {});
   assert.equal(notYet.applied, false);
@@ -901,4 +901,53 @@ test("four-server scan, pull and approved push converge without a second write",
     assert.equal(db.prepare("SELECT count(*) n FROM tracker_write_intents").get().n, 0);
   }
   reset();
+});
+
+
+test("push_ids uses pickedIdentity searchTitle/searchYear and tolerates missing movie tvdb on Plex readback", async () => {
+  const run = store.createWizardRun({ scope: scopeOf([["c1", "lib"]]) });
+  const mergedFix = {
+    connectionId: "c1", itemId: "7620",
+    ids: { imdb: "tt30325968", tmdb: "1395316", tvdb: "999999" },
+    title: "Eden", year: 2025, searchTitle: "Eden.", searchYear: 2024,
+  };
+  let held = { imdb: "tt36206460", tmdb: "1451271" };
+  let captured = null;
+  const fakeOps = {
+    readIds: async () => held,
+    writeIds: async (_provider, _config, args) => { captured = args; return { status: "fulfilled", itemId: args.itemId, matchedTo: "plex://movie/eden" }; },
+  };
+  const handlers = createPushOutHandlers({ ops: fakeOps, loadConfig: async () => ({ connections: { c1: { provider: "plex", connectionId: "c1" } } }), assertLease: () => {}, plektHoldsIds: () => true, readbackDelays: [] });
+  const [action] = plan(snapshot(), [inv("c1", "plex", idServer("7620", held))], { idFixes: [mergedFix] }).idWrites;
+  await handlers.apply(action, { runId: run.id });
+  assert.equal(captured.searchTitle, "Eden.");
+  assert.equal(captured.searchYear, 2024);
+  held = { imdb: "tt30325968", tmdb: "1395316" };
+  assert.equal((await handlers.readback(action, {})).applied, true);
+  assert.deepEqual(await handlers.recheck(action, { runId: run.id }), { skip: true, reason: "already_has_ids" });
+  store.cancelWizardRun(run.id);
+});
+
+
+test("Plex push_ids readback waits briefly across bounded retries for asynchronous match metadata updates", async () => {
+  const run = store.createWizardRun({ scope: scopeOf([["c1", "lib"]]) });
+  const delays = [];
+  let reads = 0;
+  const fakeOps = {
+    readIds: async () => (++reads >= 3 ? { imdb: "tt6723592", tmdb: "577922" } : { imdb: "tt0000001" }),
+    writeIds: async () => ({ status: "fulfilled", itemId: "5406" }),
+  };
+  const handlers = createPushOutHandlers({
+    ops: fakeOps,
+    loadConfig: async () => ({ connections: { c1: { provider: "plex", connectionId: "c1" } } }),
+    assertLease: () => {}, plektHoldsIds: () => true,
+    readbackDelays: [500, 1000, 1500],
+    sleep: async (ms) => { delays.push(ms); },
+  });
+  const [action] = plan(snapshot(), [inv("c1", "plex", idServer("5406", { imdb: "tt0000001" }))], { idFixes: [fix] }).idWrites;
+  const result = await handlers.readback(action, {});
+  assert.equal(result.applied, true);
+  assert.equal(reads, 3);
+  assert.deepEqual(delays, [500, 1000]);
+  store.cancelWizardRun(run.id);
 });

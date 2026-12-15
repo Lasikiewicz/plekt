@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calendarFeedTokenMatches, createCalendarFeedToken, getCalendarFeed, getCalendarFeedSettings, isPublicCalendarOrigin, normalizeCalendarFeedTypes, regenerateCalendarFeedToken, resolveCalendarOrigin, serializeCalendarFeed } from "../server/src/utils/calendarFeed.js";
@@ -128,4 +131,130 @@ test("calendar feed reads stored cache without blocking on network rebuilds", as
   assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
   assert.match(ics, /DTSTART;VALUE=DATE:20261105/);
   assert.match(ics, /\r\nEND:VCALENDAR\r\n$/);
+});
+
+test("two emulated calendar apps subscribe, refresh updates, and lose access when token rotates", async (t) => {
+  const { handleCalendarFeed } = await import("../server/src/routes/calendarFeed.js");
+  const { getActiveDataDir } = await import("../server/src/utils/userContext.js");
+  const { getStoredHistoryVersion, insertWatchRecord, mediaToWatchRecord } = await import("../server/src/utils/dataRepo.js");
+  const { db } = await import("../server/src/db.js");
+
+  const future = new Date(Date.now() + 14 * 86400_000);
+  const futureDate = future.toISOString().slice(0, 10);
+  const futureDateCompact = futureDate.replaceAll("-", "");
+  const futureMonth = futureDate.slice(0, 7);
+
+  await insertWatchRecord(mediaToWatchRecord({
+    type: "movie", title: "Alpha, Premiere; Film", ids: { tmdb: "99001" }, watched_at: new Date().toISOString(),
+  }, "plekt"), { skipInvalidate: true });
+  db.prepare(`INSERT OR REPLACE INTO tmdb_metadata_cache (id, tmdb_id, media_type, title, details, updated_at_ms)
+    VALUES (?, ?, 'movie', ?, ?, ?)`)
+    .run("movie_99001", "99001", "Alpha, Premiere; Film", JSON.stringify({ id: 99001, title: "Alpha, Premiere; Film", release_date: futureDate }), Date.now());
+
+  let cacheBump = 1;
+  const writeUpcomingCache = (episodes) => {
+    const cacheFile = path.join(getActiveDataDir(), "upcoming-calendar-cache.json");
+    fs.writeFileSync(cacheFile, JSON.stringify({
+      version: 2,
+      updatedAt: Date.now(),
+      months: {
+        [futureMonth]: {
+          historyVersion: getStoredHistoryVersion(),
+          builtAt: Date.now(),
+          payload: { month: futureMonth, episodes },
+        },
+      },
+    }));
+    const stamp = new Date(Date.now() + (cacheBump += 1) * 5000);
+    fs.utimesSync(cacheFile, stamp, stamp);
+  };
+
+  writeUpcomingCache([
+    { airDate: futureDate, showTitle: "Subscribed Show", season: 3, episode: 2, episodeTitle: "Episode; Two", tmdbId: "88001" },
+  ]);
+
+  const token = await regenerateCalendarFeedToken(["tv", "movies"]);
+  const settings = await getCalendarFeedSettings("https://plekt.lasikie.co.uk");
+  assert.equal(settings.ready, true);
+  assert.match(settings.url, /^https:\/\/plekt\.lasikie\.co\.uk\/api\/calendar-feed\.ics\?token=/);
+
+  const server = http.createServer(async (nodeReq, nodeRes) => {
+    const parsed = new URL(nodeReq.url, "http://127.0.0.1");
+    if (parsed.pathname !== "/api/calendar-feed.ics") {
+      nodeRes.writeHead(404);
+      nodeRes.end("Not found");
+      return;
+    }
+    const req = { method: nodeReq.method, query: Object.fromEntries(parsed.searchParams) };
+    const headers = {};
+    let statusCode = 200;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      set(name, value) { headers[name] = value; return this; },
+      type(value) { headers["Content-Type"] = value; return this; },
+      send(body) {
+        nodeRes.writeHead(statusCode, headers);
+        nodeRes.end(body);
+        return this;
+      },
+    };
+    await handleCalendarFeed(req, res);
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.close(); db.close(); });
+
+  const { port } = server.address();
+  const subscribePath = `${new URL(settings.url).pathname}${new URL(settings.url).search}`;
+  const localUrl = `http://127.0.0.1:${port}${subscribePath}`;
+
+  const parseIcsEvents = (ics) => {
+    assert.ok(ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.endsWith("\r\nEND:VCALENDAR\r\n"), "RFC-5545 CRLF envelope");
+    return [...ics.matchAll(/BEGIN:VEVENT\r\n([\s\S]*?)END:VEVENT\r\n/g)].map((match) => {
+      const props = {};
+      for (const line of match[1].trim().split("\r\n")) {
+        const idx = line.indexOf(":");
+        if (idx > 0) props[line.slice(0, idx)] = line.slice(idx + 1);
+      }
+      return props;
+    });
+  };
+
+  // Two distinct calendar clients subscribe independently to the generated URL.
+  const apple = await fetch(localUrl, { headers: { "User-Agent": "CalendarStore/1.0 CFNetwork/1496" } });
+  const thunderbird = await fetch(localUrl, { headers: { "User-Agent": "Mozilla/5.0 Thunderbird/128.0 Calendar" } });
+  for (const res of [apple, thunderbird]) {
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") || "", /^text\/calendar; charset=utf-8/i);
+    assert.match(res.headers.get("cache-control") || "", /no-store/i);
+  }
+  const appleEvents = parseIcsEvents(await apple.text());
+  const tbEvents = parseIcsEvents(await thunderbird.text());
+  assert.equal(appleEvents.length, 2);
+  assert.deepEqual(tbEvents, appleEvents);
+  assert.ok(appleEvents.some((e) => e["DTSTART;VALUE=DATE"] === futureDateCompact && e.SUMMARY === "Subscribed Show S03E02 - Episode\\; Two"));
+  assert.ok(appleEvents.some((e) => e["DTSTART;VALUE=DATE"] === futureDateCompact && e.SUMMARY === "Alpha\\, Premiere\\; Film"));
+
+  // Both clients re-poll after an episode is added and receive the update cleanly.
+  writeUpcomingCache([
+    { airDate: futureDate, showTitle: "Subscribed Show", season: 3, episode: 2, episodeTitle: "Episode; Two", tmdbId: "88001" },
+    { airDate: futureDate, showTitle: "Subscribed Show", season: 3, episode: 3, episodeTitle: "Episode Three", tmdbId: "88001" },
+  ]);
+  for (const ua of ["CalendarStore/1.0 CFNetwork/1496", "Mozilla/5.0 Thunderbird/128.0 Calendar"]) {
+    const refresh = await fetch(localUrl, { headers: { "User-Agent": ua } });
+    assert.equal(refresh.status, 200);
+    const refreshedEvents = parseIcsEvents(await refresh.text());
+    assert.equal(refreshedEvents.length, 3);
+    assert.equal(new Set(refreshedEvents.map((e) => e.UID)).size, 3, "every event has a distinct UID");
+  }
+
+  // Rotating the token revokes the old URL for both clients and restricts the new URL to movies only.
+  const nextToken = await regenerateCalendarFeedToken(["movies"]);
+  assert.notEqual(nextToken, token);
+  assert.equal((await fetch(localUrl)).status, 404);
+  const rotatedRes = await fetch(`http://127.0.0.1:${port}/api/calendar-feed.ics?token=${encodeURIComponent(nextToken)}`);
+  assert.equal(rotatedRes.status, 200);
+  const rotatedEvents = parseIcsEvents(await rotatedRes.text());
+  assert.equal(rotatedEvents.length, 1);
+  assert.equal(rotatedEvents[0].SUMMARY, "Alpha\\, Premiere\\; Film");
 });

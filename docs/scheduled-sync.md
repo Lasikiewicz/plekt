@@ -229,20 +229,19 @@ with a count.
   (Trakt and Simkl) is switched off for now (`WIZARD_TRACKERS_ENABLED` in `syncWizardStore.js`):
   the scope has no Trackers box, the Trackers stage is skipped and cannot be started, and a run
   writes to media servers only.
-- **Scan:** per library status, item counts, attempts and errors; excluded servers and merged
+- **Scan:** different servers scan in parallel (one library at a time per server), reporting per-library status, item counts, attempts and errors; excluded servers and merged
   item counts. A failed scan can be resumed; a server excluded after three failed attempts stays
   excluded for that run. While the scan runs, a server is shown as excluded only once a library of
   it failed for good; servers not scanned yet are not listed as excluded (`scan.pending` in the run
   description). Later stages still exclude any server whose scan did not complete.
-- **One decision flow (step 7):** every decision happens on Pull in and Review: each approve, reject, hold
-  and fix match, including the approvals for Push out's writes (the Push out preview is built while Review
+- **One decision flow (step 7):** every decision happens across **Pull in** (imports, merges, and match fixes) and the separate **Review** step (Manual Watch conflicts and approvals for Push out's writes; the Push out preview is built while Review
   runs and its actions are approved there). The **Review summary** shows the writes per server by kind
   (watched mark, ID write, unwatch) and warns that Push out writes to all media servers; going back from it
-  to Pull in and Review keeps the decisions (approvals carry over to actions with the same idempotency
+  to Review keeps the decisions (approvals carry over to actions with the same idempotency
   key). **Push out has no decisions**: it applies only the approved writes (per-server progress, Cancel),
   refuses to start if nothing is approved, and if drift forces a rebuild the run goes back to Review. The
   paragraphs below that describe approving on the Push out screen are superseded by this flow.
-- **Pull in and Review (detail):** **Build preview**, then the preview counts and per-server counts.
+- **Pull in and Review (steps 3–4):** on **Pull in**, **Build preview**, then the preview counts and issues.
   **Pull in** has no per-server rows and no Items list: it shows one section per
   issue type (for example "Server match is wrong or missing", "Two Plekt records are the same title"),
   each with a one-line explanation, its servers (an issue on several servers is one section), its
