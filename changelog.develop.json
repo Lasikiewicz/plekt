@@ -1,14 +1,14 @@
 {
-  "version": "2.5.0.1.4",
-  "build": 4,
+  "version": "2.5.0.1.5",
+  "build": 5,
   "resetCommit": "8ea16382b2e0e93a476cd0cf93cc91454fa7061a",
-  "updatedAt": "2026-12-15T10:08:40.750Z",
+  "updatedAt": "2026-12-15T11:52:45.640Z",
   "entries": [
     {
-      "build": 4,
-      "date": "2026-12-15T10:08:40.750Z",
-      "commit": "bd4ba07aa0704526e241d4f3d7c86f47c8ad5bcf",
-      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages, verify and report Up Next rail consistency across media apps, harden Full Sync workflow, history safety guards, and timeouts, and separate Full Sync Review from Pull in, fix Plex ID writes, parallelize scans, and polish wizard UI.",
+      "build": 5,
+      "date": "2026-12-15T11:52:45.640Z",
+      "commit": "badf6f3fb6318ea825bb59631fc7b13c7a96ad6f",
+      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages, verify and report Up Next rail consistency across media apps, harden Full Sync workflow, history safety guards, and timeouts, separate Full Sync Review from Pull in, fix Plex ID writes, parallelize scans, and polish wizard UI, and add Up Next sync details dialog.",
       "author": "Lasikiewicz",
       "details": [
         "Full Sync scans Plex, Emby, Jellyfin and Silo libraries with checkpoints, stops on incomplete data and resumes after a restart",
@@ -52,13 +52,20 @@
         "Scan selected Full Sync media servers in parallel while scanning libraries sequentially within each server, with cumulative Silo library detail counts",
         "Allow Pull in to continue directly to Review once all items are handled and remove duplicate decided summaries and Summary action pills",
         "Hide Sync Tools helper cards during fullscreen Full Sync, style Open Sync Activity as a button, and refresh run state when opening Summary",
-        "Update Full Sync help text and documentation for the six-step wizard and parallel server scans"
+        "Update Full Sync help text and documentation for the six-step wizard and parallel server scans",
+        "The \"Synced 3m ago\" text beside Up Next is now its own button. Clicking it opens a sync details dialog. The sync icon still pushes the queue.",
+        "The dialog gives a short summary of the last run, and says what to check when an app could not be reached.",
+        "Items that need attention are grouped by cause, each with the fix in one sentence and the affected shows as posters. Clicking a poster opens that show on Plekt.",
+        "Items that are already fine (watched, in Continue Watching, partly watched, or not released yet) are counted in one line.",
+        "Custom order problems and recent Mirror hides appear only when there are any.",
+        "Hovering the status text still shows the breakdown as a tooltip."
       ],
       "messageFragments": [
         "Feature - Full sync wizard, unified sync activity, guided plex migration and faster sync and show pages",
         "Feature - Verify and report Up Next rail consistency across media apps",
         "Fix - Harden Full Sync workflow, history safety guards, and timeouts",
-        "Fix - Separate Full Sync Review from Pull in, fix Plex ID writes, parallelize scans, and polish wizard UI"
+        "Fix - Separate Full Sync Review from Pull in, fix Plex ID writes, parallelize scans, and polish wizard UI",
+        "Feature - Add Up Next sync details dialog"
       ]
     }
   ]

@@ -798,6 +798,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Persisted Movies and TV Shows explorer-page cache | `modules/explorer-page-cache.js` |
 | Upcoming page (scrolling month calendar, private calendar feed subscription controls) | `modules/upcoming.js` |
 | Up Next rail, provider push, dismissed-items dialog | `modules/up-next.js` |
+| Up Next sync status button and sync details dialog (per-item results, needs attention, order, Mirror hides) | `modules/up-next-sync-details.js` |
 | Up Next show identity, same-title show veto, dismissal keys, and action markup | `modules/up-next-shared.js` |
 | Personal ratings/watchlist/playlist metadata fill (overview, release date) | `modules/personal-media-metadata.js` |
 | Playlists page: rails, app picker, Movies/TV/Mixed type, reorder, missing notes, held changes, Recently deleted | `modules/playlists.js` |

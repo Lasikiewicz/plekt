@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.5.0.1.4") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.5.0.1.5") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.5.0.1.4") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.5.0.1.5") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.5.0.1.4") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.5.0.1.5") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.5.0.1.4") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.5.0.1.5") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -2206,17 +2206,33 @@ body.demo-mode #manualWatchReviewButton {
   background: var(--muted);
 }
 
-.up-next-sync-button[data-sync-status="succeeded"] .up-next-sync-dot {
+.up-next-sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.85rem;
+  padding: 0 0.45rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.up-next-sync-status.hidden {
+  display: none;
+}
+
+.up-next-sync-status[data-sync-status="succeeded"] .up-next-sync-dot {
   display: inline-block;
   background: var(--green);
 }
 
-.up-next-sync-button[data-sync-status="partial"] .up-next-sync-dot {
+.up-next-sync-status[data-sync-status="partial"] .up-next-sync-dot {
   display: inline-block;
   background: var(--yellow);
 }
 
-.up-next-sync-button[data-sync-status="failed"] .up-next-sync-dot {
+.up-next-sync-status[data-sync-status="failed"] .up-next-sync-dot {
   display: inline-block;
   background: var(--red);
 }
@@ -2228,20 +2244,118 @@ body.demo-mode #manualWatchReviewButton {
   white-space: nowrap;
 }
 
-.up-next-sync-button[aria-busy="true"] .up-next-sync-label {
+.up-next-sync-status[aria-busy="true"] .up-next-sync-label {
   display: inline;
 }
 
-.up-next-sync-button[data-sync-status="succeeded"]:not([aria-busy="true"]) .up-next-sync-label,
-.up-next-sync-button[data-sync-status="partial"]:not([aria-busy="true"]) .up-next-sync-label,
-.up-next-sync-button[data-sync-status="failed"]:not([aria-busy="true"]) .up-next-sync-label {
+.up-next-sync-status[data-sync-status="succeeded"]:not([aria-busy="true"]) .up-next-sync-label,
+.up-next-sync-status[data-sync-status="partial"]:not([aria-busy="true"]) .up-next-sync-label,
+.up-next-sync-status[data-sync-status="failed"]:not([aria-busy="true"]) .up-next-sync-label {
   display: inline;
   font-weight: 600;
   color: var(--muted);
 }
 
-.up-next-sync-button[aria-busy="true"] .up-next-sync-dot {
+.up-next-sync-status[aria-busy="true"] .up-next-sync-dot {
   display: none;
+}
+
+.up-next-sync-status:hover,
+.up-next-sync-status:focus-visible {
+  color: var(--accent);
+}
+
+.up-next-sync-details-modal .up-next-sync-details-summary {
+  margin: 0 0 0.9rem;
+  font-weight: 600;
+}
+
+.settings-modal.up-next-sync-details-modal {
+  width: min(1100px, 96vw);
+}
+
+.up-next-sync-details-meta {
+  margin: -0.5rem 0 1.1rem;
+}
+
+.up-next-sync-details-modal section + section {
+  margin-top: 1.25rem;
+}
+
+.up-next-sync-details-modal h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.up-next-sync-details-modal h4 .muted-copy {
+  font-weight: 500;
+}
+
+.up-next-sync-details-modal ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.up-next-sync-details-modal .muted-copy {
+  margin: 0 0 0.5rem;
+}
+
+.up-next-sync-group + .up-next-sync-group {
+  margin-top: 1rem;
+}
+
+.up-next-sync-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.85rem;
+}
+
+.up-next-sync-tile {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.up-next-sync-poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.up-next-sync-tile-link {
+  display: block;
+  border-radius: 8px;
+}
+
+.up-next-sync-tile-link:hover .up-next-sync-poster,
+.up-next-sync-tile-link:focus-visible .up-next-sync-poster {
+  opacity: 0.85;
+}
+
+.up-next-sync-tile figcaption {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.up-next-sync-tile figcaption .muted-copy {
+  margin: 0;
+  font-size: 0.7rem;
+}
+
+.up-next-sync-tile.is-text figcaption {
+  min-height: 2.6rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 .up-next-sync-button[aria-busy="true"] .up-next-sync-icon {
@@ -21529,7 +21643,9 @@ html.light-mode .button-ghost:hover {
 }
 
 html.light-mode .up-next-sync-button:hover,
-html.light-mode .up-next-sync-button:focus-visible {
+html.light-mode .up-next-sync-button:focus-visible,
+html.light-mode .up-next-sync-status:hover,
+html.light-mode .up-next-sync-status:focus-visible {
   border-color: var(--accent);
   background: rgba(37, 99, 235, 0.08);
   color: var(--accent);
@@ -40206,7 +40322,7 @@ dialog.episode-order-dialog:not([open]) {
     flex: 1 1 100%;
   }
 
-  .up-next-sync-button:not([aria-busy="true"]) .up-next-sync-label {
+  .up-next-sync-status:not([aria-busy="true"]) .up-next-sync-label {
     display: none;
   }
 }

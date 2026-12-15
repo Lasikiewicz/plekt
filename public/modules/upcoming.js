@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.4";
-import { currentTenantCacheKey, state, elements } from "./state.js?v=2.5.0.1.4";
-import { escapeHtml, escapeAttribute, tvShowTmdbHref } from "./utils.js?v=2.5.0.1.4";
-import { posterMarkup, hydratePosters } from "./images.js?v=2.5.0.1.4";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.5";
+import { currentTenantCacheKey, state, elements } from "./state.js?v=2.5.0.1.5";
+import { escapeHtml, escapeAttribute, tvShowTmdbHref } from "./utils.js?v=2.5.0.1.5";
+import { posterMarkup, hydratePosters } from "./images.js?v=2.5.0.1.5";
 
 let _cb = {};
 

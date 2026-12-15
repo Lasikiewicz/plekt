@@ -129,7 +129,8 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tools.js`: APPEARANCE_DEFAULTS, appendImportLog, applyAppearanceToBody, cancelFullSyncWatchstates, createPlektBackupNow and 54 more
 - `tracker-full-sync.js`: fullSyncView, initTrackerFullSync, initialSyncText, previewGroupSummary, previewGroupTitle and 9 more
 - `tracker-settings.js`: initTrackerSettings, refreshTrackerPolicyNotes, refreshTrackerSettings, traktSyncCompletionMessage
-- `up-next-shared.js`: UP_NEXT_SORT_MODES, applyUpNextSyncControlState, chooseUpNextAddOptions, chooseUpNextRemovalScope, formatUpNextRelativeTime and 18 more
+- `up-next-shared.js`: RAIL_OUTCOME_LABELS, SYNC_PROVIDER_NAMES, UP_NEXT_SORT_MODES, applyUpNextSyncControlState, applyUpNextSyncStatusControl and 22 more
+- `up-next-sync-details.js`: initUpNextSyncDetails, openUpNextSyncDetailsModal, upNextSyncDetailsHtml
 - `up-next.js`: UP_NEXT_DISMISSED_KEY, addShowToUpNext, chooseUpNextRemovalScope, initUpNext, loadUpNext and 19 more
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, refreshUpcomingHistory, renderUpcoming
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection

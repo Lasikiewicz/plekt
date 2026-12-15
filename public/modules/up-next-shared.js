@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.5.0.1.4";
-import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.5.0.1.4";
+import { state } from "./state.js?v=2.5.0.1.5";
+import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.5.0.1.5";
 
 function identityValues(item = {}, kind = "tmdb") {
   const capitalized = `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
@@ -475,8 +475,8 @@ export function upNextCardCuesHtml(entry = {}, manualShows = state.upNextManualS
     .join("")}</div>`;
 }
 
-const SYNC_PROVIDER_NAMES = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
-const RAIL_OUTCOME_LABELS = {
+export const SYNC_PROVIDER_NAMES = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
+export const RAIL_OUTCOME_LABELS = {
   matched: "Matched",
   corrected: "Corrected",
   protected: "Protected",
@@ -487,7 +487,7 @@ const RAIL_OUTCOME_LABELS = {
   unverified: "Unverified",
 };
 
-function syncProviderLabels(providers = []) {
+export function syncProviderLabels(providers = []) {
   const seen = new Set();
   const labels = [];
   for (const raw of (Array.isArray(providers) ? providers : [])) {
@@ -636,16 +636,33 @@ export function upNextSyncButtonState({
   };
 }
 
+const UP_NEXT_PUSH_LABEL = "Push Plekt Up Next to Plex, Emby, and Jellyfin";
+
+// The push button (icon only) runs a manual sync.
 export function applyUpNextSyncControlState(button, options = {}) {
   if (!button) return null;
   const view = upNextSyncButtonState(options);
   button.disabled = view.disabled;
   button.setAttribute("aria-busy", String(view.busy));
   if (button.dataset) button.dataset.syncStatus = view.status;
+  const useStateText = view.disabled || view.busy;
+  button.title = useStateText ? view.title : UP_NEXT_PUSH_LABEL;
+  button.setAttribute("aria-label", useStateText ? view.ariaLabel : UP_NEXT_PUSH_LABEL);
+  return view;
+}
+
+// The status button (dot + "Synced 3m ago") opens the sync details dialog.
+export function applyUpNextSyncStatusControl(button, options = {}) {
+  if (!button) return null;
+  const view = upNextSyncButtonState(options);
+  const visible = !["signed_out", "disabled"].includes(view.status) && (view.status !== "idle" || Boolean(view.label));
+  button.classList.toggle("hidden", !visible);
+  button.setAttribute("aria-busy", String(view.busy));
+  if (button.dataset) button.dataset.syncStatus = view.status;
   const label = button.querySelector?.(".up-next-sync-label");
   if (label) label.textContent = view.label;
   button.title = view.title;
-  button.setAttribute("aria-label", view.ariaLabel);
+  button.setAttribute("aria-label", view.label ? `Sync details. ${view.label}` : "Sync details");
   return view;
 }
 

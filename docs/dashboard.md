@@ -340,6 +340,15 @@ Plekt no longer maintains a managed `Plembfin Up Next` playlist on any provider;
 `docs/decisions.md` entry 28. An installation upgraded from a build that created one keeps that
 playlist until it is deleted by hand in Plex, Emby, or Jellyfin.
 
+Beside the heading, the sync icon pushes the queue to Plex, Emby, and Jellyfin. The status text
+beside it (for example "Synced 3m ago") opens the Up Next sync dialog: a short summary of the last
+run and, when an app could not be reached, what to check. Then one section per cause of the items
+that need attention, each with the fix in one sentence and the affected shows as posters (posters
+come from the Up Next items on the page, and clicking one opens the show). Items that are already
+fine (watched, in Continue Watching, partly watched, or not released yet) are counted in one line.
+Custom order problems and recent Mirror hides appear when there are any. Hovering the status text
+shows the same details as a tooltip.
+
 Beside it, a count button opens the dismissed-items dialog. Dismissals are stored server-side in
 `up_next_dismissals` and applied inside the projection, so the queue is the same on every device
 and for every consumer, including the API and anything scheduled. They were browser-local until

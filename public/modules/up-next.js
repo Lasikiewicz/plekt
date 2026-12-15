@@ -1,17 +1,18 @@
-import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.4";
-import { state, elements } from "./state.js?v=2.5.0.1.4";
-import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.5.0.1.4";
-import { hydratePosters } from "./images.js?v=2.5.0.1.4";
-import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.5.0.1.4";
+import { buildAuthHeaders } from "./auth.js?v=2.5.0.1.5";
+import { state, elements } from "./state.js?v=2.5.0.1.5";
+import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.5.0.1.5";
+import { hydratePosters } from "./images.js?v=2.5.0.1.5";
+import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.5.0.1.5";
 import {
   manualShowMatches, isShowInUpNext, provenDifferentShow, upNextShowActionHtml, chooseUpNextAddOptions,
   upNextCoordinateDismissalKey, upNextShowDismissalKeys, upNextDismissalKeys, nowPlayingFirst, oneCardPerEpisode, upNextRemovalMatches,
-  upNextSortMode, sortUpNextDisplayItems, applyUpNextSyncControlState, handleUpNextDialogKey,
-} from "./up-next-shared.js?v=2.5.0.1.4";
-export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.5.0.1.4";
-import { renderMediaCard } from "./media-card.js?v=2.5.0.1.4";
-import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.5.0.1.4";
-import { openSettingsEditModal } from "./settings-ui.js?v=2.5.0.1.4";
+  upNextSortMode, sortUpNextDisplayItems, applyUpNextSyncControlState, applyUpNextSyncStatusControl, handleUpNextDialogKey,
+} from "./up-next-shared.js?v=2.5.0.1.5";
+import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.5.0.1.5";
+export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.5.0.1.5";
+import { renderMediaCard } from "./media-card.js?v=2.5.0.1.5";
+import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.5.0.1.5";
+import { openSettingsEditModal } from "./settings-ui.js?v=2.5.0.1.5";
 
 const UP_NEXT_TIMEOUT_MS = 20000;
 const UP_NEXT_DROP_SLIDE_MS = 600;
@@ -1184,6 +1185,7 @@ function applyUpNextSnapshot() {
 
 function renderUpNextSyncControl() {
   applyUpNextSyncControlState(elements.upNextSyncButton);
+  applyUpNextSyncStatusControl(document.querySelector("#upNextSyncStatusButton"));
 }
 
 function upNextSyncPayloadItem(item = {}) {
@@ -1451,6 +1453,7 @@ export function initUpNext(callbacks = {}) {
     event.preventDefault();
     syncUpNextToProviders().catch(() => { });
   });
+  initUpNextSyncDetails();
   elements.upNextSyncButton?.addEventListener("pointerenter", () => renderUpNextSyncControl());
   elements.upNextSyncButton?.addEventListener("focus", () => renderUpNextSyncControl());
   document.addEventListener("plembfin:config-changed", () => renderUpNextControls());
