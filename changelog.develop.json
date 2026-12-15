@@ -1,14 +1,14 @@
 {
-  "version": "2.5.0.1.3",
-  "build": 3,
+  "version": "2.5.0.1.4",
+  "build": 4,
   "resetCommit": "8ea16382b2e0e93a476cd0cf93cc91454fa7061a",
-  "updatedAt": "2026-12-14T22:33:58.034Z",
+  "updatedAt": "2026-12-15T10:08:40.750Z",
   "entries": [
     {
-      "build": 3,
-      "date": "2026-12-14T22:33:58.034Z",
-      "commit": "6358c2bcb8a6c0d0fed91d28ef6089661690202f",
-      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages, verify and report Up Next rail consistency across media apps, and harden Full Sync workflow, history safety guards, and timeouts.",
+      "build": 4,
+      "date": "2026-12-15T10:08:40.750Z",
+      "commit": "bd4ba07aa0704526e241d4f3d7c86f47c8ad5bcf",
+      "message": "This update includes full sync wizard, unified sync activity, guided plex migration and faster sync and show pages, verify and report Up Next rail consistency across media apps, harden Full Sync workflow, history safety guards, and timeouts, and separate Full Sync Review from Pull in, fix Plex ID writes, parallelize scans, and polish wizard UI.",
       "author": "Lasikiewicz",
       "details": [
         "Full Sync scans Plex, Emby, Jellyfin and Silo libraries with checkpoints, stops on incomplete data and resumes after a restart",
@@ -46,12 +46,19 @@
         "Recheck local watch state after reading each destination during Full Sync Push out and guided migration so concurrent unwatches cannot send stale updates",
         "Block Plex match ID writes when target IDs change, copies conflict, approvals expire, or a match lacks approved IDs, and require fresh migration review after legacy Plex credential changes",
         "Verify held Simkl updates only after a complete unfiltered read, pause queued writes when their local watch record disappears, and verify stranded wizard holds by read-only receipts without automatic resending",
-        "Retry timed-out Emby inventory scan pages in smaller batches instead of treating incomplete scans as complete inventory, and honor per-request timeout overrides for Silo and provider scans"
+        "Retry timed-out Emby inventory scan pages in smaller batches instead of treating incomplete scans as complete inventory, and honor per-request timeout overrides for Silo and provider scans",
+        "Separate Full Sync Pull in (Step 3) and Review (Step 4) into dedicated steps so fixing matches, deciding conflicts, and approving server writes stay distinct",
+        "Search Plex match candidates using picked identity titles/years, IMDb/TMDB queries, and movie ID rules without requiring optional TVDB IDs, and poll briefly after writing IDs for asynchronous match updates",
+        "Scan selected Full Sync media servers in parallel while scanning libraries sequentially within each server, with cumulative Silo library detail counts",
+        "Allow Pull in to continue directly to Review once all items are handled and remove duplicate decided summaries and Summary action pills",
+        "Hide Sync Tools helper cards during fullscreen Full Sync, style Open Sync Activity as a button, and refresh run state when opening Summary",
+        "Update Full Sync help text and documentation for the six-step wizard and parallel server scans"
       ],
       "messageFragments": [
         "Feature - Full sync wizard, unified sync activity, guided plex migration and faster sync and show pages",
         "Feature - Verify and report Up Next rail consistency across media apps",
-        "Fix - Harden Full Sync workflow, history safety guards, and timeouts"
+        "Fix - Harden Full Sync workflow, history safety guards, and timeouts",
+        "Fix - Separate Full Sync Review from Pull in, fix Plex ID writes, parallelize scans, and polish wizard UI"
       ]
     }
   ]

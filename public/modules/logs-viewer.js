@@ -1,4 +1,4 @@
-import { escapeHtml, fetchDiagnosticLogs, formatLogLineToHtml, replaceLogContent } from "./logs.js?v=2.5.0.1.3";
+import { escapeHtml, fetchDiagnosticLogs, formatLogLineToHtml, replaceLogContent } from "./logs.js?v=2.5.0.1.4";
 
 export function filterLogLines(lines, query = "") {
   const needle = query.trim().toLowerCase();

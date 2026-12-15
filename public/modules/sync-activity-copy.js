@@ -1,5 +1,5 @@
-import { showTitleFrom } from "./utils.js?v=2.5.0.1.3";
-import { providerDisplayName } from "./server-disambiguation.js?v=2.5.0.1.3";
+import { showTitleFrom } from "./utils.js?v=2.5.0.1.4";
+import { providerDisplayName } from "./server-disambiguation.js?v=2.5.0.1.4";
 
 const TRACKER_PROVIDERS = new Set(["trakt", "simkl"]);
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking"]);
