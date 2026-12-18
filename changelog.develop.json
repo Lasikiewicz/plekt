@@ -1,42 +1,7 @@
 {
-  "version": "2.6.0.0.2",
-  "build": 2,
-  "resetCommit": "388ba2342c6df3bc977ba956fcfcd98e1ba524d3",
-  "updatedAt": "2026-12-18T12:06:05.970Z",
-  "entries": [
-    {
-      "build": 2,
-      "date": "2026-12-18T12:06:05.970Z",
-      "commit": "3fdb05b1da7c85e337bb95ec51fc2f5474f6dd86",
-      "message": "Feature - Add show rewatches and guided first sync",
-      "author": "Lasikiewicz",
-      "details": [
-        "Fixes Dependabot alerts #39, #40 and #41 (css-what below 8.1.0) on the website dependency tree. No application code changed.",
-        "Rewrites the public docs guides for the current app, including a new Sync Jellyfin with Trakt guide, and adds shared docs callout and step components.",
-        "Updates the home, features and docs index pages and site styles to match.",
-        "Start a rewatch of a whole show, a season, or from an episode on: Plekt sets the chosen media servers to unwatched while keeping every earlier play in your history and trackers",
-        "Rewatch progress shows on Show Detail, with Mark watched (rewatch), a Not in library note for missing episodes, and Stop to put the servers back as they were",
-        "Up Next gets a rewatch lane that resumes where you left off and skips episodes that cannot be played, and dashboard and Now Playing cards carry a Rewatching banner",
-        "Plays, app played flags and Manual Watch review approvals during a rewatch complete the episode once, and the reset and restore writes never echo back as new plays",
-        "Failed resets and restores retry every 5 minutes, and a server that was offline or restarted mid-reset recovers on its own",
-        "Full backups and restores include rewatch state, and Wipe Data warns when a rewatch is active",
-        "Plex shows outside your monitored libraries are treated as not on that server",
-        "Sync and server status badges are now plain status text",
-        "Restore older full backups that contain an unusable tracker cache entry and keep new exports free of keyless tracker rows.",
-        "Enlarge the Clear progress touch target on Up Next resume cards.",
-        "Give enabled primary confirmation buttons an accent in both themes.",
-        "Fit watch-date calendars inside rewatch and edit dialogs without horizontal scrolling.",
-        "Stop follow-up media-server writes and retries when a wipe clears the rewatch that queued them.",
-        "Ignore late responses from cleared rewatches without adding Sync Activity entries.",
-        "Let users fold the Up Next rail to posters and reopen individual cards.",
-        "Keep the setting independent from Recently Watched rows and remembered in this browser.",
-        "Review watch history matches and choose where to send imported activity before the first transfer.",
-        "Keep subsequent episodes out of Up Next while a show is playing or paused, including during rewatches.",
-        "Move the episode count to the top right when both labels appear on a poster.",
-        "Recheck missing episodes during an active rewatch and preserve newer plays and resume positions.",
-        "Defer initial sync, review uncertain watch dates and resolve manual matches before transferring history.",
-        "Import Silo history during setup and review unusually large groups of plays with the same date."
-      ]
-    }
-  ]
+  "version": "2.6.0.1.0",
+  "build": 0,
+  "resetCommit": "735d44b3533dca4f4ed164725aa9f97837ad04cb",
+  "updatedAt": "2026-12-18T12:17:41.084Z",
+  "entries": []
 }

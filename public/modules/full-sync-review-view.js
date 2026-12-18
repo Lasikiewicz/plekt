@@ -1,7 +1,7 @@
 // Full Sync wizard, Review step (step 7b and 7c): the server writes that need approval, shown on the
 // same page as the other decisions, and the read-only Review summary that comes before Push out.
 // Pure string builders: no fetches, no state. The controller (full-sync-wizard.js) wires the data-fs-* controls.
-import { esc, num, itemTitle, itemActionText, pill, livePill, chips, countPill, actionsRow, stageHead, serverHeadHtml, pagerHtml } from "./full-sync-wizard-render.js?v=2.6.0.0.2";
+import { esc, num, itemTitle, itemActionText, pill, livePill, chips, countPill, actionsRow, stageHead, serverHeadHtml, pagerHtml } from "./full-sync-wizard-render.js?v=2.6.0.1.0";
 
 const plural = (count, one, many) => `${num(count)} ${Number(count) === 1 ? one : many}`;
 
