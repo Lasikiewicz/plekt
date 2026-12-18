@@ -107,6 +107,7 @@ new metadata requests.
 | Up Next queue, provider push, dismissals and dropped titles | `public/modules/up-next.js`, `dropped-titles.js`, `dropped-title-views.js`, `server/src/routes/droppedTitles.js`, `server/src/utils/droppedTitles.js`, `upNextService.js`, `upNextProviderSync.js`, `upNextRailSeed.js`, `upNextSeedLedger.js`, `upNextDismissals.js`, `upNextLibraryLookup.js` | [dashboard.md](dashboard.md) |
 | Settings changelog channels | `public/modules/changelog-channels.js`, `handleChangelog` in `routes/maintenance.js` | [development.md](development.md#changelog-and-update-check) |
 | Sidebar sync indicator, Sync Activity page | `public/modules/status-indicators.js`, `public/modules/sync-activity.js`, `handleSyncHistory` / `handleSyncActivity` in `routes/sync.js` | [dashboard.md](dashboard.md) |
+| Initial sync page (first setup transfer) | `public/modules/initial-sync.js`, `public/modules/initial-sync-page.js`, `/api/setup/initial-sync` | [onboarding.md](onboarding.md) |
 | Movies library page | `public/modules/explorer.js`, `queryMovies` in `dataRepo.js` | [movies.md](movies.md) |
 | TV Shows library page | `public/modules/explorer.js`, `queryShows`, `showProgressCache.js`, `nextAiringCache.js` | [tv-shows.md](tv-shows.md) |
 | Upcoming episode calendar | `public/modules/upcoming.js`, `handleUpcoming` in `routes/metadata.js`, `upcomingCalendarCache.js`, `nextAiringCache.js` | [upcoming.md](upcoming.md) |

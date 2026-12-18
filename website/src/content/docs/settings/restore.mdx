@@ -20,11 +20,13 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../../components/DocsCallout.astro";
+import DocsSteps from "../../../components/DocsSteps.astro";
 
 Restore is split into four sections: **Local Watch History Restore**, **Local Plekt Restore**,
-**Remote Watch History Restore**, and **Remote Plekt Restore**. Always inspect the source,
-preview, and scope before confirming.
+**Remote Watch History Restore**, and **Remote Plekt Restore**.
 
+Always inspect the source, preview, and scope before confirming.
 
 ## Local restore
 
@@ -38,21 +40,23 @@ preview, and scope before confirming.
 ### Local Watch History Restore
 
 An inline radio selector above the backup rows lets you choose **Merge into existing state** or
-**Replace existing state** (the default). Both choices replace Plekt's local watch history,
-playstate, and resume progress with the backup:
+**Replace existing state** (the default). Both choices replace Plekt's local watch history, playstate,
+and resume progress with the backup:
 
-- **Merge into existing state** adds the backup's watched items to connected apps without
-  touching their other watched items (confirm with **Restore and Push**).
-- **Replace existing state** clears current watched items on each connected app, then reapplies
-  only the backup set (confirm with **Wipe Apps and Restore**).
+- **Merge into existing state** adds the backup's watched items to connected apps without touching their
+  other watched items. Confirm with **Restore and Push**.
+- **Replace existing state** clears current watched items on each connected app, then reapplies only the
+  backup set. Confirm with **Wipe Apps and Restore**.
 
-Each listed backup row provides **Download**, **Validate**, and **Restore Watch History**. You
-can also bring in a local `.json.gz` file using **Add Watch-History File**.
+<DocsCallout tone="warning">
 
-When a Watch History backup includes **Ratings**, **Watchlist**, **Playlists**, or **Up Next
-choices**, restoring also replaces Plekt's local copies of those sections without pushing them
-to connected apps (playlists return unlinked, and a restored watchlist waits for **Publish
-restored watchlist**).
+**Replace existing state** clears current watched items on each connected app before it reapplies the
+backup. Check the preview and scope first.
+
+</DocsCallout>
+
+Each listed backup row provides **Download**, **Validate**, and **Restore Watch History**. You can also
+bring in a local `.json.gz` file using **Add Watch-History File**.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-restore-merge-replace-dark.png"
@@ -61,37 +65,70 @@ restored watchlist**).
   caption="Local Watch History Restore lets you choose merge or replace before restoring a stored backup."
 />
 
+<DocsCallout>
+
+When a Watch History backup includes **Ratings**, **Watchlist**, **Playlists**, or **Up Next choices**,
+restoring also replaces Plekt's local copies of those sections. It does not push them to connected apps.
+
+Playlists return unlinked. A restored watchlist waits for **Publish restored watchlist**.
+
+</DocsCallout>
+
 ### Local Plekt Restore
 
-Full Plekt restore has no merge/replace toggle. Enter the encryption passphrase and select
-**Restore** on a listed backup, or select **Upload Backup File** and then **Restore Plekt
-Backup**.
+Full Plekt restore has no merge/replace toggle.
+
+<DocsSteps>
+
+1. Enter the encryption passphrase.
+2. Select **Restore** on a listed backup, or select **Upload Backup File** and then **Restore Plekt Backup**.
+
+</DocsSteps>
 
 Restoring a full Plekt backup, and uploading a backup file to restore from, are for the install
-administrator only; a household user added under [Users](/docs/settings/users/) cannot do
-either. Both compressed encrypted full backups and older uncompressed backups restore cleanly,
-with damaged-file detection before import begins. An upload is limited to 4 GB and is refused
-when the server would be left with too little free disk space.
+administrator only. A household user added under [Users](/docs/settings/users/) cannot do either.
 
-Before a full Plekt restore replaces anything, Plekt checks the database and saves a recovery
-copy of your current database in the full-backups folder. If the restore stops part way, the
-error names where that copy is, so you can return to the state from just before the restore.
+Both compressed encrypted full backups and older uncompressed backups restore cleanly, with
+damaged-file detection before import begins. An upload is limited to 4 GB and is refused when the server
+would be left with too little free disk space.
 
-A full restore keeps the media-server and tracker connections already configured on the
-destination machine; it does not restore those connections from the backup. Reconnect any
-services missing on the destination before resuming sync. See
+### Recovery copy
+
+Before a full Plekt restore replaces anything, Plekt checks the database and saves a recovery copy of your
+current database in the full-backups folder.
+
+<DocsCallout tone="if-wrong">
+
+If the restore stops part way, the error names where that copy is, so you can return to the state from
+just before the restore.
+
+</DocsCallout>
+
+### Connections after a full restore
+
+A full restore keeps the media-server and tracker connections already configured on the destination
+machine. It does not restore those connections from the backup.
+
+Reconnect any services missing on the destination before resuming sync. See
 [Media servers](/docs/settings/media-servers/) and [Connections](/docs/settings/connections/).
 
 ## Remote restore
 
-**Remote Watch History Restore** and **Remote Plekt Restore** group remote backups by enabled
-destination (Dropbox, Backblaze B2, S3-compatible, WebDAV, or external folders), with
-connection errors shown alongside each location. Use **Refresh** to reload either remote backup
-list. Remote Watch History backups use the same **Merge into existing state** / **Replace
-existing state** flow and confirmation steps; **Remote Plekt Restore** requires the encryption
-passphrase and **Restore** (with no merge/replace toggle).
+**Remote Watch History Restore** and **Remote Plekt Restore** group remote backups by enabled destination
+(Dropbox, Backblaze B2, S3-compatible, WebDAV, or external folders). Connection errors are shown alongside
+each location.
 
-Safe restore sequence (the recovery copy Plekt saves does not replace step 2):
+Use **Refresh** to reload either remote backup list.
+
+Remote Watch History backups use the same **Merge into existing state** / **Replace existing state** flow
+and confirmation steps. **Remote Plekt Restore** requires the encryption passphrase and **Restore**, with no
+merge/replace toggle.
+
+### Safe restore sequence
+
+The recovery copy Plekt saves does not replace step 2.
+
+<DocsSteps>
 
 1. Stop unrelated playback and sync changes.
 2. Make a current backup of the existing archive.
@@ -100,8 +137,21 @@ Safe restore sequence (the recovery copy Plekt saves does not replace step 2):
 5. Run System Integrity and inspect History.
 6. Reconnect or replay destinations only after the local archive is correct.
 
-Do not start Force Sync or a full watch-state replay while a restore is active. If a restore is
-interrupted, Plekt automatically recovers its stale operation lock so live playback tracking
-and watch-history updates can resume. Preserve the logs and inspect the restore result before
-retrying. Use **Settings → Backup → Clear Status** only after confirming no restore is still
-running.
+</DocsSteps>
+
+<DocsCallout tone="warning">
+
+Do not start Force Sync or a full watch-state replay while a restore is active.
+
+</DocsCallout>
+
+### If a restore is interrupted
+
+<DocsCallout tone="if-wrong">
+
+If a restore is interrupted, Plekt automatically recovers its stale operation lock so live playback tracking
+and watch-history updates can resume. Preserve the logs and inspect the restore result before retrying.
+
+Use **Settings → Backup → Clear Status** only after confirming no restore is still running.
+
+</DocsCallout>

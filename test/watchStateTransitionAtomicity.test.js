@@ -148,3 +148,21 @@ test("a Trakt date that differs only by its minute rounding is not a correction"
   assert.equal(corrected.dateCorrected, true, "a real date change on Trakt is still applied");
   assert.equal(new Date(stored()).toISOString(), "2020-04-24T20:00:00.000Z");
 });
+
+test("a setup import saved without propagation is settled, so no sweep sends it later", async () => {
+  const { parseDispatchTelemetry } = await import("../server/src/utils/syncHistoryTelemetry.js");
+  const media = {
+    title: "Setup Only Movie", type: "movie", mediaType: "movie", ids: { tmdb: "setup-only-movie" },
+    source: "trakt_import", syncIntent: "import", isValid: true, watched_at: "2026-08-23T10:00:00.000Z",
+    syncTargets: ["emby", "plex"],
+  };
+  // Servers enabled: a live send would be attempted if propagation ran.
+  const live = { plex: { url: "http://127.0.0.1:1", token: "x" }, emby: { url: "http://127.0.0.1:1", apiKey: "x" }, jellyfin: { disabled: true } };
+  const result = await applyWatchedTransition(media, live, createLoopStore(), { propagate: false });
+  assert.equal(result.inserted, true);
+  assert.deepEqual(result.summary.targetStates, []);
+  const row = db.prepare("SELECT sync_dispatch_telemetry, sync_dispatch_json FROM watch_history WHERE id = ?").get(String(result.id));
+  const parsed = parseDispatchTelemetry(row);
+  assert.equal(parsed.settled, true, row.sync_dispatch_telemetry);
+  assert.match(row.sync_dispatch_telemetry, /first transfer/);
+});

@@ -1,16 +1,25 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { startInitialSyncUi, stopInitialSyncUi, loadInitialSyncSummary } from "./initial-sync.js?v=2.6.0.0.0";
-import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.6.0.0.0";
-import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.6.0.0.0";
-import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.6.0.0.0";
-import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.6.0.0.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import {
+  startInitialSyncUi,
+  stopInitialSyncUi,
+  loadInitialSyncSummary,
+  INITIAL_SYNC_RESULTS_PATH,
+} from "./initial-sync.js?v=2.6.0.0.1";
+import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.6.0.0.1";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.6.0.0.1";
+import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.6.0.0.1";
+import { startDateBurstCard, stopDateBurstCard } from "./dashboard-date-burst-card.js?v=2.6.0.0.1";
+import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.6.0.0.1";
 
 const REVIEW_POLL_MS = 30000;
 
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("plembfin:config-changed", () => {
     renderLibrarySelectionBanner(state.savedConfig);
+  });
+  document.addEventListener("plekt:initial-sync-updated", () => {
+    renderSyncActivityStatus();
   });
 }
 
@@ -36,6 +45,7 @@ function syncIsActive(progress = currentSyncProgress()) {
 
 function syncStatusText(progress = currentSyncProgress()) {
   if (syncIsActive(progress)) return `Sync - ${progress.label || "Working"}`;
+  if (state.initialSyncHolding) return "Sync - Hold";
   if (Number(state.syncAttentionCount) > 0) return "Sync - Attention";
   return "Sync - Idle";
 }
@@ -73,19 +83,28 @@ export function renderSyncActivityStatus() {
   const progress = currentSyncProgress();
   const text = syncStatusText(progress);
   const hasAttention = Number(state.syncAttentionCount) > 0 || Boolean(state.syncAttentionError);
-  const stateName = syncIsActive(progress) ? "active" : hasAttention ? "attention" : "idle";
-  const attentionTone = state.syncAttentionSeverity === "warning" && !state.syncAttentionError ? "warning" : hasAttention ? "error" : "clear";
+  const holding = !syncIsActive(progress) && Boolean(state.initialSyncHolding);
+  const stateName = syncIsActive(progress) ? "active" : holding ? "hold" : hasAttention ? "attention" : "idle";
+  const attentionTone = holding
+    ? "warning"
+    : state.syncAttentionSeverity === "warning" && !state.syncAttentionError ? "warning" : hasAttention ? "error" : "clear";
 
   if (elements.syncProgressIndicator && elements.syncProgressText) {
     elements.syncProgressText.textContent = text;
     elements.syncProgressIndicator.dataset.syncState = stateName;
     elements.syncProgressIndicator.dataset.attentionTone = attentionTone;
-    elements.syncProgressIndicator.title = hasAttention
-      ? "Open sync activity - attention needed"
-      : "Open sync activity";
+    if (holding) {
+      elements.syncProgressIndicator.dataset.settingsPath = INITIAL_SYNC_RESULTS_PATH;
+      elements.syncProgressIndicator.title = "Open Initial sync — scheduled sync waits until the first transfer finishes";
+    } else {
+      delete elements.syncProgressIndicator.dataset.settingsPath;
+      elements.syncProgressIndicator.title = hasAttention
+        ? "Open sync activity - attention needed"
+        : "Open sync activity";
+    }
   }
   if (elements.syncActivityStatus && elements.syncActivityStatusText) {
-    elements.syncActivityStatusText.textContent = text;
+    elements.syncActivityStatusText.textContent = holding ? "On hold until Initial sync finishes" : text;
     elements.syncActivityStatus.dataset.syncState = stateName;
     elements.syncActivityStatus.dataset.attentionTone = attentionTone;
   }
@@ -261,6 +280,7 @@ export function startStatusSummaryPolling() {
   startPluginUpdateNotice();
   startInitialSyncUi().catch(() => null);
   startImportCard();
+  startDateBurstCard().catch(() => null);
   loadFullSyncRuns().catch(() => null);
   reviewPollTimer = window.setInterval(() => {
     if (document.visibilityState === "hidden" || !state.token) return;
@@ -275,6 +295,7 @@ export function stopStatusSummaryPolling() {
   reviewPollTimer = null;
   stopInitialSyncUi();
   stopImportCard();
+  stopDateBurstCard();
   stopPluginUpdateNotice();
   resetFullSyncIndicator();
   resetLibraryMonitoringCache();

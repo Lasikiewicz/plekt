@@ -110,9 +110,24 @@ export function normalizeWatchProvenance(value, defaults = {}) {
     ...(sourceTitle ? { source_title: sourceTitle } : {}),
     ...(Number.isFinite(percentComplete) ? { percent_complete: Math.max(0, Math.min(100, percentComplete)) } : {}),
     ...(providerOverrides ? { provider_overrides: providerOverrides } : {}),
+    ...(input.played_flag === true ? { played_flag: true } : {}),
     ...(input.episode_order && typeof input.episode_order === "object" ? { episode_order: { tvdbId:text(input.episode_order.tvdbId,100), dvdId:integer(input.episode_order.dvdId), airedId:integer(input.episode_order.airedId), ...(ALTERNATE_ORDERS.includes(input.episode_order.order) ? { order:input.episode_order.order } : {}) } } : {}),
     note: text(input.note || defaults.note || (confidence === "source_only" ? LEGACY_NOTE : ""), 400),
   };
+}
+
+// A watch row that came from a media app "mark as played" flag rather than
+// playback carries played_flag: true (plan/active/show-rewatch Decision 30).
+// It is set only where an ingest path already knows the event is a flag
+// (media.playedFlagOnly). Rows written before the marker have no field, so
+// they keep their old meaning: an unmarked row is not proof of playback.
+export function withPlayedFlagMarker(provenance, media = {}) {
+  if (media?.playedFlagOnly !== true) return provenance;
+  return { ...(normalizeWatchProvenance(provenance) || buildWatchProvenance(media)), played_flag: true };
+}
+
+export function isPlayedFlagWatch(row = {}) {
+  return normalizeWatchProvenance(row?.watch_provenance ?? row?.watchProvenance)?.played_flag === true;
 }
 
 export function buildWatchProvenance(media = {}, {

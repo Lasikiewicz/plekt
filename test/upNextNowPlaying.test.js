@@ -5,7 +5,7 @@ import "./domStubs.js";
 globalThis.document.querySelector = () => null;
 globalThis.document.querySelectorAll = () => [];
 
-const { nowPlayingFirst, oneCardPerEpisode } = await import("../public/modules/up-next-shared.js");
+const { dashboardQueueItems, nowPlayingFirst, oneCardPerEpisode } = await import("../public/modules/up-next-shared.js");
 
 const tedLasso = { id: "ted", media_type: "episode", show_title: "Ted Lasso", season: 4, episode: 4 };
 const scrubs = { id: "scrubs", media_type: "episode", show_title: "Scrubs", season: 1, episode: 2 };
@@ -50,4 +50,22 @@ test("Up Next keeps a different episode of the same show as its own card", () =>
 test("Up Next is unchanged with nothing playing", () => {
   const items = [tedLasso, scrubs];
   assert.equal(nowPlayingFirst(items, []), items);
+});
+
+test("Sweetpea playback reserves the show across dashboard rows until the session ends", () => {
+  const next = { media_type: "episode", show_title: "Sweetpea", season: 1, episode: 2, up_next_lane: "rewatch" };
+  const live = { mediaType: "episode", title: "Sweetpea (2024) - S01E01", season: 1, episode: 1 };
+  for (const status of ["playing", "paused"]) {
+    assert.deepEqual(dashboardQueueItems([next, scrubs], [{ ...live, status }]), [scrubs]);
+  }
+  const later = { ...next, episode: 5, up_next_lane: "new" };
+  assert.deepEqual(dashboardQueueItems([later, next]), [next]);
+  const resume = { ...later, queue_kind: "resume" };
+  assert.deepEqual(dashboardQueueItems([next, resume]), [resume]);
+});
+
+test("dashboard queue distinguishes same-title shows and keeps movie filtering", () => {
+  const revival = { ...scrubs, show_tmdb_id: "200" };
+  const original = { ...scrubs, show_tmdb_id: "100" };
+  assert.deepEqual(dashboardQueueItems([original, revival, quietPlace], [original, { mediaType: "movie", title: quietPlace.title }]), [revival]);
 });

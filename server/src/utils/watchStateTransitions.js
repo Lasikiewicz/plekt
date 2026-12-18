@@ -21,6 +21,13 @@ import {
 import { syncMediaPlaystate, syncMediaUnplayedPlaystate } from "./syncOrchestrator.js";
 import { removeWatchlistAfterCompletedWatch } from "./personalWatchlistRepository.js";
 import { resolveOrderUpNextAction } from "./episodeOrderWatch.js";
+import { cancelRewatchForExplicitUnwatch, rewatchInboundUnplayedBlock, rewatchShieldedUnwatchResult } from "./rewatchShield.js";
+import { tryRewatchCompletion } from "./rewatchCompletion.js";
+import { settledDispatchTelemetry } from "./trackers/telemetry.js";
+
+const PLEKT_ONLY_DETAIL = "Imported during setup; the first transfer sends it to each destination.";
+// "not re-propagated" is what marks the row settled for the dispatch sweep.
+const PLEKT_ONLY_TARGET_DETAIL = "Setup import; sent by the first transfer, not re-propagated";
 
 // Cross-platform mass-false-unwatch circuit breaker. applyUnwatchedTransition
 // below is the single choke point every *automatic* (non-manual) unwatch path
@@ -183,8 +190,13 @@ async function applyTrackerWatchedDateCorrection(media, config, loopStore, { lan
   return { inserted: false, dateCorrected: true, id, alreadyWatched: false, summary };
 }
 
-export async function applyWatchedTransition(media, config, loopStore, { trackDispatch = true, lane = "sync", shouldDefer = null } = {}) {
+// propagate:false records the watch in Plekt only, with settled telemetry so
+// the pending-dispatch sweep never sends it. Setup's tracker import uses it:
+// the first transfer (or its automatic recheck) delivers those watches in bulk.
+export async function applyWatchedTransition(media, config, loopStore, { trackDispatch = true, lane = "sync", shouldDefer = null, propagate = true } = {}) {
   if (restoreBlocksTransition(media)) return deferredWatchedResult();
+  const rewatch = await tryRewatchCompletion(media, config, loopStore, { lane }); // Show rewatch: completes a pending episode or holds it
+  if (rewatch) return rewatch;
   const existing = await getPlaystateForMedia(media).catch(() => null);
   if (restoreBlocksTransition(media)) return deferredWatchedResult();
   if (existing?.state === "watched") {
@@ -230,6 +242,11 @@ export async function applyWatchedTransition(media, config, loopStore, { trackDi
   }
   const record = mediaToWatchRecord({ ...media, syncAction: "watched" }, media.source);
   record.sync_action = "watched";
+  if (!propagate) {
+    const settled = settledDispatchTelemetry(media.source || "unknown", PLEKT_ONLY_DETAIL, { targetDetail: PLEKT_ONLY_TARGET_DETAIL });
+    record.sync_dispatch_telemetry = settled.text;
+    record.sync_dispatch_json = settled.json;
+  }
   const local = runGuardedLocalTransaction(() => restoreBlocksTransition(media) || shouldDefer?.(), () => {
     const inserted = insertWatchRecordSync(record, { watchlistConfig: config });
     supersedeUnwatchedTransitionsForRecordSync({ ...inserted.record, id: inserted.id });
@@ -255,6 +272,9 @@ export async function applyWatchedTransition(media, config, loopStore, { trackDi
   // A newer action can legitimately commit after our atomic local section.
   // Re-check before any network work so the later action owns outbound order.
   if (restoreBlocksTransition(media) || shouldDefer?.()) return { ...deferredWatchedResult(), id: result.id };
+  if (!propagate) {
+    return { inserted: true, id: result.id, alreadyWatched: false, summary: { skipped: true, status: "skipped", details: PLEKT_ONLY_DETAIL, targetStates: [] } };
+  }
   const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(media) || shouldDefer?.() }).catch((error) => ({
     skipped: false, status: "error", details: `Watched propagation failed: ${error.message || String(error)}`, targetStates: [],
   }));
@@ -307,6 +327,11 @@ export async function applyUnwatchedTransition(media, config, loopStore, {
   const localTransitionBlocked = () => restoreBlocksTransition(media) && !allowLocalDuringRestore;
 
   if (localTransitionBlocked()) return deferredUnwatchedResult();
+  // Show rewatch: an automatic unplayed for a protected episode never deletes
+  // history (and never counts toward the burst guard); an explicit Plekt
+  // unwatch wins and cancels that episode's outstanding rewatch work.
+  if (!includeSourcePlatform && rewatchInboundUnplayedBlock(media)) return rewatchShieldedUnwatchResult(recordId);
+  if (includeSourcePlatform) cancelRewatchForExplicitUnwatch(media);
   if (includeSourcePlatform) media = await resolveOrderUpNextAction(media, config);
   const existingRecord = recordId
     ? await getWatchRecordByIdLight(recordId).catch(() => null)

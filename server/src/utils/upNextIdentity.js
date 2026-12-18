@@ -460,7 +460,7 @@ export function normalizeUpNextCandidate(candidate = {}) {
     media_key: text(candidate.media_key || candidate.mediaKey) || canonicalKey,
     media_type: mediaType,
     queue_kind: queueKind,
-    ...(upNextLane ? { up_next_lane: upNextLane } : {}),
+    ...(upNextLane ? { up_next_lane: upNextLane } : {}), ...(upNextLane === "rewatch" && text(candidate.rewatch_run_id) ? { rewatch_run_id: text(candidate.rewatch_run_id) } : {}),
     title,
     show_title: showTitle || null,
     episode_title: mediaType === "episode" ? episodeTitle : null,
@@ -561,7 +561,7 @@ function mergeGroup(rows) {
     queue_placement: normalized.find((row) => row.queue_placement !== "normal")?.queue_placement ?? "normal",
     up_next_lane: (representative.up_next_lane === "rewatch" || representative.up_next_lane === "new")
       ? representative.up_next_lane
-      : (normalized.find((row) => row.up_next_lane === "rewatch" || row.up_next_lane === "new")?.up_next_lane || null),
+      : (normalized.find((row) => row.up_next_lane === "rewatch" || row.up_next_lane === "new")?.up_next_lane || null), ...Object.fromEntries([["rewatch_run_id", normalized.find((row) => row.up_next_lane === "rewatch" && row.rewatch_run_id)?.rewatch_run_id]].filter(([, id]) => id)),
     show_latest_watched_at: latestShowWatch,
     poster_url: [...normalized].map((row) => text(row.poster_url)).find(Boolean) || null,
     show_poster_url: [...normalized].map((row) => text(row.show_poster_url)).find(Boolean) || null,

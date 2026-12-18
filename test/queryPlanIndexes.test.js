@@ -27,6 +27,9 @@ test("watch history reads use their intended indexes", () => {
   const tvdbPlan = plan("SELECT * FROM watch_history WHERE tvdb_id = ?", ["1"]);
   assert.match(tvdbPlan, /idx_watch_history_tvdb_id/, tvdbPlan);
 
+  const imdbPlan = plan("SELECT * FROM watch_history WHERE imdb_id = ?", ["tt1"]);
+  assert.match(imdbPlan, /idx_watch_history_imdb_id/, imdbPlan);
+
   // The recent-order read must not fall back to a temp b-tree sort.
   const recentPlan = plan("SELECT * FROM watch_history ORDER BY updated_at DESC, created_at DESC LIMIT 50");
   assert.match(recentPlan, /idx_watch_history_updated_created/, recentPlan);

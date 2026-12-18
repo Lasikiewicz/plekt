@@ -221,7 +221,11 @@ Nightly encrypted snapshots of the entire portable backup document.
   resets it; watchlist restore rules; `bumpDataVersion`). Media and tracker connections
   are never restored, even from a full encrypted backup (which still carries them,
   encrypted): they stay as set up on the machine, and the backup's note says so
-  (decided 10 November 2026). Restoring watch history also rebuilds the show progress
+  (decided 10 November 2026). Show rewatch runs, episodes and targets are the exception
+  to "same collections": browser exports leave them out, but a server-side restore of a
+  full backup brings them back, with every open target quarantined (generation bumped,
+  in-flight writes marked uncertain) so nothing is sent to a media server before a fresh
+  read. Restoring watch history also rebuilds the show progress
   cache about 1.5 seconds after the last batch (`scheduleShowProgressRebuild`), so
   restored shows get their totals and removed shows leave the cache without a restart;
   a data wipe and a watch-history backup restore do the same. A wrong passphrase or damaged
@@ -250,6 +254,13 @@ Nightly encrypted snapshots of the entire portable backup document.
   server-side restore (202, or 409 while one is running); `GET` returns the job status
   (`verifying` / `importing` / `complete` / `failed`, bytes read, collection, documents
   imported of total). The passphrase is used only for that restore and never stored.
+- **Empty document ids** - a document with an empty id normally stops the restore during
+  verification, before anything is written. The one exception is `trackerItemState`:
+  older versions stored a keyless tracker cache row (a tracker write for an item with no
+  ids) and exported it. Both import paths skip that legacy document. Server restore
+  also logs it and reports it in the job's `skipped` counts. Exports leave out any tracker row with an
+  empty key, tracker writes without an identity no longer create one, and an upgrade
+  migration removes any that remain.
 
 ## Full export/import (`backup.js`)
 

@@ -37,13 +37,15 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
-Connect at least one media server first.
+## Start here
 
-Plekt can then import current watched state and begin recording playback events.
+Connect at least one media server first. Plekt can then import current watched state and begin
+recording playback events.
 
 Add the other services once the first connection is healthy.
-
 
 ## Service guides
 
@@ -52,11 +54,12 @@ Add the other services once the first connection is healthy.
 - [Emby](/docs/emby/)
 - [Jellyfin](/docs/jellyfin/)
 - [Silo](/docs/silo/)
-- [Trakt](/docs/trakt/) and the [Plex and Trakt sync walkthrough](/docs/sync-plex-with-trakt/)
+- [Trakt](/docs/trakt/), the [Plex and Trakt sync walkthrough](/docs/sync-plex-with-trakt/), and the [Jellyfin and Trakt sync walkthrough](/docs/sync-jellyfin-with-trakt/)
 - [Simkl](/docs/simkl/)
 - [Tautulli](/docs/tautulli/)
 - [Seerr](/docs/seerr/)
 - [Metadata providers](/docs/metadata-providers/)
+
 ## Media servers
 
 <ScreenshotFigure
@@ -73,26 +76,39 @@ Add the other services once the first connection is healthy.
 | Jellyfin | Library state, playback, watch history, resume progress, and playlists | Plekt plugin or Webhooks plugin, plus polling; shared servers use the owner's plugin feed or polling |
 | Silo | Watch history, unwatch and resume progress for one chosen profile, and Now Playing sessions | Polling of the profile; an inbound plugin is optional. Watch writeback uses a webhook you copy from Silo. See [Silo](/docs/silo/). |
 
-You can connect several servers of each app, including servers friends share with you; Plekt keeps
-one watch history across them. Each server's [plugin or webhook](/docs/settings/media-servers/#plugin-and-webhook)
-is set up on its own card. The server running Plekt must reach each configured URL. Each media server card also lets you
-select which [monitored libraries](/docs/settings/media-servers/#monitored-libraries) Plekt
+### Several servers
+
+You can connect several servers of each app, including servers friends share with you. Plekt keeps
+one watch history across them.
+
+Each server's [plugin or webhook](/docs/settings/media-servers/#plugin-and-webhook) is set up on its
+own card. The server running Plekt must reach each configured URL. Each media server card also lets
+you select which [monitored libraries](/docs/settings/media-servers/#monitored-libraries) Plekt
 tracks across playback, Up Next, ratings, and sync.
 
-[Playlists](/docs/playlists/) can sync two ways with any of the three servers, chosen per
-playlist. Automatic playlists are sent one way, from Plekt to the apps.
+[Playlists](/docs/playlists/) can sync two ways with any of the three servers, chosen per playlist.
+Automatic playlists are sent one way, from Plekt to the apps.
+
+### Connection flows over HTTP
 
 Media-server and tracker account connection flows (including Plex, Emby, Jellyfin, Trakt, and
 Simkl) also work when Plekt is opened by a plain HTTP address on your local network.
 
-Shows or films that share a title are kept apart by their TMDB, TVDB, and IMDb ids. When two
-Plex shows share a title, Plekt uses the one whose ids match, including a show Plex titles
-with a country tag such as *The Assembly (UK)*. When a title alone cannot tell two items apart
-on Emby or Jellyfin, Plekt skips that server instead of writing to both; a title with a year
-such as *Scrubs (2026)* finds only that show.
+<DocsCallout tone="if-wrong">
 
-When a browser test succeeds but background sync does not move, test the same hostname,
-port, and protocol from the Plekt host.
+When a browser test succeeds but background sync does not move, test the same hostname, port, and
+protocol from the Plekt host.
+
+</DocsCallout>
+
+### Matching titles
+
+Shows or films that share a title are kept apart by their TMDB, TVDB, and IMDb ids. When two Plex
+shows share a title, Plekt uses the one whose ids match, including a show Plex titles with a country
+tag such as *The Assembly (UK)*.
+
+When a title alone cannot tell two items apart on Emby or Jellyfin, Plekt skips that server instead
+of writing to both. A title with a year such as *Scrubs (2026)* finds only that show.
 
 ## The connection checklist
 
@@ -105,6 +121,8 @@ port, and protocol from the Plekt host.
 
 For every integration:
 
+<DocsSteps>
+
 1. Open the matching group in **Settings**.
 2. Enter the URL, credentials, key, or token requested by that provider.
 3. Save and wait for the connection test to finish.
@@ -112,39 +130,54 @@ For every integration:
 5. Import or refresh only after the connection test succeeds.
 6. Make one small change and verify it in [Sync Activity](/docs/concepts/#read-sync-activity).
 
-Keep the first test narrow.
+</DocsSteps>
 
-It is easier to identify a bad URL or unmatched item before a large import fills the
-activity log.
+<DocsCallout>
+
+Keep the first test narrow. It is easier to identify a bad URL or unmatched item before a large
+import fills the activity log.
+
+</DocsCallout>
 
 ## Private-list and rating sync
 
-Personal Rating Sync is optional and uses the authenticated Plex, Emby, Jellyfin, Trakt, and
-Simkl accounts for two-way rating reconciliation. Plekt remains the conflict authority, and
-provider outages do not change local ratings or watched state. Note that Emby 4.9.5.0 and
-4.10.1.0 accept rating write requests without saving them; Plekt reads back after writing and
-reports the failure instead of marking it successful.
+Personal Rating Sync is optional and uses the authenticated Plex, Emby, Jellyfin, Trakt, and Simkl
+accounts for two-way rating reconciliation. Plekt remains the conflict authority, and provider
+outages do not change local ratings or watched state.
+
+<DocsCallout tone="warning">
+
+Emby 4.9.5.0 and 4.10.1.0 accept rating write requests without saving them. Plekt reads back after
+writing and reports the failure instead of marking it successful.
+
+</DocsCallout>
 
 Dropped titles also sync two ways with Trakt (TV shows) and Simkl (TV shows and movies).
 
-Plex Watchlist Sync is a separate optional toggle. Its first pass safely unions Plekt's
-canonical movie/show Watchlist with Plex's account Watchlist; later complete snapshots
-reconcile changes. Emby and Jellyfin do not offer an equivalent account-level watchlist, so
-their old watchlist projections are not supported.
+### Plex Watchlist Sync
+
+Plex Watchlist Sync is a separate optional toggle. Its first pass safely unions Plekt's canonical
+movie/show Watchlist with Plex's account Watchlist. Later complete snapshots reconcile changes.
+
+Emby and Jellyfin do not offer an equivalent account-level watchlist, so their old watchlist
+projections are not supported.
 
 See [Watchlist](/docs/watchlist/#sync-with-plex), [Ratings](/docs/ratings/#personal-rating-sync),
-and [Settings → Sync → Personal Rating Sync](/docs/settings/sync/#personal-rating-sync) for
-recovery and queue details.
+and [Settings → Sync → Personal Rating Sync](/docs/settings/sync/#personal-rating-sync) for recovery
+and queue details.
 
 ## Verify a connection without guessing
 
-After any integration change, create one known test:
+After any integration change, create one known test.
+
+<DocsSteps>
 
 1. Use a title that is already present in the local library.
 2. Make one watched, unwatched, or resume change from the source.
 3. Wait for the webhook or polling interval.
 4. Open [Sync Activity](/docs/concepts/#read-sync-activity).
-5. Read each destination result and follow the matching troubleshooting link if it is skipped
-   or failed.
+5. Read each destination result and follow the matching troubleshooting link if it is skipped or failed.
+
+</DocsSteps>
 
 [Continue with the sync model](/docs/concepts/) or [open Settings](/docs/settings/).

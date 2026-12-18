@@ -513,7 +513,7 @@ test("normalization: partial and resumed incomplete playback rows are skipped_in
   assert.deepEqual(preview.skippedItems.map((s) => s.status), ["skipped_incomplete", "skipped_incomplete"]);
 });
 
-test("normalization: manual watched changes are held in needs_review and respect explicit import/skip decisions", async () => {
+test("normalization: clean manual watched changes import automatically without review", async () => {
   const connection = makeBaseSiloConnection();
   const exportData = {
     format: "silo-profile-export",
@@ -531,35 +531,12 @@ test("normalization: manual watched changes are held in needs_review and respect
     ],
   };
 
-  // Default preview: held in needs_review, NOT auto-selected
   const initial = await prepareSiloHistoryImport(exportData, { connection, existingHistory: [] });
-  assert.equal(initial.summary.needs_review, 1);
-  assert.equal(initial.records.length, 0);
-  assert.equal(initial.reviewItems.length, 1);
-  assert.equal(initial.reviewItems[0].reason, "manual_source");
-  assert.equal(initial.reviewItems[0].siloSource, "manual");
-  const { reviewKey } = initial.reviewItems[0];
-
-  // Explicit approve ("import")
-  const approved = await prepareSiloHistoryImport(exportData, {
-    connection,
-    existingHistory: [],
-    reviewDecisions: { [reviewKey]: "import" },
-  });
-  assert.equal(approved.summary.needs_review, 0);
-  assert.equal(approved.summary.reviewed_imported, 1);
-  assert.equal(approved.records.length, 1);
-  assert.equal(approved.records[0].watched_at, "2026-10-01T21:00:00.000Z");
-
-  // Explicit skip ("skip")
-  const skipped = await prepareSiloHistoryImport(exportData, {
-    connection,
-    existingHistory: [],
-    reviewDecisions: { [reviewKey]: "skip" },
-  });
-  assert.equal(skipped.summary.needs_review, 0);
-  assert.equal(skipped.summary.reviewed_skipped, 1);
-  assert.equal(skipped.records.length, 0);
+  assert.equal(initial.summary.needs_review, 0);
+  assert.equal(initial.summary.new, 1);
+  assert.equal(initial.records.length, 1);
+  assert.equal(initial.reviewItems.length, 0);
+  assert.equal(initial.records[0].watched_at, "2026-10-01T21:00:00.000Z");
 });
 
 test("normalization: missing/invalid dates and missing external IDs are rejected without inventing today", async () => {
@@ -856,21 +833,21 @@ test("normalization: overlapping native Plex/Jellyfin/Emby/Trakt/Simkl watches m
     existingHistory,
   });
 
-  assert.equal(preview.summary.merged, 1);
-  assert.equal(preview.summary.needs_review, 4);
+  // Exact-timestamp mirrors merge; only near-overlap mirrors stay in review.
+  assert.equal(preview.summary.merged, 3);
+  assert.equal(preview.summary.needs_review, 2);
   assert.equal(preview.records.length, 0);
 
-  const mergedEntry = preview.skippedItems.find((item) => item.status === "merged");
-  assert.ok(mergedEntry);
-  assert.equal(mergedEntry.matchedSource, "jellyfin");
+  const mergedSources = preview.skippedItems.filter((item) => item.status === "merged").map((item) => item.matchedSource).sort();
+  assert.deepEqual(mergedSources, ["jellyfin", "plex", "trakt_import"]);
 
   const overlapSources = preview.reviewItems.map((item) => {
-    assert.equal(item.reason, "mirrored_import_source");
+    assert.equal(item.reason, "possible_rewatch");
     assert.equal(item.hasOverlap, true);
     assert.ok(item.overlaps.length >= 1);
     return item.overlaps[0].source;
   });
-  assert.deepEqual(overlapSources.sort(), ["emby", "plex", "simkl_import", "trakt_import"]);
+  assert.deepEqual(overlapSources.sort(), ["emby", "simkl_import"]);
 });
 
 // ============================================================================

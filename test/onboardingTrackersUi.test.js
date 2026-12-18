@@ -17,7 +17,8 @@ function fixture(trackers = []) {
 test("onboarding tracker grid renders only registry status providers and escapes account names", () => {
   const { ui } = fixture([{ provider: "trakt", label: "Trakt", connected: true, username: '<script>bad</script>' }]);
   const html = ui.render();
-  assert.match(html, /Connect any watch trackers you use, or skip this step/);
+  assert.match(html, /setup-step-intro--nowrap">Connect any watch trackers you use, or skip this step\. Selected imports start when you press Continue\./);
+  assert.doesNotMatch(html, /Review selected imports|approved watches/i);
   // Connected cards do not echo the account name in this step; raw markup must never appear.
   assert.doesNotMatch(html, /Simkl|<script>|bad<\/script>/i);
   assert.match(fixture().ui.render(), /No watch trackers are currently available/);
@@ -47,6 +48,51 @@ test("returning to tracker setup preserves an existing import and can cancel it"
   assert.deepEqual(requests[0].body, { target: "trakt", action: "cancel" });
 });
 
+test("cancelled tracker imports stay selected from setup intent and restart on Continue", async () => {
+  const persisted = [];
+  const status = {
+    trackers: [{ provider: "trakt", label: "Trakt", connected: true }],
+    onboarding: {
+      backgroundImports: {
+        trackers: { trakt: { enabled: true, status: "cancelled", error: "Import interrupted by a server restart; it will not restart automatically." } },
+      },
+    },
+  };
+  const requests = [];
+  const ui = createOnboardingTrackers({
+    suggestedChoice: () => true,
+    getStatus: () => status,
+    api: async (url, options) => { requests.push({ url, body: JSON.parse(options.body) }); return { started: true }; },
+    renderSetupPage() {}, loadSetupStatus: async () => {}, setMessage() {},
+    persistImportChoice: (provider, enabled) => persisted.push({ provider, enabled }),
+  });
+  assert.match(ui.render(), /checked/);
+  assert.equal(await ui.startImports(), true);
+  assert.deepEqual(requests[0].body, { target: "trakt", action: "start" });
+  assert.deepEqual(persisted[0], { provider: "trakt", enabled: true });
+  assert.equal(status.onboarding.backgroundImports.trackers.trakt.enabled, true);
+  assert.equal(status.onboarding.backgroundImports.trackers.trakt.status, "importing");
+});
+
+test("a cancelled import does not uncheck the box when setup intent remains selected", async () => {
+  const status = {
+    trackers: [{ provider: "simkl", label: "Simkl", connected: true }],
+    onboarding: {
+      backgroundImports: {
+        trackers: { simkl: { enabled: false, status: "cancelled" } },
+      },
+    },
+  };
+  const ui = createOnboardingTrackers({
+    suggestedChoice: () => true,
+    getStatus: () => status,
+    api: async () => ({}),
+    renderSetupPage() {}, loadSetupStatus: async () => {}, setMessage() {},
+  });
+  assert.equal(ui.isImportSelected("simkl"), true);
+  assert.match(ui.render(), /checked/);
+});
+
 test("failed import submission prevents continuing past the tracker step", async () => {
   const errors = [];
   const ui = createOnboardingTrackers({
@@ -54,7 +100,7 @@ test("failed import submission prevents continuing past the tracker step", async
     api: async () => { throw new Error("Import unavailable"); },
     renderSetupPage() {}, loadSetupStatus: async () => {}, setMessage: (message) => errors.push(message),
   });
-  assert.equal(await ui.startImports(), false);
+  await assert.rejects(() => ui.startImports(), /Import unavailable/);
   assert.deepEqual(errors, ["Import unavailable"]);
 });
 
@@ -66,18 +112,18 @@ test("selected tracker import starts through the normal lifecycle without previe
     getStatus: () => status,
     api: async (url, options) => {
       requests.push({ url, body: JSON.parse(options.body) });
+      // Server marks importing; the client must not refresh status on success
+      // or a late payload can snap Continue back to the Trackers step.
+      status.onboarding.backgroundImports.trackers.trakt = { enabled: true, status: "importing", itemCount: 0 };
       return { started: true, status: "importing" };
     },
     renderSetupPage() {},
-    loadSetupStatus: async () => {
-      statusRefreshes += 1;
-      status.onboarding.backgroundImports.trackers.trakt = { enabled: true, status: "importing", itemCount: 0 };
-    },
+    loadSetupStatus: async () => { statusRefreshes += 1; },
     setMessage() {},
   });
   assert.equal(await ui.startImports(), true);
   assert.deepEqual(requests, [{ url: "/api/setup/import", body: { target: "trakt", action: "start" } }]);
-  assert.equal(statusRefreshes, 1);
+  assert.equal(statusRefreshes, 0);
   assert.match(ui.render(), /Importing/);
 });
 

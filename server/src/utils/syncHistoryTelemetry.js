@@ -99,7 +99,11 @@ export function formatDispatchTelemetryText(structuredInput = {}) {
       ? "Marked Watched"
       : (s.action === "unwatched" || s.action === "unplayed")
         ? "Marked Unwatched"
-        : s.action;
+        : s.action === "rewatch_reset"
+          ? "Rewatch reset"
+          : s.action === "rewatch_restore"
+            ? "Rewatch restore"
+            : s.action;
     lines.push(`Action: ${actionLabel}`);
   }
   if (s.media) lines.push(`Media: ${s.media}`);

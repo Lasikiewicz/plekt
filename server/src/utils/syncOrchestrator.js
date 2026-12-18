@@ -23,7 +23,7 @@ import { normalizeUpNextCandidate, upNextIdentityAliases } from "./upNextIdentit
 import { runWithOutboundStateLease } from "./outboundStateLease.js";
 import { createPerUserState } from "./perUserState.js";
 import { getUserContext, runWithUserContext } from "./userContext.js";
-import { resumeProgressBlockedByPlaystate } from "./resumeAuthority.js";
+import { rewatchResumeBlockReason, rewatchResumeTargets } from "./rewatchResume.js";
 import {
   TARGET_DECISIONS,
   normalizeWatchSyncIntent,
@@ -35,6 +35,7 @@ import { brandEnv } from "./brandEnv.js";
 import { resolveOrderWatch } from "./episodeOrderWatch.js";
 import { isTrackerProvider, trackerProviderForSource } from "./trackers/registry.js";
 import { providerItemScopeKey } from "./providerItemIds.js";
+import { partitionRewatchWatchedTargets, rewatchWatchedPushBlock } from "./rewatchShield.js";
 import {
   allSyncDestinationsDisabled,
   canSourceSendState,
@@ -997,7 +998,10 @@ export async function syncMediaPlaystate(media, config, kv, {
   const intent = resolveWatchSyncIntent(media);
   const policyStates = [];
   const targets = [];
-  for (const target of targetsForMedia(media, config, "watched")) {
+  // Show rewatch: a protected target is reported as skipped, never claimed or sent.
+  const rewatchPartition = partitionRewatchWatchedTargets(media, targetsForMedia(media, config, "watched"), TARGET_DECISIONS.SKIPPED_BY_POLICY);
+  policyStates.push(...rewatchPartition.skipped);
+  for (const target of rewatchPartition.allowed) {
     const policy = watchTargetPolicy({
       target: target.provider,
       connectionId: target.connectionId || target.targetKey,
@@ -1053,6 +1057,9 @@ export async function syncMediaPlaystate(media, config, kv, {
         if (restoreBlocksSync(media)) {
           return { status: "deferred", deferred: true, detail: "Paused while an authoritative watch-history restore is running" };
         }
+        // A rewatch reset can begin after the target list was built.
+        const rewatchBlock = rewatchWatchedPushBlock(media, target);
+        if (rewatchBlock) return { status: "skipped_by_policy", detail: rewatchBlock };
         // Prime the echo ledger inside the same target lease and immediately
         // before its write. Plex can emit the played notification while the
         // request is still in flight.
@@ -1290,7 +1297,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
     return { skipped: true, status: "skipped", details: "Source is not allowed to send progress", targetStates: [], results: [] };
   }
   media = providerItemsForMedia(media);
-  const targets = targetsForMedia(media, config, "progress");
+  const targets = rewatchResumeTargets(media, targetsForMedia(media, config, "progress"));
   if (checkAndClaimLoop(media, media.source, targets, kv, "progress_loop")) {
     console.log("Sync progress skipped: echo loop detected", { source: media.source, title: media.title });
     const sourceConnId = inboundTargetConnectionId(media, media.source);
@@ -1333,7 +1340,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
       // unwatched write that completed while this job waited cannot be undone
       // by an older resume position.
       const playstate = await getPlaystateForMedia(media).catch(() => null);
-      const blockReason = resumeProgressBlockedByPlaystate(playstate, Number(media.updatedAt || 0));
+      const blockReason = rewatchResumeBlockReason(media, playstate, Number(media.updatedAt || 0));
       if (blockReason) return { status: "skipped", detail: `Resume progress skipped: ${blockReason}` };
 
       // Prime a readable marker as well as the atomic loop claim above. Some

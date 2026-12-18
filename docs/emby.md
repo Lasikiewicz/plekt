@@ -68,11 +68,13 @@ The built-in Emby webhook remains a supported alternative requiring no Plekt plu
 
 Settings → Media Servers → Emby uses account setup by default and supports connecting
 multiple owned and/or friend-shared Emby servers. Each server requires its own login
-(`baseUrl`, username, and password, verified directly against that Emby server) and is
-stored as an independent `connectionId` with its own `serverId`, `userId`, encrypted
-user-scoped token, and per-server settings (sync role, `Fast Local-Network Sync`,
-`Mirror Continue Watching / Next Up`, `Include in Seerr`, and Monitored Libraries). The
-password is never persisted.
+(`baseUrl`, username, and password, then Connect Emby; verified directly against that Emby
+server). After connect, the same dialog shows a Plex-style library picker. The side guide
+covers the account path, then library selection; API-key steps live under Optional manual
+credential setup. Each connection is stored as an independent `connectionId` with its own
+`serverId`, `userId`, encrypted user-scoped token, and per-server settings (sync role,
+`Fast Local-Network Sync`, `Mirror Continue Watching / Next Up`, `Include in Seerr`, and
+Monitored Libraries). The password is never persisted.
 
 When connecting or refreshing a non-admin (friend) account:
 

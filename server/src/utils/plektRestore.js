@@ -12,6 +12,7 @@ import { ENCRYPTED_BACKUP_FORMAT_FIELD_PATTERN, isBackupFormat, isEncryptedBacku
 import { BackupStreamScanner } from "./backupStreamScanner.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { pauseCronSync, resumeCronSync } from "./watchHistoryBackups.js";
+import { quarantineRewatchAfterRestore } from "./rewatchState.js";
 
 // Server-side restore of a full Plembfin backup file of any size. The file is
 // read from disk in pieces: the base64 payload is decoded and decrypted as a
@@ -32,7 +33,9 @@ const CRON_PAUSE_MS = 6 * 60 * 60 * 1000;
 const UPLOAD_PREFIX = "plembfin-restore-upload-";
 const UPLOAD_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STALE_UPLOAD_MS = 24 * 60 * 60 * 1000;
-const RESTORED_COLLECTIONS = new Set(BROWSER_BACKUP_COLLECTIONS);
+// Browser exports leave out the rewatch collections, but a full backup carries
+// them and a full restore must bring them back (targets come back quarantined).
+const RESTORED_COLLECTIONS = new Set([...BROWSER_BACKUP_COLLECTIONS, "rewatchRuns", "rewatchEpisodes", "rewatchTargets"]);
 const DECRYPT_ERROR = "Could not decrypt this Plekt backup. Check the passphrase and file.";
 const DECOMPRESS_ERROR = "This Plekt backup decrypted but could not be decompressed. The file is damaged.";
 const DATABASE_RECOVERY_OPTIONS = Object.freeze([
@@ -201,6 +204,15 @@ async function scan(chunks, handlers, { drainOnError = false } = {}) {
   scanner.end();
 }
 
+// Older Plekt versions could store a tracker_item_state row with an empty media
+// key (a tracker write for an item with no ids) and exported it. That row is a
+// derived cache with no usable identity, so restore drops it instead of failing
+// the whole backup. Every other empty id still stops the restore.
+function droppableDocument(name, document) {
+  return name === "trackerItemState" && document?.id === ""
+    && typeof document.data === "object" && document.data !== null;
+}
+
 function validDocument(document) {
   return Boolean(document) && typeof document.id === "string" && document.id !== ""
     && typeof document.data === "object" && document.data !== null;
@@ -209,11 +221,13 @@ function validDocument(document) {
 async function verifyBackup(open) {
   const header = {};
   const counts = new Map();
+  const skipped = new Map();
   await scan(open(), {
     onField: (key, value) => { header[key] = value; },
     wantsDocuments: (name) => RESTORED_COLLECTIONS.has(name),
     onCollectionStart: (name) => { if (RESTORED_COLLECTIONS.has(name)) counts.set(name, 0); },
     onDocument: (name, document) => {
+      if (droppableDocument(name, document)) { skipped.set(name, (skipped.get(name) || 0) + 1); return; }
       if (!validDocument(document)) throw new Error(`${name} contains an invalid document.`);
       counts.set(name, counts.get(name) + 1);
     },
@@ -222,7 +236,7 @@ async function verifyBackup(open) {
     throw new Error("This is not a supported Plekt backup file.");
   }
   if (!counts.size) throw new Error("The backup contains no supported collections.");
-  return { portable: header.portable === true, counts };
+  return { portable: header.portable === true, counts, skipped };
 }
 
 async function importBackup(open, { portable, job }) {
@@ -246,6 +260,7 @@ async function importBackup(open, { portable, job }) {
       job.collectionTotal = job.counts[name] || 0;
     },
     onDocument: (name, document) => {
+      if (droppableDocument(name, document)) return;
       batch.push(document);
       if (batch.length >= BATCH_SIZE) flush(name);
     },
@@ -384,6 +399,7 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
     bytesRead: 0,
     encrypted: false,
     counts: {},
+    skipped: {},
     totalDocuments: 0,
     imported: 0,
     collection: "",
@@ -412,8 +428,10 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
       return envelope.gzip ? gunzipChunks(decrypted) : decrypted;
     };
 
-    const { portable, counts } = await verifyBackup(open);
+    const { portable, counts, skipped } = await verifyBackup(open);
     job.counts = Object.fromEntries(counts);
+    job.skipped = Object.fromEntries(skipped);
+    for (const [name, count] of skipped) console.warn(`Plekt restore: skipped ${count} ${name} document(s) with an empty id.`);
     job.totalDocuments = [...counts.values()].reduce((sum, count) => sum + count, 0);
     job.collectionsTotal = counts.size;
 
@@ -431,6 +449,9 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
     job.safetySnapshotPath = snapshotPath;
     try {
       await importBackup(open, { portable, job });
+      // Rewatch rows kept from before the restore (an older backup has none) are
+      // quarantined too: the servers did not roll back with the database.
+      quarantineRewatchAfterRestore();
     } catch (error) {
       throw new Error(`The restore stopped part way through and your data is incomplete: ${error.message}. The database before this restore is preserved at ${job.safetySnapshotPath}`);
     }

@@ -16,8 +16,14 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
 ## Trakt connection
+
+The live Trakt connection is two-way.
+
+Looking for Plex and Trakt sync? See [Sync Plex with Trakt](/docs/sync-plex-with-trakt/). For Jellyfin, see [Sync Jellyfin with Trakt](/docs/sync-jellyfin-with-trakt/).
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-connections-trakt-dark.png"
@@ -26,40 +32,60 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
   caption="The Trakt card shows the device connection, import options, and single-bridge configuration."
 />
 
-The live Trakt connection is two-way.
+### Connect Trakt
 
-For a focused walkthrough, see [Sync Plex with Trakt](/docs/sync-plex-with-trakt/).
+<DocsSteps>
 
-A change in Trakt, Plex, Emby, Jellyfin, or Plekt can flow through the local canonical
-record.
+1. Choose **Connect Trakt** in [Settings → Connections → Trakt](/docs/settings/connections/#trakt).
+2. Open the displayed activation link.
+3. Enter the device code and approve access.
 
-It can then flow out to the other connected services.
+</DocsSteps>
 
-Choose **Connect Trakt** in [Settings → Connections → Trakt](/docs/settings/connections/#trakt).
+<DocsCallout>
 
-Open the displayed activation link, enter the device code, and approve access.
+A normal user does not need a Trakt VIP subscription or personal API application for the built-in device app.
 
-A normal user does not need a Trakt VIP subscription or personal API application for the
-built-in device app.
+</DocsCallout>
 
-When Plekt is the Trakt bridge, disable Emby and Jellyfin Trakt plugins and their
-scheduled Trakt tasks.
+### How changes flow
+
+A change in Trakt, Plex, Emby, Jellyfin, or Plekt can flow through the local canonical record. It can then flow out to the other connected services.
+
+<DocsCallout tone="warning">
+
+When Plekt is the Trakt bridge, disable Emby and Jellyfin Trakt plugins and their scheduled Trakt tasks.
 
 Multiple writers can reapply older state after Plekt has already corrected it.
 
-Temporary Trakt write failures are retried. Before a retry resends a watched play, Plekt
-checks Trakt history around the recorded play time; if Trakt already has that play, it treats
-the destination as delivered instead of creating a duplicate.
+</DocsCallout>
 
-See [Trakt changes that keep coming back](/docs/troubleshooting/#trakt-changes-keep-coming-back).
+### Retries and duplicate plays
 
-If a Trakt episode is reported as `not_found`, use [show-match repair and retry](/docs/sync-tools/#trakt-show-match-repair)
-from Sync Activity. If the show is genuinely unavailable in Trakt, dismissing the Trakt error
-skips only that destination and preserves the local archive.
+Temporary Trakt write failures are retried. Before a retry resends a watched play, Plekt checks Trakt history around the recorded play time. If Trakt already has that play, it treats the destination as delivered instead of creating a duplicate.
 
-When **Personal Rating Sync** is enabled under [Settings → Sync](/docs/settings/sync/), Trakt also participates
-in the separate two-way 1–10 rating sync. That rating domain has its own queue and conflict
-rules; it is not the watched-state sync described above. Dropped TV shows also sync two ways
-with Trakt (movies stay local). When uploading a Trakt JSON export, only the watch-history file
-(`watched-history.json` or `history.json`) is needed; per-show watched summaries and collection
-files are skipped so unplayed movies are never imported as watches.
+<DocsCallout tone="if-wrong">
+
+If Trakt changes keep coming back, see [Trakt changes that keep coming back](/docs/troubleshooting/#trakt-changes-keep-coming-back).
+
+</DocsCallout>
+
+### Show match errors
+
+<DocsCallout tone="if-wrong">
+
+If a Trakt episode is reported as `not_found`, use [show-match repair and retry](/docs/sync-tools/#trakt-show-match-repair) from Sync Activity.
+
+If the show is genuinely unavailable in Trakt, dismissing the Trakt error skips only that destination and preserves the local archive.
+
+</DocsCallout>
+
+### Ratings and dropped shows
+
+When **Personal Rating Sync** is enabled under [Settings → Sync](/docs/settings/sync/), Trakt also participates in the separate two-way 1–10 rating sync. That rating domain has its own queue and conflict rules; it is not the watched-state sync described above.
+
+Dropped TV shows also sync two ways with Trakt. Movies stay local.
+
+### Importing a Trakt export
+
+When uploading a Trakt JSON export, only the watch-history file (`watched-history.json` or `history.json`) is needed. Per-show watched summaries and collection files are skipped, so unplayed movies are never imported as watches.

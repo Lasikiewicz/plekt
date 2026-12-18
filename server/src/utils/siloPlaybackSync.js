@@ -16,7 +16,7 @@ import {
 import { getProviderLibrarySelection } from "./librarySelection.js";
 import { createPerUserState } from "./perUserState.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
-import { playstateBlocksStoredResumeProgress, resumePositionUnchanged, resumeProgressBlockedByPlaystate } from "./resumeAuthority.js";
+import { resumePositionUnchanged } from "./resumeAuthority.js"; import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./rewatchResume.js";
 import { fetchSiloUserLibraries } from "./siloClient.js";
 import { fetchSiloAdminPlaybackHistory, fetchSiloCatalogItemDetail } from "./siloSyncClient.js";
 import {
@@ -30,6 +30,7 @@ import { syncMediaPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
 import { tryNewestWinsPartial } from "./resumeNewestWinsDeps.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
+import { tryRewatchCompletion } from "./rewatchCompletion.js";
 
 export const SILO_PLAYBACK_OVERLAP_MS = 10 * 60 * 1000;
 export const SILO_PLAYBACK_INITIAL_LOOKBACK_MS = 15 * 60 * 1000;
@@ -445,8 +446,8 @@ async function handlePartialPlaybackRow(ctx, row) {
       stats.partialProgress += 1;
       return;
     }
-    if (resumeProgressBlockedByPlaystate(existingPlaystate, row.endedAtMs)) {
-      if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress) && !isRestoreActive()) {
+    if (rewatchResumeBlockReason(media, existingPlaystate, row.endedAtMs)) {
+      if (rewatchResumeBlocksStored(media, existingPlaystate, existingProgress) && !isRestoreActive()) {
         await deletePlaybackProgress({ ...media, source: "silo" }).catch(() => null);
       }
       upsertSiloPlaybackReceipt({ ...baseReceipt, outcome: "ignored_incomplete", mediaKey }, { db: database });
@@ -536,6 +537,8 @@ async function handleCompletedPlaybackRow(ctx, row, pageRows) {
   const watchProvenance = buildSiloPlaybackProvenance(media, row);
   media.watchProvenance = watchProvenance;
   media.watched_at = row.endedAt;
+  const rewatch = await tryRewatchCompletion({ ...media, source: "silo" }, effectiveConfig, loopStore); // Show rewatch completion
+  if (rewatch) return rewatch.inserted;
 
   if (isDeletedWatchSuppressed({ ...media, source: "silo", watched_at: row.endedAt, watch_provenance: watchProvenance }, row.endedAt)) {
     upsertSiloPlaybackReceipt({ ...baseReceipt, outcome: "suppressed", mediaKey }, { db: database });

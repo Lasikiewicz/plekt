@@ -1,10 +1,10 @@
 // Markup for the Full Sync wizard in Settings > Sync tools. Pure string builders: no fetches,
 // no state. The controller (full-sync-wizard.js) wires the data-fs-* controls.
-// Visual language follows the neighbouring Sync Tools panels: status-pill chips, hairline
+// Visual language follows the neighbouring Sync Tools panels: plain status text, hairline
 // tiles, sync-progress bars and compact disclosure rows; copy stays to one short line per stage.
-import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.6.0.0.0";
-import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.6.0.0.0";
-import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.6.0.0.0";
+import { FULL_SYNC_STAGE_LABELS } from "./full-sync-indicator.js?v=2.6.0.0.1";
+import { groupItemsByShow, couldntMatchInfo, mergeLockedInItems } from "./full-sync-model.js?v=2.6.0.0.1";
+import { episodeOrderPanelHtml } from "./full-sync-episode-order.js?v=2.6.0.0.1";
 
 // Tracker sync is switched off for now (server WIZARD_TRACKERS_ENABLED); its step and scope box are hidden.
 export const TRACKERS_ENABLED = false;
@@ -203,7 +203,7 @@ function matchRowHtml(item, serverIdentity, questions) {
     // Locked in: Plekt's copy is already written; Plex gets the IDs at Push out. No buttons any more.
     const named = item.matchedTo ? ` as ${esc(item.matchedTo)}` : "";
     return `<li class="full-sync-approval-item">
-    <div class="full-sync-approval-line">${serverIconHtml(item.connectionId, serverIdentity)}<span class="full-sync-approval-title">${esc(itemTitle(item))}</span><span class="status-pill status-success">Manually matched</span></div>
+    <div class="full-sync-approval-line">${serverIconHtml(item.connectionId, serverIdentity)}<span class="full-sync-approval-title">${esc(itemTitle(item))}</span><span class="card-status-text is-success">Manually matched</span></div>
     <ul class="full-sync-lines full-sync-row-note"><li>Manually matched${named}. Plekt's copy is updated; Plex gets the IDs at Push out.</li></ul>
     ${watch}
   </li>`;
@@ -214,7 +214,7 @@ function matchRowHtml(item, serverIdentity, questions) {
   const fix = data ? `<button type="button" class="button-primary button-small" data-fs-action="fix-match-open" data-item="${data}" aria-label="Fix match: ${esc(itemTitle(item))}">Fix match</button> ` : "";
   const note = (item.explain || [])[0] || "";
   return `<li class="full-sync-approval-item">
-    <div class="full-sync-approval-line">${serverIconHtml(item.connectionId, serverIdentity)}<span class="full-sync-approval-title">${esc(itemTitle(item))}</span><span class="status-pill status-warning">Wrong match detected</span>${fix}${send}</div>
+    <div class="full-sync-approval-line">${serverIconHtml(item.connectionId, serverIdentity)}<span class="full-sync-approval-title">${esc(itemTitle(item))}</span><span class="card-status-text is-warning">Wrong match detected</span>${fix}${send}</div>
     ${note ? `<ul class="full-sync-lines full-sync-row-note"><li>${esc(note)}</li></ul>` : ""}
     ${watch}
   </li>`;
@@ -337,16 +337,16 @@ function showGroupsHtml(items, selected, serverLabel, serverIdentity) {
 }
 
 // ---- shared pieces ----
-// tone: ready (green), warning (amber), error (red), muted (grey); the site's status-pill colours.
-export const pill = (text, tone = "muted") => `<span class="status-pill status-${tone}">${esc(text)}</span>`;
+// tone: ready (green), warning (amber), error (red), muted (grey); plain coloured text (card-status-text).
+export const pill = (text, tone = "muted") => `<span class="card-status-text is-${tone}">${esc(text)}</span>`;
 // A labelled count chip; zero counts are left out.
 // A status that is still moving (queued, running, pending): the dot pulses so a stalled-looking row is visibly live.
-export const livePill = (text, tone = "warning") => `<span class="status-pill status-${tone} full-sync-live"><span class="full-sync-live-dot" aria-hidden="true"></span>${esc(text)}</span>`;
+export const livePill = (text, tone = "warning") => `<span class="card-status-text is-${tone} full-sync-live"><span class="full-sync-live-dot" aria-hidden="true"></span>${esc(text)}</span>`;
 export const countPill = (count, label, tone = "muted") => (Number(count) > 0 ? pill(`${num(count)} ${label}`, tone) : "");
 export const chips = (parts) => { const html = parts.filter(Boolean).join(""); return html ? `<div class="full-sync-chips">${html}</div>` : ""; };
 const CHECK = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>`;
 
-// Stage header: title and one short muted line on the left, a status pill on the right.
+// Stage header: title and one short muted line on the left, plain status text on the right.
 export function stageHead(title, note = "", status = "", { id = "" } = {}) {
   return `<header class="full-sync-head">
     <div><h3${id ? ` id="${id}"` : ""} class="full-sync-heading">${esc(title)}</h3>${note ? `<small>${esc(note)}</small>` : ""}</div>
@@ -433,7 +433,7 @@ export function resumeBannerHtml(run, { showCancel = true } = {}) {
 // ---- scope ----
 // The Settings service icons (public/icons); Silo, Trakt and Simkl have their own artwork there.
 const ICONS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
-const serviceIcon = (key) => (ICONS.has(key) ? `<img class="settings-service-icon" src="/icons/${key}.svg?v=2.6.0.0.0" alt="" width="18" height="18">` : "");
+const serviceIcon = (key) => (ICONS.has(key) ? `<img class="settings-service-icon" src="/icons/${key}.svg?v=2.6.0.0.1" alt="" width="18" height="18">` : "");
 // Library type (Plex movie/show, Emby/Jellyfin movies/tvshows) to its media-type box.
 const MEDIA_TYPES = [["movies", "Movies"], ["shows", "TV shows"], ["other", "Other libraries"]];
 export function mediaTypeOf(type) {
@@ -541,7 +541,9 @@ function sentToReviewPills(run, summary = {}) {
 function previewMetricsHtml(stage, summary = {}, serverLabel, run = null, counts = {}) {
   const parts = [];
   if (stage === "pull_in") parts.push(countPill(counts.decision, Number(counts.decision) === 1 ? "match or merge to fix" : "matches or merges to fix", "warning"), countPill(summary.imports, "to approve & import", "ready"), ...sentToReviewPills(run, summary));
-  if (stage === "push_out") parts.push(countPill(summary.writes, "watched writes", "ready"), countPill(summary.unwatches, "rejected-review unwatches", "warning"));
+  // Decision 14: one summary line for rewatch copies that Full Sync left unplayed on purpose.
+  const rewatchSkipped = Array.isArray(summary.servers) ? summary.servers.reduce((total, server) => total + (Number(server.rewatchSkipped) || 0), 0) : 0;
+  if (stage === "push_out") parts.push(countPill(summary.writes, "watched writes", "ready"), countPill(summary.unwatches, "rejected-review unwatches", "warning"), countPill(rewatchSkipped, "skipped: active rewatch"));
   if (stage === "trackers") parts.push(countPill(summary.writes, "plays to add", "ready"));
   parts.push(...unresolvedPills(summary));
   const targets = [];
@@ -588,7 +590,7 @@ function conflictsText(item) {
   }).join("; ");
 }
 
-// showStatus: false inside a section that already names the status (the pill would repeat on every row).
+// showStatus: false inside a section that already names the status (the status text would repeat on every row).
 // group: collapse episodes of one show on one server into a single collapsible line.
 export function itemRowsHtml(list, { serverLabel, selectable = false, selected = new Set(), showStatus = true, group = false } = {}) {
   if (!list) return `<p class="muted-copy">Loading items...</p>`;

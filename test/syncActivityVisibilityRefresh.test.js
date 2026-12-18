@@ -9,11 +9,17 @@ test("sync activity skips hidden refresh ticks and refreshes once when visible a
   let intervalCallback;
   let visibilityHandler;
   let requests = 0;
+  let firstSyncRequests = 0;
   window.setInterval = (callback) => { intervalCallback = callback; return 1; };
   window.clearInterval = () => {};
   document.addEventListener = (type, callback) => { if (type === "visibilitychange") visibilityHandler = callback; };
   document.removeEventListener = (type, callback) => { if (type === "visibilitychange" && visibilityHandler === callback) visibilityHandler = null; };
-  globalThis.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
+  globalThis.fetch = async (url) => {
+    // The first-sync panel is counted on its own: coming back must restart it.
+    if (String(url).startsWith("/api/setup/initial-sync")) firstSyncRequests += 1;
+    else requests += 1;
+    return { ok: true, json: async () => ({}) };
+  };
   state.token = "test-token";
   state.activeView = "syncActivity";
   state.syncActivityPaused = false;
@@ -24,10 +30,12 @@ test("sync activity skips hidden refresh ticks and refreshes once when visible a
     visibilityHandler();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(requests, 0);
+    assert.equal(firstSyncRequests, 0);
     document.visibilityState = "visible";
     visibilityHandler();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(requests, 2);
+    assert.equal(firstSyncRequests, 1);
     state.syncActivityPaused = true;
     visibilityHandler(); intervalCallback();
     state.syncActivityPaused = false;
@@ -35,6 +43,7 @@ test("sync activity skips hidden refresh ticks and refreshes once when visible a
     visibilityHandler(); intervalCallback();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(requests, 2);
+    assert.equal(firstSyncRequests, 1);
     stopSyncActivityRefresh();
     assert.equal(visibilityHandler, null);
   } finally {

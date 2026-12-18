@@ -73,7 +73,7 @@ test("a decision list header shows icon, app, server name, address and a Pending
   const html = render.reviewPanelHtml(pullIn, review, { serverLabel: () => "Emby", decisionsRunning: false, inline: true, serverIdentity: identity });
   assert.match(html, /<img class="full-sync-server-icon" src="\/icons\/emby\.svg\?v=1"/);
   assert.match(html, /<strong>Emby<\/strong><span class="muted-copy"> · Test Server · https:\/\/emby\.example\.test<\/span>/);
-  assert.match(html, /<\/span> <span class="status-pill status-warning">1 Pending<\/span>/);
+  assert.match(html, /<\/span> <span class="card-status-text is-warning">1 Pending<\/span>/);
 });
 
 test("a server with no known connection keeps the plain label", () => {
@@ -106,7 +106,7 @@ test("with decisions pending, Pull in never says nothing is to do", () => {
   assert.match(html, /1 to decide/);
   assert.match(html, /No server changes to write/);
   assert.doesNotMatch(html, /<b>Nothing to write\.<\/b>/);
-  assert.doesNotMatch(html, /status-pill status-ready">Nothing to write/);
+  assert.doesNotMatch(html, /card-status-text is-ready">Nothing to write/);
 });
 
 test("selected review ids are read per server, as text (review ids are UUIDs), from the connection|id keys", () => {

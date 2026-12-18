@@ -6,7 +6,8 @@ process.env.PLEKT_DISABLE_METADATA_PREFETCH='1';
 const {db}=await import('../server/src/db.js');
 const {saveOnboardingState,getOnboardingState}=await import('../server/src/utils/onboardingStore.js');
 const store=await import('../server/src/utils/initialSyncStore.js');
-const {initialSyncDestinations,armInitialSync,runInitialSync,runInitialDestination}=await import('../server/src/utils/initialOutwardSync.js');
+const {initialSyncDestinations,armInitialSync,runInitialSync,runInitialDestination,resendInitialDestination}=await import('../server/src/utils/initialOutwardSync.js');
+const {setupImportIsPlektOnly}=await import('../server/src/utils/onboardingImportCoordinator.js');
 const {saveMediaConfig}=await import('../server/src/utils/configStore.js');
 const {loadMediaConfig}=await import('../server/src/utils/configStore.js');
 const {migrationReview}=await import('../server/src/utils/migrationReview.js');
@@ -150,6 +151,15 @@ test('media sends are add-only, destination-scoped and backed up first',async()=
   assert.equal(store.initialSyncSummary().remaining,0);
   assert.equal(world.items.get('e1').played,true,'the readback saw the server item watched');
 });
+test('a successful rerun clears the error left by an earlier failed run',async()=>{
+  seed('running',{...dest(),status:'partial',error:'Media-server watched-state read failed; no items sent.'});
+  await plektWatches(1);put('legacy:emby','e1','1',false);
+  await runInitialDestination('job',dest(),options());
+  assert.equal(readDestination().error,'');
+  assert.equal(readDestination().status,'completed');
+  const summary=store.initialSyncSummary().destinations[0];
+  assert.equal(summary.status,'completed');assert.equal(summary.error,'');
+});
 test('already watched media never gets a duplicate send or backup',async()=>{
   seed();await plektWatches(1);put('legacy:emby','e1','1',true);
   await runInitialDestination('job',dest(),{...options(),backup:()=>assert.fail('nothing missing')});
@@ -183,7 +193,8 @@ for (const provider of ['plex', 'emby', 'jellyfin']) {
       pushDeps: pushDeps({ adapters: { [provider]: adapterFor() }, handlerDeps: { ops: { ...ops, readPlayed } } }) });
     assert.notEqual(current, cfg);
     assert.deepEqual(world.calls, []);
-    assert.equal(readDestination().status, 'failed');
+    // Planned rows remain for destination retry; this is not a hard empty failure.
+    assert.equal(readDestination().status, 'partial');
     assert.match(readDestination().error, /account/);
     assert.equal(readDestination().items[0].status, 'review');
     assert.doesNotMatch(JSON.stringify(store.readInitialSync()), /fixture-account/);
@@ -221,10 +232,23 @@ for (const provider of ['emby', 'jellyfin']) {
   });
 }
 
-test('history changes while awaiting configuration stop before any write',async()=>{
-  seed();let local=[movie()];await plektWatches(1);put('legacy:emby','e1','1',false);
-  await runInitialDestination('job',dest(),{...options(),localRead:()=>local,configRead:async()=>{local=[];return config;}});
-  assert.equal(readDestination().status,'failed');assert.match(readDestination().error,/History/);assert.deepEqual(world.calls,[]);
+test('unrelated local history changes no longer abort a destination mid-prepare', async () => {
+  // Add-only outbound sync already rechecks each item; overnight plugin/tracker
+  // arrivals must not dump thousands of identical review rows.
+  seed();
+  let local = [movie()];
+  await plektWatches(1);
+  put('legacy:emby', 'e1', '1', false);
+  await runInitialDestination('job', dest(), {
+    ...options(),
+    localRead: () => local,
+    configRead: async () => {
+      local = [];
+      return config;
+    },
+  });
+  assert.notEqual(readDestination().status, 'failed');
+  assert.doesNotMatch(readDestination().error || '', /History/);
 });
 // Fake tracker with the wizard's op shape: complete reads, add-only writes, no removal op exists.
 const tracker={conn:{id:'c',remoteUserId:'a',status:'connected',baselineComplete:true},entries:[],uncertain:[],writes:[],open:[],accept:true};
@@ -285,13 +309,52 @@ test('replacement-account generation is rejected before planning a tracker write
   await runInitialDestination('job',destination,{...options(),connectionRead:()=>({id:'new',remoteUserId:'b',status:'connected'}),trackerPush:()=>assert.fail('replacement account')});
   assert.equal(readDestination().status,'failed');
 });
-test('restart preserves completed rows and turns uncertain sends into review without replay',()=>{
+test('restart preserves completed rows and turns uncertain sends into retryable interrupted rows',()=>{
   const destination=dest();destination.items=[{id:'one',title:'one',media:movie(),status:'completed'},{id:'two',title:'two',media:movie(2),status:'sending'}];seed('running',destination);
   store.recoverInitialSync();const recovered=store.readInitialSync();
   assert.equal(recovered.status,'interrupted');assert.deepEqual(recovered.destinations[0].items.map(i=>i.status),['completed','review']);
-  assert.match(recovered.error,/restart/);assert.equal(store.initialSyncSummary().remaining,1);
-  assert.equal('media' in store.initialSyncSummary().items[0],false);
+  assert.equal(recovered.destinations[0].items[1].reason, 'interrupted_send');
+  assert.match(recovered.error,/restart/);
+  const summary = store.initialSyncSummary();
+  assert.equal(summary.remaining, 1);
+  assert.equal(summary.interrupted, 1);
+  assert.equal(summary.items.length, 0, 'interrupted unsent rows are destination retries, not title review');
   assert.equal(getOnboardingState().pushSync.status,'interrupted');
+});
+
+test('a finished plan with only not-in-library titles reads completed despite an old stop-early error',()=>{
+  const destination={...dest(),status:'partial',counts:{already:520,planned:0},
+    error:'History or sync state changed; review remaining items before sending again.',
+    items:[{id:'gone',title:'gone',media:movie(),status:'review',reason:'missing_item'}]};
+  store.saveInitialSync({id:'job',status:'partial',startedAt:1,destinations:[destination]});
+  const summary=store.initialSyncSummary();
+  assert.equal(summary.destinations[0].status,'completed');
+  assert.equal(summary.destinations[0].error,'');
+  assert.equal(summary.destinations[0].notInLibrary,1);
+  assert.equal(summary.status,'completed');
+  const unplanned={...destination,counts:undefined,items:[]};
+  store.saveInitialSync({id:'job',status:'partial',startedAt:1,destinations:[{...unplanned,status:'failed'}]});
+  assert.match(store.initialSyncSummary().destinations[0].error,/before anything was planned/);
+});
+
+test('reasonless tracker holds split by cause and title samples are capped per destination',()=>{
+  const held=(id,detail)=>({id,title:id,media:movie(),status:'review',detail});
+  const ambiguous=(id)=>({id,title:id,media:movie(),status:'review',reason:'ambiguous_identity',detail:'The match is ambiguous, so nothing was sent.'});
+  const simkl={provider:'simkl',kind:'tracker',label:'Simkl',status:'partial',counts:{already:1,planned:3},
+    items:[held('q','Not sent: Simkl did not accept this play: Simkl batch quota is held until the next quota reset'),
+      held('z','Not sent: Simkl did not accept this play: Simkl accepted the request but recorded 0 plays (added 0)'),
+      held('n','Not sent: Simkl did not accept this play: Simkl episode numbering needs review'),
+      ...Array.from({length:45},(_,i)=>ambiguous(`s${i}`)),
+      {id:'d',title:'d',media:movie(),status:'review',reason:'implausible_watch_date',detail:'placeholder date'}]};
+  const trakt={provider:'trakt',kind:'tracker',label:'Trakt',status:'partial',counts:{already:1,planned:1},items:[ambiguous('t1')]};
+  store.saveInitialSync({id:'job',status:'partial',startedAt:1,destinations:[simkl,trakt]});
+  const summary=store.initialSyncSummary();
+  const simklHolds=summary.holds.filter(h=>h.destination==='Simkl'&&h.reason==='review');
+  assert.equal(simklHolds.length,3,'quota, not recorded and numbering stay separate groups');
+  assert.equal(summary.items.filter(i=>i.destination==='Simkl').length,41);
+  assert.ok(summary.items.some(i=>i.destination==='Simkl'&&i.reason==='implausible_watch_date'),'a small hold keeps its own samples');
+  assert.equal(summary.items.filter(i=>i.destination==='Trakt').length,1,'a big tracker does not crowd out the other');
+  assert.equal(summary.truncated,true);
 });
 
 test('the real Trakt planner and dispatcher send only a missing movie and persist the acknowledged outcome',async()=>{
@@ -342,4 +405,59 @@ test('backup round-trip keeps confirmed items and quarantines unfinished items a
   assert.deepEqual(readDestination().items.map(item=>item.status),['completed','review']);
   assert.equal(getOnboardingState().pushSync.status,'interrupted');
   assert.equal(await runInitialSync('job'),false);
+});
+
+test('Continue sending reruns one settled destination in place and settles the job again',async()=>{
+  const destination={...dest(),key:'server:emby-1',kind:'server',connectionId:'emby-1',status:'partial'};
+  destination.items=[{id:'one',title:'one',media:movie(),status:'review',reason:'interrupted_send',detail:'Not sent yet. Recheck this destination to continue.'}];
+  store.saveInitialSync({id:'job',status:'partial',startedAt:1,destinations:[destination]});
+  assert.throws(()=>resendInitialDestination('server:other'),error=>error.status===404);
+  assert.throws(()=>resendInitialDestination('server:emby-1',{syncActive:()=>true}),error=>error.status===409);
+  const ran=[];
+  const {done}=resendInitialDestination('server:emby-1',{run:async(id,target)=>{
+    ran.push([id,target.key,store.readInitialSyncHeader().status]);
+    store.replaceInitialSyncItems(id,'server:emby-1',[{id:'one',title:'one',status:'completed'}]);
+    store.patchInitialSync(id,job=>({destinations:job.destinations.map(d=>({...d,status:'completed'}))}));
+  }});
+  assert.equal(store.readInitialSyncHeader().status,'running');
+  assert.throws(()=>resendInitialDestination('server:emby-1'),error=>error.status===409,'a running job is never resent twice');
+  await done;
+  assert.deepEqual(ran,[['job','server:emby-1','running']]);
+  assert.equal(store.readInitialSyncHeader().status,'completed');
+  assert.equal(store.initialSyncSummary().interrupted,0);
+});
+
+test('setup imports save to Plekt only until the first transfer starts; nothing rechecks afterwards',()=>{
+  const open={runState:'in_progress',initialSyncEligible:true};
+  assert.equal(setupImportIsPlektOnly(open,null),true,'no transfer yet: Continue sends it later');
+  assert.equal(setupImportIsPlektOnly(open,{id:'job',status:'waiting'}),true);
+  assert.equal(setupImportIsPlektOnly(open,{id:'job',status:'interrupted'}),true,'Continue re-arms an interrupted transfer');
+  for(const status of ['planning','running','partial','completed']) {
+    assert.equal(setupImportIsPlektOnly(open,{id:'job',status}),false,`${status}: a later import keeps its live sends`);
+  }
+  assert.equal(setupImportIsPlektOnly({runState:'in_progress',initialSyncEligible:false},null),false);
+  assert.equal(setupImportIsPlektOnly({runState:'completed',initialSyncEligible:true},{id:'job',status:'partial'}),false);
+});
+
+test('Continue can only start the first transfer once every chosen import is in',()=>{
+  const imports=(servers={},trackers={},oneTime={})=>({backgroundImports:{servers,trackers,oneTime}});
+  assert.equal(store.setupImportsSettled(imports({plex:{enabled:true,status:'complete'}},{trakt:{enabled:true,status:'complete'}})),true);
+  assert.equal(store.setupImportsSettled(imports({},{trakt:{enabled:true,status:'importing'}})),false);
+  assert.equal(store.setupImportsSettled(imports({},{simkl:{enabled:true,status:'cancelled'}})),false,'interrupted by a restart');
+  assert.equal(store.setupImportsSettled(imports({},{simkl:{enabled:false,status:'cancelled'}})),true,'skipped');
+  assert.equal(store.setupImportsSettled(imports({plex:{enabled:true,status:'failed'}})),false);
+  assert.equal(store.setupImportsSettled(imports({},{},{t:{enabled:true,status:'failed'}})),false);
+});
+
+test('scheduled sync stays held until initial sync is complete',()=>{
+  assert.equal(store.initialSyncHoldsScheduledSync(null),false);
+  assert.equal(store.initialSyncHoldsScheduledSync({status:'completed'}),false);
+  assert.equal(store.initialSyncHoldsScheduledSync({status:'skipped'}),false);
+  for (const status of ['waiting','planning','running','waiting_quota','interrupted','partial','failed']) {
+    assert.equal(store.initialSyncHoldsScheduledSync({status}),true,status);
+  }
+  seed('partial');
+  assert.equal(store.initialSyncHoldsScheduledSync(),true);
+  store.patchInitialSync('job',{status:'completed',completedAt:2});
+  assert.equal(store.initialSyncHoldsScheduledSync(),false);
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "./domStubs.js";
 
 const { selectedPacing, fullSyncView } = await import("../public/modules/tracker-full-sync.js");
-const { initialSyncDialogMarkup, renderInitialSync } = await import("../public/modules/initial-sync.js?v=2.1.1.0.8");
+const { initialTransferRowsMarkup, renderInitialSync } = await import("../public/modules/initial-sync.js?v=2.1.1.0.8");
 const { state } = await import("../public/modules/state.js?v=2.1.1.0.8");
 
 const pacing = (overrides = {}) => ({
@@ -76,16 +76,15 @@ test("waiting quota remains active and reports its resume time and reserves", ()
 });
 
 test("onboarding shows escaped waiting-quota pacing and leaves remaining count intact", () => {
-  const markup = initialSyncDialogMarkup({
+  const markup = initialTransferRowsMarkup({
     status: "running", remaining: 7, total: 20, destinations: [{
-      provider: "simkl", label: "Simkl", status: "waiting_quota", remaining: 7, total: 20,
+      provider: "simkl", label: "Simkl", status: "waiting_quota", remaining: 7, pending: 7, total: 20,
       nextRunAt: "<img src=x onerror=1>",
       pacing: pacing({ quotaKnown: false, quotaRemaining: null, normalReserve: null, protectedQuota: null, estimatedDays: null }),
     }], items: [],
   });
-  assert.match(markup, /7 items remaining of 20/);
-  assert.match(markup, /selected for sending/);
-  assert.match(markup, /Quota estimate unavailable/);
+  assert.match(markup, /7 to send\. Resumes /);
+  assert.doesNotMatch(markup, /progressbar/);
   assert.doesNotMatch(markup, /<img src=x/);
 });
 
@@ -94,9 +93,7 @@ test("waiting-quota onboarding chip is visible and includes local resume informa
   const previousQuery = document.querySelector;
   const chip = { classList: { toggle(_name, hidden) { this.hidden = hidden; } }, dataset: {}, setAttribute(name, value) { this[name] = value; } };
   const chipText = { textContent: "" };
-  const dialog = { classList: { contains: () => true } };
-  const body = { innerHTML: "" };
-  const nodes = { "#initialSyncChip": chip, "#initialSyncChipText": chipText, "#initialSyncDialog": dialog, "#initialSyncDialogBody": body };
+  const nodes = { "#initialSyncChip": chip, "#initialSyncChipText": chipText };
   state.token = "ui-test";
   document.querySelector = selector => nodes[selector] || null;
   try {
@@ -122,15 +119,14 @@ test("Settings waiting copy includes the start estimate and quota days", () => {
   assert.doesNotMatch(unknown.text, /Estimated at start/);
 });
 
-test("onboarding pacing pluralises watches and a cancelled destination drops the resume line", () => {
-  const waiting = initialSyncDialogMarkup({ status: "waiting_quota", remaining: 1, total: 3, destinations: [
-    { provider: "simkl", label: "Simkl", status: "waiting_quota", remaining: 3, total: 3, nextRunAt: "2026-10-25T10:30:00Z", pacing: pacing({ pacingRequired: true }) },
+test("onboarding waiting copy shows the resume time and a cancelled destination drops it", () => {
+  const waiting = initialTransferRowsMarkup({ status: "waiting_quota", remaining: 1, total: 3, destinations: [
+    { provider: "simkl", label: "Simkl", status: "waiting_quota", remaining: 3, pending: 3, total: 3, nextRunAt: "2026-10-25T10:30:00Z", pacing: pacing({ pacingRequired: true }) },
   ], items: [] });
-  assert.match(waiting, /3 missing watches selected for sending/);
-  assert.doesNotMatch(waiting, /watchs/);
-  const cancelled = initialSyncDialogMarkup({ status: "partial", remaining: 3, total: 3, destinations: [
+  assert.match(waiting, /3 to send\. Resumes .*(2026|25 Oct|Oct 25)/);
+  const cancelled = initialTransferRowsMarkup({ status: "partial", remaining: 3, total: 3, destinations: [
     { provider: "simkl", label: "Simkl", status: "cancelled", remaining: 3, total: 3, nextRunAt: null, pacing: pacing({ pacingRequired: true }) },
   ], items: [{ title: "Item", status: "cancelled", destination: "Simkl" }] });
   assert.match(cancelled, />Cancelled</);
-  assert.doesNotMatch(cancelled, /Status unavailable|Waiting for quota|Next resume/);
+  assert.doesNotMatch(cancelled, /Status unavailable|Waiting for quota|Resumes/);
 });

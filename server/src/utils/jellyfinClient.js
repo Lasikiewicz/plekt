@@ -397,16 +397,16 @@ async function resolveJellyfinSeriesIdentity(config, media) {
   // that fallback in-flight across sibling episodes, while guarding against
   // sharing a pending lookup for two conflicting remakes.
   const inFlightAliases = aliases;
-  const cached = getCachedJellyfinEntry(aliases, media);
-  if (cached) return cached;
+  const cached = getCachedJellyfinEntry(aliases, media); // a cached empty answer carries no error record
+  if (cached && (cached.series.length || !media.lookupIssues)) return cached;
   for (const alias of inFlightAliases) {
     const pending = jellyfinSeriesInFlight.get(alias);
-    if (pending && mediaIdentitiesCompatible(pending.media, media)) return pending.promise;
+    if (pending && !media.lookupIssues && mediaIdentitiesCompatible(pending.media, media)) return pending.promise;
   }
   const promise = (async () => {
     let series = [];
     try { series = await findByProviderIds(config, media, "Series"); } catch (error) {
-      console.error("Jellyfin provider discovery failed; trying title fallback", error);
+      media.lookupIssues?.push("id lookup failed"); console.error("Jellyfin provider discovery failed; trying title fallback", error);
     }
     if (!series.length) series = await searchJellyfinFallback(config, media, "Series");
     const now = jellyfinCacheNow();
@@ -493,7 +493,7 @@ async function searchJellyfinFallback(config, media, targetType) {
     });
 
     if (titleMatchNamesSeveralItems(matched)) {
-      traceLog("Jellyfin search fallback refused an ambiguous title", { query: queryTitle, targetType, itemIds: matched.map(i => i.Id) });
+      media.lookupIssues?.push("ambiguous title"); traceLog("Jellyfin search fallback refused an ambiguous title", { query: queryTitle, targetType, itemIds: matched.map(i => i.Id) });
       return [];
     }
     if (matched.length > 0) {
@@ -538,7 +538,7 @@ async function findByProviderIds(config, media, itemTypes) {
   if (itemTypes === "Movie" && settled.some((result) => result.status === "fulfilled")) await noteMovieIdsLookup(config, media, { blocked: idsOutcome.blocked });
   settled.forEach((result, index) => {
     if (result.status === "rejected") {
-      console.error("Jellyfin lookup failed for providerTerm: %s", terms[index], result.reason);
+      media.lookupIssues?.push("id lookup failed"); console.error("Jellyfin lookup failed for providerTerm: %s", terms[index], result.reason);
       return;
     }
     for (const item of result.value.items) {

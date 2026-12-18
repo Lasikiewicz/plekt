@@ -320,7 +320,7 @@ async function searchPlexFallback(config, media, targetType) {
 
     if (!response.ok) {
       lastErrorStatus = response.status;
-      console.error("Plex search fallback failed", { status: response.status });
+      media.lookupIssues?.push("search failed"); console.error("Plex search fallback failed", { status: response.status });
       continue;
     }
     anySucceeded = true;
@@ -456,6 +456,13 @@ function effectivePlexLibraryIds(config = {}, requestedLibraryIds = null) {
   return monitored;
 }
 
+// True unless the connection enforces monitored libraries and the item's
+// section is known and outside them. An item with no section id is kept.
+export function plexSectionMonitored(config = {}, sectionId) {
+  if (!plexLibraryEnforced(config) || sectionId == null || sectionId === "") return true;
+  return effectivePlexLibraryIds(config, null).map(String).includes(String(sectionId));
+}
+
 export function __setPlexIdentityCacheNow(fn) {
   plexCacheNow = typeof fn === "function" ? fn : () => Date.now();
 }
@@ -495,7 +502,7 @@ async function findPlexSeries(config, media) {
       url.searchParams.set("type", "2"); // 2 is Show/Series in Plex
       const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
       if (!response.ok) {
-        console.error("Plex series lookup failed", { status: response.status, guid });
+        media.lookupIssues?.push("id lookup failed"); console.error("Plex series lookup failed", { status: response.status, guid });
         return null;
       }
       const body = await response.json();
@@ -504,7 +511,7 @@ async function findPlexSeries(config, media) {
       ) || body?.MediaContainer?.Metadata?.[0] || null;
     }));
 
-    const match = lookups.find((r) => r.status === "fulfilled" && r.value?.ratingKey);
+    const match = lookups.find((r) => r.status === "fulfilled" && r.value?.ratingKey); if (lookups.some((r) => r.status === "rejected")) media.lookupIssues?.push("id lookup failed");
     if (match) {
       traceLog("Plex series lookup matched item", { ratingKey: match.value.ratingKey });
       series = match.value;
@@ -540,7 +547,10 @@ export async function fetchPlexSeriesEpisodes(config, media, resolvedSeries = nu
   }
 
   const body = await response.json();
-  return body?.MediaContainer?.Metadata || [];
+  const container = body?.MediaContainer || {};
+  const sectionId = container.librarySectionID ?? series.librarySectionID;
+  return (container.Metadata || []).map((item) => (item.librarySectionID != null || sectionId == null
+    ? item : { ...item, librarySectionID: String(sectionId) }));
 }
 
 async function findPlexMovie(config, media) {

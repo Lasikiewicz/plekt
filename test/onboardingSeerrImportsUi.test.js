@@ -5,7 +5,7 @@ import "./domStubs.js";
 const { createOnboardingSections } = await import("../public/modules/onboarding-sections.js");
 const { state } = await import("../public/modules/state.js");
 
-function fixture(status = {}, { nonAdmin = false } = {}) {
+function fixture(status = {}, { nonAdmin = false, webhookPluginConfirmed = () => false } = {}) {
   const base = {
     trackers: [],
     servers: [],
@@ -34,6 +34,7 @@ function fixture(status = {}, { nonAdmin = false } = {}) {
     setMessage() {},
     loadBackupSetupData: async () => {},
     isNonAdminView: () => nonAdmin,
+    webhookPluginConfirmed,
   });
 }
 
@@ -134,7 +135,8 @@ test("Media Servers renders each connected server as a collapsible Settings-styl
 test("Media Servers with no connection offers a setup button per provider", () => {
   withSavedConfig({ connections: {} }, () => {
     const html = fixture().renderServers();
-    assert.match(html, /No media server is connected yet/);
+    assert.match(html, /setup-step-intro--nowrap">Connect and test each server/);
+    assert.doesNotMatch(html, /No media server is connected yet/);
     assert.match(html, /Set up Plex/);
     assert.match(html, /Set up Emby/);
     assert.match(html, /Set up Jellyfin/);
@@ -143,19 +145,176 @@ test("Media Servers with no connection offers a setup button per provider", () =
   });
 });
 
-test("Silo onboarding uses its profile preview flow and skips mandatory plugin setup", () => {
+test("media server imports with Manual Watch items pause on Needs review until deferred or cleared", () => {
+  const emby = { connectionId: "emby-1", provider: "emby", serverName: "Lounge", tested: true, connected: true };
+  const completeWithReview = {
+    enabled: true,
+    status: "complete",
+    counts: { scanned: 533, imported: 0, existing: 0, duplicates: 0, review: 511, skipped: 22, errors: 0, processed: 533, total: 533 },
+  };
+
+  function reviewFixture(onboarding) {
+    return createOnboardingSections({
+      getStatus: () => ({
+        trackers: [],
+        servers: [],
+        connections: [emby],
+        metadata: { tmdbConfigured: false, builtInAvailable: { tvdb: false, fanart: false } },
+        seerr: { configured: false },
+        onboarding,
+        options: {},
+      }),
+      getBackupData: () => null,
+      MEDIA_SERVERS: ["plex", "emby", "jellyfin", "silo"],
+      WATCH_IMPORT_MODES: [],
+      isPreClaimSetup: () => false,
+      serverImportPending: (key) => key === emby.connectionId,
+      watchlistSyncPending: () => false,
+      seasonSourcePending: () => "tmdb",
+      setupWatchImportMode: () => "require_review",
+      setupFastLocalPacing: () => false,
+      setupUpNextSync: () => true,
+      setupPlexHistoricalSync: () => true,
+      currentStep: () => "imports",
+      api: async () => ({}),
+      setMessage() {},
+      loadBackupSetupData: async () => {},
+      isNonAdminView: () => false,
+      webhookPluginConfirmed: () => false,
+    });
+  }
+
+  withSavedConfig({ connections: { [emby.connectionId]: { ...emby, configured: true } } }, () => {
+    const needsReview = reviewFixture({
+      acknowledgements: { webhooks: {} },
+      backgroundImports: { servers: { [emby.connectionId]: completeWithReview }, trackers: {}, oneTime: {} },
+      pendingManualWatchReviewsByConnection: { [emby.connectionId]: 511 },
+    });
+    const html = needsReview.renderImports();
+    assert.match(html, /Needs review/);
+    assert.match(html, /Review 511 watches/);
+    assert.match(html, /data-setup-manual-watch-review="emby-1"/);
+    assert.match(html, /data-setup-manual-watch-defer="emby-1"/);
+    assert.doesNotMatch(html, /is-indeterminate/);
+    assert.equal(needsReview.importsSettled(), false);
+
+    const deferred = reviewFixture({
+      acknowledgements: { webhooks: {}, manualWatchReviewDeferred: { [emby.connectionId]: true } },
+      backgroundImports: { servers: { [emby.connectionId]: completeWithReview }, trackers: {}, oneTime: {} },
+      pendingManualWatchReviewsByConnection: { [emby.connectionId]: 511 },
+    });
+    assert.match(deferred.renderImports(), /badge-success">Complete</);
+    assert.match(deferred.renderImports(), /511 still pending/);
+    assert.match(deferred.renderImports(), /Review 511/);
+    assert.equal(deferred.importsSettled(), true);
+
+    const cleared = reviewFixture({
+      acknowledgements: { webhooks: {} },
+      backgroundImports: { servers: { [emby.connectionId]: completeWithReview }, trackers: {}, oneTime: {} },
+      pendingManualWatchReviewsByConnection: { [emby.connectionId]: 0 },
+    });
+    const clearedHtml = cleared.renderImports();
+    assert.match(clearedHtml, /badge-success">Complete</, "empty live queue must not offer a dead-end Review");
+    assert.doesNotMatch(clearedHtml, /for review/, "empty queue must not keep saying for review");
+    assert.doesNotMatch(clearedHtml, /Review 511/);
+    assert.doesNotMatch(clearedHtml, /still pending/);
+    assert.equal(cleared.importsSettled(), true);
+
+    const unknownLive = reviewFixture({
+      acknowledgements: { webhooks: {} },
+      backgroundImports: { servers: { [emby.connectionId]: completeWithReview }, trackers: {}, oneTime: {} },
+      pendingManualWatchReviewsByConnection: {},
+    });
+    assert.match(unknownLive.renderImports(), /Needs review/, "missing live key falls back to snapshot");
+    assert.equal(unknownLive.importsSettled(), false);
+  });
+});
+
+test("Silo onboarding auto-imports like other servers and skips mandatory plugin setup", () => {
   const silo = { connectionId: "silo-profile-a", provider: "silo", serverName: "Alex", remoteUsername: "alex", tested: true, connected: true };
   withSavedConfig({ connections: { [silo.connectionId]: { ...silo, configured: true } } }, () => {
     const servers = fixture({ connections: [silo] }).renderServers();
     assert.match(servers, /Add another Silo server/);
-    assert.match(servers, /Silo history is imported with a profile-specific preview/);
+    assert.match(servers, /pulls this profile automatically/);
+    assert.doesNotMatch(servers, /Silo does not auto-import/);
     assert.doesNotMatch(servers, /data-setup-import-toggle="silo-profile-a"/);
     const imports = fixture({ connections: [silo] }).renderImports();
-    assert.match(imports, /data-setup-silo-history-import="silo-profile-a"/);
-    assert.match(imports, /Preview and import history/);
+    assert.match(imports, /data-setup-silo-import-connection="silo-profile-a"/);
+    assert.match(imports, />Selected</);
+    assert.match(imports, /Starting\./);
+    assert.doesNotMatch(imports, /Preview and import history/);
+    assert.match(imports, /src="\/icons\/silo\.svg/);
     assert.doesNotMatch(imports, /data-setup-import-retry/);
     assert.match(fixture({ connections: [silo] }).renderWebhooks(), /Silo needs no inbound plugin.*verify outbound writeback/);
     assert.match(fixture({ connections: [silo] }).renderReview(true), /Silo/);
+
+    const completed = fixture({
+      connections: [silo],
+      onboarding: {
+        backgroundImports: {
+          servers: {},
+          trackers: {},
+          oneTime: { a: { source: "silo", enabled: true, status: "complete", itemCount: 503, connectionId: "silo-profile-a" } },
+        },
+      },
+    }).renderImports();
+    assert.match(completed, /badge-success">Complete</);
+    assert.match(completed, /503 items imported/);
+    assert.match(completed, /Import again/);
+    assert.equal([...completed.matchAll(/data-setup-silo-import-connection="/g)].length, 1, "complete status replaces the separate preview row");
+    assert.doesNotMatch(completed, />Silo history</);
+
+    const needsReview = fixture({
+      connections: [silo],
+      onboarding: {
+        backgroundImports: {
+          servers: {},
+          trackers: {},
+          oneTime: {
+            a: {
+              source: "silo",
+              enabled: true,
+              status: "preview_required",
+              connectionId: "silo-profile-a",
+              jobId: "job-1",
+              reviewCount: 2,
+            },
+          },
+        },
+      },
+    });
+    const needsReviewHtml = needsReview.renderImports();
+    assert.match(needsReviewHtml, /Needs review/);
+    assert.match(needsReviewHtml, /Review 2 watches/);
+    assert.match(needsReviewHtml, /data-setup-silo-resume-job="job-1"/);
+    assert.doesNotMatch(needsReviewHtml, /is-indeterminate/, "Needs review must not look like it is still scanning");
+    assert.equal(needsReview.importsSettled(), false);
+
+    const importing = fixture({
+      connections: [silo],
+      onboarding: {
+        backgroundImports: {
+          servers: {},
+          trackers: {},
+          oneTime: {
+            a: {
+              source: "silo",
+              enabled: true,
+              status: "importing",
+              connectionId: "silo-profile-a",
+              progress: {
+                phase: "importing",
+                done: 40,
+                total: 200,
+                startedAt: Date.now() - 60_000,
+              },
+            },
+          },
+        },
+      },
+    }).renderImports();
+    assert.match(importing, /40 of 200 watches imported/);
+    assert.match(importing, /about .* left/);
   });
 });
 
@@ -167,11 +326,9 @@ test("onboarding holds Continue until tested servers have libraries and hides th
   assert.match(onboarding, /data-setup-action="continue" disabled/);
   const css = fs.readFileSync(new URL("../public/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.page-shell\[data-active-view="setup"\] #librarySelectionBanner \{\s*display: none;/);
-  assert.match(css, /\[data-library-monitoring-autosave\] \.library-monitoring-save \{\s*display: none;/);
-  const monitoring = fs.readFileSync(new URL("../public/modules/library-monitoring.js", import.meta.url), "utf8");
-  assert.match(monitoring, /hasAttribute\("data-library-monitoring-autosave"\)/, "onboarding ticks save straight away");
   const servers = fs.readFileSync(new URL("../public/modules/settings-servers.js", import.meta.url), "utf8");
-  assert.match(servers, /libHost\.setAttribute\("data-library-monitoring-autosave", ""\)/, "the wizard's editor auto-saves its libraries");
+  assert.match(servers, /libHost\.setAttribute\("data-library-monitoring-select-all", ""\)/, "the wizard's editor offers Select all");
+  assert.doesNotMatch(servers, /libHost\.setAttribute\("data-library-monitoring-autosave"/, "several libraries are ticked, then saved once");
   assert.match(servers, /if \(!onboarding\) mountServerPluginSection\(overlay\);/, "the wizard's editor leaves out the plugin section");
 });
 
@@ -182,9 +339,10 @@ test("Import & sync hosts One-time imports for Tautulli and Netflix, without the
   assert.match(html, /One-time imports/);
   assert.doesNotMatch(html, /One Time Imports/);
   assert.match(html, /Tautulli or Netflix/);
-  assert.match(html, /Optional\. Copy past completed plays from Tautulli or Netflix viewing activity once\. Skip either if you do not use them\. You can also preview history from each connected Silo profile\./);
+  assert.match(html, /Import selected watch history\. Optional one-time and Silo imports are below\./);
+  assert.match(html, /Optional\. Copy past completed plays from Tautulli or Netflix viewing activity once\. Skip either if you do not use them\./);
   assert.doesNotMatch(html, /—/, "no em dashes");
-  assert.match(html, /Continue starts initial sync after your selected imports finish/);
+  assert.match(html, /nothing is sent to your apps yet\. When every import is in, Continue starts adding missing watches/);
   assert.doesNotMatch(html, /setup-one-time-imports--netflix-only/);
 });
 
@@ -196,7 +354,7 @@ test("Import & sync shows Tautulli to administrators and only Netflix to non-adm
   assert.match(user, /setup-one-time-imports--netflix-only/);
   assert.match(user, /Netflix import/);
   assert.match(user, /Continue moves on to the next step\. New plays sync automatically to your connected apps\./);
-  assert.doesNotMatch(user, /Continue starts initial sync/);
+  assert.doesNotMatch(user, /Continue starts adding missing watches/);
   assert.doesNotMatch(user, /—/, "no em dashes");
   assert.match(user, /setupOneTimeImportsHost/, "the borrowed Netflix importer still mounts");
   assert.doesNotMatch(user, /setupTautulliLiveHost/, "no Tautulli connection for non-admin views");
@@ -228,4 +386,19 @@ test("review summarizes Seerr when configured or skipped", () => {
   assert.match(fixture().renderReview(false), /Seerr/);
   assert.match(fixture().renderReview(false), /Not configured/);
   assert.match(fixture({ seerr: { configured: true } }).renderReview(true), /Media requests from detail pages/);
+});
+
+test("review Updates treats a live Emby/Jellyfin plugin as ready without a separate ack", () => {
+  const emby = { connectionId: "emby-home", provider: "emby", serverName: "Emby", tested: true, connected: true };
+  const jellyfin = { connectionId: "jf-home", provider: "jellyfin", serverName: "Jellyfin", tested: true, connected: true };
+  const status = { connections: [emby, jellyfin] };
+  const pending = fixture(status).renderReview(true);
+  assert.match(pending, /Setup pending/);
+  assert.match(pending, /An Emby or Jellyfin webhook still needs confirmation/);
+  const ready = fixture(status, {
+    webhookPluginConfirmed: (id) => id === "emby-home" || id === "jf-home",
+  }).renderReview(true);
+  assert.match(ready, />Ready</);
+  assert.match(ready, /Plex automatic updates and configured server webhooks are ready/);
+  assert.doesNotMatch(ready, /Setup pending/);
 });

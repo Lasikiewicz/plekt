@@ -22,6 +22,7 @@ import { countTrackerItemStates, getTrackerConnection } from "./trackerConnectio
 import { compareTrackerWithPlekt, startTrackerFullSync } from './trackers/fullSync.js';
 import { getOnboardingState, saveOnboardingState, trackerImportState } from "./onboardingStore.js";
 import { assertTrackerEnabled } from "./trackers/registry.js";
+import { readInitialSyncHeader } from "./initialSyncStore.js";
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const cancelTokens = new Map();
@@ -111,11 +112,18 @@ export async function startServerImport(provider, { connectionId = "", lockWaitS
   if (waitToken.cancelled) return { started: false, code: "CANCELLED" };
   if (waitToken.running) return { started: true };
   if (activeSyncOperation(runtime)) {
-    if (Date.now() - lockWaitStartedAt < SCHEDULED_LOCK_MAX_WAIT_MS) {
+    // During setup, never turn a temporary lock into Failed: keep showing
+    // Importing and retry until the other work clears (or the user skips).
+    const duringSetup = getOnboardingState().runState === "in_progress";
+    if (duringSetup || Date.now() - lockWaitStartedAt < SCHEDULED_LOCK_MAX_WAIT_MS) {
       patchServerImport(key, { enabled: true, status: "importing", error: null });
       setTimeout(() => {
         if (waitToken.cancelled) return;
-        startServerImport(provider, { connectionId, lockWaitStartedAt, trackerWaitStartedAt }).catch(() => {});
+        startServerImport(provider, {
+          connectionId,
+          lockWaitStartedAt: duringSetup ? Date.now() : lockWaitStartedAt,
+          trackerWaitStartedAt,
+        }).catch(() => {});
       }, SCHEDULED_LOCK_RETRY_DELAY_MS);
       return { started: false, code: "SYNC_LOCKED_RETRYING" };
     }
@@ -126,17 +134,19 @@ export async function startServerImport(provider, { connectionId = "", lockWaitS
 
   const token = waitToken;
   token.running = true;
-  patchServerImport(key, { provider, connectionId, enabled: true, status: "importing", startedAt: Date.now(), completedAt: null, itemCount: 0, error: null });
+  patchServerImport(key, { provider, connectionId, enabled: true, status: "importing", startedAt: Date.now(), completedAt: null, itemCount: null, counts: null, error: null });
 
-  let itemCount = 0;
+  // `itemCount` is titles checked so far; `counts` is the scanned/imported/
+  // skipped breakdown from the pull itself (never derived from log lines).
+  let latest = null;
+  const progressPatch = () => latest ? { itemCount: latest.processed, counts: latest, imported: latest.imported } : {};
   forceSyncLibraryState(
     { mode: "pull", source: provider, connectionId },
     {
-      logger: (message) => {
+      onProgress: (counts) => {
         if (cancelTokens.get(tokenKey) !== token) return;
-        if (message.includes("started for all media") || message.includes("Cancellation acknowledged")) return;
-        itemCount += 1;
-        patchServerImport(key, { itemCount });
+        latest = counts;
+        patchServerImport(key, progressPatch());
       },
       isCancelled: () => token.cancelled,
     },
@@ -144,11 +154,7 @@ export async function startServerImport(provider, { connectionId = "", lockWaitS
     .then((result) => {
       if (cancelTokens.get(tokenKey) !== token) return;
       if (token.cancelled) {
-        patchServerImport(key, {
-          status: "cancelled",
-          completedAt: Date.now(),
-          itemCount: Array.isArray(result?.results) ? result.results.length : itemCount,
-        });
+        patchServerImport(key, { status: "cancelled", completedAt: Date.now(), ...progressPatch() });
         return;
       }
       if (result?.cancelled === true || isAuthoritativeRestoreActive()) {
@@ -161,11 +167,7 @@ export async function startServerImport(provider, { connectionId = "", lockWaitS
         return;
       }
       if (result?.scanErrors?.length || result?.errors) throw new Error("Some watched items could not be read or imported. Check libraries and retry.");
-      patchServerImport(key, {
-        imported: result?.imported ?? null, status: "complete",
-        completedAt: Date.now(),
-        itemCount: Array.isArray(result?.results) ? result.results.length : itemCount,
-      });
+      patchServerImport(key, { status: "complete", completedAt: Date.now(), ...progressPatch() });
     })
     .catch((error) => {
       if (cancelTokens.get(tokenKey) !== token) return;
@@ -230,11 +232,127 @@ export function pauseTrackerImportForRestore(provider) {
   return true;
 }
 
-export async function startTrackerImport(provider, {planId,selectedIds}={}) {
+// Compare + backup + first snapshot for a large Trakt/Simkl account can take
+// minutes. Wizard Continue used to await that on the HTTP request, so the
+// button looked dead. Mirror media-server pulls: mark importing and finish
+// the heavy work in the background so the step can advance immediately.
+const trackerImportRuns = new Map();
+// Setup auto-imports replan when live activity (or a parallel tracker write)
+// changes history between compare and apply. A few tries used to leave Failed
+// on large accounts; keep going until the import lands or the user skips.
+const TRACKER_IMPORT_PLAN_ATTEMPTS = 40;
+const TRACKER_IMPORT_PLAN_RETRY_MS = 1_500;
+// One setup tracker apply at a time so Trakt and Simkl do not invalidate each
+// other's plans by writing into Plekt in parallel.
+let setupTrackerImportChain = Promise.resolve();
+function enqueueSetupTrackerImport(work) {
+  const run = setupTrackerImportChain.then(work, work);
+  setupTrackerImportChain = run.catch(() => {});
+  return run;
+}
+
+// Setup's Import & sync step only pulls history into Plekt; the first
+// transfer sends it out in bulk after Continue. Until that transfer starts
+// (no job yet, or one still waiting / interrupted before it sent anything) a
+// setup tracker import saves to Plekt only, with settled dispatch telemetry.
+// Once the transfer has started, a later import (Back to Import & sync, or
+// Retry after setup) keeps the normal live per-item sends: nothing rechecks
+// destinations after an import.
+const TRANSFER_NOT_STARTED = new Set(["waiting", "interrupted"]);
+export function setupImportIsPlektOnly(state = getOnboardingState(), job = readInitialSyncHeader()) {
+  if (state.runState !== "in_progress" || state.initialSyncEligible !== true) return false;
+  return !job || TRANSFER_NOT_STARTED.has(job.status);
+}
+
+function finishTrackerImportRun(provider, run) {
+  run.promise
+    .then(() => {
+      // Report the count actually on file rather than the in-memory total
+      // accumulated across this run's passes - a dev-server restart (or any
+      // process restart) mid-import abandons that in-flight promise before
+      // it ever reaches here, and whatever value a *previous*, unrelated
+      // completion left behind would otherwise stand uncorrected forever.
+      const state = getTrackerConnection(provider)?.fullSync;
+      // "partial" only means some live sends did not land (usually titles that
+      // are not in a server's libraries). The import into Plekt still finished.
+      const failed = state?.status === "failed";
+      patchTrackerImport(provider, {
+        status: failed ? "failed" : "complete",
+        completedAt: Date.now(),
+        itemCount: state?.imported || 0,
+        error: failed ? state?.error || null : null,
+        backup: state?.backup || null,
+      });
+    })
+    .catch((error) => {
+      if (error?.code === "RESTORE_ACTIVE" || isAuthoritativeRestoreActive()) {
+        pauseTrackerImportForRestore(provider);
+        return;
+      }
+      patchTrackerImport(provider, { status: "failed", completedAt: Date.now(), error: error.message || String(error) });
+    });
+}
+
+async function runTrackerImportJob(provider, { planId, selectedIds } = {}) {
+  try {
+    if (trackerImportState(getOnboardingState(), provider).enabled === false) return;
+    if (!getTrackerConnection(provider)?.baselineComplete) {
+      await pollConnectedTrackers({ provider, reconcile: false, trigger: "user" });
+    }
+    if (trackerImportState(getOnboardingState(), provider).enabled === false) return;
+    // Setup picks every eligible watch itself, so when live activity changes
+    // history between compare and apply (FULL_SYNC_PLAN_STALE) it builds a
+    // fresh plan and tries again. The freshness guard itself is unchanged.
+    const plektOnly = setupImportIsPlektOnly();
+    for (let attempt = 1; ; attempt += 1) {
+      let ids = selectedIds;
+      let plan = planId;
+      if (!plan) {
+        // Setup's explicit "Import watch history" choice authorizes the initial
+        // import. Keep the comparison plan and all freshness/backup guards, while
+        // selecting every eligible missing watch automatically for this first run.
+        const fullSync = await compareTrackerWithPlekt(provider);
+        ids = fullSync.preview.items.filter((row) => row.selectable && row.side === "plekt").map((row) => row.id);
+        plan = fullSync.preview.id;
+        if (!ids.length) {
+          patchTrackerImport(provider, { enabled: true, status: "complete", itemCount: 0, completedAt: Date.now(), error: null });
+          return;
+        }
+      }
+      if (trackerImportState(getOnboardingState(), provider).enabled === false) return;
+      try {
+        const run = await startTrackerFullSync(provider, "import", {
+          planId: plan,
+          selectedIds: ids,
+          isCancelled: () => trackerImportState(getOnboardingState(), provider).enabled === false,
+          plektOnly,
+        });
+        finishTrackerImportRun(provider, run);
+        return;
+      } catch (error) {
+        if (planId || error?.code !== "FULL_SYNC_PLAN_STALE" || attempt >= TRACKER_IMPORT_PLAN_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, TRACKER_IMPORT_PLAN_RETRY_MS));
+      }
+    }
+  } catch (error) {
+    if (error?.code === "RESTORE_ACTIVE" || isAuthoritativeRestoreActive()) {
+      pauseTrackerImportForRestore(provider);
+      return;
+    }
+    patchTrackerImport(provider, { status: "failed", completedAt: Date.now(), error: error.message || String(error) });
+  } finally {
+    trackerImportRuns.delete(provider);
+  }
+}
+
+export async function startTrackerImport(provider, {planId,selectedIds,reimport=false,resumeLockWait=false}={}) {
   // Only trackers whose sync is switched on can import; a gated tracker
   // throws here and is rejected as unsupported.
   assertTrackerEnabled(provider);
-  if (getOnboardingState().runState === "completed") return { started: false, code: "ONBOARDING_COMPLETE" };
+  // Import again / Retry on an interrupted or failed row still works after
+  // setup is finished: the row shows the problem, so its button must fix it.
+  const again = reimport === true && ["cancelled", "failed"].includes(trackerImportState(getOnboardingState(), provider)?.status);
+  if (getOnboardingState().runState === "completed" && !again) return { started: false, code: "ONBOARDING_COMPLETE" };
   if (isAuthoritativeRestoreActive()) {
     return { started: false, code: "RESTORE_ACTIVE" };
   }
@@ -248,44 +366,54 @@ export async function startTrackerImport(provider, {planId,selectedIds}={}) {
   // and can otherwise permanently starve this of a clear window - isn't
   // treated as a conflict; only a genuinely unrelated operation (force sync,
   // rebuild, restore) still blocks.
+  const duringSetup = getOnboardingState().runState === "in_progress";
   if (activeOperation && activeOperation.kind !== SYNC_OPERATION_SCHEDULED) {
+    if (duringSetup) {
+      patchTrackerImport(provider, { enabled: true, status: "importing", error: null });
+      setTimeout(() => {
+        if (trackerImportState(getOnboardingState(), provider).enabled === false) return;
+        startTrackerImport(provider, { planId, selectedIds, reimport, resumeLockWait: true }).catch(() => {});
+      }, SCHEDULED_LOCK_RETRY_DELAY_MS);
+      return { started: false, code: "SYNC_LOCKED_RETRYING" };
+    }
     patchTrackerImport(provider, { enabled: true, status: "failed", error: "A sync operation is already running. Retry once it finishes." });
     return { started: false, code: "SYNC_LOCKED" };
   }
-  if(!getTrackerConnection(provider)?.baselineComplete)await pollConnectedTrackers({provider,reconcile:false,trigger:'user'});
-  if(!planId) {
-    // Setup's explicit "Import watch history" choice authorizes the initial
-    // import. Keep the comparison plan and all freshness/backup guards, while
-    // selecting every eligible missing watch automatically for this first run.
-    const fullSync=await compareTrackerWithPlekt(provider);
-    selectedIds=fullSync.preview.items.filter(row=>row.selectable&&row.side==='plekt').map(row=>row.id);
-    planId=fullSync.preview.id;
-    if(!selectedIds.length) {
-      patchTrackerImport(provider,{enabled:true,status:'complete',itemCount:0,completedAt:Date.now(),error:null});
-      return {started:false,code:'NOTHING_TO_IMPORT',fullSync};
+  const existing = trackerImportState(getOnboardingState(), provider);
+  if (trackerImportRuns.has(provider)) return { started: true };
+  // Coalesce duplicate HTTP starts while a run is marked importing. A setup
+  // lock-wait timer resumes with resumeLockWait so it is not treated as one.
+  if (existing?.enabled !== false && existing?.status === "importing" && !again && !resumeLockWait) {
+    return { started: true };
+  }
+  patchTrackerImport(provider, { enabled: true, status: "importing", startedAt: Date.now(), completedAt: null, itemCount: null, error: null });
+  // Defer the compare/backup so this HTTP response can flush before the
+  // event loop spends seconds on Trakt/Simkl history. Wizard Continue awaits
+  // this route and otherwise looks frozen. Setup runs one tracker import at
+  // a time so parallel applies do not keep invalidating each other's plans.
+  const startJob = () => runTrackerImportJob(provider, { planId, selectedIds });
+  const job = duringSetup ? enqueueSetupTrackerImport(startJob) : Promise.resolve().then(startJob);
+  trackerImportRuns.set(provider, job);
+  return { started: true };
+}
+
+// A server restart kills an in-flight tracker import. While setup is still
+// open, start it again on its own: the user chose it on the Trackers step and
+// setup has no other way back to it once the first transfer has started.
+export async function resumeInterruptedTrackerImports(providers = [], { start = startTrackerImport } = {}) {
+  const resumed = [];
+  if (getOnboardingState().runState !== "in_progress") return resumed;
+  for (const provider of providers) {
+    const entry = trackerImportState(getOnboardingState(), provider);
+    if (entry?.enabled === false || entry?.status !== "cancelled") continue;
+    try {
+      const result = await start(provider);
+      if (result?.started) resumed.push(provider);
+    } catch (error) {
+      console.warn("Could not restart an interrupted tracker import", provider, error?.message || error);
     }
   }
-  const run=await startTrackerFullSync(provider,'import',{planId,selectedIds,isCancelled:()=>trackerImportState(getOnboardingState(),provider).enabled===false});
-  patchTrackerImport(provider, { enabled: true, status: "importing", startedAt: Date.now(), completedAt: null, itemCount: null, error: null });
-  run.promise
-    .then(() => {
-      // Report the count actually on file rather than the in-memory total
-      // accumulated across this run's passes - a dev-server restart (or any
-      // process restart) mid-import abandons that in-flight promise before
-      // it ever reaches here, and whatever value a *previous*, unrelated
-      // completion left behind would otherwise stand uncorrected forever.
-      const state=getTrackerConnection(provider)?.fullSync;
-      patchTrackerImport(provider, { status: ['failed','partial'].includes(state?.status)?'failed':'complete', completedAt: Date.now(), itemCount: state?.imported||0,error:state?.error||(state?.status==='partial'?'Some destinations were not confirmed. Review Sync Activity':null),backup:state?.backup||null });
-    })
-    .catch((error) => {
-      if (error?.code === "RESTORE_ACTIVE" || isAuthoritativeRestoreActive()) {
-        pauseTrackerImportForRestore(provider);
-        return;
-      }
-      patchTrackerImport(provider, { status: "failed", completedAt: Date.now(), error: error.message || String(error) });
-    });
-
-  return { started: true,fullSync:run.state };
+  return resumed;
 }
 
 export function cancelTrackerImport(provider) {

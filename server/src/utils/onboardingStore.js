@@ -119,9 +119,11 @@ export function recoverInterruptedBackgroundImports() {
   for (const group of [servers, trackers]) {
     for (const [provider, entry] of Object.entries(group)) {
       if (entry?.status !== "importing") continue;
+      // Keep enabled=true so setup still treats the source as selected; only
+      // the in-flight job is cancelled. The wizard can restart it on Continue.
       group[provider] = {
         ...entry,
-        enabled: false,
+        enabled: true,
         status: "cancelled",
         completedAt: recoveredAt,
         error: INTERRUPTED_IMPORT_MESSAGE,
@@ -137,12 +139,16 @@ export function recoverInterruptedBackgroundImports() {
     oneTime[id] = { ...entry, status: "failed", completedAt: recoveredAt, error: INTERRUPTED_IMPORT_MESSAGE };
     recovered.push(entry.source);
   }
-  if (!recovered.length) return { state, recovered };
+  // Tracker imports are rerun at startup while setup is still open
+  // (resumeInterruptedTrackerImports); everything else waits for the user.
+  const recoveredTrackers = Object.keys(trackers).filter((provider) => recovered.includes(provider) && trackers[provider].status === "cancelled");
+  if (!recovered.length) return { state, recovered, trackers: [] };
   return {
     state: saveOnboardingState({
       backgroundImports: { ...state.backgroundImports, servers, trackers, oneTime },
     }),
     recovered,
+    trackers: recoveredTrackers,
   };
 }
 

@@ -1,4 +1,5 @@
 import { createLoopStore, pruneExpiredLoopKeys } from "./utils/loopStore.js";
+import { runRewatchMaintenance } from "./utils/rewatchRunner.js";
 import { readShowNumbering } from "./utils/seasonSource.js";
 import { activeSyncOperation, appendSyncHistory, isAuthoritativeRestoreActive, loadBackgroundSyncProgress, loadMediaConfig, loadRuntimeState, setRuntimeState, SYNC_OPERATION_SCHEDULED } from "./utils/configStore.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./utils/librarySelection.js";
@@ -517,6 +518,7 @@ async function runScheduledTickSteps({ isLeader = () => true } = {}) {
     console.log(`Scheduled sync: deferring outbound sync while a large dispatch is in progress (${pendingDispatches} pending).`);
   } else {
     await runWithTimeBudget("Scheduled sync", () => runScheduledSync(), 120_000);
+    await runWithTimeBudget("Rewatch maintenance", () => runRewatchMaintenance(), 45_000);
   }
   if (!isLeader()) return { skipped: true, reason: "lease-lost" };
   if (isAuthoritativeRestoreActive()) return { skipped: true, reason: "authoritative-restore-active" };

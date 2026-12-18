@@ -209,3 +209,90 @@ test("Fix Match rebuilds the media key and moves playstate with it", async () =>
   });
   assert.equal(playstate?.state, "watched", "playstate follows the key migration");
 });
+
+async function insertIdentified(title, season, episode, ids) {
+  const result = await repo.insertWatchRecord({
+    title: `${title} - S0${season}E0${episode}`,
+    show_title: title,
+    media_type: "episode",
+    season,
+    episode,
+    watched_at: `2026-07-2${episode}T20:00:00.000Z`,
+    source: "plex",
+    ...ids,
+  });
+  await result.assetPrefetch;
+  return result.id;
+}
+
+test("Fix Match leaves a same-named show with its own ids alone", async () => {
+  const old1 = await insertIdentified("Scrubby", 1, 1, { tvdb_id: "76156", tmdb_id: "4556", imdb_id: "tt0285403" });
+  const old2 = await insertIdentified("Scrubby", 1, 2, { tvdb_id: "76156", tmdb_id: "4556", imdb_id: "tt0285403" });
+  const reboot = await insertIdentified("Scrubby", 1, 1, { tvdb_id: "465690", tmdb_id: "295778", imdb_id: "tt40197357" });
+
+  const result = await repo.rematchShowWatchRecords({ id: reboot, tvdbId: "999001", newShowTitle: "Scrubby" });
+  assert.equal(result.ok, true);
+  assert.equal(result.updatedRows, 1, "only the anchor's own show is rematched");
+  assert.equal(result.leftAloneRows, 2);
+  assert.equal((await repo.getWatchRecordById(reboot)).tvdb_id, "999001");
+  assert.equal((await repo.getWatchRecordById(old1)).tvdb_id, "76156");
+  assert.equal((await repo.getWatchRecordById(old2)).tvdb_id, "76156");
+});
+
+test("Fix Match refuses to move a show onto the id of its same-named twin", async () => {
+  const a = await insertIdentified("Kinish", 1, 5, { tvdb_id: "386533", tmdb_id: "131012", imdb_id: "tt12422990" });
+  const b = await insertIdentified("Kinish", 1, 5, { tvdb_id: "403485", tmdb_id: "112693", imdb_id: "tt13444408" });
+  const result = await repo.rematchShowWatchRecords({ id: a, tvdbId: "403485", newShowTitle: "Kinish" });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /different show called Kinish/);
+  assert.equal((await repo.getWatchRecordById(a)).tvdb_id, "386533");
+  assert.equal((await repo.getWatchRecordById(b)).tvdb_id, "403485");
+});
+
+test("Fix Match by title alone refuses when two shows share the name", async () => {
+  await insertIdentified("Bayish", 1, 1, { tvdb_id: "331129", tmdb_id: "40440" });
+  await insertIdentified("Bayish", 1, 1, { tvdb_id: "360336", tmdb_id: "87773" });
+  const result = await repo.rematchShowWatchRecords({ showTitle: "Bayish", tvdbId: "5" });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /more than one show/);
+});
+
+test("Fix Match still repairs every episode when only the ids are wrong and no episode repeats", async () => {
+  const a = await insertIdentified("Midwivesish", 1, 1, { tvdb_id: "111" });
+  await insertIdentified("Midwivesish", 1, 2, { tvdb_id: "222" });
+  await insertIdentified("Midwivesish", 1, 3, { tvdb_id: "333" });
+  const result = await repo.rematchShowWatchRecords({ id: a, tvdbId: "456845", newShowTitle: "Midwivesish" });
+  assert.equal(result.ok, true);
+  assert.equal(result.updatedRows, 3);
+  assert.equal(result.leftAloneRows, 0);
+});
+
+test("Never watched scope is the anchor's own show only, and only for a genuine twin", async () => {
+  const swamp90a = await insertIdentified("Swampish", 1, 1, { tvdb_id: "76215", tmdb_id: "3099", imdb_id: "tt0098936" });
+  const swamp90b = await insertIdentified("Swampish", 1, 2, { tvdb_id: "76215", tmdb_id: "3099", imdb_id: "tt0098936" });
+  const swamp19a = await insertIdentified("Swampish", 1, 1, { tvdb_id: "361735", tmdb_id: "82856", imdb_id: "tt7425236" });
+  const swamp19b = await insertIdentified("Swampish", 1, 3, { tvdb_id: "361735", tmdb_id: "82856", imdb_id: "tt7425236" });
+  const titleOnly = await insertEpisode("Swampish - S01E04", 1, 4);
+
+  const scope = repo.neverWatchedScopeForAnchor(swamp19a);
+  assert.equal(scope.ok, true);
+  assert.equal(scope.title, "Swampish");
+  assert.deepEqual(scope.rows.map((row) => row.id).sort(), [swamp19a, swamp19b].sort(), "only the 2019 show's rows");
+  assert.deepEqual(scope.twins.map((rows) => rows.map((row) => row.id).sort()), [[swamp90a, swamp90b].sort()]);
+  assert.ok(![...scope.rows, ...scope.twins.flat()].some((row) => row.id === titleOnly), "a row with no ids is never swept in");
+
+  // The other twin gets the mirror-image scope.
+  assert.deepEqual(repo.neverWatchedScopeForAnchor(swamp90b).rows.map((row) => row.id).sort(), [swamp90a, swamp90b].sort());
+});
+
+test("Never watched scope refuses a show with no same-named twin, a row without ids, and a film", async () => {
+  const solo = await insertIdentified("Soloish", 1, 1, { tvdb_id: "9001" });
+  const noIds = await insertEpisode("Idlessish - S01E01", 1, 1);
+  const refusedSolo = repo.neverWatchedScopeForAnchor(solo);
+  assert.equal(refusedSolo.ok, false);
+  assert.match(refusedSolo.error, /not a twin show/);
+  assert.equal(repo.neverWatchedScopeForAnchor(noIds).ok, false);
+  assert.equal(repo.neverWatchedScopeForAnchor("missing-id").ok, false);
+  const movie = await repo.insertWatchRecord({ title: "Heatish", media_type: "movie", watched_at: "2026-07-21T20:00:00.000Z", source: "plex", tmdb_id: "949" });
+  assert.equal(repo.neverWatchedScopeForAnchor(movie.id).ok, false);
+});

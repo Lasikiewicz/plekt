@@ -1,12 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.6.0.0.0";
-import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.0.0";
-import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.0.0";
-import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.6.0.0.0";
-import { cardArtAttribute } from "./card-art.js?v=2.6.0.0.0";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.0.0";
-import { upNextCardCuesHtml } from "./up-next-shared.js?v=2.6.0.0.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.6.0.0.1";
+import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.0.1";
+import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.0.1";
+import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.6.0.0.1";
+import { cardArtAttribute } from "./card-art.js?v=2.6.0.0.1";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.0.1";
+import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.6.0.0.1";
 
 const PART_WATCHED_DASHBOARD_LIMIT = 30;
 const EXPLORER_PAGE_SIZE = 240;
@@ -532,9 +532,11 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
           </div>
         ` : "";
   const cuesHtml = isUpNext ? upNextCardCuesHtml(entry) : "";
+  const cardBannerHtml = upNextCardBannerHtml(entry);
 
   return `
     ${cardOpen}
+      ${cardBannerHtml}
       <div class="history-card-poster-wrapper">
         ${posterLink}
         ${menuHtml}
@@ -878,6 +880,12 @@ export function updateDashboardRowWithMotion(row, html, { exitKeys = [], onCommi
   commit();
 }
 
+if (typeof document !== "undefined") {
+  document.addEventListener("plekt:now-playing-items-changed", () => {
+    if (state.activeView === "dashboard") renderDashboardHistoryRows();
+  });
+}
+
 function renderDashboardHistoryRows() {
   if (state.historyLoading || state.historyLoadError) {
     const title = state.historyLoading ? "Loading watch history…" : "Watch history is unavailable";
@@ -890,8 +898,9 @@ function renderDashboardHistoryRows() {
     return;
   }
 
-  const tvHistory = mergeDashboardHistoryEntries(state.history.filter((entry) => entry.media_type === "episode"));
-  const movieHistory = dedupeMediaRecords(state.history.filter((entry) => entry.media_type === "movie"), "movies");
+  // A playing or paused episode shows only in Now Playing until its watch finishes.
+  const tvHistory = withoutLiveNowItems(mergeDashboardHistoryEntries(state.history.filter((entry) => entry.media_type === "episode")), state.activeSessions || []);
+  const movieHistory = withoutLiveNowItems(dedupeMediaRecords(state.history.filter((entry) => entry.media_type === "movie"), "movies"), state.activeSessions || []);
   const tvItems = tvHistory;
   const movieItems = movieHistory;
 

@@ -6,8 +6,9 @@ After connecting a server, save its monitored libraries and choose **Preview mis
 Review the profile and counts before confirming. If the library or proposed writes change,
 preview again. This option adds missing watches only. It does not pull history, replace dates,
 change IDs or remove plays. A Silo recipient needs outbound writeback. Return through
-**Sync tools → Add missing watches to a server** or open **Initial sync results** to recheck
-a destination. See [Onboarding](onboarding.md) for setup goals and import selection.
+**Sync tools → Add missing watches to a server** or open **Initial sync** and use
+**Recheck** on a destination to open the missing-watches preview directly. See
+[Onboarding](onboarding.md) for setup goals and import selection.
 
 Plekt checks the historical sync setting for each Plex server before a transfer.
 For full Emby inventory scans, a timed-out 500-item page is retried from the same
@@ -336,7 +337,7 @@ watch with Tautulli's play time and sends it on once to the other servers and tr
 
 During first-run setup, active one-time import commits join the initial-sync completion
 barrier. Continue on Import & sync then sends missing watches to writable destinations using the Full Sync wizard's matching and checks;
-the Initial sync chip exposes progress and held work. See [onboarding](onboarding.md).
+the Initial sync chip opens `/initial-sync`, which lists each destination with its progress and held work. See [onboarding](onboarding.md).
 
 The Netflix importer reads `CONTENT_INTERACTION/ViewingActivity.csv`
 from Account → Security & privacy → Download your personal information. It lists every profile on
@@ -504,9 +505,11 @@ Emby, and Jellyfin servers per user in expandable rows, with a **+ Add Media Ser
   together (at least one library on a first sign-in; on Re-authenticate your connected
   servers and libraries are pre-ticked and saving refreshes the sign-in for all of them), and stores an encrypted account/server
   token pair. Emby exchanges a server URL, username, and password for an encrypted user-scoped
-  token without storing the password. Jellyfin prefers Quick Connect and also supports a
-  one-time username/password exchange when Quick Connect is disabled. Manual mode accepts the
-  traditional token/API-key fields, and only one auth mode is active per connection.
+  token without storing the password; its side guide covers that account path, and opening
+  Optional manual credential setup swaps the right-hand guide to the API-key steps. Jellyfin
+  shows Connect Jellyfin under the server URL for Quick Connect; fallback username/password and
+  manual API-key fields stay under Optional manual credential setup when Quick Connect is
+  disabled, with the same right-hand guide swap. Only one auth mode is active per connection.
 - **One Plex account, shares inside its card:** Each Plekt user connects one Plex account.
   Once Plex is connected, Plex leaves **+ Add Media Server**, the manual Plex URL and token form
   is no longer offered (**Re-authenticate** signs in with the Plex account only), and a sign-in
@@ -592,13 +595,16 @@ send older backlog automatically; use its explicit compare/full-sync controls.
 
 ### Initial watch-state sync when adding a server
 
-Use the shortcuts in Sync tools to check a recent play in Sync Activity, inspect
-Initial sync results, or add missing watches. A finished add-only transfer reports
-how many watches were added, already present and held. If any were held, check the
-activity log and compare the affected titles in Full Sync before sending again.
+Use the shortcuts in Sync tools to check a recent play in Sync Activity, open
+Initial sync, or add missing watches. A finished add-only transfer reports
+how many watches were added, already present and held. If any were held, retry them
+on the Initial sync page and expand title samples for ID or date holds before sending again.
 Open the separate Advanced merge or overwrite section only when you need those modes.
 
-After connecting a new server and saving its libraries, choose **Preview missing watches** or skip the transfer. Signing back into an existing connection does not repeat the offer. Return to **Sync tools → Add missing watches to a server** at any time.
+After connecting a new Emby, Jellyfin, or Plex server, the connect dialog asks which libraries
+to monitor (Silo asks before Connect). Outside setup, Plekt then offers **Preview missing
+watches** or skip the transfer. Signing back into an existing connection does not repeat the
+offer. Return to **Sync tools → Add missing watches to a server** at any time.
 
 Only **Sync tools → Advanced merge or overwrite** offers the broader modes alongside the safe options:
 
@@ -640,10 +646,13 @@ On Silo `b21744ba`, a regular profile API key also cannot list household
 sessions for Now Playing. Use a direct or inherited monitoring key for those
 connections.
 Use **Reconnect / Update keys** after rotating or revoking a key. **Import Watch
-History** creates a preview from the connected profile's export. It selects
-completed playback rows by default; manual and imported rows need review. The
-preview flags overlaps and collapses indistinguishable same-second duplicate
-rows. The export is read on request; it is not the recurring sync feed.
+History** creates a preview from the connected profile's export. Completed
+playback, clean manual marks, and mirrored imports without a conflict import by
+default. Provider ID mismatches and possible rewatches stay in the held list until
+you Import held or Leave out; that list does not stop ready watches. Confirming
+imports ready watches, plus any held rows you marked Import held. The preview
+flags overlaps and collapses indistinguishable same-second duplicate rows. The
+export is read on request; it is not the recurring sync feed.
 
 To write updates back, open **Outbound writeback → Configure** on the Silo card.
 Allow Plekt to configure Silo Webhook Sync when the key permits it. Otherwise,
@@ -700,7 +709,7 @@ validated, so they cannot make an unverified watch-state change.
 In **Settings → Media servers**, expand a connected Plex, Emby, or Jellyfin server and open
 **Libraries** to see the monitored-library checklist (`/api/library-monitoring/:connectionId`).
 It shows the monitored count or paused status and the **Refresh libraries** / **Save libraries**
-buttons. A linked user's "Using your administrator's library choice" note is shown there too.
+buttons (the setup wizard adds **Select all**). A linked user's "Using your administrator's library choice" note is shown there too.
 Select the libraries Plekt should monitor, then save. The setup wizard's Media servers step
 shows the checklist directly.
 
@@ -1128,6 +1137,16 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
   to a pristine, unclaimed install - which signs out every session, including the one that ran
   it. Every action requires two sequential confirm dialogs in the browser, plus the request body
   must include `confirm: "DELETE"` as a server-side backstop against a stray or replayed request.
+
+Watch History, Everything Tracked and Wipe All / Fresh Start also clear the show rewatch tables
+(`rewatch_runs`, `rewatch_episodes`, `rewatch_targets`). The wipe stays local: it sends nothing to
+media servers or trackers. When a rewatch is active or a restore is unresolved, the preview and both
+confirmation dialogs say so and advise stopping the rewatch first if the media apps should be
+restored. The preview carries a rewatch revision that the wipe sends back. If the rewatch state has
+changed since the preview, the server returns HTTP 409 with a fresh preview, deletes nothing, and
+the user must confirm again. Without an active run or unresolved restore no revision is needed.
+Requests already sent to a media server or tracker can still finish on that side. Plekt ignores
+their late results. A cleared rewatch sends no follow-up requests and adds no Sync Activity entries.
 
 No maintenance API or stored media configuration format changes are introduced by the
 settings shell.

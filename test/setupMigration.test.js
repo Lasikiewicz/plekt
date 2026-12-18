@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import "./domStubs.js";
 import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plekt-migration-");
@@ -19,7 +20,19 @@ test("setup goals suggest sources without changing permissions or leaking choice
   assert.equal(setupGoal({ onboarding: {} }), "");
   const owner = { onboarding: { initialSyncEligible: true, acknowledgements: { migration: { goal: "fresh" } } } };
   assert.match(setupGoal(owner), /value="fresh" checked/);
-  assert.doesNotMatch(setupGoal({ onboarding: { initialSyncEligible: true } }), /value="fresh" checked/);
+  assert.match(setupGoal(owner), /<section class="settings-card setup-migration"/);
+  assert.match(setupGoal(owner), /<h3 id="setup-goal-heading">What would you like to do\?<\/h3>/);
+  assert.match(setupGoal(owner), /<div class="setup-migration-choices" role="radiogroup"/);
+  assert.doesNotMatch(setupGoal(owner), /<fieldset|setup-migration--chosen|Change</);
+  assert.doesNotMatch(setupGoal(owner), /Silo|Move from Plex|Keep using Plex|These suggestions change|Plex migration guide/);
+  const unset = setupGoal({ onboarding: { initialSyncEligible: true } });
+  assert.match(unset, /value="merge" checked/, "Full Plekt is the default goal");
+  assert.match(unset, />Full Plekt</);
+  assert.doesNotMatch(unset, /value="fresh" checked/);
+  assert.doesNotMatch(unset, /value="migrate"|value="together"|Silo|setup-migration--chosen/);
+  assert.match(unset, /value="merge"[\s\S]*value="fresh"/);
+  const legacy = setupGoal({ onboarding: { initialSyncEligible: true, acknowledgements: { migration: { goal: "migrate" } } } });
+  assert.doesNotMatch(legacy, /value="merge" checked|value="fresh" checked|setup-migration--chosen/);
 });
 
 test("a blocked Silo profile requires explicit exclusion and stale previews cannot start", () => {
@@ -29,7 +42,20 @@ test("a blocked Silo profile requires explicit exclusion and stale previews cann
   assert.throws(() => confirmedTargets(review, review.revision), /exclude/);
   assert.deepEqual(confirmedTargets(review, review.revision, ["server:s"]), []);
   assert.throws(() => confirmedTargets(review, "old", ["server:s"]), /changed/);
-  assert.match(destinationReview({ onboarding: {}, migrationReview: review }), /data-exclude-target="server:s"/);
+  assert.match(destinationReview({ onboarding: {}, migrationReview: review }), /data-destination-target="server:s"/);
+  const markup = destinationReview({ onboarding: {}, migrationReview: review });
+  assert.match(markup, /<details class="settings-card setup-migration setup-destination-review"/);
+  assert.doesNotMatch(markup, /<details[^>]*\sopen[\s>]/);
+  assert.match(markup, /Optional first push to your apps/);
+  assert.match(markup, /setup-destination-list/);
+  assert.match(markup, /Ticked apps get watches they are missing/);
+  assert.match(markup, /outbound writeback/i);
+  assert.doesNotMatch(markup, /Ready to receive|Two-way|settings-choice-grid/);
+  assert.match(markup, /data-destination-target="server:s" checked/);
+  assert.doesNotMatch(destinationReview({
+    onboarding: { acknowledgements: { migration: { excluded: ["server:s"] } } },
+    migrationReview: review,
+  }), /data-destination-target="server:s" checked/);
 });
 
 test("send-only and untested connections cannot receive an initial transfer", () => {
@@ -47,7 +73,8 @@ test("two destinations on one provider have independent outcomes and counts", ()
   saveInitialSync({ id: "migration", status: "partial", destinations });
   const summary = initialSyncSummary(readInitialSync());
   assert.deepEqual(summary.destinations.map(d => [d.confirmed, d.held, d.already]), [[1, 0, 2], [0, 1, 2]]);
-  assert.equal(summary.items[0].destination, "B");
+  assert.equal(summary.holds[0].destination, "B");
+  assert.equal(summary.items.length, 0);
 });
 
 test("add-only transfer confirmation binds the selected account, libraries and native items", () => {
@@ -70,10 +97,61 @@ test("review retains the specific server and cause without exposing raw media", 
   }] });
   updateInitialSyncItems("restart", "server:A", [{ id: "1", status: "review", reason: "server_item_missing" }]);
   const summary = initialSyncSummary(recoverInitialSync());
-  assert.equal(summary.destinations[0].held, 2);
-  const item = summary.items.find(i => i.id === "1");
-  assert.equal(item.reason, "server_item_missing");
-  assert.equal(item.connectionId, "A");
-  assert.equal(item.provider, "emby");
-  assert.equal("media" in item, false);
+  assert.equal(summary.destinations[0].held, 0);
+  assert.equal(summary.destinations[0].notInLibrary, 1);
+  assert.equal(summary.destinations[0].interrupted, 1);
+  const hold = summary.holds.find((row) => row.reason === "server_item_missing");
+  assert.equal(hold.count, 1);
+  assert.equal(hold.connectionId, "A");
+  assert.equal(hold.provider, "emby");
+  assert.equal(summary.items.some((row) => row.id === "1"), false);
+  assert.equal(summary.items.some((row) => row.id === "2"), false);
+});
+
+test("bulk holds roll up by destination and reason without title samples", () => {
+  saveInitialSync({
+    id: "holds",
+    status: "partial",
+    destinations: [{
+      kind: "server",
+      key: "server:A",
+      provider: "emby",
+      label: "Emby · Home",
+      connectionId: "A",
+      status: "partial",
+      items: [
+        { id: "1", status: "review", reason: "missing_item", title: "Alpha", detail: "not found (not_on_server)" },
+        { id: "2", status: "review", reason: "missing_item", title: "Beta", detail: "not found (not_on_server)" },
+        { id: "3", status: "review", reason: "ambiguous_identity", title: "Gamma", detail: "two matches" },
+      ],
+    }],
+  });
+  const summary = initialSyncSummary(readInitialSync());
+  // Not-in-library titles are information: counted apart, not as holds.
+  assert.equal(summary.held, 1);
+  assert.equal(summary.notInLibrary, 2);
+  assert.deepEqual(summary.holds.map((row) => [row.reason, row.count]), [["missing_item", 2], ["ambiguous_identity", 1]]);
+  assert.equal(summary.items.length, 1);
+  assert.equal(summary.items[0].title, "Gamma");
+  assert.equal(summary.status, "partial");
+});
+
+test("a transfer left with only not-in-library titles reads as complete", () => {
+  saveInitialSync({
+    id: "info-only",
+    status: "partial",
+    destinations: [{
+      kind: "server", key: "server:A", provider: "emby", label: "Emby · Home", connectionId: "A", status: "partial",
+      items: [
+        { id: "1", status: "completed" },
+        { id: "2", status: "review", reason: "missing_item" },
+        { id: "3", status: "review", reason: "server_item_missing" },
+      ],
+    }],
+  });
+  const summary = initialSyncSummary(readInitialSync());
+  assert.equal(summary.status, "completed");
+  assert.equal(summary.held, 0);
+  assert.equal(summary.notInLibrary, 2);
+  assert.deepEqual(summary.destinations.map((d) => [d.key, d.status, d.pending]), [["server:A", "completed", 0]]);
 });

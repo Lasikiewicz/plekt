@@ -16,8 +16,8 @@ export function renderUpgradeScreenHtml(initialStatus = {}) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="10">
 <title>Upgrading Plekt</title>
-<link rel="icon" href="/icon-192.png" type="image/png" media="(prefers-color-scheme: light)">
-<link rel="icon" href="/icon-192-dark.png" type="image/png" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.png" type="image/png" sizes="512x512">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/theme-boot.js"></script>
 <script src="/upgrade-status.js" defer></script>
 <style>

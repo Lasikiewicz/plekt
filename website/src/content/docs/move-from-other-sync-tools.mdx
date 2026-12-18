@@ -32,7 +32,7 @@ Running two sync tools against the same media server or tracker causes duplicate
 reverted unwatches, and echo loops. Before enabling two-way sync in Plekt:
 
 - **Emby and Jellyfin:** Disable the built-in **Emby Trakt** and **Jellyfin Trakt** plugins if Plekt is syncing Trakt.
-- **Pairwise sync jobs:** Pause or disable **PlexTraktSync**, **CrossWatch**, or **WatchState** schedules for every media server and tracker you are moving to Plekt.
+- **Pairwise sync jobs:** Pause or disable **PlexTraktSync**, **CrossWatch**, **WatchState**, or **JellyPlex-Watched** schedules for every media server and tracker you are moving to Plekt.
 - **Plex Trakt webhooks:** Remove external **Trakt Plex webhooks** so Plekt is the single writer. Plekt connects to Plex via account sign-in and listens to Plex WebSockets directly, handling both live playback and history without Plex Pass webhooks or Trakt VIP.
 
 ## Safe transition steps

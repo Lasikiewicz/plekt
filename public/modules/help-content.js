@@ -1,6 +1,6 @@
-import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.6.0.0.0";
-import { webhookTestButton } from "./webhook-test.js?v=2.6.0.0.0";
+import { getWebhookPath, getWebhookToken } from "./auth.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, serviceIconMarkup } from "./utils.js?v=2.6.0.0.1";
+import { webhookTestButton } from "./webhook-test.js?v=2.6.0.0.1";
 
 function webhookAckMethod(ack) {
   const method = String(ack?.method || "").trim();
@@ -58,6 +58,48 @@ export function adminTokenGuide() {
   `;
 }
 
+export function plexAccountGuide() {
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Connect with your Plex account</b>
+      <ol>
+        <li>Choose <b>Connect Plex account</b>. Plekt opens Plex sign-in in a new window.</li>
+        <li>Sign in and approve Plekt. When the account is verified, this dialog lists every server on the account with its libraries.</li>
+        <li>Tick the libraries Plekt should monitor, then save. Ticking a library on a server that is not connected yet adds that server.</li>
+      </ol>
+      <p style="margin-top: 8px;">For a server URL and token instead, open <b>Optional manual credential setup</b>.</p>
+    </div>
+  `;
+}
+
+export function plexLibraryPickerGuide() {
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Choose Plex libraries to monitor</b>
+      <ol>
+        <li>Tick every library Plekt should watch on each listed server.</li>
+        <li>Ticking a library on a server that is not connected yet adds that server.</li>
+        <li>Leave a library unticked to ignore it. Newly created libraries stay ignored until you tick them later.</li>
+        <li>Save when at least one library is selected.</li>
+      </ol>
+    </div>
+  `;
+}
+
+export function embyLikeLibraryPickerGuide(provider = "emby") {
+  const name = provider === "jellyfin" ? "Jellyfin" : "Emby";
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Choose ${name} libraries to monitor</b>
+      <ol>
+        <li>Tick every movie and TV library Plekt should monitor on this server.</li>
+        <li>Leave a library unticked to ignore it. Newly created libraries stay ignored until you tick them later under Media Servers.</li>
+        <li>Save when at least one library is selected. You can change this later on the server card.</li>
+      </ol>
+    </div>
+  `;
+}
+
 export function plexCredentialGuide() {
   return `
     <div class="guide-callout credential-guide">
@@ -80,6 +122,20 @@ export function plexCredentialGuide() {
         <li>Scroll to the absolute end of the URL string and locate <code>X-Plex-Token=</code>. Copy the exact alphanumeric string that follows it.</li>
         <li><b>Warning:</b> keep this private and do not commit it to public git history.</li>
       </ol>
+    </div>
+  `;
+}
+
+export function embyAccountGuide() {
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Connect with your Emby account</b>
+      <ol>
+        <li>Enter the Emby server URL Plekt should reach.</li>
+        <li>Enter the Emby username and password for the user whose playstate should sync.</li>
+        <li>Choose <b>Connect Emby</b>. Plekt exchanges those credentials once for a user-scoped access token and does not store the password.</li>
+      </ol>
+      <p style="margin-top: 8px;">For a server URL, API key and user ID instead, open <b>Optional manual credential setup</b>.</p>
     </div>
   `;
 }
@@ -110,6 +166,21 @@ export function embyCredentialGuide() {
         <li>Look at your browser's address bar URL.</li>
         <li>Extract the string value following <code>?userId=</code>. This is your unique identifier string.</li>
       </ol>
+    </div>
+  `;
+}
+
+export function jellyfinQuickConnectGuide() {
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Connect with Jellyfin Quick Connect</b>
+      <ol>
+        <li>Enter the Jellyfin server URL Plekt should reach.</li>
+        <li>Choose <b>Connect Jellyfin</b> to request a Quick Connect code.</li>
+        <li>In a signed-in Jellyfin app or web client, open <b>Settings → Quick Connect</b> and enter that code.</li>
+        <li>After you approve it, Plekt finishes the connection and keeps only the access token.</li>
+      </ol>
+      <p style="margin-top: 8px;">If Quick Connect is disabled on the server, open <b>Optional manual credential setup</b> for a one-time username and password, or enter an API key and user ID.</p>
     </div>
   `;
 }
@@ -152,7 +223,7 @@ export function siloCredentialGuide() {
         <li>
           <b>Create one Admin API key in Silo</b>
           <ul>
-            <li>Sign in to Silo with your Admin account and open <b>Admin &rarr; API Keys</b></li>
+            <li>Sign in to Silo with your Admin account and open <b>Admin &rarr; Sign-in &amp; Security &rarr; API Keys</b></li>
             <li>Create a single key with:
               <ul>
                 <li><code>catalog:read</code></li>

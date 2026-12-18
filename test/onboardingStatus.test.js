@@ -7,7 +7,7 @@ makeTempDataDir("plekt-onboarding-status-");
 const { db } = await import("../server/src/db.js");
 const { saveInitialSync, readInitialSync } = await import("../server/src/utils/initialSyncStore.js");
 const { AUTH } = await import("../server/src/appConfig.js");
-const { handleSetupStatus, handleSetupStep } = await import("../server/src/routes/onboarding.js");
+const { handleSetupStatus, handleSetupStep, trackerImportProgress } = await import("../server/src/routes/onboarding.js");
 const { saveOnboardingState, getOnboardingState } = await import("../server/src/utils/onboardingStore.js");
 const { saveTrackerConnection } = await import("../server/src/utils/trackerConnectionRepo.js");
 const { getOrCreateAuthDevice, saveMediaConnection, disableMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
@@ -145,4 +145,13 @@ test("setup status exposes a verified Silo connection for explicit history impor
   } finally {
     disableMediaConnection(connection.id);
   }
+});
+
+test("tracker import progress ignores a full sync left running from before this import", () => {
+  const running = { status: "running", phase: "import", done: 1932, total: 6436, startedAt: 1_000 };
+  // A restart left the old run "running"; Import again started later.
+  assert.equal(trackerImportProgress({ status: "importing", startedAt: 5_000 }, running), null);
+  assert.deepEqual(trackerImportProgress({ status: "importing", startedAt: 900 }, running), { done: 1932, total: 6436, startedAt: 1_000 });
+  assert.deepEqual(trackerImportProgress({ status: "importing" }, running), { done: 1932, total: 6436, startedAt: 1_000 });
+  assert.equal(trackerImportProgress({ status: "importing", startedAt: 900 }, { ...running, phase: "compare" }), null);
 });

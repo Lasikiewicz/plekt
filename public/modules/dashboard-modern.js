@@ -1,14 +1,17 @@
-import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.6.0.0.0";
-import { state } from "./state.js?v=2.6.0.0.0";
-import { artKey, requestArtKey } from "./card-art.js?v=2.6.0.0.0";
-import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.6.0.0.0";
-import { nowPlayingOptions } from "./now-playing-options.js?v=2.6.0.0.0";
+import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.6.0.0.1";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { artKey, requestArtKey } from "./card-art.js?v=2.6.0.0.1";
+import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.6.0.0.1";
+import { nowPlayingOptions } from "./now-playing-options.js?v=2.6.0.0.1";
 // The same folded-poster behaviour on the Library and History pages.
-import "./page-card-open.js?v=2.6.0.0.0";
+import "./page-card-open.js?v=2.6.0.0.1";
 
 // Dashboard behaviour added with the Modern theme style (plan/archive/theme-styles/plan.md),
 // now the only style: compact rows, collapsed TV runs, the featured Up Next cards
 // and backdrop artwork.
+//
+// Compact rows: "Recently watched" TV and Movies, and the Up Next rail (the second
+// dashboard row). Up Next keeps its own toggle and remembered setting.
 
 // Refresh the small Recently Watched preview independently of provider sync
 // and detail-page modules, retaining painted rows until current data arrives.
@@ -43,9 +46,14 @@ export function createDashboardHistoryLiveRefresh(loadHistory, renderHistory) {
 
 const COMPACT_KEY_PREFIX = "plembfin:dashboard-compact:";
 // The search results have their own setting, posters only by default.
-const COMPACT_ROW_IDS = { tv: "tvHistoryRow", movie: "movieHistoryRow", search: "searchViewResults" };
-const COMPACT_DEFAULTS = { tv: false, movie: false, search: true };
-const compactRows = { tv: readCompactRow("tv"), movie: readCompactRow("movie"), search: readCompactRow("search") };
+const COMPACT_ROW_IDS = { tv: "tvHistoryRow", movie: "movieHistoryRow", upnext: "upNextPanel", search: "searchViewResults" };
+const COMPACT_DEFAULTS = { tv: false, movie: false, upnext: false, search: true };
+const compactRows = {
+  tv: readCompactRow("tv"),
+  movie: readCompactRow("movie"),
+  upnext: readCompactRow("upnext"),
+  search: readCompactRow("search"),
+};
 // Card keys, or run keys that open every card of an expanded run.
 const openCompactCards = new Set();
 // Runs expanded by opening their folded stack.
@@ -53,7 +61,7 @@ const compactExpandedRuns = new Set();
 
 function compactCardKey(card) {
   const data = card?.dataset || {};
-  return String(data.historyId || data.collapsedRunKey || data.partWatchedCardId || "");
+  return String(data.historyId || data.collapsedRunKey || data.partWatchedCardId || data.upNextCardId || "");
 }
 
 function isCompactCardOpen(card) {
@@ -173,7 +181,9 @@ function syncCompactControls() {
     button.setAttribute("aria-pressed", String(compact));
     button.title = compact ? "Show full cards" : "Posters only";
     // Dashboard toggles fold their panel; the search toggle folds its results.
-    const target = button.closest(".dashboard-history-panel") || document.getElementById(COMPACT_ROW_IDS[kind]);
+    // The compact CSS needs the class on an ancestor of the cards, so the Up Next
+    // toggle marks its whole section rather than the rail the cards sit in.
+    const target = button.closest(".dashboard-history-panel, #upNextDashboardSection") || document.getElementById(COMPACT_ROW_IDS[kind]);
     target?.classList.toggle("dashboard-row-compact", compact);
   }
 }

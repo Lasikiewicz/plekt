@@ -1,4 +1,5 @@
 import { createPerUserState } from "./perUserState.js";
+import { rewatchRecentExclusion } from "./recentWatchedRewatch.js";
 
 // Every history-derived cache belongs to one user's data folder. Each user has
 // its own data-version counter, so a slot keyed only by the version let the
@@ -70,12 +71,16 @@ function previewRunShowKey(row = {}) {
 // scan stops once TV_PREVIEW_MIN_RUNS runs are complete. When a run has more
 // episodes than were sent, its newest row carries `run_episode_total` so the
 // run badge still shows the real length of the run.
+// Shows with an active rewatch run that has no completed or part-watched episode
+// yet are left out (recentWatchedRewatch.js): their history rows do not count.
 export function selectTvPreviewRows(rows = [], limit = 120, {
   minRuns = TV_PREVIEW_MIN_RUNS,
   runEntryCap = TV_PREVIEW_RUN_ENTRY_CAP,
   keyFor = previewRunShowKey,
+  exclude = rewatchRecentExclusion({ showTitleOf: (row) => previewShowName(row.show_title || row.title) }),
 } = {}) {
-  const newestFirst = [...rows].sort((a, b) => String(b.watched_at || "").localeCompare(String(a.watched_at || "")));
+  const visible = exclude ? rows.filter((row) => !exclude(row)) : rows;
+  const newestFirst = [...visible].sort((a, b) => String(b.watched_at || "").localeCompare(String(a.watched_at || "")));
   const selected = [];
   let run = null;
   let runCount = 0;

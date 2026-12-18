@@ -30,6 +30,8 @@ test("plainProviderLabel and plainActionLabel translate internal names", () => {
   assert.equal(plainActionLabel({ action: "unwatched" }), "Unwatched");
   assert.equal(plainActionLabel({ action: "progress" }), "Resume point");
   assert.equal(plainActionLabel({ action: "mapping" }), "Episode order");
+  assert.equal(plainActionLabel({ action: "rewatch_reset" }), "Rewatch reset");
+  assert.equal(plainActionLabel({ action: "rewatch_restore" }), "Rewatch restore");
 });
 
 test("plainStatusLabel and plainTargetStatus translate status values", () => {

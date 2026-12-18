@@ -41,8 +41,10 @@ fields.
 
 Settings → Media Servers → Jellyfin uses Quick Connect by default and supports connecting
 multiple owned and/or friend-shared Jellyfin servers. Each server requires its own login
-(enter the server URL and approve Quick Connect from a signed-in Jellyfin client, or use a
-direct username/password exchange when Quick Connect is disabled) and is stored as an
+(enter the server URL, choose Connect Jellyfin, and approve Quick Connect from a signed-in
+Jellyfin client; the dialog then shows a Plex-style library picker. The side guide covers
+Quick Connect, then library selection; API-key steps live under Optional manual credential
+setup with fallback username/password when Quick Connect is disabled) and is stored as an
 independent `connectionId` with its own `serverId`, `userId`, encrypted user-scoped
 token, and per-server settings (sync role, `Fast Local-Network Sync`,
 `Mirror Continue Watching / Next Up`, `Include in Seerr`, and Monitored Libraries).

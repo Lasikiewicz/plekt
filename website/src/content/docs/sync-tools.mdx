@@ -28,16 +28,15 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
-Use **Sync Activity** when you need to answer “what happened?” rather than only “is the
-connection healthy?”.
+Use **Sync Activity** when you need to answer “what happened?” rather than only “is the connection healthy?”.
 
-It groups activity by movie or show while preserving every event, source, destination, result,
-and the reason behind a skipped or failed delivery.
-
+It groups activity by movie or show while preserving every event, source, destination, result, and the reason
+behind a skipped or failed delivery.
 
 ## Read an activity row
-
 
 An activity row can identify:
 
@@ -48,22 +47,28 @@ An activity row can identify:
 - the reason a destination was skipped or failed; and
 - a retry or log action when one is available.
 
-Sync Activity is one page: a status bar, a **Background checks** strip, **Needs attention** cards,
-and a **Recent activity** feed with one newest-first row per movie or show. The list header shows
-how many media groups are loaded and how many have issues on the current page. Select **Failed
-only** to show only groups with issues, and **Show all** to restore the full page. Search and
-filtering do not delete or hide the underlying history.
+### The page
 
-Open a group to load its current activity inline. The expanded group shows the newest current
-result for each movie or episode, resume checkpoints, and target results, newest first, with
-**Load older updates** for earlier sync attempts.
-Expected missing-library and unconfigured-target
-skips remain separate from real failures. Sync Activity retains every row, retry, and dismissal
-while trimming recognized raw request and response bodies after 90 days (configurable under
-[Watch Audit Retention](/docs/settings/sync/#sync-tuning)), and pauses periodic refreshes while
-the browser tab is hidden before refreshing on return.
-The title button opens the matching local or provider detail route without collapsing the
-group.
+Sync Activity is one page: a status bar, a **Background checks** strip, **Needs attention** cards, and a
+**Recent activity** feed with one newest-first row per movie or show.
+
+The list header shows how many media groups are loaded and how many have issues on the current page. Select
+**Failed only** to show only groups with issues, and **Show all** to restore the full page. Search and filtering
+do not delete or hide the underlying history.
+
+### Expanded groups
+
+Open a group to load its current activity inline. The expanded group shows the newest current result for each
+movie or episode, resume checkpoints, and target results, newest first. Use **Load older updates** for earlier
+sync attempts.
+
+Expected missing-library and unconfigured-target skips remain separate from real failures.
+
+Sync Activity retains every row, retry, and dismissal. It trims recognized raw request and response bodies after
+90 days (configurable under [Watch Audit Retention](/docs/settings/sync/#sync-tuning)). It pauses periodic
+refreshes while the browser tab is hidden, and refreshes when you return.
+
+The title button opens the matching local or provider detail route without collapsing the group.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/sync-activity-focused-dark.png"
@@ -72,115 +77,136 @@ group.
   caption="Sync Activity keeps each destination result and its recorded reason visible for review."
 />
 
+### Reading results
+
 The [sidebar Sync indicator](/docs/navigation/#sidebar-status-and-actions) is only a summary.
 
-Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) and
-[Settings → Logs](/docs/settings/logs/) for the detailed reason.
+Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) and [Settings → Logs](/docs/settings/logs/) for the
+detailed reason.
 
-A **skipped** result usually means there was no matching item, the destination was not
-configured, or the item was outside the operation scope.
+A **skipped** result usually means there was no matching item, the destination was not configured, or the item
+was outside the operation scope. Check the **Check title matches** card in
+[Sync Activity](#sync-issues-and-match-report) (`/sync-activity`).
 
-Check the **Check title matches** card in [Sync Activity](#sync-issues-and-match-report) (`/sync-activity`).
+A **failed** result means the request or provider operation did not complete.
 
-A **failed** result means the request or provider operation did not complete. Retry and dismiss
-actions keep their public failure response generic; use the current result and
+<DocsCallout tone="if-wrong">
+
+Retry and dismiss actions keep their public failure response generic. Use the current result and
 [Settings → Logs](/docs/settings/logs/) for deeper diagnostics.
 
-Check [Settings → Connections](/docs/settings/connections/),
-[Settings → Metadata](/docs/settings/metadata/#metadata-providers), and
-[Settings → Logs](/docs/settings/logs/).
+Check [Settings → Connections](/docs/settings/connections/), [Settings → Metadata](/docs/settings/metadata/#metadata-providers),
+and [Settings → Logs](/docs/settings/logs/).
+
+</DocsCallout>
 
 ## Retry one result
 
+Use a row-level retry after correcting the specific cause.
 
-Use a row-level retry after correcting the specific cause:
+<DocsSteps>
 
 1. Open **Sync Activity** from the sidebar Sync indicator.
 2. Find the newest row for the title.
 3. Expand or open the row and read the destination reason.
 4. Correct the match, connection, or provider setting named by that reason.
-5. Choose **Retry** on the item, or **Retry all (N)** for its title group. The confirmation names
-   the failed updates that will be retried. **Retry** covers media servers (including Silo), Trakt,
-   and Simkl (including Simkl updates that were never sent because the watch arrived without IDs),
-   and only offers retry for apps that can be retried; a refused retry displays the server's
-   specific reason. For a Trakt `not_found` result, use the show-match repair described below.
+5. Choose **Retry** on the item, or **Retry all (N)** for its title group. The confirmation names the failed
+   updates that will be retried. **Retry** covers media servers (including Silo), Trakt, and Simkl (including Simkl
+   updates that were never sent because the watch arrived without IDs). It only offers retry for apps that can be
+   retried. A refused retry displays the server's specific reason. For a Trakt `not_found` result, use the
+   show-match repair described below.
 6. Confirm that the result updates in place and shows success or a useful reason.
 
-Retrying is safe because duplicate delivery is protected by the event and media identity. A
-watch is not sent twice when a live play and the background retry overlap, and the retry pass
-skips rows that do not need it.
+</DocsSteps>
 
-When Trakt rejects only some items in a batch, the accepted items keep their success and only
-the rejected ones show a Trakt `not_found` result for the repair below.
+Retrying is safe because duplicate delivery is protected by the event and media identity. A watch is not sent
+twice when a live play and the background retry overlap, and the retry pass skips rows that do not need it.
 
-A Simkl result of **skipped** with an alternate-order policy reason explains the skip in plain
-words and is not resent automatically every minute. Shows with episodes skipped for Simkl
-because of alternate numbering offer **Review Simkl updates** in Sync Activity (see below), while
-Plex, Emby, Jellyfin, and Trakt continue receiving that show's watches.
+When Trakt rejects only some items in a batch, the accepted items keep their success. Only the rejected ones show
+a Trakt `not_found` result for the repair below.
+
+A Simkl result of **skipped** with an alternate-order policy reason explains the skip in plain words. It is not
+resent automatically every minute.
+
+<DocsCallout>
+
+Shows with episodes skipped for Simkl because of alternate numbering offer **Review Simkl updates** in Sync
+Activity (see below). Plex, Emby, Jellyfin, and Trakt continue receiving that show's watches.
+
+</DocsCallout>
+
+<DocsCallout tone="warning">
 
 Do not use a full replay to fix one wrong title when a targeted retry is available.
 
-The retry preserves the previous outcome in the raw debug data. Targets that are unconfigured
-are reported as **skipped**, and targets that were not retried keep their prior result, so the
-resolved group can leave the failed count without creating a stale duplicate row.
+</DocsCallout>
+
+The retry preserves the previous outcome in the raw debug data. Targets that are unconfigured are reported as
+**skipped**. Targets that were not retried keep their prior result, so the resolved group can leave the failed
+count without creating a stale duplicate row.
 
 ## Watch updates on hold
 
-When an outbound Trakt or Simkl watch update cannot be confirmed immediately, Sync Activity
-groups it in the **Watch updates needing review** card by movie or show rather than resending
-blindly and risking duplicates.
+When an outbound Trakt or Simkl watch update cannot be confirmed immediately, Sync Activity groups it in the
+**Watch updates needing review** card by movie or show. It does not resend blindly, which would risk duplicates.
 
-- **Automatic 6-hour verification:** Plekt checks both Trakt and Simkl in the background every 6
-  hours (including a read-only Simkl history delta check for episodes Simkl filed into a
-  secondary watch-through record) and clears confirmed watches automatically.
+- **Automatic 6-hour verification:** Plekt checks both Trakt and Simkl in the background every 6 hours (including
+  a read-only Simkl history delta check for episodes Simkl filed into a secondary watch-through record) and clears
+  confirmed watches automatically.
 - **Check on trackers now:** runs that verification check immediately.
-- **Cancel selected:** closes the selected holds in Plekt while keeping your local and
-  tracker watch history untouched.
+- **Cancel selected:** closes the selected holds in Plekt while keeping your local and tracker watch history untouched.
 
 ### Review Simkl updates
 
-For a TV show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order) that
-has episodes skipped for Simkl, **Review Simkl updates** in Sync Activity matches each skipped
-watch by episode title and air date and sends only exact aired-number matches through Plekt's
-normal batch, backup, quota, and readback checks.
+For a TV show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order) that has episodes skipped
+for Simkl, **Review Simkl updates** in Sync Activity matches each skipped watch by episode title and air date. It
+sends only exact aired-number matches through Plekt's normal batch, backup, quota, and readback checks.
 
 ## Retry all failed
 
-**Retry all failed** retries failed or skipped items across the full history, not only the
-visible page. Plekt discovers the real total before confirming and runs the retry as a
-background job that survives navigation, reloads, and a closed tab.
+**Retry all failed** retries failed or skipped items across the full history, not only the visible page. Plekt
+discovers the real total before confirming. It runs the retry as a background job that survives navigation,
+reloads, and a closed tab.
 
-It runs as a background job, so it can continue while the tab is closed or you navigate
-away.
+Use it only after fixing the shared cause, such as a server being back online or a provider key being corrected.
 
-Use it only after fixing the shared cause, such as a server being back online or a provider
-key being corrected.
-
-When the job finishes, read the resulting statuses in Sync Activity.
-
-Items with no configured destination can remain skipped by design.
+When the job finishes, read the resulting statuses in Sync Activity. Items with no configured destination can
+remain skipped by design.
 
 ## Restore attention and match repair
 
-An authoritative watch-history restore can leave a grouped **Sync - Attention Needed** panel
-when a media-server projection still needs repair. Expand a show to review its episodes,
-retry or skip a batch, or choose a target-specific retry. If the saved identity is no longer
-enough for a direct retry, **Fix match** opens the normal title-matching flow; rerunning the
-restore uses the corrected identity. The restore fence releases after every outstanding item
-is repaired or deliberately skipped.
+An authoritative watch-history restore can leave a grouped **Sync - Attention Needed** panel when a media-server
+projection still needs repair. Expand a show to review its episodes, retry or skip a batch, or choose a
+target-specific retry.
+
+If the saved identity is no longer enough for a direct retry, **Fix match** opens the normal title-matching flow.
+Rerunning the restore uses the corrected identity. The restore fence releases after every outstanding item is
+repaired or deliberately skipped.
 
 ### Trakt show-match repair
 
-When an episode's Trakt result is `not_found`, the saved show identity may no longer resolve in
-Trakt. Open the affected show group and choose **Fix show match & retry (N)**, where N is the number of results in the group. Plekt repairs
-the show identity, rematches every stored episode, warms the corrected TV metadata and posters,
-and retries the current failed entries. The individual **Fix show match** action is available
-when only one result needs attention.
+When an episode's Trakt result is `not_found`, the saved show identity may no longer resolve in Trakt.
 
-If Trakt does not contain the show, choose **Ignore on Trakt (N)** for the group or
-**Ignore on Trakt** for one item. This intentionally skips only the Trakt target; it does not
-delete local watch history or suppress delivery to other configured destinations. Older audit
-events are preserved, while retry actions operate only on the newest unresolved targets.
+<DocsSteps>
+
+1. Open the affected show group.
+2. Choose **Fix show match & retry (N)**, where N is the number of results in the group.
+
+</DocsSteps>
+
+Plekt repairs the show identity, rematches every stored episode, warms the corrected TV metadata and posters, and
+retries the current failed entries. The individual **Fix show match** action is available when only one result
+needs attention.
+
+<DocsCallout tone="if-wrong">
+
+If Trakt does not contain the show, choose **Ignore on Trakt (N)** for the group or **Ignore on Trakt** for one
+item. This intentionally skips only the Trakt target. It does not delete local watch history or suppress delivery
+to other configured destinations.
+
+Older audit events are preserved, while retry actions operate only on the newest unresolved targets.
+
+</DocsCallout>
 
 ## Settings sync tools
 
@@ -191,10 +217,8 @@ events are preserved, while retry actions operate only on the newest unresolved 
   caption="Sync Tools contains recent repairs, full watch-state sync, and deliberate import or source-of-truth actions."
 />
 
-The detailed controls live under [Settings → Sync](/docs/settings/sync/).
-
-See [Settings](/docs/settings/) for every field, but remember that the actions
-have different scopes:
+The detailed controls live under [Settings → Sync](/docs/settings/sync/). See [Settings](/docs/settings/) for every
+field. The actions have different scopes.
 
 ### Repair Recent Items
 
@@ -204,37 +228,42 @@ Use this for a small recent problem before starting a library-wide operation.
 
 ### Full Sync
 
-Full Sync is the resumable, reviewed wizard for comparing the libraries you select across your
-servers. Open it under **Sync tools → Full Sync**. Decisions are made on Pull in and Review, and
-Push out sends only the writes you approved. Full Sync does not write to Trakt or Simkl. See
-[Settings → Sync](/docs/settings/sync/#full-sync) for its six steps.
+Full Sync is the resumable, reviewed wizard for comparing the libraries you select across your servers. Open it
+under **Sync tools → Full Sync**.
+
+Decisions are made on Pull in and Review, and Push out sends only the writes you approved. Full Sync does not write
+to Trakt or Simkl. See [Settings → Sync](/docs/settings/sync/#full-sync) for its six steps.
 
 ### Force Sync
 
-The title-level **Force Sync** on a media page and the **Legacy Force Sync** card in Sync tools
-share two deliberate directions:
+The title-level **Force Sync** on a media page and the **Legacy Force Sync** card in Sync tools share two deliberate
+directions:
 
-- **Set Plekt as Source of Truth** replays local watched and resume state to one selected
-  destination or all destinations, overwriting the selected destination's state.
-- **Import Watched Status** reads watched state from one selected media server or all
-  configured servers and adds missing records locally. It does not send those changes back
-  out or remove local state.
+- **Set Plekt as Source of Truth** replays local watched and resume state to one selected destination or all
+  destinations, overwriting the selected destination's state.
+- **Import Watched Status** reads watched state from one selected media server or all configured servers and adds
+  missing records locally. It does not send those changes back out or remove local state.
+
+<DocsCallout tone="warning">
 
 Before confirming a Force Sync, check the direction and destination scope.
 
-Keep the activity panel open and review the per-destination result after completion. For an
-all-destination title push, local media-server writes complete before the Trakt phase starts.
-Trakt history writes are paced, retried after bounded `429` responses, and cancelled between
-items; the current canonical remove/add pair is allowed to finish before queued items stop.
+</DocsCallout>
 
-A library scan reads Plex in pages and Emby and Jellyfin with cheaper paging. A scan that fails
-or comes back incomplete is reported as a failed scan rather than treated as an empty library,
-so nothing is wrongly replayed from it. The replay runs several items at once while keeping each
-item's own order, and cancelling a preview stops it between pages.
+Keep the activity panel open and review the per-destination result after completion. For an all-destination title
+push, local media-server writes complete before the Trakt phase starts.
 
-Only applied actions count as completed. When some items are not found on a destination,
-the result reads, for example, **Partially applied: 12 of 14 actions applied; 2 not found on
-Emby**, followed by the missing titles. A run where nothing applied finishes as failed.
+Trakt history writes are paced, retried after bounded `429` responses, and cancelled between items. The current
+canonical remove/add pair is allowed to finish before queued items stop.
+
+A library scan reads Plex in pages and Emby and Jellyfin with cheaper paging. A scan that fails or comes back
+incomplete is reported as a failed scan rather than treated as an empty library, so nothing is wrongly replayed from
+it. The replay runs several items at once while keeping each item's own order. Cancelling a preview stops it between
+pages.
+
+Only applied actions count as completed. When some items are not found on a destination, the result reads, for
+example, **Partially applied: 12 of 14 actions applied; 2 not found on Emby**, followed by the missing titles. A run
+where nothing applied finishes as failed.
 
 If an Emby or Jellyfin import left watches on an episode's own IDs instead of its show, use
 [Repair Split Episode Shows](/docs/settings/tools/#repair-split-episode-shows).
@@ -248,9 +277,8 @@ If an Emby or Jellyfin import left watches on an episode's own IDs instead of it
   caption="Failed only filters Sync Activity to current problems and shows the issue and media-group counts beside the failed groups."
 />
 
-Open **Sync Activity** (`/sync-activity`) and review the **Check title matches** card in the
-**Needs attention** area at the top of the page. Expected missing-library items remain skips and are not
-treated as broken identity matches.
+Open **Sync Activity** (`/sync-activity`) and review the **Check title matches** card in the **Needs attention** area
+at the top of the page. Expected missing-library items remain skips and are not treated as broken identity matches.
 
 Cross-platform match issues separate two different cases:
 
@@ -259,15 +287,22 @@ Cross-platform match issues separate two different cases:
 
 Resolve listed items like this:
 
+<DocsSteps>
+
 1. Review each item in **Check title matches**.
-2. Choose **Fix match** on an item when an identity choice is required, and complete the
-   title-level [Fix Match](/docs/media-details/#fix-match) flow.
-3. Choose **Dismiss** on an item to keep its local history while stopping Plekt from reporting
-   that unresolved match.
+2. Choose **Fix match** on an item when an identity choice is required, and complete the title-level
+   [Fix Match](/docs/media-details/#fix-match) flow.
+3. Choose **Dismiss** on an item to keep its local history while stopping Plekt from reporting that unresolved match.
 4. Inspect the updated status in **Sync Activity**.
 
-An identified-but-missing destination is a library difference, not necessarily a broken
-archive. Adding the title to that server allows a later catch-up to apply the local state.
+</DocsSteps>
+
+<DocsCallout>
+
+An identified-but-missing destination is a library difference, not necessarily a broken archive. Adding the title to
+that server allows a later catch-up to apply the local state.
+
+</DocsCallout>
 
 ## Sync History and Logs
 
@@ -278,16 +313,16 @@ archive. Adding the title to that server allows a later catch-up to apply the lo
   caption="Logs provides filters and controls for reviewing, downloading, and clearing diagnostic output."
 />
 
-**Sync History** shows recent synchronization and maintenance operations, including repairs,
-imports, Force Sync, and restore work.
+**Sync History** shows recent synchronization and maintenance operations, including repairs, imports, Force Sync,
+and restore work.
 
-The [Settings → Logs](/docs/settings/logs/) page contains the server and browser diagnostic stream;
-its **Download range** choice limits an export to the last hour, 6 hours, 24 hours, 3 days, or all
-kept logs. Each expanded activity
-group also provides **Download all logs**, which saves the group's events as one plain-text
-log for local review. Redact private values before sharing any exported evidence.
+The [Settings → Logs](/docs/settings/logs/) page contains the server and browser diagnostic stream. Its **Download
+range** choice limits an export to the last hour, 6 hours, 24 hours, 3 days, or all kept logs. Each expanded activity
+group also provides **Download all logs**, which saves the group's events as one plain-text log for local review.
 
-Preserve the relevant log before clearing it.
+<DocsCallout tone="warning">
 
-Redact webhook URLs, credentials, private server names, and user-identifying data before
-sharing evidence.
+Preserve the relevant log before clearing it. Redact webhook URLs, credentials, private server names, private values,
+and user-identifying data before sharing any exported evidence.
+
+</DocsCallout>

@@ -1,5 +1,5 @@
-import { showTitleFrom } from "./utils.js?v=2.6.0.0.0";
-import { providerDisplayName } from "./server-disambiguation.js?v=2.6.0.0.0";
+import { showTitleFrom } from "./utils.js?v=2.6.0.0.1";
+import { providerDisplayName } from "./server-disambiguation.js?v=2.6.0.0.1";
 
 const TRACKER_PROVIDERS = new Set(["trakt", "simkl"]);
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking"]);
@@ -23,6 +23,8 @@ export function plainActionLabel(entry = {}) {
   if (action === "unwatched" || action === "unplayed") return "Unwatched";
   if (action === "mapping") return "Episode order";
   if (action === "import") return "Import";
+  if (action === "rewatch_reset") return "Rewatch reset";
+  if (action === "rewatch_restore") return "Rewatch restore";
   if (["active", "ended", "completed", "ignored"].includes(action)) return "Playback event";
   if (action === "watched" || !action) return "Watched";
   return action.charAt(0).toUpperCase() + action.slice(1);

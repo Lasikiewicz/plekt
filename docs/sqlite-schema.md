@@ -40,7 +40,10 @@ identity. Mirror uses it to protect newly seen items.
 | `dropped_title_tracker_state` | Per-provider dropped-title intents, un-drop tombstones, previous Simkl status and identity aliases; `sending` rows use `updated_at` as a heartbeated claim fenced by account/connection/action/state. Pending failures retain their one-hour retry clock across metadata refreshes and restarts | dropped-title tracker sync | conflict resolution and outbound retries |
 | `dropped_title_tracker_cursors` | Last validated dropped-list activity and account-bound snapshot cursor | dropped-title tracker sync | complete-snapshot change detection |
 | `playstate` | Per-item watched/unwatched state for sync targets | sync orchestrator | sync orchestrator |
-| `manual_watch_reviews` | Provider watched flags awaiting an administrator date decision, plus source mismatch notices with separate dismiss handling; carries `connection_id` and `server_id` (`idx_manual_watch_reviews_connection`) | scheduled library sync, incoming episode mismatch checks, Manual Watch review page | Manual Watch review page |
+| `manual_watch_reviews` | Provider watched flags awaiting an administrator date decision, plus source mismatch notices with separate dismiss handling; carries `connection_id` and `server_id` (`idx_manual_watch_reviews_connection`); rewatch reviews also carry `rewatch_run_id` and `rewatch_episode_key` (see [Show rewatch tables](#show-rewatch-tables-migration-79)) | scheduled library sync, incoming episode mismatch checks, Manual Watch review page | Manual Watch review page |
+| `rewatch_runs` | One row per show rewatch run: scope (`show`, `season`, `from_episode`), include-specials flag, status (`active`, `stopped`, `completed`), fixed original episode count, start and end times, a unique `request_id` that makes Start idempotent, and a `revision` that the Wipe Data preview binds to | `rewatchRunner.js`, `rewatchState.js` (behind `routes/rewatch.js`) | Show Detail summary, Up Next, Wipe Data preview |
+| `rewatch_episodes` | One row per run and episode: canonical episode key, show and episode ID aliases, title and coordinates, status (`pending`, `completed`, `cancelled`), completion time, watch reference and the local progress snapshot taken at Start | `rewatchRunner.js`, `rewatchCompletion.js`, `rewatchState.js` | Show Detail summary, Up Next, completion checks |
+| `rewatch_targets` | One row per run, episode, provider and connection (`plex`, `emby`, `jellyfin`, `silo`): the frozen server, account, item and mapping, the original flag, observation time and watch date, the latest observation, desired state, operation, status, settlement, generation, attempts, error, echo expiry and progress status | `rewatchRunner.js`, `rewatchState.js`, `rewatchCompletion.js` | Inbound and outbound shields, Show Detail summary, scheduler maintenance |
 | `sync_history` | Permanent log of sync dispatch results, with `activity_group_key` for grouped movie/show activity and `activity_item_key` for latest-result selection per movie/episode | sync outcome changes | sync-history and sync-activity endpoints |
 
 | `runtime_state` | Single-row JSON blob - last cron time, force-sync state/log, `nowPlayingRefresh` signal; also a row `identity_repair_scan` (remake-film identity scan result and last apply, migration 78) | scheduler, force-sync, webhooks | dashboard polling |
@@ -49,7 +52,7 @@ identity. Mirror uses it to protect newly seen items.
 | `scheduler_lease` | Current worker leader, fencing generation, heartbeat and tick time | worker coordinator | health and worker coordination |
 | `background_jobs` / `background_job_logs` | Durable cron/force-sync queue, state, results and ordered logs | web enqueues; leader claims | sync APIs and worker |
 | `settings` | JSON rows for connection settings and internal account-scoped Simkl batch quota reservations | config endpoint; Simkl batch budget | server clients; restart-safe batch holds |
-| `initial_sync_items` | Per-job/destination/item initial outward-sync payload and durable status/detail; compact job header is `settings.initial-outward-sync` | first-run outward coordinator | Initial sync screen and startup interruption recovery |
+| `initial_sync_items` | Per-job/destination/item initial outward-sync payload and durable status/detail; compact job header is `settings.initial-outward-sync` | first-run outward coordinator | Setup Import & sync and the `/initial-sync` page, and startup interruption recovery |
 | `anidb_metadata_cache` | Versioned descriptive anime payloads by namespaced AID, with last successful fetch time; cleared by the AniDB cache button | AniDB gateway | AniDB enrich/preview routes |
 | `anidb_matches` | User-confirmed anime matches by media key (TMDB or TVDB id) to AID; kept when the AniDB cache is cleared | AniDB matches route | AniDB enrich route |
 | `anidb_request_state` | Per-AID next permitted request time and safe error code, retained when payload cache is cleared | AniDB gateway | AniDB gateway |
@@ -322,6 +325,45 @@ local queue, while the next scheduled provider catch-up repopulates source obser
   eligible connections receive independent jobs; retries cap at 20 attempts with
   exponential backoff from 30 seconds up to 1 hour.
 
+## Show rewatch tables (migration 79)
+
+Defined in `server/src/utils/rewatchSchema.js` and mirrored in `server/src/schema.sql` for fresh
+databases; `test/rewatchState.test.js` compares the two. Feature behaviour is in
+[tv-shows.md](tv-shows.md#show-rewatch).
+
+- **`rewatch_runs`:** a partial unique index `idx_rewatch_runs_one_active` on `show_key`
+  (`WHERE status = 'active'`) allows one active run per show. A CHECK ties `ended_at` to a
+  non-active status. `request_id` is unique, so a repeated Start returns the same run. Scope
+  bounds are kept in `scope_season` and `scope_episode`.
+- **`rewatch_episodes`:** primary key `(run_id, episode_key)`. `status` is `pending`,
+  `completed` or `cancelled`, and `completed_at` is set exactly when it is `completed`. The
+  `progress_snapshot_*` columns hold the local resume position taken once at Start. Indexes cover
+  show and title coordinates and the IMDb, TMDB and TVDB episode ids for alias matching.
+- **`rewatch_targets`:** unique on `(run_id, episode_key, provider, connection_id)`. It stores
+  the frozen `server_id`, `account_id`, `item_id` and `mapping_json`, plus the `baseline`
+  (`unread`, `watched`, `unplayed` or `unknown`), `original_watched`, `original_observed_at`,
+  `original_watched_at` (the date a restore sends), `original_resume_ms` and the latest
+  observation. Desired state, operation, status, settlement, generation, attempts, error, echo
+  expiry and progress status are separate columns. CHECKs reject impossible combinations: a
+  reset needs desired `unplayed`, a restore needs `watched`, a read needs `none`, a write needs a
+  watched baseline, and a settled target cannot be `in_flight`. The plan's labels (`pending_read`,
+  `restoring`, and so on) are derived in code and never stored.
+- **Revision triggers:** insert and update on `rewatch_episodes` and `rewatch_targets`, delete on
+  `rewatch_targets`, and update of `status`, `ended_at` or `show_key` on `rewatch_runs` advance
+  `rewatch_runs.revision`. The Wipe Data preview binds to these revisions.
+- **Cache triggers:** insert, update and delete on all three tables, and insert, update and
+  delete on `rewatch_runs`, advance the `history` and `up_next` versions in `cache_versions`, so
+  Up Next and Show Detail update across processes.
+- **Reviews:** `manual_watch_reviews` gains `rewatch_run_id` and `rewatch_episode_key`. A rewatch
+  review stores a scoped `media_key` (`rewatchReviewMediaKey`), so the existing unique `media_key`
+  index is unchanged. The partial unique index `idx_manual_watch_reviews_rewatch_binding` on
+  `(rewatch_run_id, rewatch_episode_key, connection_id)` makes the binding unique.
+- **Played-flag marker:** a new `watch_history` row written from an app played flag stores
+  `played_flag: true` inside its existing `watch_provenance` JSON. No column is added. Rows written
+  before the marker existed have no marker and are treated as before.
+- **Backups:** the three tables are included in full Plekt backups (`rewatchBackup.js`) and are not
+  in browser exports. Open targets in a restored backup are quarantined until reconciled.
+
 ## `live_tracking_cache`
 
 Written by `upsertLiveTrackingCache` in `server/src/utils/dataRepo.js` (the data repository):
@@ -386,6 +428,13 @@ Plex URL/token, Emby/Jellyfin URL/API key/user ID, TMDB key, Fanart.tv key, YouT
 OMDb key, and Seerr credentials. Managed account and Trakt tokens live encrypted in their
 dedicated connection tables and are adapted into runtime configuration only in memory.
 Written by `POST /api/config`, read by everything that calls the media server APIs.
+
+## `watch_history` id indexes
+
+`watch_history` has single-column indexes on `tmdb_id`, `tvdb_id` and (migration 81) `imdb_id`. The
+`imdb_id` index lets a lookup by any of the three ids (`media_type = ? AND (imdb_id = ? OR tmdb_id = ? OR
+tvdb_id = ?)`, used by the tracker recheck's per-item state token) run as a multi-index OR instead of a
+scan of the whole table. The migration only creates the index and changes no row.
 
 ## `watch_history` History-page columns
 

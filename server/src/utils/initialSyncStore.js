@@ -3,6 +3,23 @@ import { db } from '../db.js';
 import { getOnboardingState, saveOnboardingState } from './onboardingStore.js';
 
 const ID='initial-outward-sync';
+// Same statuses the sidebar chip shows: until these clear, scheduled sync stays held.
+export const INITIAL_SYNC_HOLDING_STATUSES = new Set([
+  'waiting', 'planning', 'running', 'waiting_quota', 'interrupted', 'partial', 'failed',
+]);
+// Destinations in these states still need the media apps' own transfer settled before normal syncing can resume.
+const SERVER_BLOCKING_STATUSES = new Set(['waiting', 'planning', 'running', 'queued', 'waiting_quota', 'interrupted', 'failed']);
+// "Come back to this later": once every media app is done and only trackers still hold titles, the person can let
+// scheduled sync resume. Held titles stay out of the trackers (initialSyncHeldGate.js) until they are resolved.
+// A media app that goes back to work (a recheck, a failure) takes the hold back automatically.
+export function deferredTrackersOnly(job = readInitialSyncHeader()) {
+  if (job?.deferredTrackers !== true) return false;
+  return !(job.destinations || []).some((destination) => destination.kind !== 'tracker' && SERVER_BLOCKING_STATUSES.has(String(destination.status || '').toLowerCase()));
+}
+export function initialSyncHoldsScheduledSync(job = readInitialSyncHeader()) {
+  if (deferredTrackersOnly(job)) return false;
+  return INITIAL_SYNC_HOLDING_STATUSES.has(String(job?.status || '').toLowerCase());
+}
 export function readInitialSyncHeader() {
   const raw=db.prepare('SELECT data FROM settings WHERE id=?').get(ID)?.data;
   return raw?JSON.parse(raw):null;
@@ -59,6 +76,14 @@ export function initialImportsPending(state=getOnboardingState()) {
   return Object.values(state.backgroundImports||{}).flatMap(group=>Object.values(group||{}))
     .some(entry=>entry?.enabled!==false&&['importing','running','failed','preview_required'].includes(entry?.status));
 }
+// Import & sync only lets Continue start the first transfer once every chosen
+// import is in: none still running, failed, or interrupted by a restart
+// (cancelled while still enabled). Skipping an import disables it.
+export function setupImportsSettled(state=getOnboardingState()) {
+  if(initialImportsPending(state))return false;
+  const {servers={},trackers={}}=state.backgroundImports||{};
+  return ![...Object.values(servers),...Object.values(trackers)].some(entry=>entry?.enabled!==false&&entry?.status==='cancelled');
+}
 export function initialImportsCompleted(state=getOnboardingState()) {
   return Object.values(state.backgroundImports||{}).flatMap(group=>Object.values(group||{}))
     .some(entry=>entry?.enabled!==false&&entry?.status==='complete');
@@ -71,22 +96,34 @@ export function assertInitialImportsOpen() {
 
 // Count commits, not previews: a completed preview has not changed history. Continue
 // leaves uncommitted previews skipped. An in-flight commit remains a hard barrier.
-export async function withInitialInboundImport(source,work) {
+export async function withInitialInboundImport(source, work, meta = {}) {
   const state=getOnboardingState();
   const job=readInitialSync();
   if(!state.accountClaimed||(state.runState!=='in_progress'&&job?.status!=='waiting'))return work();
   assertInitialImportsOpen();
   const token=randomUUID();
+  const connectionId = typeof meta.connectionId === "string" && meta.connectionId.trim() ? meta.connectionId.trim() : undefined;
+  const base = { source, enabled: true, ...(connectionId ? { connectionId } : {}) };
   const old=state.backgroundImports.oneTime||{};
+  // A setup auto-import may already be waiting on review for this connection;
+  // cancel that barrier so the commit's new complete entry is the one that counts.
   const oneTime=Object.fromEntries(Object.entries(old).map(([key,entry])=>[key,
-    entry.source===source&&entry.status==='failed'?{...entry,enabled:false,status:'cancelled'}:entry]));
+    entry.source===source&&(
+      entry.status==='failed'
+      || (connectionId && entry.connectionId===connectionId && ['importing','preview_required','failed'].includes(entry.status))
+    )?{...entry,enabled:false,status:'cancelled'}:entry]));
   saveOnboardingState({backgroundImports:{...state.backgroundImports,oneTime}});
   const change=patch=>{
     const current=getOnboardingState(),imports=current.backgroundImports;
-    saveOnboardingState({backgroundImports:{...imports,oneTime:{...imports.oneTime,[token]:{source,enabled:true,...patch}}}});
+    saveOnboardingState({backgroundImports:{...imports,oneTime:{...imports.oneTime,[token]:{...base,...patch}}}});
   };
   change({status:'importing'});
-  try {const result=await work();change({status:'complete'});return result;}
+  try {
+    const result = await work();
+    const itemCount = Number.isFinite(Number(result?.inserted)) ? Number(result.inserted) : null;
+    change({ status: "complete", ...(itemCount == null ? {} : { itemCount }) });
+    return result;
+  }
   catch(error) {change({status:'failed',error:'One-time history import failed. Retry or cancel it before initial sync.'});throw error;}
 }
 
@@ -97,10 +134,12 @@ export function recoverInitialSync() {
   const job=readInitialSync();
   if(!job||!['waiting','planning','running','waiting_quota'].includes(job.status))return job;
   const destinations=job.destinations.map(destination=>pacedActive(destination)?destination:({...destination,status:['waiting','planning','running'].includes(destination.status)?'interrupted':destination.status,
-    items:destination.items.map(item=>({...item,status:['sending','pending'].includes(item.status)?'review':item.status}))}));
+    items:destination.items.map(item=>(['sending','pending'].includes(item.status)
+      ? {...item, status: 'review', reason: 'interrupted_send', detail: 'Not sent yet. Recheck this destination to continue.'}
+      : item))}));
   if(destinations.some(pacedActive))return saveInitialSync({...job,destinations});
   return saveInitialSync({...job,status:'interrupted',completedAt:Date.now(),
-    error:'Initial sync was interrupted by a server restart. Review remaining items in Settings before sending again.',destinations});
+    error:'Initial sync was interrupted by a server restart. Continue sending from each destination to finish remaining watches.',destinations});
 }
 
 // Settle the job once no destination is still in progress. Called after the
@@ -124,25 +163,110 @@ export function finalizeInitialSync(id) {
 
 export function initialSyncSummary(job=readInitialSync()) {
   if(!job)return {status:'not_started',remaining:0,total:0,destinations:[],items:[]};
+  const isInterrupted = (item) => item?.reason === "interrupted_send"
+    || /stopped before this item was (sent|confirmed)/i.test(String(item?.detail || ""))
+    || /^Not sent yet\./i.test(String(item?.detail || ""));
+  // Titles the destination's libraries do not have are information, not a
+  // problem: they are counted apart from holds that need a look.
+  const isNotInLibrary = (item) => ["missing_item", "server_item_missing"].includes(String(item?.reason || "").toLowerCase());
   const destinations=job.destinations.map(destination=>{
     const remaining=destination.items.filter(item=>item.status!=='completed').length;
     const completed = destination.items.filter(item => item.status === "completed");
-    const held = destination.items.filter(item => item.status === "review").length;
+    const interrupted = destination.items.filter((item) => item.status === "review" && isInterrupted(item)).length;
+    const notInLibrary = destination.items.filter((item) => item.status === "review" && !isInterrupted(item) && isNotInLibrary(item)).length;
+    const held = destination.items.filter((item) => item.status === "review" && !isInterrupted(item) && !isNotInLibrary(item)).length;
     const known = destination.counts?.already;
     const confirmed = completed.filter(item => !item.detail).length;
     const already = known == null ? null : known + completed.length - confirmed;
-    return {confirmed, already, held, pending: remaining - held, planned: destination.counts?.planned,
-      connectionId: destination.kind === "server" ? destination.connectionId : undefined, provider:destination.provider,label:destination.label,status:destination.status,total:destination.items.length,remaining,error:destination.error||'',
+    // Destinations that stopped after planning still have reviewable items; show partial.
+    const pending = Math.max(0, remaining - held - interrupted - notInLibrary);
+    let status = destination.status === "failed" && remaining > 0 ? "partial" : destination.status;
+    let error = destination.error || "";
+    const stoppedEarly = /History or sync state changed/i.test(error) || /Initial sync stopped/i.test(error);
+    // A stop-early error left over from an earlier run no longer matters once a
+    // finished plan has nothing left to send (only not-in-library titles).
+    const planned = destination.counts?.planned != null;
+    if (status === "partial" && !held && !interrupted && !pending && (!error || (stoppedEarly && planned))) {
+      status = "completed";
+      error = "";
+    }
+    if (error && stoppedEarly) {
+      error = interrupted || held
+        ? "Stopped early. Use Continue sending to finish remaining watches."
+        : "Stopped early before anything was planned. Use Recheck to try again.";
+    }
+    return {key: destination.key || destination.provider, kind: destination.kind || null, confirmed, already, held, interrupted, notInLibrary, pending, planned: destination.counts?.planned,
+      connectionId: destination.kind === "server" ? destination.connectionId : undefined, provider:destination.provider,label:destination.label,status,total:destination.items.length,remaining,error,
       nextRunAt:destination.nextRunAt||null,pacing:destination.pacing||null};
   });
-  const items=job.destinations.flatMap(destination=>destination.items.filter(item=>item.status!=='completed')
+  // True holds roll up by destination + reason. Only identity/date holds keep title samples.
+  const TITLE_HOLD_REASONS = new Set([
+    "ambiguous_identity", "tracker_ambiguous", "no_verified_id",
+    "no_watched_date", "implausible_watch_date", "plekt_no_longer_watched", "plekt_changed_since_preview",
+  ]);
+  const holdItems=job.destinations.flatMap(destination=>destination.items.filter(item=>item.status!=='completed' && !['pending','sending'].includes(item.status) && !isInterrupted(item))
     .map(({media,...item})=>({...item,destination:destination.label,provider:destination.provider,
       connectionId:destination.kind==='server'?destination.connectionId:undefined})));
+  // Holds without a reason code carry their cause only in the detail text. Split them by cause so one
+  // group never merges quota waits, "accepted but not recorded" and numbering problems under one label.
+  const detailKind = (item) => {
+    if (item.reason) return "";
+    const text = String(item.detail || "");
+    if (/quota/i.test(text)) return "quota";
+    if (/recorded 0 plays|not in its watched history/i.test(text)) return "not_recorded";
+    if (/numbering/i.test(text)) return "numbering";
+    if (/not in the .+ catalog|could not match this title/i.test(text)) return "catalog";
+    return "";
+  };
+  const holdGroups = new Map();
+  for (const item of holdItems) {
+    const reason = String(item.reason || "review").toLowerCase();
+    const key = `${item.destination || ""}|${reason}|${detailKind(item)}`;
+    const existing = holdGroups.get(key);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    holdGroups.set(key, {
+      destination: item.destination,
+      provider: item.provider,
+      connectionId: item.connectionId,
+      reason,
+      detail: item.detail || "",
+      count: 1,
+    });
+  }
+  const holds = [...holdGroups.values()].sort((a, b) => b.count - a.count || String(a.destination).localeCompare(String(b.destination)));
+  const titleHolds = holdItems.filter((item) => TITLE_HOLD_REASONS.has(String(item.reason || "").toLowerCase()));
+  const interruptedTotal = destinations.reduce((sum, destination) => sum + (destination.interrupted || 0), 0);
+  const holdTotal = destinations.reduce((sum, destination) => sum + (destination.held || 0), 0);
+  // Title samples are capped per destination and reason so a large hold can crowd out neither
+  // another tracker nor a small hold (one bad date) on the same destination.
+  const ITEM_LIMIT = 40;
+  const perGroup = new Map();
+  const items = titleHolds.filter((item) => {
+    const groupKey = `${item.destination}|${String(item.reason || "").toLowerCase()}`;
+    const seen = perGroup.get(groupKey) || 0;
+    perGroup.set(groupKey, seen + 1);
+    return seen < ITEM_LIMIT;
+  });
+  const truncated = items.length < titleHolds.length;
+  const allItemsCount = destinations.reduce((sum, destination) => sum + destination.remaining, 0);
   const imports = Object.values(getOnboardingState().backgroundImports || {}).flatMap(sources =>
     Object.entries(sources || {}).filter(([, entry]) => entry?.enabled !== false).map(([key, entry]) => ({
       source: entry.source || entry.serverName || entry.provider || key, status: entry.status, count: entry.imported ?? entry.itemCount ?? null,
     })));
-  return {imports,status:job.status,error:job.error||'',startedAt:job.startedAt,completedAt:job.completedAt,
+  // Only not-in-library titles left: the transfer did everything it could.
+  const status = job.status === "partial" && destinations.every((d) => ["completed", "skipped", "waiting"].includes(d.status)) ? "completed" : job.status;
+  // Deferral is offered when every media app is finished with nothing held and only trackers still hold titles.
+  const serverFinished = (d) => d.kind === 'tracker' || (['completed', 'skipped'].includes(d.status) && !d.held && !d.interrupted);
+  const trackersOpen = destinations.some((d) => d.kind === 'tracker' && (d.held || d.interrupted));
+  const jobActive = ['waiting', 'planning', 'running', 'waiting_quota'].includes(job.status);
+  const deferred = deferredTrackersOnly(job) && trackersOpen;
+  const deferrable = !deferred && !jobActive && trackersOpen && destinations.every(serverFinished) && destinations.some((d) => d.kind === 'tracker');
+  return {imports,status,deferred,deferrable,error:job.error||'',startedAt:job.startedAt,completedAt:job.completedAt,
     nextRunAt:destinations.find(d=>d.status==='waiting_quota')?.nextRunAt||null,
-    total:destinations.reduce((sum,d)=>sum+d.total,0),remaining:items.length,destinations,items,truncated:false};
+    total:destinations.reduce((sum,d)=>sum+d.total,0),remaining:allItemsCount,held:holdTotal,interrupted:interruptedTotal,
+    notInLibrary:destinations.reduce((sum, destination) => sum + destination.notInLibrary, 0),
+    destinations,holds,items,truncated};
 }

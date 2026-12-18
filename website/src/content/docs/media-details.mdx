@@ -52,12 +52,13 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
 Select a movie, show, episode, provider result, or person to open its detail context.
 
-The detail page brings identity, artwork, watch state, related content, and destination
-actions together so a correction can be made against the correct record.
-
+The detail page brings identity, artwork, watch state, related content, and destination actions together, so
+a correction can be made against the correct record.
 
 ## Works on
 
@@ -70,12 +71,16 @@ actions together so a correction can be made against the correct record.
 | Trakt | Partly | Watched state is pushed to Trakt, but Force Sync never pulls it back. |
 | Simkl | Partly | Marking watched is pushed. Unwatching is disabled. For a TV show set to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Simkl receives watches it can match in both catalogues, and skipped episodes can be reviewed via **Review Simkl updates** in Sync Activity. |
 
-Delete and Merge change only Plekt's record, whichever app a title came from. They never remove
-files or items from your media servers. Merge is for TV shows only.
+Delete and Merge change only Plekt's record, whichever app a title came from. They never remove files or items
+from your media servers. Merge is for TV shows only.
 
-**Why it differs.** Plex has no way to set a historical play date, so a backdated mark there keeps
-the server's current time. Trakt and Simkl are trackers, so Plekt pushes to them but pulls a
-title's watched state from media servers only.
+<DocsCallout>
+
+**Why it differs.** Plex has no way to set a historical play date, so a backdated mark there keeps the server's
+current time. Trakt and Simkl are trackers, so Plekt pushes to them but pulls a title's watched state from media
+servers only.
+
+</DocsCallout>
 
 ## Page actions
 
@@ -86,39 +91,37 @@ title's watched state from media servers only.
   caption="The header brings title identity, canonical watch state, ratings, and playback links together."
 />
 
-The top action bar keeps personal actions visible. On TV show detail pages, the top bar also
-offers **Drop** / **Un-drop**, **Add to Up Next** / **Remove from Up Next**, **Up Next
-options**, and **Hide Spoilers** beside the show-level actions. Open **Options** for
-watch-state, sync, artwork, matching, and information controls for the current title:
+The top action bar keeps personal actions visible. On TV show detail pages, the top bar also offers **Drop** /
+**Un-drop**, **Add to Up Next** / **Remove from Up Next**, **Up Next options**, and **Hide Spoilers** beside the
+show-level actions.
 
-- **Drop** / **Un-drop** (TV shows) removes a show from Up Next everywhere or restores it
-  without changing watch history.
-- **Add to Up Next** / **Remove from Up Next** and **Up Next options** (TV shows) control the
-  show's inclusion and placement in [Up Next](/docs/up-next/).
-- **Hide Spoilers** hides the synopsis and artwork for unwatched episodes while you inspect
-  a show. It changes presentation only.
-- **Force Sync** opens a title-scoped sync operation. Use it when one title needs its local
-  watched and resume state replayed without starting a whole-library operation.
-- **Mark unwatched** (movies) or **Mark Unwatched** (TV shows) clears the current canonical
-  watched state after confirmation and sends the correction through the normal sync pipeline.
+Open **Options** for watch-state, sync, artwork, matching, and information controls for the current title:
+
+- **Drop** / **Un-drop** (TV shows) removes a show from Up Next everywhere or restores it without changing watch history.
+- **Add to Up Next** / **Remove from Up Next** and **Up Next options** (TV shows) control the show's inclusion and
+  placement in [Up Next](/docs/up-next/).
+- **Hide Spoilers** hides the synopsis and artwork for unwatched episodes while you inspect a show. It changes
+  presentation only.
+- **Force Sync** opens a title-scoped sync operation. Use it when one title needs its local watched and resume state
+  replayed without starting a whole-library operation.
+- **Mark unwatched** (movies) or **Mark Unwatched** (TV shows) clears the current canonical watched state after
+  confirmation and sends the correction through the normal sync pipeline.
 - **Edit Images** opens the artwork picker described in [Edit Images](#edit-images).
 - **Fix Match** opens the provider identity search described in [Fix Match](#fix-match).
-- **Episode order** (TV shows, administrator only) tells Plekt which numbering your media
-  server uses for the show, such as DVD order, so each watch is translated to the aired
-  episode before it is saved or sent on. See [Episode order](/docs/tv-shows/media-page/#episode-order).
-- **Merge** combines the current TV show's episode records with another show. Make a backup
-  and check the preview before confirming because this changes the local record structure.
-- **Delete** removes the tracked title after confirmation. It is not a way to remove a file
-  from Plex, Emby, or Jellyfin; back up first and use it only when the local record itself
-  should be removed.
-- **Info** opens a read-only view of watch totals, the latest watched date, sync results,
-  season and episode watch records, and the available audit detail. **Export** saves the
-  information for later investigation.
+- **Episode order** (TV shows, administrator only) tells Plekt which numbering your media server uses for the show,
+  such as DVD order, so each watch is translated to the aired episode before it is saved or sent on. See
+  [Episode order](/docs/tv-shows/media-page/#episode-order).
+- **Merge** combines the current TV show's episode records with another show. Make a backup and check the preview
+  before confirming, because this changes the local record structure.
+- **Delete** removes the tracked title after confirmation. It is not a way to remove a file from Plex, Emby, or Jellyfin.
+  Back up first, and use it only when the local record itself should be removed.
+- **Info** opens a read-only view of watch totals, the latest watched date, sync results, season and episode watch
+  records, and the available audit detail. **Export** saves the information for later investigation.
 
 The bar is deliberately title-scoped.
 
-Library-wide repairs and imports live under [Settings → Sync](/docs/settings/sync/), while
-card-level quick actions live in the [poster three-dot menu](/docs/libraries/#the-shared-card-controls).
+Library-wide repairs and imports live under [Settings → Sync](/docs/settings/sync/). Card-level quick actions live in the
+[poster three-dot menu](/docs/libraries/#the-shared-card-controls).
 
 ## What the page can contain
 
@@ -132,8 +135,8 @@ card-level quick actions live in the [poster three-dot menu](/docs/libraries/#th
 Depending on the media type and configured providers, details can include:
 
 - poster, backdrop, logo, overview, and provider identifiers;
-- a **Media facts** table for status (with the release date in the status row), genres,
-  network or studio, language, and runtime;
+- a **Media facts** table for status (with the release date in the status row), genres, network or studio, language,
+  and runtime;
 - TMDB, TheTVDB, and optional IMDb ratings as logo badges with their scores;
 - TV seasons, episodes, air dates, and watched progress;
 - cast members and person pages;
@@ -141,18 +144,19 @@ Depending on the media type and configured providers, details can include:
 - reviews, image galleries, recommendations, and related shows;
 - network and availability information;
 - Seerr request controls when Seerr is connected; and
-- links back to a matching Plex, Emby, Jellyfin, or Silo item. These **Watch Now** links are
-  icon-only, one per app. If more than one of that app's servers has the title, its icon opens
-  a server picker so you can choose which one to open.
+- links back to a matching Plex, Emby, Jellyfin, or Silo item. These **Watch Now** links are icon-only, one per app.
+  If more than one of that app's servers has the title, its icon opens a server picker so you can choose which one
+  to open.
 
-Optional sections are controlled by [Appearance](/docs/appearance/#media-detail-options).
-For page-specific guidance, see [Movies media page](/docs/movies/media-page/#appearance)
-or [TV Shows media page](/docs/tv-shows/media-page/#appearance).
+Optional sections are controlled by [Appearance](/docs/appearance/#media-detail-options). For page-specific guidance,
+see [Movies media page](/docs/movies/media-page/#appearance) or [TV Shows media page](/docs/tv-shows/media-page/#appearance).
 
-Provider metadata describes the title, but it does not prove that the title exists in every
-connected library.
+<DocsCallout>
 
-Use the local match and availability information for that decision.
+Provider metadata describes the title, but it does not prove that the title exists in every connected library. Use
+the local match and availability information for that decision.
+
+</DocsCallout>
 
 ## TV detail controls
 
@@ -163,46 +167,51 @@ Use the local match and availability information for that decision.
   caption="With Hide Spoilers disabled, Bridgerton Season 3 shows its episode artwork, synopses, watched state, and actions."
 />
 
-TV show details add season and episode controls below the identity and progress summary:
+TV show details add season and episode controls below the identity and progress summary.
 
-- Season rows open individually and load their episode details when expanded, so the initial
-  show page can render without fetching every season before the header and summary appear.
-- Season navigation, artwork, and episode loading stay incremental. Reserved image space and
-  shimmer placeholders keep the page stable while off-screen artwork loads, and a refresh keeps
-  the mounted detail view visible instead of replacing it with a blank page.
-- Each season row reports its episode total, watched count, and known availability. A season
-  with no availability is still a valid metadata record; it simply has no matching copy on
-  the connected media servers currently reporting to Plekt.
-- Each season row shows a poster: the season's own poster, or the series poster when the
-  season has none. On desktop, an open season's episodes sit beside its card with five to a
-  row. Opening a show selects its latest regular season and keeps the page at the top.
-  Season 1 links also open at the top; links to other seasons scroll their card below the
-  top bar after loading.
-- Episode rows expose the watch, unwatch, date, and title-scoped sync actions appropriate to
-  that episode.
-- Episode rows and history cards prefer the real stored episode name. If an episode name is
-  missing, run [Settings → Tools → Database Repairs → Restore Missing Episode Names](/docs/settings/tools/#database-repairs).
+### Seasons and episodes
+
+- Season rows open individually and load their episode details when expanded. The initial show page can render
+  without fetching every season before the header and summary appear.
+- Season navigation, artwork, and episode loading stay incremental. Reserved image space and shimmer placeholders
+  keep the page stable while off-screen artwork loads. A refresh keeps the mounted detail view visible instead of
+  replacing it with a blank page.
+- Each season row reports its episode total, watched count, and known availability. A season with no availability is
+  still a valid metadata record. It simply has no matching copy on the connected media servers currently reporting to Plekt.
+- Each season row shows a poster: the season's own poster, or the series poster when the season has none. On desktop,
+  an open season's episodes sit beside its card with five to a row. Opening a show selects its latest regular season
+  and keeps the page at the top.
+- Season 1 links also open at the top. Links to other seasons scroll their card below the top bar after loading.
+- Episode rows expose the watch, unwatch, date, and title-scoped sync actions appropriate to that episode.
+- Episode rows and history cards prefer the real stored episode name. If an episode name is missing, run
+  [Settings → Tools → Database Repairs → Restore Missing Episode Names](/docs/settings/tools/#database-repairs).
   A verified metadata record with no title is shown as **No title provided**.
-- **Request 4K** appears when Seerr is connected and the configured request service exposes
-  a 4K request path. It creates a request; it does not mark the episode watched.
+- **Request 4K** appears when Seerr is connected and the configured request service exposes a 4K request path. It
+  creates a request; it does not mark the episode watched.
 
-Bulk show and season actions preserve episode identity and do not treat unaired episodes as
-completed watches. **Mark season watched** changes only episodes that are still unwatched and
-eligible; existing watched episodes remain unchanged. **Mark the show watched** applies the
-same rule across every eligible released season, with an opt-in choice for specials. The date
-dialog can use each episode's release date, so a whole-series action preserves release-day
-watch dates instead of assigning the current day to every episode. When every episode in a
-season is already watched, the season control becomes **Resync season**, which replays that
-season's state without creating another watch event. When every episode of the whole show is
-watched, show-level **Mark watched** is hidden; use **Options → Force Sync** to replay a fully
-watched show. Episode rows show their saving state and progress as the live watch events
-arrive, while the action remains open until the final destination result settles.
+### Bulk season and show actions
+
+Bulk show and season actions preserve episode identity and do not treat unaired episodes as completed watches.
+
+- **Mark season watched** changes only episodes that are still unwatched and eligible. Existing watched episodes remain unchanged.
+- **Mark the show watched** applies the same rule across every eligible released season, with an opt-in choice for specials.
+- The date dialog can use each episode's release date. A whole-series action therefore preserves release-day watch
+  dates instead of assigning the current day to every episode.
+- When every episode in a season is already watched, the season action becomes **Resync season**. It sends the existing
+  state again without creating another watch event.
+- Once all episodes of a show are watched, show-level **Mark watched** is hidden. Use **Options → Force Sync** to replay the show.
+- Episode rows show their saving state and progress as the live watch events arrive. The action stays open until the
+  final destination result settles.
+
+<DocsCallout tone="warning">
 
 If the count is wrong, fix the show identity before applying a bulk action.
 
+</DocsCallout>
+
 For an earlier watch whose episode identity is uncertain after an order change, use
-[Manual Watch review](/docs/manual-watch-review/#resolve-an-earlier-episode-order-conflict)
-to compare the verified candidates before repairing it.
+[Manual Watch review](/docs/manual-watch-review/#resolve-an-earlier-episode-order-conflict) to compare the verified
+candidates before repairing it.
 
 ## Watch actions and dates
 
@@ -215,37 +224,27 @@ to compare the verified candidates before repairing it.
 
 ### Mark watched
 
-On a movie or episode, **Mark watched** opens the date choices supplied by the app.
+On a movie or episode, **Mark watched** opens the date choices supplied by the app. These can include today, the
+release date, a date relative to a nearby episode, or a custom date.
 
-These can include today, the release date, a date relative to a nearby episode, or a custom
-date.
-
-The saved date becomes part of the canonical watch record and is sent through the normal
-sync pipeline.
+The saved date becomes part of the canonical watch record and is sent through the normal sync pipeline.
 
 On a TV show, a watch action can target one episode, one season, or the whole show.
 
-Bulk actions preserve each episode's identity and do not count unaired episodes as
-completed. A watch or unwatch on one show never changes the same episode of a different show
-that shares its title.
-
-When every episode in a season is already watched, the season action becomes **Resync season**,
-which sends the existing state again without creating another watch event. Once all episodes of
-a show are watched, show-level **Mark watched** is hidden; use **Options → Force Sync** to
-replay the show.
+Bulk actions preserve each episode's identity and do not count unaired episodes as completed. A watch or unwatch on
+one show never changes the same episode of a different show that shares its title.
 
 ### Mark unwatched
 
-**Mark unwatched** (on movies) or **Mark Unwatched** (on TV shows) clears the current canonical
-watched state.
+**Mark unwatched** (on movies) or **Mark Unwatched** (on TV shows) clears the current canonical watched state.
 
-It is a deliberate correction and is propagated to connected destinations.
-
-It does not delete the title's provider metadata.
+It is a deliberate correction and is propagated to connected destinations. It does not delete the title's provider metadata.
 
 ### Edit watch date
 
-Use **Edit watch date** when the watch happened but the recorded date is incorrect:
+Use **Edit watch date** when the watch happened but the recorded date is incorrect.
+
+<DocsSteps>
 
 1. Open the title detail page or the poster three-dot menu.
 2. Choose **Edit watch date**.
@@ -254,11 +253,11 @@ Use **Edit watch date** when the watch happened but the recorded date is incorre
 5. Save and wait for the action to finish.
 6. Check the destination result in [Sync Activity](/docs/sync-tools/).
 
+</DocsSteps>
+
 Removing a date requires confirmation.
 
-If other dates remain, the newest remaining watch is the canonical watched date.
-
-If none remain, the title becomes unwatched.
+If other dates remain, the newest remaining watch is the canonical watched date. If none remain, the title becomes unwatched.
 
 ## Fix Match
 
@@ -269,56 +268,58 @@ If none remain, the title becomes unwatched.
   caption="Movie Fix Match searches TMDB and also provides a YouTube fallback for unmatched video content."
 />
 
-**Fix Match** changes the provider identity of the local record.
+**Fix Match** changes the provider identity of the local record. Use it when a title is attached to the wrong movie
+or TV series.
 
-Use it when a title is attached to the wrong movie or TV series.
-
-It is different from **Edit Images**.
-
-An artwork search changes the images being browsed, while Fix Match changes the identity
-used by the archive and future syncs.
+It is different from **Edit Images**. An artwork search changes the images being browsed, while Fix Match changes the
+identity used by the archive and future syncs.
 
 ### Fix a movie match
 
+<DocsSteps>
+
 1. Open the movie detail page, or open the movie card's three-dot menu.
 2. Choose **Fix Match**.
-3. Search by title, year, or a distinctive part of the title. **Search all sources** checks
-   your library and TMDB together.
+3. Search by title, year, or a distinctive part of the title. **Search all sources** checks your library and TMDB together.
 4. Compare the result's title, poster, overview, source labels, and provider IDs with the local movie.
 5. Select the correct result.
 6. Confirm the change.
 7. Reopen the detail page and check its provider details, poster, and Sync Activity.
 
-The selected TMDB identity is saved to the local watch record.
+</DocsSteps>
 
-Existing history is reconciled with the corrected identity rather than being left
-permanently under the old one.
+The selected TMDB identity is saved to the local watch record. Existing history is reconciled with the corrected
+identity rather than being left permanently under the old one.
 
 ### Fix a TV show match
 
-1. Open the show detail page. For an episode card, use the show-level match action so the
-   series identity is corrected for the whole show.
+<DocsSteps>
+
+1. Open the show detail page. For an episode card, use the show-level match action so the series identity is corrected for the whole show.
 2. Choose **Fix Match**.
-3. Search for the series. Compare each result's title, poster, overview, source labels, and
-   provider IDs.
+3. Search for the series. Compare each result's title, poster, overview, source labels, and provider IDs.
 4. Select the correct series. TMDB results are resolved to their TheTVDB series identity.
 5. Confirm the change.
 6. Wait for the background metadata and progress refresh.
-7. Confirm the intended seasons and episodes, then check Sync Activity before retrying a
-   skipped destination.
+7. Confirm the intended seasons and episodes, then check Sync Activity before retrying a skipped destination.
 
-TV Fix Match applies the selected series identity across its episode records, then refreshes the
-corrected TV metadata and warms the relevant posters before returning to the show page. Check
-Sync Activity for any destination retry that still needs attention. For Trakt `not_found` results,
-use the show-wide [Fix show match and retry](/docs/sync-tools/#trakt-show-match-repair) action.
+</DocsSteps>
 
-Episode links and notifications use the explicit parent-show identity when one is available,
-so an episode provider ID cannot accidentally open a different series route. If the parent
-identity is missing, the app keeps the episode coordinates on a title/search route until the
-match is repaired.
+TV Fix Match applies the selected series identity across its episode records, then refreshes the corrected TV metadata
+and warms the relevant posters before returning to the show page.
 
-If no reliable identity exists, use the
-[Sync Issues match report](/docs/sync-tools/#sync-issues-and-match-report).
+Check Sync Activity for any destination retry that still needs attention. For Trakt `not_found` results, use the
+show-wide [Fix show match and retry](/docs/sync-tools/#trakt-show-match-repair) action.
+
+Episode links and notifications use the explicit parent-show identity when one is available. This means an episode
+provider ID cannot accidentally open a different series route. If the parent identity is missing, the app keeps the
+episode coordinates on a title/search route until the match is repaired.
+
+<DocsCallout tone="if-wrong">
+
+If no reliable identity exists, use the [Sync Issues match report](/docs/sync-tools/#sync-issues-and-match-report).
+
+</DocsCallout>
 
 ## Edit Images
 
@@ -329,10 +330,10 @@ If no reliable identity exists, use the
   caption="Edit Images separates artwork types and lets you choose a provider result or upload a custom image."
 />
 
-**Edit Images** changes the artwork displayed for the local record.
+**Edit Images** changes the artwork displayed for the local record. The picker can browse poster, logo, and backdrop
+images from TMDB, TheTVDB, and Fanart.tv when those providers are configured.
 
-The picker can browse poster, logo, and backdrop images from TMDB, TheTVDB, and Fanart.tv
-when those providers are configured.
+<DocsSteps>
 
 1. Open the title detail page.
 2. Choose **Edit Images**.
@@ -341,16 +342,23 @@ when those providers are configured.
 5. Select an image and save.
 6. Reopen the detail page if the old artwork is still cached.
 
+</DocsSteps>
+
 Selecting a title inside the artwork picker changes the title used to browse images.
 
-Choose **Season Posters** in a TV show's Edit Images picker, then select a season and
-browse TMDB, TheTVDB, or Fanart.tv artwork, or upload a local file. Season artwork stays
-separate from the show and episode images and can appear on episode, dashboard, and
-upcoming cards. [Portable and encrypted backups](/docs/settings/backup/) preserve these choices.
+### Season posters
 
-It does not relink the watch record.
+Choose **Season Posters** in a TV show's Edit Images picker. Then select a season and browse TMDB, TheTVDB, or Fanart.tv
+artwork, or upload a local file.
 
-Use Fix Match for that.
+Season artwork stays separate from the show and episode images, and can appear on episode, dashboard, and upcoming cards.
+[Portable and encrypted backups](/docs/settings/backup/) preserve these choices.
+
+<DocsCallout>
+
+Edit Images does not relink the watch record. Use Fix Match for that.
+
+</DocsCallout>
 
 ## Personal lists and the Options menu
 
@@ -363,15 +371,14 @@ Use Fix Match for that.
 
 ### Personal actions
 
-Use **Add to watch list**, **Add to playlist**, and the personal rating control to change
-local choices from the detail page. Watchlist and playlist actions apply to movies and
-TV shows; episode detail keeps the personal rating action. The labels reflect current state: a saved title offers
-**Remove from watch list**, a playlist member offers **In playlist**, and a scored title shows its
-current 1–10 value.
+Use **Add to watch list**, **Add to playlist**, and the personal rating control to change local choices from the detail
+page. Watchlist and playlist actions apply to movies and TV shows. Episode detail keeps the personal rating action.
 
-Watchlist, ratings, and playlists never mark an item watched or change the provider identity
-used by sync. A playlist can also sync to Plex, Emby, or Jellyfin. See the dedicated
-[Watchlist](/docs/watchlist/), [Ratings](/docs/ratings/), and
+The labels reflect current state. A saved title offers **Remove from watch list**, a playlist member offers **In playlist**,
+and a scored title shows its current 1–10 value.
+
+Watchlist, ratings, and playlists never mark an item watched or change the provider identity used by sync. A playlist can
+also sync to Plex, Emby, or Jellyfin. See the dedicated [Watchlist](/docs/watchlist/), [Ratings](/docs/ratings/), and
 [Playlists](/docs/playlists/) guides.
 
 ### Options menu
@@ -383,14 +390,14 @@ used by sync. A playlist can also sync to Plex, Emby, or Jellyfin. See the dedic
   caption="The shared Options menu is a persistent title-scoped entry point for maintenance and evidence, separate from personal actions."
 />
 
-The permanent **Options** menu is present on movie and TV detail pages. Open it when the
-current title needs maintenance rather than a Watchlist, Ratings, or Playlists change.
+The permanent **Options** menu is present on movie and TV detail pages. Open it when the current title needs
+maintenance rather than a Watchlist, Ratings, or Playlists change.
 
 #### Force Sync
 
-Choose **Force Sync** when one title needs its local watched and resume state replayed or
-when you need to pull that title's state from a selected destination. It is title-scoped and
-does not replace the broader tools under [Settings → Sync](/docs/settings/sync/).
+Choose **Force Sync** when one title needs its local watched and resume state replayed, or when you need to pull that
+title's state from a selected destination. It is title-scoped and does not replace the broader tools under
+[Settings → Sync](/docs/settings/sync/).
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-sync-tools-dark.png"
@@ -399,17 +406,18 @@ does not replace the broader tools under [Settings → Sync](/docs/settings/sync
   caption="Sync Tools shows the wider repair and source-of-truth directions beside the title-level Force Sync menu."
 />
 
-For a single title:
+<DocsSteps>
 
 1. Open **Options → Force Sync**.
-2. Choose the direction and destination shown by the dialog. Push sends Plekt's recorded
-   watched or resume state out; pull imports the selected title's state from a connected server.
-3. Review the preview before confirming, especially when pushing because remote state can be
-   overwritten.
+2. Choose the direction and destination shown by the dialog. Push sends Plekt's recorded watched or resume state out.
+   Pull imports the selected title's state from a connected server.
+3. Review the preview before confirming, especially when pushing, because remote state can be overwritten.
 4. Check the result in [Sync Activity](/docs/sync-tools/).
 
-For wider scope, use **Repair Recent Items**, **Set Plekt as Source of Truth**, or
-**Import Watched Status** under [Settings → Sync → Sync tools](/docs/settings/sync/#sync-tools).
+</DocsSteps>
+
+For wider scope, use **Repair Recent Items**, **Set Plekt as Source of Truth**, or **Import Watched Status** under
+[Settings → Sync → Sync tools](/docs/settings/sync/#sync-tools).
 
 #### Info
 
@@ -420,37 +428,46 @@ For wider scope, use **Repair Recent Items**, **Set Plekt as Source of Truth**, 
   caption="Info is read-only evidence for the selected title, including per-destination results and audit details."
 />
 
-Choose **Info** to inspect the latest watched date, watch source, current watch status,
-destination sync results, and available audit events. Use **Export** to save the panel along
-with the newest 2,000 matching audit events for an investigation. Info does not change the title.
+Choose **Info** to inspect the latest watched date, watch source, current watch status, destination sync results, and
+available audit events.
+
+Use **Export** to save the panel along with the newest 2,000 matching audit events for an investigation. Info does not
+change the title.
 
 #### Edit Images from Options
 
-Choose **Edit Images** when the provider identity is correct but the poster, logo, or
-background is wrong. Select an artwork type, choose a provider result or custom image, and
-save. The full workflow is documented in [Edit Images](#edit-images).
+Choose **Edit Images** when the provider identity is correct but the poster, logo, or background is wrong. Select an
+artwork type, choose a provider result or custom image, and save. The full workflow is documented in
+[Edit Images](#edit-images).
 
 #### Fix Match from Options
 
-Choose **Fix Match** when this record belongs to the wrong movie or TV series. Compare the
-candidate identity before confirming; the full movie and TV workflows are in
-[Fix Match](#fix-match).
+Choose **Fix Match** when this record belongs to the wrong movie or TV series. Compare the candidate identity before
+confirming. The full movie and TV workflows are in [Fix Match](#fix-match).
 
 #### Delete
 
-Choose **Delete** only when the local tracked title and its recorded history should be
-removed. It does not delete files from Plex, Emby, or Jellyfin. Review the confirmation scope
-and keep a verified backup first; for a wrong date or match, use the targeted corrections
-instead.
+Choose **Delete** only when the local tracked title and its recorded history should be removed. It does not delete files
+from Plex, Emby, or Jellyfin.
+
+<DocsCallout tone="warning">
+
+Review the confirmation scope and keep a verified backup first. For a wrong date or match, use the targeted corrections instead.
+
+</DocsCallout>
 
 #### Merge
 
-On a TV show, **Merge** folds one show's episode records into another. Compare the series
-identity and preview, make a backup, and confirm only when the records are truly duplicates.
+On a TV show, **Merge** folds one show's episode records into another. Compare the series identity and preview, make a
+backup, and confirm only when the records are truly duplicates.
+
+<DocsCallout tone="warning">
+
 Merge changes local record structure and is harder to reverse than a metadata refresh.
 
-Movie and TV pages expose the actions appropriate to their media type. Merge is TV-only;
-Delete is available on both.
+</DocsCallout>
+
+Movie and TV pages expose the actions appropriate to their media type. Merge is TV-only; Delete is available on both.
 
 Create a backup first and read [Backups and operations](/docs/operations/).
 

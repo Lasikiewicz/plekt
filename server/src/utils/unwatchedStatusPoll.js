@@ -1,6 +1,7 @@
 // Fallback unwatched-status polls for Plex, Emby and Jellyfin, and Jellyfin unwatch confirmation (split from scheduled.js).
 import { lastOutboundPlayedMarkAt } from "./syncOrchestrator.js";
 import { applyUnwatchedTransition } from "./watchStateTransitions.js";
+import { rewatchInboundUnplayedBlock } from "./rewatchShield.js";
 import { fetchPlexMetadataItem, findPlexItem, syncPlexCachedEpisodeState } from "./plexClient.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { isEmbyLikePlayed } from "./watchDates.js";
@@ -418,6 +419,12 @@ async function checkSinglePlexConnectionUnwatched(config, plexConn, loopStore, t
             continue;
           }
 
+          // Show rewatch reset echoes look like real unwatches on the app;
+          // the shield holds history and skips outbound dispatch.
+          if (rewatchInboundUnplayedBlock(plexMedia)) {
+            console.log("Cron ignored Plex unplayed state for an active rewatch reset", { title: record.title });
+            continue;
+          }
           console.log("Cron detected Plex item marked unwatched; storing and propagating", { title: record.title });
           const result = await applyUnwatchedTransition(plexMedia, config, loopStore, { recordId: record.id });
           if (!result.alreadyUnwatched) await recordSyncHistory(plexMedia, result.summary, "unwatched");
@@ -506,6 +513,10 @@ async function checkSingleEmbyConnectionUnwatched(config, embyConn, loopStore, t
             continue;
           }
 
+          if (rewatchInboundUnplayedBlock(embyMedia)) {
+            console.log("Cron ignored Emby unplayed state for an active rewatch reset", { title: record.title });
+            continue;
+          }
           console.log("Cron detected Emby item marked unwatched; storing and propagating", { title: record.title });
           const result = await applyUnwatchedTransition(embyMedia, config, loopStore, { recordId: record.id });
           if (!result.alreadyUnwatched) await recordSyncHistory(embyMedia, result.summary, "unwatched");
@@ -626,6 +637,11 @@ async function checkSingleJellyfinConnectionUnwatched(config, jfConn, loopStore,
         itemId,
         { connectionId: realConnId, serverId },
       );
+      if (rewatchInboundUnplayedBlock(jellyfinMedia)) {
+        await clearJellyfinUnwatchedObservation(media, loopStore);
+        console.log("Cron ignored Jellyfin unplayed state for an active rewatch reset", { title: record.title });
+        continue;
+      }
       console.log("Cron detected Jellyfin item marked unwatched after repeated confirmation; storing and propagating", { title: record.title });
       const result = await applyUnwatchedTransition(jellyfinMedia, config, loopStore, { recordId: record.id });
       if (!result.alreadyUnwatched) await recordSyncHistory(jellyfinMedia, result.summary, "unwatched");

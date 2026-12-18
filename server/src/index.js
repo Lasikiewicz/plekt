@@ -27,12 +27,13 @@ import { handleLiveUpdates } from "./routes/liveUpdates.js";
 import { handleSyncAttention } from "./routes/syncAttention.js";
 import { handleSetupStatus, handleSetupStep, handleSetupImport, handleSetupComplete, handleSetupRestart, handleSetupChecklistDismiss, handleSetupCtaDismiss } from "./routes/onboarding.js";
 import { handleInstallCheck } from "./routes/installCheck.js";
-import { handleInitialSyncStatus } from './routes/initialSync.js';
+import { handleInitialSyncStatus, handleInitialSyncResend, handleInitialSyncMatches, handleInitialSyncNeverWatched, handleInitialSyncDefer } from "./routes/initialSync.js";
 import { handlePersonalMedia } from "./routes/personal.js";
 import { handleRatingSync } from "./routes/ratingSync.js";
 import { handleWatchlistSync } from "./routes/watchlistSync.js";
 import { handleDroppedTitles } from "./routes/droppedTitles.js";
 import { handleManualWatchReview } from "./routes/manualWatchReview.js";
+import { handleRewatchMarkWatched, handleRewatchRetry, handleRewatchShow, handleRewatchStart, handleRewatchStop } from "./routes/rewatch.js";
 import { handleSyncWizard } from "./routes/syncWizard.js";
 import { handlePlaystateAliases } from "./routes/playstateAliases.js";
 import { handleSplitEpisodeRepair } from "./routes/splitEpisodeRepair.js";
@@ -49,6 +50,7 @@ import { handlePlektRestore, handlePlektRestoreUpload } from "./routes/plektRest
 import { handleUsers, handleUserPassword, handleUserManage } from "./routes/users.js";
 import { handleUserSetup, isUserSetupPath } from "./routes/userSetup.js";
 import { handleImportSummary } from "./routes/importSummary.js";
+import { handleImportDateBursts, isImportDateBurstPath } from "./routes/importDateBursts.js";
 import { handleStorageCompactDb, handleStorageOptimizeArtwork, handleStorageRecompressBackups, handleStorageStatus, handleUpgradeStatus } from "./routes/storage.js";
 import { noteRequestActivity } from "./utils/cacheWarmup.js";
 
@@ -168,8 +170,13 @@ async function dispatch(req, res) {
     if (path === "users/manage") return handleUserManage(req, res);
     if (isUserSetupPath(path)) return handleUserSetup(req, res, path);
     if (path === "dashboard/import-summary" || path === "dashboard/import-summary/dismiss") return handleImportSummary(req, res, path);
+    if (isImportDateBurstPath(path)) return handleImportDateBursts(req, res, path);
     if (path === "setup/status") return handleSetupStatus(req, res);
     if (path === "setup/initial-sync") return handleInitialSyncStatus(req, res);
+    if (path === "setup/initial-sync/resend") return handleInitialSyncResend(req, res);
+    if (path === "setup/initial-sync/matches") return handleInitialSyncMatches(req, res);
+    if (path === "setup/initial-sync/never-watched") return handleInitialSyncNeverWatched(req, res);
+    if (path === "setup/initial-sync/defer") return handleInitialSyncDefer(req, res);
     if (path === "setup/step") return handleSetupStep(req, res);
     if (path === "setup/import") return handleSetupImport(req, res);
     if (path === "setup/complete") return handleSetupComplete(req, res);
@@ -277,6 +284,11 @@ async function dispatch(req, res) {
     if (path === "show-season-source") return handleShowSeasonSource(req, res);
     if (path === "show-season-source/trakt-preview") return handleShowSeasonSourceTraktPreview(req, res);
     if (path === "show-season-source/trakt-replace") return handleShowSeasonSourceTraktReplace(req, res);
+    if (path === "rewatch/show") return handleRewatchShow(req, res);
+    if (path === "rewatch/start") return handleRewatchStart(req, res);
+    if (path === "rewatch/stop") return handleRewatchStop(req, res);
+    if (path === "rewatch/retry") return handleRewatchRetry(req, res);
+    if (path === "rewatch/mark-watched") return handleRewatchMarkWatched(req, res);
     if (path === "now-playing") return handleNowPlaying(req, res);
     if (path === "active-sessions") return handleActiveSessions(req, res);
     if (path === "cron-sync") return handleCronSync(req, res);

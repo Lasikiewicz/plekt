@@ -28,6 +28,7 @@ import { SIMKL_FULL_SYNC_NORMAL_POLICY, estimateSimklFullSync } from './simklFul
 import { activityGroupKeyFor, activityItemKeyFor } from '../syncActivityIdentity.js';
 import { freshSimklConnection } from './simklConnection.js';
 import { SIMKL_ORDER_SKIP, simklEpisodeOrderIdentity, verifySimklEpisodeOrder } from './simklEpisodeOrder.js';
+import { createBackgroundPacer } from '../eventLoop.js';
 
 // Optional compare-then-confirm full sync for a connected tracker (decision
 // 21 October 2026). It only adds missing watches, never removes one, and sends
@@ -225,15 +226,20 @@ export async function compareTrackerWithPlekt(provider, { activityGroupKey = nul
     : collectPreviewState(provider)));
 }
 
-async function runSelectedFullSync(provider,rows,snapshot,write,isCancelled,onItems=()=>{}) {
+async function runSelectedFullSync(provider,rows,snapshot,write,isCancelled,onItems=()=>{},{plektOnly=false}={}) {
   const imports=rows.filter(r=>r.side==='plekt'),sends=rows.filter(r=>r.side==='tracker');
   const loopStore=createLoopStore();let imported=0,sent=0,notSent=0,propagationFailed=0,done=0;
   const current=()=>{assertTrackerGeneration(provider);if(isCancelled()||isAuthoritativeRestoreActive()||getTrackerConnection(provider)?.status!=='connected')throw fail('Full sync paused because it was cancelled or its connection/restore state changed','FULL_SYNC_PAUSED');};
   write({phase:'import',total:rows.length});
+  // Each row awaits only microtasks, so without a real rest a large import
+  // holds the event loop and every HTTP request (setup saves, even ping) hangs.
+  // It runs in short bursts with rests so setup stays usable while it imports.
+  const pace=createBackgroundPacer();
   for(const row of imports) {
+    await pace();
     current();
     const result=await applyWatchedTransition({...row.media,isValid:true,source:`${provider}_import`,syncIntent:'import',
-      watched_at:row.watchedAt,syncTargets:row.targets||[]},snapshot.config,loopStore,{shouldDefer:()=>{current();return false;}});
+      watched_at:row.watchedAt,syncTargets:row.targets||[]},snapshot.config,loopStore,{shouldDefer:()=>{current();return false;},propagate:!plektOnly});
     if(result.deferred)throw fail('A selected import was superseded; build a new preview','FULL_SYNC_PLAN_STALE');
     if(result.inserted)imported++;
     if((result.summary?.targetStates||[]).some(target=>target.status!=='success'))propagationFailed++;
@@ -266,7 +272,9 @@ async function runSelectedFullSync(provider,rows,snapshot,write,isCancelled,onIt
   await invalidateHistoryDerivedCaches('tracker-full-sync-selected');
 }
 
-export async function startTrackerFullSync(provider, direction, {planId,selectedIds,isCancelled=()=>false,onItems=()=>{},initialJobId=null}={}) {
+// plektOnly (setup only): imported watches are not sent live; the first
+// transfer or its automatic recheck delivers them to every destination.
+export async function startTrackerFullSync(provider, direction, {planId,selectedIds,isCancelled=()=>false,onItems=()=>{},initialJobId=null,plektOnly=false}={}) {
   if (!FULL_SYNC_DIRECTIONS.includes(direction)) throw fail("Choose both, import or push", "INVALID_DIRECTION", 400);
   const { adapter, connection } = readyConnection(provider);
   if (!trackerFullSyncDirections(provider).includes(direction)) throw fail(`Sending to ${adapter.label} is not supported yet; import is available`, "TRACKER_PUSH_UNSUPPORTED");
@@ -331,7 +339,7 @@ export async function startTrackerFullSync(provider, direction, {planId,selected
   }
   write({});
   let pacedRunId=null;
-  const promise = runInTrackerGeneration(provider, connection.id, () => runSelectedFullSync(provider, inProcessRows, snapshot, write,isCancelled,onItems))
+  const promise = runInTrackerGeneration(provider, connection.id, () => runSelectedFullSync(provider, inProcessRows, snapshot, write,isCancelled,onItems,{plektOnly}))
     .then(() => {
       if(sendRows.length) {pacedRunId=pace();return;}
       // The counts are stale once anything moved; the card asks for a fresh compare.

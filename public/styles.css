@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.6.0.0.0") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.6.0.0.1") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.6.0.0.0") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.6.0.0.1") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.6.0.0.0") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.6.0.0.1") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.6.0.0.0") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.6.0.0.1") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -871,7 +871,14 @@ h2 {
 .sync-health-destinations { display: grid; gap: 6px; }
 .sync-health-destinations div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent); }
 @media (max-width: 760px) { .sync-preview-action { grid-template-columns: 76px 1fr; } .sync-preview-action small { grid-column: 2; } .sync-preview-panel { padding: var(--space-2); } }
-/* Full Sync wizard (full-sync-wizard.js). Site tokens only: hairline tiles, status-pill chips,
+/* Card status text: plain coloured text where a card used to show a status pill. No box, border or fill;
+   the words carry the meaning and the colour only reinforces it. */
+.card-status-text { display: inline; font-size: 0.8rem; font-weight: 600; line-height: 1.35; color: var(--soft); white-space: normal; overflow-wrap: anywhere; }
+.card-status-text.is-ready, .card-status-text.is-success { color: var(--green); }
+.card-status-text.is-warning { color: var(--yellow); }
+.card-status-text.is-error { color: var(--red); }
+.card-status-text.is-muted { color: var(--muted); }
+/* Full Sync wizard (full-sync-wizard.js). Site tokens only: hairline tiles, plain status text,
    sync-progress bars and compact disclosure rows, like the other Sync Tools panels. */
 .full-sync-wizard { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; width: 100%; container-type: inline-size; }
 /* Takeover: while a run is open (full-sync-wizard.js sets data-fs-takeover) and its disclosure is open,
@@ -899,7 +906,7 @@ h2 {
 .full-sync-heading { margin: 0; color: var(--soft); font-size: .9rem; font-weight: 700; }
 .full-sync-head small, .full-sync-tile small, .full-sync-banner small, .full-sync-backup small, .full-sync-note { color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .full-sync-note { margin: 0; }
-.full-sync-head > .status-pill { flex: none; }
+.full-sync-head > .card-status-text { flex: none; }
 .full-sync-message, .full-sync-state { margin: 0; }
 .full-sync-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .full-sync-count { color: var(--soft); font-weight: 700; }
@@ -1040,9 +1047,9 @@ legend.full-sync-tile-head + * { clear: both; }
   .full-sync-stage, .full-sync-scope-box { padding: var(--space-2); }
   .full-sync-disclosure > summary { min-height: 44px; }
   .full-sync-row, .full-sync-row:has(> .full-sync-row-check) { grid-template-columns: auto minmax(0, 1fr); }
-  .full-sync-row > .status-pill, .full-sync-row > button, .full-sync-row > .full-sync-row-actions { grid-column: 2; justify-self: start; justify-content: flex-start; }
+  .full-sync-row > .card-status-text, .full-sync-row > button, .full-sync-row > .full-sync-row-actions { grid-column: 2; justify-self: start; justify-content: flex-start; }
   .full-sync-row:not(:has(> .full-sync-row-check)) { grid-template-columns: minmax(0, 1fr); }
-  .full-sync-row:not(:has(> .full-sync-row-check)) > .status-pill, .full-sync-row:not(:has(> .full-sync-row-check)) > button, .full-sync-row:not(:has(> .full-sync-row-check)) > .full-sync-row-actions { grid-column: 1; }
+  .full-sync-row:not(:has(> .full-sync-row-check)) > .card-status-text,.full-sync-row:not(:has(> .full-sync-row-check)) > button, .full-sync-row:not(:has(> .full-sync-row-check)) > .full-sync-row-actions { grid-column: 1; }
   .full-sync-season { padding-left: var(--space-2); }
 }
 
@@ -3096,8 +3103,6 @@ html.light-mode .auth-panel .field {
 
 .status-pill,
 .source-badge,
-.history-action-pill,
-.target-pill,
 .debug-badge,
 .help-badge,
 .token-badge {
@@ -3198,10 +3203,116 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
 }
 
 .rewatch-badge {
-  border-color: var(--line-strong);
-  background: rgba(16, 185, 129, 0.12);
   color: var(--green);
+  font-weight: 700;
   gap: 0.25rem;
+}
+
+/* Show rewatch (public/modules/rewatch-dialog.js) */
+.rewatch-slot { display: contents; }
+.rewatch-slot:empty { display: none; }
+.rewatch-slot[data-rewatch-slot="header"]:not(:empty) { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+/* Own line in the card copy (the action row is hidden on phone cards). */
+.rewatch-episode-slot:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.45rem; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.rewatch-episode-slot .rewatch-text-action { min-height: 0; min-width: 0; max-width: 100%; flex: 0 1 auto; font-size: 0.76rem; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* Same compact button as Mark unwatched, on the status row's right edge so the two buttons line up. */
+.rewatch-episode-slot [data-rewatch-mark] {
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+}
+/* Season cards clip overflow and stretch to equal height; rewatch controls need room. */
+.media-detail-page .season-accordion-panel .immersive-episode-row:has(.rewatch-episode-slot:not(:empty)) {
+  overflow: visible;
+  height: auto;
+  align-self: start;
+}
+/* Show rewatch controls are plain text: no pill box, border or fill. Buttons keep their action and focus. */
+.rewatch-text-action {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.rewatch-text-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rewatch-progress-text.is-restoring { color: var(--soft); }
+.rewatch-status-text {
+  display: inline;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--soft);
+  white-space: normal;
+  max-width: 100%;
+}
+.rewatch-status-text.is-done { color: var(--green); }
+.rewatch-status-text.is-missing { color: var(--soft); }
+.rewatch-status-text.is-issue { color: #f59e0b; white-space: normal; }
+.rewatch-episode-menu { min-width: 0; max-width: 100%; }
+.rewatch-episode-menu > summary { list-style: none; cursor: pointer; }
+.rewatch-episode-menu > summary::-webkit-details-marker { display: none; }
+/* Opens inline (the card clips overflow), pushing the card taller. */
+.rewatch-episode-menu-panel {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  padding: 0.5rem;
+  background: var(--panel-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.rewatch-episode-menu-panel p { margin: 0; font-size: 0.78rem; color: var(--soft); line-height: 1.4; }
+.confirm-dialog.rewatch-dialog { width: min(520px, 94vw); }
+.rewatch-dialog-content { max-height: min(70vh, 40rem); overflow-y: auto; }
+.rewatch-dialog-content p { margin: 0; }
+.rewatch-scope-summary { font-weight: 800; color: var(--text); }
+.rewatch-dialog-note { font-size: 0.8rem; color: var(--soft); line-height: 1.45; }
+.rewatch-dialog-warning,
+.rewatch-dialog-notice {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: var(--radius);
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.rewatch-dialog-notice { border-color: var(--line-strong); background: var(--surface); }
+.rewatch-dialog-status:empty { display: none; }
+.rewatch-dialog-status.is-error { color: #f87171; }
+.rewatch-servers { display: grid; gap: 0.45rem; margin: 0; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.rewatch-servers legend { padding: 0 0.3rem; font-weight: 700; font-size: 0.84rem; }
+.rewatch-server, .rewatch-specials { display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; font-size: 0.88rem; }
+.rewatch-server input, .rewatch-specials input { margin-top: 0.2rem; }
+.rewatch-server.is-blocked { cursor: not-allowed; opacity: 0.6; }
+.rewatch-server-provider { color: var(--soft); font-size: 0.78rem; }
+.rewatch-server-reason { display: block; font-size: 0.78rem; color: var(--soft); }
+.rewatch-dialog-subhead { font-size: 0.84rem; }
+.rewatch-server-states, .rewatch-errors { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.84rem; color: var(--soft); }
+.rewatch-errors li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.3rem; }
+@media (max-width: 760px) {
+  .confirm-dialog.rewatch-dialog { width: 100%; }
+  .rewatch-dialog-content { max-height: 62vh; }
+  .rewatch-dialog .confirm-dialog-actions { flex-wrap: wrap; }
+  .rewatch-dialog .confirm-dialog-actions button { flex: 1 1 auto; }
 }
 
 .episode-watch-history {
@@ -3310,7 +3421,7 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   min-width: 0;
 }
 
-.history-action-pill {
+.history-action-text {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3343,8 +3454,7 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
 }
 
 .status-ready,
-.status-success,
-.target-pill[data-status="success"] {
+.status-success {
   border-color: rgba(16, 185, 129, 0.48);
   background: rgba(16, 185, 129, 0.12);
   color: #9ff1cf;
@@ -3356,19 +3466,34 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   color: var(--muted);
 }
 
-.status-error,
-.target-pill[data-status="error"] {
+.status-error {
   border-color: rgba(244, 63, 94, 0.5);
   background: rgba(244, 63, 94, 0.12);
   color: #fecdd3;
 }
 
-.status-warning,
-.target-pill[data-status="pending"] {
+.status-warning {
   border-color: rgba(245, 158, 11, 0.55);
   background: rgba(245, 158, 11, 0.12);
   color: #fde68a;
 }
+
+/* Plain-text status (was target/availability/history pills): words and tone colour only, no box. */
+.plain-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--soft);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.plain-status[data-status="success"], .plain-status[data-status="ready"] { color: var(--green); }
+.plain-status[data-status="error"] { color: var(--red); }
+.plain-status[data-status="pending"], .plain-status[data-status="warning"], .plain-status[data-status="partial"] { color: var(--yellow); }
+.plain-status[data-status="muted"] { color: var(--muted); }
 
 .media-sync-row {
   display: flex;
@@ -3378,7 +3503,7 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   margin-top: 0.25rem;
 }
 
-.media-sync-pills {
+.media-sync-status {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -3420,28 +3545,29 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   font-size: 0.78rem;
 }
 
-/* Slim name-only availability pills */
-.avail-pills-row {
+/* Slim name-only availability status: plain text */
+.avail-status-row {
   display: flex;
-  gap: 0.3rem;
+  gap: 0.6rem;
   align-items: center;
   flex-wrap: wrap;
   margin-top: 0.3rem;
 }
 
-.avail-pill {
+.avail-status {
   font-size: 0.74rem !important;
-  padding: 0.12rem 0.5rem !important;
-  font-weight: 850;
+  font-weight: 700;
   letter-spacing: 0.01em;
 }
 
-.avail-pill[data-avail-issue] {
-  transition: filter 120ms ease;
+.avail-status[data-avail-issue] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
-.avail-pill[data-avail-issue]:hover {
-  filter: brightness(1.25);
+.avail-status[data-avail-issue]:hover {
+  text-decoration-style: solid;
 }
 
 /* Unreleased episode pill */
@@ -7101,10 +7227,6 @@ details.sync-tool-details[open] > summary {
     min-width: 0;
   }
 
-  .initial-sync-modal { width: 100%; max-height: calc(100vh - 1rem); }
-  .initial-sync-dialog-body { max-height: calc(100vh - 5rem); }
-  .initial-sync-destinations { grid-template-columns: minmax(0, 1fr); }
-  .initial-sync-item-heading { align-items: flex-start; }
 
   .confirm-modal-overlay {
     padding: 0.5rem;
@@ -10463,6 +10585,29 @@ html.light-mode .poster-overflow-btn {
   transition: background 100ms, border-color 100ms;
 }
 
+.fix-match-plekt-details {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.3rem 0;
+  padding: 0.4rem 0.5rem;
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.fix-match-result[hidden] {
+  display: none;
+}
+
+/* Sits in the first column, not spanning them all: a spanning item would stop auto-fit from collapsing
+   empty columns, so two match cards could not use the full width. */
+.fix-match-show-others {
+  grid-column: 1;
+  justify-self: start;
+  margin-top: var(--space-2);
+}
+
 .fix-match-result:disabled {
   cursor: default;
   opacity: 0.55;
@@ -10506,7 +10651,7 @@ html.light-mode .poster-overflow-btn {
 
 .fix-match-dialog .fix-match-results {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 1rem;
   max-height: min(62vh, 680px);
   margin-top: 0.15rem;
@@ -10680,6 +10825,41 @@ html.light-mode .poster-overflow-btn {
   font-weight: 850;
   line-height: 1.3;
   word-break: break-word;
+}
+
+/* Cards for shows Plekt holds: poster left, title and summary right, Plekt's history across the bottom. */
+.fix-match-dialog .fix-match-result--plekt {
+  display: grid;
+  grid-template-columns: var(--fix-match-poster-width) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 0.85rem;
+  row-gap: 0.6rem;
+}
+.fix-match-dialog .fix-match-result--plekt .fix-match-plekt-details {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.fix-match-dialog .fix-match-result--plekt .shared-media-card-title { min-height: 0; }
+
+/* A card for a show Plekt holds, with its Never watched choice underneath. */
+.fix-match-dialog .fix-match-result-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+/* The card sizes to its own content (a percentage height would push the button out of the row). */
+.fix-match-dialog .fix-match-result-wrap > .fix-match-result {
+  height: auto;
+  flex: 1 1 auto;
+}
+.fix-match-dialog .fix-match-result-wrap .fix-match-never {
+  align-self: flex-end;
+}
+
+.fix-match-result-year {
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .fix-match-dialog .fix-match-result-title small {
@@ -12649,6 +12829,9 @@ html.light-mode .progress-bar-fill {
 
 .watch-date-calendar-slot:not(:empty) {
   display: grid;
+  /* An auto track grows to the picker's min-content and overflows narrow
+     dialogs; keep the column inside the slot. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.7rem;
   margin-top: 0.7rem;
   border-top: 1px solid var(--line);
@@ -12846,6 +13029,7 @@ html.light-mode .progress-bar-fill {
 
 .wd-calendar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3rem;
   flex: 1;
   min-width: 0;
@@ -12916,7 +13100,7 @@ html.light-mode .progress-bar-fill {
 
 .wd-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
 }
 
@@ -13344,6 +13528,20 @@ html.light-mode .progress-bar-fill {
 
 .confirm-dialog-actions button {
   min-width: 4.5rem;
+}
+
+/* The app-wide .button-primary is a muted outline, which reads as disabled
+   next to Cancel. In a dialog the enabled primary action uses the accent. */
+.confirm-dialog-actions .button-primary:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent), transparent 30%);
+  background: color-mix(in srgb, var(--accent), transparent 88%);
+  color: var(--accent);
+}
+
+.confirm-dialog-actions .button-primary:not(:disabled):hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent), transparent 80%);
+  color: var(--accent);
 }
 
 .confirm-dialog-actions button:focus-visible {
@@ -14529,40 +14727,6 @@ html.light-mode .sidebar-website-letter {
 }
 .initial-sync-chip-dot { width: 0.42rem; height: 0.42rem; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
 
-.initial-sync-modal {
-  width: min(760px, 92vw);
-  max-height: min(820px, 90vh);
-  overflow: hidden;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.initial-sync-modal .modal-head h2 { margin: 0; font-size: 1rem; }
-.initial-sync-dialog-body {
-  min-height: 0;
-  max-height: calc(90vh - 6rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 var(--space-1) var(--space-1) 0;
-}
-.initial-sync-summary { margin: 0 0 0.35rem; color: var(--text); font-weight: 750; }
-.initial-sync-explanation,
-.initial-sync-empty,
-.initial-sync-truncated {
-  margin: 0 0 var(--space-3);
-  color: var(--muted);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.initial-sync-section-title { margin: var(--space-3) 0 var(--space-2); font-size: 0.82rem; font-weight: 750; }
-.initial-sync-destinations { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--space-2); }
-.initial-sync-destination,
-.initial-sync-item {
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-}
-.initial-sync-destination-heading,
 .sync-task-guide {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
@@ -14582,20 +14746,7 @@ html.light-mode .sidebar-website-letter {
 .sync-task-guide p { flex: 1; margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
 .sync-task-guide button,
 .sync-task-guide a.button-ghost { max-width: 100%; white-space: normal; display: inline-flex; align-items: center; text-decoration: none; }
-.sync-task-guide a:not(.button-ghost), .initial-sync-next a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
-.initial-sync-next { margin: var(--space-2) 0 0; font-size: 0.8rem; line-height: 1.5; overflow-wrap: anywhere; }
-.initial-sync-item-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
-.initial-sync-destination-heading h3 { min-width: 0; margin: 0; font-size: 0.8rem; overflow-wrap: anywhere; }
-.initial-sync-status-label,
-.initial-sync-item-heading > span { flex: 0 0 auto; color: var(--muted); font-size: 0.68rem; font-weight: 650; }
-.initial-sync-destination-count { margin: var(--space-1) 0 0; color: var(--text); font-size: 0.78rem; font-weight: 700; }
-.initial-sync-destination-detail,
-.initial-sync-item-meta,
-.initial-sync-item-detail { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.72rem; line-height: 1.4; overflow-wrap: anywhere; }
-.initial-sync-items { display: grid; gap: 0.35rem; max-height: 34vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.initial-sync-item { padding: 0.55rem 0.65rem; border-radius: 5px; }
-.initial-sync-item-heading strong { min-width: 0; color: var(--text); font-size: 0.76rem; overflow-wrap: anywhere; }
-.initial-sync-truncated { margin-bottom: var(--space-2); font-size: 0.72rem; }
+.sync-task-guide a:not(.button-ghost) { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
 
 .sidebar-sync-attention-button[data-attention-tone="error"] {
   color: var(--red);
@@ -14645,6 +14796,11 @@ html.light-mode .sidebar-website-letter {
 
 .sync-progress-indicator[data-sync-state="idle"] {
   color: var(--muted);
+}
+
+.sync-progress-indicator[data-sync-state="hold"] {
+  color: var(--yellow);
+  font-weight: 700;
 }
 
 .sync-progress-indicator[data-sync-state="attention"] {
@@ -14726,6 +14882,7 @@ html.light-mode .sidebar-website-letter {
   opacity: 0.6;
 }
 
+[data-sync-state="hold"] .sync-progress-dot,
 [data-sync-state="attention"] .sync-progress-dot {
   animation: none;
   opacity: 1;
@@ -15523,7 +15680,7 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   --compact-open-width: 500px;
 }
 
-:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card {
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card {
   flex: 0 0 var(--compact-open-width);
   transition: flex-basis 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
 }
@@ -15543,7 +15700,7 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   width: var(--compact-poster-width) !important;
 }
 
-:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card:not(.dashboard-card-open) {
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.dashboard-card-open) {
   /* Let the height-limited 2:3 poster determine the folded card width. Using
      the maximum poster width leaves a blank strip when the row is shorter. */
   flex-basis: auto;
@@ -15554,18 +15711,18 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
 /* The poster can be narrower than its maximum when the dashboard row is
    height-limited. Keep the detail column hidden until the folded card opens,
    so it cannot peek out past the poster's right edge. */
-:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card:not(.dashboard-card-open) > .history-card-details {
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.dashboard-card-open) > .history-card-details {
   position: absolute;
   inset: 0 auto 0 100%;
   visibility: hidden;
 }
 
-:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card.dashboard-card-open > .history-card-details {
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card.dashboard-card-open > .history-card-details {
   position: static;
   visibility: visible;
 }
 
-:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card > .history-card-poster-wrapper {
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card > .history-card-poster-wrapper {
   /* Width follows the stretched card height at 2:3 so the full poster stays
      in view; the variable only caps Safari runaway growth and the fold width. */
   flex: 0 0 auto;
@@ -15576,7 +15733,7 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
   aspect-ratio: 2 / 3;
 }
 
-:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card > .history-card-details {
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card > .history-card-details {
   flex: 0 0 auto;
   width: calc(var(--compact-open-width) - var(--compact-poster-width) - 2px);
   min-width: 0;
@@ -15593,7 +15750,7 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card {
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card {
     transition: none;
   }
 }
@@ -15723,11 +15880,14 @@ body:has(#sidebarAppearanceMediaGroup:not(.hidden)) .sidebar-appearance-list-ite
 }
 
 .dashboard-up-next-card .up-next-clear-button {
+  position: relative;
   flex: 0 0 auto;
-  min-width: 2.5rem;
+  min-width: 2.75rem;
   width: auto;
   height: auto;
-  min-height: 1rem;
+  /* 44px touch target; the negative block margins keep the row's height. */
+  min-height: 2.75rem;
+  margin-block: -0.8125rem;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -16270,12 +16430,9 @@ html.light-mode #timeline-view .source-badge--icon-only {
   min-height: 1.2rem;
 }
 
-.history-action-pill {
+.history-action-text {
   max-width: 100%;
-  border-color: rgba(16, 185, 129, 0.55);
-  background: rgba(20, 20, 20, 0.8);
   color: #d8b566;
-  padding: 0.14rem 0.36rem;
   font-size: 0.72rem;
 }
 
@@ -20297,22 +20454,19 @@ html.light-mode .history-mini-card-title {
   justify-content: flex-start;
 }
 
-.episode-progress-badge {
+/* Part-watched episode text: plain text, no pill box. */
+.episode-progress-text {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  border: 1px solid rgba(161, 98, 7, 0.5);
-  border-radius: 4px;
-  background: rgba(245, 158, 11, 0.18);
   color: #92400e;
-  padding: 0.14rem 0.38rem;
   font-size: 0.74rem;
   font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.episode-progress-badge small {
+.episode-progress-text small {
   color: inherit;
   font-size: 0.68rem;
   opacity: 0.9;
@@ -20342,9 +20496,7 @@ html.light-mode .history-mini-card-title {
   background: #d97706;
 }
 
-html:not(.light-mode) .episode-progress-badge {
-  border-color: rgba(234, 179, 8, 0.55);
-  background: rgba(234, 179, 8, 0.14);
+html:not(.light-mode) .episode-progress-text {
   color: #facc15;
 }
 
@@ -21823,8 +21975,7 @@ html.light-mode .watched-pill {
 }
 
 html.light-mode .status-ready,
-html.light-mode .status-success,
-html.light-mode .target-pill[data-status="success"] {
+html.light-mode .status-success {
   border-color: rgba(5, 150, 105, 0.25);
   background: rgba(5, 150, 105, 0.08);
   color: var(--green);
@@ -21836,15 +21987,13 @@ html.light-mode .status-success {
   color: #166534;
 }
 
-html.light-mode .status-error,
-html.light-mode .target-pill[data-status="error"] {
+html.light-mode .status-error {
   border-color: rgba(220, 38, 38, 0.25);
   background: rgba(220, 38, 38, 0.08);
   color: var(--red);
 }
 
-html.light-mode .status-warning,
-html.light-mode .target-pill[data-status="pending"] {
+html.light-mode .status-warning {
   border-color: rgba(217, 119, 6, 0.35);
   background: rgba(217, 119, 6, 0.08);
   color: var(--yellow);
@@ -22657,12 +22806,11 @@ html.light-mode .watch-date-sub {
 .shared-media-card-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: 0.25rem 0.6rem;
 }
 
-.shared-media-card-badges .status-pill {
-  padding: 0.12rem 0.4rem;
-  font-size: 0.63rem;
+.shared-media-card-badges .card-status-text {
+  font-size: 0.68rem;
 }
 
 .shared-media-card-description {
@@ -26789,6 +26937,130 @@ details.sync-match-report > summary {
 .setup-progress-step:disabled { cursor: not-allowed; opacity: 0.42; }
 .setup-progress-step.done:not(.active) { color: var(--green); border-color: color-mix(in srgb, var(--green), transparent 55%); }
 .setup-step-body { display: grid; gap: var(--space-3); font-size: 1rem; }
+/* Goal card sits in .setup-tracker-grid with the tracker cards, so the gap
+   under it matches Trakt↔Simkl. min-height:0 overrides .settings-card's
+   min-height:100%, which otherwise stretches the goal row oddly. */
+.setup-step-body .setup-migration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2) !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  justify-self: stretch;
+}
+.setup-step-body .setup-migration > h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.setup-step-body .setup-destination-review {
+  justify-content: flex-start !important;
+  align-self: stretch;
+  height: auto !important;
+  min-height: 0 !important;
+  gap: 0 !important;
+  padding: var(--space-2) var(--space-3) !important;
+  overflow: hidden;
+}
+.setup-step-body .setup-destination-review > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.5rem;
+  padding: 0;
+}
+.setup-step-body .setup-destination-review > summary::-webkit-details-marker {
+  display: none;
+}
+.setup-step-body .setup-destination-summary-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.setup-step-body .setup-destination-summary-main > b {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.setup-step-body .setup-destination-summary-main > .muted-copy {
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+.setup-step-body .setup-destination-body {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--line-subtle);
+  min-width: 0;
+}
+.setup-step-body .setup-destination-list {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.setup-step-body .setup-destination-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.setup-step-body .setup-destination-row input {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--blue);
+}
+.setup-step-body .setup-destination-row-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.setup-step-body .setup-destination-row-main > b {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.setup-step-body .setup-destination-row-note {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.setup-step-body .setup-migration-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+.setup-step-body .setup-migration .settings-choice-option {
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3);
+  align-items: flex-start;
+}
+@media (max-width: 760px) {
+  .setup-step-body .setup-migration-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.setup-error { margin: 0; text-align: right; }
 /* A connected server's URL is a single unbreakable token. With the default
    min-width: auto on a grid item, its min-content width sized the whole step
    body wider than the setup shell, and page-shell's overflow-x: hidden then
@@ -26801,7 +27073,14 @@ details.sync-match-report > summary {
 /* Option tile standard: 12px padding, 12px between tiles. */
 .setup-step-body .settings-choice-grid { gap: var(--space-3); }
 .setup-step-body .settings-choice-option { padding: var(--space-3); }
-.setup-step-body .setup-tracker-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.setup-step-body .setup-tracker-grid,
+.setup-step-body .setup-server-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
 /* Setup card standard matches measured Settings cards: 12px body padding, 8px gap between blocks, 12px between cards, 0.94rem semibold title. */
 .setup-step-body .settings-card { padding: var(--space-3) !important; gap: var(--space-2) !important; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius); }
 .setup-step-body .settings-card b { font-size: 0.94rem; font-weight: 600; }
@@ -27004,16 +27283,24 @@ html .setup-step-body .setup-server-row > .setup-server-row-actions { margin-top
 .setup-webhook-summary-main .user-card-server-icon { width: 18px; height: 18px; flex: none; }
 .setup-service-rows { display: grid; gap: var(--space-3); }
 .setup-step-body .setup-service-row { display: block; min-height: 0; width: 100%; padding: 0 !important; }
-.setup-service-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); cursor: pointer; list-style: none; }
+.setup-service-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3); cursor: pointer; list-style: none; }
 .setup-service-summary::-webkit-details-marker { display: none; }
 .setup-service-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* The icon slot stays for a service without artwork, so the names line up. */
 .setup-service-icon { display: flex; flex: none; justify-content: center; width: 18px; }
 .setup-service-icon .settings-service-icon { width: 18px; height: 18px; margin: 0; }
-.setup-service-title { display: grid; gap: 0; min-width: 0; }
-.setup-shell .setup-service-title .muted-copy { font-size: 0.75rem; line-height: 1.35; }
-.setup-service-summary-end { display: inline-flex; align-items: center; gap: var(--space-3); flex-shrink: 0; }
-.setup-service-body { padding: var(--space-4) var(--space-3) var(--space-3); }
+.setup-service-title { display: flex; align-items: center; gap: 0.55rem; min-width: 0; flex-wrap: wrap; }
+.setup-service-title b { flex: none; line-height: 1.2; }
+.setup-service-requirement { justify-self: center; text-align: center; line-height: 1.2; white-space: nowrap; min-height: 1.2em; }
+.setup-shell .setup-service-title .muted-copy { font-size: 0.75rem; line-height: 1.2; }
+.setup-service-summary-end { display: inline-flex; align-items: center; justify-self: end; gap: var(--space-3); flex-shrink: 0; }
+.setup-service-body { padding: var(--space-3); display: grid; gap: var(--space-2); }
+.setup-service-body .settings-modal-status {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.setup-service-body .settings-modal-status:empty { display: none; }
 @media (max-width: 600px) {
   .setup-service-summary { align-items: flex-start; }
   .setup-service-summary-end { flex-wrap: wrap; justify-content: flex-end; }
@@ -27268,7 +27555,8 @@ html .setup-shell .settings-choice-option:has(input:checked) {
 .setup-server-options { display: grid; gap: var(--space-2); }
 .setup-shell .setup-server-rows { display: grid; gap: var(--space-3); }
 .setup-shell .setup-server-rows .settings-row { margin: 0; }
-.setup-server-add-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 0; }
+.setup-server-add-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: 0; }
+.setup-server-add-row > button { width: 100%; }
 /* #oneTimeImportsContent is the single borrowed Settings wrapper, so the
    side-by-side card grid has to live on it — not on the host. */
 .setup-one-time-imports-host #oneTimeImportsContent {
@@ -27354,20 +27642,27 @@ html .setup-shell .setup-one-time-imports-host .sync-tool-details .tautulli-impo
   background-image: none !important;
 }
 .setup-import-list { display: grid; gap: var(--space-3); }
-.setup-import-row { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); min-height: 3.75rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
-.setup-import-icon { display: flex; justify-content: center; }
-.setup-import-source { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.setup-import-row { display: grid; grid-template-columns: 1.25rem minmax(7rem, 12rem) minmax(0, 1fr); align-items: start; column-gap: var(--space-3); min-height: 3.75rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
+.setup-import-icon { display: flex; justify-content: center; padding-top: 0.35rem; }
+.setup-import-source { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; padding-top: 0.2rem; }
 .setup-import-source b { color: var(--text); font-size: 0.94rem; font-weight: 600; line-height: 1.3; }
 .setup-import-source span { color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
-.setup-import-result { display: grid; gap: var(--space-2); min-width: 12rem; text-align: right; }
-.setup-import-result-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-width: 0; }
-.setup-import-result .muted-copy { margin: 0; font-size: 0.88rem; }
-.setup-import-result .badge { flex-shrink: 0; }
+.setup-import-result { display: grid; gap: var(--space-2); min-width: 0; text-align: right; }
+.setup-import-result-head { display: flex; align-items: flex-start; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
+.setup-import-result .muted-copy { margin: 0; font-size: 0.88rem; min-width: 0; flex: 1 1 14rem; overflow-wrap: anywhere; text-align: right; }
+.setup-import-result .badge { flex-shrink: 0; margin-top: 0.15rem; }
 .setup-import-progress { height: 6px; border-radius: 999px; background: var(--line-strong); overflow: hidden; }
 .setup-import-progress-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 300ms ease; }
 .setup-import-progress-fill.is-complete { background: var(--green); }
 .setup-import-progress-fill.is-failed { background: var(--red); }
 .setup-import-progress-fill.is-indeterminate { width: 40%; animation: setup-import-progress-slide 1.1s ease-in-out infinite; }
+.setup-transfer-note { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+.setup-transfer-note a { margin-left: 0.35rem; white-space: nowrap; }
+.setup-transfer-actions { display: flex; justify-content: flex-end; }
+.setup-transfer-lead { margin: 0 0 var(--space-3); }
+.setup-transfer-line { display: grid; gap: var(--space-2); }
+.setup-import-result > .setup-transfer-line:not(:first-child) { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.setup-transfer-line-label { color: var(--muted); font-size: 0.74rem; font-weight: 600; }
 @keyframes setup-import-progress-slide {
   0% { margin-left: 0%; }
   50% { margin-left: 60%; }
@@ -27483,6 +27778,8 @@ html .setup-shell .setup-step-body .setup-backup-remote > summary { min-height: 
   .setup-import-row { grid-template-columns: 1.25rem minmax(0, 1fr); row-gap: var(--space-2); }
   .setup-import-result { grid-column: 2; min-width: 0; text-align: left; }
   .setup-import-result-head { justify-content: flex-start; flex-wrap: wrap; }
+  .setup-import-result .muted-copy { text-align: left; flex-basis: 100%; }
+  .setup-transfer-actions { justify-content: flex-start; }
   .setup-backup-fields, .setup-backblaze-stage { grid-template-columns: minmax(0, 1fr); }
   .setup-backblaze-stage { gap: var(--space-3); }
   .setup-review-row { align-items: flex-start; }
@@ -27908,12 +28205,34 @@ html.light-mode .settings-modal-head {
   margin: 0;
 }
 
+.settings-inline-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.settings-inline-footer .settings-modal-status {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  white-space: nowrap;
+}
+
+.settings-inline-footer .settings-modal-status:empty {
+  display: none;
+}
+
 .settings-inline-buttons {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   justify-content: flex-end;
   gap: var(--space-2);
@@ -28260,6 +28579,90 @@ html.light-mode .settings-modal-field--checkbox {
   font-size: 0.9rem;
   font-weight: 400;
   line-height: 1.5;
+}
+
+.settings-field-help a {
+  color: var(--accent, var(--blue));
+}
+
+.settings-inline-panel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Field + guide share the parent background. Strip the nested field card so
+   the guide is not sitting on a different fill beside a tinted box. */
+.settings-inline-panel--with-help {
+  grid-template-columns: minmax(0, 1.25fr) minmax(10.5rem, 0.75fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.settings-inline-panel--with-help .settings-modal-fields {
+  gap: 0;
+  min-width: 0;
+}
+
+/* markSetupSurfaces paints .settings-modal-field with --brand-main/--brand-menu.
+   Inside a side-by-side key+guide panel that nested well is the wrong background. */
+html .setup-shell .setup-step-body .settings-inline-panel--with-help .settings-modal-field,
+html .setup-shell .setup-step-body .settings-inline-panel--with-help .settings-modal-field[data-setup-surface],
+.setup-service-body .settings-inline-panel--with-help .settings-modal-field,
+.settings-inline-panel--with-help .settings-modal-field {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  padding: 0 !important;
+  width: 100% !important;
+  box-shadow: none !important;
+}
+
+.settings-inline-help {
+  margin: 0;
+  padding: 0;
+  color: var(--soft);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  min-width: 0;
+  align-self: start;
+  text-align: left;
+}
+
+.settings-inline-help .settings-inline-help-title {
+  margin: 0 0 0.3rem;
+  padding: 0;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.settings-inline-help .settings-inline-help-steps,
+.settings-inline-help .tool-accordion-desc,
+.settings-inline-help p,
+.settings-inline-help li {
+  color: var(--soft);
+  margin: 0;
+  padding: 0;
+}
+
+.settings-inline-help .settings-inline-help-steps {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.settings-inline-help a {
+  color: var(--accent, var(--blue));
+}
+
+@media (max-width: 720px) {
+  .settings-inline-panel--with-help {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .settings-field-optional {
@@ -29243,6 +29646,10 @@ html.light-mode #restore-remote {
   color: var(--muted);
 }
 
+.sync-activity-status[data-sync-state="hold"] {
+  color: var(--yellow);
+}
+
 .sync-activity-status[data-sync-state="attention"] {
   color: var(--yellow);
 }
@@ -30104,6 +30511,277 @@ html.light-mode #restore-remote {
 .sync-activity-trakt-progress {
   margin-bottom: var(--space-3);
   font-size: 0.92rem;
+}
+
+/* Initial sync uses the Settings Sync Tools shell: outer settings-card,
+   nested details.sync-tool-details rows, and help column on the right. */
+.initial-sync-pane {
+  width: 100%;
+}
+
+.initial-sync-pane #initialSyncPageBody {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Destination rows must nest as a real inset surface. The shared
+   rgba(255,255,255,0.03) rule disappears on light-mode panel-2 cards. */
+.initial-sync-pane .settings-row-main details.initial-sync-destination {
+  background: var(--panel) !important;
+}
+
+html:root:not(.light-mode) .initial-sync-pane .settings-row-main details.initial-sync-destination {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+/* The "N destinations complete" group sits on the card like the other destinations do, and the destinations inside
+   it are inset the other way round, as the main list is inset in its card. */
+.initial-sync-pane .settings-row-main details.initial-sync-finished-group {
+  background: var(--panel) !important;
+}
+
+html:root:not(.light-mode) .initial-sync-pane .settings-row-main details.initial-sync-finished-group {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+.initial-sync-pane .settings-row-main details.initial-sync-finished-group details.initial-sync-destination {
+  background: var(--panel-2) !important;
+}
+
+/* The shared chevron rule turns every chevron inside an open details, so the closed cards inside the open
+   "complete" group pointed down. Each chevron follows its own details only. */
+.initial-sync-pane details:not([open]) > summary .accordion-chevron {
+  transform: none !important;
+}
+
+.initial-sync-pane details[open] > summary .accordion-chevron {
+  transform: rotate(90deg) !important;
+}
+
+html:root:not(.light-mode) .initial-sync-pane .settings-row-main details.initial-sync-finished-group details.initial-sync-destination {
+  background: rgba(0, 0, 0, 0.12) !important;
+}
+
+/* The line under each destination is always one line: a longer message is cut with an ellipsis, so a row never
+   changes height as its counts update. */
+.initial-sync-pane details.initial-sync-destination > summary.accordion-header {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center !important;
+  min-width: 0;
+}
+
+.initial-sync-pane details.initial-sync-destination > summary.accordion-header > span:not(.status-pill):not(.sync-tool-summary-title) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.initial-sync-pane details.initial-sync-destination > summary.accordion-header > .sync-tool-summary-title {
+  flex: 0 0 auto;
+}
+
+.initial-sync-pane details.initial-sync-destination > summary.accordion-header > [class*="status"] {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.setup-transfer-line .setup-import-result-head {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.setup-transfer-line .setup-import-result-head > .muted-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.setup-transfer-line .setup-import-result-head > :not(.muted-copy) {
+  flex: 0 0 auto;
+}
+
+/* Hold groups and retry rows are a second nest inside each destination. */
+.initial-sync-pane .initial-sync-destination .tool-item-row > .initial-sync-hold-group,
+.initial-sync-pane .initial-sync-destination .tool-item-row > .media-force-sync-choice {
+  background: var(--panel-3) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+}
+
+.initial-sync-pane .initial-sync-destination .tool-item-row > .initial-sync-hold-group {
+  padding: var(--space-3);
+}
+
+.initial-sync-hold-group {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.initial-sync-hold-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.initial-sync-hold-group .setup-transfer-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.initial-sync-hold-group .initial-sync-hold-hint {
+  opacity: 0.85;
+}
+
+.initial-sync-defer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--blue) 8%, var(--panel-2));
+}
+
+/* One line that never wraps, so the row keeps its height as the wording changes. */
+.initial-sync-defer-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+}
+
+.initial-sync-defer .button-small {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.initial-sync-footnote {
+  margin: var(--space-3) 0 0;
+  font-size: 0.82rem;
+}
+
+.initial-sync-finished-group > .tool-item-row {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.initial-sync-title-list {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.initial-sync-hold-group[data-expanded="true"] .initial-sync-title-list {
+  display: grid;
+}
+
+.initial-sync-title-list li {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+.initial-sync-sample-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* A button and the saved-state pill are different heights; keep the row from resizing when one replaces the other. */
+  min-height: 2.1rem;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.initial-sync-sample-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.initial-sync-fix-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--blue) 10%, var(--panel-2));
+}
+
+.initial-sync-fix-state[data-state="done"] {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, var(--panel-2));
+}
+
+.initial-sync-fix-state[data-state="done"]::before {
+  content: "\2713";
+  font-weight: 800;
+}
+
+.initial-sync-fix-state[data-state="syncing"]::before {
+  content: "";
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: initial-sync-fix-spin 0.8s linear infinite;
+}
+
+@keyframes initial-sync-fix-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .initial-sync-fix-state[data-state="syncing"]::before { animation: none; }
+}
+
+.initial-sync-title-list .initial-sync-sample-note {
+  margin: 0;
+  min-height: 1.4em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 760px) {
+  .initial-sync-sample-head,
+  .initial-sync-sample-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .initial-sync-sample-actions .button-small {
+    min-height: 2.5rem;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+.initial-sync-settings-card {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.initial-sync-pane .settings-help-content > .muted-copy {
+  margin: 0 0 var(--space-2);
 }
 
 .sync-activity-current-progress {
@@ -34590,6 +35268,289 @@ body .page-topbar-actions #upcomingTopbarControls .action-pill,
   .tautulli-review-action { width: 100%; }
 }
 
+/* Silo watch-history import: one card per section, no nested card chrome,
+   Settings-style choice options, and plain review meta (no pills). */
+.settings-modal.silo-history-import-modal {
+  width: min(1440px, 97vw);
+  max-height: 92vh;
+}
+
+.silo-history-import-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.silo-history-import-body > [data-silo-preview-panel] {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.silo-history-import-body > [data-silo-preview-panel][hidden] {
+  display: none !important;
+}
+
+.silo-history-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--brand-menu, var(--panel-2));
+}
+
+html.light-mode .silo-history-card {
+  background: var(--brand-menu, #f1f5f9);
+}
+
+.silo-history-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.silo-history-card-head b {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+
+.silo-history-import-top {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.silo-history-import-top:has([data-silo-preview-summary]:not([hidden])) {
+  grid-template-columns: minmax(18rem, 0.85fr) minmax(22rem, 1.15fr);
+}
+
+.silo-history-import-top > [data-silo-progress-panel],
+.silo-history-import-top > [data-silo-error-panel] {
+  grid-column: 1 / -1;
+}
+
+.silo-history-binding-list,
+.silo-history-summary-grid {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.silo-history-binding-row,
+.silo-history-summary-stat {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.45fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.silo-history-binding-row:first-child,
+.silo-history-summary-stat:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.silo-history-binding-label,
+.silo-history-summary-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.silo-history-binding-value,
+.silo-history-summary-value {
+  min-width: 0;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.silo-history-summary-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+}
+
+.silo-history-summary-stat:nth-child(2) {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.silo-history-error-notice {
+  border-color: color-mix(in oklch, var(--red) 55%, var(--line-strong));
+  background: color-mix(in oklch, var(--red) 12%, var(--panel-2));
+  max-width: none;
+}
+
+.silo-history-compact-meta,
+.silo-history-compact-summary {
+  margin: 0 0 var(--space-3);
+  line-height: 1.4;
+}
+
+.silo-history-compact-options {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.silo-history-compact-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.silo-history-compact-check input {
+  margin-top: 0.2rem;
+}
+
+.silo-history-review-heading {
+  align-items: flex-start;
+}
+
+.silo-history-review-bulk {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.silo-history-review-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.silo-history-review-tabs[hidden] {
+  display: none !important;
+}
+
+.silo-history-review-help {
+  margin: 0 0 var(--space-2);
+}
+
+.silo-history-review-why {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.silo-history-review-list {
+  display: grid;
+  gap: 0;
+  max-height: min(30rem, 44vh);
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.silo-history-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+
+.silo-history-review-row:first-child {
+  border-top: 0;
+}
+
+.silo-history-review-item {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.silo-history-review-item b {
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.silo-history-review-meta,
+.silo-history-review-note {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.silo-history-review-note {
+  color: var(--yellow, #b45309);
+}
+
+.silo-history-review-choices {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.silo-history-review-choices .button-ghost.is-chosen {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue), transparent 88%);
+  color: var(--text);
+}
+
+.silo-history-import-options .settings-choice-grid {
+  grid-template-columns: 1fr;
+}
+
+.silo-history-import-options .settings-choice-grid:has([data-silo-forward-row]:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.silo-history-options-grid > [hidden] {
+  display: none !important;
+}
+
+.silo-history-import-modal .settings-choice-option {
+  background: var(--brand-main, var(--panel));
+  min-height: 0;
+}
+
+html.light-mode .silo-history-import-modal .settings-choice-option {
+  background: var(--brand-main, #fbfbfb);
+}
+
+@media (max-width: 56rem) {
+  .silo-history-import-top:has([data-silo-preview-summary]:not([hidden])),
+  .silo-history-import-options .settings-choice-grid,
+  .silo-history-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .silo-history-summary-stat:nth-child(2) {
+    border-top: 1px solid var(--line);
+    padding-top: 0.4rem;
+  }
+
+  .silo-history-review-row {
+    grid-template-columns: 1fr;
+  }
+
+  .silo-history-review-choices {
+    flex-wrap: wrap;
+  }
+
+  .silo-history-binding-value,
+  .silo-history-summary-value {
+    text-align: left;
+  }
+}
+
 /* Upcoming mobile header final cascade ----------------------------------
    This follows the older shared page-control rules above, so the Upcoming
    layout keeps its search, month, Today and Subscribe actions in one touch row. */
@@ -36289,7 +37250,56 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 }
 
+/* A playing dashboard show card (Up Next, Recently Watched, TV rail) carries the same
+   Now Playing corner tab as the Now Playing panel, with its sheen. */
+.dashboard-history-page-card > .stream-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+
+.dashboard-history-page-card > .stream-indicator:not(.is-paused) {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.25rem 1.1rem;
+  border-radius: 0 0 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 60%);
+  border-top: 0;
+  border-right: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent), transparent 84%) 0%, color-mix(in srgb, var(--accent), transparent 97%) 100%), var(--panel-2);
+  color: var(--blue);
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+}
+
+.dashboard-history-page-card > .stream-indicator:not(.is-paused)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: now-playing-live-sheen 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-history-page-card > .stream-indicator:not(.is-paused)::after {
+    animation: none;
+    transform: none;
+    opacity: 0;
+  }
+}
+
 @media (max-width: 760px) {
+  /* On a phone the corner tab would cover the show title, so the title starts below it. */
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card:has(> .stream-indicator:not(.is-paused)) > .history-card-details,
+  #timeline-view #nowPlayingGrid .dashboard-history-page-card:has(> .stream-indicator:not(.is-paused)) > .history-card-details {
+    padding-top: 2.5rem;
+  }
+
   html:root #nowPlayingGrid .live-now-card {
     height: auto;
     min-height: 10.5rem;
@@ -40335,13 +41345,67 @@ dialog.episode-order-dialog:not([open]) {
   margin-top: 0.25rem;
 }
 
+/* Rewatch banner on a dashboard show card: top-left corner over the poster (the Now Playing tab is top-right), static (no animation, no sheen). */
+.dashboard-history-page-card:has(> .up-next-rewatch-banner) { position: relative; }
+.up-next-rewatch-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 0.25rem 1.1rem 0.25rem 0.9rem;
+  border-radius: 0 0 10px 0;
+  background: rgba(234, 179, 8, 0.14);
+  color: #fde68a;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Rewatch banner on the Now Playing card: top-left corner of the poster, opposite the Now Playing tab (static, no animation). */
+.now-poster-large-wrapper,
+.immersive-poster-frame:has(> .now-rewatch-banner) { position: relative; }
+.now-rewatch-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 0.25rem 0.9rem 0.25rem 0.7rem;
+  border-radius: 0 0 10px 0;
+  background-color: rgba(30, 24, 8, 0.78);
+  color: #fde68a;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+html.light-mode .now-rewatch-banner {
+  background-color: rgba(255, 251, 235, 0.88);
+  color: #92400e;
+}
+html.light-mode .up-next-rewatch-banner {
+  background: rgba(255, 251, 235, 0.88);
+  color: #92400e;
+}
+/* Keep the rewatch banner at top left and mirror the episode tab on its poster. */
+.dashboard-collapsed-run-card:has(> .up-next-rewatch-banner) > .history-card-poster-wrapper > .dashboard-run-badge {
+  inset: -1px -1px auto auto;
+  border-width: 0 0 1px 1px;
+  border-radius: 0 10px 0 9px;
+}
+@media (max-width: 760px) {
+  .up-next-rewatch-banner { padding: 0.2rem 0.6rem 0.2rem 0.5rem; font-size: 0.72rem; }
+}
+
+/* Up Next cues are plain text (no pill box); the words name the kind and the colour only reinforces it. */
 .up-next-cue {
   display: inline-flex;
   align-items: center;
-  padding: 0.1rem 0.44rem;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: var(--soft);
   font-size: 0.65rem;
   font-weight: 700;
@@ -40350,38 +41414,26 @@ dialog.episode-order-dialog:not([open]) {
 }
 
 .up-next-cue--rewatch {
-  border-color: rgba(234, 179, 8, 0.35);
-  background: rgba(234, 179, 8, 0.12);
   color: #fde68a;
 }
 
 .up-next-cue--new {
-  border-color: rgba(16, 185, 129, 0.38);
-  background: rgba(16, 185, 129, 0.14);
   color: #a7f3d0;
 }
 
 .up-next-cue--pinned {
-  border-color: rgba(148, 163, 184, 0.32);
-  background: rgba(148, 163, 184, 0.12);
   color: var(--soft);
 }
 
 html.light-mode .up-next-cue--rewatch {
-  border-color: rgba(180, 83, 9, 0.28);
-  background: rgba(245, 158, 11, 0.12);
   color: #92400e;
 }
 
 html.light-mode .up-next-cue--new {
-  border-color: rgba(4, 120, 87, 0.28);
-  background: rgba(16, 185, 129, 0.12);
   color: #065f46;
 }
 
 html.light-mode .up-next-cue--pinned {
-  border-color: rgba(71, 85, 105, 0.24);
-  background: rgba(100, 116, 139, 0.1);
   color: #334155;
 }
 
@@ -41534,8 +42586,16 @@ html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
 .welcome-card .library-selection-banner-title { color: var(--text); }
 .welcome-card .library-selection-banner-text { color: var(--soft); }
 .welcome-card .library-selection-banner-link { white-space: normal; }
-.page-shell[data-active-view="dashboard"] #timeline-view:has(> #dashboardImportCard:not([hidden])) {
+.date-burst-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+@media (max-width: 760px) {
+  .date-burst-actions { flex-direction: column; align-items: stretch; width: 100%; }
+}
+.page-shell[data-active-view="dashboard"] #timeline-view:has(> #dashboardImportCard:not([hidden])),
+.page-shell[data-active-view="dashboard"] #timeline-view:has(> #dashboardDateBurstCard:not([hidden])) {
   grid-template-rows: auto repeat(4, minmax(0, 1fr));
+}
+.page-shell[data-active-view="dashboard"] #timeline-view:has(> #dashboardImportCard:not([hidden])):has(> #dashboardDateBurstCard:not([hidden])) {
+  grid-template-rows: auto auto repeat(4, minmax(0, 1fr));
 }
 
 /* Static section headers: stack the title and the description on phones so the
@@ -41571,7 +42631,7 @@ html.user-role-session #pageTopbarOnboardingButton { display: none !important; }
    The setup wizard shares this style for its status badges (not the Overview
    card tags). :not(#settings-status-dot) lifts these above per-section pill rules. */
 html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot, [hidden]),
-html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot, [hidden]) {
+html #settings-view :is(.status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot, [hidden]) {
   display: inline-flex;
   align-items: center !important;
   gap: 0.35rem !important;
@@ -41596,7 +42656,7 @@ html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action
 }
 
 html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot)::before,
-html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot)::before {
+html #settings-view :is(.status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot)::before {
   content: "" !important;
   display: block !important;
   flex: none !important;
@@ -41607,22 +42667,22 @@ html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action
 }
 
 html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):is(.status-ready, .status-success, .status-ok, .is-ok, [data-status="success"], [data-status="ok"], .badge-success)::before,
-html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-ready, .status-success, .status-ok, .is-ok, [data-status="success"], [data-status="ok"])::before {
+html #settings-view :is(.status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-ready, .status-success, .status-ok, .is-ok, [data-status="success"], [data-status="ok"])::before {
   background: var(--green) !important;
 }
 
 html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):is(.status-warning, .status-pending, .is-warning, [data-status="pending"], [data-status="warning"], [data-status="partial"], .badge-warning)::before,
-html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-warning, .status-pending, .is-warning, [data-status="pending"], [data-status="warning"], [data-status="partial"])::before {
+html #settings-view :is(.status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-warning, .status-pending, .is-warning, [data-status="pending"], [data-status="warning"], [data-status="partial"])::before {
   background: var(--yellow) !important;
 }
 
 html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):is(.status-error, .status-danger, .is-error, [data-status="error"], [data-status="failed"], .badge-error)::before,
-html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-error, .status-danger, .is-error, [data-status="error"], [data-status="failed"])::before {
+html #settings-view :is(.status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):is(.status-error, .status-danger, .is-error, [data-status="error"], [data-status="failed"])::before {
   background: var(--red) !important;
 }
 
 html .setup-shell :is(.status-dot, .status-pill, .badge:not(.setup-overview-item .badge)):not(#settings-status-dot):empty,
-html #settings-view :is(.status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):empty {
+html #settings-view :is(.status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge):not(#settings-status-dot):empty {
   display: none !important;
 }
 

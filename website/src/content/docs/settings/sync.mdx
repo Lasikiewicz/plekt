@@ -34,10 +34,13 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../../components/DocsCallout.astro";
+import DocsSteps from "../../../components/DocsSteps.astro";
 
-Sync brings together timing controls, watched-state repair actions, private-list and rating
-sync, and the history of dispatches made by Plekt. For delivery issues and Cross-Platform Match
-Issues, open [Sync Activity](/docs/sync-tools/).
+Sync brings together timing controls, watched-state repair actions, private-list and rating sync, and
+the history of dispatches made by Plekt.
+
+For delivery issues and Cross-Platform Match Issues, open [Sync Activity](/docs/sync-tools/).
 
 ## Sync tuning
 
@@ -48,95 +51,117 @@ Issues, open [Sync Activity](/docs/sync-tools/).
   caption="Sync Tuning combines watched-flag policy, playback thresholds, sync timing, and the Up Next provider-sync toggle."
 />
 
-Tune the rules that decide when a playback event counts as watched, how manual marks are
-handled, how Up Next is ordered and mirrored, and how resume progress is kept:
+Tune the rules that decide when a playback event counts as watched, how manual marks are handled, how
+Up Next is ordered and mirrored, and how resume progress is kept:
 
-- **When you manually mark an item as watched in Plex / Emby / Jellyfin** sets how manual
-  watched flags without a reliable play duration are handled: `Require review` (default),
-  `Mark as watched now`, `Mark as watched on release day`, or `Mark as watched at the same time
-  as other episodes`.
+- **When you manually mark an item as watched in Plex / Emby / Jellyfin** sets how manual watched flags
+  without a reliable play duration are handled: `Require review` (default), `Mark as watched now`,
+  `Mark as watched on release day`, or `Mark as watched at the same time as other episodes`.
 - **Watched Threshold (%)** sets the playback percentage required to record a watch.
 - **Minimum Resume Position (sec)** prevents very short pauses from becoming resume markers.
 - **Active Session TTL (min)** controls when an inactive Now Playing session is considered stale.
 - **Outbound Request Timeout (sec)** controls how long Plekt waits for a media-server response.
-- **Watch Audit Retention (days)** sets how long diagnostic watch-audit events are retained
-  (default 90 days; set `0` to retain diagnostic audit events forever; watch history is never
-  deleted).
-- **Sync historical watched items to Plex** controls whether older watched items are pushed to
-  Plex during sync operations (enabled by default).
-- **Fast Local-Network Sync** removes most outbound pacing delays for bulk sync operations.
-  Enable it only when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local
-  network as Plekt. It is not safe for servers reached over the public internet.
-- **Up Next controls**: configure **Up Next order**, **Part watched first**, **Custom order for
-  new cards**, **Mirror Plex Continue Watching**, **Mirror Emby Continue Watching**, and
-  **Mirror Jellyfin Next Up (order only)**.
+- **Watch Audit Retention (days)** sets how long diagnostic watch-audit events are retained (default 90
+  days; set `0` to retain diagnostic audit events forever; watch history is never deleted).
+- **Sync historical watched items to Plex** controls whether older watched items are pushed to Plex during
+  sync operations (enabled by default).
+- **Fast Local-Network Sync** removes most outbound pacing delays for bulk sync operations. Enable it only
+  when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local network as Plekt. It is not
+  safe for servers reached over the public internet.
+- **Up Next controls**: configure **Up Next order**, **Part watched first**, **Custom order for new cards**,
+  **Mirror Plex Continue Watching**, **Mirror Emby Continue Watching**, and **Mirror Jellyfin Next Up
+  (order only)**.
+
+<DocsCallout>
 
 Change one value at a time, save it, and verify the next event in Sync Activity.
 
+</DocsCallout>
+
 ## Up Next provider sync
 
-The **Sync Up Next to media apps** toggle is on by default. When it is enabled, Plekt pushes
-the unified Up Next queue to Plex Continue Watching, Emby Continue Watching, and Jellyfin Next
-Up without removing anything already there. Optional Mirror mode controls and per-show Up Next
-overrides let you fine-tune ordering and safe hiding behavior. An item leaves a media app only
-when you clear its progress or remove it in Plekt.
+The **Sync Up Next to media apps** toggle is on by default. When it is enabled, Plekt pushes the unified
+Up Next queue to Plex Continue Watching, Emby Continue Watching, and Jellyfin Next Up without removing
+anything already there.
 
-Queue additions, removals, reorderings, and resume-progress changes queue one coalesced
-background push using the latest queue content. The push runs through the worker even when the
-Dashboard is closed. Use the Dashboard's **Sync Up Next** action when you need an immediate
-push instead of waiting for the background worker. Turn the toggle off when those provider lists
-should remain unchanged; Plekt's own Up Next view remains available.
+Optional Mirror mode controls and per-show Up Next overrides let you fine-tune ordering and safe hiding
+behavior. An item leaves a media app only when you clear its progress or remove it in Plekt.
 
-After each push, Plekt reads the Plex, Emby, and Jellyfin rail back and reports episode
-membership and display order separately in the dashboard sync tooltip.
+### When the push runs
+
+Queue additions, removals, reorderings, and resume-progress changes queue one coalesced background push
+using the latest queue content. The push runs through the worker even when the Dashboard is closed.
+
+Use the Dashboard's **Sync Up Next** action when you need an immediate push instead of waiting for the
+background worker.
+
+Turn the toggle off when those provider lists should remain unchanged. Plekt's own Up Next view remains
+available.
+
+### Read-back and failures
+
+After each push, Plekt reads the Plex, Emby, and Jellyfin rail back and reports episode membership and
+display order separately in the dashboard sync tooltip.
 
 Provider feed failures retain the last successful observation and do not clear the local queue.
+
 For the target mapping and native-rail behavior, see [Dashboard → Up Next](/docs/dashboard/#up-next).
 The dashboard's Now Playing and Up Next options cog changes this same saved toggle.
 
 ## Manual Watch review
 
-Select **Require review** in Sync Tuning when a media server reports **Mark Played** without a
-reliable completion time. The sidebar then shows **Manual Watch review** while decisions are
-pending. Provider-side watched flags are held there (even when the local item is currently
-unwatched) until you confirm or dismiss them, so they cannot be propagated accidentally. The
-page handles grouped episode reviews, movie reviews, date choices, provider corrections, and
-the **Recheck status** action.
+Select **Require review** in Sync Tuning when a media server reports **Mark Played** without a reliable
+completion time. The sidebar then shows **Manual Watch review** while decisions are pending.
 
-See the focused [Manual Watch review guide](/docs/manual-watch-review/) for the decision rules
-and recovery workflow.
+Provider-side watched flags are held there, even when the local item is currently unwatched, until you
+confirm or dismiss them. This means they cannot be propagated accidentally. The page handles grouped
+episode reviews, movie reviews, date choices, provider corrections, and the **Recheck status** action.
 
-See [Sync Activity](/docs/sync-tools/#trakt-show-match-repair) for a separate repair path when
-Trakt cannot identify a show.
+See the focused [Manual Watch review guide](/docs/manual-watch-review/) for the decision rules and recovery
+workflow.
+
+See [Sync Activity](/docs/sync-tools/#trakt-show-match-repair) for a separate repair path when Trakt cannot
+identify a show.
 
 ## Personal Rating Sync
 
-Personal Rating Sync is independent of watched-state synchronization and is disabled by
-default. The single **Sync personal ratings** toggle enables two-way reconciliation for
-personal movie, TV-show, and episode ratings across connected Plex, Emby, Jellyfin, Trakt, and
-Simkl accounts. Plekt remains the conflict authority: a change made directly on one service syncs
-out to the others unless a local edit is genuinely newer.
+Personal Rating Sync is independent of watched-state synchronization and is disabled by default. The single
+**Sync personal ratings** toggle enables two-way reconciliation for personal movie, TV-show, and episode
+ratings across connected Plex, Emby, Jellyfin, Trakt, and Simkl accounts.
 
-The first complete snapshot imports provider ratings. Later complete snapshots reconcile
-additions, edits, and removals; partial or failed reads cannot clear local ratings. Local
-changes are saved first and delivered through a durable queue. The panel shows provider
-status and stuck work, and **Sync now** starts an immediate pass.
+Plekt remains the conflict authority. A change made directly on one service syncs out to the others unless
+a local edit is genuinely newer.
 
-Episode ratings keep their parent show and season/episode identity, even when provider leaf
-IDs differ. A provider outage does not change watched state, resume progress, or the local
-score.
+### How ratings reconcile
+
+The first complete snapshot imports provider ratings. Later complete snapshots reconcile additions, edits,
+and removals. Partial or failed reads cannot clear local ratings.
+
+Local changes are saved first and delivered through a durable queue. The panel shows provider status and
+stuck work, and **Sync now** starts an immediate pass.
+
+Episode ratings keep their parent show and season/episode identity, even when provider leaf IDs differ. A
+provider outage does not change watched state, resume progress, or the local score.
 
 ## Plex Watchlist Sync
 
-Plex Watchlist Sync is also independent and disabled by default. The single **Sync watchlist
-with Plex** toggle keeps Plekt's local canonical movie/show Watchlist aligned with Plex's
-account-level Universal Watchlist. Emby and Jellyfin are not watchlist providers.
+Plex Watchlist Sync is also independent and disabled by default. The single **Sync watchlist with Plex**
+toggle keeps Plekt's local canonical movie/show Watchlist aligned with Plex's account-level Universal
+Watchlist. Emby and Jellyfin are not watchlist providers.
 
-The first run takes a safe union of the local and Plex lists. Later complete snapshots
-reconcile additions and removals; outages and incomplete snapshots cannot delete local
-entries. **Sync now** performs a full reconcile. Failed, unavailable, and reauthentication-
-required queue work stays visible with **Retry now** (or **Retry queued changes** when items
-are waiting to be retried), and reconnecting Plex does not roll back the local list.
+### How the watchlist reconciles
+
+The first run takes a safe union of the local and Plex lists. Later complete snapshots reconcile additions
+and removals. Outages and incomplete snapshots cannot delete local entries.
+
+**Sync now** performs a full reconcile.
+
+<DocsCallout tone="if-wrong">
+
+Failed, unavailable, and reauthentication-required queue work stays visible with **Retry now** (or **Retry
+queued changes** when items are waiting to be retried). Reconnecting Plex does not roll back the local list.
+
+</DocsCallout>
 
 The same watchlist toggle appears as **Sync Watchlist with Plekt** on the Plex card in
 [Settings → Media servers](/docs/settings/media-servers/) and on the Plex step in
@@ -151,64 +176,84 @@ The same watchlist toggle appears as **Sync Watchlist with Plekt** on the Plex c
   caption="Sync Tools separates recent repair, local push, and additive import directions."
 />
 
-Use these actions deliberately and keep a current backup before library-wide operations.
+<DocsCallout tone="warning">
+
+Use these actions deliberately, and keep a current backup before library-wide operations.
+
+</DocsCallout>
 
 ### Repair Recent Items
 
-Checks recent watched items for missing or incomplete local records and repairs data that can be
-resolved safely.
+Checks recent watched items for missing or incomplete local records and repairs data that can be resolved
+safely.
 
 ### Full Sync
 
-Full Sync is a resumable wizard that compares the libraries you select across your media servers.
-Open it under **Sync tools → Full Sync**. It has six steps:
+Full Sync is a resumable wizard that compares the libraries you select across your media servers. Open it
+under **Sync tools → Full Sync**. It has six steps:
 
-- **Scope** chooses the servers, libraries, and an optional Plekt backup.
-- **Scan** reads each selected server. Servers are scanned in parallel, one library at a time per
-  server.
-- **Pull in** imports watched items that Plekt lacks and locks in match fixes.
-- **Review** decides Manual Watch review items and approves, holds, or rejects each server write.
-- **Push out** writes only the approved changes to your servers.
-- **Summary** lists the outcomes and next steps for anything skipped or failed.
+<DocsSteps>
 
-Decisions are made on Pull in and Review, so Push out has nothing new to decide. A completed run
-can be reopened at Review to resolve remaining issues, and earlier decisions are kept. Active runs
-survive restarts and can be resumed from the left menu. Trakt and Simkl are not written by Full
-Sync in this release.
+1. **Scope** chooses the servers, libraries, and an optional Plekt backup.
+2. **Scan** reads each selected server. Servers are scanned in parallel, one library at a time per server.
+3. **Pull in** imports watched items that Plekt lacks and locks in match fixes.
+4. **Review** decides Manual Watch review items and approves, holds, or rejects each server write.
+5. **Push out** writes only the approved changes to your servers.
+6. **Summary** lists the outcomes and next steps for anything skipped or failed.
+
+</DocsSteps>
+
+Decisions are made on Pull in and Review, so Push out has nothing new to decide. A completed run can be
+reopened at Review to resolve remaining issues, and earlier decisions are kept. Active runs survive
+restarts and can be resumed from the left menu.
+
+Trakt and Simkl are not written by Full Sync in this release.
 
 ### Legacy Force Sync
 
-The **Legacy Force Sync** card runs a deliberate library-wide sync with live progress. Its two
-actions are **Set Plekt as Source of Truth** and **Import Watched Status**, described below. Stop or
-reset cancels a run, or clears a stale lock after a restart.
+The **Legacy Force Sync** card runs a deliberate library-wide sync with live progress. Its two actions are
+**Set Plekt as Source of Truth** and **Import Watched Status**, described below. Stop or reset cancels a run,
+or clears a stale lock after a restart.
 
 ### Set Plekt as Source of Truth
 
-Pushes the local canonical watched state and resume positions to one selected server or all
-connected destinations. Review the preview before confirming because this can overwrite remote
-state.
+Pushes the local canonical watched state and resume positions to one selected server or all connected
+destinations. Review the preview before confirming, because this can overwrite remote state.
 
 ### Import Watched Status
 
-Pulls watched state from one selected server or all connected destinations into Plekt. It does
-not send changes out or remove remote state. For a show using a non-Aired
-[episode order](/docs/tv-shows/media-page/#episode-order), Plekt verifies episode identity
-before saving so differently ordered media-server episodes remain distinct.
+Pulls watched state from one selected server or all connected destinations into Plekt. It does not send
+changes out or remove remote state.
+
+For a show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Plekt verifies
+episode identity before saving, so differently ordered media-server episodes remain distinct.
 
 ### Advanced merge or overwrite
 
-Combines histories or replaces watched states in Plekt or on one server. Replacing watched states
-can mark existing watches as unwatched, so check your backup and the direction before you confirm.
+Combines histories or replaces watched states in Plekt or on one server.
+
+<DocsCallout tone="warning">
+
+Replacing watched states can mark existing watches as unwatched. Check your backup and the direction before
+you confirm.
+
+</DocsCallout>
 
 ## Sync history
 
-Sync History lists recent operations with their source, destination, outcome, and reason. Use it
-to confirm that a manual action or webhook reached every intended destination. For delivery
-issues and Check title matches, open [Sync Activity](/docs/sync-tools/); use
+Sync History lists recent operations with their source, destination, outcome, and reason. Use it to confirm
+that a manual action or webhook reached every intended destination.
+
+For delivery issues and Check title matches, open [Sync Activity](/docs/sync-tools/). Use
 [Logs](/docs/settings/logs/) for the lower-level request detail.
 
 ## Recovery after an interrupted restore
 
-An active watch-history restore pauses automated sync. Plekt automatically clears a stale
-restore operation lock after an interruption so live playback tracking and watch-history
-updates can resume. Check the restore result in **Settings → Backup** before retrying it.
+<DocsCallout tone="if-wrong">
+
+An active watch-history restore pauses automated sync. Plekt automatically clears a stale restore operation
+lock after an interruption, so live playback tracking and watch-history updates can resume.
+
+Check the restore result in **Settings → Backup** before retrying it.
+
+</DocsCallout>

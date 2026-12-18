@@ -1,8 +1,8 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.6.0.0.0";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.6.0.0.1";
 
 // Status comes from the server registry. No separate frontend provider list
 // can expose a tracker whose synchronization is still gated off.
-export function createOnboardingTrackers({ suggestedChoice = () => true, getStatus, api, renderSetupPage, loadSetupStatus, setMessage }) {
+export function createOnboardingTrackers({ suggestedChoice = () => true, getStatus, api, renderSetupPage, loadSetupStatus, setMessage, persistImportChoice = null }) {
   const flows = new Map();
   const timers = new Map();
   const preferences = new Map();
@@ -10,30 +10,35 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
   const connecting = new Set();
   const providers = () => getStatus()?.trackers || [];
   const importState = (provider) => getStatus()?.onboarding?.backgroundImports?.trackers?.[provider];
-  const selected = (provider) => choices.has(provider) ? choices.get(provider) : importState(provider)?.enabled != null ? importState(provider).enabled !== false : suggestedChoice(provider, provider);
+  // Prefer the in-step choice, then the saved setup intent / goal default.
+  // Do not read backgroundImports.enabled here: cancel and restart-recovery
+  // set enabled=false for progress UI and would uncheck the boxes on Back.
+  const selected = (provider) => (choices.has(provider) ? choices.get(provider) : suggestedChoice(provider, provider));
 
-  function render() {
-    const html = `<p class="muted-copy setup-step-intro">Connect any watch trackers you use, or skip this step. Review selected imports first; approved watches are then propagated to connected media servers.</p>
-      <div class="settings-card-grid setup-tracker-grid">${providers().map((tracker) => {
-        const { provider, label, connected } = tracker;
-        const flow = flows.get(provider);
-        const info = importState(provider);
-        return `<section class="settings-card setup-trakt-card" data-setup-server="${escapeAttribute(provider)}">
-          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.6.0.0.0" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
+  function render(goalHtml = "") {
+    // Goal card and tracker cards share one grid so the gap under the goal
+    // matches the gap between Trakt and Simkl.
+    const cards = providers().map((tracker) => {
+      const { provider, label, connected } = tracker;
+      const flow = flows.get(provider);
+      const info = importState(provider);
+      return `<section class="settings-card setup-trakt-card" data-setup-server="${escapeAttribute(provider)}">
+          <div class="setup-trakt-heading"><span class="setup-tracker-title"><img class="user-card-server-icon" src="/icons/${escapeAttribute(provider)}.svg?v=2.6.0.0.1" alt="" /><b>${escapeHtml(label)}</b></span><span class="badge${connected ? " badge-success" : ""}">${connected ? "Connected" : "Not connected"}</span></div>
           ${connected ? `
             <div class="setup-tracker-options">
               <div class="setup-tracker-choice-box"><label class="checkbox-label setup-import-toggle-label"><input type="checkbox" data-setup-import-toggle="${escapeAttribute(provider)}" ${selected(provider) ? "checked" : ""} />Import watch history from ${escapeHtml(label)}</label></div>
               <div class="setup-tracker-choice-box"><label class="checkbox-label tracker-date-preference"><input type="checkbox" data-setup-tracker-date-pref="${escapeAttribute(provider)}" ${tracker.preferEarlierWatchedDate !== false ? "checked" : ""} /><span>Prefer ${escapeHtml(label)}'s earlier watch date when Plex, Emby or Jellyfin later report the same title</span></label></div>
             </div>
             ${info?.status === "importing" ? `<p class="muted-copy">Importing… ${info.itemCount ?? 0} items so far.</p>` : ""}
-            ${info?.status === "failed" ? `<p class="muted-copy is-error">${escapeHtml(info.error || "Import failed")} <a href="#" data-setup-import-retry="1">Retry</a></p>` : ""}`
+            ${info?.status === "failed" ? `<p class="muted-copy is-error">${escapeHtml(info.error || "Import failed")} <button type="button" class="button-ghost button-small" data-setup-import-retry="1">Retry</button></p>` : ""}`
           : flow ? `<p>Go to <a href="${escapeAttribute(flow.verificationUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(flow.verificationUrl)}</a> and enter this code:</p><p class="setup-trakt-code">${escapeHtml(flow.userCode)}</p><p class="muted-copy">Waiting for confirmation…</p>`
           : `<p class="muted-copy">Keep watched state synchronized with ${escapeHtml(label)}. Disable other plugins that write to this tracker to avoid duplicate writers.</p>
             <label class="checkbox-label setup-trakt-date-pref"><input type="checkbox" data-setup-tracker-date-pref="${escapeAttribute(provider)}" ${preferences.get(provider) !== false ? "checked" : ""} /><span>Prefer ${escapeHtml(label)}’s watched date when it is earlier than a media server’s</span></label>
             <button type="button" class="button-primary" data-setup-tracker-connect="${escapeAttribute(provider)}" ${connecting.has(provider) ? "disabled" : ""}>Connect ${escapeHtml(label)}</button>`}
         </section>`;
-      }).join("") || '<p class="muted-copy">No watch trackers are currently available. Continue to connect your media servers.</p>'}</div>`;
-    return html;
+    }).join("") || '<p class="muted-copy">No watch trackers are currently available. Continue to connect your media servers.</p>';
+    return `<p class="muted-copy setup-step-intro setup-step-intro--nowrap">Connect any watch trackers you use, or skip this step. Selected imports start when you press Continue.</p>
+      <div class="setup-tracker-grid">${goalHtml}${cards}</div>`;
   }
 
   function schedule(provider) {
@@ -86,27 +91,51 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
     } finally { flow.checking = false; }
   }
 
+  function patchLocalImport(provider, patch) {
+    const onboarding = getStatus()?.onboarding;
+    if (!onboarding) return;
+    const trackers = { ...(onboarding.backgroundImports?.trackers || {}) };
+    trackers[provider] = { ...(trackers[provider] || {}), ...patch };
+    onboarding.backgroundImports = { ...(onboarding.backgroundImports || {}), trackers };
+  }
+
   async function startImports() {
     try {
-      await Promise.all(providers().filter((tracker) => tracker.connected).map(async ({ provider }) => {
+      const connected = providers().filter((tracker) => tracker.connected);
+      // Snapshot intent before POSTs so a cancelled run or stale enabled=false
+      // cannot uncheck the boxes when the user returns to this step.
+      for (const { provider } of connected) {
+        const enabled = selected(provider);
+        choices.set(provider, enabled);
+        if (typeof persistImportChoice === "function") persistImportChoice(provider, enabled);
+      }
+      await Promise.all(connected.map(async ({ provider }) => {
         const existing = importState(provider);
         const enabled = selected(provider);
-        if (existing && existing.enabled === enabled && existing.status !== "not_started") return;
+        // Restart cancelled/interrupted imports when still selected.
+        if (existing && existing.enabled === enabled && existing.status !== "not_started" && existing.status !== "cancelled") return;
         await api("/api/setup/import", { method: "POST", body: JSON.stringify({ target: provider, action: enabled ? "start" : "cancel" }) });
+        patchLocalImport(provider, enabled
+          ? { enabled: true, status: existing?.status === "complete" ? "complete" : "importing", error: null }
+          : { enabled: false, status: "cancelled" });
       }));
       choices.clear();
-      await loadSetupStatus();
+      // Do not refresh setup status here. A late /api/setup/status response still
+      // has currentStep=trackers and would overwrite Continue's advance.
       return true;
     } catch (error) {
       setMessage(error.message, "error");
       await loadSetupStatus();
-      return false;
+      // Throw so wizard Continue can show the reason above the buttons; the
+      // shared message line lives on the sign-in panel the wizard hides.
+      throw error;
     }
   }
 
   return {
     render, connect, startImports,
     hasSelectedImports: () => providers().some((tracker) => tracker.connected && selected(tracker.provider)),
+    isImportSelected: selected,
     checkFlows: () => Promise.all([...flows.keys()].map(check)),
     resetChoices: () => choices.clear(),
     setImportChoice: (provider, enabled) => choices.set(provider, enabled),

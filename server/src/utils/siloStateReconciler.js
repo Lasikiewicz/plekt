@@ -14,9 +14,10 @@ import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { libraryHistoryDecision, recentUnwatchBlocksLibraryImport } from "./recentWatchImport.js";
 import { runWithConcurrency } from "./concurrency.js";
 import {
-  playstateBlocksStoredResumeProgress, resumePositionUnchanged,
-  resumeProgressAuthorityTimestamp, resumeProgressBlockedByPlaystate,
+  resumePositionUnchanged,
+  resumeProgressAuthorityTimestamp,
 } from "./resumeAuthority.js";
+import { rewatchResumeBlockReason, rewatchResumeBlocksStored, rewatchResumeEpisode } from "./rewatchResume.js";
 import { fetchSiloPaged, fetchSiloUserLibraries, normalizeSiloBaseUrl } from "./siloClient.js";
 import {
   fetchAllSiloProgress, fetchSiloCatalogItemDetail, fetchSiloCatalogItemMembership, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems,
@@ -39,8 +40,10 @@ import { wasConfirmedWatchedOnConnection } from "./unwatchedStatusPoll.js";
 import { resolveWatchImportDate } from "./watchDates.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { applyUnwatchedTransition, applyWatchedTransition } from "./watchStateTransitions.js";
+import { rewatchInboundUnplayedBlock } from "./rewatchShield.js";
 import { corroborateRemovalCandidates } from "./upNextRemovalCorroboration.js";
 import { applyConfirmedContinueWatchingRemoval, guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
+import { tryRewatchCompletion } from "./rewatchCompletion.js";
 
 const WRITEBACK_ECHO_WINDOW_MS = 10 * 60 * 1000;
 const OUTBOUND_PLAYED_GUARD_MS = 10 * 60 * 1000;
@@ -448,8 +451,8 @@ async function reconcileObservedProgress(ctx, parsed, priorObservation, playstat
   return runSerializedForUpNextItem(progressMedia, async () => {
     const existingProgress = await deps.getPlaybackProgressForMedia(progressMedia).catch(() => null);
     const authorityTs = resumeProgressAuthorityTimestamp(existingProgress, progressMedia);
-    const blockReason = resumeProgressBlockedByPlaystate(playstate, authorityTs);
-    if (blockReason || (existingProgress && playstateBlocksStoredResumeProgress(playstate, existingProgress))) {
+    const blockReason = rewatchResumeBlockReason(progressMedia, playstate, authorityTs);
+    if (blockReason || rewatchResumeBlocksStored(progressMedia, playstate, existingProgress)) {
       saveProg("suppressed_playstate"); return { action: "progress_blocked_playstate", reason: blockReason || "playstate_blocks_stored_progress" };
     }
     if (existingProgress && resumePositionUnchanged(existingProgress, progressMedia)) {
@@ -485,7 +488,7 @@ async function reconcileClearedProgress(ctx, parsed, priorObservation, playstate
   const isEcho = await isWritebackEcho({ action: "progress", media, contentId, mediaKey, priorObservation, observedPositionSeconds: 0, scope, loopStore, nowMs, deps })
     || await isWritebackEcho({ action: "unwatched", media, contentId, mediaKey, priorObservation, scope, loopStore, nowMs, deps });
   if (isEcho) { stats.suppressedEchoes += 1; saveZero("writeback"); return { action: "writeback_echo" }; }
-  if (playstate?.state === "watched") { saveZero("baseline"); return { action: "skipped_watched_playstate" }; }
+  if (playstate?.state === "watched" && !rewatchResumeEpisode(media, parseTimestampMs(userState.progressUpdatedAt) || nowMs)) { saveZero("baseline"); return { action: "skipped_watched_playstate" }; }
 
   const canSend = deps.canSourceSendState(effectiveConfig, roleMediaFor(scope), "progress");
   const storedProgress = await deps.getPlaybackProgressForMedia(media).catch(() => null);
@@ -516,6 +519,9 @@ async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, exi
   if (hasImportedHistoryMatch({ existingWatch, playstate })) {
     stats.suppressedImport += 1; savePlayedObs(ctx, parsed, priorObservation, "import"); return { action: "imported_history" };
   }
+  // Show rewatch (Decision 3): a fresh Silo watched flag on a reset episode follows the watched-flag policy.
+  const rewatch = await tryRewatchCompletion({ ...media, source: "silo", playedFlagOnly: true }, effectiveConfig, loopStore, { flag: true, lane });
+  if (rewatch) { savePlayedObs(ctx, parsed, priorObservation, "manual"); return { action: rewatch.inserted ? "rewatch_completed" : rewatch.queued ? "rewatch_review" : "rewatch_ignored" }; }
   if (playstate?.state === "watched") {
     savePlayedObs(ctx, parsed, priorObservation, priorObservation ? "manual" : "baseline"); return { action: "already_watched" };
   }
@@ -596,6 +602,11 @@ async function reconcileUnplayedItem(ctx, parsed, priorObservation, playstate, e
     }
     if (!deps.watchedPlayedSyncEnabled() || !deps.canSourceSendState(effectiveConfig, roleMediaFor(scope), "unwatched")) {
       saveUnplayedObs(ctx, parsed, "send_disabled"); return { action: "send_disabled" };
+    }
+    // Show rewatch: Silo now reads unplayed on purpose. Record the observation
+    // (so a later played flag is a fresh transition) but never delete history.
+    if ((deps.rewatchInboundUnplayedBlock || rewatchInboundUnplayedBlock)({ ...media, sourceConnectionId: scope.connectionId, itemId: contentId })) {
+      stats.suppressedUnwatchGuard += 1; saveUnplayedObs(ctx, parsed, "rewatch"); return { action: "rewatch_shielded" };
     }
     const unwatchMedia = {
       ...media, reason: "silo_state_reconcile",

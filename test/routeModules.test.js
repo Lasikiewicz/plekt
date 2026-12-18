@@ -83,7 +83,7 @@ test("module groups only name registered modules", () => {
 });
 
 test("poster-card menus stay route-scoped instead of loading with global status", () => {
-  assert.deepEqual([...STATUS_ROUTE_MODULES], ["sync-activity", "manual-watch-review"]);
+  assert.deepEqual([...STATUS_ROUTE_MODULES], ["sync-activity", "manual-watch-review", "initial-sync-page"]);
   assert.match(appSource, /const posterMenu = state\.token \? \["poster-menu"\] : \[\];/);
   assert.match(appSource, /case "dashboard":\s*return \["dashboard", "up-next", \.\.\.posterMenu\];/);
 });
@@ -92,7 +92,7 @@ test("every registered module that app.js binds has an initializer", () => {
   const initializerBlock = appSource.slice(appSource.indexOf("const ROUTE_MODULE_INITIALIZERS = {"), appSource.indexOf("for (const [key, initializer] of Object.entries(ROUTE_MODULE_INITIALIZERS))"));
   // poster-menu, settings-events and install-check are wired by app-events; media-detail-movie only serves lazyExport;
   // full-sync-wizard initializes itself on import.
-  const withoutInitializer = new Set(["poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard"]);
+  const withoutInitializer = new Set(["poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard"]);
   for (const key of keys) {
     if (withoutInitializer.has(key)) continue;
     const pattern = /^[a-z]+$/.test(key) ? new RegExp(`^  ${key}\\(module\\)`, "m") : new RegExp(`^  "${key}"\\(module\\)`, "m");

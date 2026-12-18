@@ -37,7 +37,7 @@ Behavior:
   view uses the Movies and TV full-card size. On mobile, the cards view uses the same compact
   poster-first horizontal rail geometry as the dashboard and preserves its position
   when another page of history is appended.
-- **Row actions** - each entry links to its detail page; sync pills, edit-date, and
+- **Row actions** - each entry links to its detail page; sync status text, edit-date, and
   debug modal are available per row (see [media-detail.md](media-detail.md)). Grid and
   page card views also get the poster three-dot overflow menu (Edit watch date / Fix
   match / Mark unwatched) described in [movies.md](movies.md#frontend-behavior); a

@@ -1,4 +1,4 @@
-import { escapeHtml, toDateInputValue } from "./utils.js?v=2.6.0.0.0";
+import { escapeHtml, toDateInputValue } from "./utils.js?v=2.6.0.0.1";
 
 // Shared calendar + time picker used everywhere the app lets you pick a watch
 // date (the edit-date dialogs, and the "mark watched" date prompts). Every
@@ -29,11 +29,13 @@ export function formatCalendarDisplay(date) {
   }).format(date);
 }
 
-export function renderCalendarPickerHtml(pickerState, { showConfirm = true, showCancel = true, confirmLabel = "Use this date & time" } = {}) {
+// `minDate` (optional Date) disables earlier days and months, e.g. a rewatch start.
+export function renderCalendarPickerHtml(pickerState, { showConfirm = true, showCancel = true, confirmLabel = "Use this date & time", minDate = null } = {}) {
   const { year, month, selected, pickingMonth } = pickerState;
   const now = new Date();
   const todayStr = toDateInputValue(now);
   const selStr = toDateInputValue(selected);
+  const minStr = minDate ? toDateInputValue(minDate) : "";
   const viewDate = new Date(year, month, 1);
   const monthLabel = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(viewDate);
   const firstDow = (viewDate.getDay() + 6) % 7;
@@ -46,12 +48,13 @@ export function renderCalendarPickerHtml(pickerState, { showConfirm = true, show
     const classes = ["wd-cell", "wd-day"];
     if (dateStr === selStr) classes.push("is-selected");
     if (dateStr === todayStr) classes.push("is-today");
-    const future = dateStr > todayStr;
+    const future = dateStr > todayStr || (minStr && dateStr < minStr);
     cells.push(`<button type="button" class="${classes.join(" ")}" data-wd-day="${dateStr}"${future ? " disabled" : ""}>${d}</button>`);
   }
   while (cells.length < WD_GRID_CELLS) cells.push(`<span class="wd-cell wd-empty"></span>`);
 
   const atCurrentMonth = year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth());
+  const atMinMonth = Boolean(minDate) && (year < minDate.getFullYear() || (year === minDate.getFullYear() && month <= minDate.getMonth()));
   const dowHtml = WD_WEEKDAYS.map((d) => `<span class="wd-dow">${d}</span>`).join("");
   const hoursHtml = Array.from({ length: 24 }, (_, h) =>
     `<option value="${h}"${h === selected.getHours() ? " selected" : ""}>${String(h).padStart(2, "0")}</option>`).join("");
@@ -78,7 +81,7 @@ export function renderCalendarPickerHtml(pickerState, { showConfirm = true, show
     <div class="wd-body">
       <div class="wd-calendar">
         <div class="wd-cal-head">
-          <button type="button" class="wd-nav" data-wd-nav="prev" aria-label="Previous month">&#8249;</button>
+          <button type="button" class="wd-nav" data-wd-nav="prev" aria-label="Previous month"${atMinMonth ? " disabled" : ""}>&#8249;</button>
           ${monthHeaderHtml}
           <button type="button" class="wd-nav" data-wd-nav="next" aria-label="Next month"${atCurrentMonth ? " disabled" : ""}>&#8250;</button>
         </div>
@@ -108,7 +111,7 @@ export function renderCalendarPickerHtml(pickerState, { showConfirm = true, show
 // change), so multiple instances never share state. Pass `showCancel: false`
 // when the picker is permanently visible inside a dialog that already has its
 // own close/cancel control (e.g. the "mark watched" date prompt).
-export function mountCalendarPicker(container, pickerState, { onConfirm, onCancel, showConfirm = true, showCancel = true, confirmLabel } = {}) {
+export function mountCalendarPicker(container, pickerState, { onConfirm, onCancel, showConfirm = true, showCancel = true, confirmLabel, minDate = null } = {}) {
   const syncTimeFromSelects = () => {
     const hourEl = container.querySelector("[data-wd-hour]");
     const minuteEl = container.querySelector("[data-wd-minute]");
@@ -118,7 +121,7 @@ export function mountCalendarPicker(container, pickerState, { onConfirm, onCance
   };
 
   const render = () => {
-    container.innerHTML = renderCalendarPickerHtml(pickerState, { showConfirm, showCancel, confirmLabel });
+    container.innerHTML = renderCalendarPickerHtml(pickerState, { showConfirm, showCancel, confirmLabel, minDate });
 
     const useBtn = container.querySelector(".wd-use");
     if (useBtn) {

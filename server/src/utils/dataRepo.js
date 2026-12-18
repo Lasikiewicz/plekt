@@ -10,7 +10,7 @@ import { getCachedTmdbDetails, getCachedTmdbExternalIdKind, getTmdbDetails, getT
 import { getCachedTvdbEpisodeKind } from "./tvdbGateway.js";
 import { annotateShowNumbering } from "./showSeasonTranslation.js"; import { annotateEpisodeOrder, assertOrderInsert } from "./episodeOrder.js";
 import { cachedNextAiringFor, readNextAiringCache } from "./nextAiringCache.js";
-import { buildWatchProvenance, normalizeProviderOverrides, normalizeWatchProvenance } from "./watchProvenance.js";
+import { buildWatchProvenance, normalizeProviderOverrides, normalizeWatchProvenance, withPlayedFlagMarker } from "./watchProvenance.js";
 import { recordWatchAuditEvent, recordWatchAuditEvents } from "./watchAudit.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
 import { episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolvedEpisodeTitleForRecord } from "./episodeTitleRepair.js";
@@ -33,6 +33,7 @@ import { yieldToEventLoop } from "./eventLoop.js";
 import { brandEnv } from "./brandEnv.js";
 import { historyCaches, selectTvPreviewRows } from "./historyCacheState.js";
 import { createPerUserState } from "./perUserState.js";
+import { isImportDayDate } from "./unknownWatchDate.js";
 
 // Initialize TV show progress cache on startup
 initShowProgressCache().catch((err) => {
@@ -644,7 +645,7 @@ export function mediaToWatchRecord(media, source = media?.source || "webhook") {
       sync_dispatch_json: media?.syncDispatchJson ?? media?.sync_dispatch_json,
       source_connection_id: media?.sourceConnectionId ?? media?.source_connection_id ?? media?.connectionId ?? media?.connection_id,
       source_server_id: media?.sourceServerId ?? media?.source_server_id ?? media?.serverId ?? media?.server_id,
-      watch_provenance: media?.watchProvenance || media?.watch_provenance || media?.provenance,
+      watch_provenance: withPlayedFlagMarker(media?.watchProvenance || media?.watch_provenance || media?.provenance, media), // Decision 30 flag marker
       event: media?.event,
       phase: media?.phase,
       itemId: media?.itemId || media?.item_id,
@@ -1835,12 +1836,14 @@ export async function batchInsertWatchRecords(records, {
   source = "trakt_import",
   telemetryForRecord = null,
   prefetch = true,
+  onProgress = null,
 } = {}) {
   assertRestoreWriteAllowed(source);
   let inserted = 0;
   let skipped = 0;
   const rejected = [];
   const toInsert = [];
+  const total = Array.isArray(records) ? records.length : 0;
 
   const config = await loadMediaConfig().catch(() => ({}));
   const tmdbApiKey = config.tmdb?.apiKey;
@@ -1871,6 +1874,9 @@ export async function batchInsertWatchRecords(records, {
         toInsert.push(outcome.normalized);
         inserted += 1;
       }
+    }
+    if (typeof onProgress === "function") {
+      onProgress({ done: Math.min(start + chunk.length, total), total });
     }
   }
 
@@ -3868,11 +3874,14 @@ export async function queryWatchHistoryPreview({ limit = 120 } = {}) {
   }
   // Reuse the full source cache when warm; a cold preview read selects only
   // identity, display, and trust fields, leaving dispatch payloads and retry state out.
-  const all = caches.historyCache.version === previewVersion
+  const source = caches.historyCache.version === previewVersion
     ? caches.historyCache.rows
     : timeCacheRebuild("dashboardPreviewSource", previewVersion, dataVersionTrigger(previewVersion), () => (
       selectDashboardPreviewHistoryStmt.all().map(rowToWatch)
     ));
+  // A date that is only the day the history was imported is not a play date, so those rows stay off the
+  // dashboard's Last Played until a real date is known.
+  const all = source.filter((row) => !isImportDayDate(row));
   // The build yields part-way, so share one build between concurrent callers
   // (the background warm-up and a dashboard request) instead of running two.
   const buildKey = `${previewVersion}|${safeLimit}`;
@@ -4585,6 +4594,89 @@ function rematchTitleAliasKey(value = "") {
   return canonicalShowTitleKey(String(value || "").replace(/\s*\([^)]*\)\s*$/, ""));
 }
 
+// Two different shows can share one name (Scrubs 2001 and 2026, Kin, The Bay). Each carries its own
+// provider ids, and both can have a season 1 episode 1. Fix Match is a repair for one show, so it must
+// never sweep a same-named show along with it.
+function rowIdentityTokens(row = {}) {
+  return ["tvdb", "tmdb", "imdb"]
+    .map((kind) => [kind, cleanString(row[`${kind}_id`])])
+    .filter(([, value]) => value)
+    .map(([kind, value]) => `${kind}:${value}`);
+}
+
+export function clusterRowsByIdentity(rows = []) {
+  const parent = rows.map((_, index) => index);
+  const find = (index) => {
+    let at = index;
+    while (parent[at] !== at) { parent[at] = parent[parent[at]]; at = parent[at]; }
+    return at;
+  };
+  const owner = new Map();
+  rows.forEach((row, index) => {
+    for (const token of rowIdentityTokens(row)) {
+      if (owner.has(token)) parent[find(index)] = find(owner.get(token));
+      else owner.set(token, index);
+    }
+  });
+  const clusters = new Map();
+  rows.forEach((row, index) => {
+    if (!rowIdentityTokens(row).length) return;
+    const root = find(index);
+    if (!clusters.has(root)) clusters.set(root, []);
+    clusters.get(root).push(row);
+  });
+  return [...clusters.values()];
+}
+
+const episodeCoordinateKeys = (rows) => new Set(rows.map((row) => `${row.season ?? ""}:${row.episode ?? ""}`));
+const sharesCoordinate = (a, b) => [...a].some((key) => b.has(key));
+
+// The rows Fix Match may touch. Same-named shows that have different provider ids AND cover the same
+// episode numbers are different shows (one show has one S01E01); they are left alone. Per-episode wrong
+// ids never overlap, so a real repair of one show still reaches every episode.
+export function scopeRematchRowsToAnchorShow(rows = [], anchor = null) {
+  const identified = clusterRowsByIdentity(rows);
+  if (identified.length < 2) return { rows, leftAlone: [], error: "" };
+  const anchorCluster = anchor ? identified.find((cluster) => cluster.some((row) => row.id === anchor.id)) : null;
+  const anchorCoordinates = anchorCluster ? episodeCoordinateKeys(anchorCluster) : new Set();
+  const excluded = anchorCluster
+    ? identified.filter((cluster) => cluster !== anchorCluster && sharesCoordinate(anchorCoordinates, episodeCoordinateKeys(cluster)))
+    : identified.filter((cluster, index) => identified.some((other, otherIndex) => otherIndex !== index && sharesCoordinate(episodeCoordinateKeys(cluster), episodeCoordinateKeys(other))));
+  if (!excluded.length) return { rows, leftAlone: [], error: "" };
+  if (!anchorCluster) {
+    return { rows: [], leftAlone: [], error: "Plekt holds more than one show with this name. Open Fix Match from one of that show's own episodes." };
+  }
+  const excludedCoordinates = episodeCoordinateKeys(excluded.flat());
+  const kept = identified.filter((cluster) => cluster === anchorCluster
+    || (!excluded.includes(cluster) && !sharesCoordinate(excludedCoordinates, episodeCoordinateKeys(cluster)))).flat();
+  const keptIds = new Set(kept.map((row) => row.id));
+  return { rows: kept, leftAlone: rows.filter((row) => !keptIds.has(row.id)), excluded: excluded.flat(), error: "" };
+}
+
+// "Never watched" on one of two same-named shows. The scope is the anchor's own show only: its identity
+// cluster (rows that share a TVDB, TMDB or IMDb id, directly or through another row). Rows with no ids and
+// every other cluster are never included, and the request is refused unless a same-named show with different
+// ids repeats this show's episode numbers (a genuine twin). Unwatched markers are not watches, so they are
+// ignored everywhere here.
+export function neverWatchedScopeForAnchor(id = "") {
+  const anchor = id ? selectByIdStmt.get(String(id)) : null;
+  if (!anchor) return { ok: false, error: "Watch record not found" };
+  if (normalizeMediaType(anchor.media_type) !== "episode") return { ok: false, error: "Never watched is only offered for TV shows." };
+  const title = cleanString(anchor.show_title || showTitleFrom(anchor.title));
+  if (!title) return { ok: false, error: "This watch has no show title." };
+  const showKey = canonicalTitleKey(showTitleFrom(title));
+  const isWatch = (row) => !["unwatched", "unplayed"].includes(String(row.sync_action || "watched").toLowerCase());
+  if (!isWatch(anchor)) return { ok: false, error: `This ${title} watch has already been removed.` };
+  const sameName = selectAllEpisodesStmt.all().filter((row) => isWatch(row) && canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey);
+  const clusters = clusterRowsByIdentity(sameName);
+  const own = clusters.find((cluster) => cluster.some((row) => String(row.id) === String(anchor.id)));
+  if (!own) return { ok: false, error: `This ${title} watch has no ID of its own, so Plekt cannot tell which show it belongs to.` };
+  const ownCoordinates = episodeCoordinateKeys(own);
+  const twins = clusters.filter((cluster) => cluster !== own && sharesCoordinate(ownCoordinates, episodeCoordinateKeys(cluster)));
+  if (!twins.length) return { ok: false, error: `Plekt does not hold a second show called ${title} with the same episode numbers, so this is not a twin show.` };
+  return { ok: true, title, anchor, rows: own, twins };
+}
+
 export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId = "", newShowTitle = "", posterUrl = "" } = {}) {
   const cleanTvdbId = cleanString(tvdbId);
   if (!cleanTvdbId) return { ok: false, error: "tvdb_id is required" };
@@ -4618,12 +4710,21 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   // episode of the show in one pass.
   const showKey = canonicalTitleKey(showTitleFrom(resolvedTitle));
   const allEpisodeRows = selectAllEpisodesStmt.all();
-  const exactRows = allEpisodeRows.filter((row) => (
+  const allExactRows = allEpisodeRows.filter((row) => (
     canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
   ));
+  const scope = scopeRematchRowsToAnchorShow(allExactRows, anchor);
+  if (scope.error) return { ok: false, error: scope.error };
+  const exactRows = scope.rows;
+  const scoped = scope.leftAlone.length > 0;
+  // Pointing this show at an id a same-named show already uses would merge the two. Merge shows is the
+  // deliberate tool for that.
+  if (scoped && scope.excluded.some((row) => cleanString(row.tvdb_id) === cleanTvdbId)) {
+    return { ok: false, error: `Plekt already holds a different show called ${resolvedTitle} with that ID. Use Merge shows if they are the same show.` };
+  }
   const targetCoordinates = new Set(exactRows.map((row) => `${row.season ?? ""}:${row.episode ?? ""}`));
   const selectedTitle = cleanNewShowTitle || resolvedTitle;
-  const aliasRows = cleanNewShowTitle && rematchTitleAliasKey(resolvedTitle) === rematchTitleAliasKey(selectedTitle)
+  const aliasRows = !scoped && cleanNewShowTitle && rematchTitleAliasKey(resolvedTitle) === rematchTitleAliasKey(selectedTitle)
     ? allEpisodeRows.filter((row) => {
       if (exactRows.includes(row)) return false;
       if (cleanString(row.imdb_id) || cleanString(row.tmdb_id) || cleanString(row.tvdb_id)) return false;
@@ -4646,7 +4747,8 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   // wouldn't be caught by oldTmdbIds above - drop it too or queryShowDetail's
   // cachedShowTmdbId() keeps serving it as the "cached" candidate.
   const cachedProgressTmdbId = cleanString(getCachedShowProgress(showKey)?.tmdb_id);
-  if (cachedProgressTmdbId) oldTmdbIds.add(cachedProgressTmdbId);
+  // With same-named shows present, the title's cached entry may belong to the one left alone.
+  if (cachedProgressTmdbId && (!scoped || oldTmdbIds.has(cachedProgressTmdbId))) oldTmdbIds.add(cachedProgressTmdbId);
   const mediaKeys = new Set(rows.map((row) => cleanString(row.media_key)).filter(Boolean));
   // A restore can leave a watched playstate row without a corresponding
   // watch-history row (for example, when the failed projection retained only
@@ -4655,6 +4757,8 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   // Match repairs the history while the stale target identity remains behind.
   const orphanPlaystateRows = db.prepare("SELECT * FROM playstate WHERE media_type = 'episode'").all().filter((playstate) => {
     if (canonicalShowTitleKey(showTitleFrom(playstate.title || "")) !== showKey) return false;
+    // A title-only playstate row could belong to either same-named show; only move one that names this one.
+    if (scoped && !rows.some((row) => cleanString(row.tvdb_id) && cleanString(row.tvdb_id) === cleanString(playstate.tvdb_id))) return false;
     const titleCoordinates = episodeCoordinatesFromTitle(playstate.title || "");
     const season = playstate.season ?? titleCoordinates.season;
     const episode = playstate.episode ?? titleCoordinates.episode;
@@ -4786,6 +4890,7 @@ export async function rematchShowWatchRecords({ id = "", showTitle = "", tvdbId 
   return {
     ok: true,
     updatedRows: rows.length,
+    leftAloneRows: scope.leftAlone.length,
     showTitle: renameTo || resolvedTitle,
     previousShowTitle: resolvedTitle,
     renamed: Boolean(renameTo || aliasRows.some((row) => cleanNewShowTitle && canonicalTitleKey(row.show_title || row.title) !== canonicalTitleKey(cleanNewShowTitle))),
@@ -6058,10 +6163,6 @@ export async function deletePosterCacheByMediaKey(mediaKey) {
 
 export async function countWatchHistoryRows() {
   return db.prepare("SELECT COUNT(*) AS c FROM watch_history").get().c || 0;
-}
-
-export function countWatchHistoryRowsBySource(source) {
-  return db.prepare("SELECT COUNT(*) AS c FROM watch_history WHERE source = ?").get(String(source || "")).c || 0;
 }
 
 // A stable, monotonically-shrinking backlog figure for a large Trakt import's

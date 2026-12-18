@@ -1,4 +1,5 @@
 import dns from "node:dns/promises";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -12,6 +13,12 @@ import { brandEnv } from "./brandEnv.js";
 const DEFAULT_FETCH_TIMEOUT_MS = 10_000;
 const MAX_FETCH_TIMEOUT_MS = 120_000;
 const MAX_OUTBOUND_REDIRECTS = 5;
+const outboundRequestGuard = new AsyncLocalStorage();
+
+export function withOutboundRequestGuard(shouldDefer, work) {
+  return outboundRequestGuard.run(shouldDefer, work);
+}
+
 const OUTBOUND_POLICY_CODES = Object.freeze({
   INVALID_URL: "OUTBOUND_INVALID_URL",
   UNSUPPORTED_SCHEME: "OUTBOUND_UNSUPPORTED_SCHEME",
@@ -326,6 +333,11 @@ async function fetchFollowingSafeRedirects(url, options) {
     let response;
     try {
       const requestOptions = pinnedDispatcher ? { ...currentOptions, dispatcher: pinnedDispatcher } : currentOptions;
+      // Recheck after waiting for a slot and resolving DNS, including on retries
+      // and redirects. Requests already sent keep their ordinary response path.
+      if (outboundRequestGuard.getStore()?.()) {
+        throw new Error("The outbound request is no longer authorized.");
+      }
       response = await fetch(currentUrl, requestOptions);
     } finally {
       if (pinnedDispatcher) pinnedDispatcher.close().catch(() => null);

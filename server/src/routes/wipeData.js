@@ -11,6 +11,7 @@ import { resetAdminAccount } from "../appConfig.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR } from "../paths.js";
 import { ownsArtworkFiles } from "../utils/userContext.js";
 import { clearSharedProviderCaches, isSharedProviderCacheTable } from "../utils/sharedMetadataStore.js";
+import { fenceRewatchOutboundWork, rewatchWipeRevisionMatches, rewatchWipeSummary } from "../utils/rewatchState.js";
 
 // ---------------------------------------------------------------------------
 // Wipe data (Settings -> Tools -> Wipe Data)
@@ -54,6 +55,10 @@ const WIPE_SCOPES = {
       "up_next_provider_feed_state",
       "up_next_manual_shows",
       "dropped_titles",
+      // Targets before episodes before runs (foreign keys).
+      "rewatch_targets",
+      "rewatch_episodes",
+      "rewatch_runs",
     ],
   },
   watchlist: {
@@ -152,6 +157,9 @@ WIPE_SCOPES.factory = {
     "up_next_manual_shows",
     "up_next_library_items",
     "dropped_titles",
+    "rewatch_targets",
+    "rewatch_episodes",
+    "rewatch_runs",
   ],
 };
 
@@ -170,7 +178,10 @@ function wipeScopeCounts(scope) {
     counts[table] = row.c;
     total += row.c;
   }
-  return { scope, label: def.label, tables: counts, total };
+  // Decision 9: history, all and factory wipes carry the rewatch state they
+  // would discard and a revision the wipe request must echo back.
+  const rewatch = rewatchWipeSummary(scope);
+  return { scope, label: def.label, tables: counts, total, ...(rewatch ? { rewatch } : {}) };
 }
 
 // Deletes every cached image file on disk - the same three directories
@@ -223,13 +234,26 @@ export async function handleWipeData(req, res) {
 
     const canWipeShared = ownsArtworkFiles();
     const before = wipeScopeCounts(scope);
-    db.transaction(() => {
+    // The revision check runs under the same write lock as the deletion, so a
+    // rewatch started, stopped or replaced after the preview is never wiped
+    // unseen. Fencing and clearing stay local: nothing is sent to any server.
+    const stale = db.transaction(() => {
+      if (!rewatchWipeRevisionMatches(scope, body?.rewatchRevision)) return true;
+      if (def.tables.includes("rewatch_runs")) fenceRewatchOutboundWork();
       for (const table of def.tables) {
         if (isSharedProviderCacheTable(table)) continue;
         db.prepare(`DELETE FROM ${table}`).run();
       }
       if (def.tables.includes("watch_history")) db.prepare("DELETE FROM settings WHERE id='initial-outward-sync'").run();
-    })();
+      return false;
+    }).immediate();
+    if (stale) {
+      return sendJson(res, {
+        error: "Rewatch progress changed since this wipe was previewed. Review the new preview and confirm again.",
+        code: "REWATCH_PREVIEW_STALE",
+        preview: wipeScopeCounts(scope),
+      }, 409, { "Cache-Control": "no-store" });
+    }
     if (canWipeShared && def.tables.some((table) => isSharedProviderCacheTable(table))) {
       clearSharedProviderCaches();
     }

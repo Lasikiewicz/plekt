@@ -12,6 +12,7 @@ import {
   platformSourceValues,
   platformIconUrl,
   platformIconMarkup,
+  serviceIconMarkup,
   sourceBadgeHtml,
   platformName,
   showName,
@@ -23,6 +24,12 @@ import {
 test("frontend escaping utilities encode markup and attribute delimiters", () => {
   assert.equal(escapeHtml(`<a title="Tom & Jerry's">`), "&lt;a title=&quot;Tom &amp; Jerry&#39;s&quot;&gt;");
   assert.equal(escapeAttribute("value` onclick='x'"), "value&#96; onclick=&#39;x&#39;");
+});
+
+test("service icons cover OMDb via the IMDb artwork", () => {
+  assert.match(serviceIconMarkup("omdb"), /\/icons\/imdb\.svg/);
+  assert.match(serviceIconMarkup("tmdb"), /\/icons\/tmdb\.svg/);
+  assert.equal(serviceIconMarkup("unknown-service"), "");
 });
 
 test("frontend playback formatting clamps progress and renders clocks", () => {

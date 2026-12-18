@@ -7,6 +7,8 @@ import { defaultTrackerOps, makeHeld, settleTrackerTelemetry } from "./syncWizar
 import { idMismatchCauseCounts, idMismatchCounts, isIdMismatch, plektRecordIndex, summarizeCouldntMatch, unresolvedSample } from "./syncWizardUnresolved.js";
 import { reconciliationRecordsFromSnapshot } from "./reconciliationSnapshot.js";
 import { cachedReleaseDateOf, fetchMissingSeasons, missingSeasonsFor } from "./syncWizardReleaseDates.js";
+import { createBackgroundPacer } from "./eventLoop.js";
+import { unknownWatchDatePolicy } from "./unknownWatchDate.js";
 
 // Trackers stage (after push out): add the plays Trakt and Simkl are missing, never anything else.
 //
@@ -31,7 +33,7 @@ const sameAccount = (connection, payload) => connection && connection.status ===
 export function createTrackerHandlers(deps = {}) {
   const d = {
     ops: defaultTrackerOps, sleep: undefined, log: () => {}, now: Date.now, assertLease: assertWizardLease, loadRun: getWizardRun,
-    batchSize: TRACKER_BATCH_SIZE, readCacheMs: TRACKER_READ_CACHE_MS, readOptions: {}, fetchMissingSeasons, ...deps,
+    batchSize: TRACKER_BATCH_SIZE, readCacheMs: TRACKER_READ_CACHE_MS, readOptions: {}, fetchMissingSeasons, unknownWatchDate: unknownWatchDatePolicy, ...deps,
   };
   const readOptions = () => ({ sleep: d.sleep, log: d.log, ...d.readOptions });
 
@@ -181,7 +183,7 @@ export function createTrackerHandlers(deps = {}) {
       const groupsSeen = [];
       plektWatchedItems(snapshot, { releaseDateOf: (group) => { groupsSeen.push(group); return ""; } });
       const airDates = await d.fetchMissingSeasons(missingSeasonsFor(groupsSeen));
-      const plektAll = plektWatchedItems(snapshot, { releaseDateOf: cachedReleaseDateOf });
+      const plektAll = plektWatchedItems(snapshot, { releaseDateOf: cachedReleaseDateOf, unknownDate: d.unknownWatchDate() });
       const ctx = {};
       const trackers = [];
       const excluded = [];
@@ -214,10 +216,16 @@ export function createTrackerHandlers(deps = {}) {
             diff.chunks = Array.from({ length: Math.ceil(diff.missing.length / d.batchSize) }, (_, index) => diff.missing.slice(index * d.batchSize, (index + 1) * d.batchSize));
           }
         }
-        for (const item of diff.missing) actions.push({
-          key: `tracker:${provider}:${item.key}`, connectionId: connection.id || provider, kind: "push_tracker_watched",
-          payload: { provider, trackerConnectionId: connection.id, accountId: connection.remoteUserId || "", item: { ...item, plektToken: wizardItemStateToken(mediaOf(item)) } },
-        });
+        // One history lookup per planned item: thousands of them would hold the server for seconds at a time and
+        // freeze every page request, so the loop works in short bursts and rests in between.
+        const pace = createBackgroundPacer();
+        for (const item of diff.missing) {
+          await pace();
+          actions.push({
+            key: `tracker:${provider}:${item.key}`, connectionId: connection.id || provider, kind: "push_tracker_watched",
+            payload: { provider, trackerConnectionId: connection.id, accountId: connection.remoteUserId || "", item: { ...item, plektToken: wizardItemStateToken(mediaOf(item)) } },
+          });
+        }
         unresolved.push(...diff.unresolved.map((entry) => ({ ...entry, provider })));
         trackers.push({
           provider, label: LABEL[provider], connectionId: connection.id || provider, account: connection.remoteUsername || "",

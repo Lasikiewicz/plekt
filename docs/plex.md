@@ -22,12 +22,14 @@ What syncs with Plex, in which direction and how you sign in, is in the
 | `server/src/scheduled.js` | `syncRecentlyResumableFromPlex` - catch-up polling and Up Next source-ledger refresh |
 | `server/src/utils/unwatchedStatusPoll.js` | `checkPlexUnwatchedStatus` - fallback unwatched poll |
 | `server/src/utils/liveSessions.js` | Polls `/status/sessions` per owned `connectionId` and merges WS sessions for Now Playing |
-| `public/modules/help-content.js` | `plexCredentialGuide()` - in-app credential guide |
+| `public/modules/help-content.js` | `plexAccountGuide()`, `plexLibraryPickerGuide()`, `plexCredentialGuide()` - in-app setup guides |
 | `public/modules/server-plugin-webhook.js` | The Plex card's one-line **Notifications** box (first in the editor): no webhook setup required, and the "Refresh library metadata periodically" warning |
 
 ## Configuration
 
-Settings → Media Servers → Plex uses **Connect Plex account** by default. Plekt opens
+Settings → Media Servers → Plex uses **Connect Plex account** by default. The side guide
+covers that account path; opening Optional manual credential setup swaps it to the URL/token
+steps. Plekt opens
 Plex authorization with a strong PIN bound to Plekt's locally generated device key,
 verifies the signed-in account, discovers all accessible owned and friend-shared servers
 via `plex.tv/api/v2/resources` (including each shared server's per-server `accessToken`),

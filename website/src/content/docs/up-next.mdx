@@ -21,10 +21,13 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
 Up Next is the [Dashboard](/docs/dashboard/)'s continuation rail. It combines actionable resume
-records for movies and episodes with released **next up** episodes from tracked shows. Resume
-progress lives here; it is not a separate history rail.
+records for movies and episodes with released **next up** episodes from tracked shows.
+
+Resume progress lives here; it is not a separate history rail.
 
 ## Works on
 
@@ -36,12 +39,18 @@ progress lives here; it is not a separate history rail.
 | Silo | Continue Watching (Silo calculates it) | Plekt clears the resume position on Silo. | Silo orders and filters its own rail, so Plekt does not reorder or hide items there. Order differences are reported in the sync tooltip. |
 | Trakt, Simkl | Not applicable | Not applicable | They are not part of the queue. |
 
+<DocsCallout>
+
 **Why it differs.** These rails are calculated by each app, so Plekt cannot hand an app an
 arbitrary item. For a ready episode it restamps the episode watched just before it, and the app
-works out the rest. Jellyfin's Next Up is a read-only feed with no per-item removal, which is why a
-removed or dropped title can linger there. By default (outside Mirror mode), the push only adds in
-every app, so it never hides something that is missing from Plekt's queue. Enabling optional Mirror
+works out the rest.
+
+Jellyfin's Next Up is a read-only feed with no per-item removal, which is why a removed or
+dropped title can linger there. By default (outside Mirror mode), the push only adds in every
+app, so it never hides something that is missing from Plekt's queue. Enabling optional Mirror
 mode for Plex or Emby also hides dismissed, dropped, finished, and superseded items there.
+
+</DocsCallout>
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-up-next-dark.png"
@@ -65,6 +74,8 @@ mode for Plex or Emby also hides dismissed, dropped, finished, and superseded it
 - When your latest play is behind the furthest episode you have watched, the episode after it gets
   its own card beside the show's ordinary next episode. See [Rewatch tracking](/docs/rewatch-tracking/).
 
+### What a card shows
+
 Each card shows the episode name, its season and episode code, icon-only **App Used** (or **Apps
 Used**) badges with the app name in a tooltip, and **Watch now** links that open a matching item
 in Plex, Emby, Jellyfin, or Silo when a connected server can provide one. A cached local
@@ -87,7 +98,9 @@ rebuilds, and pages stay responsive while tracker polls, cache warm-ups, and reb
 Use a card's **More options** menu for **Mark watched**, **Rate**, **Add to watch list** (or
 **Remove from watchlist**), **Add to playlist**, **Up Next options** (episodes), **Clear
 progress** (when resume exists), **Remove from up next**, and **Drop** / **Un-drop** (episodes
-only). **Mark watched** commits locally first and then goes out through the normal sync path.
+only).
+
+**Mark watched** commits locally first and then goes out through the normal sync path.
 
 ## What each app receives
 
@@ -95,48 +108,72 @@ When **Sync Up Next to media apps** is on in
 [Settings → Sync → Sync tuning](/docs/settings/sync/#sync-tuning) (it is by default), Plekt queues
 one background push whenever the queue changes, even with the Dashboard closed. Queue builds
 and pushes respect your [monitored library selection](/docs/settings/media-servers/#monitored-libraries)
-for each server, and optional Mirror mode ordering and per-show Up Next overrides let you tune
-how each show appears. Use the sync icon button beside **Up Next** for an immediate push.
+for each server. Optional Mirror mode ordering and per-show Up Next overrides let you tune how
+each show appears.
+
+Use the sync icon button beside **Up Next** for an immediate push.
 
 The Dashboard's [Now Playing and Up Next options cog](/docs/dashboard/#now-playing-panel-options)
 controls the same saved setting.
 
-The [Works on](#works-on) table shows the rail each app uses. For a ready episode, Plekt checks that it is unwatched, released, and follows a fully watched run.
-It then refreshes the app's calculated rail from the watched episode just before it. Genuine
-part-watches in an app are never overwritten.
+### How a ready episode is pushed
+
+The [Works on](#works-on) table shows the rail each app uses. For a ready episode, Plekt checks
+that it is unwatched, released, and follows a fully watched run. It then refreshes the app's
+calculated rail from the watched episode just before it. Genuine part-watches in an app are never
+overwritten.
 
 After each write, Plekt reads the app's rail back and checks it independently. The sync tooltip
 reports episode membership and display order separately, with an outcome for each check such as
 **Matched**, **Corrected**, **Unsupported**, or **Unverified**. A refresh that could not be read
 back is reported as unverified rather than assumed to have worked.
 
+### Only adds by default
+
 By default (outside Mirror mode), the push only adds. An item that an app lists but Plekt's queue
-does not is left in place and reported as an app-only item. An item leaves an app's rail only when
-you clear its progress or remove it in Plekt, so stale entries you never touched can stay on a rail
-until the app drops them or you remove them. Enabling optional Mirror mode for Plex or Emby also
-hides dismissed, dropped, finished, and superseded items there. To take a whole show out of the
-queue everywhere, use [Drop](/docs/drop-titles/).
+does not is left in place and reported as an app-only item.
+
+An item leaves an app's rail only when you clear its progress or remove it in Plekt. Stale entries
+you never touched can stay on a rail until the app drops them or you remove them.
+
+Enabling optional Mirror mode for Plex or Emby also hides dismissed, dropped, finished, and
+superseded items there. To take a whole show out of the queue everywhere, use [Drop](/docs/drop-titles/).
 
 When an app echoes Plekt's own push back, the automatic push does not send the same queue to your
 providers a second time.
 
+### When an app does not answer
+
+<DocsCallout tone="if-wrong">
+
 If an app does not answer, Plekt skips it, keeps its last good observation, and queues a new push
-as soon as it answers again. Turning the setting off leaves those app lists unchanged while Plekt's
-own Up Next stays available.
+as soon as it answers again.
+
+Turning the setting off leaves those app lists unchanged while Plekt's own Up Next stays available.
+
+</DocsCallout>
 
 ## Remove and restore
 
 **Remove from up next** hides the card at once, clears its local resume progress, marks it
-unwatched, and records the removal on the server, so it applies on every device. For a show set
-to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Plekt first checks that
-it can identify the episode in every place the change must reach, and refuses rather than
-changing the wrong one. When a show has
-two cards because of a rewatch, Plekt asks whether to hide only that card's season or the whole show.
+unwatched, and records the removal on the server, so it applies on every device.
 
-When items are removed, the count button beside the **Up Next** heading opens **Dismissed Up
-Next**. Choose **Add back** for one item or **Add all back** to restore cards. Plekt then pushes the
-restored queue to the connected apps. A removal is a "not now" choice, not a permanent delete: the
-item can return after newer genuine playback progress is recorded.
+For a show set to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), Plekt first
+checks that it can identify the episode in every place the change must reach, and refuses rather
+than changing the wrong one. When a show has two cards because of a rewatch, Plekt asks whether to
+hide only that card's season or the whole show.
+
+### Restore a removed card
+
+When items are removed, the count button beside the **Up Next** heading opens **Dismissed Up Next**.
+
+<DocsSteps>
+
+1. Select the count button beside the **Up Next** heading.
+2. In **Dismissed Up Next**, choose **Add back** for one item, or **Add all back** to restore every card.
+3. Plekt pushes the restored queue to the connected apps.
+
+</DocsSteps>
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-up-next-dismissed-dark.png"
@@ -145,7 +182,21 @@ item can return after newer genuine playback progress is recorded.
   caption="Dismissed Up Next keeps the cross-device removal state visible and makes restoration explicit."
 />
 
+<DocsCallout>
+
+A removal is a "not now" choice, not a permanent delete. The item can return after newer genuine
+playback progress is recorded.
+
+</DocsCallout>
+
+## Resume thresholds
+
 Resume progress appears while it has not crossed the watched threshold. The threshold and the
-minimum resume position are set in
-[Sync tuning](/docs/settings/sync/#sync-tuning). For a wrong percentage, follow
+minimum resume position are set in [Sync tuning](/docs/settings/sync/#sync-tuning).
+
+<DocsCallout tone="if-wrong">
+
+For a wrong percentage, follow
 [Up Next resume progress is missing or wrong](/docs/troubleshooting/#up-next-resume-progress-is-missing-or-wrong).
+
+</DocsCallout>

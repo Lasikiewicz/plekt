@@ -1,0 +1,19 @@
+---
+// Tinted note, warning or "if this goes wrong" box for docs articles.
+// Usage in MDX: <DocsCallout tone="warning"> followed by markdown, then </DocsCallout>.
+// tone: "note" (default) | "warning" | "if-wrong"
+const { tone = "note", title } = Astro.props;
+const labels: Record<string, string> = {
+  note: "Note",
+  warning: "Warning",
+  "if-wrong": "If this goes wrong",
+};
+const label = title ?? labels[tone] ?? labels.note;
+---
+
+<aside class="docs-callout" data-tone={tone}>
+  <p class="docs-callout-title">{label}</p>
+  <div class="docs-callout-body">
+    <slot />
+  </div>
+</aside>

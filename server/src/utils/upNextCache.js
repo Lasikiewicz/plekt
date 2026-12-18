@@ -6,6 +6,7 @@ import { getUpNextFeedSourceVersion, listUpNextProviderFeedStates } from "./upNe
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
 import { publicUpNextItems } from "./upNextService.js";
 import { sortUpNextItems } from "./upNextIdentity.js";
+import { markActiveRewatchRows } from "./recentWatchedRewatch.js";
 
 // Bump when the projection's episode-order rules change so a persisted queue
 // built by the previous rule cannot keep showing a later-season episode.
@@ -332,7 +333,7 @@ export async function refreshUpNextAfterMutation(mediaConfig, reason) {
 
 function publicSnapshot(cache, stale = false, sourceStatus = cache.sourceStatus) {
   return {
-    items: cache.items,
+    items: markActiveRewatchRows(cache.items),
     builtAt: cache.builtAt,
     historyVersion: cache.historyVersion,
     upNextVersion: cache.upNextVersion,

@@ -1,16 +1,16 @@
-import { state } from "./state.js?v=2.6.0.0.0"; import { renderEpisodeOrderConflictGroup } from "./episode-order-conflict.js?v=2.6.0.0.0"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.6.0.0.0"; import { state as appState } from "./state.js?v=2.6.0.0.0";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.6.0.0.0";
-import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.6.0.0.0";
-import { animateReviewCardOut, cancelReviewCardExit } from "./review-card-exit.js?v=2.6.0.0.0"; import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.1"; import { renderEpisodeOrderConflictGroup } from "./episode-order-conflict.js?v=2.6.0.0.1"; import { serverSourceBadgeHtml } from "./server-source-badge.js?v=2.6.0.0.1"; import { state as appState } from "./state.js?v=2.6.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.6.0.0.1";
+import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.6.0.0.1";
+import { animateReviewCardOut, cancelReviewCardExit } from "./review-card-exit.js?v=2.6.0.0.1"; import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.0.1";
 import {
   clearBulkReviewSelection, executeBulkSelectionAction,
   getInlineReviewDecisionItem, handleBulkSelectionChange, handleBulkSelectionClick,
   pruneBulkReviewSelection, renderBulkReviewBar, renderInlineReviewDecisionBarHtml,
   reviewSelectCheckboxHtml, runSequentialReviewBatch, syncIndeterminateCheckboxes,
   syncInlineReviewItems, triggerBulkSelectionWorkflow, validateInlineDecision,
-} from "./manual-watch-review-bulk.js?v=2.6.0.0.0";
-import { renderManualWatchReviewDecisionBanner } from "./library-monitoring.js?v=2.6.0.0.0";
+} from "./manual-watch-review-bulk.js?v=2.6.0.0.1";
+import { renderManualWatchReviewDecisionBanner } from "./library-monitoring.js?v=2.6.0.0.1";
 
 let _cb = {};
 let _openConfirmDialog = async () => false;
@@ -814,7 +814,7 @@ function renderSourceMismatchCard(review) {
   return `
     <article class="manual-watch-review-card source-mismatch-review-card" data-manual-watch-review-id="${escapeAttribute(review.id)}">
       <div class="manual-watch-review-main">
-        <div class="manual-watch-review-heading"><div><h3>${escapeHtml(reviewShowTitle(review))}</h3><p class="manual-watch-review-episode">${escapeHtml(reviewEpisodeCode(review))} · ${escapeHtml(reviewEpisodeTitle(review))}</p></div><span class="status-pill status-warning">Fix Match Issue</span></div>
+        <div class="manual-watch-review-heading"><div><h3>${escapeHtml(reviewShowTitle(review))}</h3><p class="manual-watch-review-episode">${escapeHtml(reviewEpisodeCode(review))} · ${escapeHtml(reviewEpisodeTitle(review))}</p></div><span class="card-status-text is-warning">Fix Match Issue</span></div>
         <p class="manual-watch-review-copy">Incoming episode numbering differs from the stored episode. ${escapeHtml(otherSource)} matches the incoming episode.</p>
         <div class="manual-watch-review-meta"><span>Stored: S${String(stored.season ?? "?").padStart(2, "0")}E${String(stored.episode ?? "?").padStart(2, "0")}</span><span>Incoming: S${String(incoming.season ?? "?").padStart(2, "0")}E${String(incoming.episode ?? "?").padStart(2, "0")}</span></div>
         <div class="manual-watch-review-actions"><a class="button-primary" href="${escapeAttribute(href)}" data-manual-watch-review-link="${escapeAttribute(href)}">Fix Match</a>${review.decision_blocked ? '<button class="button-danger" type="button" data-manual-watch-review-action="remove">Remove review</button>' : '<button class="button-danger" type="button" data-manual-watch-review-action="dismiss">Dismiss</button>'}</div>
@@ -842,7 +842,7 @@ function renderReviewEpisodeContext(review) {
     ["after", context.after],
   ];
   return items.map(([direction, episode]) => `
-    <span class="status-pill ${episode?.watched ? "status-success" : "status-muted"}">${escapeHtml(manualWatchReviewNearbyLabel(direction, episode))}</span>
+    <span class="card-status-text ${episode?.watched ? "is-success" : "is-muted"}">${escapeHtml(manualWatchReviewNearbyLabel(direction, episode))}</span>
   `).join("");
 }
 

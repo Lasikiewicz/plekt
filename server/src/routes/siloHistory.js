@@ -197,6 +197,18 @@ async function runPreviewJob(job, { config, connection, selectedLibraryIds, deps
   }
 }
 
+function defaultDeps(overrides = {}) {
+  return {
+    loadMediaConfig: overrides.loadMediaConfig || defaultLoadMediaConfig,
+    createWatchHistoryBackup: overrides.createWatchHistoryBackup || defaultCreateWatchHistoryBackup,
+    fetchSiloProfileExport: overrides.fetchSiloProfileExport || defaultFetchSiloProfileExport,
+    fetchSiloCatalogItems: overrides.fetchSiloCatalogItems || defaultFetchSiloCatalogItems,
+    prepareSiloHistoryImport: overrides.prepareSiloHistoryImport || defaultPrepareSiloHistoryImport,
+    commitSiloHistoryImport: overrides.commitSiloHistoryImport || defaultCommitSiloHistoryImport,
+    fetchImpl: overrides.fetchImpl || null,
+  };
+}
+
 function startPreviewJob(jobs, { config, connection, selectedLibraryIds, binding, deps }) {
   pruneExpiredJobs(jobs);
   const runningForConnection = [...jobs.values()].find(
@@ -251,19 +263,138 @@ function resolveAction(req, explicitAction = "") {
   return pathname.replace(/^\/api\/silo\/history\/?/i, "").replace(/^\/+|\/+$/g, "");
 }
 
+// Setup auto-import: run the preview to completion, then either auto-commit
+// clean history or leave the job for the review modal.
+export async function beginSiloSetupPreview(connectionId, { onProgress = null, ...overrides } = {}) {
+  const deps = defaultDeps(overrides);
+  const jobs = previewJobsByUser();
+  const config = await deps.loadMediaConfig();
+  const connection = resolveActiveSiloConnection(config, connectionId);
+  if (!connection) {
+    const error = new Error("Active Silo connection not found.");
+    error.status = 404;
+    error.code = "SILO_CONNECTION_NOT_FOUND";
+    throw error;
+  }
+  const selectedLibraryIds = resolveSelectedLibraryIds(config, connection.connectionId);
+  const binding = buildSiloPreviewBinding(connection, selectedLibraryIds);
+  const job = startPreviewJob(jobs, { config, connection, selectedLibraryIds, binding, deps });
+  const startedAt = Date.now();
+  const report = () => {
+    if (typeof onProgress !== "function") return;
+    const completed = Number(job.progress?.completed) || 0;
+    const total = Number(job.progress?.total) || 3;
+    onProgress({
+      phase: job.phase || "starting",
+      message: job.message || "Starting Silo watch history preview…",
+      done: completed,
+      total,
+      percent: Number(job.progress?.percent) || 0,
+      startedAt,
+    });
+  };
+  report();
+  const progressTimer = setInterval(report, 750);
+  try {
+    await job.promise;
+  } finally {
+    clearInterval(progressTimer);
+    report();
+  }
+  if (job.status === "cancelled") {
+    const error = new Error("Silo preview was cancelled.");
+    error.status = 409;
+    error.code = "SILO_PREVIEW_CANCELLED";
+    throw error;
+  }
+  if (job.status === "failed") {
+    const error = new Error(job.error || "Silo watch history preview failed.");
+    error.status = 502;
+    error.code = job.errorCode || "SILO_HISTORY_ERROR";
+    error.retryable = job.retryable;
+    throw error;
+  }
+  return {
+    jobId: job.id,
+    summary: job.summary,
+    reviewItems: job.reviewItems || [],
+    binding: job.binding,
+  };
+}
+
+export async function commitSiloSetupPreview(jobId, {
+  reviewDecisions = {},
+  backup = true,
+  forwardToTargets = false,
+  onProgress = null,
+  overrides = {},
+} = {}) {
+  const deps = defaultDeps(overrides);
+  const jobs = previewJobsByUser();
+  const job = jobs.get(cleanString(jobId));
+  if (!job) {
+    const error = new Error("Silo preview job not found or expired.");
+    error.status = 404;
+    error.code = "SILO_PREVIEW_NOT_FOUND";
+    throw error;
+  }
+  if (job.status !== "complete" || !job.sanitizedExport) {
+    const error = new Error("Silo preview is not ready to import.");
+    error.status = 400;
+    error.code = "SILO_PREVIEW_NOT_READY";
+    throw error;
+  }
+  const liveConfig = await deps.loadMediaConfig();
+  const liveConnection = resolveActiveSiloConnection(liveConfig, job.binding.connectionId);
+  const liveSelectedLibraryIds = liveConnection ? resolveSelectedLibraryIds(liveConfig, liveConnection.connectionId) : [];
+  const liveBinding = liveConnection ? buildSiloPreviewBinding(liveConnection, liveSelectedLibraryIds) : null;
+  if (!liveConnection || !liveBinding || liveBinding.fingerprint !== job.binding.fingerprint) {
+    const error = new Error("The Silo connection, profile, sync role, or selected libraries changed after preview. Run a new preview before importing.");
+    error.status = 409;
+    error.code = "SILO_PREVIEW_STALE";
+    throw error;
+  }
+  if (backup) {
+    await deps.createWatchHistoryBackup({ reason: "pre_silo_import", mirrorRemote: false });
+  }
+  const importStartedAt = Date.now();
+  const result = await deps.commitSiloHistoryImport(job.sanitizedExport, {
+    connection: liveConnection,
+    catalogItems: job.catalogItems,
+    selectedLibraryIds: liveSelectedLibraryIds,
+    reviewDecisions,
+    config: liveConfig,
+    forwardToTargets: forwardToTargets === true,
+    onProgress: typeof onProgress === "function"
+      ? (progress) => onProgress({ ...progress, phase: "importing", startedAt: importStartedAt })
+      : null,
+  });
+  job.status = "imported";
+  job.phase = "imported";
+  job.message = "Silo watch history imported.";
+  job.sanitizedExport = null;
+  job.catalogItems = [];
+  return result;
+}
+
+export function cancelSiloPreviewJob(jobId = "") {
+  const jobs = previewJobsByUser();
+  const job = jobs.get(cleanString(jobId));
+  if (!job) return false;
+  job.cancelled = true;
+  job.abortController?.abort();
+  job.status = "cancelled";
+  job.phase = "cancelled";
+  job.sanitizedExport = null;
+  job.catalogItems = [];
+  return true;
+}
+
 export async function handleSiloHistory(req, res, action = "", overrides = {}) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (!(await requireAdmin(req, res))) return;
 
-  const deps = {
-    loadMediaConfig: overrides.loadMediaConfig || defaultLoadMediaConfig,
-    createWatchHistoryBackup: overrides.createWatchHistoryBackup || defaultCreateWatchHistoryBackup,
-    fetchSiloProfileExport: overrides.fetchSiloProfileExport || defaultFetchSiloProfileExport,
-    fetchSiloCatalogItems: overrides.fetchSiloCatalogItems || defaultFetchSiloCatalogItems,
-    prepareSiloHistoryImport: overrides.prepareSiloHistoryImport || defaultPrepareSiloHistoryImport,
-    commitSiloHistoryImport: overrides.commitSiloHistoryImport || defaultCommitSiloHistoryImport,
-    fetchImpl: overrides.fetchImpl || null,
-  };
+  const deps = defaultDeps(overrides);
 
   const resolvedAction = resolveAction(req, action);
   const jobs = previewJobsByUser();
@@ -382,7 +513,7 @@ export async function handleSiloHistory(req, res, action = "", overrides = {}) {
           config: liveConfig,
           forwardToTargets: body?.forwardToTargets === true,
         });
-      });
+      }, { connectionId: job.binding.connectionId });
 
       job.status = "imported";
       job.phase = "imported";

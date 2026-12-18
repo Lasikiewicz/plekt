@@ -19,6 +19,7 @@ import {
   retireSupersededUpNextDismissals,
 } from "./upNextDismissals.js";
 import { upNextIdentityAliases } from "./upNextIdentity.js";
+import { reviveRewatchCardForPlayback } from "./rewatchCardRevival.js";
 
 const PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
 const MAX_REMOVAL_ATTEMPTS = 20;
@@ -213,6 +214,8 @@ function normalizeItemForDismissal(item = {}) {
 
 export function guardPlaybackProgressAgainstDismissal(item, { sourceUpdatedAt = 0, hasRealProgress = true, queueAutoSync = false } = {}) {
   const normalized = normalizeItemForDismissal(item);
+  // Decision 31: genuine playback of a hidden rewatch episode brings its card back.
+  reviveRewatchCardForPlayback(normalized, { sourceUpdatedAt, hasRealProgress, queueAutoSync });
   const evaluation = evaluatePlaybackAgainstDismissal(normalized, { sourceUpdatedAt, hasRealProgress });
   if (!evaluation.dismissed) return { allowed: true, revived: false, reason: "not_dismissed" };
   if (!evaluation.superseded) return { allowed: false, revived: false, reason: evaluation.reason };

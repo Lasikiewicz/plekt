@@ -1,5 +1,6 @@
 import { db } from "../../db.js";
 import { resolveWatchSyncIntent } from "../watchSyncPolicy.js";
+import { initialSyncHeldSkipReason } from "../initialSyncHeldGate.js";
 
 // Older Plekt history reaches a tracker only through its full sync or a tool
 // the user runs (decision 21 October 2026). A watch record created before this
@@ -11,6 +12,9 @@ import { resolveWatchSyncIntent } from "../watchSyncPolicy.js";
 // and back on 22 October 2026. The caller passes the source's tracker id.
 export function trackerBacklogSkipReason(connection = {}, media = {}, label = connection.provider, { sourceTracker = "" } = {}) {
   if (media.trackerWriteIntentId || Array.isArray(media.syncTargets)) return "";
+  // Titles still held on the Initial sync page (the person chose to come back to them later) wait for that page.
+  const held = initialSyncHeldSkipReason(media, label);
+  if (held) return held;
   if (sourceTracker && sourceTracker !== connection.provider && resolveWatchSyncIntent(media) === "import") {
     return `Imported from another tracker's history; use ${label}'s full sync to send older history`;
   }

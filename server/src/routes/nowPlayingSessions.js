@@ -1,5 +1,6 @@
 import { mediaKeyFor } from "../utils/dataRepo.js";
 import { hydrateCachedSession, isTerminalLiveSession, isUpNextSeedSession } from "../utils/liveSessions.js";
+import { markActiveRewatchSessions } from "../utils/recentWatchedRewatch.js";
 
 function sameTitle(a, b) {
   return a.source === b.source &&
@@ -97,5 +98,6 @@ export function mergeNowPlayingSessions(cacheRows, activeRows) {
     }
     merged.push(withMediaKey(session));
   }
-  return merged.sort((a, b) => b.updatedAt - a.updatedAt);
+  // A session of a show with an active rewatch run carries rewatch_active for the Now Playing card banner.
+  return markActiveRewatchSessions(merged.sort((a, b) => b.updatedAt - a.updatedAt));
 }

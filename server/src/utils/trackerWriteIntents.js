@@ -142,6 +142,9 @@ export function createTrackerWriteIntent({ provider, connection, media, action, 
   };
   db.prepare(`INSERT OR IGNORE INTO tracker_write_intents (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((key) => `@${key}`).join(",")})`).run(row);
   const intent = db.prepare("SELECT * FROM tracker_write_intents WHERE provider=? AND connection_id=? AND logical_key=?").get(provider, connection.id, row.logical_key);
+  // An item with no usable identity has an empty key; such an intent is held
+  // for review and must not create a keyless tracker_item_state row.
+  if (!key) return intent;
   db.prepare(`INSERT INTO tracker_item_state (provider,media_key,media_json,last_seen_at,last_outbound_intent_id) VALUES (?,?,?,?,?)
     ON CONFLICT(provider,media_key) DO UPDATE SET last_outbound_intent_id=excluded.last_outbound_intent_id`)
     .run(provider, key, row.media_json, now, intent.id);

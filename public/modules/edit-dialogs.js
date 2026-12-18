@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.6.0.0.0";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { isWatchedHistoryAction } from "./sync.js?v=2.6.0.0.0";
-import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.6.0.0.0";
-import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.6.0.0.0";
-import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.6.0.0.0";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.6.0.0.0";
-import { mountShowSeasonSource } from "./show-season-source.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.6.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { isWatchedHistoryAction } from "./sync.js?v=2.6.0.0.1";
+import { tmdbPoster, tmdbImage, proxiedArtworkUrl } from "./images.js?v=2.6.0.0.1";
+import { createSeasonPostersPanel } from "./season-posters-panel.js?v=2.6.0.0.1";
+import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.6.0.0.1";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.6.0.0.1";
+import { mountShowSeasonSource } from "./show-season-source.js?v=2.6.0.0.1";
 
 // Callbacks injected by app.js at startup.
 let _setMessage = () => {};
@@ -1656,6 +1656,12 @@ export function openEditImageDialog(_container, id, currentPosterUrl, tmdbData, 
 
 // ── Fix match dialog ───────────────────────────────────────────────────────
 
+// Release year shown beside a match title, so same-named shows and films are easy to tell apart.
+function matchYear(item = {}) {
+  const year = String(item.year || item.release_date || item.first_air_date || "").trim().slice(0, 4);
+  return /^\d{4}$/.test(year) ? year : "";
+}
+
 export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSaved, options = {}) {
   document.querySelectorAll(".edit-dialog-overlay").forEach((el) => el.remove());
   const isTv = mediaType !== "movie";
@@ -1674,7 +1680,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
   overlay.innerHTML = `
     <div class="edit-dialog edit-dialog--wide fix-match-dialog glass-panel">
       <h3>${escapeHtml(headerTitle)}</h3>
-      <p class="muted-copy fix-match-intro">Search all available sources to link the correct ${isTv ? "TV show" : "movie"}${isTv ? " - this rematches every episode of the show" : ""}, or match to a YouTube video.</p>
+      <p class="muted-copy fix-match-intro">${options.introText ? escapeHtml(options.introText) : `Search all available sources to link the correct ${isTv ? "TV show" : "movie"}${isTv ? " - this rematches every episode of the show" : ""}, or match to a YouTube video.`}</p>
       ${isTv ? `<div class="fix-match-season-source"></div>` : ""}
       <div class="fix-match-search-row">
         <input type="search" class="field fix-match-input" placeholder="${escapeAttribute(initialSearchTitle || "Search title…")}" value="${escapeAttribute(initialSearchTitle)}" />
@@ -1770,6 +1776,8 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
       });
       return;
     }
+    // The identity change is durable here; callers can show it as saved while the metadata still loads.
+    try { options.onRematched?.(); } catch (error) { console.warn("onRematched failed", error); }
     let metadataReady = false;
     if (resultButton) setResultBusy(resultButton, "Loading show metadata...");
     try {
@@ -1882,8 +1890,13 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
       const description = isProviderSplit
         ? "Unsplit for Trakt/TMDB - keep the TVDB show and local season numbering."
         : (item.overview || item.summary || "No summary available.");
-      return `
-        <button class="fix-match-result shared-media-card shared-media-card--discover is-compact fix-match-result--discover${isCurrentMatch ? " is-current-match" : ""}" type="button"
+      // Shows Plekt already holds: poster, title and summary on top, Plekt's own history underneath. The
+      // provider id line is left out there; the history lines say what each candidate is.
+      const plektLines = options.candidateDetails?.[String(item.tvdb_id || "")] || [];
+      // A show Plekt holds can be marked Never watched right on its card (two same-named shows, only one watched).
+      const canNeverWatch = Boolean(plektLines.length && typeof options.onNeverWatched === "function" && options.neverWatchedRows?.[String(item.tvdb_id || "")]);
+      const card = `
+        <button class="fix-match-result shared-media-card shared-media-card--discover is-compact fix-match-result--discover${plektLines.length ? " fix-match-result--plekt" : ""}${isCurrentMatch ? " is-current-match" : ""}" type="button"
           data-match-source="${escapeAttribute(item.source || "")}"
           data-tmdb-id="${escapeAttribute(item.tmdb_id || "")}"
           data-tvdb-id="${escapeAttribute(item.tvdb_id || "")}"
@@ -1893,12 +1906,16 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
             <span class="shared-media-card-poster"><img class="shared-media-card-poster-image" src="${escapeAttribute(matchPosterUrl(item))}" alt="" data-err="fav" /></span>
           </span>
           <span class="shared-media-card-body">
-            <span class="shared-media-card-title">${escapeHtml(item.title || "Unknown title")}</span>
-            <span class="shared-media-card-meta" title="${escapeAttribute(identityText)}">${escapeHtml(identityText)}</span>
+            <span class="shared-media-card-title">${escapeHtml(item.title || "Unknown title")}${matchYear(item) ? ` <span class="fix-match-result-year">(${escapeHtml(matchYear(item))})</span>` : ""}</span>
+            ${plektLines.length ? "" : `<span class="shared-media-card-meta" title="${escapeAttribute(identityText)}">${escapeHtml(identityText)}</span>`}
             <span class="shared-media-card-description"><span class="shared-media-card-description-text">${escapeHtml(description)}</span></span>
           </span>
+          ${plektLines.length ? `<span class="fix-match-plekt-details">${plektLines.map((line) => `<span>${escapeHtml(line)}</span>`).join("")}</span>` : ""}
         </button>
       `;
+      return canNeverWatch
+        ? `<div class="fix-match-result-wrap">${card}<button type="button" class="button-ghost button-small fix-match-never" data-tvdb-id="${escapeAttribute(item.tvdb_id || "")}" data-title="${escapeAttribute(item.title || "")}" data-year="${escapeAttribute(matchYear(item))}">Never watched this one</button></div>`
+        : card;
     }).join("");
     if (providerWarning) resultsEl.insertAdjacentHTML("afterbegin", providerWarning);
     const skipWarning = resultsEl.querySelector(".edit-dialog-skip-warning");
@@ -1923,6 +1940,20 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
   };
 
   const bindMatchResults = () => {
+    resultsEl.querySelectorAll(".fix-match-never").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        status.textContent = "";
+        btn.disabled = true;
+        try {
+          const done = await options.onNeverWatched({ tvdb: btn.dataset.tvdbId, title: btn.dataset.title, year: btn.dataset.year });
+          if (done) overlay.remove();
+        } catch (err) {
+          status.textContent = `Error: ${err.message}`;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
     resultsEl.querySelectorAll(".fix-match-result").forEach((btn) => {
       btn.addEventListener("click", async () => {
         status.textContent = "";
@@ -1934,6 +1965,13 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
         setResultBusy(btn, isTv && !btn.dataset.tvdbId && !isAlternateTraktMatch
           ? "Resolving show match..."
           : (isAlternateTraktMatch ? "Unsplitting for Trakt/TMDB..." : (isTv ? "Preparing rematch..." : "Saving match...")));
+        // A caller that wants the list back at once (the Initial sync page) lets the dialog close now; the match,
+        // the metadata and the history refresh then finish in the background and report through a message.
+        const background = Boolean(options.background);
+        if (background) {
+          overlay.remove();
+          try { options.onStart?.(); } catch (error) { console.warn("onStart failed", error); }
+        }
         try {
           if (isTv) {
             const traktMatch = isAlternateTraktMatch
@@ -1951,6 +1989,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
 
           if (!btn.dataset.tmdbId) throw new Error("This result has no TMDB movie identity.");
           await apiUpdateWatch(id, { tmdb_id: btn.dataset.tmdbId }, options.mediaKey);
+          try { options.onRematched?.(); } catch (error) { console.warn("onRematched failed", error); }
           state.tmdbDetailsCache.clear();
           state.tmdbSeasonCache.clear();
           _clearDerivedUiCaches({ resetExplorer: true });
@@ -1958,6 +1997,11 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
           await onSaved?.({ tmdb_id: btn.dataset.tmdbId, title: btn.dataset.title, refreshed: true });
           overlay.remove();
         } catch (err) {
+          if (background) {
+            try { options.onFail?.(err); } catch (error) { console.warn("onFail failed", error); }
+            _setMessage(`Match was not saved: ${err.message}`, "error");
+            return;
+          }
           status.textContent = `Error: ${err.message}`;
           btn.classList.remove("is-rematching");
           btn.querySelector(".fix-match-result-progress")?.remove();
@@ -1985,9 +2029,27 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       if (requestId !== searchRequestId) return;
 
-      const results = Array.isArray(data.results) ? data.results : [];
+      let results = Array.isArray(data.results) ? data.results : [];
+      // The Initial sync page passes the TVDB ids of the shows Plekt already holds under this name: those
+      // come first, labelled, with every other match tucked behind a button.
+      const pinnedIds = new Set((Array.isArray(options.candidateTvdbIds) ? options.candidateTvdbIds : []).map(String).filter(Boolean));
+      const pinned = pinnedIds.size ? results.filter((item) => pinnedIds.has(String(item.tvdb_id || ""))) : [];
+      if (pinned.length) {
+        for (const item of pinned) item.source_labels = ["In Plekt", ...(Array.isArray(item.source_labels) ? item.source_labels : [])];
+        results = [...pinned, ...results.filter((item) => !pinned.includes(item))];
+      }
       renderMatchResults(results);
       bindMatchResults();
+      if (pinned.length && results.length > pinned.length) {
+        const others = [...resultsEl.querySelectorAll(".fix-match-result")].slice(pinned.length);
+        others.forEach((btn) => { btn.hidden = true; });
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "button-ghost button-small fix-match-show-others";
+        more.textContent = `Show other matches (${others.length})`;
+        more.addEventListener("click", () => { others.forEach((btn) => { btn.hidden = false; }); more.remove(); });
+        resultsEl.appendChild(more);
+      }
       const unavailable = Object.entries(data.sources || {})
         .filter(([, source]) => source && source.ok === false)
         .map(([source]) => source === "local" ? "Local library" : source.toUpperCase());

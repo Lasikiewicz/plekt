@@ -8,7 +8,7 @@ export const site = {
   support: "https://github.com/sponsors/Lasikiewicz",
   repositoryDocs: "https://github.com/Lasikiewicz/plekt/tree/main/docs",
   discord: "https://discord.gg/7ZmEGKcRC5",
-  reddit: "https://www.reddit.com/r/plembfin/",
+  reddit: "https://www.reddit.com/r/Plekt/",
 };
 
 export const integrations = [
@@ -636,6 +636,7 @@ export const docsNav = [
       { slug: "run-plex-with-emby-or-jellyfin", label: "Run Plex alongside Emby or Jellyfin", description: "Keep watch history and resume progress aligned across two servers or during a Plex migration." },
       { slug: "move-from-other-sync-tools", label: "Move from CrossWatch, WatchState, or PlexTraktSync", description: "Switch from pairwise sync tools or Trakt plugins to Plekt without duplicate plays." },
       { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt", description: "Set up two-way Plex and Trakt watch-history sync." },
+      { slug: "sync-jellyfin-with-trakt", label: "Sync Jellyfin with Trakt", description: "Set up two-way Jellyfin and Trakt watch-history sync." },
       { slug: "import-netflix-viewing-history", label: "Import Netflix viewing history", description: "Preview and import selected Netflix viewing activity into Plekt." },
       { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' Plex history to Emby or Jellyfin", description: "Import each Tautulli user's history into a separate Plekt user and matching media-server account." },
       { slug: "fix-episode-ordering-and-matches", label: "Fix episode ordering and show matches", description: "Align DVD, absolute, or TVDB alternate episode orders, fix matches in place, and review watches in bulk." },
@@ -742,6 +743,7 @@ export const docsSidebarNav = [
       { slug: "run-plex-with-emby-or-jellyfin", label: "Run Plex alongside Emby or Jellyfin" },
       { slug: "move-from-other-sync-tools", label: "Move from CrossWatch, WatchState, or PlexTraktSync" },
       { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt" },
+      { slug: "sync-jellyfin-with-trakt", label: "Sync Jellyfin with Trakt" },
       { slug: "import-netflix-viewing-history", label: "Import Netflix viewing history" },
       { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' Plex history to Emby or Jellyfin" },
       { slug: "fix-episode-ordering-and-matches", label: "Fix episode ordering and show matches" },
@@ -804,6 +806,7 @@ export const docsPageNav = [
   { slug: "run-plex-with-emby-or-jellyfin", label: "Run Plex alongside Emby or Jellyfin" },
   { slug: "move-from-other-sync-tools", label: "Move from CrossWatch, WatchState, or PlexTraktSync" },
   { slug: "sync-plex-with-trakt", label: "Sync Plex with Trakt" },
+  { slug: "sync-jellyfin-with-trakt", label: "Sync Jellyfin with Trakt" },
   { slug: "import-netflix-viewing-history", label: "Import Netflix viewing history" },
   { slug: "move-friends-from-plex-to-emby-or-jellyfin", label: "Move friends' Plex history to Emby or Jellyfin" },
   { slug: "fix-episode-ordering-and-matches", label: "Fix episode ordering and show matches" },

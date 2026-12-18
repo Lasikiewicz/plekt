@@ -14,8 +14,12 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
 ## Connect Jellyfin
+
+Connect with Quick Connect, a username/password flow, or an API key and user ID.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-media-servers-jellyfin-dark.png"
@@ -24,49 +28,72 @@ import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
   caption="An expanded Jellyfin card keeps the connection, libraries, and Plugin & webhook sections together. Hosts in this image are placeholders."
 />
 
-Connect with Quick Connect, a username/password flow, or an API key and user ID. Jellyfin 12
-uses its modern `MediaBrowser` authorization header for account and manual-token access; the
-manual API-key and Quick Connect credential paths remain supported. Plekt keeps browser
-artwork requests separate from server-side authentication.
-
-**Test** sends the saved token or API key only to the saved server address. If you
-change the address, enter the token again before testing. The same applies to
-[Plex](/docs/plex/) and [Emby](/docs/emby/).
-
-For a show set to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order),
-incoming plugin and webhook watched/unwatched events, the scheduled recently-watched import,
-and live playback completion are translated to the aired episode before they are saved.
-Cleared resume positions are also sent to matching connected servers; see
-[Cross-platform resume](/docs/cross-platform-resume/).
+Jellyfin 12 uses its modern `MediaBrowser` authorization header for account and manual-token access. The manual API-key and Quick Connect credential paths remain supported. Plekt keeps browser artwork requests separate from server-side authentication.
 
 The password is not stored after token exchange.
 
-The recommended Plekt Jellyfin plugin sends events directly to Plekt. Follow the in-app
-Jellyfin setup guide for its repository, manifest URL and webhook address. Alternatively,
-install the **Webhooks** plugin from the Jellyfin plugin catalog. Use one method, not both,
-to avoid duplicate events.
+### Test the connection
 
-Add a Generic Webhook named `plekt`, paste the URL, and enable:
+**Test** sends the saved token or API key only to the saved server address.
 
-- **Playback Start**, **Playback Progress**, **Playback Stop**, and **User Data Saved**;
-- optionally **Item Added** for newly added media catch-up;
-- item types **Movies** and **Episodes**; and
-- **Send All Properties (ignores template)**.
+<DocsCallout tone="warning">
 
-The body must be JSON.
+If you change the server address, enter the token again before you test. The same applies to [Plex](/docs/plex/) and [Emby](/docs/emby/).
 
-Jellyfin may label the payload `text/plain`.
+</DocsCallout>
 
-Plekt still reads it as JSON and records malformed bodies in Sync Activity.
+### Episode order and resume
 
-To confirm a manual mark reaches Plekt, use the
-[webhook Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender).
+For a show set to a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), incoming plugin and webhook watched/unwatched events, the scheduled recently-watched import, and live playback completion are translated to the aired episode before they are saved.
 
-Jellyfin still participates in watched-state and optional personal-rating sync, but it is not
-a Watchlist provider. Explicit watched and unwatched events remain authoritative, with scheduled
-polling used as a conservative backstop when webhook delivery is unavailable.
+Cleared resume positions are also sent to matching connected servers. See [Cross-platform resume](/docs/cross-platform-resume/).
 
-Plekt keeps the native item ID from a Jellyfin playback event available when it sends a
-watched-state update back to that server, and retries with a fresh lookup if a saved item ID
-changes or another library copy exists. Choose which movie and TV libraries Plekt monitors
-under [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries).
+Plekt keeps the native item ID from a Jellyfin playback event available when it sends a watched-state update back to that server. If a saved item ID changes or another library copy exists, Plekt retries with a fresh lookup.
+
+### Plugin or webhook
+
+The recommended Plekt Jellyfin plugin sends events directly to Plekt. Follow the in-app Jellyfin setup guide for its repository, manifest URL and webhook address.
+
+Alternatively, install the **Webhooks** plugin from the Jellyfin plugin catalog.
+
+<DocsCallout tone="warning">
+
+Use one method, not both, to avoid duplicate events.
+
+</DocsCallout>
+
+### Set up the Jellyfin webhook
+
+Use these steps only if you choose the Webhooks plugin.
+
+<DocsSteps>
+
+1. Add a Generic Webhook named `plekt`.
+2. Paste the Plekt webhook URL.
+3. Enable these events:
+   - **Playback Start**, **Playback Progress**, **Playback Stop**, and **User Data Saved**;
+   - optionally **Item Added** for newly added media catch-up.
+4. Set the item types to **Movies** and **Episodes**.
+5. Enable **Send All Properties (ignores template)**.
+
+</DocsSteps>
+
+<DocsCallout>
+
+The body must be JSON. Jellyfin may label the payload `text/plain`. Plekt still reads it as JSON and records malformed bodies in Sync Activity.
+
+</DocsCallout>
+
+To confirm a manual mark reaches Plekt, use the [webhook Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender).
+
+### Watched-state sync
+
+Jellyfin still participates in watched-state and optional personal-rating sync, but it is not a Watchlist provider.
+
+Explicit watched and unwatched events remain authoritative. Scheduled polling is used as a conservative backstop when webhook delivery is unavailable.
+
+### Libraries and Trakt
+
+Choose which movie and TV libraries Plekt monitors under [Settings → Media servers](/docs/settings/media-servers/#monitored-libraries).
+
+For the Trakt connection, see [Sync Jellyfin with Trakt](/docs/sync-jellyfin-with-trakt/).

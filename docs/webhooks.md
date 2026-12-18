@@ -304,6 +304,47 @@ lists history (`dedupeHistory` / `collapseMovieCluster` in
 `{ id, watched_at, source }` for each individual play - this is what powers the
 "Watch History" list and rewatch counts described in [media-detail.md](media-detail.md).
 
+### Show rewatch (inbound shield and completion)
+
+While an episode is pending in an active show rewatch, or a restore for it is unresolved, the
+episode is protected from inbound unwatches. The rules are in `server/src/utils/rewatchShield.js`
+and `rewatchCompletion.js`; see [tv-shows.md](tv-shows.md#show-rewatch) for the user view.
+
+- **Unplayed events do not delete history.** A webhook `unplayed` event for a protected episode is
+  skipped (`reason: "Ignored unplayed for a rewatch reset"`). Automatic unwatches from the status
+  polls, `siloStateReconciler.js`, the Plex adaptive poller and tracker polls go through
+  `applyUnwatchedTransition` and are shielded there too. A shielded event deletes nothing, sends
+  nothing and does not count toward the automatic unwatch burst guard. The protection is
+  episode-wide, whichever connection reports it. An unplayed event is also ignored inside a
+  restore echo window (15 minutes after a restore is confirmed) and when its event time is at or
+  before the target's settlement.
+- **Played flags complete an episode only from a fresh target.** A played flag
+  (`playedFlagOnly`) counts only from a selected target that was originally unplayed or was reset
+  and confirmed unplayed, is outside any echo window, and was last seen unplayed. Unchanged
+  snapshots, restore echoes and flags from unselected connections are ignored. When the app
+  watched-flag policy is set to ask, the flag queues a Manual Watch Review bound to the run; under
+  the immediate policy it completes the episode at once, dated when the flag arrives.
+- **Playback completes the episode.** A genuine playback completion, judged by its event time,
+  inserts a new `watch_history` row even when the app already reports the item watched. It also
+  completes the episode and its targets, sends the new play to the other media servers, and queues
+  it to Trakt. Simkl is not sent a rewatch play.
+- **Duplicate floor.** A play whose event time is less than ten minutes (`SAME_EVENT_WINDOW_MS`,
+  `server/src/utils/dataRepo.js`) from the newest watch of that episode stays pending and
+  protected. Nothing is inserted or sent. A later qualifying play completes it. Short genuine
+  repeats inside that window are lost this way. Manual mark-watched skips the floor.
+- **Dateless events never complete.** An event with no watch date is refused unless the caller
+  marks it live. An event dated before the run started is refused too.
+- **Trakt plays do not complete episodes.** A Trakt play recorded during a run leaves the episode
+  pending, so Trakt echoes of Plekt's own writes cannot complete it.
+- **Plex polling does not complete episodes.** `recentWatchImport.js` and `plexAdaptivePoller.js`
+  are not wired to rewatch completion. A Plex watched mark seen only through polling leaves the
+  episode pending until real playback.
+
+**Resume positions.** A position for a pending rewatch episode, dated after the run started, is
+stored and sent to the run's selected apps although the episode is still marked watched. This
+applies to webhook stops, live sessions, scheduled resume reads and Silo. It never removes the
+watched mark or a history row. A played flag or an undated callback is not a position.
+
 ## Resume / playback progress
 
 On `ended` (and via the scheduled poller), if resume is actionable

@@ -347,11 +347,27 @@ async function collectLibraryItems(config, requested, now, logger) {
   }
   const remoteItems = await withLibrarySeriesIds(MEDIA_SERVERS.flatMap((source) => scan.itemsByServer?.[source] || []), config);
   const groups = mergeLibraryItems(remoteItems);
-  const items = routeImplausibleDatesToReview(groups.map((group) => plannerMediaToSyncMedia(
+  const dated = groups.map((group) => plannerMediaToSyncMedia(
     group,
     now,
     sourcePriority([...group.watchedOn]),
-  )).filter(Boolean), { logger });
+  )).filter(Boolean);
+  const items = routeImplausibleDatesToReview(dated, { logger });
+  // Every watched entry the servers reported ends up in exactly one of these or
+  // in `items`, so the figures a person sees always add up to `scanned`.
+  // `skipped` is mostly played flags with no usable play date (Plekt will not
+  // invent "watched just now"); the rest never became importable media.
+  const scanned = Object.values(scan.fingerprints || {}).reduce((sum, entry) => sum + (entry.rawCount || 0), 0);
+  const skippedUnusable = Math.max(0, scanned - remoteItems.length);
+  const skippedUndated = Math.max(0, groups.length - dated.length);
+  const counts = {
+    scanned,
+    duplicates: remoteItems.length - groups.length,
+    review: dated.length - items.length,
+    skipped: skippedUnusable + skippedUndated,
+    skippedUndated,
+    skippedUnusable,
+  };
 
   // See the identical comment in mediaForceSync.js - a media server's own
   // "last watched" date can be reset by a library rebuild/rescan; prefer an
@@ -369,6 +385,7 @@ async function collectLibraryItems(config, requested, now, logger) {
 
   return {
     items,
+    counts,
     sourceResults: sourceResults(config, scan),
     scanErrors: scan.scopeErrors || [],
   };
@@ -541,7 +558,7 @@ async function syncOneLibraryProgressItem(media, requested, config, loopStore, l
 // `settledTelemetry(media)` (pull only) writes settled, never-dispatched
 // telemetry on each inserted row and leaves existing rows' telemetry alone. A
 // one-time history import uses it so its rows never reach the dispatch queue.
-export async function forceSyncLibraryState(input, { config = null, now = Date.now(), logger = () => {}, isCancelled = () => false, settledTelemetry = null } = {}) {
+export async function forceSyncLibraryState(input, { config = null, now = Date.now(), logger = () => {}, isCancelled = () => false, settledTelemetry = null, onProgress = () => {} } = {}) {
   const requested = normalizeLibraryForceSyncRequest(input);
   if (settledTelemetry && requested.mode !== "pull") throw new Error("settledTelemetry is for pulls only");
   const resolvedConfig = config || await loadMediaConfig();
@@ -578,6 +595,14 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
   const results = [];
   let cancelled = Boolean(isCancelled()) || isAuthoritativeRestoreActive();
   let itemsCancellationLogged = false;
+  // `processed` counts titles, not log lines; scan figures are pull-only.
+  const progress = { ...(collection.counts || {}), total: collection.items.length, processed: 0, imported: 0, existing: 0, errors: 0 };
+  onProgress({ ...progress });
+  const reportItem = (result) => {
+    progress.processed += 1;
+    progress[result.status === "error" ? "errors" : result.inserted ? "imported" : "existing"] += 1;
+    onProgress({ ...progress });
+  };
 
   await runWithConcurrency(collection.items, async (media) => {
     if (isCancelled() || isAuthoritativeRestoreActive()) {
@@ -612,6 +637,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
         canonicalState: "watched",
         targetStates: summary.targetStates || [],
       });
+      reportItem({ status, inserted });
     } catch (error) {
       const message = error.message || String(error);
       logger(`[${requested.mode}] ${media.title}: ERROR — ${message}`);
@@ -626,6 +652,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
         targetStates: [],
         error: message,
       });
+      reportItem({ status: "error" });
     }
   }, FORCE_SYNC_ITEM_CONCURRENCY);
 
@@ -693,6 +720,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
     target: requested.target || "all",
     pullFrom: requested.source || "all",
     found: collection.items.length,
+    counts: progress,
     progressFound: collection.progressItems?.length || 0,
     processed: results.length,
     imported: results.filter((result) => result.inserted).length,

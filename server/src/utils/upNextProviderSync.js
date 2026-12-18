@@ -1,4 +1,5 @@
 import { getUpNextVersion } from "../db.js";
+import { REWATCH_WATCHED_SKIP, isRewatchTargetShielded } from "./rewatchShield.js";
 import {
   fetchPlexContinueWatchingItems,
   markPlexPlayed,
@@ -895,12 +896,14 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     // between must win: restamping it would re-mark it played on the provider
     // with its old date (defect O). Checked per predecessor, not by data
     // version, so unrelated playback ticks do not starve the refresh.
-    if (canonicalPredecessorUnwatched(refreshMedia)) {
+    // Show rewatch: an intentionally unplayed rewatch predecessor is never restamped watched.
+    const rewatchPredecessor = isRewatchTargetShielded(refreshMedia, { provider, connectionId: config[provider]?.connectionId });
+    if (canonicalPredecessorUnwatched(refreshMedia) || rewatchPredecessor) {
       outcomes[candidate.resultIndex] = {
         ...result,
         status: "skipped",
         outcome_hint: "conflict",
-        reason: "Plekt has the preceding episode as unwatched; it was not re-marked watched.",
+        reason: rewatchPredecessor ? REWATCH_WATCHED_SKIP : "Plekt has the preceding episode as unwatched; it was not re-marked watched.",
       };
       continue;
     }
@@ -936,10 +939,12 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     let providerSkipped = "";
     try {
       const write = await runWithOutboundStateLease(leaseKey, "up-next-rail", async () => {
-        if (isStale?.() || canonicalPredecessorUnwatched(refreshMedia)
+        const railConnection = { provider, connectionId: config[provider]?.connectionId };
+        if (isStale?.() || canonicalPredecessorUnwatched(refreshMedia) || isRewatchTargetShielded(refreshMedia, railConnection)
           || isCandidateDismissed(candidate.item) || createDroppedTitleFilter().isDropped(candidate.item)) return false;
         const target = providerRailMedia(provider, candidate.item, candidate.targetEpisode, coordinateFrom(candidate.item));
-        if (getPlaystateForMediaSync(target)?.state === "watched") return false;
+        // An active-rewatch target is legitimately unplayed on this app even though Plekt holds it watched.
+        if (getPlaystateForMediaSync(target)?.state === "watched" && !isRewatchTargetShielded(target, railConnection)) return false;
         if (destinationCurrent && !(await destinationCurrent(provider).catch(() => false))) {
           destinationChanged = true;
           return false;

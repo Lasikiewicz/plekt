@@ -59,7 +59,23 @@ export function withUpNextLanes(items = [], laneCandidates = [], sameEpisode = (
   const lanes = laneCandidates.filter((candidate) => candidate?.up_next_lane);
   if (!lanes.length) return items;
   return items.map((item) => {
-    const lane = lanes.find((candidate) => sameEpisode(item, candidate))?.up_next_lane;
-    return lane ? { ...item, up_next_lane: lane } : item;
+    const lane = lanes.find((candidate) => sameEpisode(item, candidate));
+    // An active show rewatch's run id travels with its lane, so Remove can be scoped to that run.
+    return lane ? { ...item, up_next_lane: lane.up_next_lane, ...(lane.rewatch_run_id ? { rewatch_run_id: lane.rewatch_run_id } : {}) } : item;
   });
+}
+
+// A rewatch from an older season (loose-ends step 20) keeps its own card: the
+// episode after the most recent play, when that is released, unwatched, and
+// still behind the furthest episode watched. An already-watched episode never
+// becomes one, because removing a card marks its episode unwatched everywhere,
+// which would erase a real earlier watch. Returns
+// { rewatchTarget, rewatchEpisode } (the TMDB row), both null when none applies.
+export function automaticRewatchEpisode(rewatch, { seasonNumbers = [], episodesForSeason = () => [], watched, released }) {
+  const rewatchTarget = rewatch ? episodeAfter(rewatch.latest, seasonNumbers, episodesForSeason) : null;
+  const rewatchEpisode = rewatchTarget && compareCoordinates(rewatchTarget, rewatch.frontier) < 0
+    && !watched.has(`${rewatchTarget.season}:${rewatchTarget.episode}`)
+    ? (episodesForSeason(rewatchTarget.season) || []).find((episode) => number(episode.episode_number, 0) === rewatchTarget.episode && released(episode.air_date))
+    : null;
+  return { rewatchTarget: rewatchEpisode ? rewatchTarget : null, rewatchEpisode: rewatchEpisode || null };
 }

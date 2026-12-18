@@ -1,9 +1,9 @@
-import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.6.0.0.0";
-import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.6.0.0.0";
-import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.6.0.0.0";
-import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.6.0.0.0";
-import { movieBySlugOrId } from "./media-routing.js?v=2.6.0.0.0";
-import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.6.0.0.0";
+import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.6.0.0.1";
+import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.6.0.0.1";
+import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.6.0.0.1";
+import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.6.0.0.1";
+import { movieBySlugOrId } from "./media-routing.js?v=2.6.0.0.1";
+import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.6.0.0.1";
 
 // This module wires document-wide handlers that the dashboard and library
 // pages use too, so it loads with the shell. Its route modules are therefore
@@ -1628,7 +1628,7 @@ export function attachMediaDetailEvents() {
 
     const episodeRow = event.target.closest("[data-immersive-episode-num]");
     if (episodeRow) {
-      if (event.target.closest("button") || event.target.closest("a") || event.target.closest("details") || event.target.closest(".avail-pill")) {
+      if (event.target.closest("button") || event.target.closest("a") || event.target.closest("details") || event.target.closest(".avail-status")) {
         return;
       }
       event.preventDefault();

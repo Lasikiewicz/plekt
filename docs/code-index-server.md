@@ -26,8 +26,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `droppedTitles.js`: handleDroppedTitles
 - `episodeOrder.js`: handleEpisodeOrder, handleEpisodeOrderPreflight
 - `identityRepair.js`: handleIdentityRepair
+- `importDateBursts.js`: handleImportDateBursts, isImportDateBurstPath
 - `importSummary.js`: handleImportSummary, isImportSummaryPath
-- `initialSync.js`: handleInitialSyncStatus
+- `initialSync.js`: handleInitialSyncDefer, handleInitialSyncMatches, handleInitialSyncNeverWatched, handleInitialSyncResend, handleInitialSyncStatus
 - `installCheck.js`: handleInstallCheck
 - `legacyImage.js`: handleLegacyImage
 - `libraryMonitoring.js`: handleLibraryMonitoring
@@ -40,20 +41,21 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `metadata.js`: handleDiscover, handleDiscoverDismiss, handleFanartImages, handleFixMatchSearch, handleMediaSearch and 20 more
 - `netflixImport.js`: handleNetflixImport
 - `nowPlayingSessions.js`: mergeNowPlayingSessions
-- `onboarding.js`: handleSetupChecklistDismiss, handleSetupComplete, handleSetupCtaDismiss, handleSetupImport, handleSetupRestart and 2 more
+- `onboarding.js`: handleSetupChecklistDismiss, handleSetupComplete, handleSetupCtaDismiss, handleSetupImport, handleSetupRestart and 3 more
 - `personal.js`: handlePersonalMedia, personalMediaKey, playlistPayload, playlistProviderAvailability, providersFromBody and 1 more
 - `playstateAliases.js`: handlePlaystateAliases
 - `plektRestore.js`: handlePlektRestore, handlePlektRestoreUpload
 - `plexShares.js`: handlePlexShares
 - `pluginUpdates.js`: handlePluginUpdates, notePluginWebhookRequest, scopePluginStatusForUser
 - `ratingSync.js`: handleRatingSync
+- `rewatch.js`: handleRewatchMarkWatched, handleRewatchRetry, handleRewatchShow, handleRewatchStart, handleRewatchStop and 2 more
 - `seasonArtwork.js`: handleSeasonPosterOptions, handleSeasonPosters
 - `showSeasonSource.js`: handleShowSeasonSource, handleShowSeasonSourcePreview, handleShowSeasonSourceTraktPreview, handleShowSeasonSourceTraktReplace
-- `siloHistory.js`: clearSiloPreviewJobsForTest, handleSiloHistory
+- `siloHistory.js`: beginSiloSetupPreview, cancelSiloPreviewJob, clearSiloPreviewJobsForTest, commitSiloSetupPreview, handleSiloHistory
 - `simklAuth.js`: handleSimklAuth
 - `splitEpisodeRepair.js`: handleSplitEpisodeRepair
 - `storage.js`: handleStorageCompactDb, handleStorageOptimizeArtwork, handleStorageRecompressBackups, handleStorageStatus, handleUpgradeStatus
-- `sync.js`: applyManualUnwatch, applyWatchedStateToNewItem, dismissSyncActivityEntry, formatDispatchTelemetry, handleActiveSessions and 44 more
+- `sync.js`: applyManualUnwatch, applyWatchedStateToNewItem, dismissSyncActivityEntry, formatDispatchTelemetry, handleActiveSessions and 45 more
 - `syncAttention.js`: handleSyncAttention
 - `syncWizard.js`: handleSyncWizard
 - `tautulli.js`: handleTautulli
@@ -92,7 +94,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `conflictingOwnIds.js`: conflictingOwnIdsKey, conflictingOwnIdsUnresolved, listConflictingOwnIds, noteMovieIdsLookup
 - `connectionConfig.js`: MEDIA_PROVIDERS, PACING_PROFILES, PROVIDER_CAPABILITIES, RATING_SYNC_DIRECTIONS, getConnectionConfig and 21 more
 - `credentialVault.js`: CREDENTIAL_VAULT_VERSION, decryptCredential, encryptCredential, loadCredentialKey, redactSecrets
-- `dataRepo.js`: SAME_EVENT_WINDOW_MS, TMDB_DETAILS_SCHEMA_VERSION, addWatchDate, auditEpisodeTitleGaps, auditLikelyFalseUnwatches and 156 more
+- `dataRepo.js`: SAME_EVENT_WINDOW_MS, TMDB_DETAILS_SCHEMA_VERSION, addWatchDate, auditEpisodeTitleGaps, auditLikelyFalseUnwatches and 158 more
 - `dbMaintenance.js`: DB_OPTIMIZE_INTERVAL_MS, runDatabaseMaintenance, runDbOptimizeIfDue
 - `demoMode.js`: isDemoMode
 - `diagnosticLogger.js`: categorizeLog, clearLogs, flushPending, getLogs, isSpamLog and 4 more
@@ -111,7 +113,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `episodeOrderUpNext.js`: createUpNextMetadataCache, orderCoordinate, orderDetails, orderDisplayMap, orderRevision and 2 more
 - `episodeOrderWatch.js`: assertOrderInsert, isAlternateOrderEpisodeRow, keepOrderProvenance, plexUnwatchCheckTarget, preflightOrderRecords and 4 more
 - `episodeTitleRepair.js`: episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolveStoredEpisodeName, resolvedEpisodeTitleForRecord
-- `eventLoop.js`: yieldToEventLoop
+- `eventLoop.js`: BACKGROUND_BURST_MS, BACKGROUND_REST_MS, createBackgroundPacer, yieldToEventLoop
 - `fanartGateway.js`: fanartBuiltInAvailable, getAllFanartMovieImages, getAllFanartTvImages, getFanartMovieArt, getFanartTvArt and 1 more
 - `forceSyncControl.js`: forceSyncStopAction
 - `forceSyncDateReview.js`: routeImplausibleDatesToReview
@@ -124,11 +126,14 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `httpPerformance.js`: createCspImageOriginMemo, createHttpTimingMiddleware, createResponseCompression, mediaImageOrigins, setPublicAssetCacheHeaders
 - `identityRepair.js`: applyIdentityRepair, identityRepairBusyReason
 - `identityRepairScan.js`: IDENTITY_REPAIR_STATE_ID, classifyTitleOnlyMovies, getIdentityRepairState, loadIdentityRows, parseSources and 4 more
+- `importDateBursts.js`: MIN_BURST_SIZE, REDATE_MODES, listImportDateBursts, redateFor, redateImportBurst
 - `importDateReview.js`: splitImplausibleImportRecords
-- `initialOutwardSync.js`: armInitialSync, initialSyncDestinations, runInitialDestination, runInitialSync
+- `initialOutwardSync.js`: armInitialSync, initialSyncDestinations, resendInitialDestination, runInitialDestination, runInitialSync
 - `initialSyncBackup.js`: initialSyncBackupCollection, quarantineInitialSyncSetting
+- `initialSyncHeldGate.js`: initialSyncHeldSkipReason, resetInitialSyncHeldGate
+- `initialSyncMatches.js`: initialSyncMatchCandidates, titleKey, watchRowsForTitle
 - `initialSyncServerPush.js`: planInitialServerPush, runInitialServerPush, serverConnectionsFor
-- `initialSyncStore.js`: assertInitialImportsOpen, finalizeInitialSync, initialImportsCompleted, initialImportsPending, initialSyncSummary and 8 more
+- `initialSyncStore.js`: INITIAL_SYNC_HOLDING_STATUSES, assertInitialImportsOpen, deferredTrackersOnly, finalizeInitialSync, initialImportsCompleted and 12 more
 - `initialSyncTrackerPush.js`: runInitialTrackerPush
 - `installCheck.js`: DEFAULT_INSTALL_CHECK_URL, answerInstallCheck, installArch, installChannel, installCheckAllowed and 10 more
 - `jellyfinAuth.js`: jellyfinAuthHeaders, jellyfinAuthorization, jellyfinCredential, setJellyfinApiKey
@@ -162,9 +167,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `netflixImport.js`: NETFLIX_MIN_WATCH_SECONDS, NETFLIX_SOURCE, clearReportedWinner, commitNetflixImport, groupNetflixReviews and 12 more
 - `nextAiringCache.js`: cachedNextAiringFor, mergeNextAiringCacheEntries, nextAiringCacheEntryStale, nextAiringCacheKey, readNextAiringCache
 - `omdbGateway.js`: getOmdbRating
-- `onboardingImportCoordinator.js`: cancelServerImport, cancelTrackerImport, pauseTrackerImportForRestore, reconcileTrackerUntilSettled, startServerImport and 2 more
+- `onboardingImportCoordinator.js`: cancelServerImport, cancelTrackerImport, pauseTrackerImportForRestore, reconcileTrackerUntilSettled, resumeInterruptedTrackerImports and 4 more
 - `onboardingStore.js`: CURRENT_ONBOARDING_VERSION, DEFAULT_TRACKER_IMPORT, claimAccount, completeOnboarding, detectAndMarkPristineInstall and 7 more
-- `outbound.js`: OUTBOUND_SOCKET_OPEN, __setOutboundDnsLookupForTest, assertSafeOutboundUrl, boundedFetchTimeoutMs, configureOutboundGovernor and 6 more
+- `outbound.js`: OUTBOUND_SOCKET_OPEN, __setOutboundDnsLookupForTest, assertSafeOutboundUrl, boundedFetchTimeoutMs, configureOutboundGovernor and 7 more
 - `outboundGovernor.js`: acquireOutboundSlot, configureOutboundGovernor, noteOutboundResponse, noteOutboundRetry, outboundGovernorProfile and 2 more
 - `outboundStateLease.js`: runWithOutboundStateLease
 - `parsers.js`: buildPlexMediaFromMetadata, decodeHtmlEntities, isPlexLocalOnly, normalizeProviderIds, parseCustomWebhook and 6 more
@@ -199,7 +204,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `plexAccountLayout.js`: comparePlexMainOrder, groupPlexShareServers, isPlexAccountAuthKind, isVerifiedPlexAccountId, plexAccountConflict and 3 more
 - `plexAdaptivePoller.js`: createPlexAdaptivePoller, createPlexAdaptivePollerPool
 - `plexAuth.js`: PLEX_CLIENTS_ORIGIN, PLEX_TOKEN_REFRESH_SCOPE, createPlexPin, decodeJwtClaims, plexAuthUrl and 5 more
-- `plexClient.js`: __resetPlexIdentityCache, __setPlexIdentityCacheNow, clearPlexPersonalRating, clearPlexProgress, countPlexWatchedItems and 26 more
+- `plexClient.js`: __resetPlexIdentityCache, __setPlexIdentityCacheNow, clearPlexPersonalRating, clearPlexProgress, countPlexWatchedItems and 27 more
 - `plexConnectionFailover.js`: PLEX_FAILOVER_CACHE_STALE_MS, PLEX_RELAY_URI_REFRESH_INTERVAL_MS, PLEX_URI_REFRESH_INTERVAL_MS, failoverPlexBaseUrl, getCachedPlexConnectionUris and 11 more
 - `plexFetch.js`: fetchPlexWithRefresh, plexRequestHeaders
 - `plexIdWrite.js`: fetchPlexCandidateIds, findAgreeingPlexCandidates, listPlexMatchCandidates, missingPlexIds, missingPlexMovieIds and 3 more
@@ -226,6 +231,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `ratingSnapshotSafety.js`: plexRatingSnapshotPage, ratingSnapshotArray, ratingSnapshotPage
 - `recentWatchImport.js`: libraryHistoryDecision, plexHistoryItemMatchesConfiguredUser, providerWatchFingerprint, recentUnwatchBlocksLibraryImport, shouldSkipLibraryHistoryImport and 3 more
 - `recentWatchImportInsert.js`: insertRecentWatchIfMissing
+- `recentWatchedRewatch.js`: isPartlyWatchedResume, markActiveRewatchRows, markActiveRewatchSessions, rewatchRecentExclusion, rewatchRunsHiddenFromRecent
 - `recommendationExclusions.js`: createRecommendationExclusion, filterExcludedRecommendations, listRecommendationExclusions, normalizeRecommendationExclusion, recommendationExclusionKey
 - `reconciliationIdentity.js`: groupReconciliationRecords, resolveReconciliationState
 - `reconciliationInventory.js`: collectReconciliationInventory
@@ -239,6 +245,18 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `resumeNewestWinsApply.js`: NEWEST_WINS_UNPLAYED_OPTIONS, applyNewestWinsPartial, newestWinsCandidate
 - `resumeNewestWinsDeps.js`: makeNewestWinsDeps, tryNewestWinsPartial
 - `retryAfter.js`: retryAfterMs
+- `rewatchBackup.js`: quarantineRestoredTargetRow, rewatchBackupCollections
+- `rewatchBaseline.js`: REWATCH_BASELINE_READERS, coordinateKey, showLookupMedia
+- `rewatchCardRevival.js`: isRestoreEcho, restoreEchoes, reviveRewatchCardForPlayback
+- `rewatchCompletion.js`: approveRewatchReview, assertManualRewatchDate, completeRewatchPlay, dispatchRewatchPlay, enqueueRewatchReview and 5 more
+- `rewatchResume.js`: clearRewatchResumeRows, pendingRewatchMedia, rewatchClearTarget, rewatchResumeBlockReason, rewatchResumeBlocksStored and 3 more
+- `rewatchReviewDismiss.js`: dismissRewatchReview, isRewatchReview
+- `rewatchRunner.js`: REWATCH_AUTO_RETRY_MS, REWATCH_RESTORE_ECHO_MS, __resetRewatchRecovery, clearRewatchPosition, expandRewatchEpisodes and 12 more
+- `rewatchSchema.js`: REWATCH_MIGRATION_ID, REWATCH_REVIEW_INDEX_SQL, REWATCH_TABLES_SQL, rewatchMigration
+- `rewatchShield.js`: REWATCH_RESTORE_KEY, REWATCH_UNPLAYED_SKIP, REWATCH_WATCHED_SKIP, cancelRewatchForExplicitUnwatch, hasAnyRewatchState and 11 more
+- `rewatchState.js`: REWATCH_INTENT_MARKER, REWATCH_PROVIDERS, RewatchConflictError, beginTargetWrite, cancelRewatchEpisodeWork and 28 more
+- `rewatchSupersede.js`: dropOlderServerDispatches
+- `rewatchTrackerPolicy.js`: REWATCH_SUPERSEDED_DETAIL, SIMKL_REWATCH_SKIP, isRewatchPlay, isRewatchSimklPlay, rewatchUnsentTraktRecordIds and 1 more
 - `scheduledConcurrency.js`: runWithConcurrency
 - `schedulerLease.js`: claimSchedulerLease, markSchedulerTick, releaseSchedulerLease, renewSchedulerLease, schedulerLeaseStatus and 1 more
 - `seasonSource.js`: DEFAULT_SEASON_SOURCE, SEASON_SOURCES, normalizeSeasonSource, pinUnrecordedSeasonSources, readGlobalSeasonSource and 5 more
@@ -259,6 +277,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `siloRealtimeListener.js`: buildSiloWebSocketUrl, createSiloRealtimeLaneListener, createSiloRealtimeListenerPool
 - `siloReconciliationInventory.js`: createSiloReconciliationAdapter
 - `siloScanPacer.js`: createSiloScanPacer
+- `siloSetupImport.js`: cancelSiloSetupImport, clearSiloSetupImportsForTest, startSiloSetupImport
 - `siloStateReconciler.js`: buildSiloMediaFromItem, extractSiloUserState, handleSiloUserStateEvent, reconcileSiloState, reconcileSiloStateForConnection and 2 more
 - `siloSyncClient.js`: buildSiloWebhookPayload, clearSiloResumePosition, extractSiloItemLibraryMembership, fetchAllSiloProgress, fetchSiloAdminPlaybackHistory and 21 more
 - `siloSyncRepo.js`: clearSiloPlaybackCheckpointCursor, createSiloWritebackDelivery, deleteSiloSyncDataForConnection, deleteSiloWritebackConfig, findOpenUncertainSiloDelivery and 20 more
@@ -340,10 +359,12 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tvdbGateway.js`: RELATED_TV_SEARCH_MISS_TTL_MS, getCachedTvdbEpisodeKind, getCachedTvdbSeasonEpisodes, getTvdbEnglishSeriesOverview, getTvdbSeasonEpisodes and 13 more
 - `tvdbOrderGateway.js`: getCachedTvdbOrderCatalogue, getTvdbOrderCatalogue, normalizeTvdbOrderEpisodes
 - `tvdbOrderTypes.js`: AIRED_ORDER, ALTERNATE_ORDERS, ORDER_NAMES, ORDER_TYPES, isAlternateOrder
+- `unknownWatchDate.js`: DEFAULT_UNKNOWN_WATCH_DATE, UNKNOWN_WATCH_DATE_CHOICES, isImportDayDate, normalizeUnknownWatchDate, unknownWatchDatePolicy
 - `unwatchedStatusPoll.js`: EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED, EMBY_UNWATCHED_POLL_INTERVAL_MS, JELLYFIN_UNWATCHED_POLL_ENABLED, JELLYFIN_UNWATCHED_POLL_INTERVAL_MS, PLEX_UNWATCHED_POLL_INTERVAL_MS and 10 more
+- `upNextActiveRewatch.js`: activeRewatchCandidate, automaticRewatchAfterRun, automaticRewatchSuppressed, dismissRewatchLaneCard, pendingRewatchEpisodes
 - `upNextAutoSync.js`: UP_NEXT_AUTO_SYNC_JOB, UP_NEXT_PRIORITY_SYNC_JOB, buildUpNextSyncStatusSummary, configuredUpNextProviders, pushCurrentUpNextQueue and 9 more
 - `upNextCache.js`: describeProjectionChange, describeUpNextBuildRequest, getUpNextCacheSnapshot, markIdentityRepairGeneration, refreshUpNextAfterMutation
-- `upNextDismissals.js`: createUpNextDismissalFilter, dismissalAliases, evaluatePlaybackAgainstDismissal, findMatchingUpNextDismissals, isDismissalSupersededByPlayback and 7 more
+- `upNextDismissals.js`: createUpNextDismissalFilter, dismissalAliases, evaluatePlaybackAgainstDismissal, findMatchingUpNextDismissals, findRewatchCardDismissalsForEpisode and 9 more
 - `upNextIdentity.js`: UP_NEXT_IDENTITY_VERSION, buildUpNextIdentity, canonicalUpNextKey, mergeUpNextCandidates, mergeUpNextQueueCandidates and 8 more
 - `upNextLibraryLookup.js`: __setUpNextLibraryLookupNow, clearUpNextLibraryLookupCache, configuredProvider, createUpNextLibraryEpisodeLookup, createUpNextLibraryLookup and 8 more
 - `upNextManual.js`: listManualUpNextShows, manualUpNextShowKey, removeManualUpNextShow, upsertManualUpNextShow
@@ -359,7 +380,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upNextRemovalScan.js`: createUpNextRemovalSnapshotRecorder, fetchWithUpNextRemovalSnapshot
 - `upNextRemovalSnapshots.js`: beginUpNextRemovalSnapshot, completeUpNextRemovalSnapshot, failUpNextRemovalSnapshot, resetAllUpNextRemovalSnapshotContinuity, resetUpNextRemovalSnapshotContinuity
 - `upNextRepository.js`: PLEMBFIN_UP_NEXT_FEED_BY_PROVIDER, completeUpNextProviderFeed, failUpNextProviderFeed, getActiveUpNextProviderItemById, getUpNextFeedSourceVersion and 8 more
-- `upNextRewatch.js`: compareCoordinates, episodeAfter, rewatchPosition, withUpNextLanes
+- `upNextRewatch.js`: automaticRewatchEpisode, compareCoordinates, episodeAfter, rewatchPosition, withUpNextLanes
 - `upNextSeedLedger.js`: UP_NEXT_SEED_MATCH_TOLERANCE_MS, UP_NEXT_SEED_TTL_MS, countUpNextRailSeeds, expireUpNextRailSeeds, forgetUpNextRailSeed and 4 more
 - `upNextService.js`: buildUpNextItems, buildUpNextProjection, collapseUncertainEpisodeQueues, formatUpNextBuildSummary, publicUpNextItems and 3 more
 - `upNextShowOptions.js`: getUpNextShowOptions
@@ -373,7 +394,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `watchDates.js`: airDayOf, dateOnlyIso, embyLikePlayedDate, episodeTimingWatchDate, episodeTimingWatchMatch and 13 more
 - `watchDerivedFields.js`: decodeStoredWatchTitle, episodeCoordinatesFromStoredTitle, persistedWatchDerivedFields, repairedStoredEpisodeTitle
 - `watchHistoryBackups.js`: clearRestoreStatus, createWatchHistoryBackup, deleteRemoteBackup, deleteWatchBackup, destinationAcceptsBackupType and 29 more
-- `watchProvenance.js`: buildWatchProvenance, legacyProvenanceNote, normalizeProviderOverrides, normalizeWatchProvenance, provenanceTelemetryLines
+- `watchProvenance.js`: buildWatchProvenance, isPlayedFlagWatch, legacyProvenanceNote, normalizeProviderOverrides, normalizeWatchProvenance and 2 more
 - `watchStateTransitions.js`: applyUnwatchedTransition, applyWatchedTransition, playbackOutranksUnwatch
 - `watchSyncPolicy.js`: DEFAULT_WATCH_SYNC_INTENT, HISTORICAL_WATCH_SYNC_INTENTS, PLEX_ALREADY_MATCHING_DETAIL, PLEX_POLICY_SKIP_DETAIL, TARGET_DECISIONS and 12 more
 - `watchlistAdapterUtils.js`: clean, listItems, normalizeRemoteMedia, normalizeTitle, pageResult and 7 more

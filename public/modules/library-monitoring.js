@@ -1,10 +1,10 @@
 // Per-user, per-server library monitoring checklist (keyed by connectionId or
 // legacy provider key) and the persistent app-wide warning banner when any
 // connected server has zero selected libraries.
-import { state } from "./state.js?v=2.6.0.0.0";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.6.0.0.0";
-import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.6.0.0.1";
+import { findConnection, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.6.0.0.1";
 
 const PROVIDERS = ["plex", "emby", "jellyfin", "silo"];
 const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };
@@ -367,8 +367,17 @@ function renderTargetMonitoringPanel(targetKey, { statusMessage = "", statusTone
     ? `<p class="library-monitoring-status library-monitoring-status-${escapeAttribute(statusTone)}" role="status">${escapeHtml(statusMessage)}</p>`
     : "";
 
+  // The setup wizard offers one click for "all of them". Nothing is pre-ticked,
+  // matching the Plex picker: a library is monitored only once it is chosen.
+  const offerSelectAll = discovered && !discovered.error && containers.some((container) => container.hasAttribute?.("data-library-monitoring-select-all"));
+  const allSelected = offerSelectAll && (discovered.libraries || []).every((lib) => draftSet.has(String(lib.id)));
+  const selectAllHtml = offerSelectAll && discovered.libraries?.length
+    ? `<button type="button" class="button-ghost library-monitoring-select-all" data-library-monitoring-all="${escapeAttribute(targetKey)}" ${isBusy || allSelected ? "disabled" : ""}>Select all</button>`
+    : "";
+
   const actionsHtml = `
       <div class="library-monitoring-actions">
+        ${selectAllHtml}
         <button type="button" class="button-ghost library-monitoring-refresh" data-library-monitoring-refresh="${escapeAttribute(targetKey)}" ${isBusy ? "disabled" : ""}>
           ${isBusy ? "Loading…" : discovered ? "Refresh libraries" : "Load libraries"}
         </button>
@@ -446,6 +455,12 @@ function bindMonitoringPanel(container, targetKey, monitoring) {
 
   container.querySelector("[data-library-monitoring-refresh]")?.addEventListener("click", () => {
     void loadConnectionLibraries(targetKey, { force: true });
+  });
+
+  container.querySelector("[data-library-monitoring-all]")?.addEventListener("click", () => {
+    const draft = getDraftSet(targetKey, monitoring);
+    for (const lib of discoveryCache.get(targetKey)?.libraries || []) draft.add(String(lib.id));
+    renderTargetMonitoringPanel(targetKey);
   });
 
   container.querySelector("[data-library-monitoring-save]")?.addEventListener("click", () => {

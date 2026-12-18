@@ -1,12 +1,12 @@
-import { buildAuthHeaders, buildNowPlayingUrl, getWebhookToken, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./auth.js?v=2.6.0.0.0";
-import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.6.0.0.0";
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, sanitizeTitle, safeImageUrl, movieSlug, showTitleFrom, slug, episodeTitle, startOfWeek, addDays, toDateInputValue, toDateTimeInputValue, formatDayName, formatDayDate, formatWeekRange, formatShortTime, formatNumber, formatDateShort, shortMonthLabel, normalizePlatformSource, platformName, platformBadge, sourceClass, computeProgress, formatDuration, formatPlaybackClock, formatNowPlayingMeta, idLine, csvRows, normalizeHeader, formatTmdbDate, ordinalDay, formatLongAiringDate, knownShowAirtime, formatEpisodeAirtime, showEpisodeKey, episodeCode, seasonLabel } from "./utils.js?v=2.6.0.0.0";
-import { compactPosterUrl, clearPersistentPosterLookupCache, cachedPosterLookup, posterServerConfig, configuredImageUrl, posterUrlFor, posterMarkup, posterFallbackElement, lookupPosterUrl, hydratePosterFallbacks, bindPosterImageErrorHandler, hydratePosterImages, hydratePosters, tmdbImage, tmdbPoster, bestTmdbLogo, markArtworkUnavailable, tmdbProfile } from "./images.js?v=2.6.0.0.0";
-import { initSync, nowPlayingUrl, telemetryLineValue, historyAction, isWatchedHistoryAction, syncStatus, historySyncPill, getActiveTargets, sourcePlatform, normalizeTargetStatus, targetStateUnavailable, targetStateNoop, hasConfirmedMediaAvailability, sharedLibraryAvailability, getMediaTargetSyncStatus, getSyncStatusTone, getSyncStatusTooltip, renderSyncStatusDot, renderAvailabilityPills, renderShowAvailabilityPills, renderMediaSyncPills, telemetryTargetStates, syncJobSortWeight, renderTargetPills, syncJobMediaType, syncHistoryTone, syncHistoryActionLabel, syncHistoryTargetPills, categorizeIssues, renderIssueCategory, renderSyncJobs, renderSyncHistory, loadSyncJobs, loadSyncHistory, activeSessionsKey, setActiveSessions, renderActiveSessions, loadActiveSessions, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerCronSync, triggerStopSync } from "./sync.js?v=2.6.0.0.0";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.6.0.0.0";
-import { applyTextScale } from "./appearance.js?v=2.6.0.0.0";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.6.0.0.0";
+import { buildAuthHeaders, buildNowPlayingUrl, getWebhookToken, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./auth.js?v=2.6.0.0.1";
+import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.6.0.0.1";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, sanitizeTitle, safeImageUrl, movieSlug, showTitleFrom, slug, episodeTitle, startOfWeek, addDays, toDateInputValue, toDateTimeInputValue, formatDayName, formatDayDate, formatWeekRange, formatShortTime, formatNumber, formatDateShort, shortMonthLabel, normalizePlatformSource, platformName, platformBadge, sourceClass, computeProgress, formatDuration, formatPlaybackClock, formatNowPlayingMeta, idLine, csvRows, normalizeHeader, formatTmdbDate, ordinalDay, formatLongAiringDate, knownShowAirtime, formatEpisodeAirtime, showEpisodeKey, episodeCode, seasonLabel } from "./utils.js?v=2.6.0.0.1";
+import { compactPosterUrl, clearPersistentPosterLookupCache, cachedPosterLookup, posterServerConfig, configuredImageUrl, posterUrlFor, posterMarkup, posterFallbackElement, lookupPosterUrl, hydratePosterFallbacks, bindPosterImageErrorHandler, hydratePosterImages, hydratePosters, tmdbImage, tmdbPoster, bestTmdbLogo, markArtworkUnavailable, tmdbProfile } from "./images.js?v=2.6.0.0.1";
+import { initSync, nowPlayingUrl, telemetryLineValue, historyAction, isWatchedHistoryAction, syncStatus, historySyncPill, getActiveTargets, sourcePlatform, normalizeTargetStatus, targetStateUnavailable, targetStateNoop, hasConfirmedMediaAvailability, sharedLibraryAvailability, getMediaTargetSyncStatus, getSyncStatusTone, getSyncStatusTooltip, renderSyncStatusDot, renderAvailabilityPills, renderShowAvailabilityPills, renderMediaSyncPills, telemetryTargetStates, syncJobSortWeight, renderTargetPills, syncJobMediaType, syncHistoryTone, syncHistoryActionLabel, syncHistoryTargetPills, categorizeIssues, renderIssueCategory, renderSyncJobs, renderSyncHistory, loadSyncJobs, loadSyncHistory, activeSessionsKey, setActiveSessions, renderActiveSessions, loadActiveSessions, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerCronSync, triggerStopSync } from "./sync.js?v=2.6.0.0.1";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.6.0.0.1";
+import { applyTextScale } from "./appearance.js?v=2.6.0.0.1";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.6.0.0.1";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module
@@ -622,7 +622,7 @@ function attachEvents() {
     const confirmed = await openConfirmDialog({
       title: "Clear progress",
       mediaHtml,
-      body: mediaHtml
+      body: payload.up_next_lane === "rewatch" ? "Clear the saved position? The episode stays in your rewatch and your watch history stays." : mediaHtml
         ? `Mark this ${isEpisode ? "episode" : "movie"} unwatched and remove it from Resume across connected apps?`
         : `Clear saved progress for “${title}” and mark it unwatched across connected apps?`,
       confirmLabel: "Clear progress",
@@ -704,7 +704,7 @@ function attachEvents() {
       ? (payload.show_title || payload.showTitle || payload.title || "this episode")
       : (payload.title || "this movie");
     // Two cards for one show (a rewatch beside a new episode) ask for the scope.
-    const scope = isEpisode && item && (await upNextHasSiblingCard(item))
+    const scope = item?.rewatch_run_id && item.up_next_lane === "rewatch" ? ((await openConfirmDialog({ title: "Hide rewatch card", body: `Hide the rewatch card for "${title}" from Up Next? Your rewatch keeps going, nothing changes on your media apps, and your watch history stays.`, confirmLabel: "Hide rewatch card" })) && "rewatch") : isEpisode && item && (await upNextHasSiblingCard(item))
       ? await chooseUpNextRemovalScope(item)
       : (await openConfirmDialog({
         title: "Remove from Up Next",
@@ -713,7 +713,7 @@ function attachEvents() {
         danger: true,
       })) && "show";
     if (!scope) return;
-    if (scope === "season") payload.dismissal_scope = "season";
+    if (scope === "season" || scope === "rewatch") payload.dismissal_scope = scope; // "rewatch": active show rewatch card, Plekt-only
 
     const originalText = removeBtn.textContent;
     const originalLabel = removeBtn.getAttribute("aria-label");
@@ -744,7 +744,7 @@ function attachEvents() {
           season: isEpisode ? (payload.season ?? "") : "",
           episode: isEpisode ? (payload.episode ?? "") : "",
           provider_items: payload.provider_items || payload.providerItems || {}, watchProvenance: payload.watchProvenance || payload.watch_provenance,
-          dismissal_scope: payload.dismissal_scope || "",
+          dismissal_scope: payload.dismissal_scope || "", up_next_lane: payload.up_next_lane || "", rewatch_run_id: payload.rewatch_run_id || "",
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -1047,7 +1047,8 @@ function attachEvents() {
 
   elements.syncProgressIndicator?.addEventListener("click", () => {
     closeMobileMenu();
-    navigateTo("/sync-activity");
+    const path = elements.syncProgressIndicator.dataset.settingsPath || "/sync-activity";
+    navigateTo(path);
   });
 
   elements.sidebarSyncAttentionButton?.addEventListener("click", () => {

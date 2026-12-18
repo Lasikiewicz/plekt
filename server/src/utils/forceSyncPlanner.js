@@ -10,6 +10,7 @@
 // mark-played/mark-unplayed call. It imports no client write functions and no
 // dataRepo write helpers. Tests assert this stays true.
 
+import { withoutRewatchProtectedWrites } from "./rewatchShield.js";
 import { canonicalTitleKey, mediaKeyFor, showTitleFrom } from "./dataRepo.js";
 import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
@@ -1150,7 +1151,7 @@ export function buildForceSyncPlan({
     }
   }
 
-  const conflictFreeActions = dropOpposingWrites(actions, skipped);
+  const conflictFreeActions = withoutRewatchProtectedWrites(dropOpposingWrites(actions, skipped), skipped); // Show rewatch targets
   const summary = summarizePlan({
     actions: conflictFreeActions,
     skipped,

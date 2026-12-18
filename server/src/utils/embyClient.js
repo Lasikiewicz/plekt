@@ -380,17 +380,17 @@ async function resolveEmbySeriesIdentity(config, media) {
   // slow title search during a restore. Pending requests still carry their
   // media identity so two conflicting remakes do not share work.
   const inFlightAliases = aliases;
-  const cached = getCachedEmbyEntry(aliases, media);
-  if (cached) return cached;
+  const cached = getCachedEmbyEntry(aliases, media); // a cached empty answer carries no error record
+  if (cached && (cached.series.length || !media.lookupIssues)) return cached;
   for (const alias of inFlightAliases) {
     const pending = embySeriesInFlight.get(alias);
-    if (pending && mediaIdentitiesCompatible(pending.media, media)) return pending.promise;
+    if (pending && !media.lookupIssues && mediaIdentitiesCompatible(pending.media, media)) return pending.promise;
   }
 
   const promise = (async () => {
     let series = [];
     try { series = await findByProviderIds(config, media, "Series"); } catch (error) {
-      console.error("Emby provider discovery failed; trying title fallback", error);
+      media.lookupIssues?.push("id lookup failed"); console.error("Emby provider discovery failed; trying title fallback", error);
     }
     if (!series.length) series = await searchEmbyFallback(config, media, "Series");
     if (!series.length) {
@@ -481,7 +481,7 @@ async function searchEmbyFallback(config, media, targetType) {
     });
 
     if (titleMatchNamesSeveralItems(matched)) {
-      traceLog("Emby search fallback refused an ambiguous title", { query: queryTitle, targetType, itemIds: matched.map(i => i.Id) });
+      media.lookupIssues?.push("ambiguous title"); traceLog("Emby search fallback refused an ambiguous title", { query: queryTitle, targetType, itemIds: matched.map(i => i.Id) });
       return [];
     }
     if (matched.length > 0) {
@@ -529,7 +529,7 @@ async function findByProviderIds(config, media, itemTypes, onLookupError = () =>
   settled.forEach((result, index) => {
     if (result.status === "rejected") {
       onLookupError(result.reason);
-      console.error("Emby lookup failed for providerTerm: %s", terms[index], result.reason);
+      media.lookupIssues?.push("id lookup failed"); console.error("Emby lookup failed for providerTerm: %s", terms[index], result.reason);
       return;
     }
     for (const item of result.value.items) {

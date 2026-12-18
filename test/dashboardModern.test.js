@@ -50,7 +50,7 @@ test("a live history event waits out an older initial request then reads fresh d
   state.historyLoadPromise = null;
   state.syncProgressActive = false;
 });
-const { renderDashboardUpNextCard } = await import("../public/modules/dashboard.js");
+const { renderDashboardUpNextCard, renderDashboardHistoryPageCard } = await import("../public/modules/dashboard.js");
 
 const episode = (id, show, season, number) => ({ id, media_type: "episode", show_tmdb_id: show, show_title: `Show ${show}`, season, episode: number });
 
@@ -196,6 +196,21 @@ test("a playing episode matches only the card for the same season and episode", 
   assert.equal(sessionMatchesCardArt(session, ""), false);
 });
 
+test("a playing or paused episode is hidden from Recently watched and Up Next, and shows again once the session ends", async () => {
+  const { withoutLiveNowItems } = await import("../public/modules/up-next-shared.js");
+  const brothers = (episode) => ({ id: `brothers-${episode}`, media_type: "episode", title: `The Brothers - S01E0${episode}`, show_title: "The Brothers", season: 1, episode });
+  const watched = brothers(2);
+  const queued = brothers(3);
+  const other = { id: "other-1", media_type: "episode", title: "Carrie - S01E02", show_title: "Carrie", season: 1, episode: 2 };
+  const playing = [{ mediaType: "episode", title: "The Brothers - S01E02", showTitle: "The Brothers", season: 1, episode: 2, paused: false }];
+  const paused = [{ ...playing[0], paused: true, playbackState: "paused" }];
+
+  assert.deepEqual(withoutLiveNowItems([watched, queued, other], playing), [queued, other]);
+  assert.deepEqual(withoutLiveNowItems([watched, queued, other], paused), [queued, other]);
+  assert.deepEqual(withoutLiveNowItems([watched, queued, other], []), [watched, queued, other]);
+  assert.deepEqual(withoutLiveNowItems([watched, queued, other], undefined), [watched, queued, other]);
+});
+
 test("Up Next resume cards render remaining time beside percentage watched", async () => {
   const { formatRemainingDuration } = await import("../public/modules/utils.js");
   assert.equal(formatRemainingDuration(30 * 60_000, 60 * 60_000), "30m left");
@@ -235,7 +250,7 @@ test("Up Next cards surface Rewatch, New episode, and Pinned cues", () => {
       season: 1,
       episode: 2,
     });
-    assert.match(rewatchPinned, /class="up-next-cue up-next-cue--rewatch"[^>]*>Rewatch<\/span>/);
+    assert.doesNotMatch(rewatchPinned, /up-next-cue--rewatch/, "the rewatch lane has no cue; the banner says it");
     assert.match(rewatchPinned, /class="up-next-cue up-next-cue--pinned"[^>]*>Pinned<\/span>/);
 
     const newlyAired = renderDashboardUpNextCard({
@@ -251,9 +266,90 @@ test("Up Next cards surface Rewatch, New episode, and Pinned cues", () => {
     });
     assert.match(newlyAired, /class="up-next-cue up-next-cue--new"[^>]*>New episode<\/span>/);
     assert.doesNotMatch(newlyAired, /up-next-cue--pinned/);
+
+    // Rewatch banner: only on the rewatch lane (active run), plain text, never on the New episode card.
+    assert.match(rewatchPinned, /<span class="up-next-rewatch-banner">Rewatching<\/span>/);
+    assert.doesNotMatch(newlyAired, /up-next-rewatch-banner/);
   } finally {
     state.upNextManualShows = previousManual;
   }
+});
+
+test("a dashboard card of a show in rewatch shows the rewatch banner, except while that card is playing", () => {
+  const previousSessions = state.activeSessions;
+  try {
+    const episode = {
+      id: "watch-severance-3",
+      media_type: "episode",
+      title: "Severance - S01E03",
+      show_title: "Severance",
+      show_tmdb_id: "95396",
+      season: 1,
+      episode: 3,
+      watched_at: "2026-12-01T10:00:00.000Z",
+    };
+
+    // Show-summary card flagged by the server (its show has an active rewatch run).
+    state.activeSessions = [];
+    const flagged = renderDashboardHistoryPageCard({ ...episode, rewatch_active: true });
+    assert.match(flagged, /<span class="up-next-rewatch-banner">Rewatching<\/span>/);
+
+    // Non-rewatch card: no banner.
+    const plain = renderDashboardHistoryPageCard({ ...episode, id: "watch-other-1", show_title: "Other Show", title: "Other Show - S01E01", show_tmdb_id: "1" });
+    assert.doesNotMatch(plain, /up-next-rewatch-banner/);
+
+    // Now playing: the card gets the Now Playing banner in place of the rewatch banner.
+    state.activeSessions = [{ mediaType: "episode", showTitle: "Severance", title: "Severance - S01E03", season: 1, episode: 3 }];
+    const playing = renderDashboardHistoryPageCard({ ...episode, rewatch_active: true });
+    assert.match(playing, /<span class="stream-indicator">Now playing<\/span>/);
+    assert.doesNotMatch(playing, /up-next-rewatch-banner/);
+  } finally {
+    state.activeSessions = previousSessions;
+  }
+});
+
+test("a playing Up Next card shows the Now Playing banner and no rewatch banner; a non-playing rewatch card shows only the rewatch banner", () => {
+  const previousSessions = state.activeSessions;
+  try {
+    const card = {
+      id: "rewatch-ep-playing",
+      media_type: "episode",
+      queue_kind: "next_up",
+      up_next_lane: "rewatch",
+      title: "Severance - S01E02",
+      show_title: "Severance",
+      show_tmdb_id: "95396",
+      season: 1,
+      episode: 2,
+    };
+
+    state.activeSessions = [{ mediaType: "episode", showTitle: "Severance", title: "Severance - S01E02", season: 1, episode: 2 }];
+    const playing = renderDashboardUpNextCard(card);
+    assert.match(playing, /<span class="stream-indicator">Now playing<\/span>/);
+    assert.doesNotMatch(playing, /up-next-rewatch-banner/);
+
+    state.activeSessions = [];
+    const idle = renderDashboardUpNextCard(card);
+    assert.match(idle, /<span class="up-next-rewatch-banner">Rewatching<\/span>/);
+    assert.doesNotMatch(idle, /stream-indicator/);
+  } finally {
+    state.activeSessions = previousSessions;
+  }
+});
+
+test("the rewatch card banner has no animation and sits in the Now Playing corner slot", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
+  const block = styles.slice(styles.indexOf("\n.up-next-rewatch-banner {"), styles.indexOf("}", styles.indexOf("\n.up-next-rewatch-banner {")));
+  assert.match(block, /position: absolute;/);
+  assert.match(block, /top: 0;/);
+  assert.match(block, /left: 0;/);
+  assert.doesNotMatch(block, /right: 0;/);
+  assert.doesNotMatch(block, /animation/);
+  assert.match(styles, /\.dashboard-collapsed-run-card:has\(> \.up-next-rewatch-banner\) > \.history-card-poster-wrapper > \.dashboard-run-badge \{\s*inset: -1px -1px auto auto;/);
+  assert.doesNotMatch(styles, /\.dashboard-collapsed-run-card > \.up-next-rewatch-banner/);
+  assert.doesNotMatch(styles.slice(styles.indexOf("html.light-mode .up-next-rewatch-banner {"), styles.indexOf("html.light-mode .up-next-rewatch-banner {") + 200), /animation/);
 });
 
 test("Up Next display sort and sync button status helpers handle newly_aired and provider status", async () => {

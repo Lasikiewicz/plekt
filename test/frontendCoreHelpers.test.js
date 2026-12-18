@@ -257,7 +257,7 @@ test("a finished setup with no remaining tasks never downloads the onboarding wi
   assert.doesNotMatch(dashboardSource, /renderDashboardChecklist|dashboardChecklist/);
   const check = appSource.slice(appSource.indexOf("Keep the large wizard graph out of the first authenticated render"), appSource.indexOf("isConfigSensitiveRoute(fullPath) && !state.mustChangePassword"));
   assert.match(check, /fetch\("\/api\/setup\/status"/);
-  assert.match(check, /if \(ok && done && !data\?\.checklist\?\.length\) return;/);
+  assert.match(check, /if \(ok && \(onboarding\.runState === "completed" \|\| \(done && !data\?\.checklist\?\.length\)\)\) return;/);
   assert.match(check, /loadRouteModule\("onboarding"\)\.then\(\(\) => loadSetupStatus\(\)\)/);
 });
 

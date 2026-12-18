@@ -91,6 +91,12 @@ if (roleHasWeb(ROLE)) {
   const recoverSetup = () => {
     const recoveredImports = recoverInterruptedBackgroundImports();
     recoverInitialSync();
+    // Interrupted setup tracker imports restart while setup is open.
+    void import("./src/utils/onboardingImportCoordinator.js")
+      .then(({ resumeInterruptedTrackerImports }) => (
+        recoveredImports.trackers?.length ? resumeInterruptedTrackerImports(recoveredImports.trackers) : null
+      ))
+      .catch((error) => console.warn("Could not restart interrupted tracker imports", error.message));
     if (recoveredImports.recovered.length) {
       console.warn("Recovered background imports interrupted by server restart", {
         count: recoveredImports.recovered.length,
@@ -458,14 +464,16 @@ app.get("/media/*name", async (req, res) => {
 app.use("/icons", express.static(path.join(PUBLIC_DIR, "icons"), { maxAge: "7d" }));
 
 app.get("/changelog.json", (_req, res) => {
-  res.sendFile(path.resolve(PUBLIC_DIR, "..", "changelog.json"));
+  // Pass root + relative name. Absolute paths under a ".t3" (or other
+  // dot-segment) worktree are rejected by send as hidden files.
+  res.sendFile("changelog.json", { root: path.resolve(PUBLIC_DIR, "..") });
 });
 
 // Browsers still probe the conventional path when an installed profile has
 // remembered an older favicon. Keep that fallback tiny instead of letting the
 // SPA catch-all return the full index document.
 app.get("/favicon.ico", (_req, res) => {
-  res.type("image/svg+xml").sendFile(path.resolve(PUBLIC_DIR, "favicon.svg"));
+  res.type("image/svg+xml").sendFile("favicon.svg", { root: PUBLIC_DIR });
 });
 
 // The shell only needs the installed version for its sidebar badge. Keep the
@@ -603,8 +611,10 @@ app.use(express.static(PUBLIC_DIR, {
 app.get("/*name", (req, res) => {
   // The SPA fallback serves index.html for client-side routes, and bypasses the
   // static setHeaders hook, so it needs the same revalidation rule set here.
+  // Use root + relative name so checkouts under a dot-segment path (e.g. ".t3"
+  // worktrees) are not rejected by send as hidden files.
   res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(path.join(PUBLIC_DIR, "index.html"));
+  res.sendFile("index.html", { root: PUBLIC_DIR });
 });
 
 // ROLE=web omits this coordinator; ROLE=all preserves the default combined process.

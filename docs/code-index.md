@@ -115,6 +115,11 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `rematch-tv-shows` | `handleRematchTvShows` | `routes/maintenance.js` |
 | `remote-artwork` | `handleRemoteArtwork` | `routes/metadata.js` |
 | `retry-sync` | `handleRetrySync` | `routes/sync.js` |
+| `rewatch/mark-watched` | `handleRewatchMarkWatched` | `routes/rewatch.js` |
+| `rewatch/retry` | `handleRewatchRetry` | `routes/rewatch.js` |
+| `rewatch/show` | `handleRewatchShow` | `routes/rewatch.js` |
+| `rewatch/start` | `handleRewatchStart` | `routes/rewatch.js` |
+| `rewatch/stop` | `handleRewatchStop` | `routes/rewatch.js` |
 | `season-poster-options` | `handleSeasonPosterOptions` | `routes/seasonArtwork.js` |
 | `season-posters` | `handleSeasonPosters` | `routes/seasonArtwork.js` |
 | `seerr/media-status` | `handleSeerrMediaStatus` | `routes/admin.js` |
@@ -127,6 +132,10 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `setup/complete` | `handleSetupComplete` | `routes/onboarding.js` |
 | `setup/cta-dismiss` | `handleSetupCtaDismiss` | `routes/onboarding.js` |
 | `setup/import` | `handleSetupImport` | `routes/onboarding.js` |
+| `setup/initial-sync/defer` | `handleInitialSyncDefer` | `routes/initialSync.js` |
+| `setup/initial-sync/matches` | `handleInitialSyncMatches` | `routes/initialSync.js` |
+| `setup/initial-sync/never-watched` | `handleInitialSyncNeverWatched` | `routes/initialSync.js` |
+| `setup/initial-sync/resend` | `handleInitialSyncResend` | `routes/initialSync.js` |
 | `setup/initial-sync` | `handleInitialSyncStatus` | `routes/initialSync.js` |
 | `setup/restart` | `handleSetupRestart` | `routes/onboarding.js` |
 | `setup/status` | `handleSetupStatus` | `routes/onboarding.js` |

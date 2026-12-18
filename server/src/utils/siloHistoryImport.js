@@ -820,12 +820,11 @@ export async function prepareSiloHistoryImport(
 
     const reviewKey = buildReviewKey(connectionId, profileId, mediaKey, meta.watchedAtSecond, meta.siloSource);
     let reviewReason = "";
+    // Hold only ambiguous rows. Clean Silo manual marks and mirrored imports are
+    // ordinary history for a one-time profile export — reviewing hundreds of them
+    // is not workable. Exact matches merge; near overlaps stay as possible rewatches.
     if (meta.providerIdMismatches.length > 0) {
       reviewReason = "provider_id_mismatch";
-    } else if (meta.siloSource === "manual") {
-      reviewReason = "manual_source";
-    } else if (meta.siloSource === "import") {
-      reviewReason = "mirrored_import_source";
     } else if (exactMatch) {
       summary.merged += 1;
       skippedItems.push({
@@ -899,10 +898,14 @@ export async function prepareSiloHistoryImport(
 
 export async function commitSiloHistoryImport(exportData, options = {}) {
   const preview = await prepareSiloHistoryImport(exportData, options);
+  if (typeof options.onProgress === "function" && preview.records.length) {
+    options.onProgress({ done: 0, total: preview.records.length, phase: "importing" });
+  }
   const insertedResult = await batchInsertWatchRecords(preview.records, {
     source: SILO_IMPORT_SOURCE,
     prefetch: false,
     telemetryForRecord: (rec) => preview.telemetryForRecord(rec),
+    onProgress: options.onProgress,
   });
   return {
     ok: true,

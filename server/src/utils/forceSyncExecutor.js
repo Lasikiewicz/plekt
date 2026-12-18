@@ -11,6 +11,7 @@ import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { rewatchActionBlocked } from "./rewatchShield.js";
 
 const played = { plex: markPlexPlayed, emby: markEmbyPlayed, jellyfin: markJellyfinPlayed };
 const unplayed = { plex: markPlexUnplayed, emby: markEmbyUnplayed, jellyfin: markJellyfinUnplayed };
@@ -191,6 +192,8 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
           const current = await findStaleCanonicalAction([action], getCanonicalWatchState, cancelledBeforeWrite);
           if (current?.cancelled) { cancelled = true; return; }
           if (current) { staleDuringExecution = current; return; }
+          // A plan computed before a rewatch reset never overwrites it.
+          if (rewatchActionBlocked(action)) { result.skippedActions = (result.skippedActions || 0) + 1; if (bucket) bucket.skipped += 1; return; }
           const marker = action.kind === "mark_played" ? recordOutboundPlayedMarks : recordOutboundUnplayedMarks;
           const markerTarget = actionMarkerTarget(action);
           if (action.target !== "silo") await marker(action.media, [markerTarget], loopStore).catch(() => null);

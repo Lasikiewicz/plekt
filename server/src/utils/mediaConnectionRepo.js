@@ -4,6 +4,7 @@ import { decryptCredential, encryptCredential } from "./credentialVault.js";
 import { assertSafeOutboundUrl, normalizeHttpUrl } from "./outbound.js";
 import { invalidateLibraryMembershipCache } from "./librarySelection.js";
 import { deleteSiloSyncDataForConnection, getSiloWritebackConfig } from "./siloSyncRepo.js";
+import { settleRewatchTargetsForConnections } from "./rewatchState.js";
 
 const PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
 const AUTH_KINDS = new Set(["plex_jwt", "plex_managed_jwt", "plex_legacy", "emby_user", "jellyfin_quick_connect", "jellyfin_user", "silo_api_key", "legacy"]);
@@ -76,7 +77,8 @@ export function getPlexPrivateKey({ vaultOptions = {} } = {}) {
 
 function publicConnection(row) {
   if (!row) return null;
-  return { id: row.id, provider: row.provider, baseUrl: row.base_url, serverId: row.server_id, serverName: row.server_name || "", authDeviceId: row.auth_device_id, remoteUserId: row.remote_user_id, remoteUsername: row.remote_username || "", authKind: row.auth_kind, serverOwned: row.server_owned == null ? null : Boolean(row.server_owned), hasCredential: Boolean(row.credential_ciphertext), hasServerCredential: Boolean(row.server_credential_ciphertext), accessTokenExpiresAt: row.access_token_expires_at, lastRefreshedAt: row.last_refreshed_at, refreshFailureCount: row.refresh_failure_count, status: row.status, lastValidatedAt: row.last_validated_at, createdAt: row.created_at, updatedAt: row.updated_at };
+  // connectionId matches the row id so connect responses and Settings cards share one key.
+  return { id: row.id, connectionId: row.id, provider: row.provider, baseUrl: row.base_url, serverId: row.server_id, serverName: row.server_name || "", authDeviceId: row.auth_device_id, remoteUserId: row.remote_user_id, remoteUsername: row.remote_username || "", authKind: row.auth_kind, serverOwned: row.server_owned == null ? null : Boolean(row.server_owned), hasCredential: Boolean(row.credential_ciphertext), hasServerCredential: Boolean(row.server_credential_ciphertext), accessTokenExpiresAt: row.access_token_expires_at, lastRefreshedAt: row.last_refreshed_at, refreshFailureCount: row.refresh_failure_count, status: row.status, lastValidatedAt: row.last_validated_at, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
 function siloWritebackFields(connectionId) {
@@ -186,7 +188,7 @@ export function saveMediaConnection(input, { vaultOptions = {} } = {}) {
         true,
       );
     } else {
-      db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE provider=? AND server_id=? AND id<>? AND ${ENABLED_STATUS_SQL}`).run(now, provider, serverId, id);
+      disableConnectionRows("provider=? AND server_id=? AND id<>?", [provider, serverId, id], false);
     }
     db.prepare(`INSERT INTO media_connections
       (id,provider,base_url,server_id,server_name,auth_device_id,remote_user_id,remote_username,auth_kind,credential_ciphertext,credential_iv,credential_tag,token_version,server_credential_ciphertext,server_credential_iv,server_credential_tag,server_token_version,access_token_expires_at,last_refreshed_at,refresh_failure_count,status,last_validated_at,server_owned,created_at,updated_at)
@@ -230,10 +232,10 @@ export function refreshMediaConnectionCredentials(connectionId, input = {}, { va
 function disableConnectionRows(where, values, cleanSiloData) {
   return db.transaction(() => {
     const scope = `${where} AND ${ENABLED_STATUS_SQL}`;
-    if (cleanSiloData) {
-      const rows = db.prepare(`SELECT id FROM media_connections WHERE ${scope}`).all(...values);
-      for (const row of rows) deleteSiloSyncDataForConnection(row.id);
-    }
+    const rows = db.prepare(`SELECT id FROM media_connections WHERE ${scope}`).all(...values);
+    if (cleanSiloData) for (const row of rows) deleteSiloSyncDataForConnection(row.id);
+    // A removed or superseded connection ends its rewatch work in every run (Decision 8).
+    settleRewatchTargetsForConnections(rows.map((row) => row.id));
     return db.prepare(`UPDATE media_connections SET status='disabled', credential_ciphertext='', credential_iv='', credential_tag='', server_credential_ciphertext=NULL, server_credential_iv=NULL, server_credential_tag=NULL, updated_at=? WHERE ${scope}`).run(Date.now(), ...values).changes > 0;
   }).immediate();
 }

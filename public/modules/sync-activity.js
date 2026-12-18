@@ -1,10 +1,11 @@
-import { initEpisodeOrder } from "./episode-order.js?v=2.6.0.0.0";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeAttribute, escapeHtml, formatDate, movieHref, movieTmdbHref, platformIconMarkup, showTitleFrom, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.0.0";
-import { formatServerLabel, formatServerTooltip, normalizeTargetDispatchStates } from "./server-disambiguation.js?v=2.6.0.0.0";
-import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.6.0.0.0";
-import { beginButtonBusy, formatCount, plainActionLabel, plainProviderLabel } from "./sync-activity-copy.js?v=2.6.0.0.0";
+import { initEpisodeOrder } from "./episode-order.js?v=2.6.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeAttribute, escapeHtml, formatDate, movieHref, movieTmdbHref, platformIconMarkup, showTitleFrom, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.0.1";
+import { formatServerLabel, formatServerTooltip, normalizeTargetDispatchStates } from "./server-disambiguation.js?v=2.6.0.0.1";
+import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.6.0.0.1";
+import { INITIAL_SYNC_RESULTS_PATH, loadInitialSyncSummary } from "./initial-sync.js?v=2.6.0.0.1";
+import { beginButtonBusy, formatCount, plainActionLabel, plainProviderLabel } from "./sync-activity-copy.js?v=2.6.0.0.1";
 import {
   attentionIssueMarkup,
   bindTrackerReviewEvents,
@@ -15,7 +16,7 @@ import {
   renderBackgroundStrip,
   renderNeedsAttention,
   renderSyncAttentionItem,
-} from "./sync-activity-issues.js?v=2.6.0.0.0";
+} from "./sync-activity-issues.js?v=2.6.0.0.1";
 import {
   attentionItems,
   attentionToneForItem,
@@ -36,7 +37,7 @@ import {
   skipSyncAttention,
   skipSyncAttentionItem,
   skipSyncAttentionShow,
-} from "./sync-activity-attention.js?v=2.6.0.0.0";
+} from "./sync-activity-attention.js?v=2.6.0.0.1";
 import {
   activityGroupRowMarkup,
   bulkRetrySnapshotKey,
@@ -62,7 +63,7 @@ import {
   targetResultsMarkup,
   toggleSyncActivityRowLog,
   buildSyncActivityLog as formatSyncActivityLog,
-} from "./sync-activity-history.js?v=2.6.0.0.0";
+} from "./sync-activity-history.js?v=2.6.0.0.1";
 
 export {
   attentionIssueMarkup,
@@ -95,12 +96,12 @@ const ACTIVITY_PAGE_SIZE = 25;
 const DEFAULT_PAGINATION = { page: 1, limit: ACTIVITY_PAGE_SIZE, total: 0, totalPages: 1, from: 0, to: 0, hasPrevious: false, hasNext: false };
 
 const PLATFORMS = {
-  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.6.0.0.0" },
-  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.6.0.0.0" },
-  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.6.0.0.0" },
-  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.6.0.0.0" },
-  simkl: { name: "Simkl", icon: "/icons/simkl.svg?v=2.6.0.0.0" },
-  silo: { name: "Silo", icon: "/icons/silo.svg?v=2.6.0.0.0" },
+  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.6.0.0.1" },
+  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.6.0.0.1" },
+  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.6.0.0.1" },
+  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.6.0.0.1" },
+  simkl: { name: "Simkl", icon: "/icons/simkl.svg?v=2.6.0.0.1" },
+  silo: { name: "Silo", icon: "/icons/silo.svg?v=2.6.0.0.1" },
   plembfin: { name: "Plekt", icon: "" },
 };
 
@@ -455,18 +456,37 @@ export function renderSyncActivityStatus() {
   const total = Number(state.syncActivityProgress?.total) || 0;
   const completed = Number(state.syncActivityProgress?.completed) || 0;
   const active = Boolean(state.syncActivityProgress?.active) || (total > 0 && completed < total);
-  const sidebarText = active ? (state.syncActivityProgress?.label ? `Sync - ${state.syncActivityProgress.label}` : "Sync - Working") : hasAttention ? "Sync - Attention Needed" : "Sync - Idle";
-  const pageText = total > 0 && completed < total ? `Syncing ${completed} of ${total}` : active ? (state.syncActivityProgress?.label || "Syncing…") : syncActivityActionStatus?.text || (hasAttention ? "Needs attention" : "Up to date");
-  const stateName = active ? "active" : hasAttention ? "attention" : "idle";
-  const attentionToneName = hasAttention
-    ? (state.syncAttentionError || state.syncAttentionSeverity === "error" || currentActivityIssueCount() > 0 ? "error" : "warning")
-    : syncActivityActionStatus?.tone === "error" ? "error" : "clear";
+  const holding = !active && Boolean(state.initialSyncHolding);
+  const sidebarText = active
+    ? (state.syncActivityProgress?.label ? `Sync - ${state.syncActivityProgress.label}` : "Sync - Working")
+    : holding
+      ? "Sync - Hold"
+      : hasAttention ? "Sync - Attention Needed" : "Sync - Idle";
+  const pageText = total > 0 && completed < total
+    ? `Syncing ${completed} of ${total}`
+    : active
+      ? (state.syncActivityProgress?.label || "Syncing…")
+      : holding
+        ? "On hold until Initial sync finishes"
+        : syncActivityActionStatus?.text || (hasAttention ? "Needs attention" : "Up to date");
+  const stateName = active ? "active" : holding ? "hold" : hasAttention ? "attention" : "idle";
+  const attentionToneName = holding
+    ? "warning"
+    : hasAttention
+      ? (state.syncAttentionError || state.syncAttentionSeverity === "error" || currentActivityIssueCount() > 0 ? "error" : "warning")
+      : syncActivityActionStatus?.tone === "error" ? "error" : "clear";
 
   if (elements.syncProgressIndicator && elements.syncProgressText) {
     elements.syncProgressText.textContent = sidebarText;
     elements.syncProgressIndicator.dataset.syncState = stateName;
-    elements.syncProgressIndicator.dataset.attentionTone = hasAttention ? attentionToneName : "clear";
-    elements.syncProgressIndicator.title = hasAttention ? "Open sync activity — issues need attention" : "Open sync activity";
+    elements.syncProgressIndicator.dataset.attentionTone = holding || hasAttention ? attentionToneName : "clear";
+    if (holding) {
+      elements.syncProgressIndicator.dataset.settingsPath = INITIAL_SYNC_RESULTS_PATH;
+      elements.syncProgressIndicator.title = "Open Initial sync — scheduled sync waits until the first transfer finishes";
+    } else {
+      delete elements.syncProgressIndicator.dataset.settingsPath;
+      elements.syncProgressIndicator.title = hasAttention ? "Open sync activity — issues need attention" : "Open sync activity";
+    }
   }
   if (elements.syncActivityStatus && elements.syncActivityStatusText) {
     elements.syncActivityStatusText.textContent = pageText;
@@ -800,7 +820,12 @@ export function startSyncActivityRefresh() {
     loadSyncActivity({ force: true }).catch(() => null);
     loadSyncAttention({ force: true }).catch(() => null);
   };
-  visibilityRefreshHandler = () => { if (document.visibilityState === "visible") refresh(); };
+  visibilityRefreshHandler = () => {
+    if (document.visibilityState !== "visible") return;
+    refresh();
+    // Coming back to the tab restarts the first-sync panel too.
+    if (state.activeView === "syncActivity" && !state.syncActivityPaused) loadInitialSyncSummary().catch(() => null);
+  };
   document.addEventListener("visibilitychange", visibilityRefreshHandler);
   refreshTimer = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, REFRESH_MS);
 }
@@ -1036,3 +1061,9 @@ configureHistoryHooks({
   loadSyncActivity,
   invalidateAll: invalidateFeedCaches,
 });
+
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("plekt:initial-sync-updated", () => {
+    renderSyncActivityStatus();
+  });
+}

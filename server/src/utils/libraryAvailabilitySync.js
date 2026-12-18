@@ -6,6 +6,7 @@ import { fetchPlexLibraryItems } from "./plexClient.js";
 import { fetchEmbyLibraryItems } from "./embyClient.js";
 import { fetchJellyfinLibraryItems } from "./jellyfinClient.js";
 import { syncCanonicalPlaystate } from "./syncOrchestrator.js";
+import { isRewatchTargetShielded } from "./rewatchShield.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { withSeriesIdentity } from "./seriesIdentity.js";
 
@@ -231,6 +232,11 @@ export async function reconcileAvailableWatchedItems(config = {}, {
       if (!isProviderItemUnplayed(provider, item)) continue;
       const media = mediaFromLibraryItem(provider, item);
       if (!media) {
+        providerResult.skipped += 1;
+        continue;
+      }
+      // Show rewatch: an intentionally unplayed rewatch target is not a repair.
+      if (isRewatchTargetShielded({ ...media, itemId: media.itemId || itemId }, { provider, connectionId: config[provider]?.connectionId })) {
         providerResult.skipped += 1;
         continue;
       }

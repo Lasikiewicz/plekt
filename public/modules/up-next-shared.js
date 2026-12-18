@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.6.0.0.0";
-import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.0.1";
 
 function identityValues(item = {}, kind = "tmdb") {
   const capitalized = `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
@@ -40,12 +40,17 @@ export function upNextCoordinateDismissalKey(item = {}) {
 // Up Next puts what is playing right now first: the same episode (show, season
 // and episode) or the same movie as a live session. Title-based, as live
 // sessions carry no show ids.
+function liveEpisode(session) {
+  if (!isEpisode(session) && (session.season == null || session.episode == null)) return null;
+  const title = String(session.title || "");
+  const show_title = session.show_title || session.showTitle || title.replace(/\s+-\s+S\d{1,3}E\d{1,4}\b.*$/i, "").trim();
+  return { ...session, media_type: "episode", show_title };
+}
+
 function liveSessionUpNextKey(session = {}) {
-  const isLiveEpisode = session.mediaType === "episode" || (session.season != null && session.episode != null);
-  if (isLiveEpisode) {
-    const title = String(session.title || "");
-    const showTitle = session.showTitle || title.replace(/\s+-\s+S\d{1,3}E\d{1,4}\b.*$/i, "").trim();
-    return upNextCoordinateDismissalKey({ media_type: "episode", show_title: showTitle, season: session.season, episode: session.episode });
+  const episode = liveEpisode(session);
+  if (episode) {
+    return upNextCoordinateDismissalKey(episode);
   }
   return session.mediaType === "movie" ? `movie:${showTitleSlug({ show_title: session.title })}` : "";
 }
@@ -136,8 +141,8 @@ export function upNextDismissalKeys(item = {}, mediaKey = "") {
   }
   const coordinate = upNextCoordinateDismissalKey(item);
   if (coordinate) keys.add(coordinate);
-  // A season-scoped removal must not claim the show's other card.
-  if (item.dismissal_scope !== "season") for (const key of upNextShowDismissalKeys(item)) keys.add(key);
+  // A season-scoped or rewatch-run removal must not claim the show's other card.
+  if (item.dismissal_scope !== "season" && item.dismissal_scope !== "rewatch") for (const key of upNextShowDismissalKeys(item)) keys.add(key);
   return [...keys].filter(Boolean);
 }
 
@@ -454,9 +459,8 @@ export function isManualUpNextShow(entry = {}, manualShows = state.upNextManualS
 export function upNextCardCues(entry = {}, manualShows = state.upNextManualShows) {
   const cues = [];
   const lane = String(entry?.up_next_lane || entry?.upNextLane || "").trim().toLowerCase();
-  if (lane === "rewatch") {
-    cues.push({ kind: "rewatch", label: "Rewatch", title: "Next episode from your rewatch" });
-  } else if (lane === "new") {
+  // The rewatch lane has no cue: the Rewatching banner on the card says it (user, 17 December 2026).
+  if (lane === "new") {
     cues.push({ kind: "new", label: "New episode", title: "Newly aired episode beyond your rewatch" });
   }
   if (isManualUpNextShow(entry, manualShows)) {
@@ -465,6 +469,65 @@ export function upNextCardCues(entry = {}, manualShows = state.upNextManualShows
   if (entry.queue_placement === "top") cues.push({ kind: "placement", label: "Top of queue", title: "Per-show Up Next placement" });
   if (entry.queue_placement === "bottom") cues.push({ kind: "placement", label: "Bottom of queue", title: "Per-show Up Next placement" });
   return cues;
+}
+
+// Same test as nowPlayingFirst: the live session that plays this card's episode (or movie), if any.
+function upNextPlayingSession(entry = {}, sessions = state.activeSessions) {
+  const key = upNextItemLiveKey(entry);
+  if (!key || key === "movie:") return null;
+  return (sessions || []).find((session) => liveSessionUpNextKey(session) === key) || null;
+}
+
+// Both dashboard rows draw from this queue. Live playback owns the show,
+// then a resume position takes priority over a queued rewatch or new episode.
+export function dashboardQueueItems(items = [], sessions = []) {
+  const live = sessions.map(liveEpisode).filter(Boolean);
+  const sameShow = (left, right) => {
+    if (provenDifferentShow(left, right)) return false;
+    return ["tmdb", "tvdb", "imdb"].some((kind) => {
+      const id = showIdValue(left, kind);
+      return id && id === showIdValue(right, kind);
+    }) || Boolean(showTitleSlug(left) && showTitleSlug(left) === showTitleSlug(right));
+  };
+  const priority = (item) => item.queue_kind === "resume" ? 2 : item.up_next_lane === "rewatch" ? 1 : 0;
+  const cards = [];
+  for (const item of items) {
+    if (!isEpisode(item)) {
+      if (!upNextPlayingSession(item, sessions)) cards.push(item);
+      continue;
+    }
+    if (live.some((session) => sameShow(session, item))) continue;
+    const index = cards.findIndex((card) => isEpisode(card) && sameShow(card, item));
+    if (index < 0) cards.push(item);
+    else if (priority(item) > priority(cards[index])) cards[index] = item;
+  }
+  return cards;
+}
+
+// Drops the cards whose episode or movie has a live session (playing or paused). That
+// item then appears only in Now Playing until the watch finishes.
+export function withoutLiveNowItems(items = [], sessions = state.activeSessions) {
+  return items.filter((item) => !upNextPlayingSession(item, sessions));
+}
+
+// Top-right corner banner for a dashboard show card. A playing card gets the Now Playing
+// banner (the same markup as the Now Playing panel, animated by the dashboard card rule in
+// styles.css); any other card gets the static rewatch banner when its show is in rewatch.
+export function upNextCardBannerHtml(entry = {}, { sessions = state.activeSessions } = {}) {
+  const playing = upNextPlayingSession(entry, sessions);
+  if (playing) {
+    const paused = playing.paused === true || playing.playbackState === "paused";
+    return `<span class="stream-indicator${paused ? " is-paused" : ""}">${paused ? "Paused" : "Now playing"}</span>`;
+  }
+  return upNextRewatchBannerHtml(entry);
+}
+
+// Rewatch banner on any dashboard card of a show in rewatch mode: top-left corner (the Now Playing tab is top-right), static, no animation, no progress count.
+// Shown for the rewatch lane or a card the server flagged with rewatch_active (its show has an active run).
+export function upNextRewatchBannerHtml(entry = {}) {
+  const lane = String(entry?.up_next_lane || entry?.upNextLane || "").trim().toLowerCase();
+  if (lane !== "rewatch" && entry?.rewatch_active !== true) return "";
+  return `<span class="up-next-rewatch-banner">Rewatching</span>`;
 }
 
 export function upNextCardCuesHtml(entry = {}, manualShows = state.upNextManualShows) {

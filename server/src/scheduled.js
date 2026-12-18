@@ -37,18 +37,18 @@ import {
   wasHiddenOnConnectionAfter,
 } from "./utils/upNextRemovalPropagation.js";
 import {
-  playstateBlocksStoredResumeProgress,
   resumePositionUnchanged,
   resumeProgressAuthorityTimestamp,
-  resumeProgressBlockedByPlaystate,
 } from "./utils/resumeAuthority.js";
 export { executeForceSyncPlan } from "./utils/forceSyncExecutor.js";
 export {
   resumeProgressAuthorityTimestamp,
   resumeProgressBlockedByPlaystate,
 } from "./utils/resumeAuthority.js";
+import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./utils/rewatchResume.js";
 import { deletePlaybackProgress, getPlaybackProgressForMedia, getPlaystateForMedia, loadLiveTrackingCache, mediaToPlaybackProgressRecord, updatePlaybackProgressTelemetry, upsertPlaybackProgress } from "./utils/dataRepo.js";
 import { withSeriesIdentity } from "./utils/seriesIdentity.js";
+import { initialSyncHoldsScheduledSync } from "./utils/initialSyncStore.js";
 // Provider feed snapshots are complete; only canonical resume propagation is
 // bounded so a large Continue Watching list cannot create an outbound burst.
 const SCHEDULED_RESUME_SYNC_LIMIT = 50;
@@ -309,13 +309,13 @@ async function syncResumableMedia(media, config, loopStore, logger = console.log
       return false;
     }
 
-    const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, resumeUpdatedAt);
+    const playstateBlockReason = rewatchResumeBlockReason(media, existingPlaystate, resumeUpdatedAt);
     if (playstateBlockReason) {
       // Reject this stale candidate, but do not let it erase a newer position
       // already stored in Plembfin. Only canonical state that also outranks the
       // stored row is allowed to clear that row.
       if (isAuthoritativeRestoreActive()) return false;
-      if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
+      if (rewatchResumeBlocksStored(media, existingPlaystate, existingProgress)) {
         await deletePlaybackProgress(media).catch(() => null);
       }
       logResumeSkip(logger, media, playstateBlockReason);
@@ -724,6 +724,10 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   if (isCronSyncPaused()) {
     logger("Scheduled Sync: skipped because cron sync is paused (likely due to restore in progress).");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
+  }
+  if (initialSyncHoldsScheduledSync()) {
+    logger("Scheduled Sync: skipped because initial sync is not complete yet.");
+    return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true, reason: "initial-sync-hold" };
   }
 
   // Per-phase narration is worth showing when a user explicitly triggered a

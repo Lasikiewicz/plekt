@@ -269,6 +269,25 @@ of a premature "no episodes" message.
   so the same episode remains one item on the Ratings page even when another surface
   only knows an episode-level provider id. Episode artwork is still stored separately
   and is not replaced by the show's poster.
+- **Show rewatch (TV only)** - **Options -> Rewatch show**, **Rewatch season** on a
+  season's controls, or **More -> Rewatch from here** on a watched episode (includes
+  later seasons) opens the Start dialog: scope and watched-episode count, an
+  **Include specials** box for the whole show (off by default; specials never appear
+  in Up Next), the media servers to reset (eligible ones preselected, blocked ones
+  greyed with their reason) and the warning that Start clears playback positions that
+  Stop cannot recover. Plekt and tracker history are kept. One rewatch per show: Start
+  is disabled while one runs or while a stopped one is still restoring. While it runs
+  the header shows **Rewatching · N of M** (opens status: next episode, per-server
+  state, sync issues with **Retry**, and episodes not in the library, which still count
+  toward the fixed total until library access returns or the rewatch is stopped).
+  Pending episodes show **Rewatch pending** and **Mark watched (rewatch)**, which opens
+  the shared watch-date picker (default now, days before the rewatch started disabled;
+  an earlier time on the start day is refused with an explanation) and records the play
+  via `POST /api/rewatch/mark-watched`. A rewatch play is added to Trakt as a new play; earlier
+  Trakt plays are never cleared first, and Simkl is left unchanged. Finished ones show **Rewatched**, next to the
+  existing play history. **Stop rewatch** ends the whole run and restores watched
+  status only on unfinished episodes Plekt reset; a **Restoring · N left** plain text line stays
+  until every server confirms.
 - **Personal lists** - movie and show detail pages keep **Add to watch list** and
   **Add to playlist** in the control bar. The watch-list action changes to
   **Remove from watch list** when the title is already saved. The playlist action
@@ -289,7 +308,7 @@ of a premature "no episodes" message.
   episodes with more than one recorded watch show a "Watch History" list (date
   + source app for every play) in place of the single watched-date line; TV show
   and season summaries also show the total actual-watch count.
-- **Sync status** - per-platform pills from `sync_dispatch_telemetry`
+- **Sync status** - per-platform plain-text status from `sync_dispatch_telemetry`
   (`modules/sync.js`), with retry (`POST /api/retry-sync`). Detail pages also
   expose **Force Sync** for movies and shows. Its dialog offers two independent
   operations, each explicit about what it does: **Set Plekt as Source of

@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { getActiveUserName } from './userContext.js';
 import { readReconciliationSnapshot } from './reconciliationSnapshot.js';
 import { createTrackerHandlers } from './syncWizardTrackers.js';
+import { createBackgroundPacer } from './eventLoop.js';
 
 // Onboarding's tracker push (Import & sync) uses the Full Sync wizard's tracker stage as it is: Plekt's final watched
 // items (plektWatchedItems) are compared with the tracker's complete watch history (planTrackerDiff), dated per the
@@ -50,11 +51,14 @@ export async function runInitialTrackerPush({ provider, current, lease, setItems
   const sends = built.actions.map((action) => ({ action, row: rowOf(digest([provider, action.key]), mediaOf(action.payload.item)) }));
   const held = (built.unresolvedAll || []).map((entry, index) => rowOf(digest([provider, 'held', index, entry.reason, entry.title, entry.season, entry.episode, entry.ids || '']),
     { type: entry.season != null ? 'episode' : 'movie', title: entry.title || '', showTitle: '', season: entry.season ?? null, episode: entry.episode ?? null, ids: {} },
-    { status: 'review', reason: entry.reason, detail: HELD_TEXT[entry.reason] || 'This item was held.' }));
+    { status: 'review', reason: entry.reason, detail: HELD_TEXT[entry.reason] || 'This item was held.',
+      // Which of the tracker's ids disagree with Plekt's, so the page can show both side by side.
+      ...(Array.isArray(entry.conflicts) && entry.conflicts.length ? { conflicts: entry.conflicts.slice(0, 6).map(({ namespace, plekt, tracker }) => ({ namespace, plekt, tracker })) } : {}) }));
   setItems([...sends.map(({ row }) => row), ...held], { already: built.summary?.trackers?.find(t => t.provider === provider)?.present ?? null, planned: sends.length });
   if (!sends.length) return { sent: 0, held: held.length };
   await backup();
   const ctx = { runId: 'onboarding' };
+  const pace = createBackgroundPacer();
   const size = Math.max(1, Number(handlers.groupSize) || 100);
   let start = 0;
   try {
@@ -65,6 +69,8 @@ export async function runInitialTrackerPush({ provider, current, lease, setItems
       const outcomes = new Map();
       const ready = [];
       for (const entry of batch) {
+        // The check before sending reads Plekt's history per item; resting between bursts keeps the pages quick.
+        await pace();
         try {
           const checked = await handlers.recheck(entry.action, ctx);
           if (!checked.skip) { ready.push(entry); continue; }
@@ -94,8 +100,13 @@ export async function runInitialTrackerPush({ provider, current, lease, setItems
       updateItems(batch.map(({ row }) => ({ id: row.id, ...(outcomes.get(row.id) || { status: 'review', detail: 'This item was not confirmed.' }) })));
     }
   } catch (error) {
-    // The guard failed: rows not yet attempted are held for review, never left pending or sending.
-    updateItems(sends.slice(start).map(({ row }) => ({ id: row.id, status: 'review', detail: 'Initial sync stopped before this item was confirmed. Review it before sending again.' })));
+    // Guard failed: remaining planned writes are retryable at the destination, not per-title review.
+    updateItems(sends.slice(start).map(({ row }) => ({
+      id: row.id,
+      status: 'review',
+      reason: 'interrupted_send',
+      detail: 'Not sent yet. Recheck this destination to continue.',
+    })));
     throw error;
   }
   return { sent: sends.length, held: held.length };

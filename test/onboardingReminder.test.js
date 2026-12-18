@@ -22,7 +22,7 @@ test("setup tasks use a compact Finish Setup reminder above Sync - Idle", () => 
 
 test("Finish Setup only appears while tasks remain and dismisses without confirmation", () => {
   assert.match(app, /const hasSetupTasks = Array\.isArray\(cachedStatus\.checklist\) && cachedStatus\.checklist\.length > 0;/);
-  assert.match(app, /container\.classList\.toggle\("hidden", !hasSetupTasks \|\| dismissed\);/);
+  assert.match(app, /container\.classList\.toggle\("hidden", finished \|\| !hasSetupTasks \|\| dismissed\);/);
   assert.match(app, /const onboardingCtaButton = event\.target\.closest\("#sidebarOnboardingButton"\);[\s\S]*?navigateTo\("\/setup"\);/);
   assert.match(app, /const onboardingCtaDismiss = event\.target\.closest\("#sidebarOnboardingDismiss"\);[\s\S]*?api\("\/api\/setup\/checklist\/dismiss", \{ method: "POST" \}\)/);
   assert.doesNotMatch(app, /Dismiss onboarding reminder\?/);

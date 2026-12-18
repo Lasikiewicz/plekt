@@ -118,6 +118,7 @@ test("initial server watch-state sync modal defines warned, confirmed choices an
   assert.match(transferOutcome({ confirmed: 0, already: 3, held: 2 }), /0 added, 3 already watched, 2 held.*Full Sync/);
   assert.equal(transferOutcome({ confirmed: 1, held: 0 }), "1 added, 0 already watched, 0 held.");
   assert.deepEqual(transferOptions("New server", {}).map(o => o.id), ["skip", "add_missing"]);
+  assert.deepEqual(transferOptions("New server", {}, true, { recheck: true }).map(o => o.id), ["add_missing"]);
   assert.ok(transferOptions("Server", {}, false).some(o => o.id === "combine"));
   const optionsFor = sync => initialSyncOptionDefinitions("Test", connectionSyncCapabilities(
     { connectionId: "a", provider: "emby" }, { connections: { a: { sync } } },
@@ -156,8 +157,15 @@ test("initial server watch-state sync modal defines warned, confirmed choices an
   const { newTransferConnections } = await import("../public/modules/settings-servers.js");
   const connections = ["emby", "jellyfin", "new"].map(connectionId => ({ connectionId }));
   assert.deepEqual(newTransferConnections(connections, new Set(["emby", "jellyfin"])), [connections[2]]);
+  assert.deepEqual(
+    newTransferConnections([{ id: "from-id-only" }], new Set()),
+    [{ id: "from-id-only", connectionId: "from-id-only" }],
+    "connect responses that only expose id still open the library picker",
+  );
   assert.match(serversSrc, /openInitialServerSyncModal\?\.\(list, \{\s*addOnly: true/);
   assert.match(serversSrc, /loadRouteModule\("server-initial-sync"\)/);
+  assert.match(serversSrc, /renderEmbyLikeLibraryPicker/);
+  assert.match(serversSrc, /if \(state\.activeView === "setup"\) return;/);
 });
 
 function createSettingsMockEnv() {

@@ -10,6 +10,9 @@ import {
 } from "./dataRepo.js";
 import { NEWEST_WINS_UNPLAYED_OPTIONS, applyNewestWinsPartial, newestWinsCandidate } from "./resumeNewestWinsApply.js";
 import { syncMediaProgress, syncMediaUnplayedPlaystate } from "./syncOrchestrator.js";
+import { rewatchInboundUnplayedBlock } from "./rewatchShield.js";
+import { resumeProgressEventTimestamp } from "./resumeAuthority.js";
+import { guardPlaybackProgressAgainstDismissal } from "./upNextRemovalPropagation.js";
 
 function telemetryText(summary = {}, media = {}, phase = "") {
   const positionMs = Number(media.positionMs ?? media.offsetMs ?? 0);
@@ -54,6 +57,13 @@ export function makeNewestWinsDeps({ config, loopStore }) {
 // One call for an inbound playback event: returns { applied, reason, summary } and never throws.
 export async function tryNewestWinsPartial({ media, playstate, config, loopStore, receivedAt = Date.now() }) {
   try {
+    // Show rewatch: a partial rewatch play never replaces (deletes) the kept watch.
+    // The kept watch also blocks the resume write that would reach the dismissal guard, so real
+    // playback revives its hidden card here (Decision 31); played flags and restore echoes never do.
+    if (rewatchInboundUnplayedBlock(media)) {
+      guardPlaybackProgressAgainstDismissal(media, { sourceUpdatedAt: resumeProgressEventTimestamp(media, receivedAt), hasRealProgress: true });
+      return { applied: false, reason: "rewatch_protected" };
+    }
     return await applyNewestWinsPartial({
       media,
       playstate,

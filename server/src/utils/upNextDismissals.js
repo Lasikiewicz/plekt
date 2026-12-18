@@ -85,7 +85,17 @@ function nonNegativeIntOrNull(value) {
 
 function normalizeScope(value) {
   const raw = text(value).toLowerCase();
-  return ["item", "season", "show"].includes(raw) ? raw : "show";
+  return ["item", "season", "show", "rewatch"].includes(raw) ? raw : "show";
+}
+
+// A card from an active show rewatch carries its run id. A "rewatch" scope
+// dismissal stores only this alias, so it hides that run's rewatch card and
+// nothing else: not the show's "new" card, not a later run, not the episode
+// once the run is over (plan/active/show-rewatch, Step 5).
+function rewatchRunAlias(item = {}) {
+  const lane = text(item.up_next_lane ?? item.upNextLane).toLowerCase();
+  const runId = text(item.rewatch_run_id ?? item.rewatchRunId).toLowerCase();
+  return lane === "rewatch" && runId ? `rewatch-run:${runId}` : "";
 }
 
 // An episode keeps its identity across re-matches and provider id changes, so
@@ -139,26 +149,29 @@ function provenDifferentShow(dismissal, item = {}) {
   });
 }
 
+// Same show by provider id, or by title. A title-only dismissal may predate a
+// corrected provider match, so a trailing disambiguator such as "(UK)" is
+// presentation metadata here, not identity.
+function sameShowIdentity(dismissal, item = {}) {
+  const dismissalIds = showIdentityIds(dismissal.snapshot || dismissal);
+  const itemIds = showIdentityIds(item);
+  if (Object.keys(itemIds).some((provider) => [...(itemIds[provider] || [])].some((id) => dismissalIds[provider]?.has(id)))) {
+    return true;
+  }
+  return Boolean(showTitleKey(dismissal) && showTitleKey(item) && showTitleKey(dismissal) === showTitleKey(item));
+}
+
 function dismissalMatchesRematchedEpisode(dismissal, item = {}) {
-  if (dismissal.media_type !== "episode") return false;
+  if (dismissal.media_type !== "episode" || dismissal.dismissal_scope === "rewatch") return false;
   const candidate = normalizeUpNextCandidate(item);
   if (candidate.media_type !== "episode") return false;
   const dismissalSeason = number(dismissal.season);
   const dismissalEpisode = number(dismissal.episode);
   if (dismissalSeason === null || dismissalEpisode === null) return false;
   if (dismissalSeason !== number(candidate.season) || dismissalEpisode !== number(candidate.episode)) return false;
-
-  const dismissalIds = showIdentityIds(dismissal.snapshot || dismissal);
-  const itemIds = showIdentityIds(item);
-  if (Object.keys(itemIds).some((provider) => [...(itemIds[provider] || [])].some((id) => dismissalIds[provider]?.has(id)))) {
-    return true;
-  }
-
-  // A title-only dismissal may predate a corrected provider match. Treat a
-  // trailing disambiguator such as "(UK)" as presentation metadata when the
-  // episode coordinate is identical, allowing the corrected watch record to
-  // retire the stale row without relying on a media-server lookup.
-  return Boolean(showTitleKey(dismissal) && showTitleKey(item) && showTitleKey(dismissal) === showTitleKey(item));
+  // A title-only match here allows the corrected watch record to retire the stale row
+  // without relying on a media-server lookup.
+  return sameShowIdentity(dismissal, item);
 }
 
 function showAliases(item = {}) {
@@ -191,6 +204,8 @@ function seasonAliases(candidate, shows) {
 }
 
 export function dismissalAliases(item = {}) {
+  const runAlias = rewatchRunAlias(item);
+  if (normalizeScope(item.dismissal_scope ?? item.dismissalScope) === "rewatch") return runAlias ? [runAlias] : [];
   const candidateInput = item.provider_items || item.providerItems || !item.providerItemIds
     ? item
     : { ...item, provider_items: item.providerItemIds };
@@ -236,6 +251,7 @@ export function dismissalAliases(item = {}) {
   }
   const coordinate = coordinateAlias(item);
   if (coordinate) aliases.add(coordinate);
+  if (runAlias) aliases.add(runAlias);
   return [...aliases].filter(Boolean);
 }
 
@@ -387,16 +403,12 @@ export function evaluatePlaybackAgainstDismissal(item = {}, { sourceUpdatedAt = 
   };
 }
 
-export function retireSupersededUpNextDismissals(item = {}, { sourceUpdatedAt = 0, hasRealProgress = true, queueAutoSync = false, now = Date.now() } = {}) {
-  const evaluation = evaluatePlaybackAgainstDismissal(item, { sourceUpdatedAt, hasRealProgress });
-  if (!evaluation.dismissed || !evaluation.superseded) {
-    return { retired: 0, dismissalIds: [] };
-  }
+function deleteDismissalRows(dismissals = [], { now = Date.now(), queueAutoSync = false, reason = "" } = {}) {
   const updatedAt = Number(now) || Date.now();
   const dismissalIds = [];
   const retired = db.transaction(() => {
     let count = 0;
-    for (const dismissal of evaluation.dismissals) {
+    for (const dismissal of dismissals) {
       cancelJobsForDismissalStmt.run(updatedAt, dismissal.id);
       const changes = deleteStmt.run(dismissal.id).changes;
       if (changes > 0) {
@@ -408,9 +420,40 @@ export function retireSupersededUpNextDismissals(item = {}, { sourceUpdatedAt = 
   }).immediate();
   if (retired > 0) {
     bumpUpNextVersion();
-    if (queueAutoSync) queueAutomaticUpNextSync("Up Next dismissal superseded by newer playback");
+    if (queueAutoSync) queueAutomaticUpNextSync(reason);
   }
   return { retired, dismissalIds };
+}
+
+export function retireSupersededUpNextDismissals(item = {}, { sourceUpdatedAt = 0, hasRealProgress = true, queueAutoSync = false, now = Date.now() } = {}) {
+  const evaluation = evaluatePlaybackAgainstDismissal(item, { sourceUpdatedAt, hasRealProgress });
+  if (!evaluation.dismissed || !evaluation.superseded) {
+    return { retired: 0, dismissalIds: [] };
+  }
+  return deleteDismissalRows(evaluation.dismissals, { now, queueAutoSync, reason: "Up Next dismissal superseded by newer playback" });
+}
+
+// Run-scoped rewatch card dismissals (scope "rewatch", keyed by run id) whose
+// episode is this item. Ordinary matching never sees them, so they never hide
+// or block the episode's other cards. Used only to revive the card on playback
+// (Decision 31); see rewatchCardRevival.js.
+export function findRewatchCardDismissalsForEpisode(item = {}) {
+  const candidate = normalizeUpNextCandidate(item);
+  if (candidate.media_type !== "episode") return [];
+  const season = number(candidate.season);
+  const episode = number(candidate.episode);
+  if (season === null || episode === null) return [];
+  return listUpNextDismissals().filter((dismissal) => (
+    dismissal.dismissal_scope === "rewatch"
+    && Number(dismissal.season) === season
+    && Number(dismissal.episode) === episode
+    && !provenDifferentShow(dismissal, item)
+    && sameShowIdentity(dismissal, item)
+  ));
+}
+
+export function retireUpNextDismissals(dismissals = [], { now = Date.now(), queueAutoSync = false, reason = "Up Next dismissal retired" } = {}) {
+  return deleteDismissalRows(dismissals, { now, queueAutoSync, reason });
 }
 
 export function restoreUpNextDismissal(id) {

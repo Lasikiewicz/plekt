@@ -20,6 +20,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `card-art.js`: ART_RETRY_DELAYS_MS, artKey, cardArtAttribute, mediaArtKey, observeCardArtwork and 1 more
 - `cast-disclosure.js`: CAST_STEP, renderCastActor
 - `changelog-channels.js`: OFFICIAL_LINKS, baseVersionOf, bindChangelogChannelTabs, defaultChangelogChannel, developVersionForBuild and 10 more
+- `dashboard-date-burst-card.js`: RESULT_VISIBLE_MS, dateBurstHtml, dateBurstModel, formatBurstDay, sourceLabel and 2 more
 - `dashboard-import-card.js`: importCardHtml, importCardModel, renderImportCard, startImportCard, stopImportCard
 - `dashboard-modern.js`: bindDashboardRuns, closeDashboardCompactCards, createDashboardHistoryLiveRefresh, dashboardTvRowUnits, isDashboardRowCompact and 5 more
 - `dashboard.js`: dedupePlaybackProgress, getRowFitLimit, initDashboard, loadPartWatched, mergeDashboardHistoryEntries and 15 more
@@ -40,12 +41,13 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `full-sync-review-view.js`: pushToApprove, pushWriteTotals, pushWritesHtml, reviewSummaryHtml
 - `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 50 more
 - `full-sync-wizard.js`: initFullSyncWizard
-- `help-content.js`: adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyCredentialGuide, embyWebhookSetup and 9 more
+- `help-content.js`: adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyAccountGuide, embyCredentialGuide and 14 more
 - `history-day-view.js`: renderHistoryDayGroups
 - `history-page.js`: invalidateHistoryPageSnapshots, loadHistoryPage, resetHistoryPage, syncHistoryPageScope
 - `history-poster-overlay.js`: historyPosterOverlay
 - `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 22 more
-- `initial-sync.js`: initialSyncDialogMarkup, loadInitialSyncSummary, openInitialSyncDialog, renderInitialSync, startInitialSyncUi and 1 more
+- `initial-sync-page.js`: initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage
+- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, beginInitialSyncSave, clearInitialSyncMatches and 29 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
 - `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatManualWatchReviewBlockCopy, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention and 8 more
@@ -69,7 +71,8 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `netflix-import.js`: initNetflixImport
 - `now-playing-options.js`: NOW_PLAYING_DEFAULTS, NOW_PLAYING_ITEM_COUNT_MAX, nowPlayingOptions, upNextSortOption
 - `onboarding-backups.js`: createOnboardingBackups
-- `onboarding-sections.js`: createOnboardingSections
+- `onboarding-sections.js`: createOnboardingSections, serverImportText
+- `onboarding-silo-actions.js`: handleSiloSetupClick
 - `onboarding-trackers.js`: createOnboardingTrackers
 - `onboarding.js`: claimWithForm, initOnboarding, loadSetupStatus, renderSetupPage, renderSidebarOnboardingCta and 1 more
 - `page-card-open.js`: (no exports)
@@ -85,6 +88,8 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `poster-menu.js`: closePosterOverflowMenu, initPosterOverflowMenu, setPosterOverflowMenuActionPending
 - `rating-sync-settings.js`: applyRatingSyncConfig, initRatingSyncSettings, refreshRatingSyncStatus, resumeRatingSyncSettings, runRatingSyncNow and 1 more
 - `review-card-exit.js`: animateReviewCardOut, cancelReviewCardExit
+- `rewatch-dialog.js`: REWATCH_START_WARNING, cachedActiveRewatchSummary, fillRewatchSlots, loadRewatchStatus, rewatchEpisodeSlotHtml and 4 more
+- `rewatch-server-labels.js`: connectionDisplayName, serverLabel, serverLabels
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES and 14 more
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-posters-panel.js`: createSeasonPostersPanel
@@ -93,16 +98,17 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `server-plugin-webhook.js`: mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible, serverWebhookUrl, webhookAckFor and 1 more
 - `server-source-badge.js`: serverSourceBadgeHtml, serverSourceLabel
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
-- `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 12 more
+- `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 13 more
 - `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 12 more
 - `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareHelpReadMore and 4 more
 - `settings-ui.js`: closeSettingsModals, collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow and 2 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
 - `settings.js`: connectionLabel
-- `setup-migration.js`: destinationReview, setupGoal, suggestedImport
+- `setup-manual-watch-review.js`: filterSetupManualWatchReviews, openSetupManualWatchReviewModal
+- `setup-migration.js`: DEFAULT_SETUP_GOAL, armedTransfer, destinationReview, importsActionsMarkup, setupGoal and 1 more
 - `show-season-source.js`: confirmationHtml, mountShowSeasonSource, traktConfirmationHtml
 - `sidebar-navigation.js`: attachSidebarMiddleClickNavigation, sidebarNavigationPath, sidebarUserPresentation
-- `silo-history-import.js`: openSiloHistoryImportModal
+- `silo-history-import.js`: SILO_REVIEW_TABS, groupSiloReviewItemsByTab, openSiloHistoryImportModal, siloReviewTabForReason
 - `silo-writeback-settings.js`: formatSiloWritebackStatus, openSiloWritebackSettingsModal
 - `state.js`: ACTIVE_SETTINGS_TAB_KEY, ACTIVE_VIEW_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES and 17 more
 - `stats.js`: busiestMonth, formatListDate, futureListDate, initStats, loadStats and 24 more
@@ -129,7 +135,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tools.js`: APPEARANCE_DEFAULTS, appendImportLog, applyAppearanceToBody, cancelFullSyncWatchstates, createPlektBackupNow and 54 more
 - `tracker-full-sync.js`: fullSyncView, initTrackerFullSync, initialSyncText, previewGroupSummary, previewGroupTitle and 9 more
 - `tracker-settings.js`: initTrackerSettings, refreshTrackerPolicyNotes, refreshTrackerSettings, traktSyncCompletionMessage
-- `up-next-shared.js`: RAIL_OUTCOME_LABELS, SYNC_PROVIDER_NAMES, UP_NEXT_SORT_MODES, applyUpNextSyncControlState, applyUpNextSyncStatusControl and 22 more
+- `up-next-shared.js`: RAIL_OUTCOME_LABELS, SYNC_PROVIDER_NAMES, UP_NEXT_SORT_MODES, applyUpNextSyncControlState, applyUpNextSyncStatusControl and 26 more
 - `up-next-sync-details.js`: initUpNextSyncDetails, openUpNextSyncDetailsModal, upNextSyncDetailsHtml
 - `up-next.js`: UP_NEXT_DISMISSED_KEY, addShowToUpNext, chooseUpNextRemovalScope, initUpNext, loadUpNext and 19 more
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, refreshUpcomingHistory, renderUpcoming

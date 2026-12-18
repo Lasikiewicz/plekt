@@ -3,7 +3,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { loadMediaConfig, loadRuntimeState, activeSyncOperation, isAuthoritativeRestoreActive } from './configStore.js';
 import { getOnboardingState } from './onboardingStore.js';
 import { readInitialSync, readInitialSyncHeader, saveInitialSync, patchInitialSync, initialImportsPending, initialImportsCompleted, replaceInitialSyncItems, updateInitialSyncItems, finalizeInitialSync } from './initialSyncStore.js';
-import { refreshDataVersion } from '../db.js';
 import { configuredSyncServers } from './forceSyncPlanner.js';
 import { listEffectiveServerConnections, providerSupportsWatchedSync } from './connectionConfig.js';
 import { canReceiveState } from './syncRoles.js';
@@ -31,7 +30,6 @@ const mediaRevision=(config,provider)=>digest(
     ?writableSiloConnections(config).map(({writebackLastVerifiedAt,writebackLastError,...connection})=>connection)
     :(config[provider]??null)
 );
-const localRevision=(read=localWatchedItems)=>digest(read());
 const writable=(config,provider)=>{
   if(!watchedPlayedSyncEnabled()||!providerSupportsWatchedSync(provider))return false;
   if(provider==='silo') {
@@ -85,29 +83,28 @@ function updateDestination(id,provider,patch) {
 }
 
 export async function runInitialDestination(id,destination,{
-  configRead=loadMediaConfig,localRead=localWatchedItems,connectionRead=getTrackerConnection,
+  configRead=loadMediaConfig,connectionRead=getTrackerConnection,
   trackerPush=runInitialTrackerPush,serverPush=runInitialServerPush,pushDeps={},
   backup=createWatchHistoryBackup,verifyBackup=verifyWatchBackup,loopStore=createLoopStore,
 }={}) {
   const provider=destination.provider;
   const key=destination.key || provider;
-  const originalLocal=localRevision(localRead);
-  let cachedLocal=originalLocal,cachedVersion=refreshDataVersion();
-  const unchangedLocal=()=>{
-    const version=refreshDataVersion();
-    if(localRead!==localWatchedItems||version!==cachedVersion) {cachedLocal=localRevision(localRead);cachedVersion=version;}
-    return cachedLocal===originalLocal;
-  };
-  // The synchronous part of the guard; the wizard handlers call it right before every write.
+  // Per-item state tokens already catch Plekt unwatches/edits for a planned send.
+  // A whole-history digest here aborted overnight runs when unrelated watches arrived
+  // (plugins, tracker checks) and dumped thousands of identical "review" rows.
   const lease=()=>{
     const job=readInitialSyncHeader();
-    if(job?.id!==id||job.status!=='running'||isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled()||!unchangedLocal())throw new Error('History or sync state changed; review remaining items before sending again.');
+    if(job?.id!==id||job.status!=='running'||isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled()) {
+      throw new Error('Initial sync stopped for this destination. Recheck it to continue sending remaining watches.');
+    }
   };
   const current=async()=>{
     lease();
     const config=await configRead();
     const latest=readInitialSyncHeader();
-    if(latest?.id!==id||latest.status!=='running'||isAuthoritativeRestoreActive()||!unchangedLocal())throw new Error('History or sync state changed while preparing the destination.');
+    if(latest?.id!==id||latest.status!=='running'||isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled()) {
+      throw new Error('Initial sync stopped while preparing this destination. Recheck it to continue.');
+    }
     if(destination.kind==='tracker') {
       const connection=connectionRead(provider);
       if(connection?.id!==destination.connectionId||connection.remoteUserId!==destination.accountId||connection.status!=='connected')throw new Error('Tracker connection changed; remaining items were not sent.');
@@ -119,7 +116,8 @@ export async function runInitialDestination(id,destination,{
     return config;
   };
   try {
-    updateDestination(id,key,{status:'planning'});
+    // A new run starts clean: an error from an earlier attempt must not keep a finished destination "partial".
+    updateDestination(id,key,{status:'planning',error:''});
     const config=await current();
     // Both branches use the Full Sync wizard's planners and handlers (recheck, write, readback); this job only
     // supplies its own guard, row storage and the pre-send backup.
@@ -132,9 +130,14 @@ export async function runInitialDestination(id,destination,{
       const scopedIds=destination.key?[destination.connectionId]:provider==='silo'?writableSiloConnections(config).map(conn=>conn.connectionId):[];
       await serverPush({config,provider,connectionIds:scopedIds.length?scopedIds:null,...common,loopStore:loopStore(),deps:pushDeps});
     }
-    updateDestination(id,key,d=>({status:d.items.some(item=>item.status!=='completed')?'partial':'completed'}));
+    updateDestination(id,key,d=>({status:d.items.some(item=>item.status!=='completed')?'partial':'completed',error:''}));
   } catch(error) {
-    updateDestination(id,key,{status:'failed',error:String(error.message||error).slice(0,300)});
+    // Header rows omit items; check the item table so planned holds stay partial.
+    const planned = readInitialSync()?.destinations?.find((entry) => (entry.key || entry.provider) === key)?.items || [];
+    updateDestination(id, key, {
+      status: planned.length ? "partial" : "failed",
+      error: String(error.message || error).slice(0, 300),
+    });
   }
 }
 
@@ -148,6 +151,28 @@ export async function runInitialSync(id,{runTarget=runInitialDestination}={}) {
   // A paced destination keeps the job open until its run finishes.
   finalizeInitialSync(id);
   return true;
+}
+
+const SETTLED_DESTINATION=new Set(['waiting','completed','partial','failed','interrupted','cancelled','skipped']);
+
+// Setup's Continue sending / Recheck: run one destination of the existing job
+// again, in the background. It re-plans add-only against the destination, so
+// watches sent earlier read back as already there and only the rest are sent.
+export function resendInitialDestination(key,{run=runInitialDestination,syncActive=()=>false}={}) {
+  const job=readInitialSyncHeader();
+  const fail=(status,message)=>Object.assign(new Error(message),{status});
+  if(!job)throw fail(404,'No initial sync to continue.');
+  if(['waiting','planning','running'].includes(job.status))throw fail(409,'The first transfer is still running.');
+  const destination=job.destinations.find(entry=>(entry.key||entry.provider)===key);
+  if(!destination)throw fail(404,'This destination is not part of the first transfer.');
+  if(!SETTLED_DESTINATION.has(destination.status)||destination.pacedRunId&&destination.status!=='completed')throw fail(409,'This destination is still sending.');
+  if(isAuthoritativeRestoreActive()||syncActive())throw fail(409,'Another sync is running. Try again when it finishes.');
+  patchInitialSync(job.id,{status:'running',completedAt:null,error:''});
+  const done=Promise.resolve()
+    .then(()=>run(job.id,destination))
+    .catch(()=>{})
+    .finally(()=>finalizeInitialSync(job.id));
+  return {id:job.id,key,done};
 }
 
 function launchInitialSync(id) {

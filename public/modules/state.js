@@ -1,6 +1,6 @@
-import { readStoredAdminToken } from "./auth.js?v=2.6.0.0.0";
-import { readStoredDebugLogs } from "./logs.js?v=2.6.0.0.0";
-import { isDemoMode, storageGet } from "./utils.js?v=2.6.0.0.0";
+import { readStoredAdminToken } from "./auth.js?v=2.6.0.0.1";
+import { readStoredDebugLogs } from "./logs.js?v=2.6.0.0.1";
+import { isDemoMode, storageGet } from "./utils.js?v=2.6.0.0.1";
 
 const TOKEN_KEY = "adminToken";
 const LEGACY_UPPER_TOKEN_KEY = "ADMIN_TOKEN";
@@ -32,7 +32,7 @@ export const HISTORY_FILTER_KEY = "plembfin:historyFilter";
 export const HISTORY_VIEW_MODES = ["grid", "list", "cards", "days"];
 export const HISTORY_FILTERS = ["all", "movies", "shows"];
 export const PERSONAL_MEDIA_VIEWS = ["watchlist", "ratings", "playlists"];
-export const PRIMARY_VIEWS = ["dashboard", "stats", "explorer", "upcoming", "discover", ...PERSONAL_MEDIA_VIEWS, "settings", "help", "search", "history", "syncActivity", "manualWatchReview", "setup"];
+export const PRIMARY_VIEWS = ["dashboard", "stats", "explorer", "upcoming", "discover", ...PERSONAL_MEDIA_VIEWS, "settings", "help", "search", "history", "syncActivity", "initialSync", "manualWatchReview", "setup"];
 export const SETTINGS_TABS = ["account", "connections", "metadata", "data", "system"];
 
 function _startOfWeek(value) {
@@ -109,6 +109,7 @@ const initialState = {
   syncAttentionLoaded: false,
   syncAttentionLoading: false,
   syncAttentionError: "",
+  initialSyncHolding: false,
   syncAttentionSkipping: "",
   syncAttentionIssueSkipping: "",
   syncAttentionIssueRetrying: "",

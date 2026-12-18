@@ -1,18 +1,18 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.6.0.0.0";
-import { hydratePosters } from "./images.js?v=2.6.0.0.0";
-import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.6.0.0.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.6.0.0.1";
+import { hydratePosters } from "./images.js?v=2.6.0.0.1";
+import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.6.0.0.1";
 import {
   manualShowMatches, isShowInUpNext, provenDifferentShow, upNextShowActionHtml, chooseUpNextAddOptions,
-  upNextCoordinateDismissalKey, upNextShowDismissalKeys, upNextDismissalKeys, nowPlayingFirst, oneCardPerEpisode, upNextRemovalMatches,
+  upNextCoordinateDismissalKey, upNextShowDismissalKeys, upNextDismissalKeys, nowPlayingFirst, oneCardPerEpisode, upNextRemovalMatches, dashboardQueueItems,
   upNextSortMode, sortUpNextDisplayItems, applyUpNextSyncControlState, applyUpNextSyncStatusControl, handleUpNextDialogKey,
-} from "./up-next-shared.js?v=2.6.0.0.0";
-import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.6.0.0.0";
-export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.6.0.0.0";
-import { renderMediaCard } from "./media-card.js?v=2.6.0.0.0";
-import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.6.0.0.0";
-import { openSettingsEditModal } from "./settings-ui.js?v=2.6.0.0.0";
+} from "./up-next-shared.js?v=2.6.0.0.1";
+import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.6.0.0.1";
+export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.6.0.0.1";
+import { renderMediaCard } from "./media-card.js?v=2.6.0.0.1";
+import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.6.0.0.1";
+import { openSettingsEditModal } from "./settings-ui.js?v=2.6.0.0.1";
 
 const UP_NEXT_TIMEOUT_MS = 20000;
 const UP_NEXT_DROP_SLIDE_MS = 600;
@@ -1580,7 +1580,9 @@ export function renderUpNext({ exitIds = [] } = {}) {
 
   const sortMode = upNextSortMode();
   renderedUpNextSortMode = sortMode;
-  const items = nowPlayingFirst(oneCardPerEpisode(sortUpNextDisplayItems(visibleUpNextItems(), sortMode)), state.activeSessions || []);
+  const queuedItems = nowPlayingFirst(oneCardPerEpisode(sortUpNextDisplayItems(visibleUpNextItems(), sortMode)), state.activeSessions || []);
+  // Reserve the whole show for Now Playing while playing or paused.
+  const items = dashboardQueueItems(queuedItems, state.activeSessions || []);
 
   if (!state.upNextItems.length && (state.upNextLoading || (!state.upNextLoadedAt && !state.upNextError))) {
     if (section) section.classList.remove("hidden");
@@ -1596,6 +1598,13 @@ export function renderUpNext({ exitIds = [] } = {}) {
     if (section) section.classList.remove("hidden");
     const presentation = upNextErrorPresentation();
     commitPanel(`<div class="empty-log up-next-empty-state" role="alert"><b>${escapeHtml(presentation.title)}</b><span>${escapeHtml(presentation.detail)}</span><button class="button-ghost" type="button" data-up-next-retry>Try again</button></div>`);
+    return;
+  }
+
+  // Every queued item is playing now: the rail stays empty and Now Playing shows them.
+  if (!items.length && queuedItems.length) {
+    if (section) section.classList.add("hidden");
+    commitPanel("");
     return;
   }
 

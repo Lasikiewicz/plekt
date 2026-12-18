@@ -1,0 +1,61 @@
+---
+title: Sync Jellyfin with Trakt
+seoTitle: "Jellyfin Trakt Sync: No Trakt VIP, No Trakt Plugin, Per-User Accounts"
+heading: "Jellyfin Trakt sync, two-way, no Trakt VIP needed"
+description: Two-way Jellyfin and Trakt sync for watch history. No Trakt VIP or personal API app needed, no Trakt plugin to install, and a separate Trakt account for each user.
+category: Guides
+order: 4.2
+sourceVersion: "2.6.0"
+sourcePaths:
+  - docs/jellyfin.md
+  - docs/webhooks.md
+  - docs/settings.md
+  - docs/scheduled-sync.md
+  - docs/troubleshooting.md
+screenshots: []
+---
+
+Plekt syncs Jellyfin with Trakt by keeping one local watch-history record and passing changes between connected services. A watched or unwatched change from Jellyfin can reach Trakt, and a Trakt change can flow back through Plekt to Jellyfin and any other connected media servers.
+
+Jellyfin sends playback and watched-state events to Plekt by webhook. Plekt connects to Trakt with its own device sign-in, so you do not need a Trakt VIP subscription for this connection.
+
+## No Trakt VIP required
+
+A normal user does not need a Trakt VIP subscription or a personal Trakt API application for the built-in device connection.
+
+## No Trakt plugin needed
+
+Plekt connects to Trakt directly and replaces tracker plugins. If a Jellyfin Trakt plugin is installed, disable it and its scheduled Trakt tasks so that Plekt is the only writer to Trakt.
+
+## Per-user Trakt accounts
+
+Each Plekt user can connect their own Trakt account, keeping their watch history and ratings separate.
+
+## Set up Jellyfin and Trakt sync
+
+1. Connect Jellyfin under [Settings → Media servers](/docs/settings/media-servers/). Sign in with Quick Connect, a username and password, or an API key and user ID.
+2. Send Jellyfin events to Plekt with the Plekt Jellyfin plugin or the Webhooks plugin. Use one method, not both. The [Jellyfin guide](/docs/jellyfin/) lists the webhook events Plekt needs.
+3. Open [Settings → Connections → Trakt](/docs/settings/connections/#trakt) and choose **Connect Trakt**. Open the activation link, enter the device code, and approve access in Trakt.
+4. Disable any Jellyfin Trakt plugin and its scheduled Trakt tasks.
+5. Make one small watched or unwatched change in Jellyfin, then confirm its destination result in [Sync Activity](/docs/concepts/#read-sync-activity).
+
+## What syncs
+
+Plekt syncs watched and unwatched state, watch dates, and individual rewatches between Trakt and connected media servers. Jellyfin playback and watched-state events arrive by webhook, with scheduled polling as a backstop when webhook delivery is unavailable.
+
+When **Personal Rating Sync** is enabled under [Settings → Sync](/docs/settings/sync/), Trakt also takes part in a separate two-way 1 to 10 rating sync. That rating sync has its own queue and is not the watched-state sync described above.
+
+Temporary Trakt write failures are retried. Before a retry resends a watched play, Plekt checks Trakt history around the recorded play time, so an existing play is not duplicated.
+
+Keep one writer connected to Trakt. Multiple writers can reapply older state after Plekt has corrected it.
+
+## If changes do not appear
+
+- Confirm Trakt is connected in [Settings → Connections → Trakt](/docs/settings/connections/#trakt), and Jellyfin is connected in [Settings → Media servers](/docs/settings/media-servers/).
+- Use the [webhook Test button](/docs/settings/media-servers/#test-an-emby-or-jellyfin-sender) to confirm a manual mark reaches Plekt.
+- Check [Sync Activity](/docs/concepts/#read-sync-activity) for the source, destination, and result.
+- Disable the Jellyfin Trakt plugin and its scheduled tasks if they are also writing to Trakt.
+- If a title cannot be matched, use the show-match repair and retry steps in [Sync Activity and tools](/docs/sync-tools/).
+- For a connected account whose changes keep returning, follow [Trakt changes keep coming back](/docs/troubleshooting/#trakt-changes-keep-coming-back).
+
+For Plex, see [Sync Plex with Trakt](/docs/sync-plex-with-trakt/). For the full provider setup and supported integrations, see [Integrations](/docs/integrations/).

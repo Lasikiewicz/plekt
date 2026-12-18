@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { markActiveRewatchRows, rewatchSummaryForShow } from "../utils/rewatchRunner.js";
 import nodePath from "node:path";
 import { requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
 import { readFormData, readJson } from "../utils/requestBody.js";
@@ -209,7 +210,7 @@ export async function handleHistory(req, res) {
   const previewMode = String(req.query.preview || "").toLowerCase();
   if (["1", "true", "dashboard"].includes(previewMode)) {
     const [history, historyVersion] = await Promise.all([
-      queryWatchHistoryPreview({ limit: req.query.limit || 120 }),
+      queryWatchHistoryPreview({ limit: req.query.limit || 120 }).then((rows) => markActiveRewatchRows(rows)),
       getHistoryCacheVersion(),
     ]);
     return sendJson(res, { history, historyVersion }, 200, { "Cache-Control": "private, max-age=30, stale-while-revalidate=120", Vary: "Authorization" });
@@ -389,7 +390,7 @@ export async function handleShow(req, res) {
   // Unlike the show explorer summary, detail includes mutable per-episode
   // watched state. A cached response can overwrite a just-completed manual
   // watch on the next page reload, so detail must always be revalidated.
-  return sendJson(res, { show }, 200, { "Cache-Control": "private, no-store", Vary: "Authorization" });
+  return sendJson(res, { show, rewatch: rewatchSummaryForShow(show) }, 200, { "Cache-Control": "private, no-store", Vary: "Authorization" });
 }
 
 function configuredRestoreTargets(config = {}, stateType = "watched") {
@@ -1370,6 +1371,7 @@ export async function handleRematchShow(req, res) {
   return sendJson(res, {
     ok: true,
     updated_rows: result.updatedRows,
+    left_alone_rows: result.leftAloneRows || 0,
     show_title: result.showTitle,
     previous_show_title: result.previousShowTitle,
     renamed: result.renamed,

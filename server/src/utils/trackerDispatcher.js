@@ -13,6 +13,7 @@ import { trackerBacklogSkipReason } from "./trackers/backlogGate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js"; import { resolveOrderWatch } from "./episodeOrderWatch.js"; import { loadMediaConfig } from "./configStore.js";
 import { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
 import { closeUnsentTrackerWriteIntent, settleLinkedTrackerWriteIntent } from "./trackerWriteIntents.js";
+import { SIMKL_REWATCH_SKIP, isRewatchPlay, isRewatchSimklPlay } from "./rewatchTrackerPolicy.js";
 import { simklFullSyncContext } from "./trackers/simklFullSyncContext.js";
 
 export { withTraktRateLimitRetry } from "./trackers/traktWrites.js";
@@ -773,20 +774,24 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
   })));
 
   let refreshedConnection = false;
-  const callBatch = async (batch, batchState) => {
+  const callBatch = async (batch, batchState, replay = canonicalReplay) => {
     const payload = batch.map((entry) => entry.media);
     try {
-      return await withTraktRateLimitRetry(() => setTraktWatchHistoryBatch(connection, payload, batchState, { lane, replay: canonicalReplay }));
+      return await withTraktRateLimitRetry(() => setTraktWatchHistoryBatch(connection, payload, batchState, { lane, replay }));
     } catch (error) {
       if (Number(error?.status) !== 401 || refreshedConnection) throw error;
       refreshedConnection = true;
       connection = await withFreshTraktConnection(true);
       if (!connection) throw error;
-      return withTraktRateLimitRetry(() => setTraktWatchHistoryBatch(connection, payload, batchState, { lane, replay: canonicalReplay }));
+      return withTraktRateLimitRetry(() => setTraktWatchHistoryBatch(connection, payload, batchState, { lane, replay }));
     }
   };
 
-  const batches = trackerHistoryEntryBatches(resolved, batchSize);
+  // A rewatch play is a new play: it is only added, never remove-then-add,
+  // so Trakt keeps every earlier play (show rewatch: history is preserved).
+  const isRewatchAdd = (entry) => String(state) === "watched" && isRewatchPlay(entry.sourceMedia);
+  const rewatchBatches = trackerHistoryEntryBatches(resolved.filter(isRewatchAdd), batchSize);
+  const batches = trackerHistoryEntryBatches(resolved.filter((entry) => !isRewatchAdd(entry)), batchSize);
   const addable = [];
   const removeBeforeAdd = String(state) === "unwatched" || canonicalReplay;
   for (const batch of batches) {
@@ -809,9 +814,9 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
     }
   }
 
-  for (const batch of addable) {
+  for (const batch of [...addable, ...rewatchBatches]) {
     try {
-      const result = await callBatch(batch, "watched");
+      const result = await callBatch(batch, "watched", canonicalReplay && !rewatchBatches.includes(batch));
       const notFound = traktNotFoundCount(result);
       if (!notFound) {
         const batchDetail = result?.alreadySent ? "Already sent to Trakt; not sent again (batched)" : "Marked watched on Trakt (batched)";
@@ -1298,7 +1303,8 @@ async function dispatchTrakt(media, state, lane = "sync", isCancelled = () => fa
       };
     }
   }
-  const isCanonicalReplay = state === "watched" && String(media.source || "").toLowerCase() === "manual";
+  // A rewatch play adds a new play and never clears existing Trakt history.
+  const isCanonicalReplay = state === "watched" && String(media.source || "").toLowerCase() === "manual" && !isRewatchPlay(media);
   const mediaKey = trackerMediaKey(trackerMedia);
   // Prime the persistent echo ledger before touching Trakt. A canonical
   // replay is a non-atomic remove -> add pair; without this intent marker a
@@ -1439,6 +1445,8 @@ export async function dispatchTrackerWatchState(media, state, { lane = "sync", i
         closeUnsentTrackerWriteIntent(provider, media, state, "cancelled", "Simkl does not support alternate episode orders for this item");
         return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: "Simkl does not support alternate episode orders for this item" };
       }
+      // Show rewatch: Simkl repeat plays are unverified, so a rewatch play never reaches Simkl.
+      if (provider === "simkl" && state === "watched" && isRewatchSimklPlay(media)) return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: SIMKL_REWATCH_SKIP };
       const backlog = trackerBacklogSkipReason(connection, media, adapter.label, { sourceTracker: trackerProviderForSource(media.source) });
       // Recorded as a deliberate, non-retryable skip so the row's telemetry is complete.
       if (backlog) {

@@ -206,6 +206,9 @@ test('the guard is checked before every write: a failed guard holds the remainin
     updateItems: (outcomes) => outcomes.forEach((outcome) => Object.assign(rows.get(outcome.id), outcome)),
   }), /History or sync state changed/);
   assert.equal(world.calls.length, 1, 'only the first write went out');
+  const remaining = [...rows.values()].find((row) => row.status === 'review');
+  assert.equal(remaining?.reason, 'interrupted_send');
+  assert.match(remaining?.detail || '', /Not sent yet/);
   assert.deepEqual([...rows.values()].map((row) => row.status).sort(), ['completed', 'review']);
 });
 

@@ -1,19 +1,19 @@
-import { buildAuthHeaders, buildNowPlayingUrl, currentUser, getWebhookToken, isUserRoleSession, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.6.0.0.0";
-import { storageGet, storageSet, storageRemove, openConfirmDialog } from "./modules/utils.js?v=2.6.0.0.0";
-import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./modules/logs.js?v=2.6.0.0.0";
-import { createLogsViewer } from "./modules/logs-viewer.js?v=2.6.0.0.0";
-import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.6.0.0.0";
-import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS, PERSONAL_MEDIA_VIEWS, PRIMARY_VIEWS } from "./modules/state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, isDemoMode, slug, movieSlug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showName, showTitleFrom, episodeTitle, startOfWeek, addDays, toDateInputValue, toDateTimeInputValue, formatDayName, formatDayDate, formatWeekRange, formatShortTime, formatNumber, formatDate, formatDateShort, shortMonthLabel, normalizePlatformSource, platformName, platformBadge, sourceClass, computeProgress, formatDuration, formatPlaybackClock, formatNowPlayingMeta, idLine, csvRows, normalizeHeader, formatTmdbDate, ordinalDay, formatLongAiringDate, knownShowAirtime, formatEpisodeAirtime, showEpisodeKey, episodeCode, seasonLabel, versionDisplayLabel } from "./modules/utils.js?v=2.6.0.0.0";
-import { isCachedStorageImageUrl, compactPosterUrl, clearPersistentPosterLookupCache, cachedPosterLookup, rememberPosterLookup, posterServerConfig, configuredImageUrl, posterUrlFor, posterMarkup, posterFallbackElement, lookupPosterUrl, hydratePosterFallbacks, bindPosterImageErrorHandler, hydratePosterImages, hydratePosters, tmdbImage, tmdbPoster, bestTmdbLogo, tmdbProfile, proxiedArtworkUrl } from "./modules/images.js?v=2.6.0.0.0";
-import { initSync, nowPlayingUrl, telemetryLineValue, historyAction, isWatchedHistoryAction, syncStatus, historySyncPill, getActiveTargets, sourcePlatform, normalizeTargetStatus, targetStateUnavailable, targetStateNoop, hasConfirmedMediaAvailability, sharedLibraryAvailability, getMediaTargetSyncStatus, getSyncStatusTone, getSyncStatusTooltip, renderSyncStatusDot, showAvailIssuePopup, renderAvailabilityPills, renderShowAvailabilityPills, renderMediaSyncPills, telemetryTargetStates, syncJobSortWeight, renderTargetPills, syncJobMediaType, syncHistoryTone, syncHistoryActionLabel, syncHistoryTargetPills, categorizeIssues, renderIssueCategory, renderSyncJobs, renderSyncHistory, loadSyncJobs, loadSyncHistory, activeSessionsKey, setActiveSessions, renderActiveSessions, loadActiveSessions, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerRetrySync, triggerCronSync, triggerStopSync, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.6.0.0.0";
-import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.6.0.0.0";
-import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.6.0.0.0";
-import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.6.0.0.0";
-import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.6.0.0.0";
-import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.6.0.0.0";
-import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.6.0.0.0";
-import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation,isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.6.0.0.0";
+import { buildAuthHeaders, buildNowPlayingUrl, currentUser, getWebhookToken, isUserRoleSession, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.6.0.0.1";
+import { storageGet, storageSet, storageRemove, openConfirmDialog } from "./modules/utils.js?v=2.6.0.0.1";
+import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./modules/logs.js?v=2.6.0.0.1";
+import { createLogsViewer } from "./modules/logs-viewer.js?v=2.6.0.0.1";
+import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.6.0.0.1";
+import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS, PERSONAL_MEDIA_VIEWS, PRIMARY_VIEWS } from "./modules/state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, isDemoMode, slug, movieSlug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showName, showTitleFrom, episodeTitle, startOfWeek, addDays, toDateInputValue, toDateTimeInputValue, formatDayName, formatDayDate, formatWeekRange, formatShortTime, formatNumber, formatDate, formatDateShort, shortMonthLabel, normalizePlatformSource, platformName, platformBadge, sourceClass, computeProgress, formatDuration, formatPlaybackClock, formatNowPlayingMeta, idLine, csvRows, normalizeHeader, formatTmdbDate, ordinalDay, formatLongAiringDate, knownShowAirtime, formatEpisodeAirtime, showEpisodeKey, episodeCode, seasonLabel, versionDisplayLabel } from "./modules/utils.js?v=2.6.0.0.1";
+import { isCachedStorageImageUrl, compactPosterUrl, clearPersistentPosterLookupCache, cachedPosterLookup, rememberPosterLookup, posterServerConfig, configuredImageUrl, posterUrlFor, posterMarkup, posterFallbackElement, lookupPosterUrl, hydratePosterFallbacks, bindPosterImageErrorHandler, hydratePosterImages, hydratePosters, tmdbImage, tmdbPoster, bestTmdbLogo, tmdbProfile, proxiedArtworkUrl } from "./modules/images.js?v=2.6.0.0.1";
+import { initSync, nowPlayingUrl, telemetryLineValue, historyAction, isWatchedHistoryAction, syncStatus, historySyncPill, getActiveTargets, sourcePlatform, normalizeTargetStatus, targetStateUnavailable, targetStateNoop, hasConfirmedMediaAvailability, sharedLibraryAvailability, getMediaTargetSyncStatus, getSyncStatusTone, getSyncStatusTooltip, renderSyncStatusDot, showAvailIssuePopup, renderAvailabilityPills, renderShowAvailabilityPills, renderMediaSyncPills, telemetryTargetStates, syncJobSortWeight, renderTargetPills, syncJobMediaType, syncHistoryTone, syncHistoryActionLabel, syncHistoryTargetPills, categorizeIssues, renderIssueCategory, renderSyncJobs, renderSyncHistory, loadSyncJobs, loadSyncHistory, activeSessionsKey, setActiveSessions, renderActiveSessions, loadActiveSessions, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerRetrySync, triggerCronSync, triggerStopSync, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.6.0.0.1";
+import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.6.0.0.1";
+import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.6.0.0.1";
+import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.6.0.0.1";
+import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.6.0.0.1";
+import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.6.0.0.1";
+import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.6.0.0.1";
+import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation,isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.6.0.0.1";
 
 // Route, dialog, media-detail, and maintenance modules load on demand through
 // modules/route-modules.js: a route downloads only the modules it renders.
@@ -37,6 +37,7 @@ let initMediaDetail = lazyNoop, openMovieInlineDetail = lazyNoopAsync, openShowI
 let fetchSeerrMediaStatus = lazyNoopAsync, refreshActiveMediaDetailAfterSeerrStatus = lazyNoop;
 let fetchTmdbDetails = lazyNoopAsync, fetchTmdbSeasonDetails = lazyNoopAsync, resolveEpisodeTitleFromTmdb = lazyNoopAsync;
 let applyLiveHistoryChanges = lazyNoop, refreshActiveDetailView = lazyNoopAsync, initMediaPerson = lazyNoop, closePersonProfile = lazyNoop, loadCastMemberDetails = lazyNoopAsync, initMediaLightbox = lazyNoop, initAppEvents = lazyNoop, closeMobileMenu = lazyNoop, initTrackerSettings = lazyNoop, refreshTrackerPolicyNotes = lazyNoop, refreshTrackerSettings = lazyNoopAsync, initRatingSyncSettings = lazyNoop, applyRatingSyncConfig = lazyNoop, refreshRatingSyncStatus = lazyNoopAsync, resumeRatingSyncSettings = lazyNoopAsync, stopRatingSyncSettings = lazyNoop, runRatingSyncNow = lazyNoopAsync, initWatchlistSyncSettings = lazyNoop, applyWatchlistSyncConfig = lazyNoop, refreshWatchlistSyncStatus = lazyNoopAsync, resumeWatchlistSyncSettings = lazyNoopAsync, stopWatchlistSyncSettings = lazyNoop, runWatchlistSyncNow = lazyNoopAsync, initManualWatchReview = lazyNoop, loadManualWatchReview = lazyNoopAsync, renderManualWatchReviewPage = lazyNoop, renderManualWatchReviewSummary = renderCoreManualWatchReviewSummary, startManualWatchReviewPolling = lazyNoop, stopManualWatchReviewPolling = lazyNoop;
+let initInitialSyncPage = lazyNoop, loadInitialSyncPage = lazyNoopAsync, renderInitialSyncPage = lazyNoop, startInitialSyncPage = lazyNoop, stopInitialSyncPage = lazyNoop;
 let renderChangelogFromModule = lazyNoopAsync;
 
 // A callback another module stores must read the binding at call time.
@@ -294,6 +295,10 @@ const ROUTE_MODULE_INITIALIZERS = {
     initManualWatchReview({ setMessage, navigateTo, openConfirmDialog, clearDerivedUiCaches });
     renderManualWatchReviewSummary();
   },
+  "initial-sync-page"(module) {
+    ({ initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage } = module);
+    initInitialSyncPage({ setMessage });
+  },
   "changelog-channels"(module) {
     renderChangelogFromModule = module.renderChangelog;
     module.initChangelog({ authHeaders, updateVersionBadge });
@@ -345,6 +350,8 @@ function routeModulesForState() {
       return ["sync-activity"];
     case "manualWatchReview":
       return ["manual-watch-review"];
+    case "initialSync":
+      return ["initial-sync-page"];
     default:
       return [];
   }
@@ -372,7 +379,7 @@ const THEME_KEY = "plembfin:theme";
 
 function updateThemeIcon() {
   const isLightMode = document.documentElement.classList.contains("light-mode");
-  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.6.0.0.0" : "/plekt_header_logo_dark.png?v=2.6.0.0.0";
+  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.6.0.0.1" : "/plekt_header_logo_dark.png?v=2.6.0.0.1";
   // Several logos can exist at once - the sidebar, setup wizard, and locked
   // login panel all need to track the selected theme.
   for (const logo of document.querySelectorAll(".brand-logo, [data-theme-logo]")) {
@@ -1285,7 +1292,7 @@ function setMessage(text, tone = "muted", options = {}) {
   }
 }
 
-const DEMO_RESTRICTED_VIEWS = new Set(["syncActivity", "manualWatchReview", "setup", "importer"]);
+const DEMO_RESTRICTED_VIEWS = new Set(["syncActivity", "manualWatchReview", "initialSync", "setup", "importer"]);
 
 function applyDemoSettingsReadOnly() {
   const settingsView = document.querySelector("#settings-view");
@@ -1424,7 +1431,8 @@ function isConfigSensitiveRoute(path = "") {
     || path.startsWith("/playlists")
     || path.startsWith("/custom-lists")
     || path.startsWith("/setup")
-    || path.startsWith("/manual-watch-review");
+    || path.startsWith("/manual-watch-review")
+    || path.startsWith("/initial-sync");
 }
 
 // A route whose modules have not loaded yet renders its core parts now and is
@@ -1702,6 +1710,7 @@ function handleRoutingNow(path) {
     || pathname === "/logs"
     || pathname === "/sync-activity"
     || pathname === "/manual-watch-review"
+    || pathname === "/initial-sync"
   )) {
     // The demo deliberately has no onboarding, sync, backup, or provider-
     // management flow. Settings remain browseable but read-only.
@@ -1711,6 +1720,10 @@ function handleRoutingNow(path) {
     history.replaceState(history.state, "", "/");
   } else if (pathname === "/sync-activity") {
     state.activeView = "syncActivity";
+    state.mediaDetailInline = false;
+    clearMediaDetailState();
+  } else if (pathname === "/initial-sync") {
+    state.activeView = "initialSync";
     state.mediaDetailInline = false;
     clearMediaDetailState();
   } else if (pathname === "/manual-watch-review") {
@@ -2008,6 +2021,8 @@ function selectView(view, { fresh = false } = {}) {
     url = `/search${q ? `?q=${encodeURIComponent(q)}` : ""}`;
   } else if (targetView === "manualWatchReview") {
     url = "/manual-watch-review";
+  } else if (targetView === "initialSync") {
+    url = "/initial-sync";
   } else if (targetView !== "dashboard") {
     url = `/${targetView}`;
   }
@@ -2112,6 +2127,10 @@ function syncPageTopbar() {
     activeControls = null;
   } else if (state.activeView === "manualWatchReview") {
     title = "Manual Watch review";
+    subtitle = "";
+    activeControls = null;
+  } else if (state.activeView === "initialSync") {
+    title = "Initial sync";
     subtitle = "";
     activeControls = null;
   } else if (state.activeView === "stats") {
@@ -2405,6 +2424,12 @@ function applyActiveViewNow() {
   if (state.activeView === "manualWatchReview") {
     renderManualWatchReviewPage();
     if (state.token) loadManualWatchReview().catch((error) => setMessage(error.message, "error"));
+  }
+  if (state.activeView === "initialSync") {
+    renderInitialSyncPage();
+    startInitialSyncPage();
+  } else {
+    stopInitialSyncPage();
   }
   if (state.activeView !== "explorer") {
     state.explorerLoadObserver?.disconnect();
@@ -2992,7 +3017,7 @@ async function refreshLiveHistoryView({ changes = [], detailChangesAlreadyApplie
 function renderDbStatus(isOnline) {
   if (!elements.dbStatus) return;
   elements.dbStatus.innerHTML = `
-    <span class="target-pill" data-status="${isOnline ? "success" : "error"}">${isOnline ? "Connected" : "Unavailable"}</span>
+    <span class="plain-status" data-status="${isOnline ? "success" : "error"}">${isOnline ? "Connected" : "Unavailable"}</span>
     <p>Total rows visible to this query: ${formatNumber(state.stats.totalWatches || 0)}</p>
     <p>Backend store: <code>SQLite</code></p>
   `;
@@ -3239,6 +3264,10 @@ function primeSensitiveRouteState(path = "") {
     state.activeView = "manualWatchReview";
     return true;
   }
+  if (pathname === "/initial-sync") {
+    state.activeView = "initialSync";
+    return true;
+  }
   if (pathname === "/discover") {
     state.activeView = "discover";
     return true;
@@ -3468,7 +3497,7 @@ function initialize() {
         // Keep the large wizard graph out of the first authenticated render: a
         // real timeout (an idle callback can fire at once and erase the route
         // split), then the compact status, and the wizard only if setup is
-        // unfinished or its dashboard checklist has items.
+        // unfinished. A completed setup never shows "Finish Setup" again.
         window.setTimeout(() => {
           if (!state.token || state.mustChangePassword) return;
           const failed = (error) => logDebug(`Deferred onboarding check failed: ${error.message}`);
@@ -3478,7 +3507,7 @@ function initialize() {
             .then(({ ok, data }) => {
               const onboarding = data?.onboarding || {};
               const done = onboarding.runState === "completed" || onboarding.ctaDismissedAt || data?.servers?.some((server) => server.tested);
-              if (ok && done && !data?.checklist?.length) return;
+              if (ok && (onboarding.runState === "completed" || (done && !data?.checklist?.length))) return;
               return loadRouteModule("onboarding").then(() => loadSetupStatus());
             })
             .catch(failed);

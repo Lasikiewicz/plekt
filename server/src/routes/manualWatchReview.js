@@ -46,6 +46,7 @@ import { providerItemScopeKey } from "../utils/providerItemIds.js";
 import { keepOrderProvenance, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
 import { readEpisodeOrder, episodeOrderError } from "../utils/episodeOrder.js";
 import { approveWizardReview, isWizardReview, rejectWizardReview } from "../utils/syncWizardReview.js";
+import { dismissRewatchReview, isRewatchReview } from "../utils/rewatchReviewDismiss.js"; import { approveRewatchReview } from "../utils/rewatchCompletion.js";
 
 const approvalQueues = new Map();
 const BACKGROUND_PROPAGATION_CONCURRENCY = 3;
@@ -326,6 +327,8 @@ async function reviewMediaWithIdentity(review, config) {
 // marked unwatched on every copy) instead of the Plekt-wide unwatch ordinary reviews perform.
 async function dismissReview(review) {
   if (isWizardReview(review)) return rejectWizardReview(review);
+  // A rewatch-bound review never becomes a Plekt-wide unwatch (Step 2 shield).
+  if (isRewatchReview(review)) return dismissRewatchReview(review);
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; manual watch-state changes are paused until it completes."), { status: 409 });
   }
@@ -545,6 +548,7 @@ async function propagateApprovedReview(media, config, watchRecordId, review, mod
 async function approveReview(review, requestedMode = "", requestedWatchedAt = "", { deferSync = false } = {}) {
   // Wizard reviews import by verified IDs and coordinates only, never the title-tolerant path below.
   if (isWizardReview(review)) return approveWizardReview(review);
+  if (isRewatchReview(review)) return approveRewatchReview(review, requestedMode, requestedWatchedAt); // revalidated, Show rewatch Step 3
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; manual watch-state changes are paused until it completes."), { status: 409 });
   }

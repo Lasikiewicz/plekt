@@ -265,6 +265,12 @@
     "sourcePaths": ["docs/plex.md", "docs/settings.md", "docs/scheduled-sync.md", "docs/troubleshooting.md", "docs/auth.md"]
   },
   {
+    "id": "sync-jellyfin-with-trakt",
+    "label": "Sync Jellyfin with Trakt",
+    "docSlug": "sync-jellyfin-with-trakt",
+    "sourcePaths": ["docs/jellyfin.md", "docs/webhooks.md", "docs/settings.md", "docs/scheduled-sync.md", "docs/troubleshooting.md"]
+  },
+  {
     "id": "settings",
     "label": "Settings",
     "docSlug": "settings",

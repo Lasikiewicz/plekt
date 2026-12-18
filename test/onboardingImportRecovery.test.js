@@ -5,7 +5,7 @@ import { makeTempDataDir } from "./helpers.js";
 makeTempDataDir("plembfin-onboarding-import-recovery-");
 
 const { claimAccount, getOnboardingState, recoverInterruptedBackgroundImports, saveOnboardingState } = await import("../server/src/utils/onboardingStore.js");
-const { cancelServerImport, cancelTrackerImport, pauseTrackerImportForRestore, reconcileTrackerUntilSettled, startServerImport, startTrackerImport, trackerGateDecision } = await import("../server/src/utils/onboardingImportCoordinator.js");
+const { cancelServerImport, cancelTrackerImport, pauseTrackerImportForRestore, reconcileTrackerUntilSettled, resumeInterruptedTrackerImports, startServerImport, startTrackerImport, trackerGateDecision } = await import("../server/src/utils/onboardingImportCoordinator.js");
 const { db } = await import("../server/src/db.js");
 
 const originalState = getOnboardingState();
@@ -85,7 +85,8 @@ test("startup recovery cancels persisted background imports without touching com
     const state = getOnboardingState();
     for (const provider of ["plex", "trakt"]) {
       const entry = provider === "trakt" ? state.backgroundImports.trackers.trakt : state.backgroundImports.servers[provider];
-      assert.equal(entry.enabled, false);
+      // Selection intent stays enabled so setup can restart the pull.
+      assert.equal(entry.enabled, true);
       assert.equal(entry.status, "cancelled");
       assert.equal(entry.itemCount, provider === "trakt" ? 7042 : 12);
       assert.match(entry.error, /server restart/);
@@ -103,6 +104,8 @@ test("completed onboarding cannot start an onboarding background import", async 
   try {
     assert.deepEqual(await startTrackerImport("trakt"), { started: false, code: "ONBOARDING_COMPLETE" });
     assert.deepEqual(await startServerImport("plex"), { started: false, code: "ONBOARDING_COMPLETE" });
+    // Import again only reopens an interrupted tracker import, never a fresh one.
+    assert.deepEqual(await startTrackerImport("trakt", { reimport: true }), { started: false, code: "ONBOARDING_COMPLETE" });
   } finally {
     saveOnboardingState(originalState);
   }
@@ -164,6 +167,37 @@ test("a version 2 trackersSkipped answer wins over a stale legacy flag", () => {
   try {
     assert.equal(getOnboardingState().acknowledgements.trackersSkipped, false);
   } finally {
+    saveOnboardingState(originalState);
+  }
+});
+
+test("setup media-server pulls keep waiting on a sync lock instead of failing", async (t) => {
+  const { claimSyncOperation, releaseSyncOperation, SYNC_OPERATION_FORCE } = await import("../server/src/utils/configStore.js");
+  const callbacks = [];
+  t.mock.method(globalThis, "setTimeout", (fn, delay) => {
+    if (delay === 5000) callbacks.push(fn);
+    return 0;
+  });
+  saveOnboardingState({
+    runState: "in_progress",
+    backgroundImports: { servers: {}, trackers: {} },
+  });
+  const claimed = await claimSyncOperation({
+    kind: SYNC_OPERATION_FORCE,
+    ownerId: "setup-lock-test",
+    activeField: "forceSyncActive",
+  });
+  assert.equal(claimed.ok, true);
+  try {
+    // Past the old 2-minute give-up window: setup must still keep waiting.
+    const result = await startServerImport("plex", { lockWaitStartedAt: Date.now() - 10 * 60_000 });
+    assert.equal(result.code, "SYNC_LOCKED_RETRYING");
+    assert.equal(getOnboardingState().backgroundImports.servers.plex.status, "importing");
+    assert.equal(getOnboardingState().backgroundImports.servers.plex.error, null);
+    assert.equal(callbacks.length, 1);
+  } finally {
+    cancelServerImport("plex");
+    await releaseSyncOperation({ kind: SYNC_OPERATION_FORCE, ownerId: "setup-lock-test", activeField: "forceSyncActive" });
     saveOnboardingState(originalState);
   }
 });
@@ -243,6 +277,26 @@ test("a restore interruption pauses tracker import without scheduling an automat
 
     assert.equal(getOnboardingState().backgroundImports.trackers.trakt.enabled, false);
     assert.equal(schedule.mock.callCount(), 0);
+  } finally {
+    saveOnboardingState(originalState);
+  }
+});
+
+test("a tracker import a restart killed during setup starts again on its own", async () => {
+  saveOnboardingState({ runState: "in_progress", backgroundImports: { servers: { emby: { enabled: true, status: "importing" } }, trackers: {
+    trakt: { enabled: true, status: "importing", startedAt: 1 },
+    simkl: { enabled: false, status: "cancelled" },
+  }, oneTime: {} } });
+  try {
+    const recovered = recoverInterruptedBackgroundImports();
+    assert.deepEqual(recovered.trackers, ["trakt"], "only trackers that were running are resumed; servers wait for the user");
+    const started = [];
+    const resumed = await resumeInterruptedTrackerImports([...recovered.trackers, "simkl"], { start: async (provider) => { started.push(provider); return { started: true }; } });
+    assert.deepEqual(started, ["trakt"], "a tracker the user unticked stays off");
+    assert.deepEqual(resumed, ["trakt"]);
+
+    saveOnboardingState({ runState: "completed" });
+    assert.deepEqual(await resumeInterruptedTrackerImports(["trakt"], { start: async () => { throw new Error("must not start"); } }), []);
   } finally {
     saveOnboardingState(originalState);
   }

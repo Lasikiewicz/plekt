@@ -1,19 +1,64 @@
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.6.0.0.0";
-import { getWebhookToken } from "./auth.js?v=2.6.0.0.0";
-import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.6.0.0.0";
-import { renderFieldRow } from "./settings-ui.js?v=2.6.0.0.0";
-import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.6.0.0.0";
-import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.6.0.0.0";
-import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.6.0.0.0";
-import { renderServerSummary } from "./settings-servers.js?v=2.6.0.0.0";
-import { isPlexShareConnection } from "./plex-shares.js?v=2.6.0.0.0";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.6.0.0.1";
+import { getWebhookToken } from "./auth.js?v=2.6.0.0.1";
+import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.6.0.0.1";
+import { renderFieldRow } from "./settings-ui.js?v=2.6.0.0.1";
+import { embyWebhookSetup, jellyfinWebhookSetup } from "./help-content.js?v=2.6.0.0.1";
+import { PLEX_HISTORICAL_SYNC_CHOICES, PLEX_HISTORICAL_SYNC_LABEL } from "./plex-history-policy.js?v=2.6.0.0.1";
+import { connectionOwnershipTag, formatServerLabel, formatServerTooltip, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.6.0.0.1";
+import { renderServerSummary } from "./settings-servers.js?v=2.6.0.0.1";
+import { isPlexShareConnection } from "./plex-shares.js?v=2.6.0.0.1";
 
-import { createOnboardingBackups } from "./onboarding-backups.js?v=2.6.0.0.0";
+import { createOnboardingBackups } from "./onboarding-backups.js?v=2.6.0.0.1";
+import { armedTransfer } from "./setup-migration.js?v=2.6.0.0.1";
+
+// A server pull reports how many watched entries the server holds and what
+// happened to each one; `processed`/`total` count titles, not log lines.
+export function serverImportText(info = {}, { includeReview = true } = {}) {
+  const counts = info?.counts;
+  const n = (value) => Number(value || 0).toLocaleString("en-GB");
+  if (info?.status !== "complete") {
+    if (!counts) return "Fetching watch history in the background.";
+    return `${n(counts.processed)} of ${n(counts.total)} checked · ${n(counts.imported)} imported`;
+  }
+  if (!counts) return info.itemCount == null ? "Watch history import finished." : `${n(info.itemCount)} titles checked.`;
+  // Keep Complete rows short. Pending Manual Watch stays "for review"; once that
+  // queue is empty, settled review items read as already matched so the line
+  // still adds up. "Skipped" is almost always a played flag with no play date.
+  const pendingReview = includeReview ? Number(counts.review || 0) : 0;
+  const settledReview = !includeReview ? Number(counts.review || 0) : 0;
+  const skippedUndated = Number(counts.skippedUndated || 0);
+  const skippedUnusable = Number(counts.skippedUnusable || 0);
+  const skippedTotal = Number(counts.skipped || 0);
+  let skippedLabel = "";
+  if (skippedTotal > 0) {
+    if (skippedUndated > 0 && skippedUnusable === 0) skippedLabel = `${n(skippedUndated)} without a play date`;
+    else if (skippedUnusable > 0 && skippedUndated === 0) skippedLabel = `${n(skippedUnusable)} could not be read`;
+    else if (skippedUndated > 0 || skippedUnusable > 0) {
+      skippedLabel = [
+        skippedUndated > 0 ? `${n(skippedUndated)} without a play date` : "",
+        skippedUnusable > 0 ? `${n(skippedUnusable)} could not be read` : "",
+      ].filter(Boolean).join(" · ");
+    } else {
+      skippedLabel = `${n(skippedTotal)} without a play date`;
+    }
+  }
+  const parts = [
+    `${n(counts.scanned)} scanned`,
+    `${n(counts.imported)} imported`,
+    counts.existing > 0 ? `${n(counts.existing)} already in Plekt` : "",
+    counts.duplicates > 0 ? `${n(counts.duplicates)} duplicate${counts.duplicates === 1 ? "" : "s"}` : "",
+    pendingReview > 0 ? `${n(pendingReview)} for review` : "",
+    settledReview > 0 ? `${n(settledReview)} already matched` : "",
+    skippedLabel,
+    counts.errors > 0 ? `${n(counts.errors)} failed` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);
-const { getStatus, getBackupData, MEDIA_SERVERS, WATCH_IMPORT_MODES, isPreClaimSetup, serverImportPending, watchlistSyncPending, seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync, currentStep, api, setMessage, loadBackupSetupData, isNonAdminView = () => false } = context;
+const { getStatus, getBackupData, MEDIA_SERVERS, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES = [], setupUnknownWatchDate = () => "hold", isPreClaimSetup, serverImportPending, trackerImportPending = () => false, watchlistSyncPending, seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync, currentStep, api, setMessage, loadBackupSetupData, isNonAdminView = () => false, webhookPluginConfirmed = () => false } = context;
 function claimedAdminUsername() {
   const user = state.currentUser || {};
   return String(user.username || user.email || storageGet("adminUsername") || "admin").trim() || "admin";
@@ -175,11 +220,50 @@ function importState(provider, connectionId = "") {
   return serversMap[provider] || null;
 }
 
+function snapshotManualWatchReviewCount(info = {}) {
+  return Math.max(0, Number(info?.counts?.review) || 0);
+}
+
+function liveManualWatchReviewCount(connectionId = "") {
+  const live = getStatus()?.onboarding?.pendingManualWatchReviewsByConnection;
+  if (!connectionId || !live || typeof live !== "object") return null;
+  // Only trust live when this connection was seeded into the map. A missing
+  // key means "unknown", so the import snapshot still drives Needs review.
+  if (!Object.prototype.hasOwnProperty.call(live, connectionId)) return null;
+  return Math.max(0, Number(live[connectionId]) || 0);
+}
+
+function manualWatchReviewCount(info = {}, connectionId = "") {
+  const snapshot = snapshotManualWatchReviewCount(info);
+  const live = liveManualWatchReviewCount(connectionId);
+  // Live queue is authoritative for actions. An explicit 0 means nothing to
+  // open — do not fall back to the import snapshot (that only explains history).
+  if (live != null) return live;
+  return snapshot;
+}
+
+function manualWatchReviewDeferred(connectionId = "") {
+  const deferred = getStatus()?.onboarding?.acknowledgements?.manualWatchReviewDeferred || {};
+  return Boolean(connectionId && deferred[connectionId]);
+}
+
+// Plex/Emby/Jellyfin pause on Needs review only while Manual Watch items are
+// still pending. "N for review" in the scan line is historical; an empty queue
+// stays Complete with no dead-end Review button.
+function serverManualWatchReviewPending(info = {}, connectionId = "", provider = "") {
+  if (info?.status !== "complete" || snapshotManualWatchReviewCount(info) <= 0) return false;
+  if (manualWatchReviewDeferred(connectionId)) return false;
+  const knownProvider = String(provider || info?.provider || "").toLowerCase();
+  if (knownProvider && !["plex", "emby", "jellyfin"].includes(knownProvider)) return false;
+  if (manualWatchReviewCount(info, connectionId) <= 0) return false;
+  return true;
+}
+
 function importStatusLine(importInfo) {
   if (!importInfo || importInfo.enabled === false) return "";
-  if (importInfo.status === "importing") return `<span class="muted-copy setup-import-status-line">Importing... ${importInfo.itemCount ?? 0} items so far.</span>`;
-  if (importInfo.status === "complete") return `<span class="muted-copy setup-import-status-line">Import complete: ${importInfo.itemCount ?? 0} items.</span>`;
-  if (importInfo.status === "failed") return `<span class="muted-copy setup-import-status-line is-error">Import failed: ${escapeHtml(importInfo.error || "unknown error")}. <a href="#" data-setup-import-retry="1">Retry</a></span>`;
+  if (importInfo.status === "importing") return `<span class="muted-copy setup-import-status-line">Importing... ${escapeHtml(serverImportText(importInfo))}</span>`;
+  if (importInfo.status === "complete") return `<span class="muted-copy setup-import-status-line">Import complete. ${escapeHtml(serverImportText(importInfo))}</span>`;
+  if (importInfo.status === "failed") return `<span class="muted-copy setup-import-status-line is-error">Import failed: ${escapeHtml(importInfo.error || "unknown error")}. <button type="button" class="button-ghost button-small" data-setup-import-retry="1">Retry</button></span>`;
   return "";
 }
 
@@ -216,7 +300,7 @@ function renderSetupServerCard(conn, config, peers, status) {
             <div class="media-server-card-body">
               <div class="setup-server-options">
                 ${tested && provider === "silo" ? `
-                  <p class="muted-copy setup-server-detail">Silo history is imported with a profile-specific preview on the Import &amp; sync step.</p>
+                  <p class="muted-copy setup-server-detail">Import &amp; sync pulls this profile automatically. Clean history imports on its own; only ambiguous matches pause for review.</p>
                 ` : tested ? `
                   <label class="settings-choice-option setup-toggle-box">
                     <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${serverImportPending(toggleKey, provider) ? "checked" : ""} ${importState(provider, connectionId)?.enabled && ["complete", "importing"].includes(importState(provider, connectionId)?.status) ? "disabled" : ""} />
@@ -251,16 +335,19 @@ function renderServers() {
     return `<button type="button" class="${connected ? "button-ghost" : "button-primary"}" data-setup-connect="${provider}">${connected ? `+ Add another ${escapeHtml(name)} server` : `${serviceIconMarkup(provider)}Set up ${escapeHtml(name)}`}</button>`;
   }).join("");
   return `
-    <p class="muted-copy setup-step-intro">Connect and test each server, or skip this step for manual tracking. Expand a server to check its import, role and libraries.</p>
-    ${trackerSyncStatusBanner()}
-    ${conns.length ? `<div class="setup-server-rows">${cards}</div>` : `<p class="muted-copy setup-server-empty">No media server is connected yet.</p>`}
-    <div class="setup-server-add-row">${addButtons}</div>`;
+    <p class="muted-copy setup-step-intro setup-step-intro--nowrap">Connect and test each server, or skip this step for manual tracking. Expand a server to check its import, role and libraries.</p>
+    <div class="setup-server-stack">
+      ${trackerSyncStatusBanner()}
+      ${conns.length ? `<div class="setup-server-rows">${cards}</div>` : ""}
+      <div class="setup-server-add-row">${addButtons}</div>
+    </div>`;
 }
 
-function setupServiceRow(id, name, description, status = "") {
+function setupServiceRow(id, name, description, status = "", { requirement = "" } = {}) {
   return `<details class="settings-card setup-service-row" data-setup-service-details="${escapeAttribute(id)}">
     <summary class="setup-service-summary">
       <span class="setup-service-main"><span class="setup-service-icon" aria-hidden="true">${serviceIconMarkup(id)}</span><span class="setup-service-title"><b>${escapeHtml(name)}</b><span class="muted-copy">${escapeHtml(description)}</span></span></span>
+      <span class="setup-service-requirement muted-copy"${requirement ? "" : " aria-hidden=\"true\""}>${requirement ? escapeHtml(requirement) : ""}</span>
       <span class="setup-service-summary-end">${status ? `<span class="setup-metadata-provider-status${status === "Configured" || status === "Using built-in access" ? " status-dot status-ready" : ""}">${escapeHtml(status)}</span>` : ""}</span>
     </summary>
     <div class="setup-service-body" data-setup-service-editor="${escapeAttribute(id)}"></div>
@@ -274,11 +361,11 @@ function renderMetadata() {
   return `
     <div class="setup-season-source" data-setup-season-source>${renderFieldRow({ ...SEASON_SOURCE_FIELD, options: SEASON_SOURCE_FIELD.options.map((option) => ({ ...option, icon: option.value })), label: "Choose your default metadata provider", help: "Chooses where season and episode numbers come from.", id: "setup-season-source", value: seasonSourcePending() })}</div>
     <div class="setup-service-rows">
-      ${setupServiceRow("tmdb", "TMDB", "Required. Posters, backdrops, episode details, and search.", tmdbConfigured ? "Configured" : "Not configured")}
+      ${setupServiceRow("tmdb", "TMDB", "Posters, backdrops, episode details, and search.", tmdbConfigured ? "Configured" : "Not configured", { requirement: "Required" })}
       ${setupServiceRow("tvdb", "TheTVDB", "Episode ordering and air dates.", built.tvdb ? "Using built-in access" : "Not configured")}
       ${setupServiceRow("fanart", "Fanart.tv", "Fallback posters, backdrops, and logos.", built.fanart ? "Using built-in access" : "Not configured")}
-      ${setupServiceRow("omdb", "OMDb", "IMDb ratings on movie pages.", config.omdb?.configured ? "Configured" : "Not configured")}
-      ${setupServiceRow("youtube", "YouTube", "Trailer titles, descriptions, and durations.", config.youtube?.configured ? "Configured" : "Not configured")}
+      ${setupServiceRow("omdb", "OMDb", "IMDb ratings on movie pages.", config.omdb?.configured ? "Configured" : "Not configured", { requirement: "Not required" })}
+      ${setupServiceRow("youtube", "YouTube", "Trailer titles, descriptions, and durations.", config.youtube?.configured ? "Configured" : "Not configured", { requirement: "Not required" })}
     </div>`;
 }
 
@@ -387,6 +474,47 @@ function renderConnections() {
     </div>`;
 }
 
+function latestSiloOneTime(connectionId) {
+  const entries = Object.values(getStatus().onboarding?.backgroundImports?.oneTime || {})
+    .filter((entry) => entry?.source === "silo" && entry?.connectionId === connectionId);
+  return entries[entries.length - 1] || null;
+}
+
+function siloImportNeedsStart(server) {
+  if (server.provider !== "silo" || !server.tested || !server.connectionId) return false;
+  const entry = latestSiloOneTime(server.connectionId);
+  if (entry?.enabled === false) return false;
+  if (entry?.status === "failed") return true;
+  return !entry || !["importing", "complete", "preview_required"].includes(entry.status);
+}
+
+// Every chosen import is in Plekt: nothing importing, failed or interrupted.
+// Import & sync holds Continue until then; skipping an import releases it.
+function importsSettled() {
+  const status = getStatus();
+  const imports = status.onboarding.backgroundImports || {};
+  if (Object.values(imports.oneTime || {}).some((entry) => entry?.enabled !== false && ["importing", "failed", "preview_required"].includes(entry?.status))) return false;
+  for (const tracker of status.trackers.filter((entry) => entry.connected)) {
+    const info = imports.trackers?.[tracker.provider];
+    if (!trackerImportPending(tracker.provider) || info?.enabled === false) continue;
+    if (info?.status !== "complete") return false;
+  }
+  for (const server of setupConnections(status).filter((entry) => entry.tested && entry.provider !== "silo" && MEDIA_SERVERS.includes(entry.provider))) {
+    const info = importState(server.provider, server.connectionId);
+    if (!serverImportPending(serverChoiceKey(server), server.provider) || info?.enabled === false) continue;
+    if (info?.status !== "complete") return false;
+    if (serverManualWatchReviewPending(info, server.connectionId, server.provider)) return false;
+  }
+  for (const server of setupConnections(status).filter((entry) => entry.tested && entry.provider === "silo")) {
+    const matched = Object.values(imports.oneTime || {}).filter((entry) => entry?.source === "silo" && entry?.connectionId === server.connectionId);
+    const entry = matched[matched.length - 1] || null;
+    if (entry?.enabled === false) continue;
+    if (entry?.status === "complete") continue;
+    return false;
+  }
+  return true;
+}
+
 function renderImports() {
   const rows = [];
   for(const entry of Object.values(getStatus().onboarding.backgroundImports.oneTime||{})) {
@@ -396,7 +524,8 @@ function renderImports() {
     rows.push(`<div class="setup-import-row">${importIcon(entry.source)}<div class="setup-import-source"><b>${source}</b></div><div class="setup-import-result"><p class="is-error">Import failed. Retry below, or <button type="button" class="button-ghost" data-setup-one-time-skip="${escapeAttribute(entry.source)}">Skip failed import</button> to let initial sync continue.</p></div></div>`);
   }
   for (const tracker of getStatus().trackers.filter((entry) => entry.connected)) {
-    rows.push(importProgressRow(tracker.provider, tracker.label, getStatus().onboarding.backgroundImports.trackers?.[tracker.provider]));
+    const info = getStatus().onboarding.backgroundImports.trackers?.[tracker.provider];
+    rows.push(importProgressRow(tracker.provider, tracker.label, info, trackerImportPending(tracker.provider)));
   }
   const testedServers = setupConnections(getStatus()).filter((c) => c.tested);
   for (const server of testedServers) {
@@ -408,45 +537,53 @@ function renderImports() {
       || server.provider;
     // The coordinator persists the shared tracker wait server-side. A selected
     // import can have no item count until the media-server pull begins.
-    rows.push(importProgressRow(server.provider, label, info, serverImportPending(choiceKey, server.provider), server.connectionId));
+    rows.push(importProgressRow(server.provider, label, info, serverImportPending(choiceKey, server.provider) && info?.enabled !== false, server.connectionId));
   }
   const siloConnections = testedServers.filter((server) => server.provider === "silo");
-  const siloImports = Object.values(getStatus().onboarding.backgroundImports.oneTime || {}).filter((entry) => entry.source === "silo");
-  const latestSiloImport = siloImports[siloImports.length - 1];
-  if (latestSiloImport?.enabled !== false && latestSiloImport?.status && latestSiloImport.status !== "not_started") {
-    const status = latestSiloImport.status;
-    const badge = status === "complete" ? "<span class=\"badge badge-success\">Complete</span>"
-      : status === "failed" ? "<span class=\"badge badge-error\">Failed</span>"
-        : status === "importing" ? "<span class=\"badge badge-warning\">Importing</span>"
-          : `<span class="badge">${escapeHtml(status)}</span>`;
-    const detail = status === "failed"
-      ? `${escapeHtml(latestSiloImport.error || "The import could not be completed.")} <button type="button" class="button-ghost" data-setup-one-time-skip="silo">Skip failed import</button>`
-      : status === "complete"
-        ? `${latestSiloImport.itemCount == null ? "Watch history import finished." : `${escapeHtml(latestSiloImport.itemCount)} items imported.`}`
-        : status === "importing" ? "Silo history is being imported." : "";
-    rows.push(`<div class="setup-import-row" data-setup-silo-import-status>${importIcon("silo")}<div class="setup-import-source"><b>Silo history</b><span>One-time import</span></div><div class="setup-import-result"><div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>${importProgressBar(status)}</div></div>`);
+  const siloImports = Object.values(getStatus().onboarding.backgroundImports.oneTime || {})
+    .filter((entry) => entry.source === "silo" && entry.enabled !== false && entry.status && entry.status !== "not_started");
+  const latestSiloImportFor = (connectionId) => {
+    const matched = siloImports.filter((entry) => !entry.connectionId || entry.connectionId === connectionId);
+    return matched[matched.length - 1] || null;
+  };
+  // Orphan status (no connectionId, or connection gone) stays as its own row so
+  // importing/failed barriers remain visible for Continue.
+  const attachedConnectionIds = new Set(siloConnections.map((server) => server.connectionId));
+  const orphanSiloImports = siloImports.filter((entry) => entry.connectionId && !attachedConnectionIds.has(entry.connectionId));
+  const legacySiloImport = siloConnections.length === 0
+    ? siloImports[siloImports.length - 1]
+    : (siloImports.some((entry) => entry.connectionId) ? null : siloImports[siloImports.length - 1]);
+  for (const entry of [...orphanSiloImports, ...(legacySiloImport && siloConnections.length === 0 ? [legacySiloImport] : [])]) {
+    rows.push(siloImportStatusRow(entry, "Silo history"));
   }
   if (!isNonAdminView()) {
     for (const server of siloConnections) {
       const label = formatServerLabel(state.savedConfig, server, { peerTargets: siloConnections }) || server.serverName || "Silo";
-      rows.push(`<div class="setup-import-row" data-setup-silo-import-connection="${escapeAttribute(server.connectionId)}">${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><button type="button" class="button-ghost" data-setup-silo-history-import="${escapeAttribute(server.connectionId)}">Preview and import history</button></div></div>`);
+      const entry = latestSiloImportFor(server.connectionId)
+        || (siloConnections.length === 1 && !siloImports.some((item) => item.connectionId) ? siloImports[siloImports.length - 1] : null);
+      if (entry) {
+        rows.push(siloImportStatusRow(entry, label, server.connectionId));
+      } else {
+        rows.push(`<div class="setup-import-row" data-setup-silo-import-connection="${escapeAttribute(server.connectionId)}">${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><div class="setup-import-result-head"><span class="badge">Selected</span><span class="muted-copy">Starting.</span></div>${importProgressBar("importing")}</div></div>`);
+      }
     }
   }
   // The Tautulli connection belongs to the install administrator; a user's Plex
   // history already came through it at Settings > Users > Add from server, so
   // non-admin views offer Netflix only and no Tautulli connection.
   const nonAdmin = isNonAdminView();
-  const optionalImports = nonAdmin
-    ? "Optionally add a Netflix viewing-activity CSV below"
-    : "Optionally import from Tautulli or a Netflix viewing-activity CSV below (Tautulli uses the connection from the Connections step)";
   const oneTimeCopy = nonAdmin
     ? "Optional. Import completed plays from your Netflix viewing activity. Skip it if you do not use Netflix."
-    : "Optional. Copy past completed plays from Tautulli or Netflix viewing activity once. Skip either if you do not use them. You can also preview history from each connected Silo profile.";
+    : "Optional. Copy past completed plays from Tautulli or Netflix viewing activity once. Skip either if you do not use them.";
   return `
-    <p class="muted-copy setup-step-intro">Import watch history from connected trackers and media servers. ${optionalImports}. Silo imports open a profile-specific preview for review before importing. Background imports keep running if you continue.</p>
+    <p class="muted-copy setup-step-intro setup-step-intro--nowrap">Import selected watch history. Optional one-time and Silo imports are below.</p>
     <div class="guide-callout setup-import-note">${nonAdmin
       ? "Continue moves on to the next step. New plays sync automatically to your connected apps."
-      : "Continue starts initial sync after your selected imports finish. Plekt adds missing watches to your connected trackers and media servers, and holds anything it cannot match with certainty for review. Progress stays available above Sync / Idle."}</div>
+      : armedTransfer()
+        ? (["waiting", "planning", "running", "waiting_quota"].includes(armedTransfer().status)
+          ? "Your history is in Plekt. Missing watches are being added to your trackers and media servers in the background. Follow them in Sync Activity."
+          : "Your history is in Plekt, and the first sync to your trackers and media servers has run. See its results in Sync Activity.")
+        : "This step only imports your history into Plekt; nothing is sent to your apps yet. When every import is in, Continue starts adding missing watches to your trackers and media servers in the background, so you can finish setup while it runs and follow it in Sync Activity. Anything it cannot match with certainty is held, not sent."}</div>
     <div class="setup-import-list">${rows.join("") || `<p class="muted-copy">No tracker or media-server imports were requested. Plekt will track new activity from this point forward.</p>`}</div>
     <section class="setup-one-time-imports${nonAdmin ? " setup-one-time-imports--netflix-only" : ""}" aria-labelledby="setupOneTimeImportsTitle">
       <div class="setup-options-heading">
@@ -462,6 +599,8 @@ function renderOptions() {
   const fastLocalPacing = setupFastLocalPacing();
   const upNextSync = setupUpNextSync();
   const plexHistoricalSync = setupPlexHistoricalSync();
+  const unknownWatchDate = setupUnknownWatchDate();
+  const trackerConnected = (getStatus()?.trackers || []).some((tracker) => tracker.connected);
   const plexConnected = setupConnections(getStatus()).some((server) => server.provider === "plex" && (server.connected || server.tested));
   return `
     <div class="setup-options-fields">
@@ -500,6 +639,24 @@ function renderOptions() {
             </label>`).join("")}
         </div>
       </section>
+      ${trackerConnected ? `
+      <section class="settings-card setup-options-card setup-options-policy" data-setup-unknown-watch-date-card>
+        <div class="setup-options-heading">
+          <b>When a watch date is not known</b>
+          <p class="muted-copy">Some history has no date, a placeholder date, or only the day it was imported. Choose the date the initial sync gives these when it sends them to your trackers.</p>
+        </div>
+        <div class="settings-choice-grid setup-options-radio-grid" role="radiogroup" aria-label="When a watch date is not known">
+          ${UNKNOWN_WATCH_DATE_CHOICES.map((option) => `
+            <label class="settings-choice-option">
+              <input type="radio" name="setup-unknown-watch-date" value="${escapeAttribute(option.value)}" data-setup-unknown-watch-date="1" ${unknownWatchDate === option.value ? "checked" : ""} />
+              <span class="settings-choice-option-body">
+                <span class="settings-choice-option-title">${escapeHtml(option.label)}</span>
+                <span class="settings-choice-option-description">${escapeHtml(option.description)}</span>
+              </span>
+            </label>`).join("")}
+        </div>
+      </section>
+      ` : ""}
       <section class="settings-card setup-options-card setup-options-policy">
         <div class="setup-options-heading"><b>Other options</b></div>
         <div class="settings-choice-grid setup-options-radio-grid">
@@ -522,46 +679,163 @@ function renderOptions() {
     </div>`;
 }
 
-function importProgressBar(status) {
+// "1,889 of 5,526 · about 4 min left": the estimate waits for a steady rate.
+function trackerImportProgressText(progress, now = Date.now()) {
+  const done = Math.max(Number(progress?.done) || 0, 0);
+  const total = Math.max(Number(progress?.total) || 0, 0);
+  if (!total) return "";
+  const counts = `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} watches imported`;
+  const elapsed = now - (Number(progress?.startedAt) || now);
+  if (done < 20 || elapsed < 10_000 || done >= total) return `${counts}.`;
+  const minutes = Math.max(1, Math.round(((total - done) * elapsed) / done / 60_000));
+  const left = minutes <= 1 ? "about a minute left" : minutes < 90 ? `about ${minutes} min left` : `about ${Math.round(minutes / 60)} h left`;
+  return `${counts} · ${left}.`;
+}
+
+function importProgressBar(status, progress = null) {
+  if (status === "importing" && Number(progress?.total) > 0) {
+    const percent = Math.min(100, Math.round((Number(progress.done) || 0) * 100 / Number(progress.total)));
+    return `<div class="setup-import-progress" role="progressbar" aria-label="Importing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="setup-import-progress-fill" style="width:${percent}%"></div></div>`;
+  }
   if (status === "importing") return `<div class="setup-import-progress" role="progressbar" aria-label="Importing"><div class="setup-import-progress-fill is-indeterminate"></div></div>`;
   if (status === "complete") return `<div class="setup-import-progress"><div class="setup-import-progress-fill is-complete" style="width:100%"></div></div>`;
   if (status === "failed") return `<div class="setup-import-progress"><div class="setup-import-progress-fill is-failed" style="width:100%"></div></div>`;
   return "";
 }
 
+function siloImportStatusRow(entry, label, connectionId = "") {
+  const status = entry?.enabled === false && ["failed", "cancelled", "preview_required"].includes(entry?.status)
+    ? "skipped"
+    : (entry?.status || "importing");
+  const reviewCount = Number(entry?.reviewCount) || 0;
+  const resumeAttr = entry?.jobId
+    ? ` data-setup-silo-resume-job="${escapeAttribute(entry.jobId)}"`
+    : "";
+  const reviewButton = connectionId
+    ? ` <button type="button" class="button-ghost button-small" data-setup-silo-history-import="${escapeAttribute(connectionId)}"${resumeAttr}>Review ${reviewCount} watch${reviewCount === 1 ? "" : "es"}</button>`
+    : "";
+  const again = connectionId
+    ? ` <button type="button" class="button-ghost button-small" data-setup-silo-history-import="${escapeAttribute(connectionId)}">Import again</button>`
+    : "";
+  const retry = connectionId
+    ? ` <button type="button" class="button-ghost button-small" data-setup-silo-retry="${escapeAttribute(connectionId)}">Retry</button>`
+    : "";
+  const skip = ` <button type="button" class="button-ghost button-small" data-setup-one-time-skip="silo">Skip import</button>`;
+  let badge = `<span class="badge">${escapeHtml(status)}</span>`;
+  let detail = "";
+  if (status === "complete") {
+    badge = '<span class="badge badge-success">Complete</span>';
+    detail = `${entry.itemCount == null ? "Watch history import finished." : `${escapeHtml(String(entry.itemCount))} items imported.`}${again}`;
+  } else if (status === "failed") {
+    badge = '<span class="badge badge-error">Failed</span>';
+    detail = `${escapeHtml(entry.error || "The import could not be completed.")}${retry}${skip}`;
+  } else if (status === "preview_required") {
+    badge = '<span class="badge badge-warning">Needs review</span>';
+    detail = `${reviewCount} watch${reviewCount === 1 ? "" : "es"} need a decision before this import finishes.${reviewButton}${skip}`;
+  } else if (status === "importing") {
+    badge = '<span class="badge badge-warning">Importing</span>';
+    const waitingOnTrackers = Object.values(getStatus().onboarding.backgroundImports.trackers || {})
+      .some((item) => item?.enabled !== false && item?.status === "importing");
+    const progress = entry?.progress || null;
+    if (waitingOnTrackers) {
+      detail = "Waiting for watch tracker imports to complete.";
+    } else if (progress?.phase === "importing" && Number(progress.total) > 0) {
+      detail = trackerImportProgressText(progress) || "Importing Silo watches into Plekt.";
+    } else if (progress?.message) {
+      detail = escapeHtml(progress.message);
+    } else {
+      detail = "Silo history is being imported.";
+    }
+  } else if (status === "skipped") {
+    badge = '<span class="badge">Skipped</span>';
+    detail = "Not imported. Setup continues without it.";
+  }
+  // Needs review is paused for a decision — never show the scanning bar.
+  const barProgress = status === "importing" && entry?.progress?.phase === "importing"
+    ? entry.progress
+    : (status === "importing" && Number(entry?.progress?.total) > 0
+      ? { done: entry.progress.done, total: entry.progress.total }
+      : null);
+  const bar = status === "preview_required" || status === "skipped"
+    ? ""
+    : importProgressBar(status, barProgress);
+  return `<div class="setup-import-row" data-setup-silo-import-status${connectionId ? ` data-setup-silo-import-connection="${escapeAttribute(connectionId)}"` : ""}>${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>${bar}</div></div>`;
+}
+
 // Providers with a bundled icon; the others keep an empty slot so names line up.
-const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "trakt", "simkl", "tautulli", "netflix"]);
+const IMPORT_ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl", "tautulli", "netflix"]);
 
 function importIcon(provider) {
-  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.6.0.0.0" alt="" />` : "";
+  const icon = IMPORT_ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.6.0.0.1" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 
 function importProgressRow(provider, name, info, pending = false, connectionId = "") {
   const providerLabel = getStatus().trackers.find((tracker) => tracker.provider === provider)?.label || webhookProviderName(provider);
-  // A selected server import can still be waiting for the tracker gate.
-  const status = info?.enabled === false ? "not_requested" : (info?.status || (pending ? "selected" : "not_started"));
+  // A selected import can still be waiting for Continue (or a restart after cancel).
+  // enabled=false alone is not "Not requested" when the setup intent is still selected.
+  let status = "not_started";
+  // Skip import disables a failed or interrupted import; it no longer holds Continue.
+  if (info?.enabled === false && ["failed", "cancelled", "preview_required"].includes(info?.status)) status = "skipped";
+  else if (info?.status && info.status !== "not_started" && info.status !== "cancelled") status = info.status;
+  else if (pending) status = "selected";
+  else if (info?.status === "cancelled") status = "cancelled";
+  else if (info?.enabled === false) status = "not_requested";
   let badge = `<span class="badge">Not requested</span>`;
   let detail = "This source was not selected for import.";
-  if (status === "selected") {
+  if (status === "selected" && !MEDIA_SERVERS.includes(provider)) {
+    // Trackers start from the Trackers step. One that a restart interrupted (or
+    // that never started) gets its own button: Continue waits for it.
+    badge = `<span class="badge">${info?.status === "cancelled" ? "Interrupted" : "Not imported"}</span>`;
+    detail = `<button type="button" class="button-ghost button-small" data-setup-import-again="1">${info?.status === "cancelled" ? "Import again" : "Import"}</button>`;
+  } else if (status === "selected") {
     badge = '<span class="badge">Selected</span>';
-    detail = "Starts when you press Continue.";
+    detail = info?.status === "cancelled" ? "Interrupted. Starting again." : "Starting.";
   } else if (status === "importing") {
     // A null count means the server pull has not started yet.
     const waitingOnTrackers = MEDIA_SERVERS.includes(provider) && info?.itemCount == null && Object.values(getStatus().onboarding.backgroundImports.trackers || {}).some((entry) => entry?.enabled !== false && entry?.status === "importing");
     badge = `<span class="badge badge-warning">${waitingOnTrackers ? "Waiting" : "Importing"}</span>`;
     detail = waitingOnTrackers
       ? "Waiting for watch tracker imports to complete."
-      : (info?.itemCount == null ? "Fetching watch history in the background." : `${info.itemCount} items imported so far.`);
+      : MEDIA_SERVERS.includes(provider) ? escapeHtml(serverImportText(info))
+        : info?.progress?.total ? trackerImportProgressText(info.progress)
+          : (info?.itemCount == null ? "Fetching watch history in the background." : `${info.itemCount} tracker items read so far.`);
+  } else if (status === "complete" && MEDIA_SERVERS.includes(provider) && serverManualWatchReviewPending(info, connectionId, provider)) {
+    const reviewCount = manualWatchReviewCount(info, connectionId);
+    badge = '<span class="badge badge-warning">Needs review</span>';
+    const reviewButton = connectionId
+      ? ` <button type="button" class="button-ghost button-small" data-setup-manual-watch-review="${escapeAttribute(connectionId)}" data-setup-manual-watch-provider="${escapeAttribute(provider)}">Review ${reviewCount} watch${reviewCount === 1 ? "" : "es"}</button>`
+      : "";
+    const deferButton = connectionId
+      ? ` <button type="button" class="button-ghost button-small" data-setup-manual-watch-defer="${escapeAttribute(connectionId)}">Review later</button>`
+      : "";
+    detail = `${reviewCount} need a date decision.${reviewButton}${deferButton}`;
   } else if (status === "complete") {
     badge = `<span class="badge badge-success">Complete</span>`;
-    detail = info.itemCount == null ? "Watch history import finished." : `${info.itemCount} items imported.`;
+    if (MEDIA_SERVERS.includes(provider)) {
+      const remaining = liveManualWatchReviewCount(connectionId);
+      const reviewButton = connectionId && remaining > 0
+        ? ` <button type="button" class="button-ghost button-small" data-setup-manual-watch-review="${escapeAttribute(connectionId)}" data-setup-manual-watch-provider="${escapeAttribute(provider)}">Review ${remaining}</button>`
+        : "";
+      // Live 0 => omit historical "for review" from the line; Needs review
+      // already covers remaining > 0, and deferred Complete with pending keeps it.
+      detail = `${escapeHtml(serverImportText(info, { includeReview: remaining !== 0 }))}${remaining > 0 ? ` ${remaining} still pending.${reviewButton}` : ""}`;
+    } else {
+      detail = `${info.itemCount == null ? "Watch history import finished." : `${info.itemCount} items imported.`}`;
+    }
   } else if (status === "failed") {
     badge = `<span class="badge badge-error">Failed</span>`;
-    detail = `${escapeHtml(info.error || "The import could not be completed.")} <a href="#" data-setup-import-retry="1">Retry</a> <button type="button" class="button-ghost" data-setup-skip-source>Skip import</button>`;
+    detail = `${escapeHtml(info.error || "The import could not be completed.")} <button type="button" class="button-ghost button-small" data-setup-import-retry="1">Retry</button> <button type="button" class="button-ghost button-small" data-setup-skip-source>Skip import</button>`;
   } else if (status === "cancelled") {
     badge = `<span class="badge">Cancelled</span>`;
     detail = "The import was cancelled.";
+  } else if (status === "skipped") {
+    badge = `<span class="badge">Skipped</span>`;
+    detail = "Not imported. Setup continues without it.";
+  } else if (!["not_started", "not_requested"].includes(status) && !MEDIA_SERVERS.includes(provider)) {
+    // preview_required (a restore paused it) and other stops: start it again here.
+    badge = `<span class="badge badge-warning">Stopped</span>`;
+    detail = `${escapeHtml(info?.error || "The import stopped.")} <button type="button" class="button-ghost button-small" data-setup-import-again="1">Import again</button> <button type="button" class="button-ghost button-small" data-setup-skip-source>Skip import</button>`;
   }
   return `
     <div class="setup-import-row" data-setup-server="${escapeHtml(provider)}"${connectionId ? ` data-setup-connection-id="${escapeAttribute(connectionId)}"` : ""}>
@@ -569,7 +843,9 @@ function importProgressRow(provider, name, info, pending = false, connectionId =
       <div class="setup-import-source"><b>${escapeHtml(name)}</b><span>${MEDIA_SERVERS.includes(provider) ? escapeHtml(providerLabel) : "Watch tracker"}</span></div>
       <div class="setup-import-result">
         <div class="setup-import-result-head">${badge}<span class="muted-copy">${detail}</span></div>
-        ${importProgressBar(status)}
+        ${status === "complete" && MEDIA_SERVERS.includes(provider) && serverManualWatchReviewPending(info, connectionId, provider)
+          ? ""
+          : importProgressBar(status, MEDIA_SERVERS.includes(provider) ? null : info?.progress)}
       </div>
     </div>`;
 }
@@ -578,7 +854,11 @@ function renderReview(hasTestedServer) {
   const s = getStatus();
   const testedServers = setupConnections(s).filter((server) => server.tested);
   const requiredWebhookServers = testedServers.filter((server) => webhookSetupRequired(server.provider));
-  const webhooksReady = requiredWebhookServers.every((server) => Boolean(webhookAckForServer(s.onboarding.acknowledgements.webhooks, server, testedServers)));
+  // Same rule as the Plugins step: a live plugin/webhook counts without a separate ack.
+  const webhooksReady = requiredWebhookServers.every((server) => (
+    Boolean(webhookAckForServer(s.onboarding.acknowledgements.webhooks, server, testedServers))
+    || webhookPluginConfirmed(server.connectionId)
+  ));
   const imports = [
     ...Object.values(s.onboarding.backgroundImports.servers || {}),
     ...Object.values(s.onboarding.backgroundImports.trackers || {}),
@@ -651,5 +931,5 @@ function renderReview(hasTestedServer) {
 }
 
 
-return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
+return { renderOverview, renderServers, renderMetadata, renderWebhooks, renderConnections, renderImports, importsSettled, siloImportNeedsStart, renderOptions, renderBackup, renderReview, updateBackupContinueAction, setPassphraseError, saveBackupSetup, remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, webhookSetupRequired, importState, setupConnections, serverChoiceKey, webhookAckForServer };
 }

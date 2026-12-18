@@ -1,8 +1,8 @@
-import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.6.0.0.0";
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.6.0.0.0";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.6.0.0.0";
-import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.0.0";
+import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.6.0.0.1";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.6.0.0.1";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.6.0.0.1";
+import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.0.1";
 
 const NOW_PLAYING_POLL_MS = 10000;
 
@@ -116,7 +116,7 @@ export function historySyncPill(entry = {}) {
   const ref = entrySourceRef(entry);
   const label = entrySourceLabel(entry);
   const tip = formatServerTooltip(state.savedConfig, ref);
-  return `<span class="history-sync-row"><span class="history-action-pill ${sourceClass(entry.source)}"${tip ? ` title="${escapeAttribute(tip)}"` : ""}>${escapeHtml(label)} - ${escapeHtml(historyAction(entry))}</span>${renderSyncStatusDot(entry)}</span>`;
+  return `<span class="history-sync-row"><span class="plain-status history-action-text ${sourceClass(entry.source)}"${tip ? ` title="${escapeAttribute(tip)}"` : ""}>${escapeHtml(label)} - ${escapeHtml(historyAction(entry))}</span>${renderSyncStatusDot(entry)}</span>`;
 }
 
 function activeTargetConnections() {
@@ -355,7 +355,7 @@ function renderAvailPill(conn, statusClass, issueDetail) {
   const displayTarget = formatServerLabel(state.savedConfig, conn) || platformBadge(conn.provider);
   const tooltip = formatServerTooltip(state.savedConfig, conn) || displayTarget;
   const issueAttr = (statusClass !== "success" && issueDetail) ? ` data-avail-issue="${escapeAttribute(issueDetail)}" role="button" tabindex="0" style="cursor:pointer;"` : "";
-  return `<span class="target-pill avail-pill" data-status="${statusClass}"${issueAttr} title="${escapeAttribute(tooltip)}">${escapeHtml(displayTarget)}</span>`;
+  return `<span class="plain-status avail-status" data-status="${statusClass}"${issueAttr} title="${escapeAttribute(tooltip)}">${escapeHtml(displayTarget)}</span>`;
 }
 
 export function renderAvailabilityPills(entry = {}) {
@@ -422,12 +422,12 @@ export function renderMediaSyncPills(entry = {}, showRetry = true) {
   const pillsHtml = statuses.map((s) => {
     const statusClass = s.status === "success" ? "success" : s.status === "pending" ? "pending" : "error";
     const label = s.displayLabel || platformBadge(s.target);
-    return `<span class="target-pill" data-status="${statusClass}" style="font-size: 0.62rem; padding: 0.1rem 0.35rem; margin-right: 0.2rem;" title="${escapeAttribute(`${s.tooltip || label}: ${s.status}`)}">${escapeHtml(label)}</span>`;
+    return `<span class="plain-status" data-status="${statusClass}" style="font-size: 0.62rem;" title="${escapeAttribute(`${s.tooltip || label}: ${s.status}`)}">${escapeHtml(label)}</span>`;
   }).join("");
   const retryButtonHtml = (showRetry && !allSynced)
     ? `<button class="retry-sync-btn" type="button" data-retry-sync-id="${escapeAttribute(entry.id)}" title="Retry syncing watched state to all platforms">Retry</button>`
     : "";
-  return `<div class="media-sync-row"><div class="media-sync-pills">${pillsHtml}</div>${retryButtonHtml}</div>`;
+  return `<div class="media-sync-row"><div class="media-sync-status">${pillsHtml}</div>${retryButtonHtml}</div>`;
 }
 
 export function telemetryTargetStates(telemetry = "") {
@@ -458,12 +458,12 @@ function formatTargetPill(target, { errorFallback = false, icon = false } = {}) 
   const label = target.displayLabel || formatServerLabel(state.savedConfig, target) || platformBadge(target.target || target.provider);
   const tipPrefix = target.tooltip || formatServerTooltip(state.savedConfig, target) || label;
   const detail = target.detail || target.reason ? ` - ${target.detail || target.reason}` : "";
-  return `<span class="target-pill" data-status="${tone}" title="${escapeAttribute(`${tipPrefix} ${status}${detail}`)}">${icon ? serviceIconMarkup(target.provider || target.target) : ""}${escapeHtml(label)}: ${escapeHtml(status)}</span>`;
+  return `<span class="plain-status" data-status="${tone}" title="${escapeAttribute(`${tipPrefix} ${status}${detail}`)}">${icon ? serviceIconMarkup(target.provider || target.target) : ""}${escapeHtml(label)}: ${escapeHtml(status)}</span>`;
 }
 
 export function renderTargetPills(job = {}) {
   const targets = entryTargetStates(job);
-  if (!targets.length) return `<span class="target-pill" data-status="error">No target telemetry</span>`;
+  if (!targets.length) return `<span class="plain-status" data-status="error">No target telemetry</span>`;
   return targets.map((t) => formatTargetPill(t, { errorFallback: true })).join("");
 }
 
@@ -483,12 +483,14 @@ export function syncHistoryActionLabel(entry = {}) {
   const action = String(entry.action || "").toLowerCase();
   if (action === "progress") return "Resume Progress";
   if (action === "unwatched" || action === "unplayed") return "Marked Unwatched";
+  if (action === "rewatch_reset") return "Rewatch reset";
+  if (action === "rewatch_restore") return "Rewatch restore";
   return action === "mapping" ? "Episode Mapping" : "Marked Watched";
 }
 
 export function syncHistoryTargetPills(entry = {}) {
   const targets = normalizeTargetDispatchStates(state.savedConfig, entry);
-  if (!targets.length) return `<span class="target-pill" data-status="pending">No target detail</span>`;
+  if (!targets.length) return `<span class="plain-status" data-status="pending">No target detail</span>`;
   return targets.map((t) => formatTargetPill(t, { icon: true })).join("");
 }
 
@@ -533,7 +535,7 @@ export function renderIssueCategory(categoryName, jobs = [], helpText = "") {
         <div class="sync-tool-summary-title">
           <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
           <b>${titles[categoryName] || categoryName}</b>
-          <span class="status-pill status-muted">${jobs.length} issue${jobs.length !== 1 ? "s" : ""}</span>
+          <span class="card-status-text is-muted">${jobs.length} issue${jobs.length !== 1 ? "s" : ""}</span>
         </div>
         <span>${escapeHtml(helpText)}</span>
       </summary>
@@ -600,7 +602,7 @@ export function renderSyncJobs() {
       ? `${totalIssues} issue${totalIssues !== 1 ? "s" : ""}`
       : "All clear";
     elements.syncSummary.textContent = summary;
-    elements.syncSummary.className = `status-pill ${hasIssues ? "status-error" : "status-ready"}`;
+    elements.syncSummary.className = `card-status-text ${hasIssues ? "is-error" : "is-ready"}`;
   }
 
   if (!hasIssues) {
@@ -648,7 +650,7 @@ export function renderSyncHistory() {
 
   if (elements.syncHistorySummary) {
     elements.syncHistorySummary.textContent = "Log only";
-    elements.syncHistorySummary.className = "status-pill status-muted";
+    elements.syncHistorySummary.className = "card-status-text is-muted";
   }
 
   if (!history.length) {
@@ -670,7 +672,7 @@ export function renderSyncHistory() {
             <div class="sync-job-title">
               <span>${escapeHtml(entrySourceLabel(entry))} - ${escapeHtml(syncHistoryActionLabel(entry))} - ${escapeHtml(formatDate(entry.timestamp))}</span>
             </div>
-            <span class="status-pill ${tone === "error" ? "status-error" : tone === "pending" ? "status-warning" : "status-ready"}">${escapeHtml(entry.status || "unknown")}</span>
+            <span class="card-status-text ${tone === "error" ? "is-error" : tone === "pending" ? "is-warning" : "is-ready"}">${escapeHtml(entry.status || "unknown")}</span>
           </div>
           <div class="sync-job-meta">
             <div><span>Action</span><b>${escapeHtml(syncHistoryActionLabel(entry))}</b></div>
@@ -748,7 +750,7 @@ export function activeSessionsKey(sessions = []) {
         progress,
         // Pausing freezes progress, so without this the play/pause transition
         // would produce an identical key and never repaint the card.
-        session.paused === true || session.playbackState === "paused" ? "paused" : "playing",
+        (session.paused === true || session.playbackState === "paused" ? "paused" : "playing") + (session.rewatch_active === true ? "|rewatch" : ""),
       ].join("|");
     })
     .sort()
@@ -769,6 +771,8 @@ export function setActiveSessions(sessions = [], { force = false } = {}) {
   if (itemsKey !== lastNowPlayingItemsKey) {
     lastNowPlayingItemsKey = itemsKey;
     _cb.renderUpNext?.();
+    // Recently Watched hides the episodes that are playing now, so it repaints too.
+    document.dispatchEvent(new CustomEvent("plekt:now-playing-items-changed"));
   }
   return true;
 }
@@ -821,7 +825,7 @@ function nowPlayingCardStaticIdentity(session = {}) {
     session.episodeTitle || "",
     session.source || "",
     session.poster_url || session.posterUrl || "",
-    session.media_key || session.mediaKey || "",
+    (session.media_key || session.mediaKey || "") + (session.rewatch_active === true ? "|rewatch" : ""),
   ].join("|");
 }
 
@@ -944,7 +948,7 @@ export function renderActiveSessions() {
       return `
         <button class="now-card-large live-now-card" type="button" data-now-playing-card-id="${escapeAttribute(nowPlayingCardIdentity(session))}" data-now-playing-static-key="${escapeAttribute(nowPlayingCardStaticIdentity(session))}" data-now-playing-href="${escapeAttribute(href)}" aria-label="Open ${escapeAttribute(session.title)} details">
           <span class="now-poster-large-wrapper">
-            ${posterMarkup(posterItem, "now-poster-large")}
+            ${posterMarkup(posterItem, "now-poster-large")}${session.rewatch_active === true ? `<span class="now-rewatch-banner">Rewatching</span>` : ""}
           </span>
           <div class="now-card-details">
             <div class="now-card-header">

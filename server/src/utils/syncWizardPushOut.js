@@ -1,4 +1,5 @@
 import { groupReconciliationRecords } from "./reconciliationIdentity.js";
+import { isRewatchTargetShielded } from "./rewatchShield.js";
 import { reconciliationRecordsFromSnapshot } from "./reconciliationSnapshot.js";
 import { loadMediaConfig } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
@@ -136,7 +137,7 @@ const recordOrder = (record) => [record.provider, record.connectionId, record.it
  * unresolved items (missing item, ambiguous identity, provider limitation) that are reported and
  * never written. `retryRejects` are rejected-review unwatches to repeat; no other unwatch exists.
  */
-export function planPushOut({ snapshot, inventories: scanned, retryRejects = [], idFixes = [], supports = (provider) => WRITE_PROVIDERS.has(provider), orders = null }) {
+export function planPushOut({ snapshot, inventories: scanned, retryRejects = [], idFixes = [], supports = (provider) => WRITE_PROVIDERS.has(provider), orders = null, rewatchProtected = () => false }) {
   // Shows Plekt keeps in an alternate order: server episodes are compared at their aired numbers.
   const inventories = orders?.size ? scanned.map((inventory) => ({ ...inventory, records: inventory.records.map((record) => placeOnAired(record, orders)) })) : scanned;
   const records = [
@@ -186,8 +187,12 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
         continue;
       }
       if (uncertain.length) { if (copies.some((record) => record.state === "unwatched")) report(server, "ambiguous_identity", uncertain.join(","), label, { ...identity, nativeIds: copies.map((record) => record.itemId) }); continue; }
-      const missing = copies.filter((record) => record.state === "unwatched");
-      if (!missing.length) { server.converged += 1; continue; }
+      const unplayed = copies.filter((record) => record.state === "unwatched");
+      if (!unplayed.length) { server.converged += 1; continue; }
+      // Show rewatch: a copy that is intentionally unplayed for a rewatch is never pushed back to watched.
+      const missing = unplayed.filter((record) => !rewatchProtected(record.media, server));
+      if (missing.length < unplayed.length) server.rewatchSkipped = (server.rewatchSkipped || 0) + unplayed.length - missing.length;
+      if (!missing.length) continue;
       // Silo resolves a write by provider IDs, not by native item: one write per group, every native copy read back.
       const targets = server.provider === "silo" ? [missing[0]] : missing;
       const siloIds = server.provider === "silo" ? [...new Set(missing.map((record) => String(record.itemId)))] : null;
@@ -257,7 +262,7 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
 export async function planReviewUnresolved({ run, inventories, snapshot, loadOrders = loadAlternateOrders, fillEpisodeIds = fillPlexEpisodeIds }) {
   const orders = await loadOrders(inventories);
   const planned = orders?.size ? await fillEpisodeIds(inventories, orders).catch(() => inventories) : inventories;
-  const plan = planPushOut({ snapshot, inventories: planned, idFixes: approvedIdFixes(run), orders });
+  const plan = planPushOut({ snapshot, inventories: planned, idFixes: approvedIdFixes(run), orders, rewatchProtected: isRewatchTargetShielded });
   const byReason = {};
   for (const item of plan.unresolved) byReason[item.reason] = (byReason[item.reason] || 0) + 1;
   const titles = summarizeCouldntMatch(plan.unresolved, { plektIndex: plan.plektIndex });
@@ -323,7 +328,7 @@ export function createPushOutHandlers(deps = {}) {
     async buildPreview({ run, inventories, snapshot, excluded = [], fingerprint }) {
       const orders = await d.loadOrders(inventories);
       const planned = orders?.size ? await d.fillEpisodeIds(inventories, orders).catch(() => inventories) : inventories;
-      const plan = planPushOut({ snapshot, inventories: planned, retryRejects: d.loadRejectRetries(run), idFixes: d.loadIdFixes(run), orders });
+      const plan = planPushOut({ snapshot, inventories: planned, retryRejects: d.loadRejectRetries(run), idFixes: d.loadIdFixes(run), orders, rewatchProtected: isRewatchTargetShielded });
       // Fresh per-library watched counts, taken now: the wizard's own writes adjust them as they land.
       const fingerprints = [];
       if (typeof fingerprint === "function") {
@@ -376,6 +381,7 @@ export function createPushOutHandlers(deps = {}) {
         if (!payload.expectedIds || !sameServerIds(held, payload.expectedIds)) return { skip: true, reason: "server_ids_changed_since_preview" };
         return { ok: true };
       }
+      if (isRewatchTargetShielded(media(payload), target(payload))) return { skip: true, reason: "rewatch_active" };
       // Plekt side: still watched, and this item's own state is what the preview saw.
       if (payload.plektToken != null && wizardItemStateToken(media(payload)) !== payload.plektToken) return { skip: true, reason: "plekt_changed_since_preview" };
       if (await getCanonicalWatchState(media(payload)) !== "watched") return { skip: true, reason: "plekt_no_longer_watched" };

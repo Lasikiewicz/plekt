@@ -428,17 +428,22 @@ function initialImportAttention(provider, entry = {}) {
 function pushSyncAttention(onboarding = {}) {
   const push = objectValue(onboarding.pushSync);
   const status = String(push.status || "").trim().toLowerCase();
-  if (!["failed", "error"].includes(status) && !push.error) return null;
+  // Partial / completed keep a review note in `error` for the Initial sync chip.
+  // That must not become a Sync Activity failure while remaining work is still open.
+  if (!["failed", "error", "interrupted"].includes(status)) return null;
   const reason = failureReason(push);
   const runId = idPart(push.startedAt, push.completedAt, push.error);
+  const interrupted = status === "interrupted";
   return {
     id: `initial-push:${runId}`,
     source: "initial_import",
     kind: "initial_push_failure",
     severity: "blocking",
-    title: "Initial sync to your apps failed",
+    title: interrupted ? "Initial sync was interrupted" : "Initial sync to your apps failed",
     summary: reason,
-    explanation: "The initial sync didn’t finish sending your history to connected apps.",
+    explanation: interrupted
+      ? "The initial sync stopped before every destination finished. Review remaining items, then recheck from the Initial sync screen or Settings."
+      : "The initial sync didn’t finish sending your history to connected apps.",
     explanationHeading: "What happened",
     recommendations: recommendationsFor(reason, { source: "initial_import", provider: "connected apps" }),
     canSkip: true,

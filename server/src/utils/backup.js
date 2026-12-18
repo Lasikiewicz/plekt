@@ -6,6 +6,7 @@ import { activityGroupKeyFor, activityItemKeyFor } from "./syncActivityIdentity.
 import { BACKUP_FORMAT, LEGACY_REDACTED_SECRETS_FIELD, REDACTED_SECRETS_FIELD, TYPE_FIELD, backupValueType } from "./backupNames.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
 import { anidbBackupCollections } from "./anidbBackup.js";
+import { rewatchBackupCollections } from "./rewatchBackup.js";
 import { initialSyncBackupCollection, quarantineInitialSyncSetting } from './initialSyncBackup.js';
 import { invalidateLibraryMembershipCache } from "./librarySelection.js";
 
@@ -45,8 +46,10 @@ export const BACKUP_COLLECTIONS = [
   "personalWatchlistSyncRuns",
   "personalWatchlistActivity",
   "userServerLinks",
+  // Order matters: episodes and targets reference runs.
+  "rewatchRuns", "rewatchEpisodes", "rewatchTargets",
 ];
-const BROWSER_EXCLUDED_COLLECTIONS = new Set(["mediaAuthDevices", "mediaConnections", "trackerConnections", "trackerObservationCursors", "trackerObservations", "trackerWriteIntents", "droppedTitleTrackerState", "droppedTitleTrackerCursors"]);
+const BROWSER_EXCLUDED_COLLECTIONS = new Set(["mediaAuthDevices", "mediaConnections", "trackerConnections", "trackerObservationCursors", "trackerObservations", "trackerWriteIntents", "droppedTitleTrackerState", "droppedTitleTrackerCursors", "rewatchRuns", "rewatchEpisodes", "rewatchTargets"]);
 export const BROWSER_BACKUP_COLLECTIONS = BACKUP_COLLECTIONS.filter((name) => !BROWSER_EXCLUDED_COLLECTIONS.has(name));
 const WATCHLIST_BACKUP_COLLECTIONS = new Set(BACKUP_COLLECTIONS.filter((name) => name.startsWith("personalWatchlist")));
 const BROWSER_REDACTED_SECRETS_FIELD = REDACTED_SECRETS_FIELD;
@@ -177,7 +180,7 @@ const collections = {
     insert: db.prepare("INSERT OR REPLACE INTO playstate (media_key,title,title_lower,media_type,state,watched_at,last_source,sources,imdb_id,tmdb_id,tvdb_id,season,episode,poster_url,updated_at) VALUES (@media_key,@title,@title_lower,@media_type,@state,@watched_at,@last_source,@sources,@imdb_id,@tmdb_id,@tvdb_id,@season,@episode,@poster_url,@updated_at)"),
     dataToRow: (id, d) => ({ media_key: d.mediaKey || id, title: d.title || "", title_lower: d.titleLower || String(d.title || "").toLowerCase(), media_type: d.mediaType || "", state: d.state || "watched", watched_at: d.watchedAt || "", last_source: d.lastSource || d.source || "", sources: toJson(Array.isArray(d.sources) ? d.sources : []), imdb_id: d.ids?.imdb || null, tmdb_id: d.ids?.tmdb || null, tvdb_id: d.ids?.tvdb || null, season: d.season ?? null, episode: d.episode ?? null, poster_url: d.posterUrl || null, updated_at: toMs(d.updatedAt) }),
   },
-  manualWatchReviews: rawCollection("manual_watch_reviews", "id", ["media_key", "source", "connection_id", "server_id", "source_item_id", "title", "media_type", "show_title", "episode_title", "season", "episode", "release_date", "observed_watched_at", "source_fingerprint", "media_json", "status", "decision_mode", "created_at", "updated_at", "reviewed_at"], { connection_id: "", server_id: "" }),
+  manualWatchReviews: rawCollection("manual_watch_reviews", "id", ["media_key", "source", "connection_id", "server_id", "source_item_id", "title", "media_type", "show_title", "episode_title", "season", "episode", "release_date", "observed_watched_at", "source_fingerprint", "media_json", "status", "decision_mode", "created_at", "updated_at", "reviewed_at", "rewatch_run_id", "rewatch_episode_key"], { connection_id: "", server_id: "" }),
   playbackProgress: {
     table: "playback_progress", key: "media_key",
     rowToData: (r) => ({ mediaKey: r.media_key, title: r.title || "", mediaType: r.media_type || "", source: r.source || "", sourceConnectionId: r.source_connection_id || "", sourceServerId: r.source_server_id || "", ids: ids(r), season: r.season, episode: r.episode, positionMs: r.position_ms, durationMs: r.duration_ms, progress: r.progress, updatedAt: r.updated_at, syncDispatchTelemetry: r.sync_dispatch_telemetry, syncDispatchJson: r.sync_dispatch_json ?? null }),
@@ -323,6 +326,7 @@ const collections = {
       return sanitized;
     },
   },
+  ...rewatchBackupCollections(rawCollection),
   userServerLinks: rawCollection("user_server_links", "id", ["plekt_user","provider","server_id","remote_user_id","remote_username","remote_account_id","created_at"]),
   loopKeys: simpleCollection("loop_keys", "id", (r) => ({ key: r.key || "", value: r.value || "", createdAt: r.created_at, expireAt: r.expire_at }), "INSERT OR REPLACE INTO loop_keys (id,key,value,created_at,expire_at) VALUES (@id,@key,@value,@created_at,@expire_at)", (id, d) => ({ id, key: d.key || "", value: d.value || "", created_at: toMs(d.createdAt), expire_at: toMs(d.expireAt) })),
   mediaArtwork: simpleCollection("media_artwork", "identity_key", (r) => ({ mediaType: r.media_type, title: r.title, tmdbId: r.tmdb_id, tvdbId: r.tvdb_id, imdbId: r.imdb_id, posterUrl: r.poster_url, posterSource: r.poster_source, updatedAt: r.updated_at }), "INSERT OR REPLACE INTO media_artwork (identity_key,media_type,title,tmdb_id,tvdb_id,imdb_id,poster_url,poster_source,updated_at) VALUES (@identity_key,@media_type,@title,@tmdb_id,@tvdb_id,@imdb_id,@poster_url,@poster_source,@updated_at)", (id, d) => ({ identity_key: id, media_type: d.mediaType || "tv", title: d.title || null, tmdb_id: d.tmdbId || null, tvdb_id: d.tvdbId || null, imdb_id: d.imdbId || null, poster_url: d.posterUrl || null, poster_source: d.posterSource || "manual", updated_at: toMs(d.updatedAt) ?? Date.now() })),
@@ -469,6 +473,17 @@ export function backupManifest(origin = "") {
   };
 }
 
+function documentIdOf(config, row) {
+  return String(config.documentId ? config.documentId(row) : row[config.key]);
+}
+
+// Filter before LIMIT so a keyless legacy row cannot consume an export page.
+function backupRowFilter(name, cursorFilter = "") {
+  const keyFilter = name === "trackerItemState" ? "media_key <> ''" : "";
+  const where = [keyFilter, cursorFilter].filter(Boolean).join(" AND ");
+  return where ? ` WHERE ${where}` : "";
+}
+
 export function getFullBackup(origin = "") {
   const backup = backupManifest(origin);
   backup.portable = false;
@@ -477,9 +492,9 @@ export function getFullBackup(origin = "") {
     const config = collections[name];
     if (!config) continue;
     const select = config.numericKey ? `${config.key}, *` : "*";
-    const rows = db.prepare(`SELECT ${select} FROM ${config.table} ORDER BY ${config.key}`).all();
+    const rows = db.prepare(`SELECT ${select} FROM ${config.table}${backupRowFilter(name)} ORDER BY ${config.key}`).all();
     backup.collections[name] = rows.map((row) => ({
-      id: config.documentId ? String(config.documentId(row)) : String(row[config.key]),
+      id: documentIdOf(config, row),
       data: portableValue(config.rowToData(row)),
     }));
   }
@@ -504,8 +519,8 @@ export function* fullBackupJsonChunks(origin = "") {
     firstCollection = false;
     const select = config.numericKey ? `${config.key}, *` : "*";
     let firstRow = true;
-    for (const row of db.prepare(`SELECT ${select} FROM ${config.table} ORDER BY ${config.key}`).iterate()) {
-      const document = { id: config.documentId ? String(config.documentId(row)) : String(row[config.key]), data: portableValue(config.rowToData(row)) };
+    for (const row of db.prepare(`SELECT ${select} FROM ${config.table}${backupRowFilter(name)} ORDER BY ${config.key}`).iterate()) {
+      const document = { id: documentIdOf(config, row), data: portableValue(config.rowToData(row)) };
       yield `${firstRow ? "" : ","}${JSON.stringify(document)}`;
       firstRow = false;
     }
@@ -523,11 +538,11 @@ export function exportCollectionPage(name, { cursor = "", limit = 250, browserSa
   const pageLimit = Math.max(1, Math.min(Number(limit) || 250, 500));
   const comparator = config.numericKey ? Number(cursor) || 0 : String(cursor || "");
   const select = config.numericKey ? `${config.key}, *` : "*";
-  const rows = cursor
-    ? db.prepare(`SELECT ${select} FROM ${config.table} WHERE ${config.key} > ? ORDER BY ${config.key} LIMIT ?`).all(comparator, pageLimit)
-    : db.prepare(`SELECT ${select} FROM ${config.table} ORDER BY ${config.key} LIMIT ?`).all(pageLimit);
+  const where = backupRowFilter(name, cursor ? `${config.key} > ?` : "");
+  const rows = db.prepare(`SELECT ${select} FROM ${config.table}${where} ORDER BY ${config.key} LIMIT ?`)
+    .all(...(cursor ? [comparator, pageLimit] : [pageLimit]));
   const rowToData = browserSafe ? (config.browserRowToData || config.rowToData) : config.rowToData;
-  const documents = rows.map((row) => ({ id: config.documentId ? String(config.documentId(row)) : String(row[config.key]), data: portableValue(rowToData(row)) }));
+  const documents = rows.map((row) => ({ id: documentIdOf(config, row), data: portableValue(rowToData(row)) }));
   return {
     collection: name,
     documents,
@@ -674,6 +689,9 @@ export function importCollectionBatch(name, documents, { reset = false, portable
     if (reset && !config.preserveOnRestore && !(portable && name === "settings")) db.prepare(`DELETE FROM ${config.table}`).run();
     for (const document of documents) {
       const id = String(document?.id || "").trim();
+      // Older versions exported a keyless tracker cache row; drop it, as the
+      // server restore does. Any other missing id still stops the import.
+      if (name === "trackerItemState" && document?.id === "" && document.data && typeof document.data === "object") continue;
       if (!id) throw new Error(`A ${name} document is missing its id`);
       const data = reviveValue(document.data || {});
       const importData = name === "settings" && portable

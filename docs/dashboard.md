@@ -9,6 +9,7 @@ of provider sync and detail-page modules. Concurrent events coalesce into one ac
 with a follow-up when needed; existing rows stay visible until the fresh preview arrives.
 Marking episodes watched also explicitly refreshes the acting browser's history preview
 after success, alongside Up Next, without depending on a live event reaching that window.
+A TV show in an active rewatch run is left out of the TV rail until one of its run episodes is completed or part-watched in that run; its earlier watches stay in history but do not count. A run that cannot progress, because every pending episode is not in the library on any of its servers ("Not in library" on Show Detail), does not hide the show.
 
 The preview (`/api/history?limit=120`, `queryWatchHistoryPreview` in
 `server/src/utils/dataRepo.js`) dedupes the whole watch history, not a window of recent
@@ -33,7 +34,9 @@ toolbar for queue actions.
 On phones, the lower Up Next and Recently Watched rows use 8.5rem-wide posters
 in 12.75rem-tall horizontal cards (exact 2:3 so the full poster stays in view).
 Recently Watched cards in posters-only mode expand their details to the right,
-keeping the poster and row height stable.
+keeping the poster and row height stable. The Up Next heading has its own posters-only
+toggle (kept in this browser, off by default), which folds
+the Up Next rail the same way.
 
 ## Files
 
@@ -90,9 +93,14 @@ clipped by dashboard panels. Every change saves at once, for the whole server.
 ### Up Next
 
 The dashboard's Up Next section is a single mixed queue of movies and TV episodes.
-Cards surface context pills where applicable (**Rewatch** and **New episode** when a rewatch
+Cards surface plain-text context labels where applicable (**New episode** when a rewatch
 lane splits from newly aired episodes, and **Pinned** for manually added shows), and resume
 cards show remaining playback time beside the watched percentage when a duration is known.
+Every dashboard card of a show in rewatch mode (Up Next, Recently Watched and the TV Shows rail)
+shows a static **Rewatching** banner in its top-left corner. While that card is now playing, the
+Now Playing corner tab (animated, as in the Now Playing panel) shows instead of the rewatch banner. The banner says only "Rewatching" (no progress count). On a collapsed run card with this banner, the "N eps" tab moves to the top-right corner of the poster. The server marks such episode rows with `rewatch_active`.
+A show that is fully watched in Plekt still gets its rewatch card while a run is active (the completed-show filter does not apply to a show in a run), and leaves Up Next again when the run ends.
+The Now Playing card of a show in rewatch mode also shows a static **Rewatching** banner, in the top-left corner of its poster (opposite the Now Playing tab); the server marks those sessions with `rewatch_active` too.
 The Up Next header sync button also displays the latest auto or manual sync outcome (status dot,
 relative timestamp, and per-app details in its tooltip). The tooltip lists up to 20 skipped or
 failed episode refreshes and their reasons from that push. The authenticated Up Next API retains
@@ -123,9 +131,11 @@ On a fresh page load or dashboard re-entry after the current snapshot expires, s
 history and Up Next cards stay hidden while fresh server data loads. The server also
 refreshes playback and queue state in the background, so updates do not depend on the
 dashboard being open.
-While an item is in Now Playing, its Up Next card (same show, season and episode, or the same
-movie title) moves to the top of the Up Next rail (client-side, `nowPlayingFirst()` in
-`public/modules/up-next-shared.js`). Each show has at most one card:
+Each show appears once across Now Playing and Up Next, including during a rewatch. Playing or paused shows take priority, followed by part-watched episodes and then queued rewatches.
+A playing or paused episode appears only in Now Playing until it finishes, then moves to Recently
+watched and its next episode becomes the Up Next card: while it is live, its card (same show, season
+and episode, or the same movie title) is hidden from the Up Next rail and Recently watched
+(client-side, `withoutLiveNowItems()` in `public/modules/up-next-shared.js`). Each show has at most one card:
 a part-watched episode with a known position wins over that show's next-up card, and of several
 part-watched episodes the most recently updated is kept (`collapseUncertainEpisodeQueues()`).
 `GET /api/up-next` combines actionable canonical resume progress with released `next_up`
@@ -237,7 +247,7 @@ full-table read and dedupe per show when Up Next resolves up to 24 of them. It a
 mutated by the calls consuming it. Any new caller that resolves many shows in one pass
 should hand the same snapshot to each call rather than letting each one re-read.
 
-Up Next normally holds one card per show. The exception is a rewatch from an older season
+The dashboard displays one card per show. The server queue can retain two candidates during a rewatch from an older season
 (`server/src/utils/upNextRewatch.js`): when a show's most recent watched play is behind its
 furthest watched episode, and the episode right after that play is released and unwatched, that
 episode gets a rewatch card (`up_next_lane: "rewatch"`) beside the show's ordinary next episode
@@ -248,6 +258,33 @@ appear beside it. The native rail refresh skips the "new" card: the apps' rails 
 per show and follow the rewatch. Remove on a show with two cards asks whether to hide that card's
 season (`dismissal_scope: "season"`, stored with season aliases only) or the whole show; the
 dismissed dialog lists a hidden season as its own entry.
+
+**Active show rewatch.** While a show rewatch runs ([tv-shows.md](tv-shows.md#show-rewatch)), the
+run owns that show's rewatch lane (`server/src/utils/upNextActiveRewatch.js`):
+
+- The episode the run expects next (the earliest pending, released and available episode in
+  season and episode order, excluding Season 0) appears as a rewatch card (no text cue; the banner marks it)
+  (`up_next_lane: "rewatch"`, with `rewatch_run_id`), even though Plekt holds it as watched. The
+  show has one card, the rewatch card: a newer unwatched episode gets no **New episode** card
+  while the run is active. It is held out of Up Next and returns as an ordinary card when the run
+  ends (Stop or completion). Nothing is cleared; it stays unwatched and tracked (Decision 35).
+- A pending episode played part way takes that card as a resume card with its progress (the most
+  recent first). **Clear** on it removes only the saved position, from Plekt and the run's apps;
+  the episode stays in the rewatch and history is kept
+  ([tv-shows.md](tv-shows.md#show-rewatch)).
+- The automatic rewatch position for that show is off for the whole run, including after its
+  rewatch card is hidden.
+- After Stop or completion the automatic card returns only after a genuine playback whose event
+  time is after the run's end. Restore echoes (a restored target inside its echo window, or a
+  restore not yet confirmed) and app played flags (`played_flag` marker) do not count. Rows written
+  before the marker existed have no marker and are treated as before.
+- **Remove** on a rewatch card hides only that run's rewatch card (dismissal scope `rewatch`,
+  keyed by run ID). It does not unwatch the episode, clear progress or change any media app. The
+  held **New episode** card stays out of Up Next until the run ends. Genuine playback of the hidden episode (not a played flag,
+  a manual mark or a restore echo) brings that card back; the run's other rewatch cards stay hidden
+  until then.
+- Native rails: while the rewatch runs, the rewatch card drives the show's app rail. The
+  **New episode** card is not shown, so no app rail receives it until the run ends. How soon an app shows the rewatch episode depends on the provider; no timing is promised.
 
 Up Next cards show icon-only App Used / Apps Used badges with app-name tooltips (`Plekt` for local-only items or `None` when no sources exist); resume cards also show progress, Mark watched, and Clear
 progress when a positive playback position exists. The three-dot menu on all Up Next cards
@@ -324,7 +361,7 @@ finished or superseded. The first 30 minutes are protected. Playing a hidden ite
 back. Jellyfin Mirror is order only. The sync control lists the latest hide outcomes.
 Jellyfin Continue Watching is read only to protect genuine part-watched progress; it is not the
 Jellyfin queue being reconciled. It never adds a card, but when it lists an episode that already
-has a resume card it gives that card its Jellyfin item (used for clearing/removing on the server and media-detail app links). Clear progress and Remove from Up Next can also remove items from supported app rails.
+has a resume card it gives that card its Jellyfin item (used for clearing/removing on the server and media-detail app links). Clear progress and Remove from Up Next can also remove items from supported app rails. Resume cards provide a larger touch target for **Clear** while keeping the progress row compact.
 
 Use **Up Next options** on a show's page or card menu to select **Latest released**, **Pin to top**
 or **Push to bottom**. Placement applies within the part-watched group when that group is enabled.
@@ -418,6 +455,10 @@ cached in localStorage (`plembfin:dashboardHistory:v1`, 14 day TTL, revalidated 
 reload; the `X-Now-Playing-Refresh` header from the now-playing poll signals when to
 re-fetch.
 
+History rows whose date is only the day they were imported (an import stamped on the day it was written) are left out of the dashboard history preview, so they never read as "Last Played" today; see [onboarding.md](onboarding.md) for the unknown watch date option.
+
+**Import-date card.** When ten or more rows from one import source (Silo, Simkl, Trakt and so on) are all dated the day they were written, a card above the dashboard says so ("27 watches from Silo are dated 17 Dec 2026, the day they were imported") and offers **Use release dates**, **Use nearby episode dates** (when the burst has episodes) or **Not now** (remembered in this browser). The server (`server/src/utils/importDateBursts.js`, `GET /api/dashboard/import-date-bursts`, `POST .../redate`) takes a verified backup (`pre-bulk-redate`), then re-dates exactly that burst's rows through `updateWatchDates`: movies and episodes with no neighbour use the cached release or air date, and an episode with a dated neighbour borrows the nearest earlier (then later) watched episode's date. Rows the rule has no date for are left as they are and counted in the result line. Only Plekt's stored dates change: nothing is sent to media apps or trackers, so run the Initial sync or a Force Sync to carry the corrected dates out.
+
 Each card shows poster, icon-only platform badge (with an app-name tooltip across Now Playing, Up Next, and Recently Watched dashboard cards), sync-status pill, and links into the media detail page ([media-detail.md](media-detail.md)). On episode cards the Season/Ep line sits directly under the episode name, and "Last Played" sits directly above the app used. Up next cards show no availability line and use the same icon-only App Used / Apps Used footer; a resume card's progress bar sits above its App Used footer.
 When season artwork is cached, episode cards use the poster for their own season. The TV Shows
 library and the show detail header continue to use the shared series poster.
@@ -486,10 +527,13 @@ The sidebar version badge is populated from `/api/changelog` on dashboard load; 
 ### Background sync indicator
 
 A sync line sits above the version badge on every page. It reads "Sync - Idle" when
-nothing is being dispatched and "Sync - N of M" while Plekt is actively pushing
+nothing is being dispatched, "Sync - Hold" while the first setup transfer (Initial sync)
+is still incomplete, and "Sync - N of M" while Plekt is actively pushing
 watch-state changes out to Plex/Emby/Jellyfin/Trakt - the scheduler's pending-dispatch
 queue working through a backlog, a bulk duplicate-watch cleanup, a manual
-watch/unwatch, anything. The indicator is driven by the `sync-progress` events on the
+watch/unwatch, anything. While Hold is shown, scheduled sync does not start; clicking
+the line opens Initial sync (`/initial-sync`) instead of Sync Activity. The indicator is
+driven by the `sync-progress` events on the
 `GET /api/live-updates` SSE stream (`onSyncProgress` in `live-updates.js`, rendered by
 `renderSyncProgress` in `app.js`); see the "Manual dispatch queue" part of
 [scheduled-sync.md](scheduled-sync.md#what-it-does-each-run) for where the underlying
@@ -500,7 +544,8 @@ whose heartbeat is more than 90 seconds old is treated as orphaned and reset to 
 every live-update connection receives the current value, including an explicit zero,
 so a browser cannot retain stale progress after a server restart.
 
-Clicking the line opens the Sync Activity page at `/sync-activity`.
+Clicking the line opens the Sync Activity page at `/sync-activity` (or Initial sync while
+on Hold).
 
 ### Sync Activity page
 

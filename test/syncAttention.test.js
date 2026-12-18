@@ -259,6 +259,31 @@ test("failed initial imports are surfaced while cancelled imports remain quiet",
   assert.ok(failed[0].recommendations.some((item) => /reachable/i.test(item)));
 });
 
+test("partial initial sync review notes do not become Sync Activity failures", () => {
+  const partial = buildSyncAttentionItems({}, {
+    pushSync: {
+      status: "partial",
+      startedAt: 100,
+      completedAt: 200,
+      error: "Some destinations need review. Open Settings full sync or Sync Activity to resolve them.",
+    },
+  });
+  assert.deepEqual(partial, []);
+
+  const failed = buildSyncAttentionItems({}, {
+    pushSync: { status: "failed", startedAt: 100, completedAt: 200, error: "Tracker auth expired" },
+  });
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].kind, "initial_push_failure");
+  assert.match(failed[0].title, /failed/i);
+
+  const interrupted = buildSyncAttentionItems({}, {
+    pushSync: { status: "interrupted", startedAt: 100, completedAt: 200, error: "Interrupted by a server restart." },
+  });
+  assert.equal(interrupted.length, 1);
+  assert.match(interrupted[0].title, /interrupted/i);
+});
+
 test("skipping the matching restore blocker records an exception and releases only its restore lock", async () => {
   await runtime.setRuntimeState({
     restoreSyncActive: true,

@@ -44,7 +44,7 @@ Settings has no pills. The `/setup` wizard shares this status style for its `.st
 `.status-dot` and `.badge` statuses (`badge-success`, `badge-warning` and `badge-error` pick the
 dot colour); its Overview card tags (Optional, Recommended) stay plain text. Every status pill or
 badge inside `#settings-view` (`.status-pill`,
-`.target-pill`, `.history-action-pill`, `.log-badge`, `.sync-attention-issue-badge`, `.badge`)
+`.plain-status` (the former target, availability and history pills), `.log-badge`, `.sync-attention-issue-badge`, `.badge`)
 and the `.status-dot` class for new markup render as a small coloured dot plus plain muted text,
 with no background, border or rounded pill. The dot colour follows the meaning: `status-ready`,
 `status-success`, `is-ok` or `data-status="success"` is green; `status-warning`,
@@ -54,7 +54,7 @@ rule set at the end of `styles.css` does this; use `.status-dot` with a tone cla
 Settings statuses instead of per-section pill CSS. The Sync Activity page (`#sync-activity-view`)
 uses the same dot style for its status labels, target results (`.sync-target-chip`), item badges
 and counts: `data-tone`/`data-status` success is green, warning/pending amber, error red, anything
-else muted. Pills elsewhere keep their styles.
+else muted. Target, availability and history status labels app-wide use `.plain-status` (plain coloured text with `data-status`, no box), and cards use `.card-status-text`; the remaining pills (action buttons, toggles, rating and app-link pills) keep their styles.
 
 Every Settings page uses the landing card treatment. Top-level section cards (and the landing
 cards) have 0.94rem medium-weight (600) titles with a muted 0.9rem subtitle, var(--space-3)
@@ -119,8 +119,8 @@ loaded on demand with native `import()`:
 - The onboarding wizard is also route-scoped: its large setup/claim module loads only for
   `/setup`, a claim-required session, or when the deferred `/api/setup/status` check for a
   signed-in account finds unfinished setup or recommended tasks. The compact **Finish Setup**
-  reminder is rendered above **Sync - Idle** in the sidebar; a finished install with no tasks
-  never downloads the wizard module.
+  reminder is rendered above **Sync - Idle** in the sidebar; an install that has completed
+  setup never downloads the wizard module for it.
 - The Settings service renderer (`settings-services.js`, with its `settings-ui.js` and
   `help-content.js` dependencies) is route-scoped as well. Direct Settings routes initialize
   it before applying saved config; Dashboard reaches it only through the onboarding checklist
@@ -190,7 +190,7 @@ Rules that keep this correct:
   episode in that run; a run longer than the preview sent shows the real length from the
   newest entry's `run_episode_total` and expands to the sent entries only. The same module owns the compact toggle beside each
   "Recently watched" title (stored per row under `plembfin:dashboard-compact:tv`
-  and `:movie`; the search results have their own `:search` setting, posters by default): every card in the row folds to its poster (the details slide closed behind
+  and `:movie`; the Up Next heading has a `:upnext` toggle, off by default; the search results have their own `:search` setting, posters by default): every card in the row folds to its poster (the details slide closed behind
   it), clicking a folded poster opens that card, and a further click behaves as normal. The
   Now Playing heading is hidden; the panel holds 3 items by default. Live sessions come
   first, and the slots they leave (all of them when nothing is playing) take the Up Next
@@ -300,6 +300,7 @@ SPA navigation via `history.pushState`:
 | `/watchlist`, `/ratings`, `/playlists` | Personal watchlist, ratings, and playlists (`/custom-lists` redirects to `/playlists`, and a stored `custom-lists` view maps to `playlists`) |
 | `/history`, `/stats`, `/search?q=` | History / Stats / Search |
 | `/sync-activity` | Sync Activity: per-media sync rows, newest first |
+| `/initial-sync` | Initial sync: first setup transfer progress and held destinations |
 | `/settings`, `/settings/:section` | Settings landing list and parent-group administration sections; child sections use `#hash` anchors |
 | `/sync`, `/logs`, retired grouped `/settings/*` URLs | Compatibility aliases normalized to supported settings sections |
 | `/movie/:idOrSlug`, `/movie/tmdb/:id(-slug)` | Movie detail (inline in explorer) |
@@ -774,7 +775,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Poster URLs, image caching, `posterMarkup` | `modules/images.js` |
 | Static help/guide HTML | `modules/help-content.js` |
 | Always-available appearance preferences | `modules/appearance.js` |
-| Always-available sync/manual-review indicators and compact status summaries | `modules/status-indicators.js` |
+| Always-available sync/manual-review indicators and compact status summaries (including Sync - Hold while Initial sync is incomplete) | `modules/status-indicators.js` |
 | Emby/Jellyfin plugin update notice (sidebar above Sync - Idle), per-connection plugin labels and update matching, and per-server Recheck | `modules/plugin-update-notice.js` |
 | In-app user switcher (sidebar between Appearance and About, and `/setup` footer) | `modules/supervisor-switch.js` |
 | Settings → Users panel and non-admin self-service password form | `modules/settings-users.js` (account list refreshes each time the Users route opens) |
@@ -820,6 +821,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Detail-page watch and sync info summary rendering | `modules/media-info-summary.js` |
 | Route-scoped shared TMDB/Seerr rendering fragments (cast, trailers, images, ratings, recommendations) | `modules/media-detail-shared.js` |
 | TV show detail rendering (seasons, episodes, show modal) | `modules/media-detail-show.js` |
+| Show rewatch controls and dialogs on TV show detail (Start, Status, Stop, Mark watched (rewatch)) | `modules/rewatch-dialog.js`; one-line slot hooks in `modules/media-detail-show.js` |
 | Open season episode box placement beside its card (season card size watch) | `modules/season-card-sizes.js` |
 | Movie detail rendering | `modules/media-detail-movie.js` |
 | Person profiles and filmography | `modules/media-person.js` |
@@ -836,7 +838,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Trailer playback and photo lightbox | `modules/media-lightbox.js` |
 | Trakt/CSV import and settings tools bridge | `modules/tools.js` |
 | Tautulli connection and one-time watch-history imports | `modules/settings-services.js`, `modules/tautulli-import.js`, `modules/netflix-import.js` |
-| Silo watch-history preview, review, and import modal (lazy-loaded from Silo server editor) | `modules/silo-history-import.js` |
+| Silo watch-history preview, review (tabbed by hold reason), and import modal (lazy-loaded from Silo server editor / setup Needs review) | `modules/silo-history-import.js` |
 | Silo outbound writeback configuration modal (auto-provision, manual webhook fallback, and clear; lazy-loaded from Silo server editor) | `modules/silo-writeback-settings.js` |
 | Live Trakt connection/initial-sync controls and gated Simkl device sign-in | `modules/tracker-settings.js` |
 | Tracker card progress, date preference and optional full sync | `modules/tracker-full-sync.js` |
@@ -850,10 +852,12 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Wipe data (Settings → Tools → Wipe data): watch history, sync history/logs, and full factory reset | `modules/tools-wipe-data.js` |
 | Auth, session, tokens | `modules/auth.js` |
 | Guided first-run setup (`/setup`), account-claim form wiring, Finish Setup sidebar reminder, Settings resume banner and navigation | `modules/onboarding.js` |
-| Initial outward-sync sidebar chip, authenticated progress reads, destination counts and pending/held item dialog | `modules/initial-sync.js` (core graph through status indicators) |
+| Initial outward-sync sidebar chip (opens `/initial-sync`), authenticated progress reads, shared destination markup and inline Continue sending / Retry held / Recheck | `modules/initial-sync.js` (core graph through status indicators) |
+| Dedicated Initial sync page (`/initial-sync`): Settings Sync Tools shell (nested `details.sync-tool-details` rows, help column), expandable title samples with in-page Fix match / Fix watch date (no links off the page), Refresh | `modules/initial-sync-page.js` (status route module) |
 | Dashboard import card for a signed-in user after the administrator imported their history: per-source counts, note of possible rewatches or duplicates not imported, Dismiss (`GET /api/dashboard/import-summary`, `POST .../dismiss`); started and stopped with the status indicators | `modules/dashboard-import-card.js` (core graph through status indicators) |
-| Setup goals, editable import suggestions and per-profile destination review | `modules/setup-migration.js` |
+| Setup goals, editable import suggestions, and optional destination review (collapsed by default) | `modules/setup-migration.js` |
 | Setup step rendering: Media Servers (Settings-style server cards and editor), metadata, Plugins, Connections (Seerr and the borrowed Tautulli live card), Import & sync (borrowed One-time imports), options and review | `modules/onboarding-sections.js` |
+| Setup Import & sync Manual Watch review modal (lazy-loaded; Confirm/Dismiss without leaving `/setup`) | `modules/setup-manual-watch-review.js` |
 | Setup encrypted backup configuration and shared remote-destination form | `modules/onboarding-backups.js` |
 | Registry-driven setup tracker cards, per-provider authorization flows, import choices and parallel import requests | `modules/onboarding-trackers.js` |
 | Debug/diagnostic logs & telemetry export | `modules/logs.js` (categorization, local time formatting, export) |

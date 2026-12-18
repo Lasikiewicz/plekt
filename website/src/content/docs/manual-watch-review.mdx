@@ -17,9 +17,12 @@ sourcePaths:
   - docs/webhooks.md
 ---
 
-Manual Watch review is the decision queue for watch events that do not have a reliable
-completion time. It keeps Plekt from assigning an invented date and gives you a focused
-place to confirm, correct, or dismiss the event.
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
+
+Manual Watch review is the decision queue for watch events that do not have a reliable completion time.
+It keeps Plekt from assigning an invented date and gives you a focused place to confirm, correct, or
+dismiss the event.
 
 ## Works on
 
@@ -33,34 +36,40 @@ place to confirm, correct, or dismiss the event.
 
 Review only applies while **Require review** is on in [Settings → Sync](/docs/settings/sync/).
 
-**Why it differs.** A flag set by hand in a media server says an item is watched but not when, and
-the server's own date may be missing or wrong. Plekt will not invent a date, so it holds the event
-until you choose one. Held events are not written to History or sent on until you confirm them.
-Trackers receive a date from Plekt, so they never raise this question.
+<DocsCallout>
+
+**Why it differs.** A flag set by hand in a media server says an item is watched but not when, and the
+server's own date may be missing or wrong. Plekt will not invent a date, so it holds the event until you
+choose one.
+
+Held events are not written to History or sent on until you confirm them. Trackers receive a date from
+Plekt, so they never raise this question.
+
+</DocsCallout>
 
 ## How the review queue works
 
 Enable **Require review** in [Settings → Sync → Sync tuning](/docs/settings/sync/#sync-tuning).
-When Plex, Emby, or Jellyfin reports a provider-side watched flag without enough timing
-information, Plekt keeps the event pending and shows **Manual Watch review** in the
-sidebar. This includes an item that Plekt currently considers unwatched: the provider
-event is held for a decision instead of being silently rejected or sent on to the other
-media servers. The link is shown while there are decisions to make, including when a new
-item is flagged after you already decided an earlier review.
 
-Full Sync also sends unwatch conflicts and uncertain matches to this queue. On one of those
-cards, **Reject** marks that server unwatched.
+When Plex, Emby, or Jellyfin reports a provider-side watched flag without enough timing information, Plekt
+keeps the event pending and shows **Manual Watch review** in the sidebar. This includes an item that Plekt
+currently considers unwatched. The provider event is held for a decision instead of being silently rejected
+or sent on to the other media servers.
 
+The link is shown while there are decisions to make, including when a new item is flagged after you already
+decided an earlier review.
 
-Episode reviews are grouped by show with flush show posters and collapsed season groups, while
-movies appear as individual items. Use the search field to narrow the queue, then expand a show
-or season group when you want to process its episodes together.
+Full Sync also sends unwatch conflicts and uncertain matches to this queue. On one of those cards, **Reject**
+marks that server unwatched.
+
+Episode reviews are grouped by show with flush show posters and collapsed season groups, while movies appear
+as individual items. Use the search field to narrow the queue, then expand a show or season group when you
+want to process its episodes together.
 
 ## Choose a watch date
 
-For a movie or a single episode, inline date-option pills let you pick the policy that matches
-what happened (with nearby-episode suggestions showing which neighbouring episode each option is
-based on):
+For a movie or a single episode, inline date-option pills let you pick the policy that matches what happened.
+Nearby-episode suggestions show which neighbouring episode each option is based on.
 
 - **Same as other episodes** (episodes only) uses nearby episode dates when that context is available.
 - **Air date** (episodes) or **Release date** (movies) uses the episode air date or movie release date.
@@ -68,67 +77,114 @@ based on):
 - **Now** records the current date and time.
 - **Pick date & time…** records a specific custom date and time.
 
-To process several items at once, use the selection checkboxes on shows, seasons, and individual
-episodes together with the top bulk bar. The bulk bar provides **Select all (N)** (or **Select
-first 50 visible** when more than 50 items are shown), **Confirm selected (N)**, **Dismiss
-selected (N)**, **Clear**, and **Set selected dates** pills to apply one date policy across the
-selection. Each bulk batch is capped at **50** items. Only the selected review items change;
-other episodes of the season or show keep their state. Bulk confirmations and dismissals run as
-a single background request that continues even if you leave or refresh the page. Review the
-resulting dates before confirming.
+### Bulk decisions
 
-Each review names the show its provider ids prove, and shows no poster rather than the wrong
-show's. A review without provider ids is looked up through the reporting app and stays pending
-instead of guessing when two shows share the title. The sidebar count matches the page.
+To process several items at once, use the selection checkboxes on shows, seasons, and individual episodes
+together with the top bulk bar.
 
-For a show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order),
-verified reviews can be labelled **Aired episode numbers**. Plekt uses the episode's name
-and stored identity to match it before you confirm the watch.
+The bulk bar provides **Select all (N)** (or **Select first 50 visible** when more than 50 items are shown),
+**Confirm selected (N)**, **Dismiss selected (N)**, **Clear**, and **Set selected dates** pills to apply one
+date policy across the selection. Each bulk batch is capped at **50** items.
+
+Only the selected review items change. Other episodes of the season or show keep their state. Bulk
+confirmations and dismissals run as a single background request that continues even if you leave or refresh
+the page.
+
+<DocsCallout>
+
+Review the resulting dates before confirming.
+
+</DocsCallout>
+
+### Matching shows
+
+Each review names the show its provider ids prove, and shows no poster rather than the wrong show's. A review
+without provider ids is looked up through the reporting app and stays pending instead of guessing when two
+shows share the title. The sidebar count matches the page.
+
+For a show using a non-Aired [episode order](/docs/tv-shows/media-page/#episode-order), verified reviews can be
+labelled **Aired episode numbers**. Plekt uses the episode's name and stored identity to match it before you
+confirm the watch.
 
 ## Resolve an earlier episode-order conflict
 
-An earlier watch whose episode identity conflicts with a new event appears in the queue.
-Conflicts for one show share a single collapsed card, and each episode keeps its own
-**Review episode identity** button. Choose it to compare the incoming episode with the verified
-selected-order and aired candidates. An administrator selects the episode the earlier watch
-represents and chooses **Confirm and repair**. Plekt saves a backup before the repair; watched
-or progress state may move with that watch. If no candidate can be verified, leave it pending.
+An earlier watch whose episode identity conflicts with a new event appears in the queue. Conflicts for one show
+share a single collapsed card, and each episode keeps its own **Review episode identity** button.
+
+<DocsSteps>
+
+1. Choose **Review episode identity** on the conflicting episode.
+2. Compare the incoming episode with the verified selected-order and aired candidates.
+3. An administrator selects the episode the earlier watch represents.
+4. Choose **Confirm and repair**.
+
+</DocsSteps>
+
+<DocsCallout tone="warning">
+
+Plekt saves a backup before the repair. Watched or progress state may move with that watch.
+
+</DocsCallout>
+
+<DocsCallout tone="if-wrong">
+
+If no candidate can be verified, leave the conflict pending.
+
+</DocsCallout>
 
 ## Correct provider state
 
-Choose **Confirm watched** (bottom-right) to record the watch in Plekt and send the normal
-watched-state correction to the connected providers directly, without a second confirmation
-popup. Until that decision, Plekt does not propagate the provider's watched flag. Choose
-**Dismiss (mark unwatched)** (top-right) on a regular review card when the provider event was
-wrong; Plekt clears the local review and corrects the provider state before closing the item.
-(**Fix Match Issue** cards show **Dismiss** instead, which closes the match issue without
-changing watch state.)
+Two buttons decide what happens to a pending review:
 
-Use the show, season, or episode checkboxes and the top bulk bar when multiple pending items
-should receive the same decision. If a provider correction fails, the review remains pending so
-it can be retried. An explicit unwatch clears an existing review, while a later deliberate
-provider event can create a new one.
+- **Confirm watched** (bottom-right) records the watch in Plekt and sends the normal watched-state correction
+  to the connected providers directly, without a second confirmation popup.
+- **Dismiss (mark unwatched)** (top-right) on a regular review card closes the review when the provider event
+  was wrong. Plekt clears the local review and corrects the provider state before closing the item.
+
+**Fix Match Issue** cards show **Dismiss** instead, which closes the match issue without changing watch state.
+
+Until you decide, Plekt does not propagate the provider's watched flag.
+
+<DocsCallout>
+
+Use the show, season, or episode checkboxes and the top bulk bar when multiple pending items should receive
+the same decision.
+
+An explicit unwatch clears an existing review, while a later deliberate provider event can create a new one.
+
+</DocsCallout>
+
+<DocsCallout tone="if-wrong">
+
+If a provider correction fails, the review remains pending so it can be retried.
+
+</DocsCallout>
 
 ## Remove a blocked review
 
-Some reviews cannot be decided yet because Plekt has blocked the decision. The queue banner
-explains why. On a blocked card, **Remove review** replaces **Dismiss (mark unwatched)**.
-Removing it closes the review in Plekt's list and does not change watch state in any media app.
+Some reviews cannot be decided yet because Plekt has blocked the decision. The queue banner explains why.
 
-To remove several at once, select the blocked items and choose **Remove selected reviews (N)**
-in the bulk bar. Plekt asks you to confirm first.
+On a blocked card, **Remove review** replaces **Dismiss (mark unwatched)**. Removing it closes the review in
+Plekt's list and does not change watch state in any media app.
+
+<DocsSteps>
+
+1. Select the blocked items.
+2. Choose **Remove selected reviews (N)** in the bulk bar. Plekt asks you to confirm first.
+
+</DocsSteps>
 
 ## Recheck status
 
-Confirmed episode-numbering conflicts also appear here with a **Fix Match Issue** count.
-Dismiss a conflict to remove it from this review without changing watch state; it can return
-if the show's source IDs change.
+Confirmed episode-numbering conflicts also appear here with a **Fix Match Issue** count. Dismiss a conflict to
+remove it from this review without changing watch state. It can return if the show's source IDs change.
 
-Use **Recheck status** when a watch was already handled in another client or the queue looks
-stale. Plekt rereads its canonical watch state and the pending review queue, then removes
-items that are already marked watched in Plekt. This keeps provider leftovers from appearing
-as decisions that still need action. Library imports also skip items that are already watched,
-and pending reviews that local state already answers are closed automatically.
+Use **Recheck status** when a watch was already handled in another client or the queue looks stale. Plekt
+rereads its canonical watch state and the pending review queue, then removes items that are already marked
+watched in Plekt.
 
-For delivery outcomes and targeted retries, see [Sync Activity](/docs/sync-tools/). For the
-policy and timing controls that feed this queue, see [Settings → Sync](/docs/settings/sync/).
+This keeps provider leftovers from appearing as decisions that still need action. Library imports also skip
+items that are already watched, and pending reviews that local state already answers are closed automatically.
+
+For delivery outcomes and targeted retries, see [Sync Activity](/docs/sync-tools/). For the policy and timing
+controls that feed this queue, see [Settings → Sync](/docs/settings/sync/).

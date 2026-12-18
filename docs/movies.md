@@ -54,7 +54,7 @@ rewatch gets recorded instead of dropped as a duplicate webhook echo).
 - **TMDB prefetch** - a second IntersectionObserver (`observeExplorerTmdbPrefetch`)
   pre-fetches TMDB details for visible cards so opening a detail page is instant and
   release-year/rating data can enrich cards.
-- **Sync pills** - each card can show sync/availability status derived from the watch
+- **Sync status** - each card can show plain-text sync status sync/availability status derived from the watch
   record's `sync_dispatch_telemetry` (`renderMediaSyncPills` and friends in
   `public/modules/sync.js`).
 - **Poster overflow menu** - hovering a card reveals a three-dot button

@@ -103,6 +103,71 @@ test("sync status reflects current activity issues while showing plain status on
   }
 });
 
+test("sync status shows Hold and links to Initial sync while the first transfer is incomplete", async () => {
+  const { initialSyncHoldsSync, renderInitialSync, stopInitialSyncUi, INITIAL_SYNC_RESULTS_PATH } = await import("../public/modules/initial-sync.js");
+  const previous = {
+    progress: state.syncActivityProgress,
+    issueCount: state.syncActivityCurrentIssueCount,
+    attention: state.syncAttention,
+    attentionCount: state.syncAttentionCount,
+    attentionError: state.syncAttentionError,
+    token: state.token,
+    indicator: elements.syncProgressIndicator,
+    indicatorText: elements.syncProgressText,
+    pageStatus: elements.syncActivityStatus,
+    pageStatusText: elements.syncActivityStatusText,
+  };
+  const indicator = { dataset: {}, title: "" };
+  const indicatorText = { textContent: "" };
+  const pageStatus = { dataset: {} };
+  const pageStatusText = { textContent: "" };
+  const chip = { classList: { toggle() {} }, dataset: {}, setAttribute() {} };
+  const chipText = { textContent: "" };
+  const originalQuery = document.querySelector;
+  document.querySelector = (selector) => {
+    if (selector === "#initialSyncChip") return chip;
+    if (selector === "#initialSyncChipText") return chipText;
+    if (selector === "#sync-tools-initial-sync") return null;
+    if (selector === "#initialSyncPageBody") return null;
+    return originalQuery?.call(document, selector) ?? null;
+  };
+  elements.syncProgressIndicator = indicator;
+  elements.syncProgressText = indicatorText;
+  elements.syncActivityStatus = pageStatus;
+  elements.syncActivityStatusText = pageStatusText;
+  state.token = "test-token";
+  state.syncActivityProgress = { total: 0, completed: 0, active: false, label: "" };
+  state.syncActivityCurrentIssueCount = 0;
+  state.syncAttention = [];
+  state.syncAttentionCount = 0;
+  state.syncAttentionError = null;
+
+  try {
+    renderInitialSync({ status: "partial", held: 2, interrupted: 0, remaining: 2, destinations: [], holds: [] }, "");
+    assert.equal(initialSyncHoldsSync({ status: "partial" }), true);
+    assert.equal(state.initialSyncHolding, true);
+    renderSyncActivityStatus();
+    assert.equal(indicatorText.textContent, "Sync - Hold");
+    assert.equal(pageStatusText.textContent, "On hold until Initial sync finishes");
+    assert.equal(indicator.dataset.syncState, "hold");
+    assert.equal(indicator.dataset.settingsPath, INITIAL_SYNC_RESULTS_PATH);
+  } finally {
+    stopInitialSyncUi();
+    state.initialSyncHolding = false;
+    document.querySelector = originalQuery;
+    state.syncActivityProgress = previous.progress;
+    state.syncActivityCurrentIssueCount = previous.issueCount;
+    state.syncAttention = previous.attention;
+    state.syncAttentionCount = previous.attentionCount;
+    state.syncAttentionError = previous.attentionError;
+    state.token = previous.token;
+    elements.syncProgressIndicator = previous.indicator;
+    elements.syncProgressText = previous.indicatorText;
+    elements.syncActivityStatus = previous.pageStatus;
+    elements.syncActivityStatusText = previous.pageStatusText;
+  }
+});
+
 test("cross-platform match issues render in the Sync Activity attention panel", () => {
   const previous = {
     attentionElement: elements.syncActivityAttention,

@@ -7,17 +7,17 @@
 // card's plugin status, webhook URL, shared secret, and setup guide live in its
 // "Plugin & webhook" section (server-plugin-webhook.js).
 
-import { state } from "./state.js?v=2.6.0.0.0";
-import { loadRouteModule } from "./route-modules.js?v=2.6.0.0.0";
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.6.0.0.0";
-import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.6.0.0.0";
-import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.6.0.0.0";
-import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.6.0.0.0";
-import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.6.0.0.0";
-import { plexCredentialGuide, embyCredentialGuide, jellyfinCredentialGuide, siloCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.6.0.0.0";
-import { serverPluginLabel } from "./plugin-update-notice.js?v=2.6.0.0.0";
-import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.6.0.0.0";
-import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { loadRouteModule } from "./route-modules.js?v=2.6.0.0.1";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.6.0.0.1";
+import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.6.0.0.1";
+import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.6.0.0.1";
+import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.6.0.0.1";
+import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.6.0.0.1";
+import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.6.0.0.1";
+import { serverPluginLabel } from "./plugin-update-notice.js?v=2.6.0.0.1";
+import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.6.0.0.1";
+import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.6.0.0.1";
 import {
   connectionOwnershipTag,
   findConnection,
@@ -25,7 +25,7 @@ import {
   formatServerTooltip,
   listConfiguredConnections,
   providerDisplayName,
-} from "./server-disambiguation.js?v=2.6.0.0.0";
+} from "./server-disambiguation.js?v=2.6.0.0.1";
 import {
   collectShareConnectionPatches,
   isPlexMainConnection,
@@ -40,7 +40,7 @@ import {
   monitoredLibraryNames,
   plexSharesLines,
   renderPlexSharesSection,
-} from "./plex-shares.js?v=2.6.0.0.0";
+} from "./plex-shares.js?v=2.6.0.0.1";
 
 const SYNC_ROLE_OPTIONS = [
   { value: "bidirectional", label: "Two-way (watched, unwatched and progress sync both ways)" },
@@ -79,11 +79,20 @@ function knownConnectionIds() {
     .filter(c => c.configured || c.raw?.status === "reauth_required").map(c => c.connectionId));
 }
 
+function withConnectionId(connection) {
+  if (!connection) return null;
+  const connectionId = String(connection.connectionId || connection.id || "").trim();
+  return connectionId ? { ...connection, connectionId } : null;
+}
+
 export function newTransferConnections(connections, known) {
-  return connections.filter(c => c?.connectionId && !known.has(c.connectionId) && !c.disabled);
+  return connections
+    .map(withConnectionId)
+    .filter(c => c?.connectionId && !known.has(c.connectionId) && !c.disabled);
 }
 
 async function promptInitialServerSyncForNewConnections(connections, known) {
+  // Setup already picks libraries in the connect picker; Import & sync owns transfers.
   if (state.activeView === "setup") return;
   const list = newTransferConnections(connections, known);
   if (!list.length || typeof document === "undefined") return;
@@ -92,6 +101,121 @@ async function promptInitialServerSyncForNewConnections(connections, known) {
     addOnly: true,
     reloadConfig: () => reloadSettingsConfig?.(),
     onToast: (message, tone) => setMessage(message, tone),
+  });
+}
+
+function setModalHelpHtml(ui, html) {
+  const helpBody = ui?.dialog?.querySelector(".settings-help-body");
+  if (helpBody) helpBody.innerHTML = html || "";
+}
+
+async function renderEmbyLikeLibraryPicker(ui, connection, { known } = {}) {
+  const connected = withConnectionId(connection);
+  if (!connected?.connectionId) throw new Error("Connection was not returned.");
+  const name = providerDisplayName(connected.provider) || "Server";
+  const fields = ui.dialog.querySelector(".settings-modal-fields");
+  if (!fields) throw new Error("Library selection is unavailable");
+  const title = ui.dialog.querySelector(".settings-modal-head h3");
+  if (title) title.textContent = `Choose ${name} libraries`;
+  const foot = ui.dialog.querySelector(".settings-modal-foot");
+  if (foot) foot.hidden = true;
+  setModalHelpHtml(ui, embyLikeLibraryPickerGuide(connected.provider));
+  ui.setStatus(`Loading ${name} libraries…`, "muted");
+  fields.innerHTML = `<p class="muted-copy">Loading libraries from ${escapeHtml(connected.serverName || name)}…</p>`;
+
+  const response = await fetch(`/api/library-monitoring/${encodeURIComponent(connected.connectionId)}/libraries`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `Could not load ${name} libraries.`);
+  const libraries = Array.isArray(body.libraries) ? body.libraries : [];
+  const selected = new Set();
+  const serverLabel = connected.serverName || name;
+
+  fields.innerHTML = `
+    <div class="plex-account-summary">
+      <b>${escapeHtml(serverLabel)}</b>
+      <span>Tick the libraries Plekt should monitor.</span>
+    </div>
+    <div class="plex-picker-servers" role="group" aria-label="${escapeAttribute(name)} libraries">
+      <section class="plex-share-group plex-picker-server">
+        <header class="plex-share-group-head">
+          <div class="plex-share-group-titles">
+            <h4 class="plex-share-group-title">${escapeHtml(serverLabel)}</h4>
+            <span class="plex-share-group-meta">${escapeHtml(name)}</span>
+          </div>
+          <span class="status-dot status-ready">Connected</span>
+        </header>
+        ${libraries.length
+          ? `<div class="library-monitoring-checklist plex-share-checklist" role="group" aria-label="Monitored libraries">${libraries.map((lib) => `
+              <label class="library-monitoring-item">
+                <input type="checkbox" data-emby-like-picker-library value="${escapeAttribute(lib.id)}" />
+                <span class="library-monitoring-item-copy">
+                  <span class="library-monitoring-item-name">${escapeHtml(lib.name)}</span>
+                  <span class="library-monitoring-item-meta">${escapeHtml(formatLibraryDisambiguator(lib))}</span>
+                </span>
+              </label>`).join("")}</div>`
+          : `<p class="muted-copy">No libraries were returned by ${escapeHtml(name)}. You can choose them later on the server card.</p>`}
+      </section>
+    </div>
+    <div class="plex-server-picker-actions">
+      <button type="button" class="button-primary" data-emby-like-save-libraries ${libraries.length ? "disabled" : ""}>${libraries.length ? "Tick at least one library" : "Continue without libraries"}</button>
+    </div>
+  `;
+
+  const submitBtn = fields.querySelector("[data-emby-like-save-libraries]");
+  const syncButton = () => {
+    if (!libraries.length) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Continue without libraries";
+      return;
+    }
+    const count = selected.size;
+    submitBtn.disabled = count === 0;
+    submitBtn.textContent = count ? `Save ${count} ${count === 1 ? "library" : "libraries"}` : "Tick at least one library";
+  };
+  fields.querySelectorAll("[data-emby-like-picker-library]").forEach((input) => input.addEventListener("change", () => {
+    if (input.checked) selected.add(String(input.value));
+    else selected.delete(String(input.value));
+    syncButton();
+  }));
+  syncButton();
+  ui.setStatus(`${name} connected. Choose the libraries Plekt monitors.`, "success");
+
+  submitBtn.addEventListener("click", async () => {
+    ui.setBusy(true);
+    submitBtn.disabled = true;
+    try {
+      if (libraries.length && selected.size) {
+        ui.setStatus("Saving monitored libraries…", "muted");
+        const save = await fetch(`/api/library-monitoring/${encodeURIComponent(connected.connectionId)}`, {
+          method: "PUT",
+          headers: { ...authHeaders(), "Content-Type": "application/json" },
+          body: JSON.stringify({
+            selectedIds: [...selected],
+            serverId: body.serverId || connected.serverId || "",
+            serverName: body.serverName || connected.serverName || "",
+          }),
+        });
+        const saved = await save.json().catch(() => ({}));
+        if (!save.ok || saved.ok === false) throw new Error(saved.error || "Could not save monitored libraries.");
+      }
+      await reloadSettingsConfig?.();
+      ui.close();
+      setMessage(
+        selected.size
+          ? `Connected ${name} as ${connected.remoteUsername || "the verified account"} and saved ${selected.size} ${selected.size === 1 ? "library" : "libraries"}.`
+          : `Connected ${name} as ${connected.remoteUsername || "the verified account"}.`,
+        "success",
+      );
+      await promptInitialServerSyncForNewConnections([connected], known || knownConnectionIds());
+    } catch (error) {
+      ui.setStatus(error?.message || "Could not save libraries.", "error");
+      syncButton();
+    } finally {
+      ui.setBusy(false);
+    }
   });
 }
 
@@ -156,9 +280,7 @@ export function renderServerSummary(conn, config) {
   const plugin = conn.provider === "plex" ? "Automatic notifications"
     : conn.provider === "silo" ? (conn.monitoringViaPrimaryKey ? "Included via API key" : (conn.hasSeparateMonitoringKey || conn.hasMonitoringKey ? "Configured" : "Not configured"))
     : conn.linkedViaAdmin ? "" : serverPluginLabel(conn.connectionId);
-  const providerIcon = conn.provider === "silo"
-    ? `<span class="user-card-server-icon" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:0.75rem;border-radius:6px;background:var(--surface-2,rgba(255,255,255,0.08));color:var(--text);">S</span>`
-    : platformIconMarkup(conn.provider, "user-card-server-icon");
+  const providerIcon = platformIconMarkup(conn.provider, "user-card-server-icon");
   return `
     <span class="media-server-card-provider" ${platform === label ? 'aria-hidden="true"' : `role="img" aria-label="${escapeAttribute(platform)}"`} title="${escapeAttribute(platform)}">${providerIcon}</span>
     <span class="media-server-card-identity">
@@ -185,7 +307,7 @@ function siloWritebackInfo(conn) {
   };
 }
 
-function renderServerConnectionRows(conn, config) {
+export function renderServerConnectionRows(conn, config) {
   const libs = librarySummaryText(conn, config);
   const shares = isPlexMainConnection(conn) ? plexSharesLines(config, conn.connectionId) : [];
   const address = conn.linkedViaAdmin ? "" : conn.baseUrl;
@@ -408,6 +530,7 @@ export function renderPlexServerPicker(ui, flowId, account, servers = []) {
   ui.setStatus(reauth
     ? "Plex account verified. Your connected servers and libraries are ticked."
     : "Plex account verified. Choose the servers and libraries Plekt monitors.", "success");
+  setModalHelpHtml(ui, plexLibraryPickerGuide());
   fields.innerHTML = `
     <div class="plex-account-summary">
       <b>${escapeHtml(account?.username || "Plex account")}</b>
@@ -475,9 +598,11 @@ export function renderPlexServerPicker(ui, flowId, account, servers = []) {
         "success",
       );
       if (!reauth) {
-        const added = Array.isArray(body.connections) && body.connections.length
+        const added = (Array.isArray(body.connections) && body.connections.length
           ? body.connections
-          : (body.connection ? [body.connection] : []);
+          : (body.connection ? [body.connection] : []))
+          .map(withConnectionId)
+          .filter(Boolean);
         await promptInitialServerSyncForNewConnections(added, known);
       }
     } catch (error) {
@@ -558,11 +683,13 @@ export async function loginEmbyLikeAccount(ui, provider, values = ui.collect(), 
   if (!response.ok || !body.ok) throw new Error(body.error || `${name} sign-in failed`);
   await reloadSettingsConfig?.();
   if (settingsSessionKey() !== sessionKey) return;
-  ui.close();
-  setMessage(`Connected ${name} as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
-  if (!reconnect && body.connection?.connectionId) {
-    await promptInitialServerSyncForNewConnections([body.connection], known);
+  const connected = withConnectionId(body.connection);
+  if (reconnect || !connected) {
+    ui.close();
+    setMessage(`Connected ${name} as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
+    return;
   }
+  await renderEmbyLikeLibraryPicker(ui, connected, { known });
 }
 
 export async function connectJellyfinAccount(ui, reconnect = false) {
@@ -582,7 +709,7 @@ export async function connectJellyfinAccount(ui, reconnect = false) {
   if (!flowActive()) return;
   if (response.status === 409 && start.code === "quick_connect_disabled") {
     if (!values.accountUsername) {
-      throw new Error("Quick Connect is disabled. Enter the fallback username and password above, then choose Connect Jellyfin again.");
+      throw new Error("Quick Connect is disabled. Enter the fallback username and password under Optional manual credential setup, then choose Connect Jellyfin again.");
     }
     return loginEmbyLikeAccount(ui, "jellyfin", values, reconnect);
   }
@@ -603,11 +730,13 @@ export async function connectJellyfinAccount(ui, reconnect = false) {
     if (body.status === "authorised" && body.ok) {
       await reloadSettingsConfig?.();
       if (!flowActive()) return;
-      ui.close();
-      setMessage(`Connected Jellyfin as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
-      if (!reconnect && body.connection?.connectionId) {
-        await promptInitialServerSyncForNewConnections([body.connection], known);
+      const connected = withConnectionId(body.connection);
+      if (reconnect || !connected) {
+        ui.close();
+        setMessage(`Connected Jellyfin as ${body.connection?.remoteUsername || "the verified account"}.`, "success");
+        return;
       }
+      await renderEmbyLikeLibraryPicker(ui, connected, { known });
       return;
     }
   }
@@ -726,9 +855,10 @@ export async function connectSiloServer(values = {}, { existingConn = null, ui =
       : `Connected ${serverLabel}${profileName ? ` as profile ${profileName}` : ""}.${libSummary}${writebackNote}`,
     "success",
   );
-  if (!isReconnect && body.connection?.connectionId) {
+  const connected = withConnectionId(body.connection);
+  if (!isReconnect && connected) {
     setTimeout(() => {
-      if (settingsSessionKey() === sessionKey) void promptInitialServerSyncForNewConnections([body.connection], known);
+      if (settingsSessionKey() === sessionKey) void promptInitialServerSyncForNewConnections([connected], known);
     }, 0);
   }
   return body;
@@ -750,7 +880,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       : "";
     const fields = [
       { key: "url", label: "Server URL", type: "url", value: existingBaseUrl || existingConn?.baseUrl || "", placeholder: "http://192.168.1.50:8080", help: "Address of your Silo server." },
-      { key: "apiKey", label: "API key", type: "password", secret: true, configured: isReconnect && Boolean(existingConn?.raw?.hasApiKey ?? existingConn?.configured), placeholder: "catalog:read, watch:read, admin:monitor:read", help: "Include admin:monitor:read (and watch:write for auto writeback)." },
+      { key: "apiKey", label: "API key", type: "password", secret: true, configured: isReconnect && Boolean(existingConn?.raw?.hasApiKey ?? existingConn?.configured), placeholder: "catalog:read, watch:read, admin:monitor:read, watch:write", help: "Include admin:monitor:read (and watch:write for auto writeback)." },
       {
         key: "profileId",
         label: "Select Silo user / profile",
@@ -1047,11 +1177,20 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     return;
   }
   const accountFlow = Boolean(state.savedConfig?.mediaAuthEnabled);
-  const guide = normalized === "plex"
-    ? plexCredentialGuide()
-    : normalized === "emby"
-      ? embyCredentialGuide()
-      : jellyfinCredentialGuide();
+  const plexAccountFlow = accountFlow && normalized === "plex";
+  const embyAccountFlow = accountFlow && normalized === "emby";
+  const jellyfinAccountFlow = accountFlow && normalized === "jellyfin";
+  const guide = plexAccountFlow
+    ? plexAccountGuide()
+    : normalized === "plex"
+      ? plexCredentialGuide()
+      : embyAccountFlow
+        ? embyAccountGuide()
+        : normalized === "emby"
+          ? embyCredentialGuide()
+          : jellyfinAccountFlow
+            ? jellyfinQuickConnectGuide()
+            : jellyfinCredentialGuide();
 
   let fields = [];
   let leadingAction;
@@ -1079,8 +1218,8 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
   } else if (normalized === "jellyfin") {
     fields = [
       { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:8096", help: "Address Plekt uses to reach Jellyfin." },
-      { key: "accountUsername", label: "Fallback username", value: "", autocomplete: "username", optional: true, help: "Only used if Quick Connect is disabled." },
-      { key: "accountPassword", label: "Fallback password", secret: true, value: "", autocomplete: "current-password", placeholder: "Not stored by Plekt", optional: true },
+      { key: "accountUsername", label: "Fallback username", value: "", autocomplete: "username", optional: true, help: "Only used if Quick Connect is disabled.", optionalGroup: true },
+      { key: "accountPassword", label: "Fallback password", secret: true, value: "", autocomplete: "current-password", placeholder: "Not stored by Plekt", optional: true, optionalGroup: true },
       { key: "apiKey", label: "API Key", secret: true, placeholder: "Jellyfin API key", optionalGroup: true },
       { key: "userId", label: "User ID", value: "", help: "The Jellyfin user whose playstate is synchronized.", optionalGroup: true },
     ];
@@ -1105,6 +1244,13 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     fields,
     leadingAction,
     optionalFieldsLabel: accountFlow ? "Optional manual credential setup" : "",
+    optionalHelpHtml: plexAccountFlow
+      ? `${plexCredentialGuide()}${savedCredentialNote()}`
+      : embyAccountFlow
+        ? `${embyCredentialGuide()}${savedCredentialNote()}`
+        : jellyfinAccountFlow
+          ? `${jellyfinCredentialGuide()}${savedCredentialNote()}`
+          : "",
     saveLabel: "Save manual credentials",
     onTest: (values) => testConnectionById(normalized, "", {
       url: values.baseUrl,
@@ -1126,7 +1272,9 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
         void promptInitialServerSyncForNewConnections(added, known);
       }, 0);
     },
-    helpHtml: `${accountFlow ? `<p class="tool-accordion-desc"><b>Recommended:</b> Connect ${normalized === "emby" ? "an" : "a"} ${label} account to verify the remote user and support multiple servers cleanly.</p>` : ""}${guide}${savedCredentialNote()}`,
+    helpHtml: (plexAccountFlow || embyAccountFlow || jellyfinAccountFlow)
+      ? `${guide}`
+      : `${guide}${savedCredentialNote()}`,
   });
 }
 
@@ -1144,7 +1292,7 @@ export function openServerEditor(connectionId) {
 
 // The guided setup wizard mounts the same editor with { onboarding: true }: its
 // webhook/plugin section is left out (the wizard's Plugins step owns it)
-// and its monitored-libraries checklist saves each tick straight away.
+// and its monitored-libraries checklist offers Select all beside Save libraries.
 export function mountServerEditor(connectionId, details, { onboarding = false } = {}) {
   const inline = Boolean(details);
   const host = inline ? details.querySelector("[data-server-editor-host]") : document.body;
@@ -1504,7 +1652,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
   const libHost = overlay.querySelector("[data-editor-libraries]");
   if (libHost) {
     // The Libraries section contains the checklist directly.
-    if (onboarding) libHost.setAttribute("data-library-monitoring-autosave", "");
+    if (onboarding) libHost.setAttribute("data-library-monitoring-select-all", "");
     renderLibraryMonitoringForConnection(libHost, conn.connectionId, config, { autoLoad: true, mode: "inline" });
   }
   const sharesHost = overlay.querySelector("[data-editor-plex-shares]");

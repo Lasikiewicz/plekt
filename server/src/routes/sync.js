@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { REWATCH_WATCHED_SKIP, rewatchWatchedPushBlock, rewatchWebhookUnplayedResponse } from "../utils/rewatchShield.js"; import { assertManualRewatchDate, manualRewatchInsert, webhookRewatchResponse } from "../utils/rewatchCompletion.js";
 import nodePath from "node:path";
 import { embyLikeUnplayedIsPartWatchedClear } from "../utils/plexWatchstate.js";
 import { requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
@@ -38,17 +39,15 @@ import { buildPlexMediaFromMetadata, normalizeProviderIds, parseCustomWebhook, p
 import { clearOutboundPlayedMarks, completeDispatchTracking, dispatchProgressKey, finishDispatchTracking, getTargetsForSource, isRecentOutboundJellyfinNextUpNudge, isRecentOutboundRailRefresh,isRecentOutboundPlayedEcho, isRecentOutboundPlayedFlagEcho, isRecentOutboundProgressEcho, isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, markReservedDispatchStarted, recordOutboundPlayedMarks, reserveDispatchBatch, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
 import { canReceiveState } from "../utils/syncRoles.js";
 import {
-  playstateBlocksStoredResumeProgress,
   resumePositionUnchanged,
   resumeProgressAuthorityTimestamp,
-  resumeProgressBlockedByPlaystate,
   resumeProgressEventTimestamp,
   resumeWebhookPhaseForPlaystate,
 } from "../utils/resumeAuthority.js";
 import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { forceSyncMediaState, normalizeMediaForceSyncRequest } from "../utils/mediaForceSync.js";
 import { acquirePendingDispatch } from "../utils/pendingDispatchGuard.js"; import { acquireKeyedLock } from "../utils/keyedLock.js"; import { outboundStateLeaseIdentity } from "../utils/syncOrchestrator.js"; import { forceSyncLibraryState, normalizeLibraryForceSyncRequest } from "../utils/libraryForceSync.js";
-import { tryNewestWinsPartial } from "../utils/resumeNewestWinsDeps.js";
+import { tryNewestWinsPartial } from "../utils/resumeNewestWinsDeps.js"; import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "../utils/rewatchResume.js"; import { clearRewatchPosition } from "../utils/rewatchRunner.js";
 import { appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity, getActiveMediaForceSyncActivity, getMediaForceSyncActivity, isMediaForceSyncCancellationRequested, requestMediaForceSyncCancellation } from "../utils/mediaForceSyncActivity.js";
 import { dispatchTrackerWatchBatch } from "../utils/trackerBulkDispatch.js"; import { checkTrackersAfterMediaEvent } from "../utils/trackerSync.js";
 import { buildWatchProvenance, provenanceTelemetryLines } from "../utils/watchProvenance.js";
@@ -84,7 +83,7 @@ import { traceLog } from "../utils/logVerbose.js";
 import { buildSyncMatchReport, unresolvedSyncMatchReport } from "../utils/syncMatchReport.js";
 import { inRowNumbering } from "../utils/showSeasonTranslation.js"; import { keepOrderProvenance, preflightOrderRecords, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
 import { listUpNextDismissals, recordUpNextDismissal, restoreAllUpNextDismissals, restoreUpNextDismissalsForMedia, restoreUpNextDismissalsSupersededByUnwatch, restoreUpNextDismissal } from "../utils/upNextDismissals.js";
-import { guardPlaybackProgressAgainstDismissal, hideUpNextAcrossAllConnections } from "../utils/upNextRemovalPropagation.js";
+import { guardPlaybackProgressAgainstDismissal, hideUpNextAcrossAllConnections } from "../utils/upNextRemovalPropagation.js"; import { dismissRewatchLaneCard } from "../utils/upNextActiveRewatch.js";
 import { undropTitleForLivePlay } from "../utils/droppedTitles.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR, PUBLIC_DIR } from "../paths.js";
 import {
@@ -823,6 +822,7 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
 
   const loopStore = createLoopStore();
   const markTargets = [media.sourceConnectionId ? { provider: target, connectionId: media.sourceConnectionId } : target];
+  if (rewatchWatchedPushBlock(media, markTargets[0])) return { applied: false, reason: REWATCH_WATCHED_SKIP };
   let summary;
   try {
     // Prime the durable echo ledger before the media-server request. Jellyfin
@@ -2008,20 +2008,13 @@ export async function handleServerInitialSyncCancel(req, res) {
 // Plex/Emby/Jellyfin beyond what the governor already allows.
 const MANUAL_SYNC_ITEM_CONCURRENCY = 6;
 
-export async function handleManualUnwatch(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "POST") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  const body = await readJson(req);
-  const ids = Array.isArray(body.ids)
-    ? body.ids.map((value) => String(value || "").trim()).filter(Boolean)
-    : String(body.id || "").trim() ? [String(body.id).trim()] : [];
-  if (!ids.length) return sendJson(res, { error: "id or ids is required" }, 400);
-  if (ids.length > 100) return sendJson(res, { error: "Batch size must be 100 records or fewer" }, 413);
-
+// Unwatches watch records one by one through the same path as the Mark unwatched buttons: the watched row is
+// replaced by an unwatched marker and "unplayed" is pushed to every media server and tracker. Shared by
+// POST /api/manual-unwatch and the Initial sync "Never watched" choice. Throws `mappingError` (status 409)
+// when an episode needs an episode-order mapping first.
+export async function manualUnwatchRecords(ids = []) {
   const config = await loadMediaConfig(); const preparedOrderRows = new Map();
-  try { for (const id of ids) { const row = await getWatchRecordById(id); if (row) preparedOrderRows.set(id, await resolveOrderWatch(row, config, {stateType:"unwatched"})); } } catch (error) { return sendJson(res, {error:error.message,code:"EPISODE_MAPPING_REQUIRED"},409); }
+  try { for (const id of ids) { const row = await getWatchRecordById(id); if (row) preparedOrderRows.set(id, await resolveOrderWatch(row, config, {stateType:"unwatched"})); } } catch (error) { const mappingError = new Error(error.message); mappingError.status = 409; mappingError.code = "EPISODE_MAPPING_REQUIRED"; throw mappingError; }
   const loopStore = createLoopStore();
   const results = new Array(ids.length);
   let succeeded = 0;
@@ -2057,6 +2050,27 @@ export async function handleManualUnwatch(req, res) {
     finishDispatchTracking(trackingReservation);
     await invalidateHistoryDerivedCaches("handleManualUnwatch").catch(() => null);
   }
+  return { results, succeeded, failed, queued };
+}
+
+export async function handleManualUnwatch(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  if (req.method !== "POST") return methodNotAllowed(res);
+  if (!(await requireAdmin(req, res))) return;
+
+  const body = await readJson(req);
+  const ids = Array.isArray(body.ids)
+    ? body.ids.map((value) => String(value || "").trim()).filter(Boolean)
+    : String(body.id || "").trim() ? [String(body.id).trim()] : [];
+  if (!ids.length) return sendJson(res, { error: "id or ids is required" }, 400);
+  if (ids.length > 100) return sendJson(res, { error: "Batch size must be 100 records or fewer" }, 413);
+
+  let outcome;
+  try { outcome = await manualUnwatchRecords(ids); } catch (error) {
+    if (error.code === "EPISODE_MAPPING_REQUIRED") return sendJson(res, { error: error.message, code: error.code }, 409);
+    throw error;
+  }
+  const { results, succeeded, failed, queued } = outcome;
 
   if (ids.length === 1) {
     const only = results[0];
@@ -2147,7 +2161,7 @@ export async function handleManualWatch(req, res) {
       });
 
       const exactExistingWatched = existing?.sync_action === "watched";
-      const resyncOnly = rawRecord.resync_only === true;
+      const resyncOnly = rawRecord.resync_only === true; if (!resyncOnly) assertManualRewatchDate(media, record); // Show rewatch Decision 15
       // A row sent from an unwatched episode's "Mark watched" button is an
       // explicit new canonical transition even when its chosen release date
       // matches an older watch. The show-detail resolver can know that a later
@@ -2168,7 +2182,7 @@ export async function handleManualWatch(req, res) {
         // display dedupe keeps the history UI tidy.
         const replaceExisting = existing && !exactExistingWatched;
         if (replaceExisting) await deleteWatchRecordById(existing.id, { skipInvalidate: true }).catch(() => null);
-        const insertResult = await insertWatchRecord(record, {
+        const insertResult = (!resyncOnly && manualRewatchInsert(media, record, config)) || await insertWatchRecord(record, { // Show rewatch: completes a pending episode
           skipInvalidate: true,
           id: replaceExisting ? existing.id : "",
           watchlistConfig: config,
@@ -2546,6 +2560,7 @@ export async function handlePlaybackProgressUnwatch(req, res) {
   try {
     const progressRow = db.prepare("SELECT * FROM playback_progress WHERE media_key = ?").get(mediaKey);
     const media = mediaFromProgressRequest(progressRow, body, mediaKey);
+    const rewatchClear = await clearRewatchPosition(media, progressRow); if (rewatchClear) return sendJson(res, rewatchClear); // Show rewatch: position only
     if (!media.isValid) return sendJson(res, { error: "A valid media item is required" }, 400);
 
     const config = await loadMediaConfig();
@@ -2587,6 +2602,7 @@ export async function handleUpNextRemove(req, res) {
 
   const body = await readJson(req).catch(() => ({}));
   const mediaKey = String(body.media_key || body.id || "").trim();
+  if (body.dismissal_scope === "rewatch") return dismissRewatchLaneCard({ ...body, media_key: mediaKey }).then((out) => sendJson(res, out.body, out.status), (error) => sendJson(res, { error: error?.message || "Up Next clear failed" }, 500)); // Show rewatch: Plekt-only, no unwatch or app removal
   if (body.importLegacyDismissal === true) {
     const imported = Boolean(mediaKey && recordUpNextDismissal({ ...body, media_key: mediaKey }));
     return sendJson(res, { ok: imported, imported }, imported ? 200 : 400);
@@ -2605,8 +2621,7 @@ export async function handleUpNextRemove(req, res) {
       "",
       { includeSourcePlatform: true, force: true, lane: "interactive" },
     );
-    const dismissalAt = Date.now();
-    const dismissalId = recordUpNextDismissal({ ...body, media_key: mediaKey || body.media_key }, { now: dismissalAt });
+    const dismissalAt = Date.now(); const dismissalId = recordUpNextDismissal({ ...body, media_key: mediaKey || body.media_key }, { now: dismissalAt });
     const providerDismissals = await hideUpNextAcrossProviders(config, interactiveMedia, body, { lane: "interactive", dismissalId, dismissalAt });
     await import("../utils/upNextCache.js").then(({ refreshUpNextAfterMutation }) => refreshUpNextAfterMutation(config, "handleUpNextRemove"));
     return sendJson(res, {
@@ -3769,7 +3784,7 @@ export async function handleWebhook(req, res) {
         ...media,
         updatedAt: incomingUpdatedAt,
       });
-      const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, progressUpdatedAt);
+      const playstateBlockReason = rewatchResumeBlockReason(media, existingPlaystate, progressUpdatedAt);
       const unchangedWithoutTimestamp = Boolean(
         existingProgress
         && incomingUpdatedAt <= 0
@@ -3788,7 +3803,7 @@ export async function handleWebhook(req, res) {
         progressSummary = newestWins.summary;
         await recordSyncHistory(media, progressSummary, "progress");
       } else if (playstateBlockReason) {
-        if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
+        if (rewatchResumeBlocksStored(media, existingPlaystate, existingProgress)) {
           await deletePlaybackProgress(media).catch(() => null);
         }
         progressSummary = {
@@ -3844,12 +3859,10 @@ export async function handleWebhook(req, res) {
   }
 
   if (media.phase === "unplayed") {
+    const rewatchSkip = rewatchWebhookUnplayedResponse(media); // Show rewatch: never delete kept history
+    if (rewatchSkip) return sendJson(res, rewatchSkip);
     try {
-      console.log("Webhook: marking as unwatched", {
-        source: media.source,
-        title: media.title,
-        type: media.type,
-      });
+      console.log("Webhook: marking as unwatched", { source: media.source, title: media.title, type: media.type });
       await deleteActiveSession(media);
       await setRuntimeState({ nowPlayingRefresh: Date.now() }).catch(() => null);
       // A part watched item was never fully watched, so Plekt may hold only a
@@ -3948,6 +3961,7 @@ export async function handleWebhook(req, res) {
       return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "Webhook delivery test" });
     }
 
+    const rewatchBody = await webhookRewatchResponse(media, config, loopStore); if (rewatchBody) return sendJson(res, rewatchBody); // Show rewatch completion
     if (media.playedFlagOnly) {
       const { mode, dateChoice } = await resolveWebhookFlagWatchDate(media);
       media.watched_at = dateChoice.previewWatchedAt;
@@ -4126,8 +4140,7 @@ export async function handleWebhook(req, res) {
     try {
     // Check if a recent watch record already exists (e.g., from full sync)
     // to avoid creating duplicates. Look for records watched in the last hour.
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const existingRecord = await getWatchRecordByMediaKey(mediaKeyFor(media), oneHourAgo).catch(() => null);
+    const existingRecord = await getWatchRecordByMediaKey(mediaKeyFor(media), new Date(Date.now() - 60 * 60 * 1000).toISOString()).catch(() => null);
     // An unwatch is retained as a tombstone so the state transition can be
     // audited. It must not block a later real watch for the same provider key.
     if (existingRecord?.sync_action === "watched") {

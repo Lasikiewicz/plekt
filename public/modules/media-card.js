@@ -8,11 +8,11 @@ import {
   tvShowHrefFromEpisode,
   tvShowTmdbHref,
   tvShowTvdbHref,
-} from "./utils.js?v=2.6.0.0.0";
-import { posterMarkup, posterOverflowMenu, proxiedArtworkUrl, tmdbPoster } from "./images.js?v=2.6.0.0.0";
-import { cardArtAttribute } from "./card-art.js?v=2.6.0.0.0";
+} from "./utils.js?v=2.6.0.0.1";
+import { posterMarkup, posterOverflowMenu, proxiedArtworkUrl, tmdbPoster } from "./images.js?v=2.6.0.0.1";
+import { cardArtAttribute } from "./card-art.js?v=2.6.0.0.1";
 // With Posters only on, a clicked poster opens its card (Discover, Watchlist, Ratings, Playlists).
-import "./page-card-open.js?v=2.6.0.0.0";
+import "./page-card-open.js?v=2.6.0.0.1";
 
 function normalizedType(item = {}) {
   const raw = String(item.media_type || item.mediaType || item.type || "").toLowerCase();
@@ -149,7 +149,7 @@ export function renderMediaCard(item = {}, options = {}) {
   if (record.source && options.showSource !== false) badges.push(record.source);
   if (!unifiedMetadata && record.vote_average && Number(record.vote_average) > 0) badges.push(`★ ${Number(record.vote_average).toFixed(1)}`);
   const badgesHtml = badges.length
-    ? `<div class="shared-media-card-badges">${badges.map((badge) => `<span class="status-pill status-muted">${escapeHtml(badge)}</span>`).join("")}</div>`
+    ? `<div class="shared-media-card-badges">${badges.map((badge) => `<span class="card-status-text is-muted">${escapeHtml(badge)}</span>`).join("")}</div>`
     : "";
   const status = options.status || record.status || "";
   const statusHtml = status ? `<span class="shared-media-card-status">${escapeHtml(status)}</span>` : "";

@@ -18,11 +18,14 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../../components/DocsCallout.astro";
+import DocsSteps from "../../../components/DocsSteps.astro";
 
 Backup protects the local archive and, when enabled, the broader Plekt instance state.
-Watch History and full Plekt backups have separate schedules and retention settings. Full
-backups keep the seven most recent by default (the retention count), and local and remote full
-backups each have their own retention count.
+
+Watch History and full Plekt backups have separate schedules and retention settings. Full backups keep
+the seven most recent by default (the retention count). Local and remote full backups each have their
+own retention count.
 
 ## Local backups
 
@@ -33,33 +36,68 @@ backups each have their own retention count.
   caption="Local backups separate daily watch-history snapshots from encrypted full-instance backups."
 />
 
-The Local section provides two cards: **Local Watch History Backups** and **Local Plekt
-Backups**.
+The Local section provides two cards: **Local Watch History Backups** and **Local Plekt Backups**.
 
-In **Local Watch History Backups**, set the local backup time, retention count, and
-daily-backup toggle, then use **Save Schedule** or **Back Up Now**.
+### Local Watch History backups
 
-In **Local Plekt Backups**, configure a full encrypted Plekt backup with a passphrase of at
-least 12 characters, then use **Save Settings** or **Back Up Now**. **Remember passphrase**
-allows scheduled backups to run without a browser open, storing the passphrase encrypted in
-server configuration. Leave it off when the passphrase must stay browser-only; in that mode
+<DocsSteps>
+
+1. In **Local Watch History Backups**, set the local backup time, retention count, and daily-backup toggle.
+2. Select **Save Schedule** to keep the schedule, or **Back Up Now** to run a backup immediately.
+
+</DocsSteps>
+
+### Local Plekt backups
+
+<DocsSteps>
+
+1. In **Local Plekt Backups**, enter a passphrase of at least 12 characters for the full encrypted Plekt backup.
+2. Select **Save Settings** to keep the configuration, or **Back Up Now** to run a backup immediately.
+
+</DocsSteps>
+
+**Remember passphrase** allows scheduled backups to run without a browser open, storing the passphrase
+encrypted in server configuration. Leave it off when the passphrase must stay browser-only. In that mode,
 only **Back Up Now** is available.
 
-Full encrypted backups are gzip-compressed and streamed in chunks, keeping files small (around
-19 times smaller on typical libraries) and checking for damaged files before restore. Older
-uncompressed backups still restore cleanly, while compressed full backups require a Plekt
-release with backup compression support. Keep a pre-upgrade backup before rolling back to an
-older release.
+### Compression and file size
 
-Losing the passphrase means the encrypted backup cannot be decrypted. A full backup can contain
-saved settings, API keys, and server credentials, so keep files and passphrases protected.
+Full encrypted backups are gzip-compressed and streamed in chunks. This keeps files small (around 19
+times smaller on typical libraries) and checks for damaged files before restore.
 
+Older uncompressed backups still restore cleanly. Compressed full backups require a Plekt release with
+backup compression support.
 
-The Watch History backup status reports running or failed restores. Automated sync waits
-while a restore is active; Plekt automatically recovers stale operation locks after an
-interruption so playback tracking and history updates can resume. Review the reported error
-before retrying, and use **Clear Status** only when no restore is still running.
+<DocsCallout tone="warning">
+
+Keep a pre-upgrade backup before rolling back to an older release.
+
+</DocsCallout>
+
+### Passphrase and secrets
+
+<DocsCallout tone="warning">
+
+Losing the passphrase means the encrypted backup cannot be decrypted.
+
+A full backup can contain saved settings, API keys, and server credentials, so keep files and
+passphrases protected.
+
+</DocsCallout>
+
+### Restore status
+
+The Watch History backup status reports running or failed restores. Automated sync waits while a
+restore is active. Plekt automatically recovers stale operation locks after an interruption, so
+playback tracking and history updates can resume.
+
 Manual watched-status edits remain available. See [Restore](/docs/settings/restore/).
+
+<DocsCallout tone="if-wrong">
+
+Review the reported error before retrying. Use **Clear Status** only when no restore is still running.
+
+</DocsCallout>
 
 ## Remote backups
 
@@ -70,32 +108,41 @@ Manual watched-status edits remain available. See [Restore](/docs/settings/resto
   caption="Remote backups mirror Watch History and encrypted full backups to one or more enabled destinations."
 />
 
-Remote backups mirror the selected backup family to any enabled destination using streaming
-uploads. Plekt supports five destination types in Settings and [Guided Setup](/docs/onboarding/):
+Remote backups mirror the selected backup family to any enabled destination using streaming uploads.
+Plekt supports five destination types in Settings and [Guided Setup](/docs/onboarding/):
 
-- **Dropbox**: one-click sign-in through Plekt's built-in OAuth flow (default folder
-  `/Plekt Backups`; defaults to retaining 2 full backups unless overridden). See the
-  [Privacy Policy](/privacy/) for how Plekt handles connected services and backups.
+- **Dropbox**: one-click sign-in through Plekt's built-in OAuth flow (default folder `/Plekt Backups`;
+  defaults to retaining 2 full backups unless overridden). See the [Privacy Policy](/privacy/) for how
+  Plekt handles connected services and backups.
 - **Backblaze B2**: S3-compatible endpoint, bucket, key ID, optional prefix, and application key.
 - **S3-Compatible**: AWS S3, Cloudflare R2, MinIO, Wasabi, and other S3-compatible providers.
 - **WebDAV**: Nextcloud, ownCloud, Hetzner Storage Box, or NAS WebDAV servers.
-- **External / Mounted Folder**: an absolute path outside Plekt's built-in `data/backups/`
-  directory, such as a NAS share, external drive, Docker mount, or synced folder.
+- **External / Mounted Folder**: an absolute path outside Plekt's built-in `data/backups/` directory,
+  such as a NAS share, external drive, Docker mount, or synced folder.
 
-The shared **Remote Schedule & Encryption** section sets the daily upload time, default
-retention, and encryption passphrase, with **Save Settings** to save changes and **Back Up All
-Now** to run enabled remote backups immediately. For the install administrator, **What to
-include** under Remote lets you choose which extra sections are bundled alongside always-included
-watch history: **Ratings**, **Watchlist**, **Playlists**, and **Up Next choices**. Added
-destinations appear as expandable cards, with enabled destinations listed first. Each
-destination independently configures:
+### Schedule, encryption and what to include
+
+The shared **Remote Schedule & Encryption** section sets the daily upload time, default retention, and
+encryption passphrase. Select **Save Settings** to save changes, or **Back Up All Now** to run enabled
+remote backups immediately.
+
+For the install administrator, **What to include** under Remote lets you choose which extra sections are
+bundled alongside always-included watch history: **Ratings**, **Watchlist**, **Playlists**, and
+**Up Next choices**.
+
+### Destination cards
+
+Added destinations appear as expandable cards, with enabled destinations listed first. Each destination
+independently configures:
 
 - whether to receive **Watch History** backups, **Full Encrypted Plekt** backups, or both;
 - optional per-type retention overrides;
 - on-demand **Back Up Now** actions and latest upload status per backup type; and
 - a collapsible **Setup Guide** with provider-specific instructions.
 
-To add or update a destination:
+### Add or update a destination
+
+<DocsSteps>
 
 1. Open **Remote** and choose **+ Add remote destination** (or expand an existing card).
 2. Select the destination type, complete the connection or sign-in fields, and enable it.
@@ -103,7 +150,14 @@ To add or update a destination:
 4. Select **Save Settings**, then use **Test** to verify access.
 5. Run **Back Up Now** (or **Back Up All Now**) and verify the upload status and remote file.
 
-Deleting a destination record does not delete files already stored remotely. Destination secrets
-are stored encrypted at rest and never prefilled in the browser; changing a destination's URL,
-endpoint, or app credentials clears previously stored secrets so they cannot be sent to a
-different host.
+</DocsSteps>
+
+<DocsCallout>
+
+Deleting a destination record does not delete files already stored remotely.
+
+Destination secrets are stored encrypted at rest and never prefilled in the browser. Changing a
+destination's URL, endpoint, or app credentials clears previously stored secrets so they cannot be sent
+to a different host.
+
+</DocsCallout>

@@ -8,9 +8,9 @@
 // Link Plex flow uses /api/users/:name/plex/link. settings-users.js renders an
 // empty [data-user-setup-card] slot in each card and calls refreshUserSetupCards().
 
-import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.6.0.0.0";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.6.0.0.0";
-import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.6.0.0.0";
+import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.6.0.0.1";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.6.0.0.1";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.6.0.0.1";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;
@@ -332,7 +332,7 @@ function renderSlot(slot, status) {
   slot.hidden = false;
   const title = slot.closest("[data-user-card]")?.querySelector(".sync-heading-title");
   title?.querySelector("[data-setup-no-password]")?.remove();
-  if (title && !status.hasPassword) title.insertAdjacentHTML("beforeend", `<span class="status-pill status-warning" data-setup-no-password>No password yet</span>`);
+  if (title && !status.hasPassword) title.insertAdjacentHTML("beforeend", `<span class="card-status-text is-warning" data-setup-no-password>No password yet</span>`);
 }
 
 // The media server icons in each card heading (the install administrator's

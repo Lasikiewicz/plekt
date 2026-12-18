@@ -332,9 +332,9 @@ export function platformSourceValues(entry = {}) {
 
 export function platformIconUrl(value) {
   const normalized = normalizePlatformSource(value);
-  if (normalized === "plembfin") return "/icons/plekt.png?v=2.6.0.0.0";
+  if (normalized === "plembfin") return "/icons/plekt.png?v=2.6.0.0.1";
   if (!SERVICE_ICONS.has(normalized)) return "";
-  return `/icons/${normalized}.svg?v=2.6.0.0.0`;
+  return `/icons/${normalized}.svg?v=2.6.0.0.1`;
 }
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
@@ -347,18 +347,22 @@ export function platformIconMarkup(value, className = "source-badge-icon", wrapp
   }
 
   return `<span class="${escapeAttribute(wrapperClass)} theme-aware-icon-set" aria-hidden="true">
-    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.6.0.0.0" alt="" loading="eager" decoding="async" />
-    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.6.0.0.0" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.6.0.0.1" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.6.0.0.1" alt="" loading="eager" decoding="async" />
   </span>`;
 }
 
-const SERVICE_ICONS = new Set(["backblaze", "emby","fanart", "imdb", "jellyfin", "netflix", "plex", "seerr", "silo", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
+const SERVICE_ICONS = new Set(["backblaze", "emby", "fanart", "imdb", "jellyfin", "netflix", "omdb", "plex", "seerr", "silo", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
+// OMDb has no separate brand mark in public/icons; the IMDb badge matches what
+// OMDb ratings surface on movie pages.
+const SERVICE_ICON_FILES = Object.freeze({ omdb: "imdb" });
 
 /** Decorative icon beside a named service; empty for a service with no artwork in public/icons. */
 export function serviceIconMarkup(service) {
   const id = String(service || "").trim().toLowerCase();
   if (!SERVICE_ICONS.has(id)) return "";
-  return `<img class="settings-service-icon" src="/icons/${id}.svg?v=2.6.0.0.0" alt="" />`;
+  const file = SERVICE_ICON_FILES[id] || id;
+  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.6.0.0.1" alt="" />`;
 }
 
 export function sourceBadgeHtml(value, { iconOnly = false, title = "", label = "" } = {}) {

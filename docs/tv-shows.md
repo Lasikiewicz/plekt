@@ -274,6 +274,120 @@ TV-specific extras:
   episodes (`renderShowFolder` / `renderSeasonFolder`, expansion state in
   `state.expandedShows` / `state.expandedSeasons`).
 
+## Show rewatch
+
+Show rewatch (TV only; movies are unchanged) resets watched state on the selected media servers
+so a whole show, one season, or the episodes from a chosen episode onward can be watched again.
+Every Plekt watch row and every tracker play is kept. The controls and dialogs are described in
+[media-detail.md](media-detail.md). Server code: `server/src/routes/rewatch.js`,
+`server/src/utils/rewatch*.js`, and `public/modules/rewatch-dialog.js`.
+
+**Scopes.** The scope is fixed when the run starts.
+
+- `show`: every released watched episode. Season 0 is included only with **Include specials**.
+  Specials are reset on servers and tracked, but never appear in Up Next.
+- `season`: every watched episode in one season.
+- `from_episode`: the chosen episode and every later watched episode, in later seasons too.
+  The dialog never includes specials here. The API would honour `includeSpecials` for this scope
+  if a caller sent it.
+
+Later releases stay in the normal Up Next lane. Each show has at most one run at a time.
+
+**Which servers are reset.** Plex, Emby, Jellyfin and Silo connections can be reset, and the Start
+dialog preselects the eligible ones. A connection is disabled with a reason when watched/played
+sync is off or its sync settings do not accept unwatched state, and a blocked connection is never
+recorded as reset. Trakt and Simkl are never sent unwatches.
+
+- **Trakt** is add-only. A rewatch play is added as a new play, and earlier Trakt plays are never
+  cleared first.
+- **Simkl** stays unchanged. Plekt does not send rewatch plays to Simkl. Logging a rewatch on Simkl
+  requires a paid Simkl account, so rewatches are not sent there.
+
+**Start.** Start requires a request ID, so a repeated request returns the same run. It is rejected
+while another run is active, and also while a restore is unresolved on a connection that still
+exists. The sequence is:
+
+1. The run, its episodes and its targets are written in one transaction.
+2. Each selected server is read for the current state of the scope, one read per connection.
+3. Each episode's original state is saved before any write. An episode already unplayed is left
+   alone. An unknown state blocks writes for that target until a read succeeds.
+4. Targets that were watched at that point are set unplayed with position 0. Local resume positions
+   for episodes reset on a confirmed server are cleared, but only if they have not changed.
+
+If every selected server is offline at Start, the run is created as pending, with **Retry** and
+**Cancel** (Cancel is Stop). Nothing is reset until a server is reachable and confirms the episode.
+Starting clears playback positions, and Stop cannot restore them. The Start dialog says so.
+
+**Progress.** The header shows **Rewatching · N of M**, where M is fixed at Start. The status dialog
+shows the next episode, per-server state, sync issues with **Retry**, and episodes not in the
+library.
+
+While a run is active the show poster on this page carries the same **Rewatching** banner in its top-left corner, and **Mark watched (rewatch)** is a compact button on the right of the episode status row.
+
+On the dashboard, every card of a show in rewatch mode shows the same **Rewatching** banner in its
+top-left corner. While that card is now playing, the animated Now Playing tab shows instead, and a playing or paused episode appears only in Now Playing until it finishes, then moves to Recently watched. Its Now Playing card carries the **Rewatching** banner on the poster (top-left corner, opposite the Now Playing tab).
+
+- An episode missing from the library still counts toward the total and shows **Not in library**
+  until library access returns or the run is stopped. There is no Skip action.
+- A reachable server that does not have the show or episode is skipped for it ("Not on this server,
+  skipped"). There is nothing to reset, nothing is sent to it and it does not block a new Start. During an active run, Plekt rechecks missing pending episodes on servers with other open targets. A newly visible watched episode is reset only when its play predates the run and it has no resume position. An
+  episode added to that server later is not reset.
+- When Plekt cannot say for sure, the target stays **Could not be checked**: the read failed, a
+  lookup step failed or matched more than one title, or another episode order is selected for the
+  show and the episode was not found under its stored numbers. It stays protected and is read again.
+
+**Resume position.** A rewatch episode played part way saves its position, although Plekt still holds
+the episode as watched. The position counts only if it is from after the run started.
+
+- It is sent only to the apps selected for the run, under the ordinary resume sync settings and
+  thresholds. Unticked apps are left alone.
+- Up Next shows it as the run's resume card. A part-watched pending episode takes the card (the most
+  recent first); otherwise the card is the earliest pending episode.
+- **Clear** on that card removes the position from Plekt and the selected apps. The episode stays in
+  the rewatch and watch history is not changed.
+- Watch history and the watched mark are never replaced by a part-watched rewatch play.
+
+**Mark watched (rewatch).** A pending episode can be recorded as watched through the rewatch path
+(`POST /api/rewatch/mark-watched`). The date defaults to now. A date before the run started is
+refused with a message, and a date with no time counts from midnight, so the start day itself is
+refused when the run began later that day. The new play is sent to the other media servers and
+queued to Trakt, and earlier plays stay. A Manual Watch Review approval that carries an earlier date
+is refused the same way, and the review stays open.
+
+**Stop.** Stop ends the whole run at once and cancels its pending episodes. Episodes already
+rewatched keep their new play. Plekt restores watched status only on unfinished episodes that
+Plekt itself reset and that were watched before the run, using the original watch date. Originally
+unplayed episodes stay untouched. Plekt history and trackers are not changed. Stop removes the
+rewatch resume positions from Plekt, and a restored app drops its own. An app where the episode was
+already unwatched before the run is sent nothing, so it keeps a rewatch position. Positions cleared
+at Start are not recovered.
+
+- A restore that fails or hits an offline server stays protected. It retries automatically every
+  five minutes, with no attempt cap, until it succeeds or the run is stopped. **Retry now** in
+  Show Detail retries at once. The **Restoring · N left** text stays until every server confirms.
+- An episode playing on a server when its restore is due waits until that playback ends.
+- **Emby and Jellyfin** restores keep the original watch date.
+- **Plex** cannot set a past date. A restored Plex episode shows the restore time as its
+  last-viewed date. Plekt treats that as a restore echo, not as a new play.
+- **Removing a server** ends every pending reset and restore on it, so nothing more is sent to it
+  and it no longer blocks a new rewatch of the show. If it was the last server with open work, the
+  run ends as stopped. An unreachable server is not removed and stays protected until it confirms.
+  A server added again later is a new connection with no rewatch state.
+
+**Limits.**
+
+- **Duplicate floor.** A genuine play less than ten minutes after the episode's newest watch is
+  treated as a duplicate. It stays pending and protected, nothing is recorded or sent, and a later
+  qualifying play completes it. Short genuine repeats are lost this way. Event time is used, not
+  arrival time.
+- **Plex polling.** A Plex watched mark seen only through polling does not complete an episode.
+  Real playback is needed (see [webhooks.md](webhooks.md#show-rewatch-inbound-shield-and-completion)).
+- **Hidden rewatch cards** come back when the hidden episode is genuinely played; otherwise they
+  stay hidden for the run (see [dashboard.md](dashboard.md#up-next)).
+- **Wipe Data.** Watch History, Everything Tracked and Wipe All clear the rewatch tables locally and
+  send nothing to a server or tracker. With an active run or an unresolved restore, the wipe asks
+  for renewed confirmation. See [settings.md](settings.md) (Wipe data).
+
 ## Show identity maintenance
 
 The batch TV re-match tool is under **Settings → Tools → Library Rebuilds**
@@ -294,7 +408,17 @@ The batch TV re-match tool is under **Settings → Tools → Library Rebuilds**
   and, when it differs from the stored name, is written to every episode's
   `show_title` and title alongside the identity. A show's route key is derived from
   its name, so renaming moves it to a new URL and the UI navigates there - this is
-  what lifts an "Unknown Show" group onto its real title.
+  what lifts an "Unknown Show" group onto its real title. Two different shows can share a
+  name (Scrubs 2001 and 2026): when the name's episodes form groups with different provider
+  ids that also repeat the same season and episode numbers, Fix Match only touches the
+  group the clicked episode belongs to (`scopeRematchRowsToAnchorShow`) and reports
+  `left_alone_rows`. It refuses to move that group onto the id of its same-named twin
+  (use Merge shows for that) and refuses a title-only request that cannot tell them apart.
+  Wrong per-episode ids that never repeat an episode number are still repaired in full.
+  When only one of two such shows was ever watched, the Initial sync page's Fix match dialog
+  offers **Never watched this one**, which removes the other one's watches instead (`neverWatchedScopeForAnchor`: the clicked show's own
+  identity cluster only, refused unless a same-named twin repeats its episode numbers; see
+  [onboarding.md](onboarding.md)).
 - `backfillUnknownShowTitles` (run at boot from `server.js`) fixes episodes stored
   with an "Unknown Show" title once a better title is known.
 
@@ -308,3 +432,8 @@ The batch TV re-match tool is under **Settings → Tools → Library Rebuilds**
 | `POST /api/merge-shows`, `POST /api/rematch-show`, `POST /api/rematch-tv-shows` | Identity fixes |
 | `GET /api/watch-dates?id=` / `POST /api/add-watch-date` / `POST /api/delete-watch-date` | List/add/remove individual watch dates for one episode (see [media-detail.md](media-detail.md)) |
 | `POST /api/update-watch-dates` | Update selected existing season/show watch rows atomically; never inserts history rows |
+| `GET /api/rewatch/show?id=` / `?title=` / provider id | Active or recovering rewatch summary for one show, with connection choices (admin) |
+| `POST /api/rewatch/start` | Start a rewatch: `{ show, scope, season?, episode?, requestId, includeSpecials?, targetConnectionIds? }` (admin) |
+| `POST /api/rewatch/stop` | Stop the run: `{ runId }` only (admin) |
+| `POST /api/rewatch/retry` | Retry failed reset or restore work: `{ runId, targetId? }` (admin) |
+| `POST /api/rewatch/mark-watched` | Mark one pending episode watched through the rewatch path: `{ runId, episodeKey, watchedAt? }` (admin) |

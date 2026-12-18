@@ -20,7 +20,7 @@ const units = [
 test("a running scan shows a pulsing running row and a pending row, and a live bar that sweeps", () => {
   const run = { id: "r", stage: "scan", stageStatus: "running", active: true, scan: { units } };
   const html = render.scanPanelHtml(run, { serverLabel, libraryLabel });
-  assert.match(html, /status-pill status-warning full-sync-live"><span class="full-sync-live-dot"[^>]*><\/span>Running/);
+  assert.match(html, /card-status-text is-warning full-sync-live"><span class="full-sync-live-dot"[^>]*><\/span>Running/);
   assert.match(html, /full-sync-live"><span class="full-sync-live-dot"[^>]*><\/span>Pending/);
   assert.match(html, /full-sync-progress-bar is-live/);
   assert.match(html, /sync-progress-sweep/);

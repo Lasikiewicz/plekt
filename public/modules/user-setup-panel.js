@@ -5,8 +5,8 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.6.0.0.0";
-import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.6.0.0.0";
+import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.6.0.0.1";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.6.0.0.1";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
@@ -78,7 +78,7 @@ function renderRow(row, columns) {
 }
 
 function renderSectionError(column, section) {
-  return `<div class="setup-error" role="alert"><span class="status-pill status-error">${columnIcon(column)}${escapeHtml(column.title)}</span><p>${escapeHtml(section.error.message || "Plekt could not list these users.")}</p></div>`;
+  return `<div class="setup-error" role="alert"><span class="card-status-text is-error">${columnIcon(column)}${escapeHtml(column.title)}</span><p>${escapeHtml(section.error.message || "Plekt could not list these users.")}</p></div>`;
 }
 
 function renderList(columns) {
@@ -163,7 +163,7 @@ function updateSelection(root) {
     summary.innerHTML = selection.length ? `
       <span class="setup-summary-head">Plekt users to create</span>
       ${plan.groups.map((group) => `
-        <div class="setup-summary-user"><b>${escapeHtml(group.username)}</b><span class="status-pill status-muted">${group.sources.length} selected account${group.sources.length === 1 ? "" : "s"}</span></div>
+        <div class="setup-summary-user"><b>${escapeHtml(group.username)}</b><span class="card-status-text is-muted">${group.sources.length} selected account${group.sources.length === 1 ? "" : "s"}</span></div>
         <ul>${group.sources.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`).join("")}
       ${plan.errors.map((error) => `<p class="message" data-tone="error">${escapeHtml(error.message)}</p>`).join("")}
       ${managedProfileWarnings(selection).map((warning) => `<p class="message" data-tone="warning" role="alert" data-setup-managed-warning><b>${escapeHtml(warning.name)}:</b> ${escapeHtml(warning.message)}</p>`).join("")}` : "";
@@ -278,7 +278,7 @@ function renderShell(root) {
                 <b>Show people on your servers</b>
               </div>
               <span>Choose server accounts and set their Plekt usernames</span>
-              <span class="status-pill status-success hidden" data-setup-ticked></span>
+              <span class="card-status-text is-success hidden" data-setup-ticked></span>
             </summary>
             <div class="tool-item-row setup-body" data-setup-body></div>
           </details>

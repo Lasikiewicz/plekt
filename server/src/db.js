@@ -15,6 +15,7 @@ import { getUserContext, isNonAdminTenantContext } from "./utils/userContext.js"
 import { createPerUserState } from "./utils/perUserState.js";
 import { closeAllTenantDatabases, openTenantDatabase, registerTenantDatabaseInitializer } from "./utils/tenantDatabase.js";
 import { syncWizardMigrations } from "./utils/syncWizardSchema.js";
+import { rewatchMigration } from "./utils/rewatchSchema.js";
 import { runIdentityRepairScanOnUpgrade } from "./utils/identityRepairScan.js";
 import {
   closeAllSharedMetadataDatabases,
@@ -2407,6 +2408,28 @@ const migrations = [
     id: 78,
     up(database) {
       runIdentityRepairScanOnUpgrade(database);
+    },
+  },
+  rewatchMigration,
+  {
+    // Remove keyless tracker_item_state rows. A tracker write for an item with
+    // no ids stored one; it has no identity to match and broke backup restores.
+    id: 80,
+    up(database) {
+      const columns = database.pragma("table_info(tracker_item_state)");
+      if (!columns.length) return;
+      database.prepare("DELETE FROM tracker_item_state WHERE media_key IS NULL OR media_key=''").run();
+    },
+  },
+  {
+    // watch_history had indexes for tmdb_id and tvdb_id but not imdb_id, so every "tmdb OR tvdb OR imdb" lookup
+    // (the tracker recheck makes one per planned item) scanned the table. Additive and safe to repeat.
+    id: 81,
+    up(database) {
+      // Setup wizard builds used migration 79 for this index before merging with rewatch.
+      rewatchMigration.up(database);
+      const columns = new Set(database.pragma("table_info(watch_history)").map((column) => column.name));
+      if (columns.has("imdb_id")) database.exec("CREATE INDEX IF NOT EXISTS idx_watch_history_imdb_id ON watch_history(imdb_id)");
     },
   },
 ];

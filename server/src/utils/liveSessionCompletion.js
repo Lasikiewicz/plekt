@@ -10,7 +10,7 @@ import { recordWatchAuditEvent } from "./watchAudit.js";
 import { createPerUserState } from "./perUserState.js";
 import { listUpNextProviderFeedStates } from "./upNextRepository.js";
 import { refreshUpNextProviderFeeds } from "./upNextProviderSync.js";
-import { playstateBlocksStoredResumeProgress, resumeProgressBlockedByPlaystate } from "./resumeAuthority.js";
+import { resumeProgressBlockedByPlaystate } from "./resumeAuthority.js"; import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./rewatchResume.js";
 import { deleteLiveTrackingCacheRows, deletePlaybackProgress, findWatchedByAnyMediaKey, getPlaybackProgressForMedia, getPlaystateForMedia, insertWatchRecord, invalidateHistoryDerivedCaches, loadLiveTrackingCache, markLiveTrackingComplete, mediaKeyFor, mediaToPlaybackProgressRecord, mediaToWatchRecord, purgeCompletedLiveTrackingCache, updatePlaybackProgressTelemetry, updateWatchTelemetry, upsertLiveTrackingCache, upsertPlaybackProgress, upsertPlaystateForMedia } from "./dataRepo.js";
 import { withSeriesIdentity } from "./seriesIdentity.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
@@ -19,6 +19,7 @@ import { buildTelemetry, buildProgressTelemetry, recordSyncHistory } from "./syn
 import { LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "./librarySelection.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
+import { tryRewatchCompletion } from "./rewatchCompletion.js";
 
 function isRealConnectionId(provider = "", connectionId = "") {
   const clean = String(connectionId || "").trim();
@@ -225,6 +226,9 @@ async function processCompletedSession(row, config, loopStore) {
   if (resumeProgressBlockedByPlaystate(latestCompletionState, row.updated_at) === "item is unwatched") return null;
   const livePlayedAt = Number(row.updated_at || 0) > 0 ? new Date(Number(row.updated_at)).toISOString() : "";
   if (livePlayedAt) undropTitleForLivePlay(mediaToWatchRecord({ ...media, watched_at: livePlayedAt }, media.source));
+  // Show rewatch: a pending episode completes here (or stays pending) instead of the same-day dedupe below.
+  const rewatch = await tryRewatchCompletion({ ...media, watched_at: livePlayedAt || undefined }, config, loopStore, { live: true });
+  if (rewatch) return rewatch.inserted ? { id: rewatch.id, record: rewatch.record, telemetry: rewatch.summary } : null;
   let isRewatchOnNewDay = false;
   if (knownPlaystate?.state === "watched") {
     const lastWatchedDay = String(knownPlaystate.watched_at || "").slice(0, 10);
@@ -336,9 +340,9 @@ async function processStoppedSessionProgress(row, config, loopStore) {
       loopStore,
     });
     if (newestWins.applied) return newestWins.summary;
-    const playstateBlockReason = resumeProgressBlockedByPlaystate(existingPlaystate, row.updated_at);
+    const playstateBlockReason = rewatchResumeBlockReason(media, existingPlaystate, row.updated_at);
     if (playstateBlockReason) {
-      if (playstateBlocksStoredResumeProgress(existingPlaystate, existingProgress)) {
+      if (rewatchResumeBlocksStored(media, existingPlaystate, existingProgress)) {
         await deletePlaybackProgress(media).catch(() => null);
       }
       console.log("Live tracking resume skipped because playstate is authoritative", {

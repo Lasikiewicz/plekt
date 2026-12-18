@@ -23,18 +23,24 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
 Plekt sits between your media services.
 
-Each service can report a watched change or resume position, but Plekt keeps the local
-record that lets the rest of the stack agree. Discovery and local private actions use
-that same instance without becoming watched events. Personal Rating Sync and Plex Watchlist
-Sync are separate optional queues, with their own providers and recovery controls.
+Each service can report a watched change or resume position, but Plekt keeps the local record that lets
+the rest of the stack agree. Discovery and local private actions use that same instance without becoming
+watched events.
+
+Personal Rating Sync and Plex Watchlist Sync are separate optional queues, with their own providers and
+recovery controls.
 
 ## The canonical record
 
-When Plekt receives a valid event, it normalizes the title and identifiers, records the
-source, and updates local watch state.
+When Plekt receives a valid event, it normalizes the title and identifiers, records the source, and updates
+local watch state.
+
+### What a record holds
 
 A record can include:
 
@@ -45,11 +51,11 @@ A record can include:
 - resume progress and playback duration where available; and
 - the delivery history associated with the event.
 
-The local record gives the system a stable point of comparison when a library is rebuilt, a
-server is temporarily offline, or two services report the same event.
+The local record gives the system a stable point of comparison when a library is rebuilt, a server is
+temporarily offline, or two services report the same event.
 
-A title that is not yet present in a particular library can still be recorded and applied
-when the media is added later.
+A title that is not yet present in a particular library can still be recorded and applied when the media
+is added later.
 
 <ScreenshotFigure
   src="/assets/optimized/plembfin-hub.svg"
@@ -68,6 +74,8 @@ when the media is added later.
 
 The normal path for a watched or resume update is:
 
+<DocsSteps>
+
 1. Plex, Emby, Jellyfin, Trakt, Simkl, or a Plekt action produces an event.
 2. Plekt validates the payload and normalizes its identifiers.
 3. The event is written to local history and playstate.
@@ -75,20 +83,25 @@ The normal path for a watched or resume update is:
 5. Each delivery is queued with retry and duplicate protection.
 6. Sync Activity records a result for every destination considered.
 
-The result can be successful, skipped, partial, or failed.
+</DocsSteps>
 
-These states describe delivery, not just the local write.
-
-A successfully recorded event can therefore have one successful destination and one skipped
+The result can be successful, skipped, partial, or failed. These states describe delivery, not just the
+local write. A successfully recorded event can therefore have one successful destination and one skipped
 destination at the same time.
 
-Ratings and tiny progress updates do not count as completed watches. Completed playback and
-valid replays on a later day remain watch events. When a Jellyfin event is processed, Plekt
-keeps its native item ID available for the corresponding provider update.
+### What counts as a watch
 
-Personal ratings and Watchlist changes do not enter this watched-state event path. Rating sync
-uses a separate queue for Plex, Emby, Jellyfin, Trakt, and Simkl. Watchlist sync uses Plex's
-account-level Watchlist as its only provider and keeps the local movie/show list canonical.
+Ratings and tiny progress updates do not count as completed watches. Completed playback and valid replays
+on a later day remain watch events.
+
+When a Jellyfin event is processed, Plekt keeps its native item ID available for the corresponding provider
+update.
+
+### Ratings and Watchlist
+
+Personal ratings and Watchlist changes do not enter this watched-state event path. Rating sync uses a
+separate queue for Plex, Emby, Jellyfin, Trakt, and Simkl. Watchlist sync uses Plex's account-level Watchlist
+as its only provider and keeps the local movie/show list canonical.
 
 ## Watched state and resume progress
 
@@ -99,32 +112,32 @@ account-level Watchlist as its only provider and keeps the local movie/show list
   caption="Sync Tuning defines watched-state policy, playback thresholds, resume retention, and Up Next provider sync."
 />
 
-Watched state is not the same as a resume marker.
+Watched state is not the same as a resume marker. A stopped item can have a resume position without
+counting as watched.
 
-A stopped item can have a resume position without counting as watched.
+Clearing that position on a connected Plex, Emby or Jellyfin server is propagated to the other matched
+servers. See [Cross-platform resume](/docs/cross-platform-resume/) for the requirements and Plex's
+missed-notification fallback.
 
-Clearing that position on a connected Plex, Emby or Jellyfin server is propagated to the
-other matched servers. See [Cross-platform resume](/docs/cross-platform-resume/) for the
-requirements and Plex's missed-notification fallback.
+When playback passes the configured watched threshold (90% by default), Plekt records a completed watch and
+propagates it.
 
-When playback passes the configured watched threshold (90% by default), Plekt records a
-completed watch and propagates it.
+If a media server reports Mark Played without enough timing information to choose a trustworthy watch date,
+the **Require review** policy holds the event in [Manual Watch review](/docs/manual-watch-review/) instead.
+An explicit unwatched decision remains authoritative, so delayed provider flags cannot resurrect an item that
+was deliberately cleared.
 
-If a media server reports Mark Played without enough timing information to choose a trustworthy
-watch date, the **Require review** policy holds the event in [Manual Watch review](/docs/manual-watch-review/)
-instead. An explicit unwatched decision remains authoritative, so delayed provider flags cannot
-resurrect an item that was deliberately cleared.
+### Precedence rules
 
 The important precedence rules are:
 
 - a newer completed watch is not undone by an older resume marker;
-- an unwatched action can intentionally clear watched state, but it must be newer than the
-  state it replaces;
+- an unwatched action can intentionally clear watched state, but it must be newer than the state it replaces;
 - a resume marker needs the source's position and duration fields; and
 - a destination cannot receive a change until its item can be matched to the canonical record.
 
-This is why a player stopping near the end and a user explicitly marking an item watched are
-different operations, even when they happen close together.
+This is why a player stopping near the end and a user explicitly marking an item watched are different
+operations, even when they happen close together.
 
 ## Rewatches and duplicate protection
 
@@ -135,16 +148,19 @@ different operations, even when they happen close together.
   caption="History keeps genuine rewatches visible while collapsing duplicate delivery echoes."
 />
 
-Plekt keeps separate watch events so a real rewatch is not lost.
+Plekt keeps separate watch events so a real rewatch is not lost. Duplicate delivery of the same event is
+collapsed instead of creating noisy history rows.
 
-Duplicate delivery of the same event is collapsed instead of creating noisy history rows.
+Retrying a network request is therefore safe, while a new play at a later time remains visible in History
+and Stats.
 
-Retrying a network request is therefore safe, while a new play at a later time remains
-visible in History and Stats.
+<DocsCallout>
 
-When a Trakt write has a temporary failure, Plekt retries it. Before retrying a watched
-play, it checks Trakt history near that play's recorded time; if Trakt already accepted the
-first attempt, Plekt treats the destination as delivered instead of adding another play.
+When a Trakt write has a temporary failure, Plekt retries it. Before retrying a watched play, it checks Trakt
+history near that play's recorded time. If Trakt already accepted the first attempt, Plekt treats the
+destination as delivered instead of adding another play.
+
+</DocsCallout>
 
 ## Webhooks, polling, and scheduled work
 
@@ -155,29 +171,35 @@ first attempt, Plekt treats the destination as delivered instead of adding anoth
   caption="Each server card shows how its events arrive. An Emby or Jellyfin card has a Plugin & webhook section, while scheduled polling supplies reconciliation."
 />
 
+### How events arrive
+
 Plex can be observed through its built-in WebSocket notification channel and scheduled checks.
 
 Emby and Jellyfin use the Plekt plugin or a webhook sender, with scheduled polling as a backstop.
 
-The scheduler also handles active sessions, catch-up scans, metadata maintenance, and
-backups. Playback checks back up the event path every 5 minutes while idle and every 10
-seconds once playback is detected.
+### Scheduled work
 
-Each added user gets their own scheduled sync and queued-job processing, so one user's
-backlog does not hold up another's.
+The scheduler also handles active sessions, catch-up scans, metadata maintenance, and backups. Playback checks
+back up the event path every 5 minutes while idle and every 10 seconds once playback is detected.
+
+Each added user gets their own scheduled sync and queued-job processing, so one user's backlog does not hold up
+another's.
+
+### Webhooks versus polling
 
 Webhook delivery is fast but depends on the sender's URL and secret being correct.
 
 Polling is slower but can recover changes when a webhook was offline.
 
-For this reason, a healthy setup normally uses both the event path and the scheduled
-backstop.
+For this reason, a healthy setup normally uses both the event path and the scheduled backstop.
 
 ## Read Sync Activity
 
-Sync Activity is the operational view for the model.
+Sync Activity is the operational view for the model. Use it when you need to answer “what happened?” rather
+than just “is the app connected?”
 
-Use it when you need to answer “what happened?” rather than just “is the app connected?”
+### What a row shows
+
 Each row is grouped by movie or show and can show:
 
 - the media item and action;
@@ -187,35 +209,35 @@ Each row is grouped by movie or show and can show:
 - the reason a destination was skipped or failed; and
 - a retry or log action when one is available.
 
-Expand a group to load every resume checkpoint and target result inline. Select **Issues only**
-(and toggle back with **Show all activity**) to filter Sync Activity server-side across your
-activity history, use **Retry all failed** to retry across the full history as a background
-job, and use **Download all logs** to export the expanded group's events as one local text
-file.
+Expand a group to load every resume checkpoint and target result inline.
 
-A tracker write that needs review appears as a compact card with the title, the watch date,
-and a button that opens that tracker's history, such as **View Simkl watch history** or
-**View Trakt watch history**. Confirm the play there before choosing **Cancel update** (or use
-**Check watch status** and **Cancel selected updates** in grouped review). Historical Simkl
-baseline evidence is not kept as a persistent warning.
+Select **Issues only** (and toggle back with **Show all activity**) to filter Sync Activity server-side across
+your activity history. Use **Retry all failed** to retry across the full history as a background job. Use
+**Download all logs** to export the expanded group's events as one local text file.
+
+### Tracker reviews
+
+A tracker write that needs review appears as a compact card with the title, the watch date, and a button that
+opens that tracker's history, such as **View Simkl watch history** or **View Trakt watch history**.
+
+Confirm the play there before choosing **Cancel update**. Or use **Check watch status** and **Cancel selected
+updates** in grouped review. Historical Simkl baseline evidence is not kept as a persistent warning.
+
+### Reading results
 
 The [sidebar Sync indicator](/docs/navigation/#sidebar-status-and-actions) is a summary.
 
-Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) or
-[Settings → Logs](/docs/settings/logs/) for the detailed explanation.
+Use [Sync Activity](/docs/sync-tools/#read-an-activity-row) or [Settings → Logs](/docs/settings/logs/) for the
+detailed explanation.
 
-A `skipped` result usually means there was no matching item or the destination was not in
-scope.
+A `skipped` result usually means there was no matching item or the destination was not in scope. Check
+[Sync Activity](/docs/sync-tools/) for matching, repair, and scope details.
 
-Check [Sync Activity](/docs/sync-tools/) for matching, repair, and scope details.
-
-A `failed` result means the request or provider operation did not complete.
-
-Check [Settings → Connections](/docs/settings/connections/),
-[Settings → Metadata](/docs/settings/metadata/), and
+A `failed` result means the request or provider operation did not complete. Check
+[Settings → Connections](/docs/settings/connections/), [Settings → Metadata](/docs/settings/metadata/), and
 [Settings → Logs](/docs/settings/logs/) for the relevant connection, provider, and error.
 
-Quick links:
+### Quick links
 
 - [Sync Activity](/docs/sync-tools/)
 - [Settings → Sync](/docs/settings/sync/)
@@ -232,15 +254,14 @@ Quick links:
   caption="Sync Tuning makes watch dating, timing rules, and provider policies explicit."
 />
 
-- The server running Plekt must reach the media-server URLs. Browser reachability alone is
-  not enough.
-- Webhook URLs need the full secret token or an accepted authentication header.
-- A local Plekt backup protects Plekt's archive; it is not a replacement for each
-  media server's own database backup.
-- Disable Emby or Jellyfin Trakt plugins when Plekt is the Trakt bridge. Two writers can
-  reintroduce stale state or create loops.
-- Metadata and artwork failures should not erase the local watch archive; they affect
-  enrichment and presentation rather than the canonical event record.
+<DocsCallout tone="warning">
 
-[Start with installation and first-run setup](/docs/getting-started/) or [choose a daily app
-guide](/docs/guides/).
+- The server running Plekt must reach the media-server URLs. Browser reachability alone is not enough.
+- Webhook URLs need the full secret token or an accepted authentication header.
+- A local Plekt backup protects Plekt's archive; it is not a replacement for each media server's own database backup.
+- Disable Emby or Jellyfin Trakt plugins when Plekt is the Trakt bridge. Two writers can reintroduce stale state or create loops.
+- Metadata and artwork failures should not erase the local watch archive; they affect enrichment and presentation rather than the canonical event record.
+
+</DocsCallout>
+
+[Start with installation and first-run setup](/docs/getting-started/) or [choose a daily app guide](/docs/guides/).

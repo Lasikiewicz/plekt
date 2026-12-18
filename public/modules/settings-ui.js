@@ -3,7 +3,7 @@
 // Test / Cancel / Save footer. Consumers describe fields declaratively; secret
 // fields are never prefilled - a "Configured" placeholder stands in for the
 // stored credential (redacted-config semantics).
-import { escapeHtml, escapeAttribute, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.6.0.0.0";
+import { escapeHtml, escapeAttribute, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.6.0.0.1";
 
 const CONFIGURED_PLACEHOLDER = "Configured - enter a new key to replace it";
 
@@ -23,7 +23,7 @@ export function renderFieldRow(field, options = {}) {
   const helpText = field.help ? (field.helpIsHtml ? field.help : escapeHtml(field.help)) : "";
   const defaultText = field.defaultText ? escapeHtml(field.defaultText) : "";
   const help = helpText ? `<span class="settings-field-help">${helpText}</span>` : "";
-  const type = field.type || "text";
+  const type = field.type || (field.secret ? "password" : "text");
   const value = field.secret ? "" : (field.value ?? "");
   const optionalTag = field.optional ? ` <em class="settings-field-optional">- optional</em>` : "";
   const useAccordion = options.asAccordion || field.asAccordion;
@@ -172,25 +172,30 @@ export function openSettingsEditModal({
   enabledKey = "",
   helpHtml = "",
   optionalFieldsLabel = "",
+  optionalHelpHtml = "",
   hideSave = false,
 } = {}) {
   closeSettingsModals();
   const opener = document.activeElement;
 
-  // The account-connect leading action (e.g. "Connect Plex account") reads as
-  // a step in the form, not a footer action - it renders directly under the
-  // last always-visible field (after any manual username/password fields)
-  // rather than alongside Test/Cancel/Save.
+  // The account-connect leading action (e.g. "Connect Plex account" or
+  // "Connect Jellyfin") reads as a step in the form, not a footer action - it
+  // renders under the always-visible fields (Server URL for Jellyfin Quick
+  // Connect; username/password stay visible for Emby) rather than alongside
+  // Test/Cancel/Save.
   const leadingActionHtml = leadingAction
     ? `<div class="settings-modal-leading-action-row"><button class="button-primary settings-modal-leading-action" type="button">${escapeHtml(leadingAction.label || "Continue")}</button></div>`
     : "";
   const nonOptionalFields = fields.filter((field) => !field.optionalGroup);
   const nonOptionalFieldsHtml = nonOptionalFields.map(renderFieldRow).join("") + leadingActionHtml;
+  const optionalFieldsBody = fields.filter((field) => field.optionalGroup).map(renderFieldRow).join("");
+  // Keep optional how-to on the right Setup Guide panel; the accordion only holds fields.
+  const showHelpPanel = Boolean(helpHtml || optionalHelpHtml);
 
   const overlay = document.createElement("div");
   overlay.className = "edit-dialog-overlay settings-modal-overlay";
   overlay.innerHTML = `
-    <div class="edit-dialog settings-modal${helpHtml ? " settings-modal--with-help" : ""}" role="dialog" aria-modal="true" aria-label="${escapeAttribute(title)}">
+    <div class="edit-dialog settings-modal${showHelpPanel ? " settings-modal--with-help" : ""}" role="dialog" aria-modal="true" aria-label="${escapeAttribute(title)}">
       <header class="settings-modal-head">
         <h3>${escapeHtml(title)}</h3>
         <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
@@ -200,16 +205,16 @@ export function openSettingsEditModal({
           ${nonOptionalFieldsHtml}
           ${optionalFieldsLabel ? `<details class="sync-tool-details settings-modal-optional-fields">
             <summary class="accordion-header"><div class="sync-tool-summary-title"><svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><b>${escapeHtml(optionalFieldsLabel)}</b></div></summary>
-            <div class="settings-modal-optional-fields-body">${fields.filter((field) => field.optionalGroup).map(renderFieldRow).join("")}</div>
-          </details>` : fields.filter((field) => field.optionalGroup).map(renderFieldRow).join("")}
+            <div class="settings-modal-optional-fields-body">${optionalFieldsBody}</div>
+          </details>` : optionalFieldsBody}
         </div>
-        ${helpHtml ? `
+        ${showHelpPanel ? `
           <aside class="settings-modal-help">
             <div class="section-heading" style="margin-bottom: var(--space-2);">
               <p>Setup Guide</p>
               <span>Configuration Help</span>
             </div>
-            <div class="settings-help-body">${helpHtml}</div>
+            <div class="settings-help-body">${helpHtml || optionalHelpHtml}</div>
           </aside>
         ` : ""}
       </div>
@@ -231,6 +236,16 @@ export function openSettingsEditModal({
   const testButton = overlay.querySelector(".settings-modal-test");
   const deleteButton = overlay.querySelector(".settings-modal-delete");
   const leadingButton = overlay.querySelector(".settings-modal-leading-action");
+  const helpBody = overlay.querySelector(".settings-help-body");
+  const optionalDetails = overlay.querySelector("details.settings-modal-optional-fields");
+  const syncOptionalHelp = () => {
+    if (!helpBody || !optionalHelpHtml) return;
+    helpBody.innerHTML = optionalDetails?.open ? optionalHelpHtml : (helpHtml || optionalHelpHtml);
+  };
+  if (optionalDetails && optionalHelpHtml) {
+    optionalDetails.addEventListener("toggle", syncOptionalHelp);
+    syncOptionalHelp();
+  }
 
   const onKeydown = (event) => trapDialogKey(event, overlay, close);
   function close() {
@@ -365,6 +380,9 @@ export function renderInlineServicePanel(container, {
   leadingAction,
   enabledKey = "",
   optionalFieldsLabel = "",
+  // Trusted HTML from SERVICE_DEFS.help(); sits beside the fields so setup and
+  // Settings both explain how to obtain a key without stacking height.
+  helpHtml = "",
   // Footer checkboxes that are not part of this service's own config payload,
   // e.g. the Plex watchlist toggle, which writes to a different config section.
   // They deliberately avoid `data-modal-field` so they are neither collected
@@ -385,23 +403,30 @@ export function renderInlineServicePanel(container, {
     : "";
   const nonOptionalFields = fields.filter((field) => !field.optionalGroup && field !== enabledField);
   const nonOptionalFieldsHtml = renderInlineFields(nonOptionalFields) + leadingActionHtml;
-
-  container.innerHTML = `
+  const fieldsHtml = `
     <div class="settings-modal-fields">
       ${nonOptionalFieldsHtml}
       ${optionalFieldsLabel ? `<details class="sync-tool-details settings-modal-optional-fields">
         <summary class="accordion-header"><div class="sync-tool-summary-title"><svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg><b>${escapeHtml(optionalFieldsLabel)}</b></div></summary>
         <div class="settings-modal-optional-fields-body">${renderInlineFields(fields.filter((field) => field.optionalGroup))}</div>
       </details>` : renderInlineFields(fields.filter((field) => field.optionalGroup))}
+    </div>`;
+
+  container.innerHTML = `
+    <div class="settings-inline-panel${helpHtml ? " settings-inline-panel--with-help" : ""}">
+      ${fieldsHtml}
+      ${helpHtml ? `<div class="settings-inline-help">${helpHtml}</div>` : ""}
     </div>
-    <p class="settings-modal-status message" role="status" aria-live="polite" data-tone="muted"></p>
     <div class="settings-inline-footer">
       ${enabledToggleHtml}
       ${extraToggles.map((toggle, index) => `<label class="checkbox-label settings-inline-enabled"><input type="checkbox" data-inline-extra-toggle="${index}" ${toggle.checked ? "checked" : ""} /> ${escapeHtml(toggle.label)}</label>`).join("")}
-      <div class="settings-inline-buttons">
-        ${onDelete ? `<button class="button-danger settings-inline-delete" type="button">${escapeHtml(deleteLabel)}</button>` : ""}
-        ${onTest ? `<button class="button-ghost settings-inline-test" type="button">${escapeHtml(testLabel)}</button>` : ""}
-        <button class="button-primary settings-inline-save" type="button">${escapeHtml(saveLabel)}</button>
+      <div class="settings-inline-actions">
+        <p class="settings-modal-status message" role="status" aria-live="polite" data-tone="muted"></p>
+        <div class="settings-inline-buttons">
+          ${onDelete ? `<button class="button-danger settings-inline-delete" type="button">${escapeHtml(deleteLabel)}</button>` : ""}
+          ${onTest ? `<button class="button-ghost settings-inline-test" type="button">${escapeHtml(testLabel)}</button>` : ""}
+          <button class="button-primary settings-inline-save" type="button">${escapeHtml(saveLabel)}</button>
+        </div>
       </div>
     </div>
   `;
@@ -464,7 +489,10 @@ export function renderInlineServicePanel(container, {
     setBusy(true);
     setStatus("Saving...", "muted");
     try {
-      await onSave(collectValues(dialog), ui);
+      // The panel stays mounted (the setup wizard never re-renders it), so it
+      // has to report success itself unless onSave wrote its own status.
+      const result = await onSave(collectValues(dialog), ui);
+      if (result !== false && statusEl.textContent === "Saving...") setStatus("✔ Saved.", "success");
     } catch (error) {
       setStatus(error?.message || "Save failed.", "error");
     } finally {

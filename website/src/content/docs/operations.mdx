@@ -30,11 +30,13 @@ screenshots:
 ---
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
+import DocsCallout from "../../components/DocsCallout.astro";
+import DocsSteps from "../../components/DocsSteps.astro";
 
 Plekt is designed to run on hardware you control.
 
-Treat the local data volume, admin credentials, provider tokens, and webhook secret as
-valuable operational data.
+Treat the local data volume, admin credentials, provider tokens, and webhook secret as valuable
+operational data.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-home-dark.png"
@@ -58,15 +60,16 @@ Plekt supports two local backup families:
 
 Each has its own schedule, retention, and **Back Up Now** action.
 
+### Remote destinations
+
 Remote backups can mirror either type on its own schedule to **Dropbox**, **Backblaze B2**,
 **S3-Compatible** storage, **WebDAV**, or an **External / Mounted Folder**, with per-destination
 retention overrides and streaming uploads. See [Settings → Backup](/docs/settings/backup/) and
 the [Privacy Policy](/privacy/).
 
-Watch-history snapshots that Plekt takes as a safety net before an import or sync are kept for
-at least seven days, even when the retention count would otherwise remove them. One backup file
-that is locked or cannot be removed no longer stops the rest of the old backups from being
-cleaned up.
+Watch-history snapshots that Plekt takes as a safety net before an import or sync are kept for at
+least seven days, even when the retention count would otherwise remove them. One backup file that is
+locked or cannot be removed no longer stops the rest of the old backups from being cleaned up.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-backup-local-dark.png"
@@ -76,34 +79,46 @@ cleaned up.
 />
 
 <ScreenshotFigure
-    darkSrc="/assets/app-captures/settings-backup-remote-dark.png"
-    lightSrc="/assets/app-captures/settings-backup-remote-light.png"
+  darkSrc="/assets/app-captures/settings-backup-remote-dark.png"
+  lightSrc="/assets/app-captures/settings-backup-remote-light.png"
   alt="Plekt Remote backups settings showing the What to include card, schedule and encryption, and configured remote destinations"
   caption="Remote backups sends the selected backup family to any enabled destination, including Dropbox, Backblaze B2, S3-compatible storage, WebDAV, or an external folder."
 />
 
+### Scheduled encrypted backups
+
 For scheduled encrypted backups, provide a passphrase of at least 12 characters and enable
-**Remember passphrase for scheduled backups** (local) or **Remember passphrase for scheduled
-remote backups** (remote).
+**Remember passphrase for scheduled backups** (local) or **Remember passphrase for scheduled remote
+backups** (remote).
 
-A scheduled job cannot stop to ask a human for a passphrase.
+A scheduled job cannot stop to ask a human for a passphrase. Store the passphrase separately from the
+backup file.
 
-Store the passphrase separately from the backup file.
+### What the backups include
 
-Full Plekt backup/export includes the canonical Watchlist and its non-secret Plex sync
-state. Restoring it invalidates remote observations and requires another safe-union snapshot
-before delivery resumes. Watch-history backups also include **Ratings**, **Watchlist**,
-**Playlists**, and **Up Next choices** by default (configurable via **Settings → Backup → What
-to include**), while excluding instance settings, credentials, and server connections. Restoring
-those sections replaces Plekt's local copies without pushing them out: restored playlists
-return unlinked, and a restored watchlist waits for **Publish restored watchlist**.
+Full Plekt backup/export includes the canonical Watchlist and its non-secret Plex sync state. Restoring
+it invalidates remote observations and requires another safe-union snapshot before delivery resumes.
 
+Watch-history backups also include **Ratings**, **Watchlist**, **Playlists**, and **Up Next choices** by
+default (configurable via **Settings → Backup → What to include**), while excluding instance settings,
+credentials, and server connections.
 
-The Watch History backup status reports running or failed restores. Automated sync waits
-while a restore is active; Plekt automatically recovers stale operation locks after an
-interruption so playback tracking and history updates can resume. Review the reported error
-before retrying, and use **Clear Status** only when no restore is still running.
+Restoring those sections replaces Plekt's local copies without pushing them out. Restored playlists return
+unlinked, and a restored watchlist waits for **Publish restored watchlist**.
+
+### Restore status
+
+The Watch History backup status reports running or failed restores. Automated sync waits while a restore is
+active. Plekt automatically recovers stale operation locks after an interruption, so playback tracking and
+history updates can resume.
+
 Manual watched-status edits remain available. See [Restore](/docs/settings/restore/).
+
+<DocsCallout tone="if-wrong">
+
+Review the reported error before retrying, and use **Clear Status** only when no restore is still running.
+
+</DocsCallout>
 
 ## Restore safely
 
@@ -116,26 +131,39 @@ Manual watched-status edits remain available. See [Restore](/docs/settings/resto
 
 Before restoring:
 
+<DocsSteps>
+
 1. Check whether the file is a watch-history backup or a full encrypted backup.
 2. Make a fresh backup of the current instance.
 3. Choose **Merge** or **Replace** deliberately.
 4. Review the preview and confirm the scope.
 5. Keep the original backup file until the result has been verified.
-6. Open [Sync Activity](/docs/concepts/#read-sync-activity) and check a few known titles on
-   each connected server.
+6. Open [Sync Activity](/docs/concepts/#read-sync-activity) and check a few known titles on each connected server.
+
+</DocsSteps>
 
 A restore changes local state and may queue follow-up sync work.
 
-Restoring a full Plekt backup saves a recovery copy of your current database first, and only
-the install administrator can restore or upload a backup (uploads are limited to 4 GB). See
-[Restore](/docs/settings/restore/).
-Media-server and tracker connections stay as configured on the destination; reconnect any
-services missing there before resuming sync.
+### Full Plekt restores
+
+Restoring a full Plekt backup saves a recovery copy of your current database first. Only the install
+administrator can restore or upload a backup (uploads are limited to 4 GB). See [Restore](/docs/settings/restore/).
+
+Media-server and tracker connections stay as configured on the destination. Reconnect any services missing
+there before resuming sync.
+
+<DocsCallout tone="warning">
+
+If a bulk operation produced unexpected unwatches, stop making further changes and identify the last good
+backup first.
+
+</DocsCallout>
+
+<DocsCallout>
 
 If a server was offline, let it reconnect before deciding that the archive is wrong.
 
-If a bulk operation produced unexpected unwatches, stop making further changes and identify
-the last good backup first.
+</DocsCallout>
 
 ## Import history
 
@@ -146,22 +174,29 @@ the last good backup first.
   caption="Trakt history imports start from the Trakt connection card."
 />
 
-Trakt exports can be uploaded from [Settings → Connections](/docs/settings/connections/).
-Simkl's first connection offers a reviewable import; see [Simkl](/docs/simkl/).
+### Trakt and Simkl
+
+Trakt exports can be uploaded from [Settings → Connections](/docs/settings/connections/). Simkl's first
+connection offers a reviewable import; see [Simkl](/docs/simkl/).
 
 Live Trakt sync can then remain connected for ongoing changes.
 
-The Plex history export script is useful when bootstrapping a fresh deployment or recovering
-years of history.
+### Plex history export
+
+The Plex history export script is useful when bootstrapping a fresh deployment or recovering years of history.
 
 Run a dry run before a write pass.
 
-For a newly connected or rebuilt library, use import followed by a deliberate full sync when
-you want the current Plekt archive replayed to that server.
+### Full sync after an import
 
-Do not use a full sync as the first response to an unexplained mismatch.
+For a newly connected or rebuilt library, use import followed by a deliberate full sync when you want the
+current Plekt archive replayed to that server.
 
-Inspect the destination result first.
+<DocsCallout tone="warning">
+
+Do not use a full sync as the first response to an unexplained mismatch. Inspect the destination result first.
+
+</DocsCallout>
 
 ## Routine maintenance
 
@@ -174,15 +209,26 @@ Once a week or after an upgrade:
 - check provider keys and rate-limit errors if artwork is missing; and
 - keep one known-good restore point before changing release channels.
 
-Plekt also tidies its own disk use. Diagnostic and rotated access log files are gzip-compressed
-and kept for 14 days, artwork files that no record refers to any more are removed daily, cached
-artwork is optimized to WebP, large JSON payloads in local SQLite databases and shared metadata
-caches are compressed, and the database's write-ahead log file is trimmed so it stops growing
-without limit. When an upgrade runs one-time database compaction, Plekt shows an **Upgrading
-Plekt** screen with live progress and opens automatically when finished; keep a pre-upgrade
-backup if you may need to roll back. You can inspect disk usage gauges or run compaction,
-artwork optimization, and legacy backup recompression anytime under
-[Settings → General → Storage and cache](/docs/settings/general/#storage-and-cache).
+### Automatic disk tidying
+
+Plekt also tidies its own disk use. Diagnostic and rotated access log files are gzip-compressed and kept for
+14 days. Artwork files that no record refers to any more are removed daily. Cached artwork is optimized to WebP.
+Large JSON payloads in local SQLite databases and shared metadata caches are compressed. The database's
+write-ahead log file is trimmed so it stops growing without limit.
+
+You can inspect disk usage gauges or run compaction, artwork optimization, and legacy backup recompression any
+time under [Settings → General → Storage and cache](/docs/settings/general/#storage-and-cache).
+
+### Upgrade compaction
+
+When an upgrade runs one-time database compaction, Plekt shows an **Upgrading Plekt** screen with live progress.
+It opens automatically when finished.
+
+<DocsCallout>
+
+Keep a pre-upgrade backup if you may need to roll back.
+
+</DocsCallout>
 
 ## Security basics
 
@@ -197,23 +243,28 @@ artwork optimization, and legacy backup recompression anytime under
 - Keep `data/` on persistent storage with permissions appropriate to the host.
 - Put remotely reachable instances behind HTTPS or a VPN/reverse proxy.
 - Set `COOKIE_SECURE=true` when serving through HTTPS.
-- Treat API keys, webhook secrets, Trakt tokens, and the optional credential-vault key as
-  secrets. Rotate them when exposure is suspected.
+- Treat API keys, webhook secrets, Trakt tokens, and the optional credential-vault key as secrets. Rotate them
+  when exposure is suspected.
 - Keep the webhook URL private because the token may be in its query string.
 - Remove private-list titles and runtime/build details before sharing screenshots or logs.
 
-Plekt applies password hashing, signed sessions, rate limits, security headers, and
-authenticated routes. Standard browser sessions last 7 days; ticking **Remember me for 90 days**
-on the sign-in screen extends the session to 90 days while keeping sign-out revocation and
-user-switching expiry intact. Logging out ends that session for good, even after a restart.
-Saved backup passphrases and remote destination secrets are encrypted at rest. Changes sent
-from another website or an untrusted origin are rejected, while Plekt's own pages and
-server-to-server callers such as webhooks keep working. Redirects to another site do not carry
-your tokens, API keys, or request bodies with them.
+### Sessions and requests
 
-These controls reduce risk.
+Plekt applies password hashing, signed sessions, rate limits, security headers, and authenticated routes.
 
-They do not replace host, network, or media-server security.
+Standard browser sessions last 7 days. Ticking **Remember me for 90 days** on the sign-in screen extends the
+session to 90 days, while keeping sign-out revocation and user-switching expiry intact. Logging out ends that
+session for good, even after a restart.
+
+Saved backup passphrases and remote destination secrets are encrypted at rest. Changes sent from another website
+or an untrusted origin are rejected, while Plekt's own pages and server-to-server callers such as webhooks keep
+working. Redirects to another site do not carry your tokens, API keys, or request bodies with them.
+
+<DocsCallout>
+
+These controls reduce risk. They do not replace host, network, or media-server security.
+
+</DocsCallout>
 
 ## Updates and release channels
 
@@ -226,10 +277,13 @@ They do not replace host, network, or media-server security.
 
 The recommended Docker tag is `latest`, which follows tested releases on `main`.
 
-`alpha` is for early testers, and `develop` is the least-tested rolling channel for
-contributors.
+`alpha` is for early testers, and `develop` is the least-tested rolling channel for contributors.
+
+<DocsCallout tone="warning">
 
 Back up before changing release channels or upgrading the container.
+
+</DocsCallout>
 
 After an update, check the app version in [Settings → About](/docs/settings/about/), open the dashboard, and
 review Sync Activity for unexpected failures.
@@ -238,8 +292,7 @@ review Sync Activity for unexpected failures.
 
 Plekt is installable as a Progressive Web App on supported desktop and mobile browsers.
 
-The browser is a client to your self-hosted instance.
-
-The scheduler and provider requests still run on the Plekt host.
+The browser is a client to your self-hosted instance. The scheduler and provider requests still run on the
+Plekt host.
 
 [Review the Settings groups](/docs/settings/) or [start with troubleshooting](/docs/troubleshooting/).

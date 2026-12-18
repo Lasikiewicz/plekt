@@ -1,8 +1,8 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, platformName, formatDate, formatNumber } from "./utils.js?v=2.6.0.0.0";
-import { categorizeIssues } from "./sync.js?v=2.6.0.0.0";
-import { openFixMatchDialog } from "./edit-dialogs.js?v=2.6.0.0.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, platformName, formatDate, formatNumber } from "./utils.js?v=2.6.0.0.1";
+import { categorizeIssues } from "./sync.js?v=2.6.0.0.1";
+import { openFixMatchDialog } from "./edit-dialogs.js?v=2.6.0.0.1";
 
 let _setMessage = () => {};
 let _showConfirmModal = () => {};
@@ -331,14 +331,14 @@ export async function runSystemIntegrityCheck() {
 
   container.innerHTML = results.map((res) => {
     let statusLabel = "Skipped";
-    let pillStyle = "border-color: var(--line); background: var(--panel-3); color: var(--muted);";
+    let pillStyle = "color: var(--muted);";
     let fixInstruction = "";
     let settingsPath = "";
 
-    if (res.status === "success") { statusLabel = "Online"; pillStyle = "border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); color: var(--green);"; }
-    else if (res.status === "error") { statusLabel = "Failed"; pillStyle = "border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.12); color: var(--red);"; }
-    else if (res.status === "skipped") { statusLabel = "Not Configured"; pillStyle = "border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.12); color: var(--yellow);"; }
-    else if (res.status === "warning") { statusLabel = "Warnings Detected"; pillStyle = "border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); color: var(--yellow);"; }
+    if (res.status === "success") { statusLabel = "Online"; pillStyle = "color: var(--green);"; }
+    else if (res.status === "error") { statusLabel = "Failed"; pillStyle = "color: var(--red);"; }
+    else if (res.status === "skipped") { statusLabel = "Not Configured"; pillStyle = "color: var(--yellow);"; }
+    else if (res.status === "warning") { statusLabel = "Warnings Detected"; pillStyle = "color: var(--yellow);"; }
 
     if (res.status !== "success") {
       if (res.name === "Scheduled Cron Job") { fixInstruction = "Fix: The background sync worker runs in-process every minute. If it hasn't fired, confirm the server is running and check the server logs for errors. You can also trigger it manually via /api/cron-sync."; settingsPath = "/settings/sync"; }
@@ -361,7 +361,7 @@ export async function runSystemIntegrityCheck() {
           ${fixInstruction ? `<span style="font-size: 0.8rem; color: var(--text); margin-top: 2px;">${escapeHtml(fixInstruction)}</span>` : ""}
           ${settingsPath ? `<button type="button" data-settings-path="${escapeAttribute(settingsPath)}" class="button-ghost sync-action-btn sync-tool-button" style="width: fit-content; margin-top: 4px;">Open settings</button>` : ""}
         </div>
-        <span class="target-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; border: 1px solid; border-radius: 999px; white-space: nowrap; ${pillStyle}">${statusLabel}</span>
+        <span class="plain-status" style="font-size: 0.72rem; font-weight: 800; text-transform: uppercase; white-space: nowrap; ${pillStyle}">${statusLabel}</span>
       </div>
     `;
   }).join("");

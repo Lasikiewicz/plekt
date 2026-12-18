@@ -1,6 +1,6 @@
-import { buildAuthHeaders, signOutAdmin } from "./auth.js?v=2.6.0.0.0";
-import { state } from "./state.js?v=2.6.0.0.0";
-import { formatNumber } from "./utils.js?v=2.6.0.0.0";
+import { buildAuthHeaders, signOutAdmin } from "./auth.js?v=2.6.0.0.1";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { formatNumber } from "./utils.js?v=2.6.0.0.1";
 
 // ── Wipe data ────────────────────────────────────────────────────────────
 // Deliberately separate from tools-maintenance.js (repairs/backfills), which
@@ -20,6 +20,12 @@ let _clearDerivedUiCaches = () => {};
 let _loadHistory = async () => {};
 let _loadActiveSessions = async () => {};
 let _loadStats = async () => {};
+// Rewatch revision from the latest preview, echoed back so the server can
+// refuse (409) a wipe whose rewatch state changed after it was shown.
+const rewatchRevisions = {};
+// Decision 10: shown only when a rewatch is active or a restore is unresolved.
+const rewatchWarned = {};
+const REWATCH_WIPE_WARNING = "A rewatch is active. Stop it first if you want media apps restored. This wipe only clears Plekt data and sends nothing to your media servers or trackers.";
 
 export function initWipeDataTools(callbacks = {}) {
   if (callbacks.setMessage) _setMessage = callbacks.setMessage;
@@ -119,6 +125,21 @@ function summarizeCounts(scope, tables, total) {
   return parts.length ? `${parts.join(", ")}.` : "Nothing to delete - every table in this scope is already empty.";
 }
 
+// Adds or removes the Decision 10 warning beside a scope's row-count line.
+function setRewatchWarningNode(countsEl, show) {
+  const id = `${countsEl.id || "wipe"}-rewatch-warning`;
+  let note = el(id);
+  if (!show) { note?.remove(); return; }
+  if (!note) {
+    note = document.createElement("p");
+    note.id = id;
+    note.className = "sync-preview-warning wipe-rewatch-warning";
+    note.setAttribute("role", "note");
+    countsEl.insertAdjacentElement("afterend", note);
+  }
+  note.textContent = REWATCH_WIPE_WARNING;
+}
+
 export async function loadWipeDataPreview() {
   for (const def of Object.values(SCOPES)) {
     const el = def.countsEl();
@@ -127,9 +148,12 @@ export async function loadWipeDataPreview() {
   try {
     const scopes = await fetchPreview();
     for (const entry of scopes) {
+      rewatchRevisions[entry.scope] = entry.rewatch?.revision || "";
+      rewatchWarned[entry.scope] = Boolean(entry.rewatch && (entry.rewatch.activeRuns > 0 || entry.rewatch.unresolvedTargets > 0));
       const def = SCOPES[entry.scope];
       const el = def?.countsEl();
       if (el) el.textContent = summarizeCounts(entry.scope, entry.tables, entry.total);
+      if (el) setRewatchWarningNode(el, rewatchWarned[entry.scope]);
       const button = def?.buttonEl();
       if (button) button.disabled = false;
     }
@@ -150,9 +174,10 @@ export async function runWipeData(scope) {
   if (!button || button.disabled) return;
 
   const isFactory = scope === "factory";
+  const rewatchNote = rewatchWarned[scope] ? `\n\n${REWATCH_WIPE_WARNING}` : "";
   const firstBody = isFactory
-    ? "⚠️ This resets Plekt to a brand-new install: every table, all settings, media server and Trakt connections, cached artwork, and the admin login.\n\nYou will be signed out and taken to first-run setup. Only a full Plekt backup can bring this back.\n\nContinue?"
-    : `⚠️ This permanently deletes ${def.label.toLowerCase()} from the local database.\n\nBack it up first if you might want it back - this cannot be undone.\n\nContinue?`;
+    ? `⚠️ This resets Plekt to a brand-new install: every table, all settings, media server and Trakt connections, cached artwork, and the admin login.\n\nYou will be signed out and taken to first-run setup. Only a full Plekt backup can bring this back.${rewatchNote}\n\nContinue?`
+    : `⚠️ This permanently deletes ${def.label.toLowerCase()} from the local database.\n\nBack it up first if you might want it back - this cannot be undone.${rewatchNote}\n\nContinue?`;
   const firstApproved = await _openConfirmDialog({
     title: `Wipe ${def.label}?`,
     body: firstBody,
@@ -162,8 +187,8 @@ export async function runWipeData(scope) {
   if (!firstApproved) return;
 
   const secondBody = isFactory
-    ? "This is the last confirmation. There is no undo, and no way back without a full Plekt backup made beforehand.\n\nReset Plekt now?"
-    : `This is the last confirmation. Wiping ${def.label} cannot be undone and there is no recovery once it runs.\n\nDelete it now?`;
+    ? `This is the last confirmation. There is no undo, and no way back without a full Plekt backup made beforehand.${rewatchNote}\n\nReset Plekt now?`
+    : `This is the last confirmation. Wiping ${def.label} cannot be undone and there is no recovery once it runs.${rewatchNote}\n\nDelete it now?`;
   const secondApproved = await _openConfirmDialog({
     title: "Are you absolutely sure?",
     body: secondBody,
@@ -180,9 +205,17 @@ export async function runWipeData(scope) {
     const response = await fetch("/api/wipe-data", {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ scope, confirm: "DELETE" }),
+      body: JSON.stringify({ scope, confirm: "DELETE", rewatchRevision: rewatchRevisions[scope] || "" }),
     });
     const body = await response.json().catch(() => ({}));
+    if (response.status === 409 && body.preview) {
+      // The rewatch state changed after this preview. Nothing was deleted;
+      // the user must review the refreshed preview and confirm again.
+      await loadWipeDataPreview();
+      setStatusPill(status, "Changed", "warning");
+      _setMessage("The rewatch state changed after this preview, so nothing was deleted. Review the updated preview and confirm again.", "warning");
+      return;
+    }
     if (!response.ok) throw new Error(body.error || `Wipe failed with ${response.status}`);
 
     const total = Number(body.total || 0);

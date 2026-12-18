@@ -1,3 +1,4 @@
+import { UNKNOWN_WATCH_DATE_CHOICES, normalizeUnknownWatchDate } from "../utils/unknownWatchDate.js";
 import { requireAdmin } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
@@ -11,20 +12,41 @@ import {
   trackerImportState,
 } from "../utils/onboardingStore.js";
 import { countTrackerItemStates, getTrackerConnection } from "../utils/trackerConnectionRepo.js";
-import { countWatchHistoryRows, countWatchHistoryRowsBySource } from "../utils/dataRepo.js";
+import { countWatchHistoryRows } from "../utils/dataRepo.js";
 import { loadMediaConfig, publicMediaConfig, activeSyncOperation, loadRuntimeState } from "../utils/configStore.js";
 import { getConnectionConfig } from "../utils/connectionConfig.js";
 import { getMediaConnectionById, listMediaConnections } from "../utils/mediaConnectionRepo.js";
 import { tvdbBuiltInAvailable } from "../utils/tvdbGateway.js";
 import { fanartBuiltInAvailable } from "../utils/fanartGateway.js";
 import { startServerImport, cancelServerImport, startTrackerImport, cancelTrackerImport } from "../utils/onboardingImportCoordinator.js";
+import { startSiloSetupImport, cancelSiloSetupImport } from "../utils/siloSetupImport.js";
 import { getTrackerAdapter, trackerProviderIds } from "../utils/trackers/registry.js";
 import { migrationReview } from "../utils/migrationReview.js";
 import { armInitialSync } from '../utils/initialOutwardSync.js';
-import { assertInitialImportsOpen, readInitialSyncHeader, patchInitialSync } from '../utils/initialSyncStore.js';
+import { assertInitialImportsOpen, readInitialSyncHeader, patchInitialSync, setupImportsSettled } from '../utils/initialSyncStore.js';
+import { listPendingManualWatchReviews } from "../utils/manualWatchReview.js";
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const CONNECTION_PROVIDERS = [...MEDIA_SERVERS, "silo"];
+
+function pendingManualWatchReviewsByConnection(connections = []) {
+  // Seed every media-server connection at 0 so a cleared queue is an explicit
+  // zero (Needs review can dismiss) rather than a missing key.
+  const counts = {};
+  for (const connection of Array.isArray(connections) ? connections : []) {
+    const connectionId = String(connection?.connectionId || "").trim();
+    const provider = String(connection?.provider || "").trim().toLowerCase();
+    if (!connectionId || connectionId.startsWith("legacy:")) continue;
+    if (!MEDIA_SERVERS.includes(provider)) continue;
+    counts[connectionId] = 0;
+  }
+  for (const review of listPendingManualWatchReviews()) {
+    const connectionId = String(review.connection_id || "").trim();
+    if (!connectionId) continue;
+    counts[connectionId] = (counts[connectionId] || 0) + 1;
+  }
+  return counts;
+}
 
 function serverSummary(provider, config) {
   const section = config[provider] || {};
@@ -125,6 +147,15 @@ function connectionSummaries(config = {}) {
   return connections;
 }
 
+// Once the compare is done, the apply loop reports done of total. A run a
+// restart interrupted can still read "running"; it is not this import's
+// progress (its old start time made the estimate say hours).
+export function trackerImportProgress(importState, fullSync) {
+  if (fullSync?.status !== "running" || fullSync.phase !== "import" || !(Number(fullSync.total) > 0)) return null;
+  if (importState?.startedAt && !(Number(fullSync.startedAt) >= Number(importState.startedAt))) return null;
+  return { done: Number(fullSync.done) || 0, total: Number(fullSync.total), startedAt: Number(fullSync.startedAt) || null };
+}
+
 export async function handleSetupStatus(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
@@ -148,34 +179,26 @@ export async function handleSetupStatus(req, res) {
     hasBackup: false,
   });
 
-  // A background import's itemCount is otherwise only as fresh as its last
+  // A tracker import's itemCount is otherwise only as fresh as its last
   // in-process update - which for Trakt's reconcile pass can be long between
-  // writes (see onboardingImportCoordinator.js), and even the per-item media-
-  // server counter is an in-memory value a process restart would lose.
-  // Report what's actually on file for anything still "importing" instead,
-  // so the UI shows real, moving progress rather than a stale number.
-  const serverImportStates = state.backgroundImports.servers || {};
-  const liveServers = Object.fromEntries(
-    Object.entries(serverImportStates).map(([provider, importState]) => [
-      provider,
-      importState?.status === "importing" && MEDIA_SERVERS.includes(provider)
-        ? { ...importState, itemCount: countWatchHistoryRowsBySource(provider) }
-        : importState,
-    ]),
-  );
+  // writes (see onboardingImportCoordinator.js). Report what's actually on file
+  // for anything still "importing", so the UI shows real, moving progress.
+  // Media-server pulls report their own per-title counts as they go.
   const backgroundImports = {
     ...state.backgroundImports,
-    servers: liveServers,
     trackers: Object.fromEntries(trackers.map(({ provider }) => {
       const importState = trackerImportState(state, provider);
-      return [provider, importState.status === "importing"
-        ? { ...importState, itemCount: countTrackerItemStates(provider) }
-        : importState];
+      if (importState.status !== "importing") return [provider, importState];
+      const progress = trackerImportProgress(importState, getTrackerConnection(provider)?.fullSync);
+      return [provider, { ...importState, itemCount: countTrackerItemStates(provider), progress }];
     })),
   };
 
+  // Account connections keep their credentials in the vault, so the review needs
+  // the resolved config: the same one Continue checks its revision against.
+  const reviewing = state.initialSyncEligible && state.runState === "in_progress";
   return sendJson(res, {
-    migrationReview: state.initialSyncEligible && state.runState === "in_progress" ? migrationReview(fullConfig) : null,
+    migrationReview: reviewing ? migrationReview(await loadMediaConfig()) : null,
     onboarding: {
       initialSyncEligible: state.initialSyncEligible && state.runState === "in_progress",
       version: state.version,
@@ -187,6 +210,7 @@ export async function handleSetupStatus(req, res) {
       completedAt: state.completedAt,
       acknowledgements: state.acknowledgements,
       backgroundImports,
+      pendingManualWatchReviewsByConnection: pendingManualWatchReviewsByConnection(connections),
       pushSync: state.pushSync,
       checklistDismissedAt: state.checklistDismissedAt,
       ctaDismissedAt: state.ctaDismissedAt,
@@ -206,6 +230,7 @@ export async function handleSetupStatus(req, res) {
       plexHistoricalWatchedSync: config.tuning?.plexHistoricalWatchedSync?.value !== false,
       fastLocalPacing: config.pacing?.profile === "fast",
       upNextSync: config.upNextSync?.enabled !== false,
+      unknownWatchDate: normalizeUnknownWatchDate(state.acknowledgements?.unknownWatchDate),
     },
     watchHistoryCount,
     pushSyncAvailable: watchHistoryCount > 0 && (servers.some((s) => s.tested) || connections.some((c) => c.tested)),
@@ -226,6 +251,8 @@ export async function handleSetupStep(req, res) {
     // "not_started" through the wizard. Continue must still advance there;
     // armInitialSync() arms nothing for a run that is not eligible.
     if(state.currentStep!=='imports'||state.runState==='completed')return sendJson(res,{error:'Initial sync starts from Import & sync during setup',code:'INITIAL_SYNC_NOT_AVAILABLE'},409);
+    // Nothing goes out until every chosen import is in Plekt.
+    if(state.initialSyncEligible&&!setupImportsSettled(state))return sendJson(res,{error:'Finish, retry or skip every import before continuing.',code:'IMPORTS_NOT_SETTLED'},409);
     try { await armInitialSync({ revision: body.revision, excluded: body.excluded, requireReview: true }); }
     catch (error) { return sendJson(res, { error: error.message }, 409); }
   }
@@ -267,6 +294,25 @@ export async function handleSetupStep(req, res) {
     const state = getOnboardingState();
     patch.acknowledgements = { ...(patch.acknowledgements || state.acknowledgements), trackersSkipped: Boolean(body.trackersSkipped) };
   }
+  if (body.unknownWatchDate !== undefined) {
+    if (!UNKNOWN_WATCH_DATE_CHOICES.includes(body.unknownWatchDate)) return sendJson(res, { error: "Choose how to date watches with no known date." }, 400);
+    const state = getOnboardingState();
+    patch.acknowledgements = { ...(patch.acknowledgements || state.acknowledgements), unknownWatchDate: body.unknownWatchDate };
+  }
+  if (body.manualWatchReviewDeferred && typeof body.manualWatchReviewDeferred === "object") {
+    const state = getOnboardingState();
+    const connectionId = String(body.manualWatchReviewDeferred.connectionId || "").trim();
+    if (connectionId) {
+      const previous = state.acknowledgements.manualWatchReviewDeferred || {};
+      const nextDeferred = { ...previous };
+      if (body.manualWatchReviewDeferred.deferred === false) delete nextDeferred[connectionId];
+      else nextDeferred[connectionId] = true;
+      patch.acknowledgements = {
+        ...(patch.acknowledgements || state.acknowledgements),
+        manualWatchReviewDeferred: nextDeferred,
+      };
+    }
+  }
   const next = saveOnboardingState(patch);
   return sendJson(res, { ok: true, onboarding: next });
 }
@@ -285,7 +331,23 @@ export async function handleSetupImport(req, res) {
     try {assertInitialImportsOpen();}
     catch(error) {return sendJson(res,{error:error.message,code:error.code},error.status);}
   }
-  if(['netflix','tautulli','silo'].includes(target)&&action==='cancel') {
+  if (target === "silo") {
+    const requestedConnId = String(body.connectionId || body.connection_id || "").trim();
+    if (action === "cancel") {
+      const result = cancelSiloSetupImport(requestedConnId);
+      writeAuditLog("onboarding.import.silo.cancel", { ip: req.ip || req.socket?.remoteAddress, ...(requestedConnId ? { detail: { connectionId: requestedConnId } } : {}) });
+      return sendJson(res, { ok: true, ...result });
+    }
+    if (!requestedConnId) return sendJson(res, { error: "Silo connectionId is required", code: "SILO_CONNECTION_REQUIRED" }, 400);
+    try {
+      const result = await startSiloSetupImport(requestedConnId);
+      writeAuditLog("onboarding.import.silo.start", { ip: req.ip || req.socket?.remoteAddress, detail: { connectionId: requestedConnId } });
+      return sendJson(res, { ok: true, connectionId: requestedConnId, provider: "silo", ...result });
+    } catch (error) {
+      return sendJson(res, { error: error.message, code: error.code || "SILO_IMPORT_FAILED" }, error.status || 409);
+    }
+  }
+  if(['netflix','tautulli'].includes(target)&&action==='cancel') {
     const state=getOnboardingState(),oneTime=state.backgroundImports.oneTime||{};
     saveOnboardingState({backgroundImports:{...state.backgroundImports,oneTime:Object.fromEntries(
       Object.entries(oneTime).map(([key,entry])=>[key,entry.source===target&&entry.status==='failed'?{...entry,enabled:false,status:'cancelled'}:entry]))}});
@@ -294,11 +356,12 @@ export async function handleSetupImport(req, res) {
 
   if (trackerProviderIds().includes(target)) {
     let result;
-    try {result=action==='start'?await startTrackerImport(target,{planId:body.planId,selectedIds:body.selectedIds}):cancelTrackerImport(target);}
+    try {result=action==='start'?await startTrackerImport(target,{planId:body.planId,selectedIds:body.selectedIds,reimport:body.reimport===true}):cancelTrackerImport(target);}
     catch(error) {return sendJson(res,{error:error.message,code:error.code||'TRACKER_IMPORT_FAILED'},error.status||409);}
     writeAuditLog(`onboarding.import.${target}.${action}`, { ip: req.ip || req.socket?.remoteAddress });
     if (result?.code === "SYNC_LOCKED") return sendJson(res, { error: "A sync operation is already running.", code: "SYNC_LOCKED", retryable: true }, 409);
     if(result?.code==='RESTORE_ACTIVE')return sendJson(res,{error:'A restore is active. Review the import after it finishes',code:result.code},409);
+    if(result?.code==='ONBOARDING_COMPLETE'&&body.reimport===true)return sendJson(res,{error:'Setup is finished. Import from Settings instead.',code:result.code},409);
     return sendJson(res, { ok: true, ...result });
   }
   if (MEDIA_SERVERS.includes(target)) {

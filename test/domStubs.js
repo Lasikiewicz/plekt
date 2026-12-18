@@ -12,4 +12,5 @@ globalThis.window = {
   clearTimeout: (...args) => globalThis.clearTimeout(...args),
 };
 globalThis.document = { title: "Plembfin", hidden: false, visibilityState: "visible", addEventListener() {}, removeEventListener() {} };
+globalThis.document.dispatchEvent = () => true;
 globalThis.history = { pushState() {}, replaceState() {} };

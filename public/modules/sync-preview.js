@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { state } from "./state.js?v=2.6.0.0.0";
-import { platformIconUrl } from "./utils.js?v=2.6.0.0.0";
-import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.0.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { platformIconUrl } from "./utils.js?v=2.6.0.0.1";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.0.1";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const esc = (value) => String(value ?? "").replace(/[&<>\"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -21,7 +21,7 @@ export function renderSyncScopePicker(config = state.savedConfig, selectedIds = 
         const label = formatServerLabel(config, conn, { peerTargets: connections });
         const tip = formatServerTooltip(config, conn);
         const checked = active.has(conn.connectionId);
-        return `<label class="form-check target-pill" style="display:inline-flex;align-items:center;gap:0.3rem;cursor:pointer;" title="${esc(tip)}">
+        return `<label class="form-check plain-status" style="display:inline-flex;align-items:center;gap:0.3rem;cursor:pointer;" title="${esc(tip)}">
           <input type="checkbox" name="syncPreviewConnectionId" value="${esc(conn.connectionId)}"${checked ? " checked" : ""} />
           <img src="${esc(platformIconUrl(conn.provider))}" alt="" style="width:14px;height:14px;" loading="lazy" decoding="async" />
           <span>${esc(label)}</span>
@@ -48,7 +48,7 @@ export function renderSyncPreviewSummaryByConnection(plan = {}, config = state.s
       const parts = [];
       if (Number(entry.additive) > 0) parts.push(`+${entry.additive}`);
       if (Number(entry.destructive) > 0) parts.push(`-${entry.destructive}`);
-      return `<span class="target-pill" title="${esc(tip)}">${esc(label)}: <b>${total}</b>${parts.length ? ` <small>(${esc(parts.join(" / "))})</small>` : ""}</span>`;
+      return `<span class="plain-status" title="${esc(tip)}">${esc(label)}: <b>${total}</b>${parts.length ? ` <small>(${esc(parts.join(" / "))})</small>` : ""}</span>`;
     }).join("")}
   </div>`;
 }

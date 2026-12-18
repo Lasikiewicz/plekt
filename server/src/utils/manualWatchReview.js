@@ -381,6 +381,7 @@ function rowToReview(row, { includeWatchContext = true } = {}) {
     connectionId: row.connection_id || "",
     serverId: row.server_id || "",
     source_item_id: row.source_item_id || null,
+    ...(row.rewatch_run_id ? { rewatchRunId: row.rewatch_run_id, rewatchEpisodeKey: row.rewatch_episode_key || "" } : {}),
     title: row.title,
     media_type: row.media_type,
     show_title: row.show_title || null,
@@ -923,7 +924,12 @@ export function pendingManualWatchReviewAliasLookups() {
   };
 }
 
+const rewatchReviewOpenStmt = db.prepare(`SELECT 1 FROM rewatch_episodes e JOIN rewatch_runs r ON r.id = e.run_id
+  WHERE e.run_id = ? AND e.episode_key = ? AND r.status = 'active' AND e.status = 'pending'`);
 function reviewIsAlreadyWatched(review = {}, proof = reviewAliasProof()) {
+  // A rewatch review's episode keeps its watched history during the run by design, so it
+  // stays open while its run is active and the episode pending; after that it closes as usual.
+  if (review.rewatchRunId) return !rewatchReviewOpenStmt.get(review.rewatchRunId, review.rewatchEpisodeKey || "");
   // A wizard review follows playstate before history, by verified IDs and never by title: it is
   // resolved only when Plekt's playstate for that exact item became watched (an approved import,
   // or a watch recorded another way). A stale watched history row under an unwatched playstate is

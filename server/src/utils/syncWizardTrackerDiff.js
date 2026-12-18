@@ -5,6 +5,7 @@ import { plektWatchedAt } from "./syncWizardPushOut.js";
 import { cleanTrackerIds } from "./syncWizardTrackerRead.js";
 import { identityLabel } from "./syncWizardUnresolved.js";
 import { implausibleWatchDateReason } from "./watchDatePlausibility.js";
+import { isImportDayDate } from "./unknownWatchDate.js";
 
 // Pure tracker difference. Watched state only: an item counts as present when the tracker holds any play of
 // it (no date matching, no rewatch counting). The only output is "add this missing play"; there is no
@@ -86,6 +87,8 @@ export function explainUncertain(index, item) {
 function usableWatchTime(record, releaseDate = "") {
   const time = Date.parse(record.media?.watched_at || "");
   if (!Number.isFinite(time) || time <= 0) return 0;
+  // A date that is only the day the history was imported is not a known play date.
+  if (isImportDayDate(record.media)) return 0;
   const reason = implausibleWatchDateReason(new Date(time).toISOString(), releaseDate, null, { observed: true });
   if (reason === "earlier_than_release" || reason === "release_day") {
     const release = Date.parse(`${String(releaseDate).slice(0, 10)}T00:00:00.000Z`);
@@ -123,12 +126,47 @@ export function datedForTracker(plekt, preferEarlier) {
 
 const titleOf = (records) => String((records.find((record) => record.media?.title) || records[0])?.media?.title || "");
 
+const SHOW_TOKEN_NAMESPACES = ["imdb", "tmdb", "tvdb"];
+const showTokensOf = (ids = {}) => SHOW_TOKEN_NAMESPACES.filter((namespace) => ids[namespace]).map((namespace) => `${namespace}:${String(ids[namespace]).toLowerCase()}`);
+
+/**
+ * The date an unknown watch date is replaced with, per the setup choice. "release_date" uses the title's release
+ * or air date; "neighbour_episode" lets an episode borrow the date of the nearest earlier (then later) watched
+ * episode of the same show that has a known date, and otherwise uses the air date. Returns null when the policy
+ * has nothing to offer, so the title stays held.
+ */
+function makeUnknownDateFallback(groups, releaseDateOf, policy) {
+  const position = (season, episode) => Number(season) * 100000 + Number(episode);
+  const byShow = new Map();
+  if (policy === "neighbour_episode") {
+    for (const group of groups) {
+      if (group.type !== "episode" || plektStateOf(group.records) !== "watched") continue;
+      const at = Date.parse(newestUsableWatchedAt(group.records, releaseDateOf(group) || ""));
+      if (!Number.isFinite(at) || at <= 0) continue;
+      for (const token of showTokensOf(group.ids)) (byShow.get(token) || byShow.set(token, []).get(token)).push({ pos: position(group.season, group.episode), at });
+    }
+  }
+  return (group, releaseDate) => {
+    if (policy === "neighbour_episode" && group.type === "episode") {
+      const mine = position(group.season, group.episode);
+      const neighbours = [...new Set(showTokensOf(group.ids).flatMap((token) => byShow.get(token) || []))].filter((entry) => entry.pos !== mine);
+      const before = neighbours.filter((entry) => entry.pos < mine).sort((a, b) => b.pos - a.pos)[0];
+      if (before) return { at: new Date(before.at).toISOString(), source: "preceding_episode" };
+      const after = neighbours.filter((entry) => entry.pos > mine).sort((a, b) => a.pos - b.pos)[0];
+      if (after) return { at: new Date(after.at).toISOString(), source: "following_episode" };
+    }
+    const released = Date.parse(`${String(releaseDate || "").slice(0, 10)}T00:00:00.000Z`);
+    return Number.isFinite(released) && released > 0 ? { at: new Date(released).toISOString(), source: "release_date" } : null;
+  };
+}
+
 /**
  * Plekt's final watched items (one per verified identity) and the watched items that cannot be used
  * (no verified id, uncertain identity, no watched date). Items are the group's series/movie ids only.
  */
-export function plektWatchedItems(snapshot, { releaseDateOf = () => "" } = {}) {
+export function plektWatchedItems(snapshot, { releaseDateOf = () => "", unknownDate = "hold" } = {}) {
   const grouped = groupReconciliationRecords(reconciliationRecordsFromSnapshot(snapshot));
+  const dateFallback = unknownDate === "hold" ? null : makeUnknownDateFallback(grouped.groups, releaseDateOf, unknownDate);
   const flags = new Map();
   for (const flag of grouped.flagged) {
     if (!UNCERTAIN_FLAG_REASONS.includes(flag.reason)) continue;
@@ -137,8 +175,22 @@ export function plektWatchedItems(snapshot, { releaseDateOf = () => "" } = {}) {
   const items = [];
   const unresolved = [];
   const seen = new Set();
+  // A media server can leave a second, id-less copy of a movie that Plekt already holds with ids (one
+  // server matched it, the other did not). That copy is the same watch, not a missing verified id: the
+  // id'd group carries the send, so the duplicate is not reported. Only an exact, unambiguous title
+  // match counts; anything else stays a "no verified ID" hold.
+  const normTitle = (value) => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const idTitleCount = new Map();
+  for (const group of grouped.groups) {
+    if (group.type !== "movie" || plektStateOf(group.records) !== "watched") continue;
+    if (!Object.keys(cleanTrackerIds(group.ids)).some((namespace) => ID_NAMESPACES.includes(namespace))) continue;
+    const key = normTitle(titleOf(group.records));
+    idTitleCount.set(key, (idTitleCount.get(key) || 0) + 1);
+  }
   const report = (reason, detail, media, identity = "") => {
-    const key = `${reason}|${media.title}|${media.season ?? ""}|${media.episode ?? ""}|${identity}`;
+    // One watched item is one hold. "Same title" ambiguity lists every candidate show; they are still the
+    // one watch, so the candidates' ids must not make it count twice.
+    const key = `${reason}|${media.title}|${media.season ?? ""}|${media.episode ?? ""}|${reason === "ambiguous_identity" ? "" : identity}`;
     if (seen.has(key)) return;
     seen.add(key);
     const ids = identityLabel(media.ids);
@@ -152,27 +204,39 @@ export function plektWatchedItems(snapshot, { releaseDateOf = () => "" } = {}) {
     const uncertain = [...(flags.get(group) || [])];
     if (uncertain.length) { report("ambiguous_identity", uncertain.join(","), label, JSON.stringify(group.ids)); continue; }
     const releaseDate = releaseDateOf(group) || "";
-    const watchedAt = newestUsableWatchedAt(group.records, releaseDate);
+    let watchedAt = newestUsableWatchedAt(group.records, releaseDate);
+    let dateSource = "plekt_watched_at";
+    if (!watchedAt && dateFallback) {
+      const fallback = dateFallback(group, releaseDate);
+      if (fallback) ({ at: watchedAt, source: dateSource } = fallback);
+    }
     if (!watchedAt) {
       if (plektWatchedAt(group.records)) report("implausible_watch_date", "plekt_watch_date_placeholder", label, JSON.stringify(group.ids));
       else report("no_watched_date", "plekt_has_no_watched_date", label, JSON.stringify(group.ids));
       continue;
     }
     const ids = Object.fromEntries(Object.entries(cleanTrackerIds(group.ids)).filter(([namespace]) => ID_NAMESPACES.includes(namespace)));
-    if (!Object.keys(ids).length) { report("no_verified_id", "no_usable_id", label); continue; }
+    if (!Object.keys(ids).length) {
+      if (group.type === "movie" && idTitleCount.get(normTitle(title)) === 1) continue;
+      report("no_verified_id", "no_usable_id", label);
+      continue;
+    }
     const episode = group.type === "episode";
     const media = {
       type: group.type, title: episode ? `${title} - S${pad(group.season)}E${pad(group.episode)}` : title,
       ...(episode ? { showTitle: title, season: Number(group.season), episode: Number(group.episode) } : {}),
       ids,
     };
-    items.push({ ...media, watchedAt, firstWatchedAt: plektFirstWatchedAt(group.records, releaseDate), label: episode ? `${title} S${pad(group.season)}E${pad(group.episode)}` : title,
+    items.push({ ...media, watchedAt, dateSource, firstWatchedAt: plektFirstWatchedAt(group.records, releaseDate), label: episode ? `${title} S${pad(group.season)}E${pad(group.episode)}` : title,
       key: `${group.type}:${ID_NAMESPACES.filter((namespace) => ids[namespace]).map((namespace) => `${namespace}${ids[namespace]}`).join(",")}:${episode ? `${group.season}x${group.episode}` : ""}` });
   }
   for (const entry of grouped.ambiguous) {
     const reason = AMBIGUOUS_REASON_MAP[entry.reason];
     if (!reason || plektStateOf(entry.records) !== "watched") continue;
     const media = entry.records[0]?.media || entry.records[0] || {};
+    // Same rule as above: an id-less copy of a movie held once with ids is a duplicate, not a hold.
+    if (reason === "no_verified_id" && String(media.media_type || media.type || "") === "movie"
+      && idTitleCount.get(normTitle(media.title)) === 1) continue;
     report(reason, entry.reason, { title: media.title || media.show_title || "", season: media.season, episode: media.episode, ids: media.ids }, JSON.stringify(media.ids || {}));
   }
   items.sort((a, b) => a.watchedAt.localeCompare(b.watchedAt) || a.key.localeCompare(b.key));

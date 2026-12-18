@@ -165,8 +165,13 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
       updateItems([{ id: row.id, ...outcome }]);
     }
   } catch (error) {
-    // The guard failed: rows not yet attempted are held for review, never left pending.
-    updateItems(writes.slice(position).map(({ row }) => ({ id: row.id, status: 'review', detail: 'Initial sync stopped before this item was sent. Review it before sending again.' })));
+    // Guard failed: remaining planned writes are retryable at the destination, not per-title review.
+    updateItems(writes.slice(position).map(({ row }) => ({
+      id: row.id,
+      status: 'review',
+      reason: 'interrupted_send',
+      detail: 'Not sent yet. Recheck this destination to continue.',
+    })));
     throw error;
   }
   return { writes: writes.length, held: held.length };

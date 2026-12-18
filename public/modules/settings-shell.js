@@ -3,7 +3,7 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
-import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.6.0.0.0";
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.6.0.0.1";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {
@@ -60,6 +60,7 @@ const SECTIONS = {
     subPanels: ["sync-tools"],
     subSections: [
       { id: "sync-tools-repair", label: "Repair Recent Items", description: "Check recent watched items for missing records" },
+      { id: "sync-tools-initial-sync", label: "Initial sync", description: "Open the Initial sync page to review the first setup transfer and retry held watches" },
       { id: "sync-tools-full-sync", label: "Full Sync", description: "Resumable wizard: scan servers, pull watched items into Plekt, review conflicts, push Plekt's state out and add what Trakt and Simkl are missing" },
       { id: "sync-tools-push", label: "Set Plekt as Source of Truth", description: "Send Plekt's currently recorded watched status and resume positions to one server or all connected servers, overwriting what they show" },
       { id: "sync-tools-pull", label: "Import Watched Status", description: "Add watched status Plekt doesn't already have from one server or all connected servers; never sends anything out or removes anything" },

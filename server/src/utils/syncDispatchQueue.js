@@ -10,6 +10,7 @@ import { recordSyncHistory, isTargetSynced, parseDispatchTelemetry, mergeTargetT
 import { runWithConcurrency } from "./scheduledConcurrency.js";
 import { syncPendingTrackerWriteIntents } from "./trackerIntentWorker.js";
 import { trackerRetryRecordIds } from "./trackerWriteIntents.js";
+import { rewatchUnsentTraktRecordIds } from "./rewatchTrackerPolicy.js";
 import { trackerProviderIds } from "./trackers/registry.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
 import { createPerUserState } from "./perUserState.js";
@@ -226,7 +227,8 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     const includeTrakt = traktConnection?.status === "connected";
     // Durable intents also schedule a retry when the telemetry line alone
     // would not (an interrupted send, or an intent-recorded transient failure).
-    const intentRetryIds = includeTrakt ? trackerRetryRecordIds() : new Set();
+    // A rewatch play's unsent Trakt intent joins too (Show rewatch Step 3 crash recovery).
+    const intentRetryIds = includeTrakt ? new Set([...trackerRetryRecordIds(), ...rewatchUnsentTraktRecordIds()]) : new Set();
     const now = Date.now();
     const libraryDeferrals = pendingLibraryDeferrals(now);
     const toRetry = pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection)

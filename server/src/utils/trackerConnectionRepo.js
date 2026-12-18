@@ -316,6 +316,7 @@ export function replaceTrackerSnapshot(provider, items) {
     db.prepare("DELETE FROM tracker_item_state WHERE provider=?").run(name);
     const insert = db.prepare("INSERT INTO tracker_item_state (provider,media_key,media_json,remote_watched_at,last_seen_at,last_outbound_state,last_outbound_at,last_outbound_intent_id) VALUES (?,?,?,?,?,?,?,?)");
     for (const item of items) {
+      if (!item.mediaKey) continue;
       // An exact snapshot row can predate a newer outbound marker stored
       // under an alias key. Choose the newest marker across both instead of
       // letting the marker-less exact row mask it.

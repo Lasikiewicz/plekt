@@ -154,6 +154,17 @@ test("diff: contradicting ids on a candidate and unknown Simkl items are unresol
   assert.deepEqual(result.unresolvedByReason, { tracker_ambiguous: 3 });
 });
 
+test("diff: an id-less duplicate of a movie Plekt already holds with ids is not a 'no verified ID' hold", () => {
+  const withIds = { media_type: "movie", title: "2 Fast 2 Furious", tmdb_id: "584", imdb_id: "tt0322259", state: "watched", last_source: "jellyfin", updated_at: 5, watched_at: at(3) };
+  const duplicate = { media_type: "movie", title: "2 Fast 2 Furious", state: "watched", last_source: "plex", updated_at: 6, watched_at: at(3) };
+  const result = diff(snapshot({ playstate: [withIds, duplicate] }), { entries: [{ type: "movie", ids: { tmdb: "584" } }] });
+  assert.equal(result.unresolvedByReason?.no_verified_id ?? 0, 0);
+  assert.equal(result.present, 1);
+  // A different title with no ids is still reported.
+  const lone = diff(snapshot({ playstate: [withIds, { ...duplicate, title: "Another Movie" }] }), { entries: [{ type: "movie", ids: { tmdb: "584" } }] });
+  assert.equal(lone.unresolvedByReason.no_verified_id, 1);
+});
+
 test("diff: id-less, undated, unwatched and uncertain-identity Plekt items are unresolved or ignored, never sent", () => {
   const snap = snapshot({ playstate: [
     { media_type: "movie", title: "No ids", state: "watched", last_source: "plex", updated_at: 5, watched_at: at(2) },

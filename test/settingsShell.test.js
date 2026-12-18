@@ -257,7 +257,7 @@ test("user management options render paired action cards and keep instance contr
 
 test("Settings shows statuses as a coloured dot and plain text, never as a pill", () => {
   const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
-  const list = ".status-dot, .status-pill, .target-pill, .history-action-pill, .log-badge, .sync-attention-issue-badge, .badge";
+  const list = ".status-dot, .status-pill, .plain-status, .log-badge, .sync-attention-issue-badge, .badge";
   const at = styles.indexOf(`html #settings-view :is(${list}):not(#settings-status-dot, [hidden]) {`);
   assert.ok(at > 0, "shared Settings status rule is present");
   const base = styles.slice(at);

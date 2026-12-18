@@ -1,14 +1,14 @@
-import { state, elements } from "./state.js?v=2.6.0.0.0";
-import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, safeCssBackgroundUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, seasonLabel, formatSeasonTitle, sourceBadgeHtml, platformSourceValues, normalizePlatformSource, actualWatchHistory, tvShowTmdbHref, tvShowTvdbHref, isDemoMode } from "./utils.js?v=2.6.0.0.0";
-import { posterUrlFor, tmdbImage, tmdbPoster, episodeStillUrl, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, isLocalArtworkUrl } from "./images.js?v=2.6.0.0.0";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml, renderSyncStatusDot } from "./sync.js?v=2.6.0.0.0";
-import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.6.0.0.0";
-import { fetchTmdbDetails, fetchPageMetadata, enrichPageMetadata, mediaPageCardMetadata, fetchTmdbSeasonDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.6.0.0.0";
-import { renderWatchDatePrompt, seasonUnwatchButtonHtml, showUnwatchButtonHtml, savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.0.0";
-import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.6.0.0.0";
-import { personalRatingPillHtml, personalEpisodeRatingButtonHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.6.0.0.0"; import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.0.0";
-import { upNextShowActionHtml } from "./up-next-shared.js?v=2.6.0.0.0";
-import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.6.0.0.0"; import { episodeOrderButtonHtml, episodeReviewNoticeHtml } from "./episode-order.js?v=2.6.0.0.0";
+import { state, elements } from "./state.js?v=2.6.0.0.1";
+import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, safeCssBackgroundUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, seasonLabel, formatSeasonTitle, sourceBadgeHtml, platformSourceValues, normalizePlatformSource, actualWatchHistory, tvShowTmdbHref, tvShowTvdbHref, isDemoMode } from "./utils.js?v=2.6.0.0.1";
+import { posterUrlFor, tmdbImage, tmdbPoster, episodeStillUrl, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, isLocalArtworkUrl } from "./images.js?v=2.6.0.0.1";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml, renderSyncStatusDot } from "./sync.js?v=2.6.0.0.1";
+import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.6.0.0.1";
+import { fetchTmdbDetails, fetchPageMetadata, enrichPageMetadata, mediaPageCardMetadata, fetchTmdbSeasonDetails, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.6.0.0.1";
+import { renderWatchDatePrompt, seasonUnwatchButtonHtml, showUnwatchButtonHtml, savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.0.1";
+import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.6.0.0.1";
+import { personalRatingPillHtml, personalEpisodeRatingButtonHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.6.0.0.1"; import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.0.1";
+import { upNextShowActionHtml } from "./up-next-shared.js?v=2.6.0.0.1"; import { rewatchEpisodeSlotHtml, rewatchHeaderSlotHtml, rewatchSeasonSlotHtml, rewatchToolsSlotHtml } from "./rewatch-dialog.js?v=2.6.0.0.1";
+import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.6.0.0.1"; import { episodeOrderButtonHtml, episodeReviewNoticeHtml } from "./episode-order.js?v=2.6.0.0.1";
 import {
   renderCastSection, renderTrailersSection, renderReviewsSection, renderRelatedShowsSection,
   renderMediaFacts, renderMediaImagesSection, renderExternalRatingPills, ratingPillHtml,
@@ -16,7 +16,7 @@ import {
   refreshActiveMediaDetailAfterSeerrStatus, episodeResolutionPillHtml,
   hydrateMediaAppLinks, mediaAppLinksHtml,
   markDetailPrimaryReady,
-} from "./media-detail-shared.js?v=2.6.0.0.0";
+} from "./media-detail-shared.js?v=2.6.0.0.1";
 
 let _playbackProgressRows = [];
 let _playbackProgressLoaded = false;
@@ -1130,7 +1130,7 @@ function episodeProgressHtml(episode) {
   const progressPercent = Math.max(0, Math.min(100, Math.round(Number(episode.progress.progress || 0))));
   if (!progressPercent) return "";
   return `
-    <span class="episode-progress-badge" title="${escapeAttribute(`${progressPercent}% watched`)}">
+    <span class="card-status-text episode-progress-text" title="${escapeAttribute(`${progressPercent}% watched`)}">
       <span>Part watched</span>
       <small>${progressPercent}%</small>
     </span>
@@ -1152,7 +1152,7 @@ function episodeProgressBarHtml(episode) {
 }
 
 function showModalStatus(loading, hasTmdbData) {
-  if (!loading && !hasTmdbData) return `<span class="show-load-pill muted">Season and episode metadata was unavailable.</span>`;
+  if (!loading && !hasTmdbData) return `<span class="card-status-text is-muted">Season and episode metadata was unavailable.</span>`;
   return "";
 }
 
@@ -1374,7 +1374,7 @@ function renderEpisodeRowHtml(episode, {
     episode: episode.episodeNumber,
   });
   const episodeActionMarkup = watchHistoryLoading ? "" : episodeIsUnreleased
-    ? `<span class="unreleased-pill">Not yet released</span>`
+    ? `<span class="card-status-text is-muted">Not yet released</span>`
     : !episode.watched
       ? episodeBusy || episodeSyncing
         ? `<button class="action-pill" type="button" disabled>${episodeSyncing ? "Syncing…" : "Saving…"}</button>`
@@ -1399,7 +1399,7 @@ function renderEpisodeRowHtml(episode, {
                   </div>
                 </div>
                 <div class="immersive-episode-copy-wrap"><p>${escapeHtml(hideSpoilers && !episode.watched ? "Synopsis hidden to avoid spoilers." : episode.overview)}</p></div>
-                ${episodeProgressBarHtml(episode)}
+                ${episodeProgressBarHtml(episode)}${rewatchEpisodeSlotHtml(episode)}
                 <div class="immersive-episode-meta-row">
                   <span class="immersive-episode-dates">
                     <time datetime="${escapeAttribute(episode.airDate || "")}">${escapeHtml(episodeReleaseLabel(episode.airDate))}</time>
@@ -1452,13 +1452,13 @@ function renderSeasonPanelHtml(seasonNumber, seasonRecord, episodeRows, showTitl
           <button class="action-pill" type="button" data-watch-scope="season" data-season-number="${seasonNumber}" ${(seasonEpisodes.length && !seasonBusy && !seasonRemoving && !seasonSyncing) ? "" : "disabled"}
             title="${seasonUnreleased.length ? "Some episodes are unreleased and will require confirmation" : seasonUnwatched.length ? "" : "Re-push this season's watched state to Plex, Emby, Jellyfin & Trakt"}">
             ${seasonSyncing ? "Syncing…" : seasonBusy ? "Saving…" : seasonUnwatched.length || seasonUnreleased.length ? "Mark season watched" : "Resync season"}
-          </button>${seasonUnwatchButtonHtml(seasonEpisodes.filter((episode) => episode.watched).map((episode) => episode.watched.id), seasonNumber, showTitle, seasonBusy || seasonSyncing, seasonRemoving)}`}`;
+          </button>${seasonUnwatchButtonHtml(seasonEpisodes.filter((episode) => episode.watched).map((episode) => episode.watched.id), seasonNumber, showTitle, seasonBusy || seasonSyncing, seasonRemoving)}${rewatchSeasonSlotHtml(seasonNumber)}`}`;
   return `
     <section class="show-season-block" id="showSeason${seasonNumber}">
       <div class="show-season-head">
         <div class="show-season-summary">
           <span class="show-season-label${seasonFullyWatched ? " is-complete" : ""}">${seasonRemoving ? "Removing…" : `${seasonSummary.watchedInSeason} of ${seasonSummary.seasonTotal || "?"} episodes watched${seasonWatchCount}`}</span>
-          ${seasonDataPending && seasonEpisodes.length ? `<span class="show-load-pill"><span class="empty-log-spinner empty-log-spinner--inline" aria-hidden="true"></span>Loading more episodes...</span>` : ""}
+          ${seasonDataPending && seasonEpisodes.length ? `<span class="card-status-text"><span class="empty-log-spinner empty-log-spinner--inline" aria-hidden="true"></span>Loading more episodes...</span>` : ""}
           <details class="season-mobile-action-menu">
             <summary class="season-mobile-action-trigger">Season options</summary>
             <div class="season-mobile-action-controls">${seasonActionControlsHtml}</div>
@@ -1788,7 +1788,7 @@ export function renderShowModalContent(show, {
           .sort((a, b) => Number(a.season_number) - Number(b.season_number))
           .map((season) => ({ number: Number(season.season_number), episodeCount: Number(season.episode_count || 0) })),
       })}
-      ${mediaInfoActionHtml()}
+      ${rewatchToolsSlotHtml(show)}${mediaInfoActionHtml()}
       ${tmdbOnly ? "" : `
       <button class="action-pill media-edit-image-btn" type="button" ${isShowBusy ? "disabled" : ""} data-artwork-scope="show" data-edit-id="${escapeAttribute(representativeEpisode(seasonsMap)?.id || show.id || "")}" data-title="${escapeAttribute(showTitle)}" data-poster-url="${escapeAttribute(showPosterUrl || show.poster_url || posterUrl || "")}" data-show-tmdb-id="${escapeAttribute(tmdbData?.id || show.tmdb_id || "")}" data-show-tvdb-id="${escapeAttribute(tmdbData?.external_ids?.tvdb_id || show.tvdb_id || "")}" data-show-imdb-id="${escapeAttribute(tmdbData?.external_ids?.imdb_id || show.imdb_id || "")}" data-logo-url="${escapeAttribute(show.logo_url || "")}" data-backdrop-url="${escapeAttribute(show.backdrop_url || "")}">
         ${imageIcon}
@@ -1841,7 +1841,7 @@ export function renderShowModalContent(show, {
                 <div class="progress-bar-track">
                   <div class="progress-bar-fill" style="width: ${progressPercent}%;"></div>
                 </div>
-              </section>
+              </section>${rewatchHeaderSlotHtml(show)}
             </div>
 
            </div>

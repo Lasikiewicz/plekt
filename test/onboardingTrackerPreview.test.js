@@ -19,16 +19,29 @@ test('first-run tracker import establishes a baseline then imports eligible hist
     assert.notEqual(init.method,'POST','Import cannot echo history to its source');
     return Response.json(u.pathname==='/sync/watched/movies'?[{last_watched_at:'2020-01-01T00:00:00Z',movie:{title:'Offline first-run movie',ids:{tmdb:5}}}]:[],{headers:{'x-pagination-page-count':'1'}});
   };
+  const waitFor = async (pred, label) => {
+    for (let turn = 0; turn < 200; turn++) {
+      if (pred()) return;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`${label}: ${JSON.stringify(getOnboardingState().backgroundImports.trackers.trakt)}`);
+  };
   try {
     const started=await startTrackerImport('trakt');
     assert.equal(started.started,true);
+    assert.equal(getOnboardingState().backgroundImports.trackers.trakt.status,'importing');
+    // Compare and apply run off the request path so wizard Continue can return.
+    await waitFor(() => getOnboardingState().backgroundImports.trackers.trakt.status !== 'importing', 'first import settle');
     assert.equal(repo.getTrackerConnection('trakt').baselineComplete,true);
     assert.ok(calls.every(([,path])=>!path.includes('/sync/history/')),'Baseline must not backfill old plays');
-    for(let turn=0;turn<10&&getOnboardingState().backgroundImports.trackers.trakt.status==='importing';turn++)await new Promise(setImmediate);
     const state=getOnboardingState().backgroundImports.trackers.trakt;
     assert.equal(state.status,'complete',JSON.stringify(state));assert.equal(state.itemCount,1);assert.ok(state.backup.name);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM watch_history').get().n,1);
-    const nothing=await startTrackerImport('trakt');assert.equal(nothing.code,'NOTHING_TO_IMPORT');
+    const again=await startTrackerImport('trakt');
+    assert.equal(again.started,true);
+    await waitFor(() => getOnboardingState().backgroundImports.trackers.trakt.status !== 'importing', 'second import settle');
+    assert.equal(getOnboardingState().backgroundImports.trackers.trakt.status,'complete');
+    assert.equal(getOnboardingState().backgroundImports.trackers.trakt.itemCount,0);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM watch_history').get().n,1);
   } finally {globalThis.fetch=previous;}
 });

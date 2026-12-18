@@ -17,6 +17,22 @@ Once per day for each user, the scheduler also trims recognized raw request and
 response body fields from Sync Activity debug data older than 90 days. Rows and
 operational metadata, including retry and dismissal decisions, are retained.
 
+While the first setup transfer (Initial sync) is still incomplete — running, waiting
+for quota, interrupted, partial, or failed — `runScheduledSync` skips the tick and the
+sidebar reads **Sync - Hold**. Resolve or finish Initial sync before ordinary scheduled
+sync resumes.
+
+Exception, **Come back later**: once every media app is finished with nothing held and only trackers
+still hold titles, the Initial sync page offers *Come back later*
+(`POST /api/setup/initial-sync/defer`, stored as `deferredTrackers` on the job header). Scheduled
+sync then runs again (`deferredTrackersOnly` in `initialSyncStore.js`) and the sidebar no longer reads
+Sync - Hold; the chip reads "Initial sync · Trackers later". Normal tracker sending continues, but a play
+for a title still held for a tracker (identity or date holds, `initialSyncHeldGate.js`, called from
+`trackerBacklogSkipReason`) is skipped as a deliberate, non-retryable skip with the reason "Held on the
+Initial sync page"; explicit Force Sync targets are not blocked. Those plays reach the tracker through
+the Initial sync recheck once the title is resolved. The hold returns by itself if a media app goes back
+to waiting, running, interrupted or failed, and **Hold sync again** takes the choice back.
+
 Recent-watch catch-up skips individual items that fail and continues the batch.
 Plex checks at most six libraries per pass and saves the next section to check,
 so larger libraries rotate across passes and continue after a restart.
@@ -211,7 +227,7 @@ column under the top bar (the other Sync Tools rows, the help column and the car
 hidden; the left menu and top bar are unchanged; closing the accordion restores the page). It shows one stage at a time with a stepper (numbered dots, a check on done steps, the
 accent on the current one): Scope, Scan, Pull in, Review, Push out, Summary (Trackers stays switched off). At 760px and
 below only the current step keeps its label. It uses the Sync Tools visual language: each stage
-has a one-line header with a status pill, counts are labelled `status-pill` chips (zero counts are
+has a one-line header with plain status text, counts are labelled `card-status-text` text (zero counts are
 left out), servers and stages sit in hairline tiles, and item lists are compact disclosure rows
 with a count.
 
@@ -350,7 +366,7 @@ with a count.
   writes that were not approved). One tile per stage with chips for written (converged), failed, not approved, sent
   to Review (Pull in), couldn't match (titles), not on server, already done and tracker ID
   mismatch counts, then **Failed**, **Not approved** and **Couldn't match** disclosures (paged lists
-  and the same per-title list for that stage's latest preview). Pending reviews and excluded servers show as chips only when not zero. **Discard** removes the run's details. With no
+  and the same per-title list for that stage's latest preview). Pending reviews and excluded servers show as plain text only when not zero. **Discard** removes the run's details. With no
   active run, the panel shows the latest completed run (`latestCompleted`) as **Last completed
   run** (view only) with **Start a new Full Sync**, even when newer runs were cancelled or
   discarded; a cancelled run is shown only if no run ever completed. On narrow
@@ -568,7 +584,8 @@ allowed; the single-item review page still decides one item at a time.
 Push out sends Plekt's watched state to every scoped server and changes nothing in Plekt. For each
 verified identity group Plekt has watched (playstate before history), each scoped server gets one
 action per **unwatched native copy** (every quality copy, Moana-style duplicate entries included);
-copies already watched are left alone. A server that does not have the item at all is reported
+copies already watched are left alone. Copies of episodes protected by an active show rewatch are
+skipped and counted instead (see [Show rewatch sync rules](#show-rewatch-sync-rules)). A server that does not have the item at all is reported
 **unresolved: missing item**; an uncertain identity (same-title remake, conflicting IDs, alternate
 episode order) is **unresolved: ambiguous identity**; a provider that cannot mark played is
 **unresolved: provider limitation**. None of these is written. The preview shows writes, converged
@@ -1262,6 +1279,43 @@ not inherit a global 55-request reserve.
 Activation still needs persisted baseline/delta integration, visible review handling,
 Settings controls and the documented provider/application release checks; the scheduler
 does not discover this adapter or create Simkl work.
+
+## Show rewatch sync rules
+
+A show rewatch ([tv-shows.md](tv-shows.md#show-rewatch)) deliberately leaves selected episodes
+unplayed on media servers. These sync paths respect that:
+
+- **Outbound guard.** `syncMediaPlaystate` (`syncOrchestrator.js`) skips a protected target
+  connection for an ordinary watched push, unless the write is a Stop restore. This covers
+  canonical playstate reconciliation, library availability, initial sync, library Force Sync,
+  Trakt date corrections and queued dispatch retries. A skipped target is reported with a reason,
+  never as reset.
+- **Force Sync.** The planner moves blocked writes to its skipped list, and the executor checks
+  each action again before writing.
+- **Full Sync push out.** Protected copies are skipped at planning time and counted per server
+  (`rewatchSkipped`, set in `syncWizardPushOut.js`). The Push Out stage shows one plain text line,
+  **N skipped: active rewatch**, summed over the servers (`full-sync-wizard-render.js`). The
+  validate step reports `rewatch_active`.
+- **Library availability and new-item sync.** Protected targets are skipped up front
+  (`libraryAvailabilitySync.js`, `applyWatchedStateToNewItem`).
+- **Up Next native rails.** `upNextProviderSync.js` never restamps a protected predecessor as
+  watched and does not write to a protected target. A rewatch card drives the show's rail, and the
+  companion **New episode** card is skipped for the rail with a reason.
+- **Inbound unplayed events** are shielded as described in [webhooks.md](webhooks.md#show-rewatch-inbound-shield-and-completion).
+- **Restores after Stop.** A restore is sent with the original watch date, except on Plex, which
+  gets `syncIntent: "live"` so historical replay filtering does not block it. When a restore is
+  confirmed, that connection's echoes are ignored for 15 minutes (`REWATCH_RESTORE_ECHO_MS`).
+  A restore whose episode is playing on that connection waits until playback ends.
+- **Maintenance pass.** Each scheduler run calls `runRewatchMaintenance` (`rewatchRunner.js`). Once
+  per process and tenant it marks in-flight writes uncertain, so they are read back before any
+  retry. It then picks up pending reads, pending writes, deferred restores and failed work. Failed
+  resets and restores are retried automatically once they are five minutes old
+  (`REWATCH_AUTO_RETRY_MS`). There is no attempt cap, so they retry until they succeed or the run is
+  stopped. **Retry now** in Show Detail runs them at once.
+- **Removed servers.** Removing a media server connection settles its rewatch targets as removed
+  (`settleRewatchTargetsForConnections`, called from `mediaConnectionRepo.js`). Nothing more is sent
+  to that connection, and it no longer blocks a new rewatch. An unreachable server is not removed
+  and stays protected until it confirms.
 
 ## Echo suppression
 

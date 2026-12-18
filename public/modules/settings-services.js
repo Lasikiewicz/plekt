@@ -2,13 +2,13 @@
 // settings backed by /api/config. Multi-server cards, the add-server picker,
 // multi-select Plex OAuth picker, and per-server editor live in
 // settings-servers.js.
-import { state } from "./state.js?v=2.6.0.0.0";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.0";
-import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.6.0.0.0";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.6.0.0.0";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.6.0.0.0";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.6.0.0.0";
-import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.6.0.0.0";
+import { state } from "./state.js?v=2.6.0.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.0.1";
+import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.6.0.0.1";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.6.0.0.1";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.6.0.0.1";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.6.0.0.1";
+import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.6.0.0.1";
 import {
   initSettingsServers,
   openAddServerModal,
@@ -16,13 +16,13 @@ import {
   openServerEditor,
   renderPlexServerPicker,
   renderUnifiedMediaServers,
-} from "./settings-servers.js?v=2.6.0.0.0";
+} from "./settings-servers.js?v=2.6.0.0.1";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.6.0.0.0";
+} from "./help-content.js?v=2.6.0.0.1";
 
 export { openAddServerPicker, openServerEditor, renderPlexServerPicker };
 
@@ -143,7 +143,11 @@ const CONNECTION_SERVICES = {
   },
 };
 
-const keySteps = (lines) => `<ol class="tool-accordion-desc" style="margin: 0; padding-left: 1.25rem; list-style: decimal; font-size: 0.8rem;">${lines.map((line) => `<li>${line}</li>`).join("")}</ol>`;
+const keyLink = (href, label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+// Inline panels keep steps flush-left (no ol indent). Modals still use a list.
+const keySteps = (lines, { flush = false } = {}) => flush
+  ? `<div class="settings-inline-help-steps">${lines.map((line, index) => `<div>${index + 1}. ${line}</div>`).join("")}</div>`
+  : `<ol class="tool-accordion-desc" style="margin: 0; padding-left: 1.25rem; list-style: decimal; font-size: 0.8rem;">${lines.map((line) => `<li>${line}</li>`).join("")}</ol>`;
 
 const METADATA_SERVICES = {
   tmdb: {
@@ -151,10 +155,15 @@ const METADATA_SERVICES = {
     description: "Artwork, cast, trailers, and metadata (required)",
     keyLabel: "API Key (v3)",
     keyPlaceholder: "TMDB API key",
-    keyHelp: "Free v3 developer key - powers posters, cast, and detail pages.",
+    keyHelp: `Free v3 developer key from ${keyLink("https://www.themoviedb.org/settings/api", "themoviedb.org")}. Powers posters, cast, and detail pages.`,
+    keyHelpIsHtml: true,
     help: () => `
-      <p class="tool-accordion-desc">Provides poster artwork, cast directories, descriptions, and related recommendations. To obtain a free v3 API key:</p>
-      ${keySteps(["Create an account at <b>themoviedb.org</b>", "Go to <b>Settings → API</b> in your profile menu", "Request a Developer key"])}
+      <p class="settings-inline-help-title">Get a free v3 API key</p>
+      ${keySteps([
+        `Create an account at ${keyLink("https://www.themoviedb.org/signup", "themoviedb.org")}`,
+        `Open ${keyLink("https://www.themoviedb.org/settings/api", "Settings → API")}`,
+        "Request a Developer key and paste it here",
+      ], { flush: true })}
     `,
   },
   youtube: {
@@ -164,8 +173,12 @@ const METADATA_SERVICES = {
     keyPlaceholder: "YouTube Data API key (optional)",
     optional: true,
     help: () => `
-      <p class="tool-accordion-desc">Enables downloading trailer meta descriptions and length info. To create a key:</p>
-      ${keySteps(["Go to <b>console.cloud.google.com</b>", "Enable the <b>YouTube Data API v3</b> in your project", "Generate an API Key under Credentials"])}
+      <p class="settings-inline-help-title">Create a Data API key</p>
+      ${keySteps([
+        `Go to ${keyLink("https://console.cloud.google.com/", "console.cloud.google.com")}`,
+        "Enable the <b>YouTube Data API v3</b>",
+        "Generate an API Key under Credentials",
+      ], { flush: true })}
     `,
   },
   fanart: {
@@ -176,9 +189,12 @@ const METADATA_SERVICES = {
     optional: true,
     keyHelp: "A built-in project key is already configured - a personal key raises rate limits.",
     help: () => `
-      <p class="tool-accordion-desc">Plekt uses fanart.tv as a fallback source for posters, backdrops, and logo art when TMDB has no images for a title. A built-in project key is already configured - no key is required to use this feature.</p>
-      <p class="tool-accordion-desc">Entering your own personal API key gives you higher rate limits and access to images uploaded by your fanart.tv account:</p>
-      ${keySteps(["Create an account at <b>fanart.tv</b>", "Go to your <b>Profile → API Key</b>", "Copy your personal key and paste it here"])}
+      <p class="settings-inline-help-title">Optional personal key</p>
+      ${keySteps([
+        `Create an account at ${keyLink("https://fanart.tv/", "fanart.tv")}`,
+        "Go to your <b>Profile → API Key</b>",
+        "Copy your personal key and paste it here",
+      ], { flush: true })}
     `,
   },
   tvdb: {
@@ -189,8 +205,12 @@ const METADATA_SERVICES = {
     optional: true,
     keyHelp: "A built-in project key is already configured - a personal key gives you your own quota.",
     help: () => `
-      <p class="tool-accordion-desc">TV show names, seasons, episode numbering, air dates, and artwork are sourced from TheTVDB for more accurate episode ordering than TMDB alone. A built-in project key is already configured - no key is required to use this feature.</p>
-      ${keySteps(["Create an account at <b>thetvdb.com</b>", "Go to <b>Dashboard → API Keys</b> and request a key", "Copy your personal key and paste it here"])}
+      <p class="settings-inline-help-title">Optional personal key</p>
+      ${keySteps([
+        `Create an account at ${keyLink("https://thetvdb.com/", "thetvdb.com")}`,
+        `Open ${keyLink("https://thetvdb.com/dashboard/account/apikey", "Dashboard → API Keys")}`,
+        "Copy your personal key and paste it here",
+      ], { flush: true })}
     `,
   },
   omdb: {
@@ -199,18 +219,24 @@ const METADATA_SERVICES = {
     keyLabel: "API Key",
     keyPlaceholder: "OMDb API key",
     optional: true,
+    keyHelp: `Free key from ${keyLink("https://www.omdbapi.com/apikey.aspx", "omdbapi.com")}. IMDb ratings on movie pages.`,
+    keyHelpIsHtml: true,
     help: () => `
-      <p class="tool-accordion-desc">When configured, Plekt fetches IMDb ratings from the OMDb API and shows them next to the TMDB score on movie pages. Ratings are cached for 7 days; the free tier allows 1,000 requests/day.</p>
-      ${keySteps(["Go to <b>omdbapi.com/apikey.aspx</b>", "Register for a free API key", "Paste the key here and save"])}
+      <p class="settings-inline-help-title">Get a free API key</p>
+      ${keySteps([
+        `Go to ${keyLink("https://www.omdbapi.com/apikey.aspx", "omdbapi.com/apikey.aspx")}`,
+        "Register for a free API key",
+        "Paste the key here and save",
+      ], { flush: true })}
     `,
   },
 };
 
 export const SERVICE_DEFS = Object.freeze({ ...CONNECTION_SERVICES, ...METADATA_SERVICES });
 
-// Global Sync Tuning fields (per-server toggles — Fast Local-Network Sync,
+// Global Sync Tuning fields (per-server toggles: Fast Local-Network Sync,
 // Sync historical watched items to Plex, Continue Watching / Next Up mirroring,
-// and Seerr availability checks — live on each server card's editor per A3).
+// and Seerr availability checks live on each server card's editor per A3).
 const TUNING_FIELD_DEFS = [
   { key: "watchedThresholdPercent", label: "Watched Threshold", unit: "%", help: "Playback progress percentage at which a play counts as watched." },
   { key: "minResumePositionSec", label: "Minimum Resume Position", unit: "sec", help: "Minimum playback position before a stopped play is saved as a resume point." },
@@ -564,6 +590,7 @@ function buildServiceEditOptions(serviceId) {
         placeholder: def.keyPlaceholder,
         optional: def.optional,
         help: def.keyHelp,
+        helpIsHtml: Boolean(def.keyHelpIsHtml),
       }];
 
   return {
@@ -587,7 +614,7 @@ export function mountInlineServiceEditor(container, serviceId) {
 }
 
 export function openServiceEditModal(serviceId) {
-  if (["plex", "emby", "jellyfin"].includes(serviceId)) {
+  if (["plex", "emby", "jellyfin", "silo"].includes(serviceId)) {
     openAddServerModal(serviceId);
     return;
   }
