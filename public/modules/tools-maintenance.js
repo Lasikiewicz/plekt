@@ -316,7 +316,7 @@ export async function runSystemIntegrityCheck() {
 
   try {
     const report = await fetchSyncMatchReport();
-    const lines = ["plex", "emby", "jellyfin"]
+    const lines = ["plex", "emby", "jellyfin", "silo"]
       .map((platform) => ({ platform, stats: report.platforms?.[platform] }))
       .filter((entry) => entry.stats && entry.stats.uniqueMediaCount > 0)
       .map((entry) => `${platformName(entry.platform)}: ${entry.stats.uniqueMediaCount} item${entry.stats.uniqueMediaCount !== 1 ? "s" : ""} unmatched (${entry.stats.movies} movies, ${entry.stats.episodes} episodes)`);
@@ -649,7 +649,7 @@ export function renderSyncMatchReport(report = {}) {
   // copy - a difference between libraries, not a fault, and nothing here can
   // act on it. The full unfiltered figures remain in `GET /api/sync-match-report`
   // and in Sync Health.
-  const platforms = ["plex", "emby", "jellyfin"]
+  const platforms = ["plex", "emby", "jellyfin", "silo"]
     .map((platform) => {
       const stats = report.platforms?.[platform];
       if (!stats) return { platform, stats: null };

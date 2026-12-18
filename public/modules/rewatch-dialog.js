@@ -2,7 +2,7 @@
 // header progress text, Options entry, season and episode controls, and the Start,
 // Status and Stop dialogs. media-detail-show.js only calls the *SlotHtml
 // helpers; each returns a slot this module refills whenever the rewatch
-// status changes, so Start, Stop, Retry and Mark watched (rewatch) never need a
+// status changes, so Start, Stop, Retry and Mark Rewatched never need a
 // full page render. Clicks are wired here through one delegated listener.
 // TV only: movie detail never calls these helpers.
 import { state } from "./state.js?v=2.6.0.1.0";
@@ -170,14 +170,21 @@ function toolsInner(show) {
   return `<button class="action-pill" type="button" data-rewatch-open="start" data-rewatch-scope="show"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z"/><path d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5.002 5.002 0 0 0 8 3zM3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9H3.1z"/></svg><span>Rewatch show</span></button>`;
 }
 
-function seasonInner(show, season) {
+function seasonInner(show, season, slot = "season") {
   const entry = entryFor(show);
-  if (!entry || entry.unavailable || entry.rewatch?.active) return "";
+  if (!entry || entry.unavailable) return "";
+  if (slot === "season-banner") {
+    return entry.rewatch?.active && pendingEpisodes(entry.rewatch).some((episode) => Number(episode.season) === season)
+      ? '<span class="now-rewatch-banner">Rewatching</span>'
+      : "";
+  }
+  if (entry.rewatch?.active) return "";
   if (!rewatchScopeEpisodes(show, { scope: "season", season }).length) return "";
   return `<button class="action-pill" type="button" data-rewatch-open="start" data-rewatch-scope="season" data-rewatch-season="${season}">Rewatch season</button>`;
 }
 
-function episodeInner(show, data) {
+function episodeInner(show, data, slot = "episode") {
+  const actions = slot === "episode-actions";
   const entry = entryFor(show);
   if (!entry || entry.unavailable) return "";
   const summary = entry.rewatch;
@@ -185,32 +192,27 @@ function episodeInner(show, data) {
   const item = (data.key && byKey.get(data.key)) || byCoords.get(`${data.season}:${data.episode}`) || null;
   if (summary?.active && item) {
     const label = `${code(item.season, item.episode)}`;
-    if (item.status === "completed") return `<span class="rewatch-status-text is-done">Rewatched</span>`;
     if (item.status !== "pending") return "";
-    const unavailable = episodeUnavailable(item);
-    return `${unavailable
-      ? `<span class="rewatch-status-text is-missing" title="${escapeAttribute(`${label} is not in your library on the selected servers. It still counts toward the rewatch total. Restore library access or stop the rewatch.`)}">Not in library</span>`
-      : `<span class="rewatch-status-text">Rewatch pending</span>`}${episodeSyncIssue(item) && !unavailable ? `<span class="rewatch-status-text is-issue" title="${escapeAttribute(item.targets.map((t) => t.error).filter(Boolean).join("; "))}">Sync issue</span>` : ""}<button class="action-pill rewatch-mark-button" type="button" data-rewatch-mark="${escapeAttribute(item.key)}" data-rewatch-label="${escapeAttribute(label)}">Mark watched (rewatch)</button>`;
+    if (slot === "episode-banner") return `<span class="now-rewatch-banner">Rewatch pending</span>`;
+    if (actions) return `<button class="episode-menu-action" type="button" data-rewatch-mark="${escapeAttribute(item.key)}" data-rewatch-label="${escapeAttribute(label)}">Mark Rewatched</button>`;
+    return episodeSyncIssue(item) && !episodeUnavailable(item)
+      ? `<span class="rewatch-status-text is-issue" title="${escapeAttribute(item.targets.map((t) => t.error).filter(Boolean).join("; "))}">Sync issue</span>`
+      : "";
   }
+  if (slot === "episode-banner") return "";
   if (summary && !summary.active && item && (item.targets || []).some((target) => /restor/.test(target.state) && target.state !== "restored")) {
-    return `<span class="rewatch-status-text">Restoring</span>`;
+    return actions ? "" : `<span class="rewatch-status-text">Restoring</span>`;
   }
-  if (summary?.active || data.watched !== "1" || data.season == null || data.season === "") return "";
-  return `<details class="rewatch-episode-menu">
-    <summary class="rewatch-text-action rewatch-episode-menu-trigger" aria-label="More episode options for ${escapeAttribute(code(data.season, data.episode))}">More</summary>
-    <div class="rewatch-episode-menu-panel" role="group" aria-label="Episode options">
-      <button class="rewatch-text-action" type="button" data-rewatch-open="start" data-rewatch-scope="from_episode" data-rewatch-season="${escapeAttribute(data.season)}" data-rewatch-episode="${escapeAttribute(data.episode)}">Rewatch from here</button>
-      <p>Includes this episode and every later watched episode, in later seasons too.</p>
-    </div>
-  </details>`;
+  if (!actions || summary?.active || data.watched !== "1" || data.season == null || data.season === "") return "";
+  return `<button class="episode-menu-action" type="button" data-rewatch-open="start" data-rewatch-scope="from_episode" data-rewatch-season="${escapeAttribute(data.season)}" data-rewatch-episode="${escapeAttribute(data.episode)}">Rewatch from here</button>`;
 }
 
 function slotInner(slot, show) {
   const kind = slot.dataset.rewatchSlot;
   if (kind === "header") return headerInner(show);
   if (kind === "tools") return toolsInner(show);
-  if (kind === "season") return seasonInner(show, Number(slot.dataset.season));
-  if (kind === "episode") return episodeInner(show, { key: slot.dataset.key, season: slot.dataset.season, episode: slot.dataset.episode, watched: slot.dataset.watched });
+  if (kind === "season" || kind === "season-banner") return seasonInner(show, Number(slot.dataset.season), kind);
+  if (["episode", "episode-actions", "episode-banner"].includes(kind)) return episodeInner(show, { key: slot.dataset.key, season: slot.dataset.season, episode: slot.dataset.episode, watched: slot.dataset.watched }, kind);
   return "";
 }
 
@@ -274,17 +276,17 @@ export function rewatchHeaderSlotHtml(show) {
 export function rewatchToolsSlotHtml(show) {
   return `<span class="rewatch-slot" data-rewatch-slot="tools">${toolsInner(show)}</span>`;
 }
-export function rewatchSeasonSlotHtml(season) {
-  return `<span class="rewatch-slot" data-rewatch-slot="season" data-season="${Number(season)}">${seasonInner(activeShow(), Number(season))}</span>`;
+export function rewatchSeasonSlotHtml(season, slot = "season") {
+  return `<span class="rewatch-slot" data-rewatch-slot="${slot}" data-season="${Number(season)}">${seasonInner(activeShow(), Number(season), slot)}</span>`;
 }
 // Stored coordinates come from the watch row when there is one, so a
 // from-episode start matches what the server expands.
-export function rewatchEpisodeSlotHtml(episode = {}) {
+export function rewatchEpisodeSlotHtml(episode = {}, slot = "episode") {
   const row = episode.watched || null;
   const data = {
     key: text(row?.media_key || row?.mediaKey), season: text(row?.season ?? episode.seasonNumber), episode: text(row?.episode ?? episode.episodeNumber), watched: row ? "1" : "0",
   };
-  return `<div class="rewatch-slot rewatch-episode-slot" data-rewatch-slot="episode" data-key="${escapeAttribute(data.key)}" data-season="${escapeAttribute(data.season)}" data-episode="${escapeAttribute(data.episode)}" data-watched="${data.watched}">${episodeInner(activeShow(), data)}</div>`;
+  return `<div class="rewatch-slot${slot === "episode" ? " rewatch-episode-slot" : ""}" data-rewatch-slot="${slot}" data-key="${escapeAttribute(data.key)}" data-season="${escapeAttribute(data.season)}" data-episode="${escapeAttribute(data.episode)}" data-watched="${data.watched}">${episodeInner(activeShow(), data, slot)}</div>`;
 }
 
 // ---- Focus ----------------------------------------------------------------------
@@ -295,6 +297,35 @@ const cssAttr = (value) => String(value).replace(/["\\]/g, "\\$&");
 let lastOpener = null;
 let lastReturn = null; // a visible control to return focus to (the menu trigger for a menu item)
 let lastReturnSelector = ""; // durable query for lastReturn after a slot refill replaces the node
+
+export function episodeCardMenuHtml(episode, playHistory, ratingAction, watchAction) {
+  const latestPlay = playHistory
+    .reduce((latest, play) => !latest || play.watched_at > latest.watched_at ? play : latest, null);
+  const editWatchDate = latestPlay
+    ? `<button class="episode-menu-action edit-date-icon-btn" type="button" data-edit-id="${escapeAttribute(latestPlay.id || episode.watched?.id || "")}" data-watched-at="${escapeAttribute(latestPlay.watched_at || "")}">Edit watch date</button>`
+    : "";
+
+  return `
+    ${rewatchEpisodeSlotHtml(episode, "episode-banner")}
+    <details class="episode-card-menu" name="episode-card-options">
+      <summary aria-label="More options for ${escapeAttribute(code(episode.seasonNumber, episode.episodeNumber))}">&#8942;</summary>
+      <div class="episode-card-menu-panel">
+        ${ratingAction}
+        ${watchAction}
+        ${rewatchEpisodeSlotHtml(episode, "episode-actions")}
+        ${editWatchDate}
+      </div>
+    </details>`;
+}
+
+export function replaceEpisodeCard(currentNode, replacement) {
+  const currentMenu = currentNode.querySelector?.(".episode-card-menu");
+  const replacementMenu = replacement.querySelector?.(".episode-card-menu");
+  const restoreMenuFocus = currentMenu?.contains(document.activeElement);
+  if (currentMenu?.open && replacementMenu) replacementMenu.open = true;
+  currentNode.replaceWith(replacement);
+  if (restoreMenuFocus) replacementMenu?.querySelector("summary")?.focus();
+}
 
 function slotFocusSelector(slot) {
   const data = slot?.dataset || {};
@@ -314,10 +345,10 @@ function focusFallback({ opener = null, slot = opener?.closest?.("[data-rewatch-
   const slotSelector = slotFocusSelector(slot) || (data.rewatchSlot ? `[data-rewatch-slot="${cssAttr(data.rewatchSlot)}"]` : "");
   const liveSlot = slot?.isConnected ? slot : slotSelector ? document.querySelector(slotSelector) : null;
   const [open, mark, scope] = focusKey.split("|");
-  const menuSummary = liveSlot?.querySelector("details > summary");
+  const menuSummary = liveSlot?.closest("details")?.querySelector("summary");
   const candidates = [
     // Menu-launched dialogs return to More/Options, not the hidden menu item.
-    open && menuSummary ? menuSummary : null,
+    menuSummary,
     liveSlot && open && !menuSummary ? liveSlot.querySelector(`[data-rewatch-open="${cssAttr(open)}"]${scope ? `[data-rewatch-scope="${cssAttr(scope)}"]` : ""}`) : null,
     liveSlot && mark ? liveSlot.querySelector(`[data-rewatch-mark="${cssAttr(mark)}"]`) : null,
     ...(liveSlot ? liveSlot.querySelectorAll(FOCUSABLE) : []),
@@ -554,7 +585,7 @@ async function openStopDialog() {
   });
 }
 
-// ---- Mark watched (rewatch), Decisions 29 and 33 --------------------------------
+// ---- Mark Rewatched, Decisions 29 and 33 --------------------------------
 // The shared watch-date picker, defaulting to now, with days before the run's
 // start disabled. A same-day time before Start is refused by the server
 // (409 REWATCH_DATE_BEFORE_START) and its message is shown here.
@@ -567,12 +598,12 @@ function markWatched(button) {
   const startedAt = new Date(Number(summary.startedAt) || Date.now());
   const pickerState = calendarStateFromIso(new Date().toISOString());
   const dialog = openDialog({
-    title: `Mark ${label} watched (rewatch)`,
+    title: `Mark ${label} as rewatched`,
     bodyHtml: `
       <p class="confirm-dialog-body">Records a new play for this rewatch and sends it to your other media servers and Trakt. Earlier plays stay in your history.</p>
       <p class="rewatch-dialog-note">${escapeHtml(`The date must be on or after the rewatch started (${formatCalendarDisplay(startedAt)}).`)}</p>
       <div class="watch-date-calendar-slot rewatch-date-slot"></div>`,
-    actionsHtml: `<button class="button-ghost" type="button" data-rewatch-close>Cancel</button><button class="button-primary" type="button" data-rewatch-mark-confirm data-rewatch-autofocus>Mark watched</button>`,
+    actionsHtml: `<button class="button-ghost" type="button" data-rewatch-close>Cancel</button><button class="button-primary" type="button" data-rewatch-mark-confirm data-rewatch-autofocus>Mark Rewatched</button>`,
   });
   const dateSlot = dialog.overlay.querySelector(".rewatch-date-slot");
   mountCalendarPicker(dateSlot, pickerState, { showConfirm: false, minDate: startedAt });
@@ -605,6 +636,9 @@ function markWatched(button) {
 // ---- Wiring -----------------------------------------------------------------------
 
 function onClick(event) {
+  const openEpisodeMenu = document.querySelector(".episode-card-menu[open]");
+  if (openEpisodeMenu && !openEpisodeMenu.contains(event.target)) openEpisodeMenu.open = false;
+
   const opener = event.target.closest?.("[data-rewatch-open]");
   const mark = event.target.closest?.("[data-rewatch-mark]");
   if (!opener && !mark) return;
@@ -634,4 +668,13 @@ function onClick(event) {
 if (typeof document !== "undefined" && !globalThis.__plektRewatchWired) {
   globalThis.__plektRewatchWired = true;
   document.addEventListener("click", onClick);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const menu = event.target.closest?.(".episode-card-menu[open]");
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 }

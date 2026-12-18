@@ -15,6 +15,7 @@ import { markPlexUnplayedByRatingKey, fetchPlexWatchedItems } from "../utils/ple
 import { markEmbyUnplayedById, fetchEmbyWatchedItems } from "../utils/embyClient.js";
 import { markJellyfinUnplayedById, fetchJellyfinWatchedItems } from "../utils/jellyfinClient.js";
 import { recordOutboundUnplayedMarks, syncMediaPlaystate, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
+import { siloKeptNewerState, siloWritebackReady } from "../utils/syncConnectionRouting.js";
 import { replayTraktWatchHistory } from "../utils/trackerDispatcher.js";
 import { buildCompoundEpisodeIndex, compoundEpisodeForRow } from "../utils/compoundEpisode.js";
 import { createRestoreLookupCache } from "../utils/restoreLookupCache.js";
@@ -500,14 +501,15 @@ function mediaFromPlaystateRow(row, compoundIndex = null) {
   return media;
 }
 
-function restoreTargetConfigured(config = {}, target) {
+export function restoreTargetConfigured(config = {}, target) {
+  if (target === "silo") return siloWritebackReady(config);
   const section = config?.[target] || {};
   if (section.disabled === true) return false;
   if (target === "plex") return Boolean(section.baseUrl && section.token);
   return Boolean(section.baseUrl && section.apiKey && section.userId);
 }
 
-function restoreOutcomeIsExpectedSkip(outcome = {}) {
+export function restoreOutcomeIsExpectedSkip(outcome = {}) {
   const state = outcome.targetState || {};
   const detail = String(
     outcome.error?.message
@@ -515,7 +517,8 @@ function restoreOutcomeIsExpectedSkip(outcome = {}) {
     || outcome.summary?.details
     || "",
   ).trim();
-  return state.status === "skipped" && /no matching \w+/i.test(detail);
+  // Silo refuses a write older than its own last change (restores keep the original dates).
+  return state.status === "skipped" && (/no matching \w+/i.test(detail) || siloKeptNewerState(state));
 }
 
 function restoreProjectionIssue(row, outcome, historyRow = null) {
@@ -562,7 +565,7 @@ function restoreProjectionIssue(row, outcome, historyRow = null) {
     state: String(row.state || "watched").toLowerCase() === "unwatched" ? "unwatched" : "watched",
     expectedSkip: isMissing,
     reason: isMissing
-      ? `No matching item was found on ${target}; refresh or correct the library mapping, then retry.`
+      ? (siloKeptNewerState(state) ? "Silo kept a newer change for this item, so the restored date was not applied." : `No matching item was found on ${target}; refresh or correct the library mapping, then retry.`)
       : detail,
     lastError: detail,
     repairAttempts: 0,
@@ -580,7 +583,7 @@ async function pushRestoredStateToApps(config, logLine, { shouldCancel = async (
   const rows = requireDb().prepare("SELECT * FROM playstate").all();
   const historyRows = requireDb().prepare("SELECT * FROM watch_history").all();
   const compoundIndex = buildCompoundEpisodeIndex(historyRows);
-  const targets = ["plex", "emby", "jellyfin"].filter((target) => restoreTargetConfigured(config, target));
+  const targets = ["plex", "emby", "jellyfin", "silo"].filter((target) => restoreTargetConfigured(config, target));
   const historyByMediaKey = new Map();
   for (const row of historyRows) {
     const mediaKey = String(row.media_key || "").trim();

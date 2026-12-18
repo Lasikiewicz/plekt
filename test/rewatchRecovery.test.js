@@ -197,6 +197,22 @@ test("Decision 21: an older queued play is dropped for media servers once the re
   assert.equal(db.prepare("SELECT watched_at FROM watch_history WHERE id = ?").get(older.id).watched_at, olderAt);
 });
 
+test("Decision 21: a failed Silo line on the older queued play is dropped like the other media servers", async () => {
+  const dataRepo = await import("../server/src/utils/dataRepo.js");
+  const { parseDispatchTelemetry } = await import("../server/src/utils/syncHistoryTelemetry.js");
+  const { REWATCH_SUPERSEDED_DETAIL } = await import("../server/src/utils/rewatchTrackerPolicy.js");
+  await seedWatched(1);
+  const older = dataRepo.insertWatchRecordSync({
+    ...dataRepo.mediaToWatchRecord({ ...episodeMedia(1, "manual"), watched_at: iso(BASE - 60 * MIN), syncAction: "watched" }, "manual"),
+    sync_action: "watched", sync_dispatch_telemetry: "Origin: manual\nLoop-check: Passed\nDispatch status: error\nSilo status: error - Silo writeback failed\nDetails: queued",
+  });
+  startRun();
+  commitWithoutSend(1);
+  const silo = parseDispatchTelemetry(db.prepare("SELECT * FROM watch_history WHERE id = ?").get(older.id)).targets.filter((entry) => entry.target === "silo");
+  assert.ok(silo.length > 0, "the Silo line is kept in the telemetry");
+  assert.ok(silo.every((entry) => entry.status === "skipped" && entry.detail === REWATCH_SUPERSEDED_DETAIL), JSON.stringify(silo));
+});
+
 function requestResponse(body) {
   const headers = { "x-api-key": AUTH.apiKey };
   const req = { method: "POST", body, headers, cookies: {}, get(name) { return headers[String(name).toLowerCase()] || ""; } };

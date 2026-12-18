@@ -145,7 +145,7 @@ function renderMovieWatchDatePrompt(action, customValue) {
           <button class="watch-date-close" type="button" data-watch-date-cancel="true" aria-label="Cancel">&times;</button>
         </div>
 
-        <p class="watch-date-intro">Logs this movie to your watch history and marks it played on Plex, Emby, and Jellyfin. Pick which date to record.</p>
+        <p class="watch-date-intro">Logs this movie to your watch history and marks it played on your media apps. Pick which date to record.</p>
 
         <div class="watch-date-section-label">Watched date</div>
         <div class="watch-date-options">
@@ -243,7 +243,7 @@ export function renderWatchDatePrompt(action) {
           <button class="watch-date-close" type="button" data-watch-date-cancel="true" aria-label="Cancel">&times;</button>
         </div>
 
-        <p class="watch-date-intro">Logs ${escapeHtml(them)} to your watch history and marks ${episodeCount === 1 ? "it" : "them"} played on Plex, Emby, and Jellyfin. Pick which date to record.</p>
+        <p class="watch-date-intro">Logs ${escapeHtml(them)} to your watch history and marks ${episodeCount === 1 ? "it" : "them"} played on your media apps. Pick which date to record.</p>
 
         <div class="watch-date-episodes">
           <div class="watch-date-episodes-head">
@@ -1205,7 +1205,7 @@ export async function postManualWatchRecords(records, onProgress) {
     const response = await fetch("/api/manual-watch", {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ records: batch }),
+      body: JSON.stringify({ records: batch, includeRows: batch.some((row) => (row.media_type || row.type) === "episode") }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || `Manual watch update failed with ${response.status}`);
@@ -1242,10 +1242,7 @@ async function fetchWatchRowById(id) {
 }
 
 function resultForInputIndex(result, index) {
-  // Results are appended in request order, and each <=100-record server
-  // batch starts its own `index` sequence. Prefer the positional result so a
-  // long season/show action cannot accidentally reuse batch two's index 0
-  // for the first episode in the action.
+  // Each server batch resets its index, so prefer the concatenated position.
   return result?.results?.[index]
     || result?.results?.find((entry) => Number(entry?.index) === Number(index))
     || null;
@@ -1266,9 +1263,12 @@ async function patchShowEpisodesFromWatchResponse(action, result, watchedEntries
   ];
   if (!updates.length) return 0;
 
-  const rows = await Promise.all(updates.map(async ({ fallback, resultIndex }) => (
-    (await fetchWatchRowById(resultForInputIndex(result, resultIndex)?.id || fallback?.id)) || fallback
-  )));
+  const rows = await Promise.all(updates.map(async ({ fallback, resultIndex }) => {
+    const outcome = resultForInputIndex(result, resultIndex);
+    if (outcome?.rejected) return null;
+    if (outcome && Object.hasOwn(outcome, "row")) return outcome.row;
+    return (await fetchWatchRowById(outcome?.id || fallback?.id)) || fallback;
+  }));
   let patched = 0;
   for (const [index, update] of updates.entries()) {
     const row = rows[index];
@@ -1566,8 +1566,6 @@ export async function applyWatchDateChoice(choice) {
   state.savingWatchActions.add(action);
   syncUpNextSavingState(action, true);
   closeWatchDatePrompt();
-  // Keep the mounted show detail in place. Each saved item is reconciled by
-  // the SSE/live-row patch path instead of rebuilding the whole modal.
   syncActiveShowSavingState(action);
 
   const total = allRecords.length;
@@ -1579,12 +1577,13 @@ export async function applyWatchDateChoice(choice) {
     });
     state.savingWatchActions.delete(action);
     _removeWatchedUpNextItems(action);
-    await Promise.all([refreshUpNextAfterWatchSync(), _loadHistory({ force: true }).catch(() => null)]);
-    const watchedRows = watchedEntries.map(({ episode, watchedAt }, index) => (
-      localWatchRowFromEpisode(episode, watchedAt, resultForInputIndex(result, index)?.id || "")
-    ));
-    applyOptimisticWatchedEpisodes(action, watchedRows);
+    const watchedRows = watchedEntries.flatMap(({ episode, watchedAt }, index) => {
+      const outcome = resultForInputIndex(result, index);
+      return outcome?.rejected ? [] : [localWatchRowFromEpisode(episode, watchedAt, outcome?.id || "")];
+    });
+    if (watchedRows.length) applyOptimisticWatchedEpisodes(action, watchedRows);
     _clearDerivedUiCaches({ resetExplorer: false });
+    const refresh = Promise.all([refreshUpNextAfterWatchSync(), _loadHistory({ force: true }).catch(() => null)]);
     const totalMarked = result.inserted + result.skipped;
     _setMessage(
       `Marked ${totalMarked} episode${totalMarked === 1 ? "" : "s"} watched; pushed ${result.propagated} of ${result.syncQueued} to media apps${result.skipped ? `, ${result.skipped} already logged` : ""}.${providerOutcomeNotice(result.providerOutcomes)}`,
@@ -1592,6 +1591,7 @@ export async function applyWatchDateChoice(choice) {
     );
     await patchShowEpisodesFromWatchResponse(action, result, watchedEntries, action.resyncEpisodes || []);
     syncActiveShowWatchActionState();
+    await refresh;
   } catch (error) {
     state.savingWatchActions.delete(action);
     syncUpNextSavingState(action, false);
@@ -1664,8 +1664,8 @@ export async function confirmAndMarkUnwatched(button) {
   const confirmed = await _openConfirmDialog({
     title: "Mark unwatched",
     body: bulk
-      ? `Remove all ${ids.length} watched episodes of "${label}" from your watch history and mark them unplayed on Plex, Emby, and Jellyfin?`
-      : `Remove "${label}" from your watch history and mark it unplayed on Plex, Emby, and Jellyfin?`,
+      ? `Remove all ${ids.length} watched episodes of "${label}" from your watch history and mark them unplayed on your media apps?`
+      : `Remove "${label}" from your watch history and mark it unplayed on your media apps?`,
     confirmLabel: "Mark unwatched",
     danger: true,
   });

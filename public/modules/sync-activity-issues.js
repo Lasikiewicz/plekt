@@ -727,7 +727,7 @@ export function groupAttentionIssues(issues = []) {
 
 function restoreIssueCanRepair(issue = {}) {
   const provider = String(issue.provider || issue.target || "").trim().toLowerCase();
-  if (!["trakt", "plex", "emby", "jellyfin"].includes(provider) || issue.candidate === true) return false;
+  if (!["trakt", "plex", "emby", "jellyfin", "silo"].includes(provider) || issue.candidate === true) return false;
   const type = String(issue.type || issue.mediaType || "").trim().toLowerCase();
   if (!["episode", "movie"].includes(type)) return false;
   const sourceRowId = String(issue.sourceRowId || "").trim();
@@ -764,9 +764,12 @@ export function attentionIssueMarkup(parentId, issue = {}, stateObj = state) {
   const canFixMatch = ["plex", "emby", "jellyfin"].includes(String(issue.provider || issue.target || "").toLowerCase())
     && ["episode", "movie"].includes(String(issue.type || issue.mediaType || "").toLowerCase())
     && issue.candidate !== true;
-  const season = Number(issue.sourceSeason ?? issue.season);
-  const episode = Number(issue.sourceEpisode ?? issue.episode);
-  const code = Number.isInteger(season) && Number.isInteger(episode) ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "";
+  const rawSeason = issue.sourceSeason ?? issue.season;
+  const rawEpisode = issue.sourceEpisode ?? issue.episode;
+  // Number(null) is 0, so a movie without coordinates must not become S00E00.
+  const season = rawSeason == null || rawSeason === "" ? NaN : Number(rawSeason);
+  const episode = rawEpisode == null || rawEpisode === "" ? NaN : Number(rawEpisode);
+  const code = String(issue.type || issue.mediaType || "").toLowerCase() !== "movie" && Number.isInteger(season) && Number.isInteger(episode) ? `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "";
   const meta = [code, issue.watchedAt ? `Watched ${formatDate(issue.watchedAt)}` : "", provider ? `App: ${provider}` : ""].filter(Boolean).join(" · ");
   const href = String(issue.localHref || "").trim();
   const reason = String(issue.reason || `${provider || "App"} couldn’t match this restored watch.`);

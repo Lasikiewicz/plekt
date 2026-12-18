@@ -310,6 +310,37 @@ test("media-server rows with retained source data stay retryable when the capabi
   assert.match(markup, /data-sync-attention-skip-item/);
 });
 
+test("a Silo restore issue with retained source data shows Retry on Silo", () => {
+  const markup = attentionIssueMarkup("restore:run-silo:projection-failed", {
+    key: "restore-target:silo:movie-key:x:x",
+    provider: "silo",
+    title: "Silo Restore Movie",
+    type: "movie",
+    sourceMediaKey: "movie:tmdb:42",
+    repairLabel: "Retry on Silo",
+  });
+
+  assert.match(markup, />Retry on Silo<\/button>/);
+  assert.match(markup, /data-sync-attention-skip-item/);
+});
+
+test("a movie restore issue with null season and episode shows no episode code", () => {
+  const markup = attentionIssueMarkup("restore:run-silo:projection-failed", {
+    key: "restore-target:silo:movie-key:x:x",
+    provider: "silo",
+    title: "Silo Restore Movie",
+    type: "movie",
+    season: null,
+    episode: null,
+    sourceSeason: null,
+    sourceEpisode: null,
+    watchedAt: "2026-12-18T10:00:00.000Z",
+  });
+
+  assert.doesNotMatch(markup, /S\d+E\d+/);
+  assert.match(markup, /App: Silo/);
+});
+
 test("restore attention rows without repair data do not advertise a retry", () => {
   const markup = attentionIssueMarkup("restore:run-456:projection-failed", {
     key: "restore-example:missing-row",

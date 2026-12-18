@@ -88,7 +88,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `poster-menu.js`: closePosterOverflowMenu, initPosterOverflowMenu, setPosterOverflowMenuActionPending
 - `rating-sync-settings.js`: applyRatingSyncConfig, initRatingSyncSettings, refreshRatingSyncStatus, resumeRatingSyncSettings, runRatingSyncNow and 1 more
 - `review-card-exit.js`: animateReviewCardOut, cancelReviewCardExit
-- `rewatch-dialog.js`: REWATCH_START_WARNING, cachedActiveRewatchSummary, fillRewatchSlots, loadRewatchStatus, rewatchEpisodeSlotHtml and 4 more
+- `rewatch-dialog.js`: REWATCH_START_WARNING, cachedActiveRewatchSummary, episodeCardMenuHtml, fillRewatchSlots, loadRewatchStatus and 6 more
 - `rewatch-server-labels.js`: connectionDisplayName, serverLabel, serverLabels
 - `route-modules.js`: DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES and 14 more
 - `season-card-sizes.js`: watchSeasonCardSizes

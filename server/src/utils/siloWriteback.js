@@ -325,12 +325,15 @@ function matchWebhookEventForDelivery(events = [], { contentId, sourceTimestampI
   const targetMs = parseTimestampMs(sourceTimestampIso);
   for (const event of events) {
     if (!event || typeof event !== "object") continue;
-    const evContentId = cleanText(event.content_id ?? event.contentId ?? event.matched_content_id ?? event.item_id ?? event.itemId);
-    const evTs = parseTimestampMs(event.event_timestamp ?? event.eventTimestamp ?? event.timestamp ?? event.source_timestamp);
+    const attrs = event.attrs && typeof event.attrs === "object" ? event.attrs : {};
+    const evContentId = cleanText(event.content_id ?? event.contentId ?? event.matched_content_id ?? event.item_id ?? event.itemId ?? attrs.matched_media_item_id ?? attrs.external_item_id);
+    // Silo's event log keeps the delivered source time only in the body excerpt.
+    const excerptTs = /"timestamp"\s*:\s*"([^"]+)"/.exec(String(event.body_excerpt || ""))?.[1];
+    const evTs = parseTimestampMs(event.event_timestamp ?? event.eventTimestamp ?? event.timestamp ?? event.source_timestamp ?? excerptTs);
     if (evContentId && evContentId === contentId && evTs !== null && targetMs !== null && Math.floor(evTs / 1000) === Math.floor(targetMs / 1000)) {
       return {
         outcome: cleanText(event.outcome ?? event.status ?? event.result ?? "").toLowerCase() || null,
-        detail: cleanText(event.reason ?? event.detail ?? event.message ?? "") || null,
+        detail: cleanText(event.reason ?? event.detail ?? event.message ?? event.error_message ?? event.summary ?? "") || null,
       };
     }
   }
@@ -450,6 +453,11 @@ function evaluateReadbackAgainstAction(readback, {
       && ["local_unwatch", "reconcile_unwatch"].includes(cleanText(existingObservation.lastSource))
       && newerEq(parseTimestampMs(existingObservation.observedAt)),
     );
+    // Silo logged the delivery as applied to this item yet keeps it unwatched:
+    // a newer native unwatch's cutoff dropped the older play.
+    if (!readback.played && readback.playedKnown && readback.webhookEventOutcome === "applied") {
+      return { verdict: "skipped_newer", detail: "silo_kept_newer_unwatch" };
+    }
     if (newerGt(readback.lastPlayedAtMs) || newerEq(readback.removedBeforeMs) || newerEq(readback.progressUpdatedAtMs) || newerEq(readback.stateUpdatedAtMs) || eventNewer || obsUnwatchedNewer) {
       return { verdict: "skipped_newer", detail: readback.webhookEventDetail || "silo_newer_local_state" };
     }
@@ -693,6 +701,10 @@ async function sendAndVerifyDelivery({
   const existingObservation = getSiloStateObservation({ connectionId: ctx.connectionId, siloServerId: ctx.siloServerId, profileId: ctx.profileId, contentId: target.contentId }, { db: options.db });
   const tolerance = Number.isFinite(Number(options.readbackToleranceSeconds)) ? Math.max(0, Number(options.readbackToleranceSeconds)) : READBACK_PROGRESS_TOLERANCE_SECONDS;
   let evalRes = evaluateReadbackAgainstAction(readback, { action, sourceTimestampMs, targetPositionSeconds, progressToleranceSeconds: tolerance, existingObservation, manualFlagOnly: payload.notification_type === "UserDataSaved" && action === "watched" });
+  if (action === "watched" && evalRes.verdict === "skipped_unmatched" && before?.played === true && readback.playedKnown && !readback.played) {
+    // Watched before the send and unwatched after it: a native unwatch landed in flight.
+    evalRes = { verdict: "skipped_newer", detail: "silo_unwatched_during_delivery" };
+  }
   let nativeFallbackDetail = "";
   let usedNativeFallback = false;
   if (evalRes.verdict === "skipped_unmatched" && !readback.notFound) {

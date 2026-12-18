@@ -106,6 +106,13 @@ export async function resolveOrderWatch(record, config, {
       }
     }
   }
+  // Silo addresses an episode by its aired numbers, so a Silo item is kept only when it names the resolved aired episode.
+  const siloItem = `episode-tvdb-${tvdbId}-${aired.season}-${aired.episode}`;
+  for (const [key, value] of Object.entries(record.providerItems || record.provider_items || {})) {
+    if (key !== "silo" && !key.startsWith("silo:")) continue;
+    const ids = (Array.isArray(value) ? value : [value]).map((id) => String(id ?? "").trim()).filter(Boolean);
+    if (ids.length && ids.every((id) => id.toLowerCase() === siloItem)) finalProviderItems[key] = ids;
+  }
   if (resolvedTargetProvider && resolvedTargetSection && cleanConnId && cleanConnId !== `legacy:${resolvedTargetProvider}`) {
     bindings[cleanConnId] = binding(resolvedTargetSection);
     if (finalProviderItems[resolvedTargetProvider]) {
@@ -120,8 +127,24 @@ export async function resolveOrderWatch(record, config, {
     traktOverride:resolved.targets.traktOverride,
     watch_provenance:{...provenance, episode_order:{tvdbId,dvdId:dvd.id,airedId:aired.id,order}, ...(resolved.targets.traktOverride ? {provider_overrides:{trakt:resolved.targets.traktOverride}} : {})},
     watchProvenance:{...provenance,episode_order:{tvdbId,dvdId:dvd.id,airedId:aired.id,order}},
-    [verifiedOrder]:{at:Date.now(),stateType,revision:episodeOrderRevision(catalogue,readEpisodeOrder(tvdbId)),season:aired.season,episode:aired.episode,items:finalProviderItems,bindings},
+    [verifiedOrder]:{at:Date.now(),stateType,revision:episodeOrderRevision(catalogue,readEpisodeOrder(tvdbId)),season:aired.season,episode:aired.episode,items:finalProviderItems,bindings,
+      skipped:Object.fromEntries(Object.entries(resolved.skipped || {}).map(([p, detail]) => [p, { detail, binding: binding(effectiveConfig?.[p]) }]))},
   };
+}
+
+/** True for an episode that already carries a verified episode-order identity. */
+export function hasEpisodeOrderIdentity(media) {
+  return Boolean(media && isEpisode(media) && provenanceOf(media).episode_order);
+}
+
+// A media server whose verified series has no file for the exact episode is
+// skipped (not_found) rather than written by its aired numbers, which under that
+// server's own order can name a different episode. Call after
+// prepareEpisodeOrderTarget with the same server section.
+export function episodeOrderSkipResult(media, provider, section) {
+  const skip = media?.[verifiedOrder]?.skipped?.[provider];
+  if (!skip || skip.binding !== binding(section)) return null;
+  return { platform: provider, status: "not_found", detail: skip.detail };
 }
 
 // Polling, notification and live-session paths build their own media and must

@@ -1,4 +1,4 @@
-import { traceLog } from "./logVerbose.js"; import { prepareEpisodeOrderTarget } from "./episodeOrderWatch.js";
+import { traceLog } from "./logVerbose.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js";
 import { plexRatingSnapshotPage, ratingSnapshotArray } from "./ratingSnapshotSafety.js";
 import { fetchPlexWithRefresh, plexRequestHeaders } from "./plexFetch.js";
 import { compoundEpisodeForMedia, compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
@@ -853,23 +853,25 @@ async function findPlexItemForMutation(config, media) {
   if (!resolved?.ratingKey || !plexLibraryEnforced(config)) return resolved;
   const candidates = resolved.__compoundItems || [resolved];
   const authorized = [];
+  const denied = [];
   for (const candidate of candidates) {
     const decision = await resolveItemLibraryMembership("plex", config, candidate, { lane: media?.lane || "sync" });
     if (decision.allowed) authorized.push(candidate);
+    else denied.push(decision);
   }
-  if (!authorized.length) return null;
+  if (!authorized.length) return { unmonitoredLibraryIds: unmonitoredLibraryIds(denied) };
   return resolved.__compoundItems
     ? { ...authorized[0], __compoundItems: authorized }
     : authorized[0];
 }
 
-function noMatchingPlexItem(media = {}) {
+function noMatchingPlexItem(media = {}, lookup = null) {
   return {
     platform: "plex",
     status: "not_found",
-    detail: media.type === "episode"
+    detail: unmonitoredLibraryDetail("Plex", media, lookup?.unmonitoredLibraryIds) || (media.type === "episode"
       ? "No matching episode was found after refreshing the series episode list"
-      : "No matching item found",
+      : "No matching item found"),
   };
 }
 
@@ -906,6 +908,8 @@ export async function markPlexPlayed(config, media) {
       return { platform: "plex", status: "skipped", detail: "No monitored Plex libraries selected" };
     }
     media = await prepareEpisodeOrderTarget(media,"plex",config,"watched");
+    const orderSkip = episodeOrderSkipResult(media,"plex",config);
+    if (orderSkip) return orderSkip;
 
     // Adapter-level enforcement of the provider matrix, deliberately redundant
     // with syncOrchestrator's target filtering: `/:/scrobble` is the only
@@ -920,7 +924,7 @@ export async function markPlexPlayed(config, media) {
     const item = await findPlexItemForMutation(config, media);
     if (!item?.ratingKey) {
       console.log(`[NOT FOUND] No matching item in Plex library for: "${media.title}"`);
-      return noMatchingPlexItem(media);
+      return noMatchingPlexItem(media, item);
     }
 
     const items = item.__compoundItems || [item];
@@ -978,11 +982,13 @@ export async function markPlexUnplayed(config, media) {
       return { platform: "plex", status: "skipped", detail: "No monitored Plex libraries selected" };
     }
     media = await prepareEpisodeOrderTarget(media,"plex",config,"unwatched");
+    const orderSkip = episodeOrderSkipResult(media,"plex",config);
+    if (orderSkip) return orderSkip;
 
     const item = await findPlexItemForMutation(config, media);
     if (!item?.ratingKey) {
       console.log(`[NOT FOUND] No matching item in Plex library for: "${media.title}"`);
-      return noMatchingPlexItem(media);
+      return noMatchingPlexItem(media, item);
     }
 
     const items = item.__compoundItems || [item];
@@ -1019,17 +1025,24 @@ export async function markPlexUnplayed(config, media) {
   }
 }
 
-export async function setPlexProgress(config, media, { protectNewerView = false } = {}) {
+export async function setPlexProgress(config, media, { protectNewerView = false, orderState = "watched" } = {}) {
   try {
     requirePlexConfig(config);
     if (plexLibraryEnforced(config) && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {
       return { platform: "plex", status: "skipped", detail: "No monitored Plex libraries selected" };
     }
 
+    // An episode with an order identity is written only at its verified item,
+    // never at its aired numbers (see prepareEpisodeOrderTarget).
+    if (hasEpisodeOrderIdentity(media)) {
+      media = await prepareEpisodeOrderTarget(media,"plex",config,orderState);
+      const orderSkip = episodeOrderSkipResult(media,"plex",config);
+      if (orderSkip) return orderSkip;
+    }
     const item = await findPlexItemForMutation(config, media);
     if (!item?.ratingKey) {
       console.log(`[NOT FOUND] No matching item in Plex library for: "${media.title}"`);
-      return noMatchingPlexItem(media);
+      return noMatchingPlexItem(media, item);
     }
 
     const positionMs = Math.max(0, Math.round(Number(media.positionMs ?? media.offsetMs ?? 0)));

@@ -7,7 +7,7 @@ import { fetchTmdbDetails, fetchPageMetadata, enrichPageMetadata, mediaPageCardM
 import { renderWatchDatePrompt, seasonUnwatchButtonHtml, showUnwatchButtonHtml, savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.1.0";
 import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.6.0.1.0";
 import { personalRatingPillHtml, personalEpisodeRatingButtonHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.6.0.1.0"; import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.1.0";
-import { upNextShowActionHtml } from "./up-next-shared.js?v=2.6.0.1.0"; import { rewatchEpisodeSlotHtml, rewatchHeaderSlotHtml, rewatchSeasonSlotHtml, rewatchToolsSlotHtml } from "./rewatch-dialog.js?v=2.6.0.1.0";
+import { upNextShowActionHtml } from "./up-next-shared.js?v=2.6.0.1.0"; import { episodeCardMenuHtml, replaceEpisodeCard, rewatchEpisodeSlotHtml, rewatchHeaderSlotHtml, rewatchSeasonSlotHtml, rewatchToolsSlotHtml } from "./rewatch-dialog.js?v=2.6.0.1.0";
 import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.6.0.1.0"; import { episodeOrderButtonHtml, episodeReviewNoticeHtml } from "./episode-order.js?v=2.6.0.1.0";
 import {
   renderCastSection, renderTrailersSection, renderReviewsSection, renderRelatedShowsSection,
@@ -1110,11 +1110,9 @@ function episodeWatchHistoryHtml(watched, { loading = false } = {}) {
     .sort((a, b) => String(b.watched_at).localeCompare(String(a.watched_at)))
     .map((entry, index) => `
       <li class="episode-watch-history-row">
-        <span class="episode-watch-history-date">Watched - ${escapeHtml(formatDate(entry.watched_at))}</span>
-        ${(index === 0 ? aggregateSources : platformSourceValues(entry)).map((source) => sourceBadgeHtml(source)).join(" ")}
-        ${index === 0
-        ? `<button class="edit-date-icon-btn episode-edit-date-btn" type="button" title="Edit watch date" data-edit-id="${escapeAttribute(entry.id || watched.id || "")}" data-watched-at="${escapeAttribute(entry.watched_at || "")}">✎</button>`
-        : ""}
+        <span class="episode-watch-history-date">${index === history.length - 1 ? "Watched" : "Rewatched"} - ${escapeHtml(formatDate(entry.watched_at))}</span>
+        ${(index === 0 ? aggregateSources : platformSourceValues(entry)).map((source) => sourceBadgeHtml(source, { iconOnly: true })).join(" ")}
+
       </li>
     `)
     .join("");
@@ -1354,8 +1352,7 @@ function renderEpisodeRowHtml(episode, {
   const episodeSyncing = isMediaSyncing(episode.watched || episode);
   const episodeTilesLoading = Boolean(loading || watchHistoryLoading || seasonDataPending);
   const episodeAvailabilityPillsHtml = `${episodeProgressHtml(episode)}${episodeResolutionPillHtml(tvSeerrStatus, episode.seasonNumber, episode.episodeNumber)}`;
-  const hasEpisodeAvailability = Boolean(`${syncStatusDotHtml}${episodeAvailabilityPillsHtml}`.trim());
-  const personalEpisodeRatingHtml = personalEpisodeRatingButtonHtml({
+  const ratingItem = {
     media_type: "episode",
     title: episode.title,
     show_title: episode.showTitle || showTitle,
@@ -1372,20 +1369,20 @@ function renderEpisodeRowHtml(episode, {
     release_date: episode.airDate,
     season: episode.seasonNumber,
     episode: episode.episodeNumber,
-  });
-  const episodeActionMarkup = watchHistoryLoading ? "" : episodeIsUnreleased
-    ? `<span class="card-status-text is-muted">Not yet released</span>`
+  };
+  const episodeActionMarkup = watchHistoryLoading || episodeIsUnreleased ? ""
     : !episode.watched
       ? episodeBusy || episodeSyncing
-        ? `<button class="action-pill" type="button" disabled>${episodeSyncing ? "Syncing…" : "Saving…"}</button>`
-        : `<button class="action-pill" type="button" data-watch-scope="episode" data-episode-key="${escapeAttribute(episode.key)}">Mark watched</button>`
+        ? `<button class="episode-menu-action" type="button" disabled>${episodeSyncing ? "Syncing…" : "Saving…"}</button>`
+        : `<button class="episode-menu-action" type="button" data-watch-scope="episode" data-episode-key="${escapeAttribute(episode.key)}">Mark watched</button>`
       : episodeUnwatching || episodeSyncing
-        ? `<button class="action-pill action-pill-ghost" type="button" disabled>${episodeSyncing ? "Syncing…" : "Unwatching…"}</button>`
-        : `<button class="action-pill action-pill-ghost" type="button" ${episodeBusy ? "disabled" : ""} data-unwatch-id="${escapeAttribute(episode.watched.id)}" data-unwatch-kind="episode" data-unwatch-label="${escapeAttribute(`${episodeCode(episode.seasonNumber, episode.episodeNumber)} ${episode.title}`)}" data-show-title="${escapeAttribute(episode.showTitle || showTitle)}">Mark unwatched</button>`;
+        ? `<button class="episode-menu-action" type="button" disabled>${episodeSyncing ? "Syncing…" : "Unwatching…"}</button>`
+        : `<button class="episode-menu-action" type="button" ${episodeBusy ? "disabled" : ""} data-unwatch-id="${escapeAttribute(episode.watched.id)}" data-unwatch-kind="episode" data-unwatch-label="${escapeAttribute(`${episodeCode(episode.seasonNumber, episode.episodeNumber)} ${episode.title}`)}" data-show-title="${escapeAttribute(episode.showTitle || showTitle)}">Mark unwatched</button>`;
   return `
             <article class="immersive-episode-row ${episode.watched ? "is-watched" : ""} ${episodeIsUnreleased ? "is-unreleased" : ""} ${isHighlighted ? "is-highlighted" : ""} ${(episodeBusy || episodeUnwatching || episodeSyncing) ? "is-saving" : ""} ${episodeTilesLoading ? "is-loading-data" : ""}" ${isHighlighted ? 'id="highlightedEpisode"' : ""} ${episodeTilesLoading || episodeSyncing ? 'aria-busy="true"' : ""} data-immersive-episode-key="${escapeAttribute(episode.key)}" data-immersive-episode-num="${episode.episodeNumber}" data-immersive-season-num="${episode.seasonNumber}">
               <div class="episode-thumb-wrap">
                 ${episodeThumbMarkup(episode, hideSpoilers)}
+                ${episodeCardMenuHtml(episode, playHistory.filter(isWatchedHistoryAction), personalEpisodeRatingButtonHtml(ratingItem), episodeActionMarkup)}
                 ${(episodeBusy || episodeUnwatching || episodeSyncing) ? `<span class="episode-thumb-syncing">Syncing…</span>` : ""}
               </div>
               <div class="immersive-episode-copy">
@@ -1393,9 +1390,9 @@ function renderEpisodeRowHtml(episode, {
                   <b class="immersive-episode-heading">
                     ${escapeHtml(episodeCode(episode.seasonNumber, episode.episodeNumber))} ${escapeHtml(episode.title)}
                   </b>
-                  <div class="immersive-episode-availability${hasEpisodeAvailability ? " has-availability" : ""}">
+                  <div class="immersive-episode-availability">
                     <span class="immersive-episode-availability-pills">${syncStatusDotHtml}${episodeAvailabilityPillsHtml}</span>
-                    ${personalEpisodeRatingHtml}
+                    ${personalEpisodeRatingButtonHtml(ratingItem, { displayOnly: true })}
                   </div>
                 </div>
                 <div class="immersive-episode-copy-wrap"><p>${escapeHtml(hideSpoilers && !episode.watched ? "Synopsis hidden to avoid spoilers." : episode.overview)}</p></div>
@@ -1404,9 +1401,7 @@ function renderEpisodeRowHtml(episode, {
                   <span class="immersive-episode-dates">
                     <time datetime="${escapeAttribute(episode.airDate || "")}">${escapeHtml(episodeReleaseLabel(episode.airDate))}</time>
                   </span>
-                  <span class="immersive-episode-actions">
-                    ${episodeActionMarkup}
-                  </span>
+                  ${episodeIsUnreleased ? `<span class="episode-resolution">Not yet released</span>` : ""}
                 </div>
                 ${hasWatchHistory ? episodeWatchHistoryHtml(episode.watched) : episodeWatchHistoryPending ? episodeWatchHistoryLoadingHtml() : ""}
               </div>
@@ -1717,7 +1712,7 @@ export function renderShowModalContent(show, {
       : fullSeasonTitle;
     const card = `
       <article class="season-accordion ${isActive ? "is-open" : ""} ${(!isActive && (seasonSaving || seasonUnwatching || seasonSyncing)) ? "is-saving" : ""}" style="order:${index * 2}">
-        <button class="season-accordion-trigger${rowPosterUrl ? " has-row-poster" : ""}" type="button" data-season-accordion="${seasonNumber}" aria-expanded="${isActive}" aria-controls="${panelId}">
+        <button class="season-accordion-trigger${rowPosterUrl ? " has-row-poster" : ""}" type="button" data-season-accordion="${seasonNumber}" aria-expanded="${isActive}" aria-controls="${panelId}">${rewatchSeasonSlotHtml(seasonNumber, "season-banner")}
           <span class="season-row-title">${rowPosterUrl ? `<img class="season-row-poster" src="${escapeAttribute(rowPosterUrl)}" alt="" loading="lazy" decoding="async" data-err="hide" />` : ""}<span class="season-row-text"><strong>${escapeHtml(seasonHeading)}</strong>${seasonSubtitle ? `<span class="season-row-name">${escapeHtml(seasonSubtitle)}</span>` : ""}<span class="season-row-col season-row-episodes">${escapeHtml(episodeCountText)}</span><span class="season-row-col season-row-watched">${escapeHtml(watchedText)}</span><span class="season-row-col season-row-next">${escapeHtml(nextAiringText)}</span><span class="season-row-mobile-summary">${mobileSeasonSummaryText ? ` · ${escapeHtml(mobileSeasonSummaryText)}` : ""}</span></span></span>
           <span class="season-accordion-meta">
             <svg class="season-accordion-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1835,13 +1830,13 @@ export function renderShowModalContent(show, {
 
               <section class="progress-section" style="border: 0; padding-top: 0; margin-top: 0.5rem; width: 100%;">
                 <div class="progress-label-row">
-                  <span>${watchProgressLabel}</span>
-                  ${watchHistoryLoading ? "" : `<span>${progressPercent}% complete</span>`}
+                  <span class="show-progress-totals"><span data-show-watch-total>${watchProgressLabel}</span>${rewatchHeaderSlotHtml(show)}</span>
+                  ${watchHistoryLoading ? "" : `<span data-show-watch-completion>${progressPercent}% complete</span>`}
                 </div>
                 <div class="progress-bar-track">
                   <div class="progress-bar-fill" style="width: ${progressPercent}%;"></div>
                 </div>
-              </section>${rewatchHeaderSlotHtml(show)}
+              </section>
             </div>
 
            </div>
@@ -2022,9 +2017,10 @@ function updateLiveShowSummaryDom(root, current, changedSeasonNumber) {
   const watchHistoryLabel = totalWatches > watchedCount ? ` · ${totalWatches} actual watches` : "";
   const progressPercent = Math.max(0, Math.min(100, Math.round((watchedCount / totalCount) * 100)));
   const progressSection = root.querySelector(".immersive-meta .progress-section");
-  const progressLabels = progressSection?.querySelectorAll(".progress-label-row > span");
-  if (progressLabels?.[0]) progressLabels[0].textContent = `${watchedCount} of ${totalCount} episodes watched${watchHistoryLabel}`;
-  if (progressLabels?.[1]) progressLabels[1].textContent = `${progressPercent}% complete`;
+  const watchTotal = progressSection?.querySelector("[data-show-watch-total]");
+  const completion = progressSection?.querySelector("[data-show-watch-completion]");
+  if (watchTotal) watchTotal.textContent = `${watchedCount} of ${totalCount} episodes watched${watchHistoryLabel}`;
+  if (completion) completion.textContent = `${progressPercent}% complete`;
   const progressFill = progressSection?.querySelector(".progress-bar-fill");
   if (progressFill) progressFill.style.width = `${progressPercent}%`;
 }
@@ -2229,7 +2225,7 @@ function patchShowModalEpisodeNode(target, { savingEpisodeKeys = null } = {}) {
     && String(currentArtwork.getAttribute("src") || "") === String(replacementArtwork.getAttribute("src") || "")
     && String(currentArtwork.getAttribute("data-fallback") || "") === String(replacementArtwork.getAttribute("data-fallback") || "");
   if (sameArtwork) replacementArtwork.replaceWith(currentArtwork);
-  currentNode.replaceWith(replacement);
+  replaceEpisodeCard(currentNode, replacement);
   if (!sameArtwork) hydratePosters(replacement);
   return true;
 }

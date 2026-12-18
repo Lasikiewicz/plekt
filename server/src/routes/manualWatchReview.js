@@ -43,6 +43,7 @@ import {
 import { recordWatchAuditEvent } from "../utils/watchAudit.js";
 import { resolveEpisodeSeriesItemId, withSeriesIdentity } from "../utils/seriesIdentity.js";
 import { providerItemScopeKey } from "../utils/providerItemIds.js";
+import { MEDIA_PROVIDERS } from "../utils/connectionConfig.js";
 import { keepOrderProvenance, resolveOrderWatch } from "../utils/episodeOrderWatch.js";
 import { readEpisodeOrder, episodeOrderError } from "../utils/episodeOrder.js";
 import { approveWizardReview, isWizardReview, rejectWizardReview } from "../utils/syncWizardReview.js";
@@ -142,7 +143,10 @@ async function serializedApproval(review, mode, watchedAt, options = {}) {
 }
 
 const REVIEW_MODES = new Set(["detected", "now", "release_day", "episode_timing", "custom"]);
-const REVIEW_SOURCES = new Set(["plex", "emby", "jellyfin"]);
+// Every media app Plekt syncs watched state with, Silo included. Dismiss sends its
+// unplayed correction to each configured one; the dispatcher skips a Silo
+// connection whose Watch Sync writeback is not set up.
+const REVIEW_SOURCES = new Set(MEDIA_PROVIDERS);
 
 function reviewPath(req) {
   const path = req.path || new URL(req.originalUrl || req.url || "/", "https://local").pathname;
@@ -249,15 +253,20 @@ function reviewProviderLabel(value = "") {
   if (provider === "plex") return "Plex";
   if (provider === "emby") return "Emby";
   if (provider === "jellyfin") return "Jellyfin";
+  if (provider === "silo") return "Silo";
   if (provider === "trakt") return "Trakt";
   return provider ? provider.replace(/^./, (character) => character.toUpperCase()) : "Unknown app";
 }
 
-function reviewTargetStateIsAcceptable(target = {}) {
+// A skip because the target's echo loop was caught means that app already reports
+// the unwatched state (its own change came back), so the correction is in place.
+// A not-found skip (movie or episode wording) means that server does not hold the
+// item, so there is nothing to unmark there.
+export function reviewTargetStateIsAcceptable(target = {}) {
   const status = String(target.status || "").trim().toLowerCase();
   const detail = String(target.detail || "").trim().toLowerCase();
   if (status === "success") return true;
-  return status === "skipped" && (/no matching item found|skipped by the configured sync policy/.test(detail));
+  return status === "skipped" && (/no matching item found|no matching episode was found|skipped by the configured sync policy|echo loop caught/.test(detail));
 }
 
 function safeReviewTargetState(target = {}) {
@@ -321,6 +330,19 @@ async function reviewMediaWithIdentity(review, config) {
     );
   }
   return media;
+}
+
+// An episode-order refusal (a destination cannot match the exact episode) is a
+// conflict the user can act on, not a server fault: answer 409 with its reason.
+const isOrderMappingWarning = (error) => String(error?.message || "").startsWith("DVD order mapping warning:");
+function reviewErrorStatus(error) {
+  const status = Number(error?.status);
+  if (Number.isInteger(status)) return status;
+  return isOrderMappingWarning(error) ? 409 : 500;
+}
+function reviewErrorMessage(error, fallback) {
+  const message = error?.message || fallback;
+  return isOrderMappingWarning(error) ? `${message}. Nothing was changed and the review remains pending.` : message;
 }
 
 // A Full Sync wizard review is decided per server: dismiss rejects it (the source server is
@@ -577,7 +599,8 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
   let media = withProfileSeriesIds(await reviewMediaWithIdentity(review, config));
   const identity = (media.watchProvenance || media.watch_provenance)?.episode_order;
   const tvdbId = media.ids?.tvdb || media.tvdb_id;
-  if (media.type === "episode" && tvdbId && readEpisodeOrder(tvdbId).order !== "official" && !identity) {
+  // A Silo review is the exception: Silo's item id is the aired episode itself, so it proves the identity.
+  if (media.type === "episode" && tvdbId && readEpisodeOrder(tvdbId).order !== "official" && !identity && reviewSource !== "silo") {
     throw episodeOrderError("This review has no verified episode-order identity. It remains pending. Use Episode order on the show to check its links; this legacy review cannot be approved without identity proof.");
   }
   media = await resolveOrderWatch(media, config);
@@ -641,7 +664,7 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
   if (existing) {
     // Reuse the existing tracker event when a poll/live completion won the race.
     // Media-server state may still need propagation, but this is not a new play.
-    if (identity) media.syncTargets = ["plex", "emby", "jellyfin"];
+    if (identity) media.syncTargets = [...MEDIA_PROVIDERS];
     // A review is an explicit user decision. An existing watched row is only
     // an identity match, not a reason to discard the date the user selected.
     // This is especially important when the provider flag matches an older
@@ -924,10 +947,10 @@ export async function handleManualWatchReview(req, res, path) {
         reviewCount: pendingReviews.length,
       }, 200, { "Cache-Control": "no-store" });
     } catch (error) {
-      const status = Number(error?.status);
+      const status = reviewErrorStatus(error);
       return sendJson(res, {
         ok: false,
-        error: error.message || "Manual watch review dismissal failed",
+        error: reviewErrorMessage(error, "Manual watch review dismissal failed"),
         ...(error.code === "LIBRARY_NOT_MONITORED" ? { code: error.code, libraryStatus: error.libraryStatus } : {}),
         ...(Array.isArray(error?.failureTargets) ? { failureTargets: error.failureTargets } : {}),
         ...(Array.isArray(error?.targetStates) ? { targetStates: error.targetStates } : {}),
@@ -962,10 +985,10 @@ export async function handleManualWatchReview(req, res, path) {
       reviewCount: pendingReviews.length,
     }, 200, { "Cache-Control": "no-store" });
   } catch (error) {
-    const status = Number(error?.status);
+    const status = reviewErrorStatus(error);
     return sendJson(res, {
       ok: false,
-      error: error.message || "Manual watch review approval failed",
+      error: reviewErrorMessage(error, "Manual watch review approval failed"),
       ...(error.code === "LIBRARY_NOT_MONITORED" ? { code: error.code, libraryStatus: error.libraryStatus } : {}),
     }, Number.isInteger(status) ? status : 500);
   }

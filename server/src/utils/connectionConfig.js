@@ -818,6 +818,26 @@ export function monitoringConnectionsWithRows(storedConnections, activeConnectio
   const out = {};
   for (const [id, entry] of Object.entries(storedConnections || {})) {
     const row = byId.get(id);
+    // An admin-linked Emby/Jellyfin entry has no row of its own and never carries the
+    // administrator's URL or key, so mark it connected here and keep the inherited
+    // choice. Only publicLibraryMonitoringConfig reads this, and it emits no URL or key.
+    const raw = config?.connections?.[id];
+    if (!row && !entry?.disabled && (entry?.linkedViaAdmin || raw?.linkedViaAdmin) && String(raw?.status || entry?.status || "connected") !== "disabled") {
+      const adminLibraryMonitoring = entry?.adminLibraryMonitoring || raw?.adminLibraryMonitoring;
+      out[id] = {
+        ...entry,
+        provider: entry?.provider || raw?.provider,
+        serverId: entry?.serverId || raw?.serverId || "",
+        linkedViaAdmin: true,
+        ...(adminLibraryMonitoring ? { adminLibraryMonitoring } : {}),
+        isPrimary: false,
+        baseUrl: "linked-via-admin",
+        userId: "linked-via-admin",
+        credential: "configured",
+        apiKey: "configured",
+      };
+      continue;
+    }
     out[id] = row && !entry?.disabled
       ? {
         ...entry,

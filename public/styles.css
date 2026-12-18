@@ -3211,28 +3211,8 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
 /* Show rewatch (public/modules/rewatch-dialog.js) */
 .rewatch-slot { display: contents; }
 .rewatch-slot:empty { display: none; }
-.rewatch-slot[data-rewatch-slot="header"]:not(:empty) { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
 /* Own line in the card copy (the action row is hidden on phone cards). */
 .rewatch-episode-slot:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.45rem; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
-.rewatch-episode-slot .rewatch-text-action { min-height: 0; min-width: 0; max-width: 100%; flex: 0 1 auto; font-size: 0.76rem; white-space: normal; overflow-wrap: anywhere; text-align: left; }
-/* Same compact button as Mark unwatched, on the status row's right edge so the two buttons line up. */
-.rewatch-episode-slot [data-rewatch-mark] {
-  flex: 0 0 auto;
-  margin-left: auto;
-  width: auto;
-  max-width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  justify-content: center;
-  text-align: center;
-  white-space: normal;
-}
-/* Season cards clip overflow and stretch to equal height; rewatch controls need room. */
-.media-detail-page .season-accordion-panel .immersive-episode-row:has(.rewatch-episode-slot:not(:empty)) {
-  overflow: visible;
-  height: auto;
-  align-self: start;
-}
 /* Show rewatch controls are plain text: no pill box, border or fill. Buttons keep their action and focus. */
 .rewatch-text-action {
   display: inline;
@@ -3253,7 +3233,6 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   cursor: pointer;
 }
 .rewatch-text-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.rewatch-progress-text.is-restoring { color: var(--soft); }
 .rewatch-status-text {
   display: inline;
   font-size: 0.75rem;
@@ -3262,23 +3241,7 @@ html.light-mode .theme-aware-icon-set .theme-aware-icon--dark {
   white-space: normal;
   max-width: 100%;
 }
-.rewatch-status-text.is-done { color: var(--green); }
-.rewatch-status-text.is-missing { color: var(--soft); }
 .rewatch-status-text.is-issue { color: #f59e0b; white-space: normal; }
-.rewatch-episode-menu { min-width: 0; max-width: 100%; }
-.rewatch-episode-menu > summary { list-style: none; cursor: pointer; }
-.rewatch-episode-menu > summary::-webkit-details-marker { display: none; }
-/* Opens inline (the card clips overflow), pushing the card taller. */
-.rewatch-episode-menu-panel {
-  display: grid;
-  gap: 0.4rem;
-  margin-top: 0.35rem;
-  padding: 0.5rem;
-  background: var(--panel-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-}
-.rewatch-episode-menu-panel p { margin: 0; font-size: 0.78rem; color: var(--soft); line-height: 1.4; }
 .confirm-dialog.rewatch-dialog { width: min(520px, 94vw); }
 .rewatch-dialog-content { max-height: min(70vh, 40rem); overflow-y: auto; }
 .rewatch-dialog-content p { margin: 0; }
@@ -10320,7 +10283,7 @@ html.light-mode .copy-button:hover {
   position: relative;
 }
 
-.poster-overflow-btn {
+:is(.poster-overflow-btn, .episode-card-menu > summary) {
   position: absolute;
   top: 0.35rem;
   right: 0.35rem;
@@ -10353,8 +10316,7 @@ html.light-mode .copy-button:hover {
   transition: opacity 120ms ease, background 120ms ease;
 }
 
-.poster-overflow-btn:hover,
-.poster-overflow-btn:focus-visible {
+:is(.poster-overflow-btn, .episode-card-menu > summary):is(:hover, :focus-visible) {
   background: rgba(0, 0, 0, 0.85);
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.6),
@@ -10366,7 +10328,7 @@ html.light-mode .copy-button:hover {
    alone), which repainted the dots dark in light mode despite the fixed
    white color set above - restate it here so light mode keeps the same
    theme-independent white-on-dark look as dark mode. */
-html.light-mode .poster-overflow-btn {
+html.light-mode :is(.poster-overflow-btn, .episode-card-menu > summary) {
   color: #fff;
 }
 
@@ -10377,7 +10339,10 @@ html.light-mode .poster-overflow-btn {
 .history-page-card:hover .poster-overflow-btn,
 .shared-media-card:hover .poster-overflow-btn,
 .poster-overflow-btn.is-open,
-.poster-overflow-btn:focus-visible {
+.poster-overflow-btn:focus-visible,
+.immersive-episode-row:hover .episode-card-menu > summary,
+.episode-card-menu[open] > summary,
+.episode-card-menu > summary:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
@@ -10385,7 +10350,7 @@ html.light-mode .poster-overflow-btn {
 /* Touch devices have no hover state - keep the button reachable and give it
    a larger tap target. */
 @media (hover: none) {
-  .poster-overflow-btn {
+  :is(.poster-overflow-btn, .episode-card-menu > summary) {
     opacity: 1;
     pointer-events: auto;
     width: 2rem;
@@ -10394,7 +10359,7 @@ html.light-mode .poster-overflow-btn {
   }
 }
 
-.poster-overflow-dropdown {
+:is(.poster-overflow-dropdown, .episode-card-menu-panel) {
   z-index: 60;
   display: flex;
   flex-direction: column;
@@ -10407,7 +10372,8 @@ html.light-mode .poster-overflow-btn {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 }
 
-.poster-overflow-item {
+.poster-overflow-item,
+.episode-card-menu-panel button {
   display: block;
   width: 100%;
   text-align: left;
@@ -10423,13 +10389,15 @@ html.light-mode .poster-overflow-btn {
 }
 
 .poster-overflow-item:hover,
-.poster-overflow-item:focus-visible {
+.poster-overflow-item:focus-visible,
+.episode-card-menu-panel button:not(:disabled):is(:hover, :focus-visible) {
   border-left-color: rgba(16, 185, 129, 0.55);
   background: rgba(255, 255, 255, 0.05);
   color: #fff;
 }
 
-.poster-overflow-item:disabled {
+.poster-overflow-item:disabled,
+.episode-card-menu-panel button:disabled {
   color: var(--muted);
   cursor: wait;
   opacity: 0.55;
@@ -12169,6 +12137,22 @@ body #mediaDetailActions.actions-collapsed:has(.actions-tools-dropdown[open]) {
   font-weight: 700;
 }
 
+.show-progress-totals {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.65rem;
+}
+
+.progress-label-row .rewatch-progress-text {
+  font: inherit;
+  color: inherit;
+}
+
+[data-show-watch-completion] {
+  white-space: nowrap;
+  padding-left: 0.5rem;
+}
+
 .progress-bar-track {
   width: 100%;
   height: 6px;
@@ -12390,10 +12374,6 @@ html.light-mode .progress-bar-fill {
   min-width: 0;
 }
 
-.immersive-episode-availability.has-availability {
-  justify-content: space-between;
-}
-
 .immersive-episode-availability-pills {
   display: inline-flex;
   align-items: center;
@@ -12416,34 +12396,6 @@ html.light-mode .progress-bar-fill {
   color: var(--text);
   font-size: 0.88rem;
   line-height: 1.25;
-}
-
-.episode-personal-rating {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: 1.7rem;
-  max-width: 100%;
-  padding: 0.16rem 0.42rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.7rem;
-  font-weight: 800;
-  white-space: nowrap;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
-}
-
-.episode-personal-rating:hover,
-.episode-personal-rating:focus-visible,
-.episode-personal-rating.has-rating {
-  background: color-mix(in srgb, var(--accent), transparent 90%);
-  border-color: color-mix(in srgb, var(--accent), transparent 38%);
-  color: var(--accent);
 }
 
 .immersive-episode-title-row time,
@@ -14128,9 +14080,13 @@ html.light-mode .global-search input {
 }
 
 /* Desktop search mirrors Discover's viewport-fit layout (see the Discover block
-   above): the panel fills the window, each feed (Movies, TV, People, Collections)
+   above): the panel fills the window, each feed (Movies, TV, Collections, People)
    gets an equal slice, and its cards scroll sideways inside that slice. Mobile
    keeps the natural stacked page. */
+.page-shell .search-feed.search-feed-placeholder {
+  display: none;
+}
+
 @media (min-width: 761px) {
   .page-shell[data-active-view="search"] {
     overflow-y: hidden;
@@ -14173,6 +14129,13 @@ html.light-mode .global-search input {
     flex-direction: column;
     gap: var(--space-1);
     overflow: hidden;
+  }
+
+  /* Holds the People slot when there are no people, so the other rails keep the
+     size and position they have when all four categories have results. */
+  .page-shell[data-active-view="search"] .search-feed.search-feed-placeholder {
+    display: flex;
+    visibility: hidden;
   }
 
   .page-shell[data-active-view="search"] .search-feed > .dashboard-history-row {
@@ -14312,6 +14275,14 @@ html.light-mode .global-search input {
 .global-search-result:focus {
   background: var(--panel-2);
   outline: none;
+}
+
+#searchViewLoading {
+  flex: 1 1 auto;
+}
+
+#searchViewLoading:not(.hidden) + #searchViewResults:empty {
+  display: none;
 }
 
 .gsd-loading {
@@ -20373,6 +20344,7 @@ html.light-mode .history-mini-card-title {
 }
 
 .media-detail-page .season-accordion-panel .immersive-episode-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -20412,6 +20384,66 @@ html.light-mode .history-mini-card-title {
   justify-self: start;
 }
 
+.media-detail-page .season-accordion-panel .immersive-episode-row:has(.episode-card-menu[open]) {
+  z-index: 3;
+  overflow: visible;
+}
+
+/* Native disclosure shares the dashboard menu styling while retaining
+   episode controls and their existing event handlers. */
+.episode-card-menu {
+  position: absolute;
+  z-index: 2;
+  top: 0.35rem;
+  right: 0.35rem;
+  left: 0.35rem;
+  pointer-events: none;
+}
+
+.episode-card-menu > summary {
+  position: relative;
+  top: auto;
+  right: auto;
+  margin-left: auto;
+  list-style: none;
+}
+
+.episode-card-menu > summary::-webkit-details-marker { display: none; }
+
+/* Keep the panel out of the trigger's sizing when the disclosure opens. */
+.episode-card-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  width: max-content;
+  min-width: min(170px, 100%);
+  max-width: 100%;
+  max-height: 11rem;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.episode-card-menu-panel button {
+  flex-shrink: 0;
+  height: auto;
+  min-height: 0;
+  font-weight: inherit;
+  line-height: 1.25;
+}
+
+html:root .episode-watch-history-row .source-badge--icon-only {
+  background: transparent;
+  padding: 0.1rem;
+}
+
+.episode-resolution,
+.episode-rating-value {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .season-accordion-panel .episode-thumb {
   width: 100%;
   max-width: none;
@@ -20428,9 +20460,7 @@ html.light-mode .history-mini-card-title {
   padding: 0 var(--space-2) var(--space-2);
 }
 
-/* Keep the release/action row aligned when an episode synopsis is shorter
-   than the three-line clamp used by the card copy. Watch history follows this
-   reserved area and can extend the card below it. */
+/* Reserve space for the collapsed three-line synopsis. */
 .season-accordion-panel .immersive-episode-copy-wrap {
   min-height: 3.48rem;
 }
@@ -20443,10 +20473,11 @@ html.light-mode .history-mini-card-title {
   flex-wrap: wrap;
 }
 
+/* Move the release date and the watch history that follows it together. */
 .season-accordion-panel .immersive-episode-meta-row {
   justify-content: space-between;
   gap: var(--space-2);
-  margin-top: 0;
+  margin-top: auto;
   padding-top: var(--space-2);
 }
 
@@ -20677,10 +20708,6 @@ html:not(.light-mode) .episode-progress-fill {
 
   .season-accordion-panel .immersive-episode-availability {
     width: 100%;
-  }
-
-  .season-accordion-panel .immersive-episode-availability.has-availability {
-    justify-content: space-between;
   }
 
   .season-accordion-panel .immersive-episode-row.is-watched .immersive-episode-meta-row {
@@ -21658,7 +21685,8 @@ html.light-mode .nav-tab.active {
 /* Keep portaled three-dot menus in the same navigation visual language as the
    left menu when the light theme is active. */
 html.light-mode .poster-overflow-item:hover,
-html.light-mode .poster-overflow-item:focus-visible {
+html.light-mode .poster-overflow-item:focus-visible,
+html.light-mode .episode-card-menu-panel button:not(:disabled):is(:hover, :focus-visible) {
   border-left-color: rgba(37, 99, 235, 0.3);
   background: rgba(37, 99, 235, 0.04);
   color: var(--blue);
@@ -41380,6 +41408,20 @@ dialog.episode-order-dialog:not([open]) {
   white-space: nowrap;
   pointer-events: none;
 }
+.season-accordion-trigger:has([data-rewatch-slot="season-banner"]:not(:empty)) {
+  position: relative;
+}
+
+.season-accordion-trigger.has-row-poster .now-rewatch-banner {
+  max-width: 84px;
+  padding: 0.2rem 0.4rem;
+  white-space: normal;
+}
+
+.season-accordion-trigger:not(.has-row-poster):has([data-rewatch-slot="season-banner"]:not(:empty)) {
+  padding-top: 1.5rem;
+}
+
 html.light-mode .now-rewatch-banner {
   background-color: rgba(255, 251, 235, 0.88);
   color: #92400e;

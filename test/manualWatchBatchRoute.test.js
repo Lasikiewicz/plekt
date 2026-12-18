@@ -101,8 +101,13 @@ test("manual show watch uses grouped Trakt writes instead of one pair per episod
   };
 
   try {
-    const http = requestResponse({ records: [record(1), record(2), record(3)] });
+    const http = requestResponse({ records: [record(1), record(2), record(3)], includeRows: true });
     await handleManualWatch(http.req, http.res);
+    for (const [index, outcome] of http.body().results.entries()) {
+      assert.equal(outcome.row.id, outcome.id);
+      assert.equal(outcome.row.episode, index + 1);
+      assert.equal(outcome.row.playHistory.length, 1);
+    }
 
     assert.equal(http.status(), 200);
     assert.equal(http.body().propagated, 3);

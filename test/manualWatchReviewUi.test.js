@@ -193,7 +193,7 @@ test("manual watch review confirmation protects single-item unwatched decisions"
     source: "Plex",
   }), {
     title: "Mark unwatched",
-    body: "Keep “Lioness - S03E07” unwatched and mark it unplayed on Plex, Emby, and Jellyfin?",
+    body: "Keep “Lioness - S03E07” unwatched and mark it unplayed on your media apps?",
     confirmLabel: "Mark unwatched",
     danger: true,
   });

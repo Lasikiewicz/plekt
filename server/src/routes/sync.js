@@ -2227,9 +2227,7 @@ export async function handleManualWatch(req, res) {
 
   await invalidateHistoryDerivedCaches("handleManualWatch").catch(() => null);
 
-  // Awaited rather than backgrounded: the UI shows a "Syncing..." state and
-  // only flips a row to watched once this response comes back, so the client
-  // needs the real per-target outcome, not just "a watch record was queued".
+  // Wait for dispatch so the response carries per-target outcomes.
   let propagated = 0;
   let providerSummary = [];
   let providerOutcomes = [];
@@ -2239,10 +2237,7 @@ export async function handleManualWatch(req, res) {
     const batchTrackerWatch = watchedPlayedSyncEnabled() && !isAuthoritativeRestoreActive()
       && syncTasks.length > 1;
     const taskSummaries = new Array(syncTasks.length);
-    // Every per-item target outcome, rolled up into one per-provider summary
-    // for the response. A bulk mark-watched must be able to say "Plex: 12 sent,
-    // 3 already matching, 40 skipped by policy" rather than a single generic
-    // success that hides a deliberate policy skip.
+    // Preserve policy skips and failures in the per-provider summary.
     const providerTargetStates = [];
     const trackingReservation = reserveDispatchBatch(syncTasks.length, {
       progressKeys: syncTasks.map(({ media }) => dispatchProgressKey(media)),
@@ -2345,6 +2340,11 @@ export async function handleManualWatch(req, res) {
     await invalidateHistoryDerivedCaches("handleManualWatch").catch(() => null);
   }
 
+  if (body.includeRows === true) {
+    for (const result of results) {
+      if (result.id) result.row = await getWatchRecordById(result.id);
+    }
+  }
   return sendJson(res, { ok: true, inserted, skipped, rejected, propagated, syncQueued: syncTasks.length, providerSummary, providerOutcomes, results });
 }
 

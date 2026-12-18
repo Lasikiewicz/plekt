@@ -1179,7 +1179,7 @@ export async function searchTmdb({ query, page = 1, mediaType = "multi" }) {
     const ttl = cached?.missing ? MISSING_TTL_MS : SEARCH_TTL_MS;
     if (cached && fresh(cached, ttl)) return cached.response;
     try {
-      const response = await upstream(`search/${type}`, { query, page: safePage, include_adult: false });
+      const response = await upstream(`search/${type}`, { query, page: safePage, include_adult: false }, 0, { lane: "interactive" });
       const cleaned = { ...response, results: (response.results || []).filter((item) => ["movie", "tv", "person"].includes(item.media_type || type)) };
       searchSetStmt.run({ id: cacheKey, query, media_type: type, page: safePage, response: toCompressedJson(cleaned), missing: cleaned.results.length ? 0 : 1, updated_at_ms: Date.now() });
       return cleaned;
@@ -1200,7 +1200,7 @@ export async function searchTmdbCollections({ query, page = 1 }) {
     const ttl = cached?.missing ? MISSING_TTL_MS : SEARCH_TTL_MS;
     if (cached && fresh(cached, ttl)) return cached.response;
     try {
-      const response = await upstream("search/collection", { query: cleanQuery, page: safePage, include_adult: false });
+      const response = await upstream("search/collection", { query: cleanQuery, page: safePage, include_adult: false }, 0, { lane: "interactive" });
       const cleaned = { ...response, results: (response.results || []).filter((item) => item?.id) };
       searchSetStmt.run({ id: cacheKey, query: cleanQuery, media_type: "collection", page: safePage, response: toCompressedJson(cleaned), missing: cleaned.results.length ? 0 : 1, updated_at_ms: Date.now() });
       return cleaned;
@@ -1268,7 +1268,7 @@ function recommendationCacheKey(type, tmdbId) {
   return hash(`recommendations:v2|${type}|${tmdbId}`);
 }
 
-async function getTmdbRecommendationsForId(type, tmdbId) {
+async function getTmdbRecommendationsForId(type, tmdbId, lane = "interactive") {
   const cacheKey = recommendationCacheKey(type, tmdbId);
   return collapse(`recommendations:${cacheKey}`, async () => {
     const row = searchGetStmt.get(cacheKey);
@@ -1276,7 +1276,7 @@ async function getTmdbRecommendationsForId(type, tmdbId) {
     if (cached && fresh(cached, cached.missing ? MISSING_TTL_MS : RECOMMENDATION_TTL_MS)) return cached.response;
 
     try {
-      const response = await upstream(`${type}/${encodeURIComponent(tmdbId)}/recommendations`, { page: 1 });
+      const response = await upstream(`${type}/${encodeURIComponent(tmdbId)}/recommendations`, { page: 1 }, 0, { lane });
       const cleaned = {
         page: response.page || 1,
         total_pages: response.total_pages || 1,
@@ -1302,7 +1302,7 @@ async function getTmdbRecommendationsForId(type, tmdbId) {
   });
 }
 
-async function recommendationsForSeed(seed = {}) {
+async function recommendationsForSeed(seed = {}, lane = "interactive") {
   const type = mediaTypeFor(seed.mediaType || seed.media_type);
   const title = String(seed.title || seed.name || "").trim();
   const ids = seed.ids || {
@@ -1310,17 +1310,17 @@ async function recommendationsForSeed(seed = {}) {
     tvdbId: seed.tvdbId || seed.tvdb_id || seed.tvdb || "",
   };
   let tmdbId = String(seed.tmdbId || seed.tmdb_id || "").trim();
-  if (!/^\d+$/.test(tmdbId)) tmdbId = await resolveTmdbId(type, "", title, ids);
+  if (!/^\d+$/.test(tmdbId)) tmdbId = await resolveTmdbId(type, "", title, ids, { lane });
   if (!/^\d+$/.test(tmdbId)) return null;
 
   try {
-    return { seed, tmdbId, response: await getTmdbRecommendationsForId(type, tmdbId) };
+    return { seed, tmdbId, response: await getTmdbRecommendationsForId(type, tmdbId, lane) };
   } catch (error) {
     // Episode-level or stale provider ids can occasionally be stored on a show
     // row. Resolve by the stable title/provider ids before giving up on that seed.
-    const fallbackId = await resolveTmdbId(type, "", title, ids, { ignoreTmdbId: true }).catch(() => "");
+    const fallbackId = await resolveTmdbId(type, "", title, ids, { ignoreTmdbId: true, lane }).catch(() => "");
     if (!/^\d+$/.test(fallbackId) || fallbackId === tmdbId) throw error;
-    return { seed, tmdbId: fallbackId, response: await getTmdbRecommendationsForId(type, fallbackId) };
+    return { seed, tmdbId: fallbackId, response: await getTmdbRecommendationsForId(type, fallbackId, lane) };
   }
 }
 
@@ -1381,7 +1381,7 @@ function selectRecommendationSeeds(seeds = [], requestedType = "all") {
   return selected.slice(0, MAX_RECOMMENDATION_SEEDS).map(({ seed }) => seed);
 }
 
-export async function getTmdbRecommendations({ seeds = [], mediaType = "all", genreId = "" } = {}) {
+export async function getTmdbRecommendations({ seeds = [], mediaType = "all", genreId = "", lane = "interactive" } = {}) {
   const requestedType = ["movie", "tv", "all"].includes(String(mediaType).toLowerCase())
     ? String(mediaType).toLowerCase()
     : "all";
@@ -1392,7 +1392,7 @@ export async function getTmdbRecommendations({ seeds = [], mediaType = "all", ge
     return { media_type: requestedType, genre_id: genre, page: 1, total_pages: 1, results: [] };
   }
 
-  const settled = await Promise.allSettled(selectedSeeds.map((seed) => recommendationsForSeed(seed)));
+  const settled = await Promise.allSettled(selectedSeeds.map((seed) => recommendationsForSeed(seed, lane)));
   const sourceIds = new Set();
   const ranked = new Map();
   for (const outcome of settled) {
@@ -1500,7 +1500,7 @@ function discoverySpecs(type, genre) {
 
 async function refreshDiscoveryCache(request) {
   const entries = await Promise.all(discoverySpecs(request.type, request.genre).map(async ([key, path, params, itemType]) => {
-    const response = await upstream(path, params);
+    const response = await upstream(path, params, 0, { lane: "interactive" });
     const results = (response.results || []).filter((item) => item?.id).slice(0, 30).map((item) => ({
       ...item,
       media_type: itemType,

@@ -1114,7 +1114,7 @@ export function tvSeasonAvailability(status = {}, seasonNumber) {
 export function episodeResolutionPillHtml(status = {}, seasonNumber, episodeNumber) {
   const label = status.episodeResolutions?.[`${seasonNumber}|${episodeNumber}`];
   if (!label) return "";
-  return `<span class="card-status-text is-muted">${escapeHtml(label)}</span>`;
+  return `<span class="episode-resolution">${escapeHtml(label)}</span>`;
 }
 export function tvSeasonAvailabilityHtml(status = {}, seasonNumber) {
   if (!Array.isArray(status.seasons)) return "";

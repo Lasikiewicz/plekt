@@ -7,7 +7,7 @@ process.env.WATCHED_PLAYED_SYNC_ENABLED = "true";
 
 const { db, toJson } = await import("../server/src/db.js");
 const { getTvdbOrderCatalogue } = await import("../server/src/utils/tvdbOrderGateway.js");
-const { markEmbyPlayed, markEmbyUnplayed, __resetEmbySeriesCache } = await import("../server/src/utils/embyClient.js");
+const { markEmbyPlayed, markEmbyUnplayed, setEmbyProgress, __resetEmbySeriesCache } = await import("../server/src/utils/embyClient.js");
 
 const tvdbId = "987654";
 const config = { baseUrl: "https://emby.example.test", apiKey: "token", userId: "user" };
@@ -54,7 +54,7 @@ async function invokeAdapter(action, rows) {
     throw new Error(`Unexpected fake Emby request: ${options.method || "GET"} ${parsed}`);
   };
   try {
-    const fn = action === "watched" ? markEmbyPlayed : markEmbyUnplayed;
+    const fn = action === "watched" ? markEmbyPlayed : action === "progress" ? (cfg, media) => setEmbyProgress(cfg, { ...media, positionMs: 0 }, { orderState: "unwatched" }) : markEmbyUnplayed;
     try {
       const result = await fn(config, {
         type: "episode", media_type: "episode", title: "Example Show - S02E01", tvdb_id: tvdbId,
@@ -79,9 +79,38 @@ test("Emby watch and unwatch use the exact native item for a mapped aired episod
   }
 });
 
-test("Emby adapter distinguishes missing, duplicate, and multi-episode TVDB mismatches", async () => {
+test("Emby adapter skips a series with no file for the exact episode and never writes the aired numbers", async () => {
+  // Under the DVD order the item at the aired numbers S02E01 is a different episode.
+  const otherEpisodeAtAiredNumbers = { Id: "dvd-s2e1-other", ParentIndexNumber: 2, IndexNumber: 1, ProviderIds: { Tvdb: "555001" } };
+  for (const action of ["watched", "unwatched"]) {
+    const { result, error, requests } = await invokeAdapter(action, [otherEpisodeAtAiredNumbers]);
+    assert.equal(error, undefined);
+    assert.equal(result.status, "not_found");
+    assert.match(result.detail, /^No matching episode was found: Emby has no file for TVDB episode 987651 \(aired S02E01\)/);
+    assert.deepEqual(requests, []);
+  }
+});
+
+// Live defect (18 December 2026): the resume-progress clear that runs before each
+// unwatch had no order guard, so a skipped app was cleared (and unmarked) at the
+// aired numbers, which name a different episode under its DVD order.
+test("Emby progress clear for a skipped app writes nothing at the aired numbers", async () => {
+  const otherEpisodeAtAiredNumbers = { Id: "dvd-s2e1-other", ParentIndexNumber: 2, IndexNumber: 1, ProviderIds: { Tvdb: "555001" } };
+  const { result, error, requests } = await invokeAdapter("progress", [otherEpisodeAtAiredNumbers]);
+  assert.equal(error, undefined);
+  assert.equal(result.status, "not_found");
+  assert.match(result.detail, /^No matching episode was found: Emby has no file for TVDB episode 987651/);
+  assert.deepEqual(requests, []);
+});
+
+test("Emby adapter still refuses when the series episode list is empty or partly unread", async () => {
+  const { error, requests } = await invokeAdapter("watched", []);
+  assert.match(error?.message || "", /^DVD order mapping warning:.*no episode with an exact matching TVDB episode id/);
+  assert.deepEqual(requests, []);
+});
+
+test("Emby adapter distinguishes duplicate and multi-episode TVDB mismatches", async () => {
   const cases = [
-    [[{ ...episode, ProviderIds: {} }], /no episode with an exact matching TVDB episode id/i],
     [[episode, { ...episode, Id: "duplicate-native" }], /multiple episodes in the verified series share the same TVDB episode id/i],
     [[{ ...episode, IndexNumberEnd: 11 }], /spans multiple episodes/i],
   ];
@@ -90,5 +119,36 @@ test("Emby adapter distinguishes missing, duplicate, and multi-episode TVDB mism
     assert.match(error?.message || "", /^DVD order mapping warning:/);
     assert.match(error?.message || "", pattern);
     assert.deepEqual(requests, []);
+  }
+});
+
+test("Emby adapter refuses, not skips, when one of the series episode lists could not be read", async () => {
+  __resetEmbySeriesCache();
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === "/Users/user/Items" && parsed.searchParams.has("AnyProviderIdEquals")) {
+      return Response.json({ Items: [{ Id: "series-a", ProviderIds: { Tvdb: tvdbId } }, { Id: "series-b", ProviderIds: { Tvdb: tvdbId } }] });
+    }
+    if (parsed.pathname === "/Users/user/Items" && parsed.searchParams.get("ParentId") === "series-a") {
+      return Response.json({ Items: [{ Id: "other", ParentIndexNumber: 2, IndexNumber: 1, ProviderIds: { Tvdb: "555001" } }] });
+    }
+    if (parsed.pathname === "/Users/user/Items" && parsed.searchParams.get("ParentId") === "series-b") return new Response("Server Error", { status: 500 });
+    if (parsed.pathname.startsWith("/Users/user/PlayedItems/")) {
+      requests.push(parsed.pathname);
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`Unexpected fake Emby request: ${options.method || "GET"} ${parsed}`);
+  };
+  try {
+    await assert.rejects(markEmbyPlayed(config, {
+      type: "episode", media_type: "episode", title: "Example Show - S02E01", tvdb_id: tvdbId,
+      season: aired.season, episode: aired.episode,
+      watch_provenance: { episode_order: { tvdbId, dvdId: dvd.id, airedId: aired.id } },
+    }), /^Error: DVD order mapping warning: emby .*no episode with an exact matching TVDB episode id/);
+    assert.deepEqual(requests, []);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

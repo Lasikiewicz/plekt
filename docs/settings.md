@@ -731,7 +731,9 @@ shows the checklist directly.
 - **Fail-closed verification:** Events and items from unselected libraries, or whose library
   membership is unknown, ambiguous across selected and unselected roots, or denied by server
   permissions, are skipped with bounded diagnostics and produce no new history, reviews, live
-  sessions, or outbound writes.
+  sessions, or outbound writes. When a watch or unwatch reaches Plex, Emby or Jellyfin and the
+  only copy there sits in an unselected library, Sync Activity names it: "No matching episode was
+  found in monitored libraries; it is only in Plex library 7, which is not monitored".
 - **Reviews, queued work, and non-library sources:** Pre-existing pending Manual Watch review
   rows without stored library provenance are checked against the server API before approval or
   dismiss; rows from unselected or unresolved libraries stay pending (`409`). The Manual Watch

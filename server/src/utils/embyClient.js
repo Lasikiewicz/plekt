@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget } from "./episodeOrderWatch.js";
+import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
 import { compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
@@ -217,17 +217,18 @@ async function findEmbyItemsForMutation(config, media = {}) {
     }
   }
   if (!items?.length || !embyLibraryEnforced(config)) return items || [];
-  const { allowed } = await filterAuthorizedTargetItems("emby", config, items, { lane: media?.lane || "sync" });
+  const { allowed, blocked } = await filterAuthorizedTargetItems("emby", config, items, { lane: media?.lane || "sync" });
+  if (!allowed.length) Object.defineProperty(allowed, "unmonitoredLibraryIds", { value: unmonitoredLibraryIds((blocked || []).map((entry) => entry.decision)) });
   return allowed;
 }
 
-function noMatchingLibraryItem(platform, media = {}) {
+function noMatchingLibraryItem(platform, media = {}, lookup = null) {
   return {
     platform,
     status: "not_found",
-    detail: media.type === "episode"
+    detail: unmonitoredLibraryDetail("Emby", media, lookup?.unmonitoredLibraryIds) || (media.type === "episode"
       ? "No matching episode was found after refreshing the series episode list"
-      : "No matching item found",
+      : "No matching item found"),
   };
 }
 
@@ -603,11 +604,13 @@ export async function markEmbyPlayed(config, media) {
       return { platform: "emby", status: "skipped", detail: "No monitored Emby libraries selected" };
     }
     media = await prepareEpisodeOrderTarget(media,"emby",config,"watched");
+    const orderSkip = episodeOrderSkipResult(media,"emby",config);
+    if (orderSkip) return orderSkip;
 
     const items = await findEmbyItemsForMutation(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Emby library for: "${media.title}"`);
-      return noMatchingLibraryItem("emby", media);
+      return noMatchingLibraryItem("emby", media, items);
     }
 
     const datePlayed = embyDatePlayedParam(media);
@@ -667,11 +670,13 @@ export async function markEmbyUnplayed(config, media) {
       return { platform: "emby", status: "skipped", detail: "No monitored Emby libraries selected" };
     }
     media = await prepareEpisodeOrderTarget(media,"emby",config,"unwatched");
+    const orderSkip = episodeOrderSkipResult(media,"emby",config);
+    if (orderSkip) return orderSkip;
 
     const items = await findEmbyItemsForMutation(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Emby library for: "${media.title}"`);
-      return noMatchingLibraryItem("emby", media);
+      return noMatchingLibraryItem("emby", media, items);
     }
 
     let lastHttpStatus = 200;
@@ -723,17 +728,24 @@ async function showEmbyInResume(config, itemId, lane) {
   }
 }
 
-export async function setEmbyProgress(config, media, { protectNewerView = false } = {}) {
+export async function setEmbyProgress(config, media, { protectNewerView = false, orderState = "watched" } = {}) {
   try {
     requireEmbyConfig(config);
     if (embyLibraryEnforced(config) && !getProviderLibrarySelection(config, "emby").hasSelectedLibraries) {
       return { platform: "emby", status: "skipped", detail: "No monitored Emby libraries selected" };
     }
 
+    // An episode with an order identity is written only at its verified item,
+    // never at its aired numbers (see prepareEpisodeOrderTarget).
+    if (hasEpisodeOrderIdentity(media)) {
+      media = await prepareEpisodeOrderTarget(media,"emby",config,orderState);
+      const orderSkip = episodeOrderSkipResult(media,"emby",config);
+      if (orderSkip) return orderSkip;
+    }
     const items = await findEmbyItemsForMutation(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Emby library for: "${media.title}"`);
-      return noMatchingLibraryItem("emby", media);
+      return noMatchingLibraryItem("emby", media, items);
     }
 
     const positionMs = Math.max(0, Math.round(Number(media.positionMs ?? media.offsetMs ?? 0)));
@@ -830,6 +842,8 @@ export async function fetchEmbySeriesEpisodes(config, media) {
   const settled = await Promise.allSettled(series.map((item) => fetchEmbyEpisodes(config, item.Id, media)));
   const episodes = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
   if (!episodes.length && settled.every((result) => result.status === "rejected")) throw settled[0].reason;
+  // Episode-order mapping only treats a full read as proof an episode is absent.
+  if (settled.some((result) => result.status === "rejected")) Object.defineProperty(episodes, "incomplete", { value: true });
   return episodes;
 }
 

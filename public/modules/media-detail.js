@@ -81,7 +81,7 @@ async function fetchMovieBySlugOrId(value) {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) return null;
     const movies = Array.isArray(body.movies) ? body.movies : [];
-    const movie = movies.find((entry) => movieSlug(entry) === keySlug) || movies[0] || null;
+    const movie = movies.find((entry) => movieSlug(entry) === keySlug) || null;
     if (movie) {
       state.moviesRaw = dedupeMediaRecords([...state.moviesRaw, movie], "movies");
     }

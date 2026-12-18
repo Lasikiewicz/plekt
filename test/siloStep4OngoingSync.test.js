@@ -263,6 +263,70 @@ test("Silo writeback preserves a newer native resume observed before sending a s
   assert.equal(result.reason, "silo_newer_local_state");
 });
 
+// Live on Silo b21744ba: an unwatch cutoff taken just before the webhook drops
+// the older play, logs the event as applied, and exposes no clock or history row.
+function inFlightUnwatchFixture({ contentId, timestamp, playedBefore = false, events = null }) {
+  const state = { played: playedBefore, sent: false, requests: [] };
+  const fetchImpl = async (url, request = {}) => {
+    const path = new URL(url).pathname;
+    const method = String(request.method || "GET").toUpperCase();
+    state.requests.push([method, path]);
+    if (path.endsWith("/webhooks/fixture")) {
+      state.sent = true;
+      state.played = false;
+      return new Response(null, { status: 204 });
+    }
+    if (path === `/api/v2/watched/${contentId}` && method === "POST") {
+      state.played = true;
+      return Response.json({ ok: true });
+    }
+    if (path.endsWith("/events")) {
+      return events ? Response.json({ items: events }) : Response.json({ detail: "primary profile required" }, { status: 403 });
+    }
+    if (path === "/api/v2/profile/export") return Response.json({ format: "silo-profile-export", version: 2, data: { watch_history: { history: [] } } });
+    return Response.json({ user_state: { played: state.played }, user_data: { played: state.played, position_seconds: 0 } });
+  };
+  return { state, fetchImpl };
+}
+
+test("a native Silo unwatch logged against an applied webhook is not overwritten by the REST fallback", async () => {
+  const timestamp = "2026-12-18T18:40:34.161Z";
+  const contentId = "unwatched-in-flight";
+  const { state, fetchImpl } = inFlightUnwatchFixture({
+    contentId, timestamp,
+    events: [{
+      id: "1", outcome: "applied", summary: "Applied watch progress event",
+      body_excerpt: `{\n  "notification_type": "PlaybackStop",\n  "timestamp": "${timestamp}"\n}`,
+      attrs: { matched_media_item_id: contentId, external_item_id: contentId },
+    }],
+  });
+  const result = await markSiloPlayed({ title: "Fixture film unwatched in flight", type: "movie", ids: { tmdb: "14" }, timestamp }, connection, {
+    webhookUrl: `${baseUrl}/api/v2/webhook-sync/webhooks/fixture`, webhookConnectionId: "wh-1",
+    selectedLibraryIds: ["selected"], nowMs: Date.parse("2026-12-18T18:41:00Z"), fetchImpl,
+    resolveTarget: async () => ({ contentId, libraryId: "selected", mediaType: "movie", providerIds: { tmdb: "14" } }),
+  });
+  assert.equal(state.sent, true);
+  assert.equal(state.played, false, "the REST fallback must not re-mark an item Silo kept unwatched");
+  assert.ok(!state.requests.some(([method, path]) => method === "POST" && path === `/api/v2/watched/${contentId}`));
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "silo_newer_local_state");
+});
+
+test("an item unwatched between Plekt's check and its watched webhook keeps the unwatch", async () => {
+  const timestamp = "2026-12-18T18:40:34.161Z";
+  const contentId = "watched-then-unwatched";
+  const { state, fetchImpl } = inFlightUnwatchFixture({ contentId, timestamp, playedBefore: true });
+  const result = await markSiloPlayed({ title: "Fixture film unwatched during send", type: "movie", ids: { tmdb: "15" }, timestamp }, connection, {
+    webhookUrl: `${baseUrl}/api/v2/webhook-sync/webhooks/fixture`, webhookConnectionId: "wh-1",
+    selectedLibraryIds: ["selected"], nowMs: Date.parse("2026-12-18T18:41:00Z"), fetchImpl,
+    resolveTarget: async () => ({ contentId, libraryId: "selected", mediaType: "movie", providerIds: { tmdb: "15" } }),
+  });
+  assert.equal(state.played, false);
+  assert.ok(!state.requests.some(([method, path]) => method === "POST" && path === `/api/v2/watched/${contentId}`));
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "silo_newer_local_state");
+});
+
 test("Silo outbound destination requires both writeback configuration and a receive role", () => {
   const configured = { ...connection, writebackConfigured: true };
   const config = { connections: {
@@ -665,4 +729,94 @@ test("Silo clients coalesce concurrent catalog lookups, serialize profile export
   assert.equal(exports.length, 2);
   assert.equal(maxActiveExports, 1);
   assert.equal(counts.export, 3); // 1st 409 + 1 retry + 2nd export
+});
+
+// Step 6 (18 December 2026): a Silo played flag for a show set to a non-Aired order is translated
+// to its verified aired episode before it is saved or queued, and the episode-order identity
+// survives the reconcile provenance. A refused translation writes nothing.
+test("Silo reconciliation carries the episode-order identity for a non-Aired-order show", async () => {
+  const seen = [];
+  let resolver = async (media) => ({ ...media, watchProvenance: { episode_order: { tvdbId: "555", dvdId: 9, airedId: 7, order: "dvd" } } });
+  const capture = (kind) => async (media) => { seen.push({ kind, media }); return kind === "review" ? { queued: true, review: {} } : { inserted: true, summary: {} }; };
+  const options = {
+    now: Date.parse("2026-12-18T12:00:00Z"),
+    selectedLibraryIds: ["selected"],
+    deps: {
+      fetchSiloCatalogItemDetail: async () => ({
+        item: { content_id: "episode-tvdb-555-2-1", type: "episode", library_id: "selected", title: "Order fixture", series_title: "Order Show",
+          tvdb_id: "555", season_number: 2, episode_number: 1, user_state: { played: true, played_at: "2026-12-18T11:00:00Z" } },
+      }),
+      getPlaystateForMedia: async () => null,
+      getPlaystateForMediaSync: () => null,
+      findWatchedByAnyMediaKey: async () => null,
+      getSiloStateObservation: () => ({ played: false, observedAt: "2026-12-18T10:00:00Z" }),
+      upsertSiloStateObservation: () => {},
+      resolveOrderMediaForPolling: (media, config, log) => resolver(media, config, log),
+      applyWatchedTransition: capture("watched"),
+      enqueueManualWatchReview: capture("review"),
+      isDeletedWatchSuppressed: () => false,
+      findRecentSiloWritebackDelivery: () => null,
+      hasSiloPlaybackReceiptForItem: () => false,
+      lastOutboundPlayedMarkAt: async () => null,
+      watchedPlayedSyncEnabled: () => true,
+      canSourceSendState: () => true,
+      recordSyncHistory: async () => {},
+    },
+  };
+  const event = { profile_id: "profile", content_id: "episode-tvdb-555-2-1", library_id: "selected", event: "user_state.changed" };
+  await handleSiloUserStateEvent(connection, event, {}, null, options);
+  assert.equal(seen.length, 1, "the played flag was neither saved nor queued");
+  const provenance = seen[0].media.watchProvenance;
+  assert.deepEqual(provenance.episode_order, { tvdbId: "555", dvdId: 9, airedId: 7, order: "dvd" });
+  assert.equal(provenance.source, "silo");
+  assert.deepEqual(seen[0].media.watch_provenance, provenance);
+
+  resolver = async () => null;
+  seen.length = 0;
+  const refused = await handleSiloUserStateEvent(connection, event, {}, null, options);
+  assert.equal(refused.outcome.action, "episode_order_unresolved");
+  assert.equal(seen.length, 0);
+});
+
+// Step 6 (18 December 2026): a finished Silo episode session is translated through the episode-order
+// check before it is saved; the identity reaches the stored provenance and a refusal records nothing.
+test("Silo playback carries the episode-order identity and skips an unresolved episode", async () => {
+  const playbackConnection = { ...connection, connectionId: "silo-order" };
+  const identity = { tvdbId: "556", dvdId: 17, airedId: 17, order: "dvd" };
+  const { db, toJson } = await import("../server/src/db.js");
+  const { setShowSeasonSource } = await import("../server/src/utils/seasonSource.js");
+  const ep = (season, episode) => ({ id: 17, seriesId: 556, season, episode, name: "Order playback", air_date: "2000-01-01", overview: "", still_path: null, runtime: 22 });
+  const orders = { tvdbId: 556, orders: { official: [ep(2, 1)], dvd: [ep(1, 3)], absolute: [], alternate: [], regional: [], altdvd: [], alttwo: [] }, labels: {}, fetchedAt: Date.now() + 3600000 };
+  db.prepare("INSERT OR REPLACE INTO tvdb_metadata_cache (id,tvdb_id,title,details,updated_at_ms) VALUES (?,?,?,?,?)").run("order_catalogue_v4_556", "556", "Order Playback Show", toJson(orders), orders.fetchedAt);
+  db.prepare("INSERT OR REPLACE INTO settings(id,data,updated_at) VALUES(?,?,?)").run("episode-order:v1:556", toJson({ order: "dvd", mappings: [] }), Date.now());
+  setShowSeasonSource("556", "tvdb", { rowNumbering: "tvdb" });
+  let resolver = async (media) => ({ ...media, watchProvenance: { episode_order: identity } });
+  const watched = [];
+  const run = (sessionId) => syncSiloPlaybackHistoryForConnection(playbackConnection, {}, null, {
+    nowMs: Date.parse("2026-12-18T12:09:00Z"),
+    selectedLibraryIds: ["selected"], prefetch: false,
+    fetchImpl: async () => Response.json({ items: [{ id: "selected", name: "Selected", type: "tvshows" }] }),
+    fetchCatalogItemDetail: async () => ({
+      item: { content_id: "episode-tvdb-556-2-1", type: "episode", title: "Order playback", series_title: "Order Playback Show",
+        tvdb_id: "556", season_number: 2, episode_number: 1, duration_seconds: 1200 },
+    }),
+    fetchPlaybackHistory: async () => ({
+      items: [{ user_id: "account", profile_id: "profile", library_id: "selected", media_item_id: "episode-tvdb-556-2-1", media_type: "episode",
+        duration_seconds: 1200, end_reason: "stopped", session_id: sessionId, ended_at: "2026-12-18T12:03:00Z", completed: true, end_position_seconds: 1200 }],
+      hasMore: false,
+    }),
+    resolveOrderMedia: (media, config, log) => resolver(media, config, log),
+    dispatchPlaystate: async (media) => { watched.push(media); return { status: "success" }; },
+    dispatchProgress: async () => ({ status: "success" }),
+    recordSyncHistory: async () => {},
+  });
+  resolver = async () => null;
+  const refused = await run("order-refused");
+  assert.equal(refused.recorded, 0);
+  assert.equal(watched.length, 0);
+  resolver = async (media) => ({ ...media, tvdb_id: "556", ids: { ...media.ids, tvdb: "556" }, watchProvenance: { episode_order: identity } });
+  const result = await run("order-accepted");
+  assert.equal(result.recorded, 1);
+  const row = db.prepare("SELECT watch_provenance FROM watch_history WHERE media_type='episode' AND show_title='Order Playback Show'").get();
+  assert.deepEqual(JSON.parse(row.watch_provenance).episode_order, identity);
 });

@@ -1727,7 +1727,7 @@ export function manualWatchReviewConfirmation({ action = "approve", mode = "dete
     // Worded like the media page's "Mark unwatched" dialog (watch-action.js).
     return {
       title: "Mark unwatched",
-      body: `Keep ${subject} unwatched and mark ${itemCount === 1 ? "it" : "them"} unplayed on Plex, Emby, and Jellyfin?${itemCount === 1 ? "" : " Episodes not waiting for review are not changed."}`,
+      body: `Keep ${subject} unwatched and mark ${itemCount === 1 ? "it" : "them"} unplayed on your media apps?${itemCount === 1 ? "" : " Episodes not waiting for review are not changed."}`,
       confirmLabel: "Mark unwatched",
       danger: true,
     };

@@ -70,6 +70,55 @@ test("preflight fetches only allowed receiving targets and clears native item hi
   assert.deepEqual(calls[0].ids, { tvdb: "100" });
 });
 
+function noFileOptions(fetchEpisodes) {
+  return {
+    aired: { id: "42", seriesId: "100", season: 2, episode: 1 },
+    media: { title: "Example" },
+    config: {
+      plex: { baseUrl: "http://plex", token: "token" },
+      emby: { baseUrl: "http://emby", apiKey: "key", userId: "user" },
+      jellyfin: { baseUrl: "http://jellyfin", apiKey: "key", userId: "user" },
+    },
+    dependencies: { fetchEpisodes, listTrackerConnections: () => [], watchedPlayedSyncEnabled: () => true },
+  };
+}
+
+test("a fully read series with no file for the exact episode is skipped, not refused", async () => {
+  // Emby and Jellyfin hold a different episode at the aired numbers S02E01.
+  const other = { Id: "dvd-s2e1", ParentIndexNumber: 2, IndexNumber: 1, ProviderIds: { Tvdb: "77" } };
+  const result = await resolveEpisodeOrderTargets(noFileOptions({
+    plex: async () => [{ ratingKey: "plex-42", parentIndex: 1, index: 5, Guid: [{ id: "tvdb://42" }] }],
+    emby: async () => [other],
+    jellyfin: async () => [other],
+  }));
+  assert.deepEqual(result.providerItems, { plex: ["plex-42"] });
+  assert.equal(Object.hasOwn(result.targets, "emby"), false);
+  assert.deepEqual(Object.keys(result.skipped).sort(), ["emby", "jellyfin"]);
+  assert.match(result.skipped.emby, /^No matching episode was found: Emby has no file for TVDB episode 42 \(aired S02E01\)/);
+  assert.match(result.skipped.jellyfin, /^No matching episode was found: Jellyfin has no file/);
+});
+
+test("an empty, partly unread, failed, duplicate or multi-episode read still refuses", async () => {
+  const exact = { Id: "one", ParentIndexNumber: 1, IndexNumber: 2, ProviderIds: { Tvdb: "42" } };
+  const partial = Object.defineProperty([{ ...exact, ProviderIds: { Tvdb: "77" } }], "incomplete", { value: true });
+  const cases = [
+    [async () => [], /no episode with an exact matching TVDB episode id/],
+    [async () => partial, /no episode with an exact matching TVDB episode id/],
+    [async () => { throw new Error("HTTP 500"); }, /HTTP 500/],
+    [async () => [exact, { ...exact, Id: "two" }], /multiple episodes/],
+    [async () => [{ ...exact, IndexNumberEnd: 3 }], /spans multiple episodes/],
+  ];
+  for (const [emby, pattern] of cases) {
+    const ok = async () => [{ ...exact, Id: "other-app" }];
+    const plex = async () => [{ ratingKey: "p", parentIndex: 1, index: 2, Guid: [{ id: "tvdb://42" }] }];
+    await assert.rejects(resolveEpisodeOrderTargets(noFileOptions({ plex, emby, jellyfin: ok })), (error) => {
+      assert.match(error.message, /^DVD order mapping warning: emby /);
+      assert.match(error.message, pattern);
+      return true;
+    });
+  }
+});
+
 test("a connected Simkl account is skipped instead of blocking the other destinations", async () => {
   const result = await resolveEpisodeOrderTargets({
     aired: { id: "42", seriesId: "100", season: 1, episode: 2 },

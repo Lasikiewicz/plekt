@@ -119,6 +119,10 @@ const selectByIdStmt = db.prepare("SELECT * FROM watch_history WHERE id = ?");
 const selectByMediaKeyStmt = db.prepare("SELECT * FROM watch_history WHERE media_key = ?");
 const selectEpisodesByShowLowerStmt = db.prepare("SELECT * FROM watch_history WHERE media_type = 'episode' AND show_title_lower = ?");
 const selectAllEpisodesStmt = db.prepare("SELECT * FROM watch_history WHERE media_type = 'episode'");
+const selectEpisodeCoordinatesStmt = db.prepare(`
+  SELECT * FROM watch_history WHERE media_type = 'episode'
+    AND COALESCE(season, 0) = ? AND COALESCE(episode, 0) = ?
+`);
 db.exec(`CREATE TABLE IF NOT EXISTS show_merge_history (
   id TEXT PRIMARY KEY,
   source_title TEXT NOT NULL,
@@ -2093,9 +2097,8 @@ function siblingWatchRowsFor(existing = {}) {
   // marker can still be found and compacted. New explicit unwatches remove the
   // watched rows instead of retaining them as visible historical plays.
   const sameShow = sameShowAs(existing);
-  return selectAllEpisodesStmt.all().filter((row) => {
+  return selectEpisodeCoordinatesStmt.all(season, episode).filter((row) => {
     if (row.id === existing.id || !isPlektTrackedEpisodeRow(row)) return false;
-    if (Number(row.season) !== season || Number(row.episode) !== episode) return false;
     return canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey && sameShow(row);
   });
 }
@@ -2573,7 +2576,7 @@ export function recordDeletedWatchSuppression(row = {}) {
   const source = String(row.source || "").toLowerCase();
   const watchedAt = normalizeDeletedWatchSuppressionDate(row.watched_at || row.watchedAt);
   if (source === PLEX_PERSONAL_SOURCE) return recordPlexPersonalSuppression(row);
-  if (!source || !watchedAt || !["plex", "emby", "jellyfin"].includes(source)) return 0;
+  if (!source || !watchedAt || !MEDIA_SERVER_HISTORY_SOURCES.has(source)) return 0;
   const keys = deletedWatchSuppressionKeys(row);
   for (const key of keys) insertDeletedWatchSuppressionStmt.run(source, key, watchedAt, Date.now());
   return keys.length;
@@ -4001,7 +4004,7 @@ function dispatchStatusFromTelemetry(value = "") {
 
 function telemetryHasTargetStatus(value = "") {
   const parsed = parseDispatchTelemetry(value);
-  return parsed.targets.some((entry) => ["plex", "emby", "jellyfin"].includes(entry.target));
+  return parsed.targets.some((entry) => MEDIA_SERVER_HISTORY_SOURCES.has(entry.target));
 }
 
 function isLegacyInitialSyncPlaceholder(row = {}) {
@@ -4013,7 +4016,7 @@ function isLegacyInitialSyncPlaceholder(row = {}) {
 
 function allNonSuccessTargetsNotFound(telemetry) {
   const parsed = parseDispatchTelemetry(telemetry);
-  const targetEntries = parsed.targets.filter((entry) => ["plex", "emby", "jellyfin"].includes(entry.target));
+  const targetEntries = parsed.targets.filter((entry) => MEDIA_SERVER_HISTORY_SOURCES.has(entry.target));
   if (!targetEntries.length) return false;
   const nonSuccess = targetEntries.filter((entry) => !["success", "fulfilled"].includes(entry.status));
   if (!nonSuccess.length) return false;
@@ -4280,8 +4283,10 @@ export async function getWatchRecordById(id) {
   const row = rowToWatch(dbRow);
   if (!row) return null;
   if (row.media_key) {
-    const allRows = await getCachedHistory();
-    const matches = filterSameEventDuplicateRows(allRows.filter((r) => r.media_key === row.media_key && isPlektTrackedWatchRow(r)));
+    const siblings = selectByMediaKeyStmt.all(row.media_key).map(rowToWatch)
+      .filter(isPlektTrackedWatchRow)
+      .sort((a, b) => String(b.watched_at || "").localeCompare(String(a.watched_at || "")));
+    const matches = filterSameEventDuplicateRows(siblings);
     row.playHistory = matches.map(playHistoryEntry).filter((entry) => entry.watched_at);
     row.playHistory.sort((a, b) => a.watched_at.localeCompare(b.watched_at));
   } else {

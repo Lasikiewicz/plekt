@@ -91,6 +91,21 @@ dedupe or playstate lookup, so nothing is stored under the media server's own nu
 episode cannot be translated, that item is skipped with the reason in the log and nothing is
 written or sent; the rest of the poll carries on.
 
+Silo always numbers episodes in TVDB's aired order (its episode item is
+`episode-tvdb-<series>-<season>-<episode>`), whatever order the show uses in Plekt. A Silo
+watched flag, a finished Silo playback, a Silo Manual Watch review and its **Confirm watched** or
+**Dismiss** are read at those aired numbers and then go through the same exact-ID check for every
+other destination.
+
+When Plex, Emby or Jellyfin lists the show in full but none of its episodes carries the exact
+TVDB episode id (for example a DVD-order library with no file for that aired episode), that app is
+skipped and named in the result and in Sync Activity ("No matching episode was found: Emby has no
+file for TVDB episode ... so it was skipped"). It is never written at the aired numbers, which in
+its own order can be a different episode; this covers the resume-progress clear that runs before
+an unwatch as well. Every other app still gets the change. Plekt refuses instead, changing nothing
+and leaving the review pending, when an app's episode list is empty or could not be read in full,
+when two episodes share the id, or when the file spans several episodes.
+
 For episodes skipped by Simkl because of alternate numbering, expand the show in Sync Activity
 and use **Review Simkl updates**. Plekt finds the show on Simkl and matches each skipped watch to
 an episode by title and air date. A watch is ready to send only when exactly one Simkl episode
@@ -322,13 +337,12 @@ Starting clears playback positions, and Stop cannot restore them. The Start dial
 shows the next episode, per-server state, sync issues with **Retry**, and episodes not in the
 library.
 
-While a run is active the show poster on this page carries the same **Rewatching** banner in its top-left corner, and **Mark watched (rewatch)** is a compact button on the right of the episode status row.
+While a run is active the show poster on this page carries the same **Rewatching** banner in its top-left corner, and the underlined **Rewatching** count appears between the watch totals and the completion percentage. Pending episodes show **Rewatch pending** on their cards. Their season cards show **Rewatching**. **Mark Rewatched** is in the episode card's three-dot menu.
 
 On the dashboard, every card of a show in rewatch mode shows the same **Rewatching** banner in its
 top-left corner. While that card is now playing, the animated Now Playing tab shows instead, and a playing or paused episode appears only in Now Playing until it finishes, then moves to Recently watched. Its Now Playing card carries the **Rewatching** banner on the poster (top-left corner, opposite the Now Playing tab).
 
-- An episode missing from the library still counts toward the total and shows **Not in library**
-  until library access returns or the run is stopped. There is no Skip action.
+- A pending episode missing from the library still counts toward the total and keeps its **Rewatch pending** banner. There is no Skip action.
 - A reachable server that does not have the show or episode is skipped for it ("Not on this server,
   skipped"). There is nothing to reset, nothing is sent to it and it does not block a new Start. During an active run, Plekt rechecks missing pending episodes on servers with other open targets. A newly visible watched episode is reset only when its play predates the run and it has no resume position. An
   episode added to that server later is not reset.
@@ -347,7 +361,11 @@ the episode as watched. The position counts only if it is from after the run sta
   the rewatch and watch history is not changed.
 - Watch history and the watched mark are never replaced by a part-watched rewatch play.
 
-**Mark watched (rewatch).** A pending episode can be recorded as watched through the rewatch path
+When you mark a full show watched, Plekt groups tracker updates and runs Trakt and Simkl batches concurrently. Each tracker still applies its own limits.
+
+The three-dot menu appears over the episode thumbnail on hover or keyboard focus, and stays visible on touch devices. It contains **Rate Episode**, watch state, and watch-date actions. The watch history shows the app icons beside each play. Release dates and watch history stay anchored to the bottom of each card when a synopsis expands. Availability and any personal rating appear to the right of the title.
+
+**Mark Rewatched.** A pending episode can be recorded as watched through the rewatch path
 (`POST /api/rewatch/mark-watched`). The date defaults to now. A date before the run started is
 refused with a message, and a date with no time counts from midnight, so the start day itself is
 refused when the run began later that day. The new play is sent to the other media servers and

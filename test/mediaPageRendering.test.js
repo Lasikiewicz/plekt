@@ -87,10 +87,26 @@ test("direct show fetches its linked season and applies watch history before del
   assert.match(root.innerHTML, /Checking watch history/);
   assert.deepEqual(seasonRequests, ["2"]);
   local.resolve(Response.json({ show: {
-    title: "Deep Link Show", tvdb_id: "94", episodes: [{ id: "watch", title: "Deep Link Show - S02E01", media_type: "episode", season: 2, episode: 1, watched_at: "2011-01-01T00:00:00.000Z" }],
+    title: "Deep Link Show", tvdb_id: "94", episodes: [{ id: "watch", title: "Deep Link Show - S02E01", media_type: "episode", season: 2, episode: 1, source: "plex", watched_at: "2026-12-18T11:43:00.000Z",
+      playHistory: [
+        { id: "watch", watched_at: "2026-12-18T11:43:00.000Z", source: "plex" },
+        { id: "unwatch", watched_at: "2025-01-01T12:00:00.000Z", sync_action: "unwatched" },
+        { id: "original-watch", watched_at: "2024-10-25T12:42:00.000Z", source: "plex" },
+      ],
+    }],
   } }));
   await opening;
-  assert.match(root.innerHTML, /1 of 4 episodes watched/);
+  assert.match(root.innerHTML, /data-show-watch-total>1 of 4 episodes watched[^<]*<\/span><span[^>]*data-rewatch-slot="header"[^>]*><\/span><\/span>\s*<span data-show-watch-completion>25% complete/);
+  assert.match(root.innerHTML, /class="episode-card-menu"[\s\S]*?data-unwatch-id="watch"[\s\S]*?Edit watch date[\s\S]*?<\/details>/);
+  assert.match(root.innerHTML, /data-season-accordion="2"[^>]*><span class="rewatch-slot" data-rewatch-slot="season-banner" data-season="2">/);
+  assert.match(root.innerHTML, /class="episode-thumb-wrap">[\s\S]*?data-rewatch-slot="episode-banner"[\s\S]*?<details class="episode-card-menu"/);
+  assert.match(root.innerHTML, /class="episode-personal-rating"[^>]*>Rate Episode<\/button>/);
+  assert.match(root.innerHTML, /source-badge--icon-only[^>]*aria-label="Plex"/);
+  assert.deepEqual(
+    [...root.innerHTML.matchAll(/class="episode-watch-history-date">(Watched|Rewatched) - /g)].map((match) => match[1]),
+    ["Rewatched", "Watched"],
+  );
+  assert.doesNotMatch(root.innerHTML, /episode-edit-date-btn/);
   assert.doesNotMatch(root.innerHTML, /Checking watch history/);
   imdb.resolve(Response.json({ imdbRating: "8.1" }));
   posters.resolve(Response.json({ seasons: { 2: "/media/saved-season.jpg" } }));

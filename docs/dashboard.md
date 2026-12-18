@@ -639,7 +639,11 @@ remains in place; the fence is released automatically after the last outstanding
 repaired or skipped. If a failed item no longer has enough saved identity data for a
 direct retry, **Fix match** opens the normal local title/provider-ID correction flow and
 the retry uses the corrected identity. Items that cannot be repaired can still be
-skipped or handled by running the restore again.
+skipped or handled by running the restore again. Silo items offer **Retry on Silo** once
+Silo Watch Sync writeback is set up. Silo refuses a write older than its own last change
+for the item; a restore keeps the original watch dates, so that result counts as an
+expected skip rather than an issue. The restore's full-wipe step clears Plex, Emby and
+Jellyfin only, not Silo.
 
 The "Retry all failed" button next to Refresh retries the newest failed event for each
 movie or episode across the entire sync history, not just the current page. Missing

@@ -138,6 +138,7 @@ Trakt and Simkl. Continue Watching removal and recovery were verified on Silo
 | What syncs | Plekt capability | Verification |
 | --- | --- | --- |
 | Watched and unwatched state | Yes, movies and episodes | Verified two-way movie and episode state with Jellyfin, including episode webhook writeback |
+| Manual Watch review | Silo played flags without playback wait for review. Dismiss marks the item unplayed on Silo and every other connected app | Dismiss reached Silo live. Silo numbers are read in aired order for shows set to another episode order (live-verified 18 December 2026). An app whose episode list has no item with the exact TVDB episode id is skipped and named; other mismatches leave the review pending |
 | Resume position | Yes, movies and episodes | Verified two-way movie and episode resume with Jellyfin |
 | History import | Yes, explicit preview and import from profile export | Plekt imported a streamed movie and episode with their original export timestamps |
 | Personal ratings | Unavailable in Plekt for Silo | PUT/GET/DELETE passed for movies and series; episode ratings returned 404 |
@@ -146,9 +147,16 @@ Trakt and Simkl. Continue Watching removal and recovery were verified on Silo
 | Continue Watching / Next Up | Continue Watching removals and newer playback sync. Full Up Next queue mirroring is unavailable | Verified removal and revival with Silo as a source and destination across Plex, Emby, Jellyfin and Plekt |
 | Now Playing | Yes, movies and episodes with a direct or inherited monitoring key. Household sessions also work when Silo grants the credential access | A regular scoped primary-profile key received 403 from household sessions on `b21744ba`. The primary profile's native Silo login returned 200 for the same endpoint |
 | Preserve original watch dates | Yes, through timestamped writeback | Distinct timestamps are supported; identical plays of one title in the exact same second collapse into one Silo history row |
+| Failed writes and repair | A failed Silo write is retried by the background sweep; rows written before Silo was connected are left to initial sync. Deleting a Silo-sourced watch stops Silo from importing that play again. Restore repair offers Retry on Silo | Sweep retry, deleted-watch suppression and Retry on Silo live-verified 18 December 2026 |
+| Watch-history restore | Replays the restored state to Silo with original dates. Silo keeps a newer change of its own, which counts as an expected skip. The full wipe does not clear Silo | Unit-tested; a full restore run was not live-tested |
 
 Plekt reads profile state before retrying an uncertain timestamped webhook
-delivery. Native Silo app links and Seerr availability checks are unavailable.
+delivery. If you unwatch a title in Silo while Plekt is sending an older watch,
+Silo keeps the unwatch and Plekt records an expected skip instead of marking it
+watched again. Plekt sees this when the item was watched before the send, or
+from Silo's webhook log, which only the account's primary profile can read
+(live-verified on `b21744ba`, 18 December 2026). Native Silo app links and
+Seerr availability checks are unavailable.
 See [Silo connection settings](settings.md#silo-watch-sync).
 
 ## Trakt

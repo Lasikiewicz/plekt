@@ -433,7 +433,7 @@ export function renderMediaSyncPills(entry = {}, showRetry = true) {
 export function telemetryTargetStates(telemetry = "") {
   const rows = [];
   for (const line of String(telemetry || "").split(/\r?\n/)) {
-    const match = line.match(/^(?:Target\s+)?(Plex|Emby|Jellyfin)\s+(?:progress\s+)?status:\s*([^-]+)(?:\s+-\s*(.*))?$/i);
+    const match = line.match(/^(?:Target\s+)?(Plex|Emby|Jellyfin|Silo)\s+(?:progress\s+)?status:\s*([^-]+)(?:\s+-\s*(.*))?$/i);
     if (!match) continue;
     rows.push({
       target: match[1].toLowerCase(),

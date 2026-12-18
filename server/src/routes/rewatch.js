@@ -82,7 +82,7 @@ export async function handleRewatchRetry(req, res) {
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
 const pad = (value) => String(value).padStart(2, "0");
 
-// Decision 29: Show Detail's "Mark watched (rewatch)" on a pending episode of
+// Decision 29: Show Detail's "Mark Rewatched" on a pending episode of
 // the show's active run. The play goes through manualRewatchInsert, so the
 // Decision 15 date rule applies (409 REWATCH_DATE_BEFORE_START, the episode
 // stays pending), then propagates like any completed rewatch play.

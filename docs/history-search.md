@@ -162,7 +162,9 @@ Behavior:
 - The filter chips (all / movies / shows / people / collections) drive `state.searchFilter`; person
   results open `/person/:id`.
 - The results page (`renderSearchPage` in `explorer.js`) has one heading and horizontal row
-  per category (Movies, TV Shows, People, Collections). Every result is a "Recently watched"
+  per category, in the order Movies, TV Shows, Collections, People. A category with no results
+  is hidden (no empty row), so People only appears when there are people to show. On desktop
+  an empty People rail still keeps its slot (invisible), so the other rails stay the same size. Every result is a "Recently watched"
   card from `renderDashboardHistoryPageCard` in `dashboard.js`, rendered with
   `searchResult: true`, which drops the watch-only parts (poster menu, Last Played, App Used).
   The card's summary is the TMDB overview; People and Collections carry a type label, and

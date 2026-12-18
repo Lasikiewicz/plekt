@@ -557,6 +557,22 @@ test("handleWebhook and handleManualWatchReview enforce explicit library selecti
   assert.equal(writeResult.status, "fulfilled");
   assert.deepEqual(writes, ["/Users/u1/PlayedItems/dup-selected"]);
 
+  // Step 6 (18 December 2026): an item held only in an unmonitored library is not
+  // written, and Sync Activity names that library instead of "No matching item".
+  const fetchWithBothCopies = globalThis.fetch;
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    if (url.searchParams.has("AnyProviderIdEquals")) {
+      return Response.json({ Items: [{ Id: "dup-unselected", Name: "Dune", Type: "Movie", ProviderIds: { Tmdb: "438631" } }] });
+    }
+    return fetchWithBothCopies(input, options);
+  };
+  const unmonitoredResult = await markEmbyPlayed(embyConfig, { type: "movie", title: "Dune", ids: { tmdb: "438631" }, watched_at: "2026-10-01T20:00:00.000Z" });
+  globalThis.fetch = fetchWithBothCopies;
+  assert.equal(unmonitoredResult.status, "not_found");
+  assert.equal(unmonitoredResult.detail, "No matching item found in monitored libraries; it is only in Emby library emby-homevideos, which is not monitored");
+  assert.deepEqual(writes, ["/Users/u1/PlayedItems/dup-selected"]);
+
   const queuedWatch = { source: "emby", type: "movie", watchProvenance: { item_id: "dup-selected" } };
   const isLibraryCurrent = await authorizeQueuedLibraryWatch(queuedWatch);
   assert.equal(isLibraryCurrent(), true);

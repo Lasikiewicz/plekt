@@ -110,3 +110,43 @@ test('an item missing readback confirmation is failed while confirmed siblings s
     assert.deepEqual(results.map(row => row.targetStates[0]?.status), ['success', 'success', 'failed']);
   }, { omitReadback: 2 });
 });
+
+test('bulk episodes start both tracker transports before either responds', async (t) => {
+  reset();
+  repo.saveTrackerConnection({
+    provider: 'trakt', status: 'connected', remoteUserId: 'offline-trakt',
+    clientId: 'offline-client', clientSecret: 'offline-secret', accessToken: 'fake-access',
+    refreshToken: 'fake-refresh', accessTokenExpiresAt: Date.now() + 3_600_000,
+    baselineComplete: true, lastValidatedAt: Date.now(),
+  });
+  const items = [1, 2].map(episode => ({
+    type: 'episode', source: 'manual', title: 'Offline Show', showTitle: 'Offline Show',
+    season: 1, episode, ids: { tmdb: 451 }, watched_at: date,
+  }));
+  const started = new Set();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const timeout = setTimeout(release, 3000);
+  t.after(() => { clearTimeout(timeout); simklTransport.resetForTests(); });
+
+  let overlapped = false;
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = new URL(input);
+    started.add(url.hostname);
+    if (started.size === 2) release(true);
+    overlapped = (await gate) === true;
+    if (url.hostname === 'api.trakt.tv') {
+      return Response.json(url.pathname.endsWith('/remove')
+        ? { deleted: { episodes: 2 }, not_found: {} }
+        : { added: { episodes: 2 }, not_found: {} });
+    }
+    return Response.json({}, { status: 400 });
+  });
+
+  const { results } = await dispatchTrackerWatchBatch(items, 'watched');
+  assert.deepEqual([...started].sort(), ['api.simkl.com', 'api.trakt.tv']);
+  assert.equal(overlapped, true);
+  for (const row of results) {
+    assert.deepEqual(row.targetStates.map(({ target }) => target).sort(), ['simkl', 'trakt']);
+  }
+});

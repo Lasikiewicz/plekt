@@ -829,6 +829,10 @@ export async function handleTmdbDetailsBatch(req, res) {
   return sendJson(res, { results }, 200, { "Cache-Control": "private, max-age=300, stale-while-revalidate=86400", Vary: "Authorization" });
 }
 
+function searchProviderAuthMessage(provider) {
+  return `${provider} rejected its configured credentials. Check Settings ? Metadata.`;
+}
+
 export async function handleTmdbSearch(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
@@ -839,6 +843,9 @@ export async function handleTmdbSearch(req, res) {
     const result = await searchTmdb({ query, page: req.query.page, mediaType: req.query.mediaType || req.query.type || "multi" });
     return sendJson(res, result, 200, { "Cache-Control": "private, max-age=60, stale-while-revalidate=900", Vary: "Authorization" });
   } catch (error) {
+    if (Number(error?.status) === 401) {
+      return sendJson(res, { error: searchProviderAuthMessage("TMDB") }, 400, { "Cache-Control": "no-store" });
+    }
     return sendJson(res, { error: error.message }, error.status || 500);
   }
 }
@@ -853,6 +860,9 @@ export async function handleTvdbSearch(req, res) {
     const results = await searchTvdbSeriesList(query);
     return sendJson(res, { results }, 200, { "Cache-Control": "private, max-age=60, stale-while-revalidate=900", Vary: "Authorization" });
   } catch (error) {
+    if (Number(error?.status) === 401) {
+      return sendJson(res, { error: searchProviderAuthMessage("TVDB") }, 400, { "Cache-Control": "no-store" });
+    }
     return sendJson(res, { error: error.message }, error.status || 500);
   }
 }
@@ -1147,16 +1157,22 @@ export async function handleMediaSearch(req, res) {
   if (query.length < 2) return sendJson(res, { error: "A search query of at least two characters is required" }, 400);
   try {
     const localLimit = Math.min(Math.max(Number(req.query.limit || req.query.localLimit || 50), 1), 250);
+    let tmdbError = "";
+    const withTmdbAuthFallback = (request) => request.catch((error) => {
+      if (Number(error?.status) !== 401) throw error;
+      tmdbError = searchProviderAuthMessage("TMDB");
+      return { results: [] };
+    });
     const [movies, shows, discovery, people, collections, tvdbShows] = await Promise.all([
       queryMovies({ search: query, limit: localLimit }),
       queryShows({ search: query, limit: localLimit }),
-      searchTmdb({ query, page: req.query.page, mediaType: req.query.mediaType || "multi" }),
-      searchTmdb({ query, page: req.query.peoplePage || 1, mediaType: "person" }),
-      searchTmdbCollections({ query, page: req.query.collectionPage || 1 }).catch(() => ({ results: [] })),
+      withTmdbAuthFallback(searchTmdb({ query, page: req.query.page, mediaType: req.query.mediaType || "multi" })),
+      withTmdbAuthFallback(searchTmdb({ query, page: req.query.peoplePage || 1, mediaType: "person" })),
+      withTmdbAuthFallback(searchTmdbCollections({ query, page: req.query.collectionPage || 1 })).catch(() => ({ results: [] })),
       searchTvdbSeries(query),
     ]);
-    return sendJson(res, { local: { movies, shows }, discovery, people, collections, tvdb: { shows: tvdbShows } }, 200, {
-      "Cache-Control": "private, max-age=60, stale-while-revalidate=900",
+    return sendJson(res, { local: { movies, shows }, discovery, people, collections, tvdb: { shows: tvdbShows }, ...(tmdbError && { tmdbError }) }, 200, {
+      "Cache-Control": tmdbError ? "no-store" : "private, max-age=60, stale-while-revalidate=900",
       Vary: "Authorization",
     });
   } catch (error) {
@@ -1191,13 +1207,16 @@ export async function handleDiscover(req, res) {
   if (!(await requireAdmin(req, res))) return;
   try {
     const refresh = ["1", "true", "yes"].includes(String(req.query.refresh || "").toLowerCase());
-    const payload = await getTmdbDiscovery({
-      mediaType: req.query.mediaType || req.query.type || "all",
-      genreId: req.query.genreId || req.query.genre || "",
-      force: refresh,
-      revalidate: !refresh,
-    });
-    const discoveryState = await localTmdbDiscoveryState();
+    // The feed read and the local watch-state read are independent, so run them together.
+    const [payload, discoveryState] = await Promise.all([
+      getTmdbDiscovery({
+        mediaType: req.query.mediaType || req.query.type || "all",
+        genreId: req.query.genreId || req.query.genre || "",
+        force: refresh,
+        revalidate: !refresh,
+      }),
+      localTmdbDiscoveryState(),
+    ]);
     const recommendations = await getTmdbRecommendations({
       seeds: discoveryState.seeds,
       mediaType: req.query.mediaType || req.query.type || "all",

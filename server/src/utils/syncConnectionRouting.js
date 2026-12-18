@@ -146,6 +146,20 @@ function providerEnabledInConfig(config, platform, stateType, isRestore) {
     && (isRestore || canReceiveState(config, platform, stateType));
 }
 
+// True when at least one enabled Silo connection has its Watch Sync writeback
+// set up, the same gate the dispatcher uses before writing to Silo.
+export function siloWritebackReady(config = {}) {
+  return providerEnabledInConfig(config, "silo", "watched", true);
+}
+
+// A Silo write older than Silo's own last change for the item is refused
+// (siloWriteback.js "silo_newer_local_state"). Restores keep the original
+// watch dates, so they count this as an expected skip (user decision,
+// 18 December 2026), not a restore issue.
+export function siloKeptNewerState(targetState = {}) {
+  return targetState?.status === "skipped" && targetState?.reason === "silo_newer_local_state";
+}
+
 /**
  * Pure platform-level routing preserved for backwards compatibility.
  * Does not require live credentials so standalone routing callers and tests

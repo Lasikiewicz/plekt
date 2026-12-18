@@ -91,6 +91,19 @@ test("telemetryTargetStates parses scheduler, webhook, and progress target lines
   assert.equal(telemetryTargetStates(FIXTURES.legacyPlaceholder).length, 0);
 });
 
+test("telemetryTargetStates reads Silo target and progress lines", () => {
+  const telemetry = [
+    "Target silo status: success",
+    "Silo progress status: skipped - silo_newer_local_state",
+    "Target plex status: success",
+  ].join("\n");
+  assert.deepEqual(telemetryTargetStates(telemetry), [
+    { target: "silo", status: "success", rawStatus: "success", detail: "" },
+    { target: "silo", status: "skipped", rawStatus: "skipped", detail: "silo_newer_local_state" },
+    { target: "plex", status: "success", rawStatus: "success", detail: "" },
+  ]);
+});
+
 test("targetStateUnavailable recognizes every not-found spelling used by telemetry", () => {
   assert.equal(targetStateUnavailable({ detail: "No matching item found" }), true);
   assert.equal(targetStateUnavailable({ rawStatus: "not_found" }), true);

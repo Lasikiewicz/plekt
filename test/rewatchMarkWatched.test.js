@@ -1,4 +1,4 @@
-// Show rewatch Decision 29: Show Detail "Mark watched (rewatch)" on a pending
+// Show rewatch Decision 29: Show Detail "Mark Rewatched" on a pending
 // episode goes through manualRewatchInsert and the Decision 15 date rule.
 import test from "node:test";
 import assert from "node:assert/strict";

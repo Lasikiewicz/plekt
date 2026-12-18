@@ -141,6 +141,43 @@ test("media-server restore failures expose target-specific repair actions", () =
   assert.match(item.recommendations.join(" "), /Emby/i);
 });
 
+test("a movie restore failure keeps no season or episode, even when stored as null", () => {
+  const [item] = buildSyncAttentionItems({
+    restoreSyncActive: true,
+    restoreSyncRunId: "restore-movie-123",
+    restoreSyncKind: "backup_restore",
+    restoreSyncResult: {
+      success: false,
+      runId: "restore-movie-123",
+      finishedAt: Date.now(),
+      error: "1 restored item projection still need attention on silo.",
+      restoreIssueCount: 1,
+      restoreIssuesComplete: true,
+      restoreIssues: [{
+        key: "restore-target:silo:movie:tmdb:42:x:x",
+        provider: "silo",
+        target: "silo",
+        sourceRowId: "history-movie",
+        sourceMediaKey: "movie:tmdb:42",
+        sourceTitle: "Restore Movie",
+        type: "movie",
+        season: null,
+        episode: null,
+        sourceSeason: null,
+        sourceEpisode: null,
+        watchedAt: "2026-12-18T10:00:00.000Z",
+      }],
+    },
+  }, {});
+
+  const [issue] = item.context.issueItems;
+  assert.equal(issue.type, "movie");
+  assert.equal(issue.season, null);
+  assert.equal(issue.episode, null);
+  assert.equal(issue.sourceSeason, null);
+  assert.equal(issue.sourceEpisode, null);
+});
+
 test("media-server restore failures remain repairable when only the playstate key was retained", () => {
   const [item] = buildSyncAttentionItems({
     restoreSyncActive: true,

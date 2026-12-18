@@ -330,7 +330,7 @@ export function getPersonalRating(item = {}) {
   return Number.isInteger(rating) && rating >= 1 && rating <= 10 ? rating : 0;
 }
 
-function personalRatingDataAttributes(item = {}) {
+function personalRatingDataAttributes(item = {}, { displayOnly = false } = {}) {
   const normalized = normalizeItem(item);
   const attributes = {
     "data-media-rate-media-type": normalized.media_type,
@@ -351,7 +351,7 @@ function personalRatingDataAttributes(item = {}) {
     "data-media-rate-overview": normalized.overview,
     "data-media-rate-release-date": normalized.release_date,
   };
-  return ["data-media-rate", ...Object.entries(attributes)
+  return [displayOnly ? "" : "data-media-rate", ...Object.entries(attributes)
     .map(([name, value]) => `${name}="${escapeAttribute(value ?? "")}"`)]
     .join(" ");
 }
@@ -474,18 +474,18 @@ export function personalRatingPillHtml(item = {}) {
   return `<button class="rating-pill rating-pill--personal${rating ? " has-rating" : ""}" type="button" ${personalRatingDataAttributes(normalized)} aria-label="${escapeAttribute(actionLabel)}" title="${escapeAttribute(actionLabel)}"><span class="personal-rating-star" aria-hidden="true">★</span><span>${escapeHtml(label)}</span></button>`;
 }
 
-export function personalEpisodeRatingButtonHtml(item = {}) {
+export function personalEpisodeRatingButtonHtml(item = {}, { displayOnly = false } = {}) {
   ensurePersonalMediaLoaded();
   const normalized = normalizeItem(item);
   const rating = getPersonalRating(normalized);
   const code = episodeCode(normalized.season, normalized.episode);
-  const label = rating ? `${rating}/10` : "Rate";
+  if (displayOnly) return `<span class="episode-rating-value" ${personalRatingDataAttributes(normalized, { displayOnly })}${rating ? "" : " hidden"}>${rating ? `&#9733; ${escapeHtml(rating)}/10` : ""}</span>`;
   const actionLabel = rating ? `Change your rating for ${code} ${normalized.title}` : `Rate ${code} ${normalized.title}`;
-  return `<button class="episode-personal-rating${rating ? " has-rating" : ""}" type="button" ${personalRatingDataAttributes(normalized)} aria-label="${escapeAttribute(actionLabel)}" title="${escapeAttribute(actionLabel)}"><span class="personal-rating-star" aria-hidden="true">★</span><span>${escapeHtml(label)}</span></button>`;
+  return `<button class="episode-personal-rating" type="button" ${personalRatingDataAttributes(normalized)} aria-label="${escapeAttribute(actionLabel)}" title="${escapeAttribute(actionLabel)}">Rate Episode</button>`;
 }
 
 function refreshRenderedPersonalRatingControls() {
-  for (const button of document.querySelectorAll(".rating-pill--personal[data-media-rate], .episode-personal-rating[data-media-rate]")) {
+  for (const button of document.querySelectorAll(".rating-pill--personal[data-media-rate], .episode-personal-rating[data-media-rate], .episode-rating-value")) {
     const item = {
       media_type: button.dataset.mediaRateMediaType || "movie",
       tmdb_id: button.dataset.mediaRateTmdbId || "",
@@ -505,8 +505,8 @@ function refreshRenderedPersonalRatingControls() {
       overview: button.dataset.mediaRateOverview || "",
       release_date: button.dataset.mediaRateReleaseDate || "",
     };
-    button.outerHTML = button.classList.contains("episode-personal-rating")
-      ? personalEpisodeRatingButtonHtml(item)
+    button.outerHTML = item.media_type === "episode"
+      ? personalEpisodeRatingButtonHtml(item, { displayOnly: button.classList.contains("episode-rating-value") })
       : personalRatingPillHtml(item);
   }
 }

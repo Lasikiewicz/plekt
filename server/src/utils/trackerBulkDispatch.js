@@ -12,13 +12,17 @@ import { getCanonicalWatchState } from './dataRepo.js';
 export async function dispatchTrackerWatchBatch(items = [], state = 'watched', options = {}) {
   const results=items.map((media,index)=>({index,media,targetStates:[]}));
   const connections=listTrackerConnections().filter(c=>c.status==='connected');
-  for(const connection of connections) {
+  // Tracker transports have independent limits and queues. Overlap providers
+  // while retaining the existing sequencing within each provider.
+  const providerResults = await Promise.allSettled(connections.map(async (connection) => {
     const {provider}=connection;
-    const eligible=results.filter(({media})=>!Array.isArray(media.syncTargets)||media.syncTargets.includes(provider));
-    if(!eligible.length)continue;
+    const eligible = results
+      .filter(({ media }) => !Array.isArray(media.syncTargets) || media.syncTargets.includes(provider))
+      .map((row) => ({ ...row, targetStates: [] }));
+    if (!eligible.length) return eligible;
     if(isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled()) {
       for(const row of eligible)row.targetStates.push({target:provider,status:'cancelled',detail:'Tracker dispatch is paused'});
-      continue;
+      return eligible;
     }
     const superseded=new Set();
     await Promise.all(eligible.map(async row=>{
@@ -36,7 +40,7 @@ export async function dispatchTrackerWatchBatch(items = [], state = 'watched', o
       catch(error) {batch={results:allowed.map((r,index)=>({index,status:'failed',detail:error.message||'Tracker batch failed'}))};}
       for(const row of batch.results||[])if(allowed[row.index])allowed[row.index].targetStates.push({...row,target:provider});
       for(const row of allowed)if(!row.targetStates.some(t=>t.target===provider))row.targetStates.push({target:provider,status:'failed',detail:'Tracker batch returned no item outcome'});
-      continue;
+      return eligible;
     }
     const dispatch=async row=>{
       if(isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled()) {row.targetStates.push({target:provider,status:'cancelled',detail:'Tracker dispatch is paused'});return;}
@@ -52,6 +56,11 @@ export async function dispatchTrackerWatchBatch(items = [], state = 'watched', o
     if(provider==='simkl') {
       for(let start=0;start<allowed.length;start+=100)await Promise.all(allowed.slice(start,start+100).map(dispatch));
     } else await runWithConcurrency(allowed,dispatch,6);
+    return eligible;
+  }));
+  for (const outcome of providerResults) {
+    if (outcome.status === "rejected") throw outcome.reason;
+    for (const row of outcome.value) results[row.index].targetStates.push(...row.targetStates);
   }
   return {results};
 }

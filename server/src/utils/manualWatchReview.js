@@ -786,8 +786,13 @@ function mediaProviderIds(media = {}) {
   ].map((value) => text(value)).filter(Boolean);
 }
 
+// Episode rows and reviews carry the show's ids, so an id match alone names the
+// show, not the episode: a Futurama S02E05 unwatch closed the S02E01 to S02E04
+// reviews (18 December 2026). Episodes also need the same season and episode.
 function mediaMatchesReviewByIdentity(left = {}, right = {}) {
   if (mediaKeyFor(left) === mediaKeyFor(right)) return true;
+  const type = text(left.type || left.media_type).toLowerCase();
+  if (type === "episode" && (Number(left.season) !== Number(right.season) || Number(left.episode) !== Number(right.episode))) return false;
   const rightIds = new Set(mediaProviderIds(right));
   return mediaProviderIds(left).some((id) => rightIds.has(id));
 }

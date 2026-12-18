@@ -31,6 +31,7 @@ import { tryNewestWinsPartial } from "./resumeNewestWinsDeps.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
+import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 
 export const SILO_PLAYBACK_OVERLAP_MS = 10 * 60 * 1000;
 export const SILO_PLAYBACK_INITIAL_LOOKBACK_MS = 15 * 60 * 1000;
@@ -532,10 +533,17 @@ async function handleCompletedPlaybackRow(ctx, row, pageRows) {
     return false;
   }
 
-  const media = resolved.media;
+  let media = resolved.media;
+  // A show set to a non-Aired order: Silo's aired numbers get the verified episode-order identity the
+  // insert guard needs (no-op for Aired order). A refusal is logged and leaves no receipt, so a later pass retries.
+  if (media.type === "episode") {
+    media = await (ctx.resolveOrderMedia || resolveOrderMediaForPolling)(media, effectiveConfig, (message) => console.warn(`Silo playback: ${message}`));
+    if (!media) { stats.unresolved += 1; return false; }
+  }
   const mediaKey = mediaKeyFor(media);
-  const watchProvenance = buildSiloPlaybackProvenance(media, row);
+  const watchProvenance = keepOrderProvenance(media.watchProvenance || media.watch_provenance, buildSiloPlaybackProvenance(media, row));
   media.watchProvenance = watchProvenance;
+  media.watch_provenance = watchProvenance;
   media.watched_at = row.endedAt;
   const rewatch = await tryRewatchCompletion({ ...media, source: "silo" }, effectiveConfig, loopStore); // Show rewatch completion
   if (rewatch) return rewatch.inserted;
@@ -669,7 +677,7 @@ async function pullSiloPlaybackHistory(connection, config, loopStore, options) {
     catalogCache: options.catalogCache instanceof Map ? options.catalogCache : new Map(),
     database, chainWindowMs, sameEventWindowMs, isRestoreActive, dispatchPlaystateFn, dispatchProgressFn,
     recordSyncHistoryFn, fetchCatalogItemDetail, fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs,
-    prefetch: options.prefetch !== false, stats,
+    prefetch: options.prefetch !== false, stats, resolveOrderMedia: options.resolveOrderMedia,
   };
 
   const seenCursors = new Set(cursor ? [cursor] : []);

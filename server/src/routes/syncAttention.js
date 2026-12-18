@@ -36,6 +36,8 @@ import {
   trackerRejectedItems,
 } from "../utils/syncAttention.js";
 import { getTrackerAdapter, isTrackerProvider, trackerProviderIds } from "../utils/trackers/registry.js";
+import { MEDIA_PROVIDERS } from "../utils/connectionConfig.js";
+import { siloKeptNewerState, siloWritebackReady } from "../utils/syncConnectionRouting.js";
 
 const RESTORE_WATERMARK_BUFFER_MS = 5_000;
 const TRACKER_RESTORE_RETRIES = { trakt: retryTraktRestoreItem };
@@ -97,7 +99,7 @@ function restoreIssueProvider(issue = {}) {
 
 function restoreIssueCanRepair(issue = {}) {
   const provider = restoreIssueProvider(issue);
-  if (!(isTrackerProvider(provider) || ["plex", "emby", "jellyfin"].includes(provider)) || issue.candidate === true) return false;
+  if (!(isTrackerProvider(provider) || MEDIA_PROVIDERS.includes(provider)) || issue.candidate === true) return false;
   const type = String(issue.type || issue.mediaType || "").trim().toLowerCase();
   if (!["episode", "movie"].includes(type)) return false;
   const sourceRowId = String(issue.sourceRowId || "").trim();
@@ -297,11 +299,14 @@ function restoreHistoryRowForIssue(issue = {}) {
 
 async function retryRestoreProjectionItem(row, target, state, ownerId = "") {
   const config = await loadMediaConfig();
-  if (!["plex", "emby", "jellyfin"].includes(target)) {
+  if (!MEDIA_PROVIDERS.includes(target)) {
     return { success: false, error: "This restore issue does not identify a supported media-server target." };
   }
   if (config?.[target]?.disabled === true) {
     return { success: false, error: `${target} is disabled; enable the connection before retrying this item.` };
+  }
+  if (target === "silo" && !siloWritebackReady(config)) {
+    return { success: false, error: "Silo Watch Sync writeback is not set up; set it up in Settings before retrying this item." };
   }
   const historyRows = requireDb().prepare("SELECT * FROM watch_history").all();
   const media = {
@@ -329,7 +334,7 @@ async function retryRestoreProjectionItem(row, target, state, ownerId = "") {
         shouldDefer: async () => !(await restoreStillOwned()),
       });
     const targetState = (summary?.targetStates || []).find((entry) => entry.target === target);
-    if (targetState?.status === "success") return { success: true, media, summary };
+    if (targetState?.status === "success" || siloKeptNewerState(targetState)) return { success: true, media, summary };
     return {
       success: false,
       media,
@@ -396,7 +401,7 @@ async function updateRestoreIssue(item, issue, runtime, resolution) {
     }
     const rows = requireDb().prepare("SELECT * FROM watch_history WHERE sync_action IS NULL OR sync_action NOT IN ('unwatched', 'unplayed')").all();
     repair = await retryRestoreItem(row, { rows });
-  } else if (["plex", "emby", "jellyfin"].includes(provider)) {
+  } else if (MEDIA_PROVIDERS.includes(provider)) {
     const sourceKey = String(storedIssue.sourcePlaystateKey || storedIssue.sourceMediaKey || "").trim();
     const historyRow = restoreHistoryRowForIssue(storedIssue);
     const currentMediaKey = String(historyRow?.media_key || "").trim();

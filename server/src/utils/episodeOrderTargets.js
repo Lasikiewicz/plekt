@@ -139,6 +139,23 @@ export function describeEpisodeOrderTargetMismatch(items, { episodeId, provider 
   return "no unique, single-episode exact TVDB-id match was found in the verified series";
 }
 
+// The only mismatch that skips an app instead of refusing the write: its episode
+// list for the verified series was read in full, has episodes, and none carries
+// this exact TVDB episode id, so the app holds no file for the episode. An empty
+// list (series not found) or a partly failed read still refuses.
+function episodeListHasNoFile(rows, { episodeId, provider }) {
+  if (!Array.isArray(rows) || !rows.length || rows.incomplete) return false;
+  return tvdbEpisodeMatches(rows, { episodeId, provider }).length === 0;
+}
+
+const PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
+
+function noFileDetail(provider, aired) {
+  const season = aired.season == null ? "?" : String(aired.season).padStart(2, "0");
+  const episode = aired.episode == null ? "?" : String(aired.episode).padStart(2, "0");
+  return `No matching episode was found: ${PROVIDER_LABELS[provider] || provider} has no file for TVDB episode ${episodeIdFromAired(aired)} (aired S${season}E${episode}) in this series, so it was skipped`;
+}
+
 function mappingWarning(destination, aired, reason) {
   const season = aired.season == null ? "?" : aired.season;
   const episode = aired.episode == null ? "?" : aired.episode;
@@ -272,10 +289,12 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
     jellyfin: fetchJellyfinSeriesEpisodes,
     ...(dependencies.fetchEpisodes || {}),
   };
+  const skipped = {};
   const fetched = await Promise.all(configured.map(async (provider) => {
     try {
       const rows = await fetchers[provider](config[provider], seriesMedia);
       const target = matchEpisodeOrderTarget(rows, { episodeId, provider });
+      if (!target && episodeListHasNoFile(rows, { episodeId, provider })) return [provider, null];
       if (!target) throw mappingWarning(provider, aired, describeEpisodeOrderTargetMismatch(rows, { episodeId, provider }));
       return [provider, target];
     } catch (error) {
@@ -284,6 +303,12 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
     }
   }));
   for (const [provider, target] of fetched) {
+    if (!target) {
+      // Never let this app fall back to the aired numbers: under its own order
+      // they can name a different episode.
+      skipped[provider] = noFileDetail(provider, aired);
+      continue;
+    }
     providerItems[provider] = [target.id];
     targets[provider] = { id: target.id, season: target.season, episode: target.episode, episodeId };
   }
@@ -310,11 +335,53 @@ export async function resolveEpisodeOrderTargets({ aired = {}, media = {}, confi
     }
   }
 
-  return { providerItems, targets };
+  return { providerItems, targets, skipped };
+}
+
+const SILO_EPISODE_CONTENT_ID = /^episode-tvdb-(\d+)-(\d+)-(\d+)$/i;
+
+function siloContentIds(media = {}) {
+  const ids = [media.itemId, media.providerItemId, media.provider_item_id, media.item_id];
+  for (const map of [media.providerItems, media.provider_items]) {
+    for (const [key, value] of Object.entries(map && typeof map === "object" ? map : {})) {
+      if (key === "silo" || key.startsWith("silo:")) ids.push(...(Array.isArray(value) ? value : [value]));
+    }
+  }
+  return [...new Set(ids.map((id) => String(id ?? "").trim()).filter((id) => SILO_EPISODE_CONTENT_ID.test(id)))];
 }
 
 /**
- * A play with no media-server item (Silo, manual, tracker) carries the show's TVDB id and its numbers in the
+ * Silo numbers episodes in TVDB aired order: its episode content id is
+ * episode-tvdb-<series>-<aired season>-<aired episode>, whatever order the show is set to in Plekt.
+ * The content id (or, without one, the reported numbers) must name exactly one aired episode of the series.
+ */
+export function siloAiredEpisode(catalogue = {}, media = {}) {
+  const contentIds = siloContentIds(media);
+  if (contentIds.length > 1) throw mappingWarning("Silo", media, "the Silo item ids name more than one episode");
+  let season = positiveInteger(media.season);
+  let episode = Number(media.episode);
+  const seriesId = String(catalogue.tvdbId ?? catalogue.seriesId ?? media.show_tvdb_id ?? media.showTvdbId ?? "").trim();
+  if (contentIds.length === 1) {
+    const [, idSeries, idSeason, idEpisode] = contentIds[0].match(SILO_EPISODE_CONTENT_ID);
+    if (seriesId && normalizedId(idSeries) !== normalizedId(seriesId)) throw mappingWarning("Silo", media, "the Silo item belongs to a different TVDB series");
+    const reportedSeason = season;
+    const reportedEpisode = episode;
+    season = Number(idSeason);
+    episode = Number(idEpisode);
+    if ((reportedSeason !== null && reportedSeason !== season) || (Number.isInteger(reportedEpisode) && reportedEpisode > 0 && reportedEpisode !== episode)) {
+      throw mappingWarning("Silo", media, "the reported numbers conflict with the Silo item id");
+    }
+  }
+  if (season === null || !Number.isInteger(episode) || episode < 1) throw mappingWarning("Silo", media, "the Silo episode numbers are missing");
+  const official = catalogue?.orders?.[AIRED_ORDER];
+  if (!Array.isArray(official)) throw mappingWarning("Silo", media, "the aired-order catalogue is missing");
+  const matches = official.filter((item) => item.season === season && item.episode === episode);
+  if (matches.length !== 1) throw mappingWarning("Silo", media, matches.length ? "more than one aired episode has these numbers" : "no aired episode has these numbers");
+  return matches[0];
+}
+
+/**
+ * A play with no media-server item (manual, tracker) carries the show's TVDB id and its numbers in the
  * show's alternate order (such as DVD). Those numbers pick one episode in that order's TVDB table; TVDB gives
  * the same episode id in aired order, so that aired episode is the play's episode. Plekt's saved links are
  * used, so a manual mapping wins and an aired episode claimed twice stays unproven.
@@ -340,10 +407,11 @@ export function airedEpisodeForAlternateNumbers(catalogue = {}, { order, links, 
 /** Resolve an inbound episode's numbers to one exact aired TVDB episode. Media-server events use their native item id. */
 export async function resolveSourceOrderEpisode({ media = {}, config = {}, catalogue = {}, order = "", links = null, dependencies = {} } = {}) {
   const provider = sourceProvider(media.source);
+  if (String(media.source || "").trim().toLowerCase().startsWith("silo")) return siloAiredEpisode(catalogue, media);
   if (!provider) {
     const aired = airedEpisodeForAlternateNumbers(catalogue, { order, links, media });
     if (aired) return aired;
-    throw mappingWarning("source", media, "only Plex, Emby, and Jellyfin source events can be resolved, and these numbers are not one exact episode in the show's alternate order");
+    throw mappingWarning("source", media, "only Plex, Emby, Jellyfin, and Silo source events can be resolved, and these numbers are not one exact episode in the show's alternate order");
   }
   const seriesId = String(catalogue.tvdbId ?? catalogue.seriesId ?? media.show_tvdb_id ?? media.showTvdbId ?? "").trim();
   if (!seriesId) {

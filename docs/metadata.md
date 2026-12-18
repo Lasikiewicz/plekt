@@ -1,5 +1,8 @@
 # Metadata Sources (TMDB, TheTVDB, Fanart.tv, OMDb, YouTube)
 
+Search keeps local and TVDB matches available when TMDB rejects its credentials.
+Search reports the provider configuration error separately from Plekt sign-in.
+
 Where movie/TV metadata comes from, how the sources are split, and how everything is
 cached. The frontend never talks to a metadata API directly - the server proxies and
 caches every source (the CSP is `connect-src 'self'`).

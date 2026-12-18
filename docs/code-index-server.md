@@ -21,7 +21,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 
 - `admin.js`: __resetAppLinkProviderDown, clearEmptyAppLinksCache, fetchConfiguredAppLinks, handleAppearance, handleConfig and 7 more
 - `anidb.js`: handleAnidb
-- `backups.js`: handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups and 1 more
+- `backups.js`: handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups and 3 more
 - `calendarFeed.js`: handleCalendarFeed, handleCalendarFeedSettings
 - `droppedTitles.js`: handleDroppedTitles
 - `episodeOrder.js`: handleEpisodeOrder, handleEpisodeOrderPreflight
@@ -34,7 +34,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `libraryMonitoring.js`: handleLibraryMonitoring
 - `liveUpdates.js`: handleLiveUpdates
 - `maintenance.js`: describePendingAlphaBuild, describePendingDevelopBuild, handleAdminFixHistory, handleBackfillStatus, handleBackfillTrakt and 28 more
-- `manualWatchReview.js`: handleManualWatchReview, waitForManualWatchReviewBulkIdle
+- `manualWatchReview.js`: handleManualWatchReview, reviewTargetStateIsAcceptable, waitForManualWatchReviewBulkIdle
 - `media.js`: handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate and 15 more
 - `mediaAuth.js`: existingPlexConnectionId, handleEmbyLikeAuth, handleEmbyLikeConnection, handleMediaConnections, handlePlexAuth and 10 more
 - `mediaDetail.js`: handleMediaDetailCore
@@ -109,9 +109,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `episodeNumberMap.js`: buildEpisodeNumberMap, detectRowNumbering, episodeKey, planShowTranslation, translateEpisode
 - `episodeOrder.js`: annotateEpisodeOrder, assertNoDvdContainer, assertOrderInsert, changeEpisodeOrder, dvdToAired and 11 more
 - `episodeOrderConflict.js`: previewEpisodeOrderConflict, repairEpisodeOrderConflict
-- `episodeOrderTargets.js`: airedEpisodeForAlternateNumbers, describeEpisodeOrderTargetMismatch, matchEpisodeOrderTarget, resolveEpisodeOrderTargets, resolveSourceOrderEpisode
+- `episodeOrderTargets.js`: airedEpisodeForAlternateNumbers, describeEpisodeOrderTargetMismatch, matchEpisodeOrderTarget, resolveEpisodeOrderTargets, resolveSourceOrderEpisode and 1 more
 - `episodeOrderUpNext.js`: createUpNextMetadataCache, orderCoordinate, orderDetails, orderDisplayMap, orderRevision and 2 more
-- `episodeOrderWatch.js`: assertOrderInsert, isAlternateOrderEpisodeRow, keepOrderProvenance, plexUnwatchCheckTarget, preflightOrderRecords and 4 more
+- `episodeOrderWatch.js`: assertOrderInsert, episodeOrderSkipResult, hasEpisodeOrderIdentity, isAlternateOrderEpisodeRow, keepOrderProvenance and 6 more
 - `episodeTitleRepair.js`: episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolveStoredEpisodeName, resolvedEpisodeTitleForRecord
 - `eventLoop.js`: BACKGROUND_BURST_MS, BACKGROUND_REST_MS, createBackgroundPacer, yieldToEventLoop
 - `fanartGateway.js`: fanartBuiltInAvailable, getAllFanartMovieImages, getAllFanartTvImages, getFanartMovieArt, getFanartTvArt and 1 more
@@ -292,7 +292,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncActivityIdentity.js`: activityGroupCoordinates, activityGroupKeyFor, activityGroupMediaType, activityGroupTitleFromRecord, activityItemKeyFor
 - `syncActivityRetention.js`: SYNC_ACTIVITY_PAYLOAD_RETENTION_MS, countPrunableSyncActivityPayloads, pruneSyncActivityPayloads, pruneSyncActivityPayloadsIfDue
 - `syncAttention.js`: buildSyncAttentionItems, syncAttentionFailureReason, syncAttentionItemIsAuthoritativeRestore, syncAttentionState, trackerForRejection and 1 more
-- `syncConnectionRouting.js`: allSyncDestinationsDisabled, canSourceSendState, formatTargetList, getTargetConnectionsForSource, getTargetsForSource and 12 more
+- `syncConnectionRouting.js`: allSyncDestinationsDisabled, canSourceSendState, formatTargetList, getTargetConnectionsForSource, getTargetsForSource and 14 more
 - `syncDispatchQueue.js`: SYNC_RETRY_MAX_ATTEMPTS, getActiveTargetDescriptors, getActiveTargetsForConfig, syncPendingManualDispatches, syncRetryDelayMs and 3 more
 - `syncFlags.js`: watchedPlayedSyncEnabled
 - `syncHistoryTargetUpdate.js`: summarizeTargetStates, updateSyncHistoryTargetOutcome
@@ -360,6 +360,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tvdbOrderGateway.js`: getCachedTvdbOrderCatalogue, getTvdbOrderCatalogue, normalizeTvdbOrderEpisodes
 - `tvdbOrderTypes.js`: AIRED_ORDER, ALTERNATE_ORDERS, ORDER_NAMES, ORDER_TYPES, isAlternateOrder
 - `unknownWatchDate.js`: DEFAULT_UNKNOWN_WATCH_DATE, UNKNOWN_WATCH_DATE_CHOICES, isImportDayDate, normalizeUnknownWatchDate, unknownWatchDatePolicy
+- `unmonitoredLibraryDetail.js`: unmonitoredLibraryDetail, unmonitoredLibraryIds
 - `unwatchedStatusPoll.js`: EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED, EMBY_UNWATCHED_POLL_INTERVAL_MS, JELLYFIN_UNWATCHED_POLL_ENABLED, JELLYFIN_UNWATCHED_POLL_INTERVAL_MS, PLEX_UNWATCHED_POLL_INTERVAL_MS and 10 more
 - `upNextActiveRewatch.js`: activeRewatchCandidate, automaticRewatchAfterRun, automaticRewatchSuppressed, dismissRewatchLaneCard, pendingRewatchEpisodes
 - `upNextAutoSync.js`: UP_NEXT_AUTO_SYNC_JOB, UP_NEXT_PRIORITY_SYNC_JOB, buildUpNextSyncStatusSummary, configuredUpNextProviders, pushCurrentUpNextQueue and 9 more

@@ -546,12 +546,12 @@ function clientUnplayedFor(target, config, media, lane = "sync", { catalogCache 
   throw new Error(`Unknown sync target: ${provider}`);
 }
 
-function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false, catalogCache = null } = {}) {
+function clientProgressFor(target, config, media, lane = "sync", { protectNewerView = false, catalogCache = null, orderState = "watched" } = {}) {
   const { provider, section } = resolveTargetConfig(target, config);
   const outboundMedia = mediaWithLane(media, lane, provider, section);
-  if (provider === "plex") return () => setPlexProgress(section, outboundMedia, { protectNewerView });
-  if (provider === "emby") return () => setEmbyProgress(section, outboundMedia, { protectNewerView });
-  if (provider === "jellyfin") return () => setJellyfinProgress(section, outboundMedia, { protectNewerView });
+  if (provider === "plex") return () => setPlexProgress(section, outboundMedia, { protectNewerView, orderState });
+  if (provider === "emby") return () => setEmbyProgress(section, outboundMedia, { protectNewerView, orderState });
+  if (provider === "jellyfin") return () => setJellyfinProgress(section, outboundMedia, { protectNewerView, orderState });
   if (provider === "silo") return async () => normalizeSiloWritebackResult(await setSiloProgress(outboundMedia, Number(outboundMedia.positionMs ?? outboundMedia.offsetMs ?? 0) || 0, outboundMedia.durationMs ?? (outboundMedia.durationSeconds ? Number(outboundMedia.durationSeconds) * 1000 : null), section, { config, catalogCache }), { progress: true });
   throw new Error(`Unknown sync target: ${provider}`);
 }
@@ -1243,7 +1243,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
         // sending PlaybackStop(0) first would collide on Silo's same-second event watermark.
         const progressClearError = resolveTargetConfig(target, config).provider === "silo"
           ? ""
-          : await clientProgressFor(target, config, { ...media, positionMs: 0 }, lane, { catalogCache })().then(() => "", (error) => {
+          : await clientProgressFor(target, config, { ...media, positionMs: 0 }, lane, { catalogCache, orderState: "unwatched" })().then(() => "", (error) => {
             console.log(`Resume progress clear on ${targetScopeKey(target)} during unwatch failed (non-fatal)`, error.message);
             return error.message;
           });

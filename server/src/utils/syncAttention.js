@@ -25,6 +25,7 @@ function providerLabel(provider) {
   if (key === "plex") return "Plex";
   if (key === "emby") return "Emby";
   if (key === "jellyfin") return "Jellyfin";
+  if (key === "silo") return "Silo";
   return key ? key.charAt(0).toUpperCase() + key.slice(1) : "provider";
 }
 
@@ -97,6 +98,8 @@ function parseTrackerRejection(reason) {
 }
 
 function safeIssueNumber(value, fallback = null) {
+  // Number(null) and Number("") are 0, which would turn a movie into S00E00.
+  if (value == null || String(value).trim() === "") return fallback;
   const number = Number(value);
   return Number.isInteger(number) && number >= 0 ? number : fallback;
 }
@@ -230,7 +233,7 @@ function restoreIssueItems(result = {}, tracker = null, runId = "", reason = "")
     item.canRepair = hasRepairSource
       && !item.candidate
       && item.type !== "unknown"
-      && (isTracker || ["plex", "emby", "jellyfin"].includes(item.provider));
+      && (isTracker || ["plex", "emby", "jellyfin", "silo"].includes(item.provider));
     item.repairLabel = item.provider && !isTracker
       ? `Retry on ${providerLabel(item.provider)}`
       : "Retry this watch";

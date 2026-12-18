@@ -337,3 +337,32 @@ test("a live session whose order cannot be proven writes no watch", async (t) =>
   await refreshLiveSessions(EMBY_CONFIG, loop);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM watch_history").get().count, before);
 });
+
+// Live defect (18 December 2026): a Silo Manual Watch review for Futurama S02E01 (Silo content id
+// episode-tvdb-73871-2-1, aired order) was read as DVD S02E01 on Dismiss, so every app unmarked
+// aired S02E05 instead. Silo numbers are aired numbers whatever order the show is set to.
+test("an explicit unwatch carrying a Silo item resolves the Silo numbers in aired order", async () => {
+  const showId = "73871";
+  const ep = (id, season, number, name) => ({ id, seriesId: 73871, season, episode: number, name, air_date: "2000-01-01", overview: "", still_path: null, runtime: 22 });
+  const flight = ep(201, 2, 1, "A Flight to Remember");
+  const emotion = ep(205, 2, 5, "I Second That Emotion");
+  const orders = {
+    tvdbId: 73871,
+    orders: { official: [flight, emotion], dvd: [{ ...emotion, season: 2, episode: 1 }, { ...flight, season: 2, episode: 5 }], absolute: [], alternate: [], regional: [], altdvd: [], alttwo: [] },
+    labels: {},
+    fetchedAt: Date.now() + 60 * 60 * 1000,
+  };
+  db.prepare("INSERT OR REPLACE INTO tvdb_metadata_cache (id,tvdb_id,title,details,updated_at_ms) VALUES (?,?,?,?,?)")
+    .run(`order_catalogue_v4_${showId}`, showId, "Futurama", toJson(orders), orders.fetchedAt);
+  db.prepare("INSERT OR REPLACE INTO settings(id,data,updated_at) VALUES(?,?,?)")
+    .run(`episode-order:v1:${showId}`, toJson({ order: "dvd", mappings: [] }), Date.now());
+  setShowSeasonSource(showId, "tvdb", { rowNumbering: "tvdb" });
+  const connectionId = "silo-conn-order";
+  const config = { connections: { [connectionId]: { provider: "silo", connectionId, baseUrl: "http://silo.test", apiKey: "k", userId: "p", configured: true } } };
+  const media = { type: "episode", source: "manual", title: "Futurama - S02E01", showTitle: "Futurama", season: 2, episode: 1, ids: { tvdb: showId },
+    providerItems: { [`silo:conn:${connectionId}`]: ["episode-tvdb-73871-2-1"] }, isValid: true };
+  const resolved = await resolveOrderUpNextAction(media, config);
+  assert.deepEqual([resolved.season, resolved.episode], [2, 1]);
+  assert.equal(resolved.watch_provenance.episode_order.airedId, flight.id);
+  assert.equal(resolved.source, "manual");
+});

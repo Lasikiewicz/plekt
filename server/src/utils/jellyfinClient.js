@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget } from "./episodeOrderWatch.js";
+import { fetchWithTimeout } from "./outbound.js"; import { prepareEpisodeOrderTarget, episodeOrderSkipResult, hasEpisodeOrderIdentity } from "./episodeOrderWatch.js"; import { unmonitoredLibraryIds, unmonitoredLibraryDetail } from "./unmonitoredLibraryDetail.js";
 import { compoundEpisodeItemsForMedia } from "./compoundEpisode.js";
 import { restoreLookupKey } from "./restoreLookupCache.js";
 import { nativeProviderItemIds } from "./providerItemIds.js";
@@ -188,17 +188,18 @@ async function findJellyfinItemsForMutation(config, media = {}) {
     }
   }
   if (!items?.length || !jellyfinLibraryEnforced(config)) return items || [];
-  const { allowed } = await filterAuthorizedTargetItems("jellyfin", config, items, { lane: media?.lane || "sync" });
+  const { allowed, blocked } = await filterAuthorizedTargetItems("jellyfin", config, items, { lane: media?.lane || "sync" });
+  if (!allowed.length) Object.defineProperty(allowed, "unmonitoredLibraryIds", { value: unmonitoredLibraryIds((blocked || []).map((entry) => entry.decision)) });
   return allowed;
 }
 
-function noMatchingLibraryItem(platform, media = {}) {
+function noMatchingLibraryItem(platform, media = {}, lookup = null) {
   return {
     platform,
     status: "not_found",
-    detail: media.type === "episode"
+    detail: unmonitoredLibraryDetail("Jellyfin", media, lookup?.unmonitoredLibraryIds) || (media.type === "episode"
       ? "No matching episode was found after refreshing the series episode list"
-      : "No matching item found",
+      : "No matching item found"),
   };
 }
 
@@ -602,11 +603,13 @@ export async function markJellyfinPlayed(config, media) {
       return { platform: "jellyfin", status: "skipped", detail: "No monitored Jellyfin libraries selected" };
     }
     media = await prepareEpisodeOrderTarget(media,"jellyfin",config,"watched");
+    const orderSkip = episodeOrderSkipResult(media,"jellyfin",config);
+    if (orderSkip) return orderSkip;
 
     const items = await findJellyfinItemsForMutation(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Jellyfin library for: "${media.title}"`);
-      return noMatchingLibraryItem("jellyfin", media);
+      return noMatchingLibraryItem("jellyfin", media, items);
     }
 
     // Jellyfin's mark-played request accepts the original play date as a
@@ -668,11 +671,13 @@ export async function markJellyfinUnplayed(config, media) {
       return { platform: "jellyfin", status: "skipped", detail: "No monitored Jellyfin libraries selected" };
     }
     media = await prepareEpisodeOrderTarget(media,"jellyfin",config,"unwatched");
+    const orderSkip = episodeOrderSkipResult(media,"jellyfin",config);
+    if (orderSkip) return orderSkip;
 
     const items = await findJellyfinItemsForMutation(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Jellyfin library for: "${media.title}"`);
-      return noMatchingLibraryItem("jellyfin", media);
+      return noMatchingLibraryItem("jellyfin", media, items);
     }
 
     let lastHttpStatus = 200;
@@ -709,17 +714,24 @@ export async function markJellyfinUnplayed(config, media) {
   }
 }
 
-export async function setJellyfinProgress(config, media, { protectNewerView = false } = {}) {
+export async function setJellyfinProgress(config, media, { protectNewerView = false, orderState = "watched" } = {}) {
   try {
     requireJellyfinConfig(config);
     if (jellyfinLibraryEnforced(config) && !getProviderLibrarySelection(config, "jellyfin").hasSelectedLibraries) {
       return { platform: "jellyfin", status: "skipped", detail: "No monitored Jellyfin libraries selected" };
     }
 
+    // An episode with an order identity is written only at its verified item,
+    // never at its aired numbers (see prepareEpisodeOrderTarget).
+    if (hasEpisodeOrderIdentity(media)) {
+      media = await prepareEpisodeOrderTarget(media,"jellyfin",config,orderState);
+      const orderSkip = episodeOrderSkipResult(media,"jellyfin",config);
+      if (orderSkip) return orderSkip;
+    }
     const items = await findJellyfinItemsForMutation(config, media);
     if (!items || items.length === 0) {
       console.log(`[NOT FOUND] No matching item in Jellyfin library for: "${media.title}"`);
-      return noMatchingLibraryItem("jellyfin", media);
+      return noMatchingLibraryItem("jellyfin", media, items);
     }
 
     const positionMs = Math.max(0, Math.round(Number(media.positionMs ?? media.offsetMs ?? 0)));
@@ -841,6 +853,8 @@ export async function fetchJellyfinSeriesEpisodes(config, media) {
   const settled = await Promise.allSettled(series.map((item) => fetchJellyfinEpisodesForSeries(config, item.Id, media)));
   const episodes = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
   if (!episodes.length && settled.every((result) => result.status === "rejected")) throw settled[0].reason;
+  // Episode-order mapping only treats a full read as proof an episode is absent.
+  if (settled.some((result) => result.status === "rejected")) Object.defineProperty(episodes, "incomplete", { value: true });
   return episodes;
 }
 

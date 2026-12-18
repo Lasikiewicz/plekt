@@ -13,7 +13,7 @@ import { rewatchEpisodesFor } from "./rewatchShield.js";
 import { REWATCH_SUPERSEDED_DETAIL } from "./rewatchTrackerPolicy.js";
 import { parseDispatchTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
 
-const SERVER_TARGETS = ["plex", "emby", "jellyfin"];
+const SERVER_TARGETS = ["plex", "emby", "jellyfin", "silo"];
 const SYNCED = new Set(["success", "fulfilled", "loop", "skipped"]);
 const text = (value) => String(value ?? "").trim();
 const timeMs = (value) => {

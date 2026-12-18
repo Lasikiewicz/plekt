@@ -1,5 +1,6 @@
 // Pending manual dispatch queue, Trakt retry checks and active target lookup (split from scheduled.js).
 import { syncMediaPlaystate, syncMediaUnplayedPlaystate } from "./syncOrchestrator.js";
+import { MEDIA_PROVIDERS } from "./connectionConfig.js";
 import { isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js";
 import { getTrackerConnection } from "./trackerConnectionRepo.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
@@ -50,6 +51,9 @@ function isActiveProviderSection(target, section) {
   if (target === "emby" || target === "jellyfin") {
     return Boolean(section.baseUrl && (section.apiKey || section.hasCredential) && section.userId);
   }
+  // Silo receives writes only once its Watch Sync writeback is set up, as in
+  // the dispatcher's routing (syncConnectionRouting.js).
+  if (target === "silo") return Boolean(section.baseUrl && section.writebackConfigured === true);
   return false;
 }
 
@@ -68,13 +72,13 @@ export function getActiveTargetDescriptors(config) {
       });
     }
   };
-  for (const target of ["plex", "emby", "jellyfin"]) add(target, config?.[target]);
+  for (const target of MEDIA_PROVIDERS) add(target, config?.[target]);
   const rawConns = Array.isArray(config?.connections)
     ? config.connections
     : (config?.connections && typeof config.connections === "object" ? Object.values(config.connections) : []);
   for (const conn of rawConns) {
     const target = String(conn?.provider || conn?.target || "").trim().toLowerCase();
-    if (["plex", "emby", "jellyfin"].includes(target)) add(target, conn);
+    if (MEDIA_PROVIDERS.includes(target)) add(target, conn);
   }
   return [...byKey.values()];
 }
@@ -114,6 +118,9 @@ function dispatchSourceForPendingRow(row = {}, action = row.sync_action) {
 }
 
 function descriptorNeedsSync(row, parsed, desc, source) {
+  // Silo retries cover failed Silo writes only. Rows written before Silo was
+  // connected carry no Silo line and stay with the initial outward sync.
+  if (desc.target === "silo" && !parsed.targets.some((entry) => entry.target === "silo")) return false;
   const originConnectionId = String(row.source_connection_id || parsed.originConnectionId || "");
   if (desc.connectionId) {
     return !isTargetSynced(parsed, desc.target, {

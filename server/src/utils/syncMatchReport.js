@@ -24,7 +24,7 @@ export function isUnresolvedMatchSample(sample = {}) {
 
 export function parseTelemetryTargetStates(rowOrTelemetry = "") {
   return extractTargetStates(rowOrTelemetry)
-    .filter((entry) => ["plex", "emby", "jellyfin"].includes(entry.target))
+    .filter((entry) => ["plex", "emby", "jellyfin", "silo"].includes(entry.target))
     .map((entry) => ({
       target: entry.target,
       status: entry.status,
@@ -96,6 +96,7 @@ export function buildSyncMatchReport(rows = []) {
     plex: createPlatformAggregate(),
     emby: createPlatformAggregate(),
     jellyfin: createPlatformAggregate(),
+    silo: createPlatformAggregate(),
   };
   const connectionMap = new Map();
   let scannedRows = 0;

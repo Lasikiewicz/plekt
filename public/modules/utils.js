@@ -83,7 +83,8 @@ export function movieSlug(movie = {}) {
 }
 
 export function movieHref(movie = {}) {
-  return `/movie/${movieSlug(movie)}`;
+  const tmdbId = String(movie.tmdb_id || "").trim();
+  return /^\d+$/.test(tmdbId) ? movieTmdbHref(tmdbId, movie.title) : `/movie/${movieSlug(movie)}`;
 }
 
 // Appends a decorative, ignored slug after a numeric tmdb/tvdb route id (e.g.

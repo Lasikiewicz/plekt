@@ -9,7 +9,7 @@ const { db } = await import("../server/src/db.js");
 const repo = await import("../server/src/utils/dataRepo.js");
 const { AUTH } = await import("../server/src/appConfig.js");
 const { saveMediaConfig, saveProviderLibraryMonitoring } = await import("../server/src/utils/configStore.js");
-const { handleManualWatchReview, waitForManualWatchReviewBulkIdle } = await import("../server/src/routes/manualWatchReview.js");
+const { handleManualWatchReview, waitForManualWatchReviewBulkIdle, reviewTargetStateIsAcceptable } = await import("../server/src/routes/manualWatchReview.js");
 const { applyManualUnwatch } = await import("../server/src/routes/sync.js");
 const { createLoopStore } = await import("../server/src/utils/loopStore.js");
 const { checkIncomingEpisodeSourceMismatch } = await import("../server/src/utils/sourceMismatch.js");
@@ -1443,4 +1443,14 @@ test("remove clears a library-blocked review locally without changing watch stat
   assert.equal(rejected.reply.statusCode, 409);
   assert.equal(getManualWatchReview(actionable.review.id).status, "pending");
   setManualWatchReviewStatus(actionable.review.id, "dismissed");
+});
+
+test("a target skipped because its echo loop was caught counts as accepted for dismiss", () => {
+  assert.equal(reviewTargetStateIsAcceptable({ target: "emby", status: "skipped", detail: "Echo loop caught, stopping propagation" }), true);
+  assert.equal(reviewTargetStateIsAcceptable({ target: "emby", status: "success" }), true);
+  assert.equal(reviewTargetStateIsAcceptable({ target: "emby", status: "skipped", detail: "No matching item found" }), true);
+  // The episode wording of the same not-found result (a second Plex server without the episode).
+  assert.equal(reviewTargetStateIsAcceptable({ target: "plex", status: "skipped", detail: "No matching episode was found after refreshing the series episode list" }), true);
+  assert.equal(reviewTargetStateIsAcceptable({ target: "emby", status: "error", detail: "Echo loop caught" }), false);
+  assert.equal(reviewTargetStateIsAcceptable({ target: "plex", status: "failed", detail: "HTTP 503" }), false);
 });

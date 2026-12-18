@@ -337,9 +337,11 @@ function displayablePeopleCount() {
   return (state.searchResults || []).filter((result) => result.mediaType === "person" && result.poster).length;
 }
 
+let searchMetadataError = "";
+
 function rememberSearchCache(query) {
   // Narrowed results are a subset of a broader query, so they are never cached as the full answer.
-  if (state.searchNarrowed) return;
+  if (state.searchNarrowed || searchMetadataError) return;
   searchResultsCache.set(query, {
     results: state.searchResults,
     peoplePage: state.searchPeoplePage,
@@ -354,7 +356,7 @@ function rememberSearchCache(query) {
 function narrowLoadedSearch(query, normalizedQuery) {
   const previousQuery = String(state.searchQuery || "").trim().toLowerCase();
   if (!previousQuery || normalizedQuery.length <= previousQuery.length || !normalizedQuery.startsWith(previousQuery)) return false;
-  if (state.searchLoading || state.searchPeopleLoading || !state.searchResults.length) return false;
+  if (state.searchLoading || state.searchPeopleLoading || searchMetadataError || !state.searchResults.length) return false;
   state.searchQuery = query;
   state.searchNarrowed = true;
   state.searchResults = state.searchResults.filter((result) => String(result.title || "").toLowerCase().includes(normalizedQuery));
@@ -369,6 +371,7 @@ export function triggerSearchPage(query) {
   const normalizedQuery = String(query || "").trim().toLowerCase();
   if (narrowLoadedSearch(query, normalizedQuery)) return;
   state.searchNarrowed = false;
+  searchMetadataError = "";
   const requestId = ++searchRequestId;
   searchPeopleRequestId += 1;
   searchCollectionRequestId += 1;
@@ -410,6 +413,7 @@ export function triggerSearchPage(query) {
     .then((body) => {
       if (requestId !== searchRequestId) return;
       state.searchLoading = false;
+      searchMetadataError = body.tmdbError || "";
       const results = [];
       // Local Shows
       const localShows = body.local?.shows || [];
@@ -683,10 +687,11 @@ export function renderSearchPage() {
     return;
   }
   loadingEl?.classList.add("hidden");
+  const metadataWarning = searchMetadataError ? `<p role="status">${escapeHtml(searchMetadataError)}</p>` : "";
   const allResults = state.searchResults || [];
   if (!allResults.length) {
     emptyEl?.classList.remove("hidden");
-    if (resultsEl) resultsEl.innerHTML = "";
+    if (resultsEl) resultsEl.innerHTML = metadataWarning;
     return;
   }
   emptyEl?.classList.add("hidden");
@@ -770,21 +775,24 @@ export function renderSearchPage() {
   const wants = (key) => filter === "all" || filter === key;
   if (filter !== "all" && !allResults.some((r) => (filter === "movies" ? r.mediaType === "movie" : filter === "shows" ? r.mediaType === "tv" : filter === "people" ? r.mediaType === "person" : r.mediaType === "collection"))) {
     emptyEl?.classList.remove("hidden");
-    if (resultsEl) resultsEl.innerHTML = "";
+    if (resultsEl) resultsEl.innerHTML = metadataWarning;
     return;
   }
   const feedsHtml = [
     wants("movies") && feedSection("movies", "Movies", movies, "No matching movies"),
     wants("shows") && feedSection("shows", "TV Shows", shows, "No matching TV shows"),
-    wants("people") && feedSection("people", "People", people, "No matching people", "", renderSearchPeoplePager()),
     wants("collections") && feedSection("collections", "Collections", collections, "No matching collections"),
+    wants("people") && (feedSection("people", "People", people, "No matching people", "", renderSearchPeoplePager())
+      // With no people in the All view, an invisible slot keeps the other rails at
+      // the same size and position as when all four categories have results.
+      || (filter === "all" ? `<section class="search-feed search-feed-placeholder" aria-hidden="true"></section>` : "")),
   ].filter(Boolean).join("");
   if (resultsEl) {
     // The class lives in index.html; the posters-only state is kept on this element.
     // Re-rendering rebuilds the rows, so each row keeps its sideways scroll position
     // (the People row loads more as it is scrolled).
     const scrollLeftByFeed = new Map([...resultsEl.querySelectorAll(".search-feed")].map((feed) => [feed.id || feed.querySelector("h3")?.id, feed.querySelector(".dashboard-history-row")?.scrollLeft || 0]));
-    resultsEl.innerHTML = feedsHtml;
+    resultsEl.innerHTML = metadataWarning + feedsHtml;
     for (const feed of resultsEl.querySelectorAll(".search-feed")) {
       const left = scrollLeftByFeed.get(feed.id || feed.querySelector("h3")?.id);
       const row = feed.querySelector(".dashboard-history-row");

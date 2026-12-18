@@ -68,6 +68,17 @@ test("list dates format without the Stats route module", () => {
   assert.equal(utils.formatListDate("not a date"), "");
 });
 
+test("episode menu hover and focus use the dashboard's readable light-theme colors", () => {
+  assert.match(stylesSource, /html\.light-mode \.poster-overflow-item:focus-visible,\s+html\.light-mode \.episode-card-menu-panel button:not\(:disabled\):is\(:hover, :focus-visible\) \{[^}]*color: var\(--blue\);/);
+});
+
+test("movie links distinguish same-title editions by TMDB id", () => {
+  const title = "How the Grinch Stole Christmas";
+  assert.equal(utils.movieHref({ title, tmdb_id: "1" }), "/movie/tmdb/1-how-the-grinch-stole-christmas");
+  assert.equal(utils.movieHref({ title, tmdb_id: "2" }), "/movie/tmdb/2-how-the-grinch-stole-christmas");
+  assert.equal(utils.movieHref({ title }), "/movie/how-the-grinch-stole-christmas");
+});
+
 test("Now Playing links resolve TV sessions to the show and movies by id or title", () => {
   assert.equal(
     nowPlayingHref({ mediaType: "episode", ids: { tmdb: 1399 }, showTitle: "Game of Thrones" }),
