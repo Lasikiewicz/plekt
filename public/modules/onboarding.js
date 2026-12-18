@@ -3,24 +3,24 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { setupGoal, suggestedImport, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.6.0.0.1";
-import { createOnboardingSections } from "./onboarding-sections.js?v=2.6.0.0.1";
-import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.6.0.0.1";
-import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.6.0.0.1";
-import { state, elements } from "./state.js?v=2.6.0.0.1";
-import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.6.0.0.1";
-import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.6.0.0.1";
-import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.6.0.0.1";
-import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.6.0.0.1";
-import { claimAdminAccount } from "./auth.js?v=2.6.0.0.1";
-import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.6.0.0.1";
-import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.6.0.0.1";
+import { setupGoal, suggestedImport, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.6.0.0.2";
+import { createOnboardingSections } from "./onboarding-sections.js?v=2.6.0.0.2";
+import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.6.0.0.2";
+import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.6.0.0.2";
+import { state, elements } from "./state.js?v=2.6.0.0.2";
+import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.6.0.0.2";
+import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.6.0.0.2";
+import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.6.0.0.2";
+import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.6.0.0.2";
+import { claimAdminAccount } from "./auth.js?v=2.6.0.0.2";
+import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.6.0.0.2";
+import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.6.0.0.2";
 import {
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.6.0.0.1";
-import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.6.0.0.1";
-import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.6.0.0.1";
-import { loadInitialSyncSummary } from "./initial-sync.js?v=2.6.0.0.1";
+} from "./plex-history-policy.js?v=2.6.0.0.2";
+import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.6.0.0.2";
+import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.6.0.0.2";
+import { loadInitialSyncSummary } from "./initial-sync.js?v=2.6.0.0.2";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -753,7 +753,7 @@ export function renderSetupPage() {
     root.innerHTML = `<div class="settings-content"><p class="muted-copy">Loading setup...</p></div>`;
     return;
   }
-  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.6.0.0.1" : "/plekt_header_logo_dark.png?v=2.6.0.0.1";
+  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.6.0.0.2" : "/plekt_header_logo_dark.png?v=2.6.0.0.2";
   if (restoreView) {
     renderRestoreView(root, logoSrc);
     return;

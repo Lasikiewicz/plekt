@@ -1,14 +1,14 @@
 {
-  "version": "2.6.0.0.1",
-  "build": 1,
+  "version": "2.6.0.0.2",
+  "build": 2,
   "resetCommit": "388ba2342c6df3bc977ba956fcfcd98e1ba524d3",
-  "updatedAt": "2026-12-18T12:04:51.417Z",
+  "updatedAt": "2026-12-18T12:06:05.970Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-12-18T12:04:51.417Z",
-      "commit": "a817ffaa6031f2ed6a2b732645ede430ee3dbf6c",
-      "message": "This update includes pin css-what to 8.1.0 in website dependencies, refresh website guides and home, features and docs pages, add show rewatch mode, restore legacy full backups and polish shared controls, fence rewatch requests after a history wipe, add a posters-only toggle for Up Next, improve setup wizard imports and initial sync review, show one episode per series across dashboard playback rows, keep the rewatch banner aligned on Recently Watched posters, and recover skipped rewatch episodes after partial library scans.",
+      "build": 2,
+      "date": "2026-12-18T12:06:05.970Z",
+      "commit": "3fdb05b1da7c85e337bb95ec51fc2f5474f6dd86",
+      "message": "Feature - Add show rewatches and guided first sync",
       "author": "Lasikiewicz",
       "details": [
         "Fixes Dependabot alerts #39, #40 and #41 (css-what below 8.1.0) on the website dependency tree. No application code changed.",
@@ -33,19 +33,9 @@
         "Review watch history matches and choose where to send imported activity before the first transfer.",
         "Keep subsequent episodes out of Up Next while a show is playing or paused, including during rewatches.",
         "Move the episode count to the top right when both labels appear on a poster.",
-        "Recheck missing episodes during an active rewatch and preserve newer plays and resume positions."
-      ],
-      "messageFragments": [
-        "Security - Pin css-what to 8.1.0 in website dependencies",
-        "Docs - Refresh website guides and home, features and docs pages",
-        "Feature - Add show rewatch mode",
-        "Fix - Restore legacy full backups and polish shared controls",
-        "Fix - Fence rewatch requests after a history wipe",
-        "Feature - Add a posters-only toggle for Up Next",
-        "Feature - Improve setup wizard imports and initial sync review",
-        "Fix - Show one episode per series across dashboard playback rows",
-        "Fix - Keep the rewatch banner aligned on Recently Watched posters",
-        "Fix - Recover skipped rewatch episodes after partial library scans"
+        "Recheck missing episodes during an active rewatch and preserve newer plays and resume positions.",
+        "Defer initial sync, review uncertain watch dates and resolve manual matches before transferring history.",
+        "Import Silo history during setup and review unusually large groups of plays with the same date."
       ]
     }
   ]
