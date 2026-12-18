@@ -117,7 +117,7 @@ section. Before closing a plan, verify code and docs both describe current behav
 - **Keep website work out of app feature plans.** Do release-related website captures,
   recaptures, docs and preview checks in the Force to main website update gate. Handle
   standalone website work under the [website procedure](websiteupdate.md) and the
-  [website isolation rules](../CLAUDE.md#website-work-is-isolated-mandatory).
+  [website isolation rules](../CLAUDE.md#agent-guidelines-always-hold).
 
 ### MANDATORY: keep the TODO current, and never overstate status
 
