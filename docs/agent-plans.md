@@ -2,53 +2,30 @@
 
 ## Documentation and backlog sync
 
-[`todo.md`](../todo.md) is the single backlog: one entry per plan. Empty standing backlogs,
-including `plan/bugs.md` when it has no open bugs, are not listed. Completed plans move to
-[`plan/archive/`](../plan/archive/) and leave the TODO. There is no root `TODO.md` (retired
-15 September 2026).
+[`todo.md`](../todo.md) is generated, never edited by hand. `npm run todo` builds it from the plan
+summaries, and the Stop hook runs the same build, so it updates itself. Every open plan summary has one
+`Todo:` line directly under its title:
 
-- **Links in `todo.md` are written from the project root** (`plan/<name>.md`), because the
-  user opens it in the Claude desktop app, which resolves links from the project root.
-- **Plan checkboxes show progress**: use `- [ ]` for work not started and `- [-]` for work
-  in progress. The latter renders as the orange single-line checkbox in the user's Markdown
-  viewer. Apply this to TODO entries and plan/step checklist items; completed items use `- [x]`
-  in plans only. `todo.md` never shows checked items (user-agreed 6 November 2026): it lists
-  only what is still to do, so remove an item from its entry when it is done (the plan keeps
-  the record).
-- **`todo.md` layout** (user-agreed 26 October 2026, Hotfix section added 30 October 2026):
-  title `# Plekt TODO`, then the sections in order of importance. **Hotfix: vX.Y.Z (Expected)**
-  is always first: a hotfix is small, holds bug fixes only, and ships as the next patch release
-  (the released version with its third digit, Z, raised by one). It is omitted while it has no
-  entries and uses only the status subsections it needs, named like Release's. Next is the
-  top-level **Requires Remote Testing** section (added 5 November 2026): plans whose remaining
-  work is a check against remote services, which runs on `develop` and so is done before any
-  Force to alpha; it sits directly after Hotfix (first when there is no Hotfix) and is omitted
-  while empty. Then **Release: vX.Y.Z (Expected)** with **Work in Progress** and
-  **Not Started** subsections; **Post Release (vX.Y.Z)**; and **Future Release** last. Do not add separate Last
-  edited or Deferred sections. Work deferred from the current release belongs in Future Release.
-  Keep the current Release above Post Release while both name the unreleased candidate version.
-  After that version is released, move its Post Release section above Release while
-  post-release tasks remain; when empty, keep Release above it. Each plan appears exactly once,
-  in the applicable release and status subsection, as two lines, the first ending in two spaces
-  (a hard line break) so they render separately:
-  `- [-] [Title](plan/<name>.md) - 16 October 2026, 18:42` (use `- [ ]` when the plan has not
-  started, and prefix the title with `Issue #54: ` before the link when it tracks an issue), then
-  the date last worked on, with the time when known, then ` (<branch>)` when the work is on a
-  branch other than `develop`, and on the second line a very brief summary (a few words, never a paragraph: `npm run todo:check` rejects a summary over 160 characters and any ticked item; commit hashes, run numbers and detail belong in the plan's "Where we are" and step files, user decision 12 November 2026). A blank
-  line separates entries, and each subsection is ordered by that date, newest first. Plan
-  bookkeeping (moves, merges, link fixes) does not count as work on a plan. Keep each plan in the
-  appropriate release and status subsection when its state changes. There is no "Waiting on"
-  section or change log: what the user must do lives in each plan's "Waiting on you", and history
-  lives in the plans.
-- **Release assignment for new work:** Default new plans and features to Next release, listed
-  under Release. Use Hotfix or Future Release when the user explicitly assigns work there.
-  Keep existing assignments until the user changes them. Use the existing Expected heading
-  for backlog placement. Confirm the actual release version before Force to main. After a
-  successful Force to main, `scripts/roll-forward-todo.mjs` updates
-  these headings while retaining open work.
-- **`plan/updates.md` is a generated ledger** (see "Release commands"), not a plan summary; it
-  is never listed in `todo.md`. `plan/next-release-checks.md` is likewise unlisted: it is the
-  standing release gate that Force to main reads and records into (user decision, 12 November 2026).
+`Todo: <section> | <wip|todo> | <issue or -> | <summary>`
+
+- **section**: `hotfix` (Hotfix), `remote` (Requires Remote Testing), `post` (Post Release), `release`
+  (the next release) or `future` (Future Release). Default new work to `release`. Use the others only when the
+  user assigns them.
+- **status**: `wip` (in progress, `- [-]`) or `todo` (not started, `- [ ]`). Within `release`, the status
+  picks the Work in Progress or Not Started subsection.
+- **issue**: `#54` when the plan tracks an issue, otherwise `-`.
+- **summary**: a few words, at most 160 characters, with no journal text. Dated detail belongs in "Where we
+  are" and the step files.
+
+The entry date is the summary's `Last updated:` line, and entries are ordered newest first. Each line is
+written from the project root (`plan/<name>.md`). Headings follow the newest entry in
+[`CHANGELOG.md`](../CHANGELOG.md): Release is the next minor version and Hotfix the next patch, so nothing
+rolls forward by hand. `todo.md` lists only open work: a plan with no Todo line, or a finished plan, is not
+listed. Its checked items live in the plan. `npm run todo:check` fails if the file is out of date or a Todo
+line is invalid. The standing files `updates.md`, `next-release-checks.md` and `README.md` are never listed,
+and `bugs.md` is listed only while it has open bugs.
+
+- **`plan/updates.md` is a generated ledger** (see "Release commands"), not a plan summary.
 - **Every open item belongs to a specific plan.** Add work to its existing owner plan when one
   exists; otherwise create a focused plan for that feature or follow-up. Do not create or use a
   catch-all loose-ends plan, and do not put individual work items directly in `todo.md`.
@@ -121,21 +98,12 @@ section. Before closing a plan, verify code and docs both describe current behav
 
 ### MANDATORY: keep the TODO current, and never overstate status
 
-**After every step (not only at the end of a turn or a phase), update the owning plan's
-summary ("Where we are" and the step ticks), and in [`todo.md`](../todo.md) keep the plan in its
-assigned release and status subsection and rewrite its brief summary with the current date and time.**
-Not optional, not waiting to be asked. "Where we are" and TODO summaries
-are rewritten to the current state, never appended to;
-dated detail goes only in the step file's Results. Work without an existing owner plan gets its own
-focused plan. Run `npm run todo:check` after every step. The check, also run by the stop hook,
-compares TODO's timestamp against the newest applicable plan summary or numbered active
-step file (including split steps such as `step5a-review.md`). Design files, history,
-capture directories and supporting notes are excluded from freshness. Review the actual TODO summary and checklist against the recorded results
-as well. The timestamp check covers freshness only.
-
-`npm run todo:check` also validates summary layout and history links. Fix violations instead
-of bypassing the check. Layout-only migrations preserve plan dates and TODO ordering; save
-TODO after the migration so its freshness check reflects that bookkeeping.
+**After every step (not only at the end of a turn or a phase), update the owning plan's summary ("Where we are",
+the step ticks and its `Todo:` line).** Not optional, not waiting to be asked. "Where we are" and the Todo summary
+are rewritten to the current state, never appended to; dated detail goes only in the step file's Results. Work
+without an existing owner plan gets its own focused plan. The Stop hook regenerates `todo.md`, and
+`npm run todo:check` confirms it is current and valid; run it after every step. It also validates summary layout
+and history links, so fix violations instead of bypassing the check.
 
 - **Distinguish "implemented", "unit-tested", and "verified".** Compiling is not tested; tests
   that stub the network are not verified against the real service. Only make true claims.

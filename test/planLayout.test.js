@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { validatePlanLayout, checkPlanLayouts } from "../scripts/plan-layout.js";
-import { checkTodo } from "../scripts/check-todo.mjs";
 
 const valid = `# Example plan
 
@@ -21,58 +20,6 @@ Implementation is underway; the focused checks remain to be run.
 
 Last updated: 23 October 2026
 `;
-
-function todoFixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "plekt-todo-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const write = (name, content, time = "2026-12-01") => {
-    const file = path.join(root, name);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, content);
-    const date = new Date(time);
-    fs.utimesSync(file, date, date);
-  };
-  write("plan/active/example/history.md", "");
-  write("plan/example.md", valid.replace("(history.md)", "(active/example/history.md)"));
-  write("todo.md", [
-    "## Release: v2.5.0 (Expected)",
-    "### Work in Progress",
-    "- [-] [Example](plan/example.md) - 1 December 2026  ",
-    "  Work underway.",
-    "### Not Started",
-    "## Post Release (v2.5.0)",
-    "## Future Release",
-  ].join("\n"), "2026-12-02");
-  return { root, write };
-}
-
-test("TODO freshness follows summaries and step Markdown while layout checks still run", (t) => {
-  const { root, write } = todoFixture(t);
-  for (const file of ["history.md", "plan.md", "captures/step12.md", "checks/live-evidence.md", "checks/step1.json"]) {
-    write(`plan/active/example/${file}`, "tool or reference output", "2026-12-03");
-  }
-  assert.deepEqual(checkTodo(root), []);
-
-  write("plan/active/example/step1a-check.md", "# Results", "2026-12-03");
-  assert.deepEqual(checkTodo(root), ["a plan file was changed after todo.md was last saved"]);
-
-  write("plan/active/example/step1a-check.md", "# Results");
-  write("plan/example.md", valid.replace("(history.md)", "(active/example/history.md)"), "2026-12-03");
-  assert.deepEqual(checkTodo(root), ["a plan file was changed after todo.md was last saved"]);
-
-  write("plan/example.md", valid);
-  assert.deepEqual(checkTodo(root), ["plan/example.md: history.md link target does not exist: history.md"]);
-});
-
-test("TODO keeps an in-progress backlog listed even if it still says no open bugs", (t) => {
-  const { root, write } = todoFixture(t);
-  const bugSummary = valid.replace("(history.md)", "(active/example/history.md)")
-    .replace("- [ ] [Step 1](active/example/step1.md)", "No open bugs.");
-  write("plan/bugs.md", bugSummary.replace("No open bugs.", "No open bugs.\n\n- [x] Closed"));
-  assert.deepEqual(checkTodo(root), []);
-  write("plan/bugs.md", bugSummary.replace("No open bugs.", "No open bugs.\n\n- [-] Investigating"));
-  assert.deepEqual(checkTodo(root), ["plan/bugs.md is not listed in todo.md"]);
-});
 
 test("accepts a concise summary with a history link", () => {
   const result = validatePlanLayout(valid, { file: path.join("plan", "example.md"), exists: () => true });

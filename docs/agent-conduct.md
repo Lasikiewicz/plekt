@@ -51,7 +51,7 @@ conversation. Keep both small without cutting any verification.
   change, when diagnosing a failure, or when the workflow requires a separate run.
   `npm run docs:check` checks the code indexes against generated content in memory.
   `npm run code-index` rewrites the three indexes. Regenerate when relevant source changes and
-  review the resulting diff for unrelated changes. Run `npm run todo:check` after every plan step.
+  review the resulting diff for unrelated changes. Run `npm run todo:check` after every plan step; the Stop hook regenerates `todo.md`.
 - **Explore efficiently.** Run independent searches and reads in parallel in one message. Use
   Grep with small context, or Read with `offset`/`limit`, instead of `sed -n` ranges, whole-file
   dumps, or unbounded `git diff` output. Do not re-read a file already in context unless it
