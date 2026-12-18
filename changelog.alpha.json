@@ -1,10 +1,95 @@
 {
   "baseVersion": "2.6.0",
-  "build": 1,
-  "version": "2.6.0.1.0",
-  "updatedAt": "2026-12-18T12:17:41.084Z",
+  "build": 2,
+  "version": "2.6.0.2.0",
+  "updatedAt": "2026-12-18T20:24:24.549Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 2,
+      "version": "2.6.0.2.0",
+      "shortVersion": "2.6.0.2.0",
+      "date": "2026-12-18T20:24:24.549Z",
+      "commit": "82c164a184dd60d705175ee6d37358f8a80f7ecc",
+      "message": "This update improves episode rewatches, media search, and Silo watch sync.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Feature: Episode cards keep release dates and watch history level as summaries expand. Repeat plays are labeled Rewatched alongside their dates.",
+        "Feature: The episode thumbnail menu gives access to Rate Episode, watch status, rewatch and watch date actions. Its trigger stays in place, with consistent spacing and readable light-mode hover states.",
+        "Feature: Episode availability and personal ratings sit beside the title, and watch history uses app icons.",
+        "Feature: The underlined rewatch count sits between the show watch totals and completion percentage. Pending episodes show a thumbnail banner even when missing from a library, and affected season cards say Rewatching.",
+        "Feature: Bulk episode updates run Trakt and Simkl batches concurrently and return saved rows without a second request for each episode.",
+        "Feature: Movie cards use TMDB identity when available so same-title editions stay distinct.",
+        "Feature: Search keeps local and TVDB results when TMDB rejects its credentials, and shows a centered animated loading indicator.",
+        "Feature: Search orders the Movies, TV Shows, Collections and People rails consistently, with stable sizing when there are no people results.",
+        "Feature: Search and Discover requests go ahead of queued background TMDB work, and Discover loads feeds and watch state concurrently.",
+        "Feature: Manual Watch review Dismiss handles Silo reviews and sends the unplayed correction to Silo.",
+        "Feature: Silo plays and reviews for shows with alternate episode orders are read and translated in aired order.",
+        "Feature: Unwatching an episode keeps reviews for other episodes open.",
+        "Feature: Missing episode files are reported as skips, and unmonitored libraries are identified separately.",
+        "Feature: Deleting a Silo-sourced watch prevents Silo from importing it again.",
+        "Feature: Failed Silo writes retry in the background, and restore issues offer Retry on Silo.",
+        "Feature: Watch-history restores replay original dates to Silo and skip newer changes there.",
+        "Feature: Silo is included in rewatch supersede, match reports and initial sync checks.",
+        "Feature: An unwatch made in Silo during an older outbound watch is preserved.",
+        "Feature: Movie restore rows in Sync Attention omit episode numbering, and Sync Activity and media info display Silo target results."
+      ],
+      "sections": {
+        "newFeatures": [
+          "Episode cards keep release dates and watch history level as summaries expand. Repeat plays are labeled Rewatched alongside their dates.",
+          "The episode thumbnail menu gives access to Rate Episode, watch status, rewatch and watch date actions. Its trigger stays in place, with consistent spacing and readable light-mode hover states.",
+          "Episode availability and personal ratings sit beside the title, and watch history uses app icons.",
+          "The underlined rewatch count sits between the show watch totals and completion percentage. Pending episodes show a thumbnail banner even when missing from a library, and affected season cards say Rewatching.",
+          "Bulk episode updates run Trakt and Simkl batches concurrently and return saved rows without a second request for each episode.",
+          "Movie cards use TMDB identity when available so same-title editions stay distinct.",
+          "Search keeps local and TVDB results when TMDB rejects its credentials, and shows a centered animated loading indicator.",
+          "Search orders the Movies, TV Shows, Collections and People rails consistently, with stable sizing when there are no people results.",
+          "Search and Discover requests go ahead of queued background TMDB work, and Discover loads feeds and watch state concurrently.",
+          "Manual Watch review Dismiss handles Silo reviews and sends the unplayed correction to Silo.",
+          "Silo plays and reviews for shows with alternate episode orders are read and translated in aired order.",
+          "Unwatching an episode keeps reviews for other episodes open.",
+          "Missing episode files are reported as skips, and unmonitored libraries are identified separately.",
+          "Deleting a Silo-sourced watch prevents Silo from importing it again.",
+          "Failed Silo writes retry in the background, and restore issues offer Retry on Silo.",
+          "Watch-history restores replay original dates to Silo and skip newer changes there.",
+          "Silo is included in rewatch supersede, match reports and initial sync checks.",
+          "An unwatch made in Silo during an older outbound watch is preserved.",
+          "Movie restore rows in Sync Attention omit episode numbering, and Sync Activity and media info display Silo target results."
+        ],
+        "majorBugFixes": [],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Episode cards keep release dates and watch history level as summaries expand. Repeat plays are labeled Rewatched alongside their dates.",
+              "The episode thumbnail menu gives access to Rate Episode, watch status, rewatch and watch date actions. Its trigger stays in place, with consistent spacing and readable light-mode hover states.",
+              "Episode availability and personal ratings sit beside the title, and watch history uses app icons.",
+              "The underlined rewatch count sits between the show watch totals and completion percentage. Pending episodes show a thumbnail banner even when missing from a library, and affected season cards say Rewatching.",
+              "Bulk episode updates run Trakt and Simkl batches concurrently and return saved rows without a second request for each episode.",
+              "Movie cards use TMDB identity when available so same-title editions stay distinct.",
+              "Search keeps local and TVDB results when TMDB rejects its credentials, and shows a centered animated loading indicator.",
+              "Search orders the Movies, TV Shows, Collections and People rails consistently, with stable sizing when there are no people results.",
+              "Search and Discover requests go ahead of queued background TMDB work, and Discover loads feeds and watch state concurrently.",
+              "Manual Watch review Dismiss handles Silo reviews and sends the unplayed correction to Silo.",
+              "Silo plays and reviews for shows with alternate episode orders are read and translated in aired order.",
+              "Unwatching an episode keeps reviews for other episodes open.",
+              "Missing episode files are reported as skips, and unmonitored libraries are identified separately.",
+              "Deleting a Silo-sourced watch prevents Silo from importing it again.",
+              "Failed Silo writes retry in the background, and restore issues offer Retry on Silo.",
+              "Watch-history restores replay original dates to Silo and skip newer changes there.",
+              "Silo is included in rewatch supersede, match reports and initial sync checks.",
+              "An unwatch made in Silo during an older outbound watch is preserved.",
+              "Movie restore rows in Sync Attention omit episode numbering, and Sync Activity and media info display Silo target results."
+            ]
+          }
+        ],
+        "majorBugFixes": [],
+        "tweaks": []
+      }
+    },
     {
       "build": 1,
       "version": "2.6.0.1.0",
@@ -69,5 +154,5 @@
       ]
     }
   ],
-  "shortVersion": "2.6.0.1.0"
+  "shortVersion": "2.6.0.2.0"
 }

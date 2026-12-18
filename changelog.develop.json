@@ -1,36 +1,7 @@
 {
-  "version": "2.6.0.1.1",
-  "build": 1,
-  "resetCommit": "735d44b3533dca4f4ed164725aa9f97837ad04cb",
-  "updatedAt": "2026-12-18T20:10:53.105Z",
-  "entries": [
-    {
-      "build": 1,
-      "date": "2026-12-18T20:10:53.105Z",
-      "commit": "88d68abff467c279efc88de9a5f551dfe6bb5797",
-      "message": "Feature - Improve rewatch, media search and silo sync",
-      "author": "Lasikiewicz",
-      "details": [
-        "Episode cards keep release dates and watch history level as summaries expand. Repeat plays are labeled Rewatched alongside their dates.",
-        "The episode thumbnail menu gives access to Rate Episode, watch status, rewatch and watch date actions. Its trigger stays in place, with consistent spacing and readable light-mode hover states.",
-        "Episode availability and personal ratings sit beside the title, and watch history uses app icons.",
-        "The underlined rewatch count sits between the show watch totals and completion percentage. Pending episodes show a thumbnail banner even when missing from a library, and affected season cards say Rewatching.",
-        "Bulk episode updates run Trakt and Simkl batches concurrently and return saved rows without a second request for each episode.",
-        "Movie cards use TMDB identity when available so same-title editions stay distinct.",
-        "Search keeps local and TVDB results when TMDB rejects its credentials, and shows a centered animated loading indicator.",
-        "Search orders the Movies, TV Shows, Collections and People rails consistently, with stable sizing when there are no people results.",
-        "Search and Discover requests go ahead of queued background TMDB work, and Discover loads feeds and watch state concurrently.",
-        "Manual Watch review Dismiss handles Silo reviews and sends the unplayed correction to Silo.",
-        "Silo plays and reviews for shows with alternate episode orders are read and translated in aired order.",
-        "Unwatching an episode keeps reviews for other episodes open.",
-        "Missing episode files are reported as skips, and unmonitored libraries are identified separately.",
-        "Deleting a Silo-sourced watch prevents Silo from importing it again.",
-        "Failed Silo writes retry in the background, and restore issues offer Retry on Silo.",
-        "Watch-history restores replay original dates to Silo and skip newer changes there.",
-        "Silo is included in rewatch supersede, match reports and initial sync checks.",
-        "An unwatch made in Silo during an older outbound watch is preserved.",
-        "Movie restore rows in Sync Attention omit episode numbering, and Sync Activity and media info display Silo target results."
-      ]
-    }
-  ]
+  "version": "2.6.0.2.0",
+  "build": 0,
+  "resetCommit": "82c164a184dd60d705175ee6d37358f8a80f7ecc",
+  "updatedAt": "2026-12-18T20:24:24.549Z",
+  "entries": []
 }

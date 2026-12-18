@@ -5,11 +5,11 @@
 // status changes, so Start, Stop, Retry and Mark Rewatched never need a
 // full page render. Clicks are wired here through one delegated listener.
 // TV only: movie detail never calls these helpers.
-import { state } from "./state.js?v=2.6.0.1.1";
-import { escapeAttribute, escapeHtml, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.1.1";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.1.1";
-import { calendarStateFromIso, formatCalendarDisplay, mountCalendarPicker } from "./calendar-picker.js?v=2.6.0.1.1";
-import { serverLabel as serverName } from "./rewatch-server-labels.js?v=2.6.0.1.1";
+import { state } from "./state.js?v=2.6.0.2.0";
+import { escapeAttribute, escapeHtml, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.2.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.2.0";
+import { calendarStateFromIso, formatCalendarDisplay, mountCalendarPicker } from "./calendar-picker.js?v=2.6.0.2.0";
+import { serverLabel as serverName } from "./rewatch-server-labels.js?v=2.6.0.2.0";
 
 export const REWATCH_START_WARNING = "Starting a rewatch clears playback positions on episodes reset on selected servers. Stopping restores watched status but cannot recover those positions.";
 const REWATCH_INTRO = "Keeps all previous watch history in Plekt and your trackers, and marks these episodes unwatched on the selected media apps so you can watch them again.";
