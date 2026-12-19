@@ -1,10 +1,47 @@
 {
   "baseVersion": "2.6.0",
-  "build": 3,
-  "version": "2.6.0.3.0",
-  "updatedAt": "2026-12-19T09:49:04.919Z",
+  "build": 4,
+  "version": "2.6.0.4.0",
+  "updatedAt": "2026-12-19T12:24:27.777Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 4,
+      "version": "2.6.0.4.0",
+      "shortVersion": "2.6.0.4.0",
+      "date": "2026-12-19T12:24:27.777Z",
+      "commit": "cd68742b3eaa436ae541fa0c996d439e12084866",
+      "message": "Fix - Clarify season watch progress",
+      "author": "Lasikiewicz",
+      "details": [
+        "Fix: Clarify season watch progress",
+        "Fix: Show a single All X Watched label when every episode in a season is watched.",
+        "Fix: Show current rewatch progress on its own line on season cards."
+      ],
+      "sections": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          "Clarify season watch progress",
+          "Show a single All X Watched label when every episode in a season is watched.",
+          "Show current rewatch progress on its own line on season cards."
+        ],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Clarify season watch progress",
+              "Show a single All X Watched label when every episode in a season is watched.",
+              "Show current rewatch progress on its own line on season cards."
+            ]
+          }
+        ],
+        "tweaks": []
+      }
+    },
     {
       "build": 3,
       "version": "2.6.0.3.0",
@@ -203,5 +240,5 @@
       ]
     }
   ],
-  "shortVersion": "2.6.0.3.0"
+  "shortVersion": "2.6.0.4.0"
 }
