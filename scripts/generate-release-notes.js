@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { changelogHighlights, changelogSectionGroups, FULL_CHANGELOG_HEADING, HIGHLIGHTS_HEADING } from "./changelog-sections.js";
+import { changelogHighlights, changelogSectionGroups, FULL_CHANGELOG_HEADING, HIGHLIGHTS_HEADING, releaseAnnouncementMarkdown } from "./changelog-sections.js";
 import { officialLinksMarkdown } from "./official-links.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -92,6 +92,7 @@ function addSection(lines, section, { nested = false } = {}) {
 export function generateReleaseNotes({ channel, manifest, repository = "Lasikiewicz/plekt", serverUrl = "https://github.com", commit = "" } = {}) {
   const metadata = getReleaseMetadata({ channel, manifest });
   const entry = metadata.entry;
+  if (channel === "main" && entry.releaseSummary) return `${releaseAnnouncementMarkdown(entry)}\n`;
   const repoUrl = repositoryUrl(serverUrl, repository);
   const releaseUrl = `${repoUrl}/releases/tag/${encodeURIComponent(metadata.tagName)}`;
   const commitUrl = commit ? `${repoUrl}/commit/${commit}` : "";

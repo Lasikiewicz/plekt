@@ -97,3 +97,37 @@ test("changelogHighlights cleans the list and plain entries keep their New Featu
   assert.equal(changelogSectionGroups(mainManifest.entries[0])[0].title, "New Features");
   assert.deepEqual(changelogHighlights(mainManifest.entries[0]), []);
 });
+
+test("structured stable announcements share the GitHub and Discord body", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "plekt-discord-"));
+  try {
+    const manifest = { version: "2.7.0", entries: [{
+      version: "2.7.0",
+      message: "Find titles more easily.",
+      releaseSummary: {
+        features: [{ title: "Search filters", summary: "Find films by title." }],
+        alsoNew: ["Stats loads faster."],
+        worthKnowing: "Your saved filters carry over.",
+      },
+      details: ["Full detail appears on the changelog page."],
+    }] };
+    const notes = generateReleaseNotes({ channel: "main", manifest });
+    assert.equal(notes, [
+      "Find titles more easily.", "", "### Search filters", "", "Find films by title.", "",
+      "### Also new", "", "- Stats loads faster.", "", "### Worth knowing", "",
+      "Your saved filters carry over.", "", "[Read the full changelog](https://plekt.net/changelog)", "",
+    ].join("\n"));
+    fs.writeFileSync(path.join(cwd, "changelog.json"), JSON.stringify(manifest));
+    const script = fileURLToPath(new URL("../scripts/notify-discord-release.js", import.meta.url));
+    const result = JSON.parse(execFileSync(process.execPath, [script, "main", "--dry-run"], { cwd, encoding: "utf-8" }));
+    assert.equal(result.embeds[0].description, notes.trimEnd());
+  } finally {
+    fs.rmSync(path.join(cwd, "changelog.json"), { force: true });
+    fs.rmdirSync(cwd);
+  }
+});

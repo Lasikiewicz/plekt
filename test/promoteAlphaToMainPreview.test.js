@@ -20,6 +20,7 @@ function fixtureSources() {
       baseVersion: "1.3.0",
       build: 2,
       releaseMessage: "Genre charts, a steadier Now Playing panel, and faster search.",
+      releaseSummary: { features: [{ title: "Genre charts", summary: "See your most watched genres in Stats." }], alsoNew: [] },
       entries: [{
         version: "1.3.0.2.0",
         commit: "1111111",
@@ -54,6 +55,7 @@ test("preview with an outstanding guide returns the entry plus the outstanding l
   });
   assert.equal(result.newMainVersion, "1.3.1");
   assert.equal(result.mainEntry.message, "Genre charts, a steadier Now Playing panel, and faster search.");
+  assert.deepEqual(result.mainEntry.releaseSummary, fixtureSources().alpha.releaseSummary);
   assert.ok(result.mainEntry.details.length >= 3);
   assert.deepEqual(result.websiteImpactOutstanding, OUTSTANDING);
 });
@@ -162,7 +164,7 @@ test("releaseHighlights are copied onto the main entry and change the section ti
   assert.equal(changelogSectionGroups(mainEntry)[0].title, "Features");
   const plain = previewAlphaToMainRelease({ sources: fixtureSources(), impactViolations: () => [] }).mainEntry;
   assert.equal("highlights" in plain, false);
-  assert.equal(changelogSectionGroups(plain)[0].title, "New Features");
+  assert.equal(changelogSectionGroups(plain)[0].title, "Features");
 });
 
 test("releaseHighlights refuse bad titles, summaries and duplicates", () => {
@@ -185,4 +187,13 @@ test("promotion resets releaseHighlights with releaseMessage", () => {
   assert.match(source, /releaseSectionGroups: \{\},\s*releaseHighlights: \[\],/);
   const toAlpha = fs.readFileSync(new URL("../scripts/promote-develop-to-alpha.js", import.meta.url), "utf8");
   assert.match(toAlpha, /delete alpha\.releaseHighlights/);
+});
+
+test("preview requires a selected release summary and rejects versioned headings", () => {
+  const sources = fixtureSources();
+  const preview = () => previewAlphaToMainRelease({ sources, impactViolations: () => [] });
+  sources.alpha.releaseSummary.features[0].title += " (v2.7.0)";
+  assert.throws(preview, /omit version numbers/);
+  delete sources.alpha.releaseSummary;
+  assert.throws(preview, /selected during changelog review/);
 });

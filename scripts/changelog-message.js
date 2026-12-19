@@ -138,6 +138,10 @@ export function changelogEntryProcessViolations(entry = {}) {
     }
   }
 
+  for (const value of releaseSummaryTexts(entry)) {
+    if (isChangelogProcessText(value) || isReleaseToolingText(value)) violations.push(`releaseSummary: ${value}`);
+  }
+
   for (const [section, groups] of Object.entries(entry.sectionGroups || {})) {
     for (const group of Array.isArray(groups) ? groups : []) {
       for (const value of Array.isArray(group?.details) ? group.details : []) {
@@ -293,6 +297,49 @@ function comparable(value) {
     .toLowerCase();
 }
 
+// Authored prose is kept to one line and at most 25 words per sentence.
+function isShortProse(value, maxSentences, maxLength) {
+  if (typeof value !== "string" || !value.trim() || value.length > maxLength || /[\r\n]/.test(value)) return false;
+  const sentences = value.trim().split(/(?<=[.!?])\s+/);
+  return sentences.length <= maxSentences && sentences.every((sentence) => sentence.split(/\s+/).length <= 25);
+}
+
+export function validateReleaseSummary(summary, intro) {
+  const errors = [];
+  if (!isShortProse(intro, 2, 240)) errors.push("releaseMessage must be 1 to 2 short sentences on one line (240 characters maximum).");
+  if (!summary || typeof summary !== "object" || Array.isArray(summary)) {
+    return [...errors, "releaseSummary must be an object selected during changelog review."];
+  }
+  if (!Array.isArray(summary.features)) errors.push("releaseSummary.features must be an array.");
+  if (!Array.isArray(summary.alsoNew)) errors.push("releaseSummary.alsoNew must be an array.");
+  if (!Array.isArray(summary.features) || !Array.isArray(summary.alsoNew)) return errors;
+  if (!summary.features.length && !summary.alsoNew.length && !summary.worthKnowing) {
+    errors.push("releaseSummary must include at least one curated item.");
+  }
+
+  const titles = new Set(["also new", "worth knowing", "full changelog"]);
+  for (const [index, item] of summary.features.entries()) {
+    const field = `releaseSummary.features[${index}]`;
+    const title = typeof item?.title === "string" ? item.title.trim() : "";
+    if (!title || title.length > 80 || /[\r\n#]/.test(item.title)) {
+      errors.push(`${field}.title must be a one-line heading of 80 characters or fewer.`);
+    } else if (/\bv\d+\b|\b\d+(?:\.\d+)+\b|\bversion\s+\d+/i.test(title)) {
+      errors.push(`${field}.title must omit version numbers.`);
+    } else if (titles.has(title.toLowerCase())) {
+      errors.push(`${field}.title duplicates a heading.`);
+    }
+    titles.add(title.toLowerCase());
+    if (!isShortProse(item?.summary, 2, 280)) errors.push(`${field}.summary must be 1 to 2 short sentences.`);
+  }
+  for (const [index, item] of summary.alsoNew.entries()) {
+    if (!isShortProse(item, 1, 160)) errors.push(`releaseSummary.alsoNew[${index}] must be one short sentence.`);
+  }
+  if (summary.worthKnowing !== undefined && !isShortProse(summary.worthKnowing, 2, 280)) {
+    errors.push("releaseSummary.worthKnowing must be 1 to 2 short sentences.");
+  }
+  return errors;
+}
+
 export function validateReleaseMessage(message) {
   const raw = String(message || "").trim();
   const subject = raw.split(/\r?\n/, 1)[0].trim();
@@ -339,6 +386,12 @@ const CODE_IDENTIFIER_PATTERNS = [
   { pattern: /`[^`]+`/, why: "code span" },
 ];
 
+function releaseSummaryTexts(entry) {
+  const summary = entry.releaseSummary;
+  if (!summary) return [];
+  return [...(summary.features || []).flatMap(({ title, summary }) => [title, summary]), ...(summary.alsoNew || []), summary.worthKnowing].filter(Boolean);
+}
+
 function bulletsOf(entry = {}) {
   const details = Array.isArray(entry.details) ? entry.details.filter(Boolean) : [];
   if (details.length) return details;
@@ -365,7 +418,7 @@ export function changelogEntryQualityViolations(entry = {}, { maxBullets = CHANG
 
   // Highlight titles and summaries are published text too, so they get the same code-identifier check.
   const highlightTexts = changelogHighlights(entry).flatMap((item) => [item.title, item.summary]);
-  for (const bullet of [...bullets, ...highlightTexts]) {
+  for (const bullet of [...bullets, ...highlightTexts, ...releaseSummaryTexts(entry)]) {
     for (const { pattern, why } of CODE_IDENTIFIER_PATTERNS) {
       const match = String(bullet).match(pattern);
       if (match) {

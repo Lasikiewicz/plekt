@@ -81,6 +81,19 @@ export function buildChangelogSectionGroups(sections = {}) {
 export const HIGHLIGHTS_HEADING = "New Features";
 export const FULL_CHANGELOG_HEADING = "Full changelog";
 
+export const FULL_CHANGELOG_LINK = "[Read the full changelog](https://plekt.net/changelog)";
+
+export function releaseSummaryMarkdown({ features, alsoNew, worthKnowing }) {
+  const lines = features.flatMap(({ title, summary }) => [`### ${title}`, "", summary, ""]);
+  if (alsoNew.length) lines.push("### Also new", "", ...alsoNew.map((item) => `- ${item}`), "");
+  if (worthKnowing) lines.push("### Worth knowing", "", worthKnowing, "");
+  return lines;
+}
+
+export function releaseAnnouncementMarkdown(entry) {
+  return [entry.message, "", ...releaseSummaryMarkdown(entry.releaseSummary), FULL_CHANGELOG_LINK].join("\n");
+}
+
 // Optional curated headline features for a release: [{ title, summary }].
 // Entries without them render exactly as before. Each renderer shows the
 // title on its own line with the summary on the next line underneath.
@@ -118,7 +131,7 @@ export function changelogSectionGroups(entry = {}) {
     return {
       key,
       // With a highlights block above, the full list's own section is "Features".
-      title: hasHighlights && key === "newFeatures" ? "Features" : title,
+      title: (hasHighlights || entry.releaseSummary) && key === "newFeatures" ? "Features" : title,
       groups,
       details: groups.flatMap((group) => group.details),
     };

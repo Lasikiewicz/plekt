@@ -8631,11 +8631,16 @@
           1
         ],
         [
-          "const websiteMatch = body.match(/^\\[Visit the Plembfin website\\]\\((https:\\/\\/plembfin\\.com[^)]*)\\)$/m);",
-          1
-        ],
-        [
           "console.log(`Generated release data for Plembfin v${output.version}.`);",
+          1
+        ]
+      ]
+    },
+    "website/scripts/lib/release-data.mjs": {
+      "reason": "history",
+      "lines": [
+        [
+          "const websiteMatch = body.match(/^\\[Visit the Plembfin website\\]\\((https:\\/\\/plembfin\\.com[^)]*)\\)$/m);",
           1
         ]
       ]

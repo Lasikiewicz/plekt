@@ -64,7 +64,7 @@ on the user, phase checkboxes, a short current-state paragraph, and next handoff
 Its Background and history section links to `history.md`; never put dated history or
 detailed results in the summary. The release-candidate file
 records the pinned alpha hash, previous develop tip, worktree path, data directory, server
-PID/logs, preview version and entry, approved `releaseMessage`, and approval evidence.
+PID/logs, preview version and entry, approved `releaseMessage` and `releaseSummary`, and approval evidence.
 Update the open step's Results and the summary at every phase end so an interruption
 resumes from this record. Create the separate `captures.md` from
 `assets/captures.template.md` at the end of phase A; do not use a run-plan template for the
@@ -90,11 +90,36 @@ report outstanding website guides without stopping. If it still blocks on those 
 stop and report that alpha needs the release tooling update through the normal develop /
 Force to alpha workflow. Do not silently patch the candidate's application source.
 
-Review the accumulated alpha sections and write one concise, single-line `releaseMessage`
-in this worktree's `changelog.alpha.json` (maximum 240 characters). For example:
+From the develop checkout, refresh the local updates ledger and collect candidates for the
+pinned alpha source. Replace `ALPHA_SHA` with the recorded commit:
+
+```bash
+npm run updates:refresh
+node scripts/suggest-release-summary.js --alpha-ref=ALPHA_SHA
+```
+
+Show Jason the numbered candidates grouped by Features, Also new, and Worth knowing. Ask which
+items to keep, merge, rename, drop, or add, and wait for his selection before writing the
+summary or running `--preview`. Candidates from Develop and the ledger may describe work
+outside the pinned build. Check every selected item against that build before including it.
+
+Write a one-line `releaseMessage` of one or two short sentences (up to 240 characters) and
+the selected `releaseSummary` in the candidate worktree's `changelog.alpha.json`. Give
+each feature a heading without version numbers and one or two short plain-English sentences.
+Use one short sentence per Also new bullet and one or two short sentences for optional
+Worth knowing guidance. Keep each sentence to 25 words or fewer. For example:
 
 ```json
-"releaseMessage": "This update makes media and library pages faster, adds manual watch controls, and redesigns season and episode details."
+{
+  "releaseMessage": "This update adds genre charts and makes search faster.",
+  "releaseSummary": {
+    "features": [
+      { "title": "Genre charts", "summary": "See which genres you watch most in Stats." }
+    ],
+    "alsoNew": ["Search results appear faster on large libraries."],
+    "worthKnowing": "Open Stats to see charts based on your watch history."
+  }
+}
 ```
 
 Optionally curate the changelog groups by adding `releaseSectionGroups` to the same file, for
@@ -104,15 +129,10 @@ automatic themes. A present key replaces that section's bullets with the details
 empty titles, empty or non-string details and repeated bullets refuse the promotion. The field is
 cleared after promotion and when a new alpha build is made.
 
-Optionally open the release notes with feature highlights by adding `releaseHighlights` to the
-same file, for example `[{"title":"Multi-server support","summary":"One selling sentence."}]`.
-Titles and summaries must be non-empty one-line strings, titles must not repeat, and a summary
-is at most 300 characters; the release-process and code-identifier checks also run over them.
-The promoted entry carries them as `highlights`, and every renderer (app Changelog,
-`CHANGELOG.md`, GitHub release, Discord, website) shows a "New Features" block first (each title
-on its own line with its summary on the next line), then a "Full changelog" heading, then the
-usual sections with "New Features" retitled "Features". Entries without highlights render as
-before. The field is cleared with `releaseMessage` after promotion and on a new alpha build.
+The app, website and Markdown changelog show the curated summary above the full changelog.
+GitHub and Discord announcements use the same intro and curated text followed by a full
+changelog link. A new alpha build clears the draft summary, and stable promotion resets it
+with the rest of the alpha manifest.
 
 ```bash
 node scripts/promote-alpha-to-main.js --preview X.Y.Z
@@ -121,7 +141,7 @@ node scripts/promote-alpha-to-main.js --preview X.Y.Z
 This reads without promoting or resetting any manifests. Show the exact new version,
 headline, and every section bullet. Outstanding website guides are information at this
 point; `--confirm` remains fail-closed later. Save the preview and approved message in
-the run plan. Do not ask for changelog approval here: the user approves the changelog and
+the run plan. The item selection authorizes drafting. Save final changelog approval for step 2: the user approves the changelog and
 the running main build together in step 2, after seeing the app. Incorporate requested
 wording changes by editing `changelog.alpha.json` and repeating the preview and step 2.
 Do not begin website work yet.
@@ -138,7 +158,7 @@ inside the detached release worktree (never the main checkout). This is safe: th
 disposable, `--confirm` only rewrites manifests and restamps assets, and nothing is committed
 or pushed. It yields exactly the release the final promotion will produce, except the
 reviewed website and README, which are carried in later (step 5). The worktree's
-`changelog.alpha.json` `releaseMessage` edit from step 1 must be in place first.
+`changelog.alpha.json` summary and intro edits from step 1 must be in place first.
 
 Stop the develop server on 5056 before starting the candidate: both use the main checkout's
 data, and must never run against it concurrently. Verify the listening process belongs to
@@ -178,8 +198,7 @@ recommend specific changelog changes if any are warranted: bullets to drop (alph
 develop only mechanics, internal fixes stable users never saw), reword, or merge; bullets
 that are too long or visual-detail heavy; anything missing that the build shows; and the
 `releaseMessage`. Give each recommendation with its reason, or say the entry needs no
-changes. Do not make edits until the user agrees; do not ask the user to decide wording
-before the build is running.
+changes. Wait for Jason to approve any further wording edits.
 
 **Wait for one explicit approval of both the changelog and this running main build before
 phase A.** The user decides when they have checked both; do not treat silence, or approval

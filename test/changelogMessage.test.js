@@ -178,3 +178,18 @@ test("dedupeChangelogDetails collapses equivalent user-facing bullets", () => {
     "Explain which connected app reported the item",
   ]);
 });
+
+test("structured summaries enforce concise prose and version-free unique headings", async () => {
+  const { validateReleaseSummary } = await import("../scripts/changelog-message.js");
+  const valid = {
+    features: [{ title: "Search filters", summary: "Find films by title. Narrow results by year." }],
+    alsoNew: ["Stats loads faster."],
+    worthKnowing: "Your saved filters carry over.",
+  };
+  const check = (overrides = {}, intro = "Find titles more easily.") => validateReleaseSummary({ ...valid, ...overrides }, intro);
+  assert.deepEqual(check(), []);
+  assert.match(check({ features: [{ title: "Search 2.7.0", summary: "First. Second. Third." }] }).join(" "), /omit version numbers.*1 to 2 short sentences/);
+  assert.match(check({ features: [{ title: "Also new", summary: "long ".repeat(26).trim() }] }).join(" "), /duplicates a heading.*short sentences/);
+  assert.match(check({ alsoNew: ["First. Second."] }).join(" "), /one short sentence/);
+  assert.match(check({}, "First. Second. Third.").join(" "), /releaseMessage/);
+});

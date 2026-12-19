@@ -16,7 +16,7 @@ git status --short website/
 ```
 
 Show what was brought in and confirm all pages describe the approved build. Restore the
-approved `releaseMessage` (and any approved alpha-entry wording edits) from the run record
+approved `releaseMessage` and `releaseSummary` (and any approved alpha-entry wording edits) from the run record
 into this checkout's `changelog.alpha.json`; the detached worktree changes were not commits.
 
 Review README's feature list, setup, channel table, screenshots/links, and released-version

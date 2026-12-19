@@ -23,8 +23,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { changelogEntryQualityViolations, changelogEntryProcessViolations, filterChangelogEntries } from "./changelog-message.js";
-import { buildChangelogSectionGroups, changelogHighlights, changelogSectionGroups } from "./changelog-sections.js";
+import { changelogEntryQualityViolations, changelogEntryProcessViolations, filterChangelogEntries, validateReleaseSummary } from "./changelog-message.js";
+import { buildChangelogSectionGroups, changelogSectionGroups, releaseSummaryMarkdown, releaseAnnouncementMarkdown, FULL_CHANGELOG_HEADING } from "./changelog-sections.js";
 import { formatSections, mergeSections } from "./promote-develop-to-alpha.js";
 import { generateChangelogMarkdown } from "./generate-changelog-md.js";
 import { fileAtRef, gitHeadAuthor, gitHeadCommit } from "./changelog-git-helpers.js";
@@ -229,21 +229,22 @@ function computeAlphaToMainRelease({ targetVersion = "", sourceDate = new Date()
   // must carry one concise, human-approved headline instead of concatenating every
   // alpha build into a paragraph. The Force-to-main workflow writes this field after
   // reviewing the accumulated sections and before showing the preview.
-  const configuredReleaseMessage = String(alpha.releaseMessage || "").trim();
-  if (!configuredReleaseMessage) {
-    throw new Error("Refusing to promote alpha to main: changelog.alpha.json must contain a concise releaseMessage after review.");
-  }
-  if (configuredReleaseMessage.length > 240 || /[\r\n]/.test(configuredReleaseMessage)) {
-    throw new Error("Refusing to promote alpha to main: releaseMessage must be one line and at most 240 characters.");
-  }
-  const mainMessage = configuredReleaseMessage;
+  const summaryErrors = validateReleaseSummary(alpha.releaseSummary, alpha.releaseMessage);
+  if (summaryErrors.length) throw new Error(`Refusing to promote alpha to main: ${summaryErrors.join(" ")}`);
+  const { features, alsoNew, worthKnowing } = alpha.releaseSummary;
+  const releaseSummary = {
+    features: features.map(({ title, summary }) => ({ title: title.trim(), summary: summary.trim() })),
+    alsoNew: alsoNew.map((item) => item.trim()),
+    ...(worthKnowing ? { worthKnowing: worthKnowing.trim() } : {}),
+  };
 
   const mainEntry = {
     version: newMainVersion,
     version5Digit: new5DigitVersion,
     date: sourceDate,
     commit: commit || publicEntries[0]?.commit || "",
-    message: mainMessage,
+    message: alpha.releaseMessage.trim(),
+    releaseSummary,
     websiteUrl: PUBLIC_WEBSITE_URL,
     ...(brandMigration ? { brandMigration: "plekt" } : {}),
     author: sourceAuthor,
@@ -252,6 +253,10 @@ function computeAlphaToMainRelease({ targetVersion = "", sourceDate = new Date()
     sectionGroups,
     ...(highlights.length ? { highlights } : {}),
   };
+
+  if (releaseAnnouncementMarkdown(mainEntry).length > 4096) {
+    throw new Error("Refusing to promote alpha to main: the announcement exceeds Discord's 4096-character description limit. Trim the curated summary.");
+  }
 
   // Safety net: filterChangelogEntries above, and categorizeEntries when each alpha
   // build entry was originally built, already filter recognized release-process text,
@@ -315,12 +320,7 @@ function renderReleasePreview({ newMainVersion, new5DigitVersion, mainEntry, web
     }
     lines.push("");
   };
-  const previewHighlights = changelogHighlights(mainEntry);
-  if (previewHighlights.length) {
-    lines.push("New Features (highlights):");
-    for (const item of previewHighlights) lines.push(`  ${item.title}`, `    ${item.summary}`);
-    lines.push("", "Full changelog:", "");
-  }
+  lines.push(...releaseSummaryMarkdown(mainEntry.releaseSummary), `### ${FULL_CHANGELOG_HEADING}`, "");
   for (const section of changelogSectionGroups(mainEntry)) renderSection(section);
   lines.push("(details[] carries the same items each prefixed Feature:/Fix:/Tweak:.)");
   lines.push("");

@@ -331,11 +331,12 @@ test("describePendingDevelopBuild ignores an older remote cycle after a main pro
   assert.deepEqual(pending.pendingEntries, []);
 });
 
-test("mergeChangelogEntries keeps local thematic groups when the remote copy is older", () => {
+test("mergeChangelogEntries keeps local summary and thematic groups when the remote copy is older", () => {
   const local = {
     version: "1.1.2",
     message: "Grouped release",
     sections: { newFeatures: ["Settings redesign"] },
+    releaseSummary: { features: [{ title: "Settings redesign", summary: "Find settings in fewer steps." }], alsoNew: [] },
     sectionGroups: {
       newFeatures: [{ title: "Settings", details: ["Settings redesign"] }],
     },
@@ -348,6 +349,7 @@ test("mergeChangelogEntries keeps local thematic groups when the remote copy is 
 
   const [merged] = mergeChangelogEntries([local], [remote]);
   assert.deepEqual(merged.sectionGroups, local.sectionGroups);
+  assert.deepEqual(merged.releaseSummary, local.releaseSummary);
 });
 
 test("handleChangelog returns channel metadata properly", async () => {

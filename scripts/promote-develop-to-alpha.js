@@ -307,6 +307,7 @@ export function promoteDevelopToAlpha({ sourceDate = new Date().toISOString(), s
   // Curated release groups describe the reviewed scope too, so they go stale the same way.
   delete alpha.releaseSectionGroups;
   delete alpha.releaseHighlights;
+  delete alpha.releaseSummary;
   // Newest first, same convention as changelog.json's main entries - accumulates
   // across the cycle until promoteAlphaToMain consolidates and resets it.
   alpha.entries = [alphaEntry, ...alpha.entries];

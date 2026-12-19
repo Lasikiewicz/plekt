@@ -6,7 +6,7 @@
 // webhook secret isn't configured, so forks and local runs never fail on it.
 
 import fs from "node:fs";
-import { changelogHighlights, changelogSectionGroups } from "./changelog-sections.js";
+import { changelogHighlights, changelogSectionGroups, releaseAnnouncementMarkdown } from "./changelog-sections.js";
 import { officialLinksMarkdown } from "./official-links.js";
 
 const channel = process.argv[2];
@@ -57,6 +57,16 @@ function buildMainEmbed() {
   const changelog = JSON.parse(fs.readFileSync("changelog.json", "utf8"));
   const entry = changelog.entries?.[0];
   if (!entry) return null;
+
+  if (entry.releaseSummary) {
+    return {
+      title: `Plekt v${entry.version} released`,
+      description: releaseAnnouncementMarkdown(entry),
+      url: commitUrl,
+      color: 0x57f287,
+      timestamp: entry.date,
+    };
+  }
 
   const sectionLabels = [
     ["newFeatures", "New Features"],
