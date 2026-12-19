@@ -225,7 +225,7 @@ the edit everywhere. Episode rows keep their own `watch_history.poster_url`, so
 episode stills are not overwritten by a show-poster edit. History, dashboard, and upcoming
 episode cards carry a separate `season_poster_url` resolved by `getCanonicalSeasonPosterUrls()`.
 Saved season overrides in `season_artwork` take precedence over cached provider art and are
-keyed by show identity alias and season number. The Edit Images **Season Posters** tab stores
+keyed by show identity alias and season number. The season list and Recently watched check the dimensions of loaded season posters. When filling the poster slot would crop more than 15% of the image, Plekt looks for a portrait alternative for that season. Saved artwork retains its priority. If an alternative does not fit or is unavailable, the full original image is shown inside the slot. The Edit Images **Season Posters** tab stores
 these selected overrides.
 Show-level library cards and detail headers explicitly keep the shared series poster. Movie artwork remains
 stored on its watch rows and is propagated across repeated plays as before.

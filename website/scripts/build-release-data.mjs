@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { parseEntries } from "./lib/release-data.mjs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -37,101 +38,6 @@ function readReleasedFile(relativePath) {
 
 const packageJson = JSON.parse(readReleasedFile("package.json"));
 const changelog = readReleasedFile("CHANGELOG.md");
-
-function parseEntries(markdown) {
-  return markdown
-    .split(/^##\s+/m)
-    .slice(1)
-    .map((chunk) => {
-      const lines = chunk.split(/\r?\n/);
-      const header = lines.shift()?.trim() || "";
-      const match = header.match(/^(v[^\s]+)(?:\s+-\s+(.+))?$/);
-      if (!match) return null;
-
-      const body = lines.join("\n").trim();
-      const paragraphs = body.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
-      const summary = paragraphs.find((part) => !part.startsWith("#") && !part.startsWith("-")) || "Release notes for this version.";
-      const websiteMatch = body.match(/^\[Visit the Plembfin website\]\((https:\/\/plembfin\.com[^)]*)\)$/m);
-      const bullets = [...body.matchAll(/^[-*]\s+(.+)$/gm)]
-        .map((item) => item[1].trim())
-        .filter(Boolean);
-
-      const sections = [];
-      const highlights = [];
-      let currentSection = null;
-      let currentGroup = null;
-      let inFullChangelog = false;
-      // A release with curated highlights is laid out as "### New Features"
-      // (a **title** line then its summary line), "### Full changelog", then
-      // "####" sections and "#####" groups. Older entries use "###" and "####".
-      const sectionPattern = () => (inFullChangelog ? /^####\s+(.+)$/ : /^###\s+(.+)$/);
-      const groupPattern = () => (inFullChangelog ? /^#####\s+(.+)$/ : /^####\s+(.+)$/);
-      let pendingHighlight = null;
-      for (const line of body.split(/\r?\n/)) {
-        if (/^###\s+Full changelog\s*$/.test(line)) {
-          inFullChangelog = true;
-          currentSection = null;
-          currentGroup = null;
-          pendingHighlight = null;
-          continue;
-        }
-
-        const sectionMatch = line.match(sectionPattern());
-        if (sectionMatch) {
-          currentSection = { title: sectionMatch[1].trim(), groups: [] };
-          sections.push(currentSection);
-          currentGroup = null;
-          pendingHighlight = null;
-          continue;
-        }
-
-        const groupMatch = line.match(groupPattern());
-        if (groupMatch && currentSection) {
-          currentGroup = { title: groupMatch[1].trim(), bullets: [] };
-          currentSection.groups.push(currentGroup);
-          continue;
-        }
-
-        if (!inFullChangelog && currentSection?.title === "New Features") {
-          const titleMatch = line.match(/^\*\*(.+)\*\*\s*$/);
-          if (titleMatch) {
-            pendingHighlight = { title: titleMatch[1].trim(), summary: "" };
-            highlights.push(pendingHighlight);
-            continue;
-          }
-          if (pendingHighlight && !pendingHighlight.summary && line.trim()) {
-            pendingHighlight.summary = line.trim();
-            continue;
-          }
-        }
-
-        const bulletMatch = line.match(/^[-*]\s+(.+)$/);
-        if (!bulletMatch || !currentSection) continue;
-        if (!currentGroup) {
-          currentGroup = { title: "", bullets: [] };
-          currentSection.groups.push(currentGroup);
-        }
-        currentGroup.bullets.push(bulletMatch[1].trim());
-      }
-
-      const hasNamedGroups = sections.some((section) =>
-        section.groups.some((group) => group.title),
-      );
-      const fullSections = sections.filter((section) => section.groups.length);
-
-      return {
-        version: match[1].replace(/^v/, ""),
-        date: match[2] || "",
-        title: match[1],
-        summary: summary.replace(/\s+/g, " "),
-        bullets,
-        ...(websiteMatch ? { websiteUrl: websiteMatch[1] } : {}),
-        ...(highlights.length ? { highlights } : {}),
-        ...(highlights.length ? { sections: fullSections } : hasNamedGroups ? { sections } : {}),
-      };
-    })
-    .filter(Boolean);
-}
 
 function formatDate(value) {
   if (!value) return "";
@@ -180,7 +86,11 @@ function readAlphaChangelog() {
   };
 }
 
-const entries = parseEntries(changelog);
+const stableManifest = JSON.parse(readReleasedFile("changelog.json"));
+const releaseSummaries = new Map((stableManifest.entries ?? [])
+  .filter((entry) => entry.releaseSummary)
+  .map((entry) => [entry.version, entry.releaseSummary]));
+const entries = parseEntries(changelog, releaseSummaries);
 const alpha = readAlphaChangelog();
 const current = entries[0] || {
   version: packageJson.version,

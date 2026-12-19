@@ -7,7 +7,9 @@ import vm from "node:vm";
 // provider requests or unrelated media controls.
 const source = fs.readFileSync(new URL("../public/modules/media-detail-show.js", import.meta.url), "utf8");
 const start = source.indexOf("export function renderShowModalContent(");
-const end = source.indexOf("  const episodeRows =", start);
+const end = source.indexOf("  const regularEpisodeRows =", start);
+const countStart = source.indexOf("function seasonEpisodeTotal(");
+const countEnd = source.indexOf("function showSeasonSummary(", countStart);
 const contextAssignment = source.match(/  state\.activeShowRenderContext = \{ show, activeSeasonNum, selectLatestSeason,[^\n]+/)[0];
 function renderer() {
   const state = { savingUnwatchIds: new Set() };
@@ -19,14 +21,18 @@ function renderer() {
     savingEpisodeKeysForShow: () => new Set(), hasSavingWatchActionForShow: () => false,
     isUnmatchedShowTitle: () => false, fallbackSeasonList: () => [],
     seasonLabel: number => `Season ${number}`,
+    buildShowEpisodeRows: () => [],
     // No scrolling is available in this stage: any accidental request must fail.
     scrollSeasonAccordionIntoView: () => { throw new Error("unexpected scroll"); },
   });
+  vm.runInContext(source.slice(countStart, countEnd), context);
   const render = vm.runInContext(`(${source.slice(start, end).replace("export function", "function")}\n${contextAssignment}\nreturn selectedSeason; })`, context);
   return { state, render, navigate: () => { token += 1; } };
 }
 const show = { title: "Ted Lasso" };
-const metadata = { seasons: [0, 1, 4, 2, 3].map(season_number => ({ season_number })) };
+const metadata = { seasons: [0, 1, 4, 2, 3, 5].map(season_number => ({
+  season_number, episode_count: season_number === 5 ? 0 : 6,
+})) };
 
 test("plain show navigation opens the latest regular season without scrolling", () => {
   const { state, render } = renderer();
@@ -58,7 +64,7 @@ test("refresh preserves collapse but new navigation selects the latest again", (
 test("handles no seasons and specials-only shows", () => {
   const { render } = renderer();
   assert.equal(render(show), null);
-  assert.equal(render(show, { tmdbData: { seasons: [{ season_number: 0 }] } }), 0);
+  assert.equal(render(show, { tmdbData: { seasons: [{ season_number: 0, episode_count: 1 }] } }), 0);
 });
 
 const scrollStart = source.indexOf('  if (!loading && !watchHistoryLoading && state.pendingSeasonScrollTarget');

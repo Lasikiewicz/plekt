@@ -266,7 +266,12 @@ export function getCanonicalSeasonPosterUrls(item = {}) {
       }
     }
   }
-  // A chosen season poster outranks the provider art cached above.
+  for (const [number, url] of getSavedSeasonPosterUrls(item)) posters.set(number, url);
+  return posters;
+}
+
+export function getSavedSeasonPosterUrls(item) {
+  const posters = new Map();
   const identityKeys = mediaArtworkIdentityKeys(item, { includeTitle: false });
   const lookupKeys = identityKeys.length
     ? identityKeys

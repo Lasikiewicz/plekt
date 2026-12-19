@@ -12,8 +12,8 @@
 // version and never raises an update prompt - the server forces
 // alphaBuild.newerBuildAvailable false off the alpha channel for exactly that
 // reason.
-import { state, elements } from "./state.js?v=2.6.0.2.0";
-import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.6.0.2.0";
+import { state, elements } from "./state.js?v=2.6.0.2.1";
+import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.6.0.2.1";
 
 export function renderChangelogText(value) {
   const text = String(value || "");
@@ -29,6 +29,24 @@ export function renderChangelogText(value) {
 }
 
 export { formatBuildVersion };
+
+export function renderReleaseSummary({ features = [], alsoNew = [], worthKnowing } = {}) {
+  return `<div class="changelog-detail-groups">
+    ${features.map(({ title, summary }) => `<section class="changelog-detail-group">
+      <h5>${escapeHtml(title)}</h5>
+      <p>${renderChangelogText(summary)}</p>
+    </section>`).join("")}
+    ${alsoNew.length ? `<section class="changelog-detail-group">
+      <h5>Also new</h5>
+      <ul>${alsoNew.map((item) => `<li>${renderChangelogText(item)}</li>`).join("")}</ul>
+    </section>` : ""}
+    ${worthKnowing ? `<section class="changelog-detail-group">
+      <h5>Worth knowing</h5>
+      <p>${renderChangelogText(worthKnowing)}</p>
+    </section>` : ""}
+  </div>
+  <h5 class="changelog-full-heading">Full changelog</h5>`;
+}
 
 // Curated headline features: each title on its own line, summary on the next
 // line underneath. Returns "" for entries without highlights.
@@ -335,7 +353,9 @@ export async function renderChangelog(force = false) {
     }
 
     const renderChangelogDetails = (entry) => {
-      const highlightsHtml = renderChangelogHighlights(entry);
+      const highlightsHtml = entry.releaseSummary
+        ? renderReleaseSummary(entry.releaseSummary)
+        : renderChangelogHighlights(entry);
       const sectionDefinitions = [
         ["newFeatures", highlightsHtml ? "Features" : "New Features"],
         ["majorBugFixes", "Bug Fixes"],
@@ -373,7 +393,8 @@ export async function renderChangelog(force = false) {
           </section>`).join("")}</div>`;
       }
       const details = Array.isArray(entry.details) ? entry.details.filter(Boolean) : [];
-      return details.length ? `<ul>${details.map((detail) => `<li>${renderChangelogText(detail)}</li>`).join("")}</ul>` : "";
+      const detailsHtml = details.length ? `<ul>${details.map((detail) => `<li>${renderChangelogText(detail)}</li>`).join("")}</ul>` : "";
+      return entry.releaseSummary ? highlightsHtml + detailsHtml : detailsHtml;
     };
 
     const renderEntry = (entry) => {
@@ -392,7 +413,7 @@ export async function renderChangelog(force = false) {
             <time>${escapeHtml(formatListDate(entry.date) || entry.date || "")}</time>
           </div>
           <p>${escapeHtml(entry.message || "Release update")}</p>
-          ${renderWebsiteLink(entry)}
+          ${entry.releaseSummary ? "" : renderWebsiteLink(entry)}
           ${renderChangelogDetails(entry)}
         </article>
       `;

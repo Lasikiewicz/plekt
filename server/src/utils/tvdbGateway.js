@@ -745,6 +745,11 @@ export function getCachedTvdbSeasonEpisodes({ tvdbId, seasonNumber, allowSeriesF
 
 // Every season's episode list from one series payload (meta=episodes), in the
 // shape the season readers return. Used to pair TVDB and TMDB numbering.
+export async function getTvdbSeasonArtworks(seasonId, { lane = "enrichment" } = {}) {
+  const details = await collapse(`season-artworks:${seasonId}`, () => upstream({ type: "season-extended", id: seasonId }, {}, 0, { lane }));
+  return Array.isArray(details?.artwork) ? details.artwork : [];
+}
+
 export function tvdbSeasonListsFromExtended(extended) {
   const bySeason = new Map();
   for (const episode of Array.isArray(extended?.episodes) ? extended.episodes : []) {

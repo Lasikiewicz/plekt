@@ -1,7 +1,29 @@
 {
-  "version": "2.6.0.2.0",
-  "build": 0,
+  "version": "2.6.0.2.1",
+  "build": 1,
   "resetCommit": "82c164a184dd60d705175ee6d37358f8a80f7ecc",
-  "updatedAt": "2026-12-18T20:24:24.549Z",
-  "entries": []
+  "updatedAt": "2026-12-19T09:20:22.478Z",
+  "entries": [
+    {
+      "build": 1,
+      "date": "2026-12-19T09:20:22.478Z",
+      "commit": "73bc883769a16f0f1ed77e93a2f3a58d475eb479",
+      "message": "This update includes improve season display and poster selection, redesign stable release changelogs, and prioritize library posters while scrolling.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Keep the open season in place when returning to a browser tab.",
+        "Show announced seasons as TBA and open the latest season with episodes by default.",
+        "Choose better-fitting season posters in the season list and Recently watched while preserving saved choices.",
+        "Show a short release overview above the complete changelog in the app and on the website.",
+        "Ask for selected release highlights before previewing a stable changelog.",
+        "Fetch the next batch of movies and TV shows earlier as the grid approaches the bottom.",
+        "Prioritize visible poster loads over background metadata."
+      ],
+      "messageFragments": [
+        "Fix - Improve season display and poster selection",
+        "Fix - Redesign stable release changelogs",
+        "Fix - Prioritize library posters while scrolling"
+      ]
+    }
+  ]
 }

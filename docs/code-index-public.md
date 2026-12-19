@@ -19,7 +19,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `calendar-picker.js`: calendarStateFromIso, formatCalendarDisplay, mountCalendarPicker, renderCalendarPickerHtml
 - `card-art.js`: ART_RETRY_DELAYS_MS, artKey, cardArtAttribute, mediaArtKey, observeCardArtwork and 1 more
 - `cast-disclosure.js`: CAST_STEP, renderCastActor
-- `changelog-channels.js`: OFFICIAL_LINKS, baseVersionOf, bindChangelogChannelTabs, defaultChangelogChannel, developVersionForBuild and 10 more
+- `changelog-channels.js`: OFFICIAL_LINKS, baseVersionOf, bindChangelogChannelTabs, defaultChangelogChannel, developVersionForBuild and 11 more
 - `dashboard-date-burst-card.js`: RESULT_VISIBLE_MS, dateBurstHtml, dateBurstModel, formatBurstDay, sourceLabel and 2 more
 - `dashboard-import-card.js`: importCardHtml, importCardModel, renderImportCard, startImportCard, stopImportCard
 - `dashboard-modern.js`: bindDashboardRuns, closeDashboardCompactCards, createDashboardHistoryLiveRefresh, dashboardTvRowUnits, isDashboardRowCompact and 5 more
@@ -45,7 +45,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `history-day-view.js`: renderHistoryDayGroups
 - `history-page.js`: invalidateHistoryPageSnapshots, loadHistoryPage, resetHistoryPage, syncHistoryPageScope
 - `history-poster-overlay.js`: historyPosterOverlay
-- `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 22 more
+- `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 24 more
 - `initial-sync-page.js`: initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage
 - `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, beginInitialSyncSave, clearInitialSyncMatches and 29 more
 - `install-check.js`: initInstallCheck

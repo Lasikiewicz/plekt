@@ -785,7 +785,7 @@ export async function getTmdbSeasonArtwork({ tmdbId, seasonNumber, lane = "enric
     error.status = 503;
     throw error;
   }
-  return collapse(`tmdb-season-artwork:${id}:${number}`, () => upstream(`tv/${id}/season/${number}`, {}, 0, { lane }));
+  return collapse(`tmdb-season-artwork:${id}:${number}`, () => upstream(`tv/${id}/season/${number}`, { append_to_response: "images" }, 0, { lane }));
 }
 
 async function drainMetadataWarmupQueue() {

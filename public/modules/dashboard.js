@@ -1,12 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.2.0";
-import { state, elements } from "./state.js?v=2.6.0.2.0";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.6.0.2.0";
-import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.2.0";
-import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.2.0";
-import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.6.0.2.0";
-import { cardArtAttribute } from "./card-art.js?v=2.6.0.2.0";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.2.0";
-import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.6.0.2.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.2.1";
+import { state, elements } from "./state.js?v=2.6.0.2.1";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.6.0.2.1";
+import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.2.1";
+import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.2.1";
+import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.6.0.2.1";
+import { cardArtAttribute } from "./card-art.js?v=2.6.0.2.1";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.2.1";
+import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.6.0.2.1";
 
 const PART_WATCHED_DASHBOARD_LIMIT = 30;
 const EXPLORER_PAGE_SIZE = 240;
@@ -439,6 +439,13 @@ export function renderDashboardHistoryPageCard(entry, options = {}) {
         poster_url: effectiveEpisodePoster,
         show_poster_url: effectiveShowPoster || entry.show_poster_url,
         season_poster_url: knownSeasonPoster,
+        fit_season_poster: knownSeasonPoster && options.fitSeasonPoster ? {
+          season: entry.season,
+          tmdbId: entry.show_tmdb_id,
+          tvdbId: entry.show_tvdb_id,
+          imdbId: entry.show_imdb_id,
+          title: displayTitle,
+        } : null,
         prefer_raw_poster: true,
       }
       : {}),
@@ -921,7 +928,7 @@ function renderDashboardHistoryRows() {
       const tvUnits = dashboardTvRowUnits(tvItems).slice(0, tvFitLimit);
       visibleTv = tvUnits.flatMap((unit) => unit.entries);
       const nextTvHtml = tvUnits
-        .map((unit, index) => renderDashboardTvRowUnit(unit, (entry) => renderDashboardHistoryPageCard({ ...entry, eager_poster: index < 6 })))
+        .map((unit, index) => renderDashboardTvRowUnit(unit, (entry) => renderDashboardHistoryPageCard({ ...entry, eager_poster: index < 6 }, { fitSeasonPoster: true })))
         .join("");
       renderDashboardHistoryRow(elements.tvHistoryRow, nextTvHtml, visibleTv);
     }

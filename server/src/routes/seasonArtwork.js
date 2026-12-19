@@ -1,9 +1,9 @@
 import { requireAdmin } from "../utils/auth.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
-import { getCanonicalSeasonPosterUrls } from "../utils/mediaArtwork.js";
+import { getCanonicalSeasonPosterUrls, getSavedSeasonPosterUrls } from "../utils/mediaArtwork.js";
 import { getFanartTvSeasonPosters } from "../utils/fanartGateway.js";
 import { getCachedTvdbId, getTmdbDetails, getTmdbSeasonArtwork } from "../utils/tmdbGateway.js";
-import { getTvdbSeriesExtended, resolveTvdbSeriesId } from "../utils/tvdbGateway.js";
+import { getTvdbSeriesExtended, getTvdbSeasonArtworks, resolveTvdbSeriesId } from "../utils/tvdbGateway.js";
 
 // Season artwork for the Edit Images "Season Posters" tab. The options come from
 // the same providers as the show Poster tab, narrowed to one season: TMDB's season
@@ -11,6 +11,7 @@ import { getTvdbSeriesExtended, resolveTvdbSeriesId } from "../utils/tvdbGateway
 
 const TMDB_IMAGE_ROOT = "https://image.tmdb.org/t/p/w500";
 const TVDB_ARTWORK_ROOT = "https://artworks.thetvdb.com";
+const TVDB_SEASON_POSTER_TYPE = 7;
 
 function seasonNumberParam(req) {
   const number = Number(req.query.seasonNumber ?? req.query.season_number);
@@ -48,22 +49,30 @@ export async function handleSeasonPosterOptions(req, res) {
     const seasonNumber = seasonNumberParam(req);
     if (seasonNumber === null) return sendJson(res, { error: "seasonNumber is required" }, 400);
     const { tmdbId, tvdbId: queryTvdbId, title } = showIdentityQuery(req);
+    const automatic = req.query.fit === "portrait";
+    const artworkIdentity = { media_type: "tv", tmdb_id: tmdbId, tvdb_id: queryTvdbId, imdb_id: req.query.imdbId, title };
+    if (automatic && getSavedSeasonPosterUrls(artworkIdentity).has(seasonNumber)) {
+      return sendJson(res, { posters: [], season_number: seasonNumber });
+    }
 
     const items = [];
     const seen = new Set();
-    const add = (url, source, lang = "") => {
+    const add = (url, source, lang = "", width, height) => {
       if (!url || seen.has(url)) return;
       seen.add(url);
-      items.push({ url, source, lang });
+      items.push({ url, source, lang, width, height });
     };
 
-    const tmdbDetails = tmdbId
+    const tmdbDetails = tmdbId && !queryTvdbId && !getCachedTvdbId(tmdbId)
       ? await getTmdbDetails({ mediaType: "tv", tmdbId, title, ids: { tvdbId: queryTvdbId }, lane: "interactive" }).catch(() => null)
       : null;
     const tmdbSeason = tmdbId
       ? await getTmdbSeasonArtwork({ tmdbId, seasonNumber, lane: "interactive" }).catch(() => null)
       : null;
     const seasonPosterPath = String(tmdbSeason?.poster_path || "").trim();
+    for (const image of tmdbSeason?.images?.posters || []) {
+      if (image.file_path) add(`${TMDB_IMAGE_ROOT}${image.file_path}`, "TMDB", image.iso_639_1, image.width, image.height);
+    }
     if (seasonPosterPath) {
       if (/^https?:\/\//i.test(seasonPosterPath)) {
         let source = "TMDB";
@@ -87,6 +96,16 @@ export async function handleSeasonPosterOptions(req, res) {
         && (season.type?.type === "official" || season.type?.name === "Aired Order"));
       const image = String(tvdbSeason?.image || "");
       if (image) add(image.startsWith("/") ? `${TVDB_ARTWORK_ROOT}${image}` : image, "TVDB");
+      if (tvdbSeason?.id) {
+        const seriesPosters = (extended.artworks || []).filter((item) =>
+          Number(item.seasonId) === Number(tvdbSeason.id) && Number(item.type) === TVDB_SEASON_POSTER_TYPE);
+        const artwork = seriesPosters.length > 1 ? seriesPosters
+          : [...seriesPosters, ...await getTvdbSeasonArtworks(tvdbSeason.id, { lane: "interactive" }).catch(() => [])];
+        for (const item of artwork) {
+          if (Number(item.type) !== TVDB_SEASON_POSTER_TYPE || !item.image) continue;
+          add(item.image.startsWith("/") ? `${TVDB_ARTWORK_ROOT}${item.image}` : item.image, "TVDB", item.language, item.width, item.height);
+        }
+      }
       const fanart = await getFanartTvSeasonPosters(tvdbId, seasonNumber);
       for (const item of fanart) add(item.url, "Fanart", item.lang);
     }

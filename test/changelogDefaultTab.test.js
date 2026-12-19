@@ -41,3 +41,15 @@ test("changelog highlights render title then summary, before the Full changelog 
   assert.match(html, /<h6>Multi &lt;server&gt;<\/h6>\s*<p>Many servers\.<\/p>/);
   assert.ok(html.indexOf("New Features") < html.indexOf("Full changelog"));
 });
+
+test("release summary renders escaped feature headings, short prose, and the full changelog heading", async () => {
+  const { renderReleaseSummary } = await import("../public/modules/changelog-channels.js");
+  const html = renderReleaseSummary({
+    features: [{ title: "Search <filters>", summary: "Find films by title." }],
+    alsoNew: ["Stats loads faster."],
+    worthKnowing: "Your saved filters carry over.",
+  });
+  assert.match(html, /<h5>Search &lt;filters&gt;<\/h5>\s*<p>Find films by title\.<\/p>/);
+  assert.match(html, /Also new[\s\S]*<li>Stats loads faster\.<\/li>[\s\S]*Worth knowing[\s\S]*Full changelog/);
+  assert.doesNotMatch(html, /<details/);
+});

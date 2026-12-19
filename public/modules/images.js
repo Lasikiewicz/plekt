@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.2.0";
-import { state } from "./state.js?v=2.6.0.2.0";
-import { safeImageUrl, escapeAttribute, isDemoMode } from "./utils.js?v=2.6.0.2.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.2.1";
+import { state } from "./state.js?v=2.6.0.2.1";
+import { safeImageUrl, escapeAttribute, isDemoMode } from "./utils.js?v=2.6.0.2.1";
 
 // /api/poster resolves most requests from an already-cached DB row or webp
 // file (no outbound API call); the actual TMDB fallback downloads are
@@ -260,6 +260,67 @@ export function posterUrlFor(item = {}) {
   return configuredImageUrl(resolvedShow, item);
 }
 
+export function seasonPosterFitAttribute({ season, tmdbId, tvdbId, imdbId, title } = {}) {
+  if (isDemoMode() || season == null || season === "" || (!tmdbId && !tvdbId && !imdbId && !title)) return "";
+  const params = new URLSearchParams({ seasonNumber: season, fit: "portrait" });
+  for (const [key, value] of Object.entries({ tmdbId, tvdbId, imdbId, title })) {
+    if (value) params.set(key, value);
+  }
+  return ` data-season-poster-fit="${escapeAttribute(params.toString())}"`;
+}
+
+const seasonPosterFits = new Map();
+const posterCrop = (width, height) => {
+  const ratio = width / height;
+  return 1 - Math.min(ratio / (2 / 3), (2 / 3) / ratio);
+};
+const maxSeasonPosterCrop = 0.15;
+
+async function findFittingSeasonPoster(query, originalUrl) {
+  const response = await fetch(`/api/season-poster-options?${query}`, { headers: buildAuthHeaders(state.token) });
+  if (!response.ok) throw new Error("Season poster options unavailable");
+  const { posters } = await response.json();
+  const candidates = (posters || []).map(({ url, width, height }) => ({
+    url: proxiedArtworkUrl(safeImageUrl(url), "poster"),
+    crop: width > 0 && height > 0 ? posterCrop(width, height) : maxSeasonPosterCrop,
+  })).filter(({ url, crop }) => url && crop <= maxSeasonPosterCrop)
+    .sort((a, b) => a.crop - b.crop);
+  for (const { url } of candidates.slice(0, 6)) {
+    if (new URL(url, document.baseURI).href === originalUrl) continue;
+    const probe = new Image();
+    probe.referrerPolicy = "no-referrer";
+    probe.src = url;
+    try {
+      await probe.decode();
+      if (posterCrop(probe.naturalWidth, probe.naturalHeight) <= maxSeasonPosterCrop) return url;
+    } catch { /* Try the next available poster. */ }
+  }
+  return "";
+}
+
+export async function fitLoadedSeasonPoster(image) {
+  const query = image.dataset.seasonPosterFit;
+  if (!query || !image.naturalWidth || !image.naturalHeight) return;
+  const needsFit = posterCrop(image.naturalWidth, image.naturalHeight) > maxSeasonPosterCrop;
+  image.classList.toggle("season-poster-contain", needsFit);
+  if (!needsFit) return;
+  const originalUrl = image.src;
+  const key = `${persistentPosterCacheKey()}:${query}:${originalUrl}`;
+  let pending = seasonPosterFits.get(key);
+  if (!pending) {
+    if (seasonPosterFits.size >= 200) seasonPosterFits.delete(seasonPosterFits.keys().next().value);
+    pending = findFittingSeasonPoster(query, originalUrl).catch(() => {
+      seasonPosterFits.delete(key);
+      return "";
+    });
+    seasonPosterFits.set(key, pending);
+  }
+  const replacement = await pending;
+  if (replacement && image.isConnected && image.src === originalUrl && image.dataset.seasonPosterFit === query) {
+    image.src = replacement;
+  }
+}
+
 export function posterMarkup(item = {}, className = "media-poster") {
   const url = posterUrlFor(item);
   const label = item.title || "Media poster";
@@ -274,10 +335,11 @@ export function posterMarkup(item = {}, className = "media-poster") {
   const seriesUrl = item.season_poster_url ? posterUrlFor({ ...item, season_poster_url: "", prefer_show_poster: true }) : "";
   const seriesAttr = seriesUrl && seriesUrl !== url ? ` data-series-poster-src="${escapeAttribute(seriesUrl)}"` : "";
   const loading = item.eager_poster ? "eager" : "lazy";
+  const fitAttr = item.fit_season_poster ? seasonPosterFitAttribute(item.fit_season_poster) : "";
   // `poster-img` carries the loading skeleton; app-events swaps in `is-loaded`
   // once the bitmap is there. The fallback span above deliberately omits it -
   // a card with no artwork is finished, not loading.
-  return `<img class="${className} poster-img"${posterId}${seriesAttr} src="${escapeAttribute(url)}" alt="${escapeAttribute(label)} poster" loading="${loading}" decoding="async" fetchpriority="${item.eager_poster ? "high" : "auto"}" referrerpolicy="no-referrer" />`;
+  return `<img class="${className} poster-img"${posterId}${seriesAttr}${fitAttr} src="${escapeAttribute(url)}" alt="${escapeAttribute(label)} poster" loading="${loading}" decoding="async" fetchpriority="${item.eager_poster ? "high" : "auto"}" referrerpolicy="no-referrer" />`;
 }
 
 // Three-dot overflow button rendered on hover over a poster card outside the

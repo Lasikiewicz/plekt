@@ -13,6 +13,7 @@ type ChangelogEntry = {
   bullets: string[];
   websiteUrl?: string;
   sections?: ChangelogSection[];
+  releaseSummary?: { features: { title: string; summary: string }[]; alsoNew: string[]; worthKnowing?: string };
   highlights?: { title: string; summary: string }[];
 };
 type ReleaseData = {
@@ -42,7 +43,30 @@ const sectionsOf = (entry: ChangelogEntry) => entry.sections ?? [];
             <div class="changelog-entry-content">
               <h2>{entry.title}</h2>
               <p><ChangelogText text={entry.summary} /></p>
-              {entry.websiteUrl && <p class="changelog-entry-website"><a href={entry.websiteUrl} target="_blank" rel="noopener noreferrer">Visit the Plekt website</a></p>}
+              {entry.releaseSummary && (
+                <div class="changelog-sections">
+                  {entry.releaseSummary.features.map(({ title, summary }) => (
+                    <section class="changelog-section">
+                      <h3>{title}</h3>
+                      <p><ChangelogText text={summary} /></p>
+                    </section>
+                  ))}
+                  {entry.releaseSummary.alsoNew.length > 0 && (
+                    <section class="changelog-section">
+                      <h3>Also new</h3>
+                      <ul>{entry.releaseSummary.alsoNew.map((item) => <li><ChangelogText text={item} /></li>)}</ul>
+                    </section>
+                  )}
+                  {entry.releaseSummary.worthKnowing && (
+                    <section class="changelog-section">
+                      <h3>Worth knowing</h3>
+                      <p><ChangelogText text={entry.releaseSummary.worthKnowing} /></p>
+                    </section>
+                  )}
+                  <h3 class="changelog-full-heading">Full changelog</h3>
+                </div>
+              )}
+              {!entry.releaseSummary && entry.websiteUrl && <p class="changelog-entry-website"><a href={entry.websiteUrl} target="_blank" rel="noopener noreferrer">Visit the Plekt website</a></p>}
               {sectionsOf(entry).length > 0 ? (
                 <div class="changelog-sections">
                   {entry.highlights && entry.highlights.length > 0 && (
@@ -61,11 +85,11 @@ const sectionsOf = (entry: ChangelogEntry) => entry.sections ?? [];
                   )}
                   {sectionsOf(entry).map((section) => (
                     <section class="changelog-section">
-                      <h3>{section.title}</h3>
+                      {entry.releaseSummary ? <h4>{section.title}</h4> : <h3>{section.title}</h3>}
                       <div class="changelog-subgroups">
                         {section.groups.map((group) => (
                           <div class="changelog-subgroup">
-                            {group.title && <h4>{group.title}</h4>}
+                            {group.title && (entry.releaseSummary ? <h5>{group.title}</h5> : <h4>{group.title}</h4>)}
                             <ul>{group.bullets.map((bullet) => <li><ChangelogText text={bullet} /></li>)}</ul>
                           </div>
                         ))}

@@ -654,3 +654,5 @@ biography visible. `state.personReturnUrl` remembers where to go back to.
   Seerr/routing; `getCachedTvdbId` and the details' `id` field bridge the two.
 - Modal-close routing goes through `media-detail.js` so browser back/forward stays
   consistent with `state.internalHistoryCount`.
+
+Show pages open the latest regular season with episodes by default. Seasons with no episode count or rows show **TBA** and stay collapsed. Returning to a browser tab checks live data versions and refreshes watch history when the version changes.

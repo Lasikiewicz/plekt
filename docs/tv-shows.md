@@ -260,6 +260,8 @@ Shares the explorer infrastructure with Movies ([movies.md](movies.md)): 240-ite
 pages, IntersectionObserver infinite scroll, persisted page cache, poster/list view
 modes, adjustable poster width, A-Z filter, server-side search, TMDB prefetch.
 Ordinary sorts append the next page's cards while keeping existing poster nodes mounted.
+The next page is requested within 2400px of the bottom. Posters approaching the
+viewport receive high priority while background metadata batches use low request priority.
 Next Airing moves mounted cards into their updated order as metadata or another page
 arrives, and refreshes the visible next-airing cells without rebuilding the list. TV page
 cache entries revalidate after 30 minutes even when watch history is unchanged, since
