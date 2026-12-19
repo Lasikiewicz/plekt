@@ -173,9 +173,14 @@ function toolsInner(show) {
 function seasonInner(show, season, slot = "season") {
   const entry = entryFor(show);
   if (!entry || entry.unavailable) return "";
-  if (slot === "season-banner") {
-    return entry.rewatch?.active && pendingEpisodes(entry.rewatch).some((episode) => Number(episode.season) === season)
-      ? '<span class="now-rewatch-banner">Rewatching</span>'
+  if (slot === "season-banner" || slot === "season-progress") {
+    if (!entry.rewatch?.active) return "";
+    const episodes = entry.rewatch.seasons?.find((item) => Number(item.season) === season)?.episodes || [];
+    const pending = episodes.filter((episode) => episode.status === "pending").length;
+    if (slot === "season-banner") return pending ? '<span class="now-rewatch-banner">Rewatching</span>' : "";
+    const completed = episodes.filter((episode) => episode.status === "completed").length;
+    return pending + completed
+      ? `<span class="season-row-col">${completed} of ${pending + completed} rewatched</span>`
       : "";
   }
   if (entry.rewatch?.active) return "";
@@ -211,7 +216,7 @@ function slotInner(slot, show) {
   const kind = slot.dataset.rewatchSlot;
   if (kind === "header") return headerInner(show);
   if (kind === "tools") return toolsInner(show);
-  if (kind === "season" || kind === "season-banner") return seasonInner(show, Number(slot.dataset.season), kind);
+  if (kind === "season" || kind === "season-banner" || kind === "season-progress") return seasonInner(show, Number(slot.dataset.season), kind);
   if (["episode", "episode-actions", "episode-banner"].includes(kind)) return episodeInner(show, { key: slot.dataset.key, season: slot.dataset.season, episode: slot.dataset.episode, watched: slot.dataset.watched }, kind);
   return "";
 }

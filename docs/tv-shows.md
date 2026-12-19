@@ -339,7 +339,9 @@ Starting clears playback positions, and Stop cannot restore them. The Start dial
 shows the next episode, per-server state, sync issues with **Retry**, and episodes not in the
 library.
 
-While a run is active the show poster on this page carries the same **Rewatching** banner in its top-left corner, and the underlined **Rewatching** count appears between the watch totals and the completion percentage. Pending episodes show **Rewatch pending** on their cards. Their season cards show **Rewatching**. **Mark Rewatched** is in the episode card's three-dot menu.
+Season cards display **All X Watched** when every episode is watched. Repeat plays still appear when they exceed the number of watched episodes.
+
+While a run is active the show poster on this page carries the same **Rewatching** banner in its top-left corner, and the underlined **Rewatching** count appears between the watch totals and the completion percentage. Pending episodes show **Rewatch pending** on their cards. Their season cards show **Rewatching** and display progress through the current rewatch on a separate line. **Mark Rewatched** is in the episode card's three-dot menu.
 
 On the dashboard, every card of a show in rewatch mode shows the same **Rewatching** banner in its
 top-left corner. While that card is now playing, the animated Now Playing tab shows instead, and a playing or paused episode appears only in Now Playing until it finishes, then moves to Recently watched. Its Now Playing card carries the **Rewatching** banner on the poster (top-left corner, opposite the Now Playing tab).

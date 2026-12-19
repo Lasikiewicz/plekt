@@ -86,6 +86,7 @@ None of these talk to each other - they all talk to Plekt.
 - **Syncs** watched/unwatched state across multiple owned and friend-shared Plex, Emby, and Jellyfin servers plus Trakt and Simkl under one canonical history, and preserves resume progress when a watched-state notification repeats during a rewatch
 - **Monitored libraries** - Expand a server under **Settings → Media servers** and open **Libraries** to choose which Plex, Emby, and Jellyfin libraries take part in watch sync. Fresh installs and upgrades start with no libraries selected (showing a banner until configured), and newly added libraries remain unselected until opted in. The setup wizard asks for them on its **Media servers** step before you continue.
 - **Multiple episode copies** - Watch sync looks for matching copies across selected Emby and Jellyfin libraries, including separate HD and 4K libraries. Scheduled catch-up can mark a missed copy when Plekt already has a matching watch.
+- **TV season cards** - Completed seasons display **All X Watched**. Current rewatch progress appears on a separate line.
 - **Enriches** with posters, cast, episodes, and ratings from TMDB, TheTVDB, Fanart.tv, and OMDb
 - **Connects** to Overseerr/Jellyseerr for requests and availability
 

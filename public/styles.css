@@ -20124,6 +20124,10 @@ img.season-poster-contain[data-season-poster-fit] {
   text-align: left;
 }
 
+.season-row-episodes:empty {
+  display: none;
+}
+
 /* Season row text, stacked: "Season N", season name, episode count, watched, next airing. */
 .season-row-text {
   display: flex;

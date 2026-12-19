@@ -1303,6 +1303,28 @@ function seasonEpisodeTotal(seasonNumber, seasonEpisodes, season, seasonDetailsB
   return Math.max(seasonEpisodes.length, tmdbEpisodeCount, Number(season.episode_count || 0));
 }
 
+function seasonCardSummary(seasonTotal, watchedInSeason, totalWatches, status = "", isTba = false) {
+  const allWatched = watchedInSeason > 0 && watchedInSeason === seasonTotal;
+  const episodes = allWatched ? "" : isTba ? "TBA" : `${seasonTotal || "?"} episode${seasonTotal === 1 ? "" : "s"}`;
+  const plays = totalWatches > watchedInSeason ? ` · ${totalWatches} plays` : "";
+  const watched = status || (watchedInSeason
+    ? `${allWatched ? `All ${watchedInSeason} Watched` : `${watchedInSeason} watched`}${plays}`
+    : "");
+  const mobile = [episodes, watched].filter(Boolean).join(" · ");
+  return { episodes, watched, mobile: mobile ? ` · ${mobile}` : "" };
+}
+
+function updateSeasonCardSummary(accordion, summary) {
+  for (const [selector, label] of [
+    [".season-row-episodes", summary.episodes],
+    [".season-row-watched", summary.watched],
+    [".season-row-mobile-summary", summary.mobile],
+  ]) {
+    const cell = accordion.querySelector(selector);
+    if (cell) cell.textContent = label;
+  }
+}
+
 function showSeasonSummary(seasonNumber, seasonEpisodes, season, showTitle = "", tmdbData = null, seasonDetailsByNumber = null) {
   const watchedInSeason = seasonEpisodes.filter((episode) => episode.watched).length;
   const watchSummary = watchSummaryForRows(seasonEpisodes);
@@ -1698,7 +1720,6 @@ export function renderShowModalContent(show, {
     const isTba = !loading && seasonTotal === 0;
     const isActive = !isTba && (allSeasonsExpanded || seasonNumber === selectedSeasonNumber);
     const panelId = `seasonAccordionPanel${seasonNumber}`;
-    const episodeCountText = isTba ? "TBA" : `${seasonTotal || "?"} episode${seasonTotal === 1 ? "" : "s"}`;
     // Mirrors seasonBusy in renderSeasonPanelHtml: a season/show-scope bulk
     // watch action can take a while for a season this size, so this collapsed
     // row should say so instead of showing a stale watched count until the
@@ -1707,16 +1728,8 @@ export function renderShowModalContent(show, {
     const seasonSaving = hasSavingWatchActionForShow(showTitle, seasonNumber)
       || seasonEpisodes.some((episode) => savingEpisodeKeys.has(episode.key));
     const seasonUnwatching = seasonEpisodes.some((episode) => episode.watched && state.savingUnwatchIds.has(episode.watched.id));
-    const watchedText = seasonSyncing
-      ? "Syncing…"
-      : seasonSaving
-      ? "Saving…"
-      : seasonUnwatching
-        ? "Removing…"
-        : watchedInSeason
-          ? `${watchedInSeason} watched${totalWatches > watchedInSeason ? ` · ${totalWatches} plays` : ""}`
-          : "";
-    const mobileSeasonSummaryText = [episodeCountText, watchedText].filter(Boolean).join(" · ");
+    const status = seasonSyncing ? "Syncing…" : seasonSaving ? "Saving…" : seasonUnwatching ? "Removing…" : "";
+    const summary = seasonCardSummary(seasonTotal, watchedInSeason, totalWatches, status, isTba);
     // Row lines: "Season N", then the season's own name when it has one.
     const fullSeasonTitle = formatSeasonTitle(seasonNumber, season.name);
     const seasonHeading = seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
@@ -1726,7 +1739,7 @@ export function renderShowModalContent(show, {
     const card = `
       <article class="season-accordion ${isActive ? "is-open" : ""} ${(!isActive && (seasonSaving || seasonUnwatching || seasonSyncing)) ? "is-saving" : ""}" style="order:${index * 2}">
         <button class="season-accordion-trigger${rowPosterUrl ? " has-row-poster" : ""}" type="button" data-season-accordion="${seasonNumber}" aria-expanded="${isActive}" ${isTba ? "disabled" : `aria-controls="${panelId}"`}>${rewatchSeasonSlotHtml(seasonNumber, "season-banner")}
-          <span class="season-row-title">${rowPosterUrl ? `<img class="season-row-poster"${fitAttr} src="${escapeAttribute(rowPosterUrl)}" alt="" loading="lazy" decoding="async" data-err="hide" />` : ""}<span class="season-row-text"><strong>${escapeHtml(seasonHeading)}</strong>${seasonSubtitle ? `<span class="season-row-name">${escapeHtml(seasonSubtitle)}</span>` : ""}<span class="season-row-col season-row-episodes">${escapeHtml(episodeCountText)}</span><span class="season-row-col season-row-watched">${escapeHtml(watchedText)}</span><span class="season-row-col season-row-next">${escapeHtml(nextAiringText)}</span><span class="season-row-mobile-summary">${mobileSeasonSummaryText ? ` · ${escapeHtml(mobileSeasonSummaryText)}` : ""}</span></span></span>
+          <span class="season-row-title">${rowPosterUrl ? `<img class="season-row-poster"${fitAttr} src="${escapeAttribute(rowPosterUrl)}" alt="" loading="lazy" decoding="async" data-err="hide" />` : ""}<span class="season-row-text"><strong>${escapeHtml(seasonHeading)}</strong>${seasonSubtitle ? `<span class="season-row-name">${escapeHtml(seasonSubtitle)}</span>` : ""}<span class="season-row-col season-row-episodes">${escapeHtml(summary.episodes)}</span><span class="season-row-col season-row-watched">${escapeHtml(summary.watched)}</span><span class="season-row-col season-row-next">${escapeHtml(nextAiringText)}</span><span class="season-row-mobile-summary">${escapeHtml(summary.mobile)}</span>${rewatchSeasonSlotHtml(seasonNumber, "season-progress")}</span></span>
           <span class="season-accordion-meta">
             <svg class="season-accordion-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
@@ -2010,13 +2023,8 @@ function updateLiveShowSummaryDom(root, current, changedSeasonNumber) {
 
   const accordion = root.querySelector(`[data-season-accordion="${Number(changedSeasonNumber)}"]`)?.closest(".season-accordion");
   if (accordion) {
-    const episodesCell = accordion.querySelector(".season-row-episodes");
-    const watchedCell = accordion.querySelector(".season-row-watched");
     const nextCell = accordion.querySelector(".season-row-next");
-    if (episodesCell) episodesCell.textContent = `${summary.seasonTotal || "?"} episode${summary.seasonTotal === 1 ? "" : "s"}`;
-    if (watchedCell) watchedCell.textContent = summary.watchedInSeason
-      ? `${summary.watchedInSeason} watched${summary.totalWatches > summary.watchedInSeason ? ` · ${summary.totalWatches} plays` : ""}`
-      : "";
+    updateSeasonCardSummary(accordion, seasonCardSummary(summary.seasonTotal, summary.watchedInSeason, summary.totalWatches, "", !current.loading && summary.seasonTotal === 0));
     if (nextCell) nextCell.textContent = summary.nextAiringText || "";
   }
 
@@ -2123,10 +2131,10 @@ export function syncShowModalWatchActionControls() {
     const metadataTotal = Number(seasonMetadataByNumber.get(seasonNumber)?.episode_count || 0);
     const seasonTotal = seasonEpisodes.length || metadataTotal;
     const normalLabel = `${watchedInSeason} of ${seasonTotal || "?"} episodes watched${totalWatches > watchedInSeason ? ` · ${totalWatches} actual watches` : ""}`;
-    const collapsedLabel = watchedInSeason
-      ? `${watchedInSeason} watched${totalWatches > watchedInSeason ? ` · ${totalWatches} plays` : ""}`
-      : "";
-    const result = { seasonEpisodes, seasonUnwatched, seasonUnreleased, seasonBusy, seasonRemoving, seasonSyncing, normalLabel, collapsedLabel };
+    const cardTotal = seasonEpisodeTotal(seasonNumber, seasonEpisodes, seasonMetadataByNumber.get(seasonNumber) || {}, current.seasonDetailsByNumber);
+    const status = seasonSyncing ? "Syncing…" : seasonBusy ? "Saving…" : seasonRemoving ? "Removing…" : "";
+    const cardSummary = seasonCardSummary(cardTotal, watchedInSeason, totalWatches, status, !current.loading && cardTotal === 0);
+    const result = { seasonEpisodes, seasonUnwatched, seasonUnreleased, seasonBusy, seasonRemoving, seasonSyncing, normalLabel, cardSummary };
     seasonStateCache.set(seasonNumber, result);
     return result;
   };
@@ -2139,10 +2147,7 @@ export function syncShowModalWatchActionControls() {
     const season = seasonDisplayState(seasonNumber);
     const accordion = trigger.closest?.(".season-accordion");
     if (!accordion) return;
-    const watchedCell = accordion.querySelector?.(".season-row-watched");
-    if (watchedCell) {
-      watchedCell.textContent = season.seasonSyncing ? "Syncing…" : season.seasonBusy ? "Saving…" : season.seasonRemoving ? "Removing…" : season.collapsedLabel;
-    }
+    updateSeasonCardSummary(accordion, season.cardSummary);
     accordion.classList.toggle("is-saving", season.seasonBusy || season.seasonRemoving || season.seasonSyncing);
     if (season.seasonBusy || season.seasonRemoving || season.seasonSyncing) accordion.setAttribute("aria-busy", "true");
     else accordion.removeAttribute("aria-busy");
