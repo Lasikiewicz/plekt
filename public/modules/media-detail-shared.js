@@ -1,11 +1,11 @@
-import { state } from "./state.js?v=2.6.0.2.2";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.2.2";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.2.2";
-import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.6.0.2.2";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.6.0.2.2";
-import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.6.0.2.2";
-import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.6.0.2.2";
-import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.2.2";
+import { state } from "./state.js?v=2.6.0.3.0";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.3.0";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, movieSlug, movieHref, showName, formatTmdbDate, tvShowTmdbHref, movieTmdbHref, platformIconUrl, isDemoMode, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.3.0";
+import { tmdbImage, tmdbPoster, tmdbProfile } from "./images.js?v=2.6.0.3.0";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.6.0.3.0";
+import { movieById, movieBySlugOrId, nowPlayingHref } from "./media-routing.js?v=2.6.0.3.0";
+import { CAST_STEP, renderCastActor } from "./cast-disclosure.js?v=2.6.0.3.0";
+import { listConfiguredConnections, normalizeAppLinksList, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.3.0";
 
 export { movieById, movieBySlugOrId, nowPlayingHref };
 
@@ -1042,7 +1042,7 @@ export function tvdbSeriesUrl(tvdbId) {
   return `https://thetvdb.com/dereferrer/series/${encodeURIComponent(id)}`;
 }
 
-const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.6.0.2.2", TVDB: "/icons/tvdb.svg?v=2.6.0.2.2", IMDb: "/icons/imdb.svg?v=2.6.0.2.2" };
+const RATING_SOURCE_ICONS = { TMDB: "/icons/tmdb.svg?v=2.6.0.3.0", TVDB: "/icons/tvdb.svg?v=2.6.0.3.0", IMDb: "/icons/imdb.svg?v=2.6.0.3.0" };
 
 export function ratingPillHtml({ label, value = "View", href = "", title = "" } = {}) {
   if (!label || !href) return "";

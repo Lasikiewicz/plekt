@@ -1,10 +1,59 @@
 {
   "baseVersion": "2.6.0",
-  "build": 2,
-  "version": "2.6.0.2.0",
-  "updatedAt": "2026-12-18T20:24:24.549Z",
+  "build": 3,
+  "version": "2.6.0.3.0",
+  "updatedAt": "2026-12-19T09:49:04.919Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 3,
+      "version": "2.6.0.3.0",
+      "shortVersion": "2.6.0.3.0",
+      "date": "2026-12-19T09:49:04.919Z",
+      "commit": "055092b2a91525c716a7cd1b9b5e72bfc419bb03",
+      "message": "Fix - Improve library scrolling, season artwork and release changelogs",
+      "author": "Lasikiewicz",
+      "details": [
+        "Fix: Improve library scrolling, season artwork and release changelogs",
+        "Fix: Fetch the next batch of movies and TV shows earlier as the grid approaches the bottom.",
+        "Fix: Prioritize visible poster loads over background metadata.",
+        "Fix: Keep the open season in place when returning to a browser tab.",
+        "Fix: Show announced seasons as TBA and open the latest season with episodes by default.",
+        "Fix: Choose better-fitting season posters in the season list and Recently watched while preserving saved choices.",
+        "Fix: Show a short release overview above the complete changelog in the app and on the website."
+      ],
+      "sections": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          "Improve library scrolling, season artwork and release changelogs",
+          "Fetch the next batch of movies and TV shows earlier as the grid approaches the bottom.",
+          "Prioritize visible poster loads over background metadata.",
+          "Keep the open season in place when returning to a browser tab.",
+          "Show announced seasons as TBA and open the latest season with episodes by default.",
+          "Choose better-fitting season posters in the season list and Recently watched while preserving saved choices.",
+          "Show a short release overview above the complete changelog in the app and on the website."
+        ],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Improve library scrolling, season artwork and release changelogs",
+              "Fetch the next batch of movies and TV shows earlier as the grid approaches the bottom.",
+              "Prioritize visible poster loads over background metadata.",
+              "Keep the open season in place when returning to a browser tab.",
+              "Show announced seasons as TBA and open the latest season with episodes by default.",
+              "Choose better-fitting season posters in the season list and Recently watched while preserving saved choices.",
+              "Show a short release overview above the complete changelog in the app and on the website."
+            ]
+          }
+        ],
+        "tweaks": []
+      }
+    },
     {
       "build": 2,
       "version": "2.6.0.2.0",
@@ -154,5 +203,5 @@
       ]
     }
   ],
-  "shortVersion": "2.6.0.2.0"
+  "shortVersion": "2.6.0.3.0"
 }
