@@ -58,6 +58,11 @@ function accountMatchesUsername(account = {}, username = "") {
 const accountIdCache = new Map();
 const ACCOUNT_ID_TTL_MS = 10 * 60 * 1000;
 const ACCOUNT_ID_NEGATIVE_TTL_MS = 60 * 1000;
+// A transport or HTTP failure is not "not found", so it is never stored as a
+// negative account id. A short cooldown still stops a 5-second poller from
+// retrying /accounts on every failing tick.
+const ACCOUNT_ID_FAILURE_COOLDOWN_MS = 15 * 1000;
+const accountIdFailureUntil = new Map();
 // One warning per account until it resolves, so a retrying poller does not flood the log.
 const accountWarned = new Set();
 function warnAccountMappingOnce(key, message) {
@@ -66,8 +71,13 @@ function warnAccountMappingOnce(key, message) {
   console.warn(message);
 }
 
+function noteAccountLookupFailure(cacheKey) {
+  accountIdFailureUntil.set(cacheKey, Date.now() + ACCOUNT_ID_FAILURE_COOLDOWN_MS);
+}
+
 export function resetPlexAccountIdCacheForTests() {
   accountIdCache.clear();
+  accountIdFailureUntil.clear();
   accountWarned.clear();
 }
 
@@ -80,6 +90,8 @@ export async function resolvePlexAccountId(config = {}, { lane = "sync" } = {}) 
   const cacheKey = `${baseUrl}|${username}`;
   const cached = accountIdCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const failedUntil = Number(accountIdFailureUntil.get(cacheKey) || 0);
+  if (failedUntil > Date.now()) return null;
 
   const accountsUrl = new URL(`${baseUrl}/accounts`);
 
@@ -95,8 +107,9 @@ export async function resolvePlexAccountId(config = {}, { lane = "sync" } = {}) 
   }
 
   let accountId = null;
-  // Only a definite answer from /accounts is cached. A failed request is not
-  // "not found", so it is retried on the next call instead of being remembered.
+  // Only a definite answer from /accounts is cached as an id or a not-found.
+  // A failed request is not "not found", so account-scoped reads still abort.
+  // The short cooldown below only delays the next /accounts retry.
   let definite = false;
   try {
     const response = await fetchPlexWithRefresh(config, accountsUrl, { lane });
@@ -117,7 +130,11 @@ export async function resolvePlexAccountId(config = {}, { lane = "sync" } = {}) 
   } catch (error) {
     warnAccountMappingOnce(cacheKey, `Plex account mapping failed: ${error.message}`);
   }
-  if (!definite) return null;
+  if (!definite) {
+    noteAccountLookupFailure(cacheKey);
+    return null;
+  }
+  accountIdFailureUntil.delete(cacheKey);
   if (accountId != null) accountWarned.delete(cacheKey);
 
   accountIdCache.set(cacheKey, {

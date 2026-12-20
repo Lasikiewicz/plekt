@@ -243,20 +243,111 @@ function redirectRequestOptions(options, status, fromUrl, toUrl) {
 const NATIVE_FETCH = globalThis.fetch;
 let customDnsLookup = null;
 
-export function __setOutboundDnsLookupForTest(fn) {
-  customDnsLookup = typeof fn === "function" ? fn : null;
+// Short-TTL cache of validated DNS answers, plus one keep-alive pinned Agent
+// per host and address set. A fresh lookup and TCP/TLS handshake on every Plex
+// request was flooding recursive resolvers (Pi-hole + Unbound) with
+// *.plex.direct queries and dropping the notification WebSocket.
+const DNS_CACHE_TTL_MS = 45_000;
+const DNS_CACHE_MAX = 256;
+const PINNED_DISPATCHER_MAX = 128;
+const dnsCache = new Map();
+const dnsInflight = new Map();
+const pinnedDispatchers = new Map();
+let dnsCacheTtlMs = DNS_CACHE_TTL_MS;
+let pinnedDispatcherCreates = 0;
+
+function outboundHostKey(host) {
+  return String(host || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
 }
 
-async function resolveAndCheckOutboundHost(url, { label = "Outbound URL" } = {}) {
-  const host = String(url?.hostname || "").replace(/^\[|\]$/g, "");
-  if (!host || net.isIP(host) !== 0) return null;
+function addressList(addresses) {
+  return (Array.isArray(addresses) ? addresses : []).map((entry) => ({
+    address: entry.address,
+    family: entry.family || (net.isIPv6(entry.address) ? 6 : 4),
+  }));
+}
+
+function pinnedAddressKey(host, addresses) {
+  const parts = addressList(addresses).map((entry) => `${entry.address}/${entry.family}`).sort();
+  return `${outboundHostKey(host)}|${parts.join(",")}`;
+}
+
+function closePinnedDispatcher(dispatcher) {
+  if (!dispatcher) return;
+  const closer = typeof dispatcher.destroy === "function" ? dispatcher.destroy : dispatcher.close;
+  if (typeof closer === "function") void Promise.resolve(closer.call(dispatcher)).catch(() => {});
+}
+
+function evictOldest(map, max, onEvict) {
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    const value = map.get(oldest);
+    map.delete(oldest);
+    if (onEvict) onEvict(value, oldest);
+  }
+}
+
+function dropPinnedDispatchersForHost(host) {
+  const prefix = `${outboundHostKey(host)}|`;
+  for (const [key, entry] of [...pinnedDispatchers.entries()]) {
+    if (!key.startsWith(prefix)) continue;
+    pinnedDispatchers.delete(key);
+    closePinnedDispatcher(entry.dispatcher);
+  }
+}
+
+export function invalidateOutboundResolution(host) {
+  const key = outboundHostKey(host);
+  if (!key) return;
+  dnsCache.delete(key);
+  dnsInflight.delete(key);
+  dropPinnedDispatchersForHost(key);
+}
+
+function assertCachedAddressesAllowed(addresses, label) {
+  for (const entry of addressList(addresses)) {
+    if (entry.address && isBlockedMetadataHost(entry.address)) {
+      throw outboundPolicyError(`${label} resolves to a blocked metadata endpoint`, OUTBOUND_POLICY_CODES.METADATA);
+    }
+  }
+}
+
+export function __setOutboundDnsLookupForTest(fn) {
+  customDnsLookup = typeof fn === "function" ? fn : null;
+  __resetOutboundTransportForTest();
+}
+
+export function __resetOutboundTransportForTest() {
+  dnsCache.clear();
+  dnsInflight.clear();
+  for (const entry of pinnedDispatchers.values()) closePinnedDispatcher(entry.dispatcher);
+  pinnedDispatchers.clear();
+  dnsCacheTtlMs = DNS_CACHE_TTL_MS;
+  pinnedDispatcherCreates = 0;
+}
+
+export function __setOutboundDnsCacheTtlForTest(ms) {
+  const numeric = Number(ms);
+  dnsCacheTtlMs = Number.isFinite(numeric) && numeric >= 0 ? numeric : DNS_CACHE_TTL_MS;
+}
+
+export function __outboundTransportStatsForTest() {
+  return {
+    dnsCacheSize: dnsCache.size,
+    dispatcherCount: pinnedDispatchers.size,
+    dispatcherCreates: pinnedDispatcherCreates,
+  };
+}
+
+async function lookupAndValidateOutboundHost(host, label) {
   const lookupFn = customDnsLookup || ((hostname, opts) => dns.lookup(hostname, opts));
   let addresses;
   try {
     addresses = await lookupFn(host, { all: true, verbatim: true });
   } catch {
     // Allow unresolvable test hostnames (e.g. *.test with stubbed fetch) or
-    // real DNS failures to be handled by the underlying transport.
+    // real DNS failures to be handled by the underlying transport. Failures
+    // are never cached as a successful resolution.
     return null;
   }
   const list = Array.isArray(addresses) ? addresses : addresses ? [addresses] : [];
@@ -269,12 +360,51 @@ async function resolveAndCheckOutboundHost(url, { label = "Outbound URL" } = {})
   return list.filter((entry) => typeof entry === "object" && entry?.address);
 }
 
+async function resolveAndCheckOutboundHost(url, { label = "Outbound URL" } = {}) {
+  const host = String(url?.hostname || "").replace(/^\[|\]$/g, "");
+  if (!host || net.isIP(host) !== 0) return null;
+  const key = outboundHostKey(host);
+  const cached = dnsCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    dnsCache.delete(key);
+    dnsCache.set(key, cached);
+    try {
+      // Re-check cached answers so a blocked address can never be served as allowed.
+      assertCachedAddressesAllowed(cached.addresses, label);
+      return cached.addresses;
+    } catch (error) {
+      invalidateOutboundResolution(key);
+      throw error;
+    }
+  }
+  if (cached) {
+    dnsCache.delete(key);
+    dropPinnedDispatchersForHost(key);
+  }
+
+  if (dnsInflight.has(key)) return dnsInflight.get(key);
+
+  const pending = lookupAndValidateOutboundHost(host, label)
+    .then((addresses) => {
+      if (addresses?.length) {
+        dnsCache.set(key, { addresses, expiresAt: Date.now() + dnsCacheTtlMs });
+        evictOldest(dnsCache, DNS_CACHE_MAX, (_entry, evictedKey) => dropPinnedDispatchersForHost(evictedKey));
+      }
+      return addresses;
+    })
+    .finally(() => {
+      if (dnsInflight.get(key) === pending) dnsInflight.delete(key);
+    });
+  dnsInflight.set(key, pending);
+  return pending;
+}
+
 function createPinnedDispatcher(addresses) {
   if (!addresses?.length) return null;
   // Node's bundled fetch can use the legacy dispatcher handler interface.
   return new Dispatcher1Wrapper(new Agent({
-    keepAliveTimeout: 5000,
-    connections: 4,
+    keepAliveTimeout: 15_000,
+    connections: 8,
     connect: {
       lookup: (_hostname, options, callback) => {
         if (options?.all) return callback(null, addresses);
@@ -283,6 +413,24 @@ function createPinnedDispatcher(addresses) {
       },
     },
   }));
+}
+
+function getPinnedDispatcher(host, addresses) {
+  if (!addresses?.length) return null;
+  const key = pinnedAddressKey(host, addresses);
+  const existing = pinnedDispatchers.get(key);
+  if (existing) {
+    pinnedDispatchers.delete(key);
+    pinnedDispatchers.set(key, existing);
+    existing.lastUsed = Date.now();
+    return existing.dispatcher;
+  }
+  dropPinnedDispatchersForHost(host);
+  const dispatcher = createPinnedDispatcher(addresses);
+  pinnedDispatcherCreates += 1;
+  pinnedDispatchers.set(key, { dispatcher, lastUsed: Date.now() });
+  evictOldest(pinnedDispatchers, PINNED_DISPATCHER_MAX, (entry) => closePinnedDispatcher(entry?.dispatcher));
+  return dispatcher;
 }
 
 export const OUTBOUND_SOCKET_OPEN = WebSocket.OPEN;
@@ -300,17 +448,15 @@ export async function openOutboundWebSocket(value, protocols) {
   if (!addresses?.length && !net.isIP(httpUrl.hostname.replace(/^\[|\]$/g, ""))) {
     throw new Error("WebSocket host could not be resolved");
   }
-  const dispatcher = createPinnedDispatcher(addresses);
+  const dispatcher = getPinnedDispatcher(httpUrl.hostname, addresses);
   try {
     const socket = new WebSocket(socketUrl, { protocols, ...(dispatcher ? { dispatcher } : {}) });
-    if (dispatcher) {
-      const close = () => { void dispatcher.destroy().catch(() => {}); };
-      socket.addEventListener("close", close, { once: true });
-      socket.addEventListener("error", close, { once: true });
-    }
+    socket.addEventListener("error", () => {
+      invalidateOutboundResolution(httpUrl.hostname);
+    }, { once: true });
     return socket;
   } catch (error) {
-    if (dispatcher) void dispatcher.destroy().catch(() => {});
+    invalidateOutboundResolution(httpUrl.hostname);
     throw error;
   }
 }
@@ -329,7 +475,7 @@ async function fetchFollowingSafeRedirects(url, options) {
       label: redirects === 0 ? "Outbound URL" : "Outbound redirect URL",
     });
     const usePinned = Boolean(resolvedAddresses?.length && !currentOptions.dispatcher && globalThis.fetch === NATIVE_FETCH);
-    const pinnedDispatcher = usePinned ? createPinnedDispatcher(resolvedAddresses) : null;
+    const pinnedDispatcher = usePinned ? getPinnedDispatcher(currentUrl.hostname, resolvedAddresses) : null;
     let response;
     try {
       const requestOptions = pinnedDispatcher ? { ...currentOptions, dispatcher: pinnedDispatcher } : currentOptions;
@@ -339,8 +485,9 @@ async function fetchFollowingSafeRedirects(url, options) {
         throw new Error("The outbound request is no longer authorized.");
       }
       response = await fetch(currentUrl, requestOptions);
-    } finally {
-      if (pinnedDispatcher) pinnedDispatcher.close().catch(() => null);
+    } catch (error) {
+      if (safeNetworkFailure(error)) invalidateOutboundResolution(currentUrl.hostname);
+      throw error;
     }
     if (![301, 302, 303, 307, 308].includes(response.status)) return response;
 
@@ -469,6 +616,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
       throw cancelled;
     }
     const networkFailure = safeNetworkFailure(error);
+    if (networkFailure) invalidateOutboundResolution(safeUrl.hostname);
     const safeError = new Error(networkFailure
       ? `Upstream request failed (${networkFailure.label})`
       : "Upstream request failed");

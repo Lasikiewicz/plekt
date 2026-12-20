@@ -1,9 +1,9 @@
 // Dashboard card for a burst of watches dated only the day they were imported (a Silo or tracker import with
 // no real dates). Offers to re-date the whole burst at once. Talks to GET /api/dashboard/import-date-bursts and
 // POST .../redate (server/src/utils/importDateBursts.js). Plekt-only: nothing is sent to media apps or trackers.
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.2";
-import { state } from "./state.js?v=2.6.0.4.2";
-import { escapeHtml, escapeAttribute, isDemoMode, storageGet, storageSet } from "./utils.js?v=2.6.0.4.2";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.3";
+import { state } from "./state.js?v=2.6.0.4.3";
+import { escapeHtml, escapeAttribute, isDemoMode, storageGet, storageSet } from "./utils.js?v=2.6.0.4.3";
 
 const SOURCE_LABELS = { silo_import: "Silo", simkl_import: "Simkl", trakt_import: "Trakt", tautulli_import: "Tautulli", netflix_import: "Netflix", plex_import: "Plex", emby_import: "Emby", jellyfin_import: "Jellyfin" };
 const NOT_NOW_KEY = "plekt:date-burst-not-now";
@@ -100,7 +100,7 @@ async function redate(button) {
     if (!response.ok) throw new Error(body.error || "Could not re-date these watches");
     resultText = `Updated ${body.updated} ${body.updated === 1 ? "watch" : "watches"}.${body.skipped ? ` ${body.skipped} had no known date and were left as they are.` : ""}`;
     // The dashboard feed changed (rows left or re-dated); fetch it again.
-    import("./dashboard.js?v=2.6.0.4.2").then((module) => module.refreshDashboardHistoryFromLive?.()).catch(() => {});
+    import("./dashboard.js?v=2.6.0.4.3").then((module) => module.refreshDashboardHistoryFromLive?.()).catch(() => {});
   } catch (error) {
     resultText = error.message;
   } finally {

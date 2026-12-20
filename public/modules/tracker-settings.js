@@ -1,6 +1,6 @@
-import { state } from "./state.js?v=2.6.0.4.2";
-import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.6.0.4.2";
-import { initTrackerFullSync, renderTrackerFullSync } from "./tracker-full-sync.js?v=2.6.0.4.2";
+import { state } from "./state.js?v=2.6.0.4.3";
+import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.6.0.4.3";
+import { initTrackerFullSync, renderTrackerFullSync } from "./tracker-full-sync.js?v=2.6.0.4.3";
 
 let getHeaders = () => ({ "Content-Type": "application/json" });
 let bound = false;

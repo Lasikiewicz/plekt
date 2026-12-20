@@ -1,5 +1,6 @@
 import { loadLiveTrackingCache as loadLiveTrackingCacheFromDb } from "./liveTrackingCache.js";
 import { fetchWithTimeout } from "./outbound.js";
+import { shouldLogRepeated } from "./logVerbose.js";
 import { jellyfinAuthHeaders, jellyfinCredential } from "./jellyfinAuth.js";
 import { fetchPlexWithRefresh } from "./plexFetch.js";
 import { resolvePlexAccountId } from "./plexClient.js";
@@ -683,8 +684,12 @@ async function fetchPlexSessionsForConnection(config, plexConn, { allUsers = fal
 
     return { sessions: await filterMonitoredSessions("plex", config, sessions, plexConn), ok: true };
   } catch (error) {
-    console.error("Plex live session fetch failed", { url: String(url), error: error?.message || String(error) });
-    return { sessions: [], ok: false, error: error?.message || String(error) };
+    const message = error?.message || String(error);
+    const logKey = `plex-live-session-fetch|${String(url)}|${message}`;
+    if (shouldLogRepeated(logKey)) {
+      console.error("Plex live session fetch failed", { url: String(url), error: message });
+    }
+    return { sessions: [], ok: false, error: message };
   }
 }
 

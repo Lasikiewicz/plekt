@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.2";
-import { state, SessionCache } from "./state.js?v=2.6.0.4.2";
-import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.2";
-import { hydratePosters, bindPosterImageErrorHandler, tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.6.0.4.2";
-import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.6.0.4.2";
-import { syncDashboardCompactControls } from "./dashboard-modern.js?v=2.6.0.4.2";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.3";
+import { state, SessionCache } from "./state.js?v=2.6.0.4.3";
+import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.3";
+import { hydratePosters, bindPosterImageErrorHandler, tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.6.0.4.3";
+import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.6.0.4.3";
+import { syncDashboardCompactControls } from "./dashboard-modern.js?v=2.6.0.4.3";
 
 let callbacks = {};
 export function initExplorerSearch(injected) {

@@ -172,7 +172,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `liveSessionViewers.js`: CONNECTION_EVENT_WINDOW_MS, NOW_PLAYING_VIEWER_WINDOW_MS, isPluginFeedRequest, isRecentNowPlayingViewer, noteConnectionEventArrival and 6 more
 - `liveSessions.js`: LIVE_SESSION_COMPLETION_MAX_AGE_MS, LIVE_SESSION_PLAYBACK_STATES, NOW_PLAYING_TERMINAL_GRACE_MS, buildCacheRow, canInferLiveSessionCompletion and 16 more
 - `liveTrackingCache.js`: deleteLiveTrackingCacheRows, loadLiveTrackingCache, markLiveTrackingComplete, purgeCompletedLiveTrackingCache, upsertLiveTrackingCache
-- `logVerbose.js`: isVerboseLogging, setVerboseLogging, traceLog
+- `logVerbose.js`: isVerboseLogging, resetRepeatedLogsForTests, setVerboseLogging, shouldLogRepeated, traceLog
 - `loopStore.js`: createLoopStore, pruneExpiredLoopKeys
 - `manualWatchReview.js`: RESOLVED_BY_LOCAL_STATE, countPendingManualWatchReviewItems, countPendingManualWatchReviews, dismissPendingManualWatchReviewsForMedia, enqueueEpisodeOrderConflict and 18 more
 - `mediaAppLinks.js`: __resetAppLinkProviderDown, activeMediaConnections, clearSeerrMediaStatusCache, fetchConfiguredAppAvailability, fetchConfiguredAppLinks and 6 more
@@ -192,7 +192,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `omdbGateway.js`: getOmdbRating
 - `onboardingImportCoordinator.js`: cancelServerImport, cancelTrackerImport, pauseTrackerImportForRestore, reconcileTrackerUntilSettled, resumeInterruptedTrackerImports and 4 more
 - `onboardingStore.js`: CURRENT_ONBOARDING_VERSION, DEFAULT_TRACKER_IMPORT, claimAccount, completeOnboarding, detectAndMarkPristineInstall and 7 more
-- `outbound.js`: OUTBOUND_SOCKET_OPEN, __setOutboundDnsLookupForTest, assertSafeOutboundUrl, boundedFetchTimeoutMs, configureOutboundGovernor and 7 more
+- `outbound.js`: OUTBOUND_SOCKET_OPEN, __outboundTransportStatsForTest, __resetOutboundTransportForTest, __setOutboundDnsCacheTtlForTest, __setOutboundDnsLookupForTest and 11 more
 - `outboundGovernor.js`: acquireOutboundSlot, configureOutboundGovernor, noteOutboundResponse, noteOutboundRetry, outboundGovernorProfile and 2 more
 - `outboundStateLease.js`: runWithOutboundStateLease
 - `parsers.js`: buildPlexMediaFromMetadata, decodeHtmlEntities, isPlexLocalOnly, normalizeProviderIds, parseCustomWebhook and 6 more

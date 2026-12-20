@@ -4,11 +4,12 @@ import { makeTempDataDir } from "./helpers.js";
 
 // Step 3 of the 10 November 2026 audit: a failed /accounts request was cached as
 // "no account" for 60 seconds, and the Home user's read then went out without
-// accountID, so Plex answered for the token owner. Now a failed lookup is not
-// cached and aborts the account-scoped read; a definite not-found is cached.
+// accountID, so Plex answered for the token owner. A failed lookup is still not
+// stored as a negative id. A short cooldown now delays the next retry so a
+// failing poller cannot hammer /accounts every few seconds.
 
 makeTempDataDir("plekt-plex-account-lookup-");
-const { fetchPlexMetadataItem } = await import("../server/src/utils/plexClient.js");
+const { fetchPlexMetadataItem, resetPlexAccountIdCacheForTests } = await import("../server/src/utils/plexClient.js");
 
 let accountsMode = "fail"; // "fail" | "found" | "missing"
 let requests = [];
@@ -29,6 +30,7 @@ const accountsRequests = () => requests.filter((url) => url.pathname === "/accou
 test.after(() => { globalThis.fetch = realFetch; });
 
 test("a failed account lookup aborts the Home user's read instead of answering for the token owner", async () => {
+  resetPlexAccountIdCacheForTests();
   requests = [];
   accountsMode = "fail";
   const config = { baseUrl: "https://plex.example.test", token: "test-token", username: "alice" };
@@ -37,18 +39,28 @@ test("a failed account lookup aborts the Home user's read instead of answering f
   assert.equal(metadataRequests().length, 0, "no account-scoped request may be sent without a resolved id");
 });
 
-test("a failed lookup is not cached: the next call resolves the Home user", async () => {
+test("a failed lookup cools down briefly, then the next call can resolve the Home user", async () => {
+  resetPlexAccountIdCacheForTests();
   requests = [];
-  accountsMode = "found";
+  accountsMode = "fail";
   const config = { baseUrl: "https://plex.example.test", token: "test-token", username: "alice" };
 
+  await assert.rejects(fetchPlexMetadataItem(config, "1"), { code: "PLEX_ACCOUNT_UNRESOLVED" });
+  accountsMode = "found";
+  await assert.rejects(fetchPlexMetadataItem(config, "1"), { code: "PLEX_ACCOUNT_UNRESOLVED" });
+  assert.equal(accountsRequests().length, 1, "the cooldown must skip an immediate /accounts retry");
+  assert.equal(metadataRequests().length, 0, "a cooled-down failure still must not send an unscoped read");
+
+  resetPlexAccountIdCacheForTests();
+  requests = [];
   const item = await fetchPlexMetadataItem(config, "1");
   assert.equal(item?.ratingKey, "1");
-  assert.equal(accountsRequests().length, 1, "the earlier failure must not have been remembered");
+  assert.equal(accountsRequests().length, 1, "after the cooldown the lookup must run again");
   assert.equal(metadataRequests()[0].searchParams.get("accountID"), "7");
 });
 
 test("a definite not-found is cached, so a missing username does not hammer /accounts", async () => {
+  resetPlexAccountIdCacheForTests();
   requests = [];
   accountsMode = "missing";
   const config = { baseUrl: "https://plex.example.test", token: "test-token", username: "carol" };

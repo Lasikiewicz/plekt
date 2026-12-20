@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   assertSafeOutboundUrl,
   __setOutboundDnsLookupForTest,
+  __resetOutboundTransportForTest,
   boundedFetchTimeoutMs,
   createUpstreamTimeoutError,
   fetchWithTimeout,
@@ -22,9 +23,10 @@ test("upstream timeouts map to HTTP 504 errors", () => {
   assert.match(error.message, /2500ms/);
 });
 
-test("native outbound transport reaches the DNS-pinned address", async (t) => {
+test("native outbound transport reaches the DNS-pinned address", { concurrency: 1 }, async (t) => {
   const server = http.createServer((_req, res) => res.end("pinned"));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => __resetOutboundTransportForTest());
   t.after(() => new Promise((resolve) => server.close(resolve)));
   __setOutboundDnsLookupForTest(async () => [{ address: "127.0.0.1", family: 4 }]);
   t.after(() => __setOutboundDnsLookupForTest(null));

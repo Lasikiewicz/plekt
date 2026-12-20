@@ -168,7 +168,9 @@ defaults:
 - **token** - an X-Plex-Token
 - **username** - which Plex account's watch state to track and write. `admin` or
   `owner` maps to account ID 1; any other name is resolved against `/accounts` and
-  memoized (`resolvePlexAccountId` in `plexClient.js`, 10-min TTL, 1-min negative TTL)
+  memoized (`resolvePlexAccountId` in `plexClient.js`, 10-min TTL, 1-min negative TTL).
+  A failed `/accounts` request is not stored as not-found; it only starts a
+  15-second cooldown so a retrying poller does not hammer Plex.
 
 `validateConfig` requires all three when Plex is enabled in manual mode. Only one mode is
 active: completing account setup removes the stored manual token, while saving manual
@@ -303,8 +305,11 @@ item's existing played flag leaves the resume position intact. For an already-wa
 item, a library notification can record a rewatch only with playback evidence and a
 newer Plex view timestamp. The manual-watch date setting applies to new watched marks.
 Config reloads invalidate pending connection attempts, so a settings restart cannot
-open a second socket. Briefly successful connections retain reconnect backoff; it
-resets after a connection has remained open for at least 30 seconds.
+open a second socket. The pool restarts a socket only when the Plex endpoint or
+credentials actually change; an equivalent URL rewrite from failover does not.
+Repeated identical socket error and close log lines are rate-limited during a
+transient DNS or connection blip. Briefly successful connections retain reconnect
+backoff; it resets after a connection has remained open for at least 30 seconds.
 
 Reverse proxies in front of Plex (Cloudflare, nginx, Traefik, etc.) commonly drop an idle
 WebSocket after a timeout without ever sending a close frame, leaving a "zombie"

@@ -1,14 +1,14 @@
 {
-  "version": "2.6.0.4.2",
-  "build": 2,
+  "version": "2.6.0.4.3",
+  "build": 3,
   "resetCommit": "cd68742b3eaa436ae541fa0c996d439e12084866",
-  "updatedAt": "2026-12-20T18:14:43.482Z",
+  "updatedAt": "2026-12-20T20:17:32.364Z",
   "entries": [
     {
-      "build": 2,
-      "date": "2026-12-20T18:14:43.482Z",
-      "commit": "9bfc915ac550a98b5c9c6ec1b8202406e5dfe714",
-      "message": "Fix - Keep review counts, poster actions, and startup loading in step",
+      "build": 3,
+      "date": "2026-12-20T20:17:32.364Z",
+      "commit": "72217fe2e97c018282f93827bc06c7866a5ba9ad",
+      "message": "This update includes keep review counts, poster actions, and startup loading in step and reuse outbound DNS lookups and Plex connections.",
       "author": "Lasikiewicz",
       "details": [
         "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
@@ -20,7 +20,15 @@
         "Clean up completed playback sessions without loading every session into memory.",
         "Load playlist tools when opened and Changelog controls when visiting that panel.",
         "Ignore outdated playlist dialog requests after navigation or an account change.",
-        "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+        "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page.",
+        "Repeated Plex and other outbound requests reuse a short-lived DNS answer and keep-alive connection instead of looking up and reconnecting every time",
+        "Cloud-metadata and other blocked outbound targets stay refused after a cached lookup",
+        "A failed Plex /accounts lookup waits briefly before retrying, and still does not treat the failure as a missing user",
+        "The Plex notification socket stays connected when failover only rewrites the same URL, and repeated identical connection-error log lines are rate-limited"
+      ],
+      "messageFragments": [
+        "Fix - Keep review counts, poster actions, and startup loading in step",
+        "Fix - Reuse outbound DNS lookups and Plex connections"
       ]
     }
   ]

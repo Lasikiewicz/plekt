@@ -26,3 +26,26 @@ export function traceLog(...args) {
   if (!verbose) return;
   console.log(...args);
 }
+
+const repeatedLogAt = new Map();
+const REPEATED_LOG_INTERVAL_MS = 60_000;
+const REPEATED_LOG_MAX = 256;
+
+// Returns true when this key should be logged now. Identical connection-error
+// lines during a DNS blip would otherwise print on every 5-second retry.
+export function shouldLogRepeated(key, { intervalMs = REPEATED_LOG_INTERVAL_MS, now = Date.now() } = {}) {
+  const token = String(key || "");
+  if (!token) return true;
+  const previous = Number(repeatedLogAt.get(token) || 0);
+  if (previous && now - previous < intervalMs) return false;
+  repeatedLogAt.delete(token);
+  repeatedLogAt.set(token, now);
+  while (repeatedLogAt.size > REPEATED_LOG_MAX) {
+    repeatedLogAt.delete(repeatedLogAt.keys().next().value);
+  }
+  return true;
+}
+
+export function resetRepeatedLogsForTests() {
+  repeatedLogAt.clear();
+}

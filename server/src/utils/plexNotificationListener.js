@@ -1,5 +1,6 @@
 import { WebSocket } from "undici";
-import { assertSafeOutboundUrl } from "./outbound.js";
+import { assertSafeOutboundUrl, sameServerUrl } from "./outbound.js";
+import { shouldLogRepeated } from "./logVerbose.js";
 import { extractPlexPlayingNotifications } from "./plexWsSessions.js";
 
 // Plex Media Server pushes real-time notifications over a WebSocket at
@@ -410,7 +411,9 @@ function activityKeyAllowed() {
     };
     ws.onerror = (event) => {
       if (socket !== ws) return;
-      logger(`Plex notifications${tag}: socket error: ${event?.error?.message || event?.message || "unknown"}`);
+      const detail = event?.error?.message || event?.message || "unknown";
+      const line = `Plex notifications${tag}: socket error: ${detail}`;
+      if (shouldLogRepeated(line)) logger(line);
     };
     ws.onclose = () => {
       if (socket !== ws) return;
@@ -420,7 +423,8 @@ function activityKeyAllowed() {
         try { onDisconnect(activeConfig); } catch { /* ignore */ }
       }
       if (!stopped) {
-        logger(`Plex notifications${tag}: socket closed, scheduling reconnect`);
+        const line = `Plex notifications${tag}: socket closed, scheduling reconnect`;
+        if (shouldLogRepeated(line)) logger(line);
         scheduleReconnect();
       }
     };
@@ -483,13 +487,34 @@ function poolConnectionKey(cfg = {}) {
   return String(cfg.key || cfg.connectionId || cfg.serverId || cfg.baseUrl || "").trim();
 }
 
+function poolConnectionUrl(cfg = {}) {
+  const raw = String(cfg.baseUrl || "").trim();
+  try {
+    return new URL(raw).href.replace(/\/+$/, "");
+  } catch {
+    return raw.replace(/\/+$/, "");
+  }
+}
+
 function poolConnectionSignature(cfg = {}) {
   return [
-    String(cfg.baseUrl || "").replace(/\/+$/, ""),
+    poolConnectionUrl(cfg),
     String(cfg.token || ""),
     String(cfg.clientIdentifier || ""),
     Boolean(cfg.disabled) ? "1" : "0",
   ].join("|");
+}
+
+function poolConnectionTargetChanged(previous = {}, next = {}) {
+  if (poolConnectionSignature(previous) === poolConnectionSignature(next)) return false;
+  // Failover can rewrite URL formatting or persist the same origin again.
+  // Restart the socket only when the actual endpoint or credentials change.
+  return !(
+    sameServerUrl(previous.baseUrl, next.baseUrl)
+    && String(previous.token || "") === String(next.token || "")
+    && String(previous.clientIdentifier || "") === String(next.clientIdentifier || "")
+    && Boolean(previous.disabled) === Boolean(next.disabled)
+  );
 }
 
 export function createPlexNotificationListenerPool({
@@ -595,7 +620,7 @@ export function createPlexNotificationListenerPool({
           listener.start();
           continue;
         }
-        const changed = existing.signature !== signature;
+        const changed = poolConnectionTargetChanged(existing.config, cfg);
         existing.config = cfg;
         existing.signature = signature;
         if (changed || forceRestart) {

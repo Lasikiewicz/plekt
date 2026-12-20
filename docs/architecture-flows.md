@@ -38,6 +38,9 @@ browser ──/changelog.json▶ Express ──▶ bundled changelog.json
    transfers use 60s). The helper validates initial and redirected URLs, blocks
    cloud-metadata targets, removes credentials from cross-origin redirects, and
    refuses cross-origin redirects that would retain a request body (including OAuth secrets).
+   Validated DNS answers are cached for about 45 seconds and reused with a
+   keep-alive pinned dispatcher for that host and address set; a connection
+   failure or TTL expiry drops the cache entry and re-checks the resolved IPs.
    The build check (`scripts/build-check.js`) fails on any bare `fetch(` outside
    that shared boundary.
    Plex HTTP requests send `X-Plex-Token` as a header rather than a query
