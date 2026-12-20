@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.6.0.4.1";
-import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.4.1";
+import { state } from "./state.js?v=2.6.0.4.2";
+import { escapeAttribute, escapeHtml, slug, registerConfirmDialog, releaseConfirmDialog, trapDialogKey } from "./utils.js?v=2.6.0.4.2";
 
 function identityValues(item = {}, kind = "tmdb") {
   const capitalized = `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;

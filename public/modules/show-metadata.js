@@ -1,9 +1,9 @@
-import { state } from "./state.js?v=2.6.0.4.1";
-import { slug, showTitleFrom, showEpisodeKey, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.6.0.4.1";
-import { isWatchedHistoryAction } from "./sync.js?v=2.6.0.4.1";
-import { seasonsFromShowRecord } from "./explorer.js?v=2.6.0.4.1";
-import { fetchTmdbSeasonDetails } from "./tmdb.js?v=2.6.0.4.1";
-import { showSeasonLookupId } from "./show-seasons.js?v=2.6.0.4.1";
+import { state } from "./state.js?v=2.6.0.4.2";
+import { slug, showTitleFrom, showEpisodeKey, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.6.0.4.2";
+import { isWatchedHistoryAction } from "./sync.js?v=2.6.0.4.2";
+import { seasonsFromShowRecord } from "./explorer.js?v=2.6.0.4.2";
+import { fetchTmdbSeasonDetails } from "./tmdb.js?v=2.6.0.4.2";
+import { showSeasonLookupId } from "./show-seasons.js?v=2.6.0.4.2";
 
 const _seasonDetailsInflight = new Set();
 const activeSeasonHydrations = new WeakMap();
