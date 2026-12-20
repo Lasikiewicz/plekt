@@ -8,8 +8,9 @@ import vm from "node:vm";
 const source = fs.readFileSync(new URL("../public/modules/media-detail-show.js", import.meta.url), "utf8");
 const start = source.indexOf("export function renderShowModalContent(");
 const end = source.indexOf("  const regularEpisodeRows =", start);
-const countStart = source.indexOf("function seasonEpisodeTotal(");
-const countEnd = source.indexOf("function showSeasonSummary(", countStart);
+const seasons = fs.readFileSync(new URL("../public/modules/show-seasons.js", import.meta.url), "utf8");
+const countStart = seasons.indexOf("function seasonEpisodeTotal(");
+const countEnd = seasons.indexOf("export function showSeasonSummary(", countStart);
 const contextAssignment = source.match(/  state\.activeShowRenderContext = \{ show, activeSeasonNum, selectLatestSeason,[^\n]+/)[0];
 function renderer() {
   const state = { savingUnwatchIds: new Set() };
@@ -25,7 +26,7 @@ function renderer() {
     // No scrolling is available in this stage: any accidental request must fail.
     scrollSeasonAccordionIntoView: () => { throw new Error("unexpected scroll"); },
   });
-  vm.runInContext(source.slice(countStart, countEnd), context);
+  vm.runInContext(seasons.slice(countStart, countEnd).replaceAll("export function", "function"), context);
   const render = vm.runInContext(`(${source.slice(start, end).replace("export function", "function")}\n${contextAssignment}\nreturn selectedSeason; })`, context);
   return { state, render, navigate: () => { token += 1; } };
 }

@@ -1,23 +1,23 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import nodePath from "node:path";
-import { requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
+import { requireAdmin } from "../utils/auth.js";
 import { createPerUserState } from "../utils/perUserState.js";
-import { readFormData, readJson } from "../utils/requestBody.js";
+import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
-import { fetchWithTimeout, assertSafeOutboundUrl } from "../utils/outbound.js";
+import { fetchWithTimeout } from "../utils/outbound.js";
 import { AUTH, verifyWebhookToken } from "../appConfig.js";
-import { db, parseJson, toCompressedJson, toJson, writeAuditLog } from "../db.js";
+import { db, parseJson, toCompressedJson } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
-import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "../utils/activeSessions.js";
+import { listActiveSessions } from "../utils/activeSessions.js";
 import { hydrateCachedSession, loadLiveTrackingCache } from "../utils/liveSessions.js";
 import { runForceSync } from "../utils/forceSyncRun.js";
 import { runScheduledSync } from "../scheduled.js";
-import { appendSyncHistory, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, saveUpNextShowOverride, validateConfig, getSyncHistory, loadRuntimeState, setRuntimeState, appendRuntimeLog } from "../utils/configStore.js";
-import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes } from "../utils/plexClient.js";
+import { loadMediaConfig, saveUpNextShowOverride } from "../utils/configStore.js";
+import { findPlexItem } from "../utils/plexClient.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
-import { markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes } from "../utils/embyClient.js";
-import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, findJellyfinItems, fetchJellyfinSeriesEpisodes } from "../utils/jellyfinClient.js";
+import { findEmbyItems } from "../utils/embyClient.js";
+import { findJellyfinItems } from "../utils/jellyfinClient.js";
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
 import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
 import { getTargetsForSource, shouldSyncResumeProgress, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
@@ -46,59 +46,15 @@ import { createRecommendationExclusion, filterExcludedRecommendations } from "..
 import { getPersonCreditWatchRows } from "../utils/personCreditWatchRows.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR, PUBLIC_DIR } from "../paths.js";
 import {
-  countPlaybackProgressRows,
-  countWatchedPlaystateRows,
-  deletePlaybackProgress,
-  deleteWatchRecord,
-  deleteWatchRecordById,
-  updateWatchRecord,
-  mergeShows,
-  getWatchRecordById,
   getWatchRecordByIdLight,
   getWatchRecordByMediaKey,
-  getHistoryCacheVersion,
-  getWatchStats,
-  invalidateHistoryDerivedCaches,
-  insertWatchRecord,
-  listLibraryItemsForRefresh,
-  relatedPosterRows,
-  setWatchPosterUrls,
-  setWatchBackdropUrl,
-  listPlaybackProgressRowsForReplay,
-  listWatchedPlaystateRowsForReplay,
-  mediaToPlaybackProgressRecord,
-  mediaToWatchRecord,
   mediaKeyFor,
-  progressRowToMedia,
-  querySyncJobs,
   queryMovies,
   queryShows,
-  queryWatchHistory,
-  queryWatchHistoryPreview,
   requireDb,
   updateWatchPosterUrl,
-  updatePlaybackProgressTelemetry,
-  updateWatchTelemetry,
-  upsertPlaybackProgress,
-  upsertPlaystateForMedia,
-  normalizeWatchRecordForInsert,
-  watchRowToMedia,
   getCachedMovies,
   getCachedShows,
-  getCachedHistory,
-  findExistingWatch,
-  findWatchedByAnyMediaKey,
-  getPlaystateForMedia,
-  countMissingPosterTraktRows,
-  listMissingPosterTraktRows,
-  stampWatchPoster,
-  setWatchMediaType,
-  loadWatchKeyGroupsForDedup,
-  deleteWatchRecordsByIds,
-  deleteMovieByWatchId,
-  deletePosterCacheByMediaKey,
-  backfillUnknownShowTitles,
-  clearWatchArtworkUrls,
   seriesIdsForShowTitle,
 } from "../utils/dataRepo.js";
 

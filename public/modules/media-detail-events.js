@@ -1,9 +1,9 @@
-import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.6.0.3.1";
-import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.6.0.3.1";
-import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.6.0.3.1";
-import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.6.0.3.1";
-import { movieBySlugOrId } from "./media-routing.js?v=2.6.0.3.1";
-import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.6.0.3.1";
+import { HIDE_EPISODE_SPOILERS_KEY, state } from "./state.js?v=2.6.0.4.1";
+import { escapeAttribute, safeCssBackgroundUrl, formatDate, showTitleFrom, showName, slug, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, tvShowTmdbHref, tvShowTvdbHref, normalizePlatformSource, storageSet } from "./utils.js?v=2.6.0.4.1";
+import { isCachedStorageImageUrl, proxiedArtworkUrl, rememberPosterLookup } from "./images.js?v=2.6.0.4.1";
+import { triggerRetrySync, loadSyncJobs, loadSyncHistory, showAvailIssuePopup, isWatchedHistoryAction } from "./sync.js?v=2.6.0.4.1";
+import { movieBySlugOrId } from "./media-routing.js?v=2.6.0.4.1";
+import { ifLoaded, lazyExport, loadRouteModules, loadedRouteModule } from "./route-modules.js?v=2.6.0.4.1";
 
 // This module wires document-wide handlers that the dashboard and library
 // pages use too, so it loads with the shell. Its route modules are therefore
@@ -850,9 +850,8 @@ async function refreshMediaAfterForceSync(payload, body) {
 
 // Click delegation for the media-detail modal / immersive views: cast,
 // trailers, poster/date/match editing, watch actions, and card navigation.
-// Extracted verbatim from app-events.js's attachEvents() (was a single
-// ~520-line addEventListener callback) to keep app-events.js under the
-// module size limit; behavior is unchanged.
+// The first poster action can arrive before the document listener exists.
+export let handleMediaDetailClick;
 export function attachMediaDetailEvents() {
   document.addEventListener("change", (event) => {
     const includeSpecialsToggle = event.target.closest("[data-watch-date-include-specials]");
@@ -881,7 +880,7 @@ export function attachMediaDetailEvents() {
     }
   });
 
-  document.addEventListener("click", async (event) => {
+  handleMediaDetailClick = async (event) => {
     // The poster overflow button (poster-menu.js) sits inside card anchors
     // like [data-history-id]/.movie-card so it can be positioned over the
     // poster. Bail out before the card-navigation logic below fires, or
@@ -1808,5 +1807,6 @@ export function attachMediaDetailEvents() {
       }
       return;
     }
-  });
+  };
+  document.addEventListener("click", handleMediaDetailClick);
 }

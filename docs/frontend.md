@@ -1,7 +1,8 @@
 # Frontend Architecture
 
 The UI is a plain ES-module SPA served straight from `public/` - no framework, no
-bundler, no TypeScript, no build step. This doc covers structure, routing, state, and
+bundler, and no TypeScript. Styles live in numbered `styles/*.css` sources and are
+assembled into `public/styles.css` with `npm run styles:build`. This doc covers structure, routing, state, and
 the module rules. Feature-specific behavior lives in the per-feature docs
 ([dashboard.md](dashboard.md), [movies.md](movies.md), [tv-shows.md](tv-shows.md),
 [media-detail.md](media-detail.md), [history-search.md](history-search.md),
@@ -68,8 +69,8 @@ list, not from a background of its own.
 
 - **`public/index.html`** - the single shell: nav tabs, one `view-panel` section per
   view (`data-view-panel="dashboard|history|stats|explorer|upcoming|discover|personal-media|settings|search"`),
-  every modal/dialog, and `modulepreload` links for each module. All element IDs the JS
-  uses are defined here and bound once by `bindElements()` in `app.js`.
+  shared dialogs and core module preloads. `app-elements.js` binds the shell once.
+  The Changelog panel creates and binds its controls on first use.
 - **`public/app.js`** - orchestrator only (hard rule: stays under 3,000 lines):
   startup, theme, backend warm-up ping, element binding, routing, auth wiring, and the
   callback objects passed to each module's `init*(callbacks)` function. Modules never
@@ -82,7 +83,11 @@ list, not from a background of its own.
 - **`public/modules/settings-ui.js`** - reusable settings card-grid, picker, and edit
   dialog primitives. `settings-services.js` owns media-server/metadata behavior, while
   `tools-backups.js` consumes the same primitives for remote destinations.
-- **`public/styles.css`** - all styling, including the ≤ 760px mobile rules. Any
+- **`styles/*.css`** - edit the numbered sources and run `npm run styles:build`. Commit
+  the regenerated `public/styles.css` alongside the source. The three-digit prefixes set
+  cascade order. Keep late overrides in position even when they share an earlier feature.
+  The packaged app serves the assembled file followed by `public/tracker-full-sync.css`,
+  which also styles Sync Activity confirmations. The main file includes the ≤ 760px mobile rules. Any
   layout/appearance change must be verified on mobile. The sidebar search fits
   its sidebar at tablet widths, and page controls wrap within
   the page header. The compact desktop shell zoom applies only when the primary
@@ -92,7 +97,7 @@ list, not from a background of its own.
 
 `app.js` statically imports only the core graph needed for the first paint: auth,
 state, utils, images, logs, settings shell, sync,
-live updates, the small appearance, status-indicator, supervisor-switch, media-routing, and cast-disclosure
+live updates, the small appearance, status-indicator, supervisor-switch, media-routing, and page-topbar
 helpers, and `route-modules.js`. Dashboard, Up Next, backup tools, the metadata helper,
 shared detail renderer, and the full status pages are registered route modules, so
 their graphs load only when the relevant route or action needs them. The `modulepreload`
@@ -132,6 +137,15 @@ loaded on demand with native `import()`:
   group for movie, show, and person pages). `handleRouting()` and `applyActiveView()` render
   the core parts immediately and replay once the route's modules arrive; a newer navigation
   supersedes a pending replay.
+
+When a poster action needs the detail listener before it has loaded, `poster-menu.js` forwards
+the original click after loading the module. Later clicks go through the document listener.
+A newer action, navigation or account change cancels the pending handoff.
+
+Playlist eligibility and rule summaries load with poster menus. Only opening a dialog loads
+`playlist-import.js`, `playlist-episode-picker.js` or `playlist-rule-editor.js`. A newer click,
+navigation or account change invalidates the pending dialog. Changelog loads separately
+from the Settings group, including when opened from a direct link.
 
 Rules that keep this correct:
 
@@ -492,7 +506,7 @@ and unaired ones included, grouped by season with a select-all per season; episo
 in the playlist are shown ticked and disabled. The picked episodes go to the top of the
 playlist as one block in episode order (`list-add-episodes`).
 
-Automatic playlists (`playlist-rules.js`): the create and edit dialog is a wide dialog with
+Automatic playlists (`playlist-rules.js` and `playlist-rule-editor.js`): the create and edit dialog is a wide dialog with
 steps down the side (Name and type, Rule, Apps; a scrolling row on top at 760 px and below).
 Opened from the Playlists page it offers "Pick items" or "Automatic"; Automatic adds the Rule
 step with the rule editor (source: your libraries or
@@ -794,7 +808,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | History, Posters only: episode, date and app overlaid on each poster | `modules/history-poster-overlay.js` |
 | Shared media identity/deduplication (provider IDs before title fallback; artwork URLs are never identities) | `modules/media-records.js` |
 | Stats rendering | `modules/stats.js` |
-| Explorer grid, history page, search page | `modules/explorer.js` |
+| Explorer grid and history, search, show cards and lookups | `modules/explorer.js`, `modules/explorer-search.js`, `modules/explorer-shows.js` |
 | History Days view: one newest-first box per calendar day | `modules/history-day-view.js` |
 | Persisted Movies and TV Shows explorer-page cache | `modules/explorer-page-cache.js` |
 | Upcoming page (scrolling month calendar, private calendar feed subscription controls) | `modules/upcoming.js` |
@@ -805,7 +819,8 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Playlists page: rails, app picker, Movies/TV/Mixed type, reorder, missing notes, held changes, Recently deleted | `modules/playlists.js` |
 | Playlist episode picker (adding a show to a TV playlist) | `modules/playlist-episode-picker.js` |
 | "Import from apps" dialog (app playlists into Plekt playlists) | `modules/playlist-import.js` |
-| Automatic playlists: rule editor, rule summary and Info pop-up, Auto label, Refresh now, Stop updating, held rule check | `modules/playlist-rules.js` |
+| Automatic playlist editor | `modules/playlist-rule-editor.js` |
+| Automatic playlists: rule summary and Info pop-up, Auto label, Refresh now, Stop updating, held rule check | `modules/playlist-rules.js` |
 | Backup/restore tools (Settings route) | `modules/tools-backups.js` |
 | Remote backup destination forms, picker, and OAuth/device-code modals (shared by Settings and `/setup`) | `modules/backup-destinations.js` |
 | Per-user Backups section on the Users page | `modules/user-backups-panel.js` |
@@ -820,12 +835,12 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Detail-modal shell/context: callbacks, `authHeaders`, modal DOM root, render-token, debug modal | `modules/media-detail-context.js` |
 | Detail-page watch and sync info summary rendering | `modules/media-info-summary.js` |
 | Route-scoped shared TMDB/Seerr rendering fragments (cast, trailers, images, ratings, recommendations) | `modules/media-detail-shared.js` |
-| TV show detail rendering (seasons, episodes, show modal) | `modules/media-detail-show.js` |
+| TV show detail rendering (seasons, episodes, show modal) | `modules/media-detail-show.js`, `modules/show-seasons.js`, `modules/show-metadata.js`, `modules/show-live-updates.js` |
 | Show rewatch controls and dialogs on TV show detail (Start, Status, Stop, Mark Rewatched) | `modules/rewatch-dialog.js`; one-line slot hooks in `modules/media-detail-show.js` |
 | Open season episode box placement beside its card (season card size watch) | `modules/season-card-sizes.js` |
 | Movie detail rendering | `modules/media-detail-movie.js` |
 | Person profiles and filmography | `modules/media-person.js` |
-| Edit dialogs and watched-date/image/match tools | `modules/edit-dialogs.js` |
+| Edit dialogs and watched-date/image/match tools | `modules/edit-dialogs.js`, `modules/edit-dialog-context.js`, `modules/edit-watch-dates.js`, `modules/edit-artwork.js`, `modules/edit-matches.js` |
 | Fix Match per-show TVDB/TMDB season and episode numbers, its preview confirmation and the Trakt second confirmation | `modules/show-season-source.js` |
 | Per-show episode order selection (Aired or any TVDB alternate order) and reviewed links to aired episodes on the show detail page | `modules/episode-order.js`; TV show rendering and its menu entry in `modules/media-detail-show.js` |
 | Episode-order history conflict review | `modules/episode-order-conflict.js`, loaded by `modules/manual-watch-review.js` |
@@ -882,7 +897,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Shared copy for the Plex historical watched-sync setting (setup wizard and Sync Tuning) | `modules/plex-history-policy.js` |
 | Poster-card three-dot overflow menu (Mark Unwatched / Edit watch date / Fix match) outside the media detail pages | `modules/poster-menu.js` |
 | Route-module registry: on-demand `import()` loaders, dependency order, `lazyExport`/`ifLoaded`, shell-module readiness and early click/submit hold-and-replay | `modules/route-modules.js` |
-| App startup, routing, `bindElements` | `app.js` |
+| App startup and routing, shell bindings, page controls | `app.js`, `modules/app-elements.js`, `modules/page-topbar.js` |
 
 For an unowned feature area, create a module when it would exceed 150 lines.
 If the owner is [grandfathered](agent-modules.md#grandfathered-files) and no existing

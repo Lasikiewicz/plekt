@@ -10,7 +10,8 @@ globalThis.Element ??= class Element {};
 
 const { state } = await import("../public/modules/state.js");
 const { initPlaylists, renderPlaylists, openPlaylistDialog, handlePlaylistClick, playlistAcceptsItem } = await import("../public/modules/playlists.js");
-const { playlistRuleSummary, readRuleFromForm } = await import("../public/modules/playlist-rules.js");
+const { playlistRuleSummary } = await import("../public/modules/playlist-rules.js");
+const { readRuleFromForm } = await import("../public/modules/playlist-rule-editor.js");
 
 const requests = [];
 const cardOptions = [];
@@ -89,20 +90,20 @@ test("the rule summary reads as one line", () => {
   );
 });
 
-test("the Language list: English ticked on a new automatic playlist, the saved choice on edit, none for an old rule", () => {
+test("the Language list: English ticked on a new automatic playlist, the saved choice on edit, none for an old rule", async () => {
   state.playlistProviders = [];
-  openPlaylistDialog();
+  await openPlaylistDialog();
   assert.match(dialogBody, /Original language/);
   assert.match(dialogBody, /name="ruleLanguage" value="en" checked/);
   assert.match(dialogBody, /name="ruleLanguage" value="ko" \/>/);
   assert.match(dialogBody, /None ticked means any language\./);
 
-  openPlaylistDialog({ list: automatic({ rule: { ...rule, languages: ["ko", "xq"] } }) });
+  await openPlaylistDialog({ list: automatic({ rule: { ...rule, languages: ["ko", "xq"] } }) });
   assert.match(dialogBody, /name="ruleLanguage" value="en" \/>/);
   assert.match(dialogBody, /name="ruleLanguage" value="ko" checked/);
   assert.match(dialogBody, /name="ruleLanguage" value="xq" checked \/> <span>XQ<\/span>/, "a saved language the list does not name stays choosable");
 
-  openPlaylistDialog({ list: automatic() });
+  await openPlaylistDialog({ list: automatic() });
   assert.doesNotMatch(dialogBody, /name="ruleLanguage" value="\w+" checked/, "a rule saved before the Language choice ticks none (any language)");
 });
 
@@ -203,9 +204,9 @@ test("automatic playlists are not offered by add-to menus", () => {
   assert.equal(playlistAcceptsItem(automatic({ rule: null }), { media_type: "movie" }), true);
 });
 
-test("the create dialog offers Automatic with a hidden rule editor; not when created for a title", () => {
+test("the create dialog offers Automatic with a hidden rule editor; not when created for a title", async () => {
   state.playlistProviders = [];
-  openPlaylistDialog();
+  await openPlaylistDialog();
   assert.match(dialogBody, /name="mode" value="manual" checked/);
   assert.match(dialogBody, /name="mode" value="automatic"/);
   assert.match(dialogBody, /class="playlist-rule-editor" data-playlist-rule-editor/);
@@ -215,15 +216,15 @@ test("the create dialog offers Automatic with a hidden rule editor; not when cre
   assert.match(dialogBody, /data-wizard-finish hidden>Create playlist/, "Create waits for the last step");
   assert.match(dialogBody, /Choose Movies or TV to see its genres\./);
 
-  openPlaylistDialog({ afterCreateItem: { title: "Heat", media_type: "movie" } });
+  await openPlaylistDialog({ afterCreateItem: { title: "Heat", media_type: "movie" } });
   assert.doesNotMatch(dialogBody, /name="mode"|data-playlist-rule-editor/);
 
-  openPlaylistDialog({ list: automatic({ rule: null }) });
+  await openPlaylistDialog({ list: automatic({ rule: null }) });
   assert.doesNotMatch(dialogBody, /data-playlist-rule-editor/, "a manual playlist cannot be made automatic");
 });
 
-test("editing an automatic playlist shows its rule filled in", () => {
-  openPlaylistDialog({ list: automatic() });
+test("editing an automatic playlist shows its rule filled in", async () => {
+  await openPlaylistDialog({ list: automatic() });
   assert.match(dialogBody, /class="playlist-rule-editor" data-playlist-rule-editor/);
   assert.match(dialogBody, /data-wizard-tab="rule">/, "an automatic playlist's Rule step is shown");
   assert.match(dialogBody, /data-wizard-finish>Save/, "Save is offered on every step when editing");
@@ -234,7 +235,7 @@ test("editing an automatic playlist shows its rule filled in", () => {
   assert.match(dialogBody, /name="ruleLimit"[^>]*value="50"/);
   assert.match(dialogBody, /data-selected="\[&quot;Comedy&quot;,&quot;Drama&quot;\]"/);
 
-  openPlaylistDialog({ list: automatic({ kind: "tv", rule: { ...rule, source: "catalogue", yearFrom: 1985, yearTo: 1992, addedWithinDays: null, limit: 100 } }) });
+  await openPlaylistDialog({ list: automatic({ kind: "tv", rule: { ...rule, source: "catalogue", yearFrom: 1985, yearTo: 1992, addedWithinDays: null, limit: 100 } }) });
   assert.match(dialogBody, /<option value="custom" selected>Choose years<\/option>/);
   assert.match(dialogBody, /name="ruleAdded" disabled/, "Recently added is for library playlists only");
   assert.match(dialogBody, /class="field-label hidden" data-playlist-rule-watched-field>/, "TV holds the next episode, so Watched is hidden");
@@ -242,16 +243,16 @@ test("editing an automatic playlist shows its rule filled in", () => {
   assert.match(dialogBody, /the show moves to Up Next for good/);
 });
 
-test("the Remove items once watched switch is on for a new playlist, prefilled when editing", () => {
+test("the Remove items once watched switch is on for a new playlist, prefilled when editing", async () => {
   state.playlistProviders = [];
-  openPlaylistDialog();
+  await openPlaylistDialog();
   assert.match(dialogBody, /Remove items once watched/);
   assert.match(dialogBody, /<input type="checkbox" name="removeWatched" checked \/>/);
   assert.match(dialogBody, /A movie or episode leaves this playlist, and every app, once you watch it\./);
-  openPlaylistDialog({ list: automatic({ remove_watched: true }) });
+  await openPlaylistDialog({ list: automatic({ remove_watched: true }) });
   assert.match(dialogBody, /<input type="checkbox" name="removeWatched" checked \/>/);
   assert.doesNotMatch(dialogBody, /Up Next/, "a movie playlist has no show to hand on");
-  openPlaylistDialog({ list: automatic({ rule: null, remove_watched: false }) });
+  await openPlaylistDialog({ list: automatic({ rule: null, remove_watched: false }) });
   assert.match(dialogBody, /<input type="checkbox" name="removeWatched" \/>/);
 });
 

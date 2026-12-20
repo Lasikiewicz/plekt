@@ -1,0 +1,2331 @@
+/* ---- Part Watched: compact rail inside its matching history section ---- */
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row {
+  flex: 1 1 0;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-page-card {
+  height: 100%;
+  align-items: stretch;
+  overflow: hidden;
+  padding: 0.55rem;
+  gap: 0.7rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-poster-wrapper {
+  flex: 0 0 auto;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 2 / 3;
+}
+
+/* Compact the details so the whole card (including actions) fits the rail. */
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-details {
+  gap: 0.2rem;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-title {
+  font-size: 0.95rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-episode {
+  font-size: 0.8rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-meta {
+  gap: 0.12rem;
+  font-size: 0.78rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-progress-container {
+  margin-top: 0;
+  gap: 0.15rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-actions {
+  margin-top: 0;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-action-btn {
+  min-height: 0;
+  padding: 0.3rem 0.5rem;
+}
+
+/* Vertical card: poster on top, compact centered text below. The text block
+   has a fixed height so every poster ends up the same size. */
+.page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card,
+.page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card {
+  height: 100%;
+  /* Width follows the poster (poster grows to fill the row height; width comes
+     from the 2:3 ratio). Capped so it never gets absurdly wide. */
+  width: auto;
+  max-width: 16rem;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  overflow: hidden;
+}
+
+/* Poster grows to fill the height left after the fixed-height caption; width
+   follows from the 2:3 ratio (centered, not stretched) → true aspect & biggest
+   possible poster. The poster's width sets the card width. */
+.page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card-poster-wrapper,
+.page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card-poster-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  width: auto;
+  aspect-ratio: 2 / 3;
+}
+
+/* Caption: fixed height (2-line title + 2 sub lines) so posters stay a uniform
+   size across the TV and Movies rows. Width tracks the card without widening it. */
+.page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card-details,
+.page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card-details {
+  flex: 0 0 auto;
+  height: 4rem;
+  width: 0;
+  min-width: 100%;
+  gap: 0.05rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: center;
+  overflow: hidden;
+}
+
+/* Title reserves two lines: a 1-line title leaves a blank line (the gap) below
+   it; a 2-line title uses that space instead. */
+.page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card-title,
+.page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.2;
+  max-width: 100%;
+  height: 2.4em;          /* exactly two lines */
+  white-space: normal;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-overflow: ellipsis;
+}
+
+.page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card-sub,
+.page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card-sub {
+  font-size: 0.7rem;
+  line-height: 1.25;
+  color: #9b9b9b;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Episode title accent (matches the Part Watched section). */
+.page-shell[data-active-view="dashboard"] #tvHistoryRow .history-card-episode-title {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2rem 0.2rem 0.45rem 0;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row .dashboard-history-page-card {
+  flex: 0 0 385px;
+  min-width: 0;
+  gap: 0;
+  padding: 0;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-poster-wrapper {
+  flex: 0 0 auto;
+  width: auto;
+  height: 100%;
+  max-height: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-title {
+  font-size: 1rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-episode {
+  font-size: 0.86rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-meta {
+  gap: 0.28rem;
+  font-size: 0.82rem;
+}
+
+.page-shell[data-active-view="dashboard"] .dashboard-history-card-row .meta-label {
+  font-size: var(--fs-card-label);
+}
+
+/* Up Next and inline Part Watched deliberately use the same page-card geometry
+   as the TV and movie history cards. Their content differs, but their visual
+   rhythm and poster sizing do not. */
+.dashboard-part-watched-card,
+.dashboard-up-next-card {
+  text-decoration: none;
+}
+
+/* Let each dashboard poster form the leading surface of its tile while the
+   information column keeps the card's existing inset. */
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-poster-wrapper {
+  align-self: stretch;
+  height: auto;
+  max-height: none;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-details {
+  padding: 0.65rem;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .history-card-poster-wrapper .poster-fallback {
+  background: var(--panel-3);
+}
+
+/* Compact history rows (modules/dashboard-modern.js): the toggle beside each
+   "Recently watched" title shows that row as posters only.
+   The #timeline-view plus row-id selectors outrank the card rules, so
+   compact holds in both modes. */
+.dashboard-history-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dashboard-compact-toggle {
+  width: 1.85rem;
+  min-width: 1.85rem;
+  min-height: 1.85rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Page control bars use the standard icon-button footprint. Dashboard row
+   toggles keep their smaller, title-adjacent size. */
+.page-card-mode-toggle {
+  width: 2.1rem;
+  min-width: 2.1rem;
+  min-height: 2.05rem;
+}
+
+.dashboard-compact-toggle svg {
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The icon shows the row's current look: tiles for full cards, posters when
+   compact. */
+.dashboard-compact-toggle[aria-pressed="true"] .dashboard-compact-icon-card,
+.dashboard-compact-toggle:not([aria-pressed="true"]) .dashboard-compact-icon-posters {
+  display: none;
+}
+
+.dashboard-compact-toggle:hover,
+.dashboard-compact-toggle:focus-visible {
+  color: var(--text);
+}
+
+.dashboard-compact-toggle[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--text), transparent 91%);
+  background: color-mix(in srgb, var(--text), transparent 96%);
+  color: color-mix(in srgb, var(--text), var(--muted) 35%);
+}
+
+/* Every card keeps its normal look; only its width changes. The poster gets
+   a fixed width and the details a fixed width (open card width minus the
+   poster), so folding the card to the poster width slides the details
+   closed behind the poster without reflowing them. The open width follows
+   the dashboard's per-state card widths below. */
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact {
+  --compact-poster-width: 11rem;
+  --compact-open-width: 385px;
+}
+
+#timeline-view[data-dash-state="2"] .dashboard-row-compact {
+  --compact-open-width: 430px;
+}
+
+#timeline-view[data-dash-state="3"] .dashboard-row-compact {
+  --compact-open-width: 500px;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card {
+  flex: 0 0 var(--compact-open-width);
+  transition: flex-basis 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+/* Search rows have no fixed height, so a folded card's stretched 2:3 poster has
+   no height to resolve against and the card collapses to ~2px. Give search
+   cards the poster's 2:3 height as a minimum; the dashboard rows keep their own
+   sizing. */
+[data-view-panel="search"] .dashboard-row-compact .dashboard-history-row > .dashboard-history-page-card {
+  min-height: calc(var(--compact-poster-width) * 1.5);
+}
+
+/* A fixed poster width (2:3 with the card height above) so a folded search card
+   is poster-wide. Only search rows carry .dashboard-history-row, so the
+   dashboard keeps its own sizing. !important beats the shared width rule. */
+[data-view-panel="search"] .dashboard-row-compact .dashboard-history-row > .dashboard-history-page-card > .history-card-poster-wrapper {
+  width: var(--compact-poster-width) !important;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.dashboard-card-open) {
+  /* Let the height-limited 2:3 poster determine the folded card width. Using
+     the maximum poster width leaves a blank strip when the row is shorter. */
+  flex-basis: auto;
+  position: relative;
+  cursor: pointer;
+}
+
+/* The poster can be narrower than its maximum when the dashboard row is
+   height-limited. Keep the detail column hidden until the folded card opens,
+   so it cannot peek out past the poster's right edge. */
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card:not(.dashboard-card-open) > .history-card-details {
+  position: absolute;
+  inset: 0 auto 0 100%;
+  visibility: hidden;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card.dashboard-card-open > .history-card-details {
+  position: static;
+  visibility: visible;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card > .history-card-poster-wrapper {
+  /* Width follows the stretched card height at 2:3 so the full poster stays
+     in view; the variable only caps Safari runaway growth and the fold width. */
+  flex: 0 0 auto;
+  width: auto;
+  max-width: var(--compact-poster-width);
+  min-width: 0;
+  align-self: stretch;
+  aspect-ratio: 2 / 3;
+}
+
+:is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card > .history-card-details {
+  flex: 0 0 auto;
+  width: calc(var(--compact-open-width) - var(--compact-poster-width) - 2px);
+  min-width: 0;
+}
+
+/* Phones keep the same sideways fold with a smaller poster and open card.
+   8.5rem is exact 2:3 for the 12.75rem-tall mobile cards. */
+@media (max-width: 640px) {
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact,
+  #timeline-view[data-dash-state] .dashboard-row-compact {
+    --compact-poster-width: 8.5rem;
+    --compact-open-width: min(21rem, calc(100vw - 3rem));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-row-compact :is(#tvHistoryRow, #movieHistoryRow, #upNextPanel, .dashboard-history-row) > .dashboard-history-page-card {
+    transition: none;
+  }
+}
+
+.dashboard-part-watched-card .history-card-poster-wrapper,
+.dashboard-up-next-card .history-card-poster-wrapper {
+  position: relative;
+}
+
+/* The whole card opens its episode (app-events.js), so it shows a pointer. */
+.dashboard-up-next-card {
+  cursor: pointer;
+}
+
+.dashboard-part-watched-card .history-card-poster-link,
+.dashboard-up-next-card .history-card-poster-link {
+  border-radius: var(--poster-radius);
+  overflow: hidden;
+}
+
+.dashboard-part-watched-card .part-watched-progress-container {
+  margin-top: 0.05rem;
+}
+
+.dashboard-part-watched-card .history-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  min-width: 0;
+  gap: 0.45rem;
+  margin-top: 0.1rem;
+}
+
+.dashboard-part-watched-card .history-card-actions .part-watched-action-btn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding-inline: 0.4rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-part-watched-card .history-card-details {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The inline Part Watched cards use the shared history-card markup. Keep that
+   desktop variant compact enough for the viewport-fit dashboard row, including
+   the action footer that is easy to lose at 1080p heights. */
+@media (min-width: 761px) {
+  #timeline-view .dashboard-part-watched-card .history-card-details {
+    gap: var(--space-1);
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-header {
+    gap: 0;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-title {
+    font-size: 0.92rem;
+    line-height: 1.1;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-episode {
+    font-size: 0.78rem;
+    line-height: 1.1;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-meta {
+    gap: var(--space-1);
+    font-size: 0.72rem;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-meta-row {
+    gap: 0;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-footer {
+    gap: var(--space-1);
+    font-size: 0.72rem;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-apps {
+    gap: var(--space-1);
+  }
+
+  #timeline-view .dashboard-part-watched-card .part-watched-app-badge {
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+    font-size: 0.66rem;
+  }
+
+  #timeline-view .dashboard-part-watched-card .part-watched-progress-container {
+    gap: var(--space-1);
+    margin-top: 0;
+  }
+
+  #timeline-view .dashboard-part-watched-card .part-watched-progress-text {
+    font-size: 0.7rem;
+  }
+
+  #timeline-view .dashboard-part-watched-card .history-card-actions {
+    gap: var(--space-2);
+    margin-top: 0;
+  }
+
+  #timeline-view .dashboard-part-watched-card .part-watched-action-btn {
+    min-height: 1.6rem;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.7rem;
+    line-height: 1.1;
+  }
+}
+
+.dashboard-up-next-card .up-next-progress-container {
+  gap: 0.15rem;
+  margin-top: 0;
+}
+
+.dashboard-up-next-card .up-next-progress-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.dashboard-up-next-card .up-next-clear-button {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 2.75rem;
+  width: auto;
+  height: auto;
+  /* 44px touch target; the negative block margins keep the row's height. */
+  min-height: 2.75rem;
+  margin-block: -0.8125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--red);
+  font-size: 0.68rem;
+  font-weight: 900;
+  line-height: 1;
+  text-align: right;
+}
+
+.dashboard-up-next-card .up-next-clear-button:hover,
+.dashboard-up-next-card .up-next-clear-button:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  color: var(--red);
+}
+
+.dashboard-up-next-card .part-watched-progress-text {
+  font-size: 0.68rem;
+  line-height: 1;
+}
+
+.up-next-progress-copy {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.22rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.up-next-progress-copy .part-watched-progress-text {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.up-next-remaining-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#timeline-view .history-card-apps .source-badge,
+#timeline-view .part-watched-app-badge {
+  background: transparent;
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+}
+
+#timeline-view .history-card-apps .source-badge--icon-only,
+#timeline-view .part-watched-app-badge.source-badge--icon-only,
+#timeline-view .source-badge--icon-only {
+  background: transparent;
+  gap: 0;
+  padding: 0.1rem;
+}
+
+html.light-mode #timeline-view .history-card-apps .source-badge,
+html.light-mode #timeline-view .part-watched-app-badge {
+  background: transparent;
+}
+
+html.light-mode #timeline-view .source-badge--icon-only {
+  background: transparent;
+  gap: 0;
+  padding: 0.1rem;
+}
+
+/* Keep inline progress cards horizontally scrollable in the alternate poster
+   view too; the default cards view gets this width from the shared row rule. */
+#timeline-view #tvHistoryRow .dashboard-part-watched-card,
+#timeline-view #movieHistoryRow .dashboard-part-watched-card {
+  flex: 0 0 385px;
+}
+
+#timeline-view[data-dash-state="2"] .dashboard-history-card-row .dashboard-history-page-card {
+  flex: 0 0 430px;
+}
+
+#timeline-view[data-dash-state="3"] .dashboard-history-card-row .dashboard-history-page-card {
+  flex: 0 0 500px;
+}
+
+/* Rows need only a few pixels of top breathing room: the cards lift on hover,
+   and an auto-scroller with zero top padding clips that border. Keep the
+   spacing symmetrical across Up Next and both history rows. */
+#timeline-view #upNextPanel.dashboard-history-card-row,
+:is(#timeline-view, [data-view-panel="search"]) :is(#tvHistoryRow, .dashboard-history-row).horizontal-scroll-row,
+:is(#timeline-view, [data-view-panel="search"]) :is(#movieHistoryRow, .dashboard-history-row).horizontal-scroll-row {
+  padding: 0.55rem 0.2rem 0.55rem;
+  scroll-padding: 0.55rem 0.2rem;
+}
+
+/* Up Next may have no horizontal scrollbar, so let its cards use the rail's
+   full height. The panel's own bottom inset still keeps card borders clear. */
+#timeline-view #upNextPanel.dashboard-history-card-row {
+  padding-top: 0.55rem;
+  padding-bottom: 0;
+}
+
+/* Shared FLIP/entrance motion for live dashboard snapshots. Only transform
+   and opacity move, so the row never reflows while the animation is running. */
+.dashboard-card-motion {
+  will-change: transform;
+}
+
+.dashboard-card-enter {
+  animation: dashboard-card-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dashboard-card-exit {
+  animation: dashboard-card-exit 200ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+  transform-origin: center left;
+}
+
+@keyframes dashboard-card-enter {
+  from { opacity: 0; transform: translate3d(-14px, 0, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dashboard-card-exit {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(12px, 0, 0) scale(0.97); }
+}
+
+/* A dropped card dissolves block by block through an animated SVG mask (poster-menu.js), then stays hidden until the rail repaints. */
+.dashboard-up-next-card.dropped-card-scrub,
+.shared-media-card.dropped-card-scrub,
+#explorerDroppedPanel .explorer-history-card.dropped-card-scrub {
+  pointer-events: none;
+  -webkit-mask: var(--dropped-card-mask) 0 0 / 100% 100% no-repeat;
+  mask: var(--dropped-card-mask) 0 0 / 100% 100% no-repeat;
+}
+
+.dashboard-up-next-card.dropped-card-gone,
+.shared-media-card.dropped-card-gone,
+#explorerDroppedPanel .explorer-history-card.dropped-card-gone {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .dashboard-part-watched-card .history-card-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-card-enter,
+  .dashboard-card-exit,
+  .dashboard-up-next-card.up-next-card-removing,
+  .up-next-sync-button[aria-busy="true"] .up-next-sync-icon {
+    animation: none;
+  }
+}
+
+/* Size the poster from the card height at 2:3 so the full artwork stays in
+   view. Cap width so Safari cannot take a landscape still's intrinsic size as
+   the flex basis and squeeze the details out. */
+@media (min-width: 641px) {
+  #timeline-view .dashboard-history-card-row .dashboard-history-page-card > .history-card-poster-wrapper {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 11rem;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 640px) {
+  .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .dashboard-history-page-card,
+  #timeline-view[data-dash-state="2"] .dashboard-history-card-row .dashboard-history-page-card,
+  #timeline-view[data-dash-state="3"] .dashboard-history-card-row .dashboard-history-page-card {
+    flex: 0 0 min(21rem, calc(100vw - 3rem));
+    flex-direction: row;
+    height: 12.75rem;
+    min-height: 12.75rem;
+    /* The generic <= 600px .history-page-card rule sets flex-start, which
+       sizes the details to their text and clips it past the card edge. */
+    align-items: stretch;
+    padding: 0;
+    gap: 0;
+  }
+
+  #timeline-view #tvHistoryRow .dashboard-part-watched-card,
+  #timeline-view #movieHistoryRow .dashboard-part-watched-card {
+    flex-basis: min(21rem, calc(100vw - 3rem));
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-poster-wrapper {
+    /* 8.5rem × 12.75rem = 2:3, so the full poster fits the mobile card. */
+    flex: 0 0 8.5rem;
+    width: 8.5rem;
+    height: 100%;
+    max-height: none;
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-details {
+    padding: 0.5rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-title {
+    font-size: 0.86rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-episode {
+    font-size: 0.80rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .history-card-meta {
+    font-size: 0.72rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-card-row .meta-label {
+    font-size: var(--fs-card-label);
+  }
+}
+
+.glass-panel {
+  border-color: rgba(255, 255, 255, 0.07);
+  background: transparent;
+  box-shadow: none;
+}
+
+.view-panel > .glass-panel,
+.live-panel,
+.history-timeline-panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.section-heading {
+  min-height: 0;
+  margin-bottom: 0.45rem;
+}
+
+.up-next-heading-copy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.up-next-source-status {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: var(--space-1);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--yellow);
+  font-weight: 700;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.up-next-source-status-row-copy {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.up-next-source-status-row {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.up-next-source-status-row-copy > strong {
+  color: var(--yellow);
+  font-size: 0.76rem;
+}
+
+.up-next-source-status-separator {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.up-next-source-status-row-copy > span {
+  overflow-wrap: anywhere;
+}
+
+.up-next-source-retry {
+  flex: 0 0 auto;
+  min-height: 1.7rem;
+  border-color: transparent;
+  background: transparent;
+  padding: 0.2rem 0.1rem;
+  color: var(--yellow);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.up-next-source-retry:hover,
+.up-next-source-retry:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.up-next-source-help {
+  display: inline-flex;
+  min-height: 1.7rem;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.35rem;
+  background: var(--panel-2);
+  padding: 0.2rem 0.55rem;
+  color: var(--soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.up-next-source-help:hover,
+.up-next-source-help:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel-2));
+  color: var(--accent);
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .up-next-source-status {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+}
+
+/* Settings Section Headings inline layout with hyphen */
+.settings-pane .section-heading:not(.sync-static-heading) > div:has(p + span),
+.settings-pane .section-heading:not(.sync-static-heading):not(:has(div)):has(p + span) {
+  display: block !important;
+}
+
+.settings-pane .section-heading:not(.sync-static-heading) > div:has(p + span) > p,
+.settings-pane .section-heading:not(.sync-static-heading) > div:has(p + span) > span,
+.settings-pane .section-heading:not(.sync-static-heading):not(:has(div)):has(p + span) > p,
+.settings-pane .section-heading:not(.sync-static-heading):not(:has(div)):has(p + span) > span {
+  display: inline !important;
+}
+
+.settings-pane .section-heading:not(.sync-static-heading) > div > p:has(+ span)::after,
+.settings-pane .section-heading:not(.sync-static-heading):not(:has(div)) > p:has(+ span)::after {
+  content: " - ";
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.section-heading p {
+  font-size: 0.95rem;
+  font-weight: 850;
+}
+
+.section-heading span,
+.movie-card span,
+.movie-card small,
+.folder-trigger span,
+.season-trigger span,
+.now-card small,
+.now-card time {
+  color: #9b9b9b;
+}
+
+.segmented-control {
+  border: 0;
+  background: transparent;
+}
+
+.segment-button {
+  min-height: 2rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.segment-button.active,
+.segment-button:hover {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--text);
+}
+
+.field {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: #2a2a2a;
+}
+
+.field:focus {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18);
+}
+
+.now-playing-grid {
+  display: flex;
+  gap: 1.1rem;
+  overflow-x: auto;
+  padding: 0.1rem 0 0.7rem;
+  scrollbar-width: thin;
+}
+
+.idle-state {
+  width: 100%;
+  min-height: 4.8rem;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.now-card {
+  grid-template-columns: 5.4rem 17rem;
+  flex: 0 0 24rem;
+  min-height: 9.8rem;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #242424;
+  padding: 0.7rem;
+}
+
+.now-poster {
+  width: 5.4rem;
+  border: 0;
+  border-radius: var(--poster-radius);
+}
+
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--poster-width, 160px), 1fr));
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.dashboard-history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.8rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.movie-card,
+.folder-card,
+.folder-trigger,
+.season-trigger {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.movie-card {
+  gap: 0.48rem;
+  overflow: visible;
+  content-visibility: visible;
+  contain-intrinsic-size: auto;
+  cursor: pointer;
+}
+
+.movie-card:hover,
+.folder-trigger:hover,
+.season-trigger:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.movie-card:hover .movie-poster,
+.folder-trigger:hover .explorer-folder-poster,
+.season-trigger:hover .explorer-folder-poster {
+  transform: scale(1.035);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+
+.movie-poster,
+.explorer-folder-poster,
+.explorer-episode-poster,
+.media-poster,
+.history-poster,
+.explorer-poster {
+  border: 0;
+  border-radius: var(--poster-radius);
+  background: #101010;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 130ms ease, box-shadow 130ms ease, filter 130ms ease;
+}
+
+.movie-grid .movie-poster,
+.explorer-show-grid .folder-trigger .explorer-folder-poster {
+  border-radius: var(--library-poster-radius);
+}
+
+.movie-card-body {
+  gap: 0.16rem;
+}
+
+.movie-card b,
+.folder-title b {
+  color: #f5f5f5;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.movie-card span,
+.movie-card small {
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.movie-card small {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-weight: 650;
+  letter-spacing: 0;
+  opacity: 0.82;
+  text-transform: none;
+}
+
+.history-sync-row {
+  min-height: 1.2rem;
+}
+
+.history-action-text {
+  max-width: 100%;
+  color: #d8b566;
+  font-size: 0.72rem;
+}
+
+.sync-status-dot {
+  width: 0.48rem;
+  height: 0.48rem;
+  box-shadow: none;
+}
+
+.explorer-heading {
+  grid-template-columns: minmax(12rem, 1fr) minmax(20rem, auto);
+  padding-bottom: 0.35rem;
+}
+
+.explorer-heading-title p {
+  font-size: 1rem;
+}
+
+.explorer-heading-title span {
+  display: inline-block;
+  margin-top: 0;
+  font-size: 0.80rem;
+}
+
+.explorer-controls > .compact-field:not(.explorer-search-box):not(.explorer-size-slider) {
+  flex-shrink: 0;
+}
+
+.explorer-controls {
+  gap: 0.7rem;
+}
+
+.explorer-show-grid .folder-trigger {
+  padding: 0;
+}
+
+.explorer-show-grid .folder-card,
+.explorer-show-grid .folder-trigger {
+  height: 100%;
+}
+
+.explorer-show-grid .movie-card-body {
+  min-height: 4.7rem;
+}
+
+.explorer-show-grid .movie-card-body > b {
+  display: -webkit-box;
+  min-height: 2.2rem;
+  overflow: hidden;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.explorer-show-grid .folder-trigger time {
+  font-size: 0.78rem;
+}
+
+.folder-card,
+.season-card,
+.episode-row,
+.endpoint-box,
+.ranking-row,
+.empty-log,
+.drop-zone,
+.day-slot,
+.timeline-event,
+.now-card {
+  border-radius: 4px;
+}
+
+.modal-panel--immersive {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--bg) !important;
+}
+
+
+
+.immersive-container {
+  padding: clamp(2rem, 3vw, 3rem);
+  gap: var(--space-3);
+}
+
+.immersive-back-button {
+  color: #cfcfcf;
+}
+
+.immersive-header {
+  grid-template-columns: 13.5rem minmax(0, 42rem);
+  gap: 2.4rem;
+  align-items: center;
+  min-height: 22rem;
+}
+
+.immersive-poster-img {
+  width: 13.5rem;
+  border: 0;
+  border-radius: var(--poster-radius);
+}
+
+.immersive-title {
+  font-size: clamp(2rem, 4vw, 3.9rem);
+}
+
+.immersive-overview {
+  max-width: 46rem;
+  color: #e8e8e8;
+}
+
+.season-poster-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(20, 20, 20, 0.72);
+}
+
+.immersive-episode-row {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 1100px) {
+  .app-chassis {
+    display: flex;
+    flex-direction: row;
+  }
+
+  .dashboard-history-grid {
+    grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr));
+  }
+
+}
+
+@media (max-width: 760px) {
+  .app-chassis {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    position: sticky;
+    height: auto;
+    min-height: 3.5rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.75rem;
+  }
+
+  .brand-search {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .global-search {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .topnav {
+    position: relative;
+    top: 0;
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    height: auto;
+    min-width: auto;
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 0;
+    flex-shrink: 0;
+    max-height: 3.5rem;
+    transition: max-height 300ms ease;
+  }
+
+  .explorer-heading-sticky {
+    position: static !important;
+  }
+
+  .topnav.nav-open {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-height: 100vh;
+    height: 100vh;
+    overflow-y: auto;
+    z-index: 500;
+  }
+
+  .brand-search {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
+    position: relative;
+    gap: 0.5rem;
+    padding: 0.65rem 0.75rem;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .brand-block {
+    position: absolute;
+    top: 0.65rem;
+    left: 50%;
+    z-index: 1;
+    min-width: auto;
+    flex-shrink: 0;
+    order: 2;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: translateX(-50%);
+  }
+
+  .brand-heading {
+    font-size: 1rem;
+  }
+
+  .topnav.nav-closed .global-search,
+  .topnav.nav-closed .sidebar-scrollable,
+  .topnav.nav-closed .sidebar-footer {
+    visibility: hidden;
+  }
+
+  .brand-logo {
+    height: 1.8rem;
+    width: auto;
+  }
+
+  .global-search {
+    order: 3;
+    width: 100%;
+    flex-basis: 100%;
+    min-width: 0;
+    margin-top: 0.5rem;
+  }
+
+  .hamburger-button {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0.35rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0.60rem;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    justify-content: center;
+    align-items: center;
+    color: var(--soft);
+    flex-shrink: 0;
+    margin-left: 0;
+    order: 1;
+    position: relative;
+    z-index: 2;
+  }
+
+  .hamburger-button span {
+    width: 1.2rem;
+    height: 0.15rem;
+    background: currentColor;
+    border-radius: 1px;
+    transition: all 200ms ease;
+  }
+
+  .hamburger-button:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .hamburger-button.active span:nth-child(1) {
+    transform: rotate(45deg) translateY(0.4rem);
+  }
+
+  .hamburger-button.active span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .hamburger-button.active span:nth-child(3) {
+    transform: rotate(-45deg) translateY(-0.4rem);
+  }
+
+  .hamburger-button.active::after {
+    content: "✕";
+    position: absolute;
+    font-size: 1.5rem;
+    font-weight: 300;
+    color: currentColor;
+  }
+
+  .hamburger-button.active span {
+    display: none;
+  }
+
+  .sidebar-primary,
+  .sidebar-secondary {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    gap: 0;
+    width: 100%;
+  }
+
+  .sidebar-secondary {
+    margin-top: 0;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+  }
+
+  .nav-label {
+    display: none;
+  }
+
+  .nav-tab {
+    width: 100%;
+    min-width: auto;
+    border-left: 3px solid transparent;
+    border-bottom: 0;
+    border-radius: 0;
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    justify-content: flex-start;
+  }
+
+  .nav-tab:hover,
+  .nav-tab.active {
+    border-left-color: #10b981;
+    border-bottom-color: transparent;
+  }
+
+  .settings-tab {
+    width: 100%;
+    min-width: auto;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    justify-content: flex-start;
+  }
+
+  .settings-tab.active {
+    border-left-color: #10b981;
+  }
+
+  .sidebar-sub-menu {
+    padding-left: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebar-sub-menu .settings-tab,
+  .sidebar-sub-menu .backups-sub-tab,
+  .sidebar-sub-menu .help-menu-item {
+    width: 100%;
+    padding-left: 1.5rem;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+  }
+
+  .sidebar-sub-menu .settings-tab:hover,
+  .sidebar-sub-menu .backups-sub-tab:hover,
+  .sidebar-sub-menu .help-menu-item:hover {
+    border-left-color: #10b981;
+  }
+
+  .sidebar-sub-menu .settings-tab.active,
+  .sidebar-sub-menu .backups-sub-tab.active,
+  .sidebar-sub-menu .help-menu-item.active {
+    border-left-color: #10b981;
+  }
+
+  .sidebar-sub-menu .help-menu-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebar-sub-menu .help-menu-group p {
+    padding: 0.5rem 0.75rem 0.25rem 1.5rem;
+    font-size: 0.7rem;
+  }
+
+  /* Hierarchical settings menu */
+  .sidebar-sub-menu .settings-group-parent {
+    padding-left: 0.75rem;
+    font-weight: 700;
+    opacity: 0.9;
+    min-height: auto;
+    padding-top: 0.3rem;
+    padding-bottom: 0.3rem;
+    margin-top: 0.3rem;
+  }
+
+  .sidebar-sub-menu .settings-group-parent.active {
+    border-left-color: #10b981;
+  }
+
+  .sidebar-sub-menu .settings-group-child {
+    padding-left: 2.5rem !important;
+    font-weight: 500;
+    opacity: 0.8;
+    font-size: 0.8rem;
+    min-height: auto;
+    padding-top: 0.28rem;
+    padding-bottom: 0.28rem;
+  }
+
+  .sidebar-sub-menu .settings-group-child.active {
+    border-left-color: #10b981;
+    opacity: 1;
+  }
+
+  .page-shell {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 0 0.75rem 2rem;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+
+  .dashboard-history-heading,
+  .explorer-heading {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .dashboard-history-filter,
+  .explorer-heading .explorer-controls {
+    justify-self: stretch;
+  }
+
+  .dashboard-history-grid {
+    grid-template-columns: repeat(auto-fill, minmax(7.1rem, 1fr));
+    gap: 1.2rem 0.75rem;
+  }
+
+  .explorer-list-card,
+  .explorer-list-header {
+    --list-cols: calc(var(--poster-width, 160px) * 0.4) 1fr 8rem !important;
+  }
+  .explorer-list-card > *:nth-child(n+4),
+  .explorer-list-header > *:nth-child(n+4) {
+    display: none;
+  }
+
+  .now-card {
+    flex-basis: 20rem;
+    grid-template-columns: 4.8rem minmax(0, 1fr);
+  }
+
+  .now-poster {
+    width: 4.8rem;
+  }
+
+  .immersive-header {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .immersive-poster-img {
+    width: min(13rem, 54vw);
+  }
+
+  .modal-backdrop-image {
+    left: 0;
+    top: 0;
+  }
+
+  /* Explorer page specific - only affect explorer pages */
+  #explorerTopbarControls:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 0.4rem !important;
+    padding: 0.4rem 0 !important;
+  }
+
+  #explorerTopbarControls .compact-field {
+    margin: 0 !important;
+  }
+
+  #explorerTopbarControls .compact-field input,
+  #explorerTopbarControls .compact-field select {
+    font-size: 0.8rem;
+    padding: 0.3rem 0.4rem !important;
+    height: 1.8rem;
+  }
+
+  #explorerTopbarControls .explorer-view-toggle {
+    display: flex;
+    justify-content: flex-start;
+    gap: 0.2rem;
+    margin-top: 0.2rem;
+  }
+
+  #explorerTopbarControls .explorer-view-btn {
+    padding: 0.3rem 0.4rem !important;
+    min-height: 1.7rem !important;
+    font-size: 0.81rem;
+  }
+
+  #explorerTopbarControls .explorer-search-box {
+    margin-bottom: 0.2rem !important;
+  }
+
+  body .page-topbar-actions .explorer-controls:not(.hidden),
+  body .explorer-controls:not(.hidden) {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    flex-shrink: 1 !important;
+  }
+
+  /* Mobile control panels visibility */
+  body .page-topbar-actions .explorer-controls > .compact-field,
+  body .page-topbar-actions .explorer-controls > .explorer-view-toggle,
+  body .page-topbar-actions .explorer-controls > #explorerHideWatchedLabel,
+  body .page-topbar-actions .explorer-controls > #explorerHideEndedLabel,
+  body .page-topbar-actions .explorer-controls > #explorerDroppedOnlyLabel,
+  body .explorer-controls > .compact-field,
+  body .explorer-controls > .explorer-view-toggle,
+  body .explorer-controls > #explorerHideWatchedLabel,
+  body .explorer-controls > #explorerHideEndedLabel,
+  body .explorer-controls > #explorerDroppedOnlyLabel {
+    display: none !important;
+  }
+
+  /* Show only the active one */
+  body .page-topbar-actions .explorer-controls > .compact-field.active-mobile-panel,
+  body .page-topbar-actions .explorer-controls > .explorer-view-toggle.active-mobile-panel,
+  body .page-topbar-actions .explorer-controls > #explorerHideWatchedLabel.active-mobile-panel,
+  body .page-topbar-actions .explorer-controls > #explorerHideEndedLabel.active-mobile-panel,
+  body .page-topbar-actions .explorer-controls > #explorerDroppedOnlyLabel.active-mobile-panel,
+  body .explorer-controls > .compact-field.active-mobile-panel,
+  body .explorer-controls > .explorer-view-toggle.active-mobile-panel,
+  body .explorer-controls > #explorerHideWatchedLabel.active-mobile-panel,
+  body .explorer-controls > #explorerHideEndedLabel.active-mobile-panel,
+  body .explorer-controls > #explorerDroppedOnlyLabel.active-mobile-panel {
+    display: flex !important;
+    width: 100% !important;
+    margin-top: 0.5rem !important;
+    animation: fadeInControlPanel 0.2s ease;
+  }
+
+  body .mobile-controls-row {
+    display: flex !important;
+    align-items: flex-start !important;
+    flex-direction: row !important;
+    width: 100% !important;
+    margin: 0 0 0.5rem 0 !important;
+    padding: 0.25rem 0 0.4rem 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    gap: 0.15rem !important;
+    flex-shrink: 0 !important;
+    border-bottom: 1px solid var(--line) !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab {
+    display: inline-flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.15rem !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+    padding: 0.2rem 0.25rem !important;
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    height: auto !important;
+    font-size: 0.55rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.01em !important;
+    text-align: center !important;
+    white-space: normal !important;
+    flex-shrink: 0 !important;
+    cursor: pointer;
+    opacity: 0.65;
+    transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+    border-radius: 4px !important;
+    outline: none !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab.active {
+    opacity: 1 !important;
+    color: var(--primary, #0088cc) !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab:hover {
+    opacity: 1;
+    color: var(--primary, #0088cc) !important;
+    background: var(--bg-hover, rgba(128, 128, 128, 0.08)) !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    color: inherit !important;
+    fill: currentColor !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab span {
+    display: block !important;
+    color: inherit !important;
+    line-height: 1.2 !important;
+    margin-top: 0.15rem !important;
+    text-align: center !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    font-size: 0.55rem !important;
+    min-height: 2.4em !important;
+  }
+
+  @keyframes fadeInControlPanel {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel,
+  body .explorer-controls > .active-mobile-panel {
+    display: flex !important;
+    width: 100% !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
+  }
+
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel.explorer-search-box input,
+  body .explorer-controls > .active-mobile-panel.explorer-search-box input,
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel select,
+  body .explorer-controls > .active-mobile-panel select {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel.explorer-size-slider,
+  body .explorer-controls > .active-mobile-panel.explorer-size-slider {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+  }
+
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel.explorer-size-slider input,
+  body .explorer-controls > .active-mobile-panel.explorer-size-slider input {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin-left: 1rem !important;
+  }
+
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel.explorer-view-toggle,
+  body .explorer-controls > .active-mobile-panel.explorer-view-toggle {
+    display: flex !important;
+    flex-direction: row !important;
+    width: 100% !important;
+    gap: 0.25rem !important;
+  }
+
+  body .page-topbar-actions .explorer-controls > .active-mobile-panel.explorer-view-toggle .explorer-view-btn,
+  body .explorer-controls > .active-mobile-panel.explorer-view-toggle .explorer-view-btn {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    text-align: center !important;
+  }
+
+  /* Cast members - optimize for mobile */
+  .cast-compact-row {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)) !important;
+    gap: 0.75rem 0.5rem !important;
+  }
+
+  .cast-member-card {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.3rem !important;
+  }
+
+  .cast-avatar-img {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+    border-radius: 6px !important;
+  }
+
+  .cast-avatar-missing {
+    width: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    border-radius: 6px !important;
+  }
+
+  .cast-actor-name,
+  .cast-compact-row b,
+  .cast-compact-row strong {
+    font-size: 0.81rem !important;
+    line-height: 1.2 !important;
+    white-space: normal !important;
+  }
+
+  .cast-character-name {
+    font-size: 0.71rem !important;
+    line-height: 1.2 !important;
+    color: var(--muted) !important;
+  }
+
+  /* Fix accordion scroll */
+  details summary {
+    scroll-margin-top: 0;
+    padding: 0.5rem 0;
+  }
+
+  .explorer-heading-sticky.is-media-detail {
+    position: relative !important;
+  }
+
+  /* Detail page spacing */
+  .media-detail-page {
+    padding: 0.5rem 0.5rem 1rem !important;
+  }
+
+  .section-heading {
+    gap: 0.3rem;
+    padding: 0.5rem 0;
+  }
+
+  /* Immersive header optimization */
+  .immersive-header {
+    gap: 0.75rem;
+    padding: 0;
+  }
+
+  .immersive-meta {
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  /* Button layout */
+  .settings-actions,
+  [class*="actions"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .settings-actions button,
+  [class*="actions"] button {
+    flex: 1;
+    min-width: 100px;
+    padding: 0.4rem 0.6rem !important;
+    font-size: 0.81rem !important;
+  }
+
+  /* Text overflow fix */
+  .immersive-meta p,
+  .section-heading p,
+  .section-heading h2 {
+    white-space: normal;
+    word-wrap: break-word;
+  }
+
+  /* ---- Dashboard: revert fixed-height column split to scrollable sections ---- */
+  .page-shell[data-active-view="dashboard"] {
+    overflow-y: auto;
+  }
+
+  .page-shell[data-active-view="dashboard"] .app-shell {
+    height: auto;
+    grid-template-rows: auto;
+  }
+
+  .page-shell[data-active-view="dashboard"] #timeline-view {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    gap: 0.75rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .live-panel,
+  .page-shell[data-active-view="dashboard"] #upNextDashboardSection,
+  .page-shell[data-active-view="dashboard"] .dashboard-history-panel {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  /* Reset flex-grow overrides that size the desktop column splits */
+  #timeline-view .live-panel,
+  #timeline-view #upNextDashboardSection,
+  #timeline-view .dashboard-history-panel { flex-grow: 0; }
+
+  /* Now Playing: let the details column set the card height instead of
+     compressing its metadata into the desktop-sized 9rem rail. */
+  .page-shell[data-active-view="dashboard"] .now-playing-grid {
+    flex: 0 0 auto;
+    overflow-x: auto;
+    overflow-y: visible;
+    min-height: 10.5rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .now-card-large {
+    flex: 0 0 auto;
+    width: min(88vw, 26rem);
+    height: auto;
+    min-height: 10.5rem;
+    align-items: stretch;
+  }
+
+  .page-shell[data-active-view="dashboard"] .now-poster-large-wrapper {
+    flex: 0 0 7rem;
+    width: 7rem;
+    height: auto;
+    min-height: 10.5rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .now-card-details {
+    height: auto;
+    overflow: visible;
+  }
+
+  /* Part Watched: horizontal scroll row with natural card heights */
+  .page-shell[data-active-view="dashboard"] .dashboard-part-watched-row {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow-x: auto;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-page-card {
+    height: auto;
+    min-height: 10.5rem;
+    width: min(88vw, 26rem);
+    flex: 0 0 auto;
+    align-items: stretch;
+    overflow: visible;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-poster-wrapper {
+    width: 6.5rem;
+    height: 9.75rem;
+    flex: 0 0 6.5rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-card-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-part-watched-row .part-watched-action-btn {
+    min-height: 2.4rem;
+    padding: 0.45rem 0.5rem !important;
+    white-space: normal;
+  }
+
+  /* Watch History rows: natural scrollable height */
+  .page-shell[data-active-view="dashboard"] .dashboard-history-progress-section {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-progress-section .dashboard-part-watched-row {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-row-section {
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-row-section .horizontal-scroll-row {
+    flex: 0 0 auto;
+    min-height: 9rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card,
+  .page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card {
+    height: 12.25rem;
+    max-width: 9rem;
+  }
+
+  .page-shell[data-active-view="dashboard"] #tvHistoryRow .history-mini-card-poster-wrapper,
+  .page-shell[data-active-view="dashboard"] #movieHistoryRow .history-mini-card-poster-wrapper {
+    flex: 0 0 8rem;
+    height: 8rem;
+    width: 100%;
+  }
+
+  /* Stats leaderboard leader card: shrink poster on mobile */
+  .stats-lb-leader {
+    grid-template-columns: 5rem 1.8rem minmax(0, 1fr);
+  }
+
+  .stats-lb-leader-copy h3 {
+    font-size: 1.4rem;
+  }
+}
+
+@media (max-width: 640px) {
+  body .topnav {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+  }
+
+  /* Only the Back/title row stays pinned below the navbar; the controls row
+     (mediaDetailActions) stays in normal flow and scrolls away with the page.
+     #appShell is `display: grid`, and Chromium/Blink silently fails to keep
+     `position: sticky` working for an element nested two levels inside a grid
+     container (verified: a sticky child of a plain <div> that is itself a
+     grid item never clamps; the same sticky child promoted via
+     `display: contents` on the wrapper works correctly). So .page-topbar is
+     flattened here to promote .page-topbar-title/.page-topbar-actions to
+     direct grid items of #appShell, which is what makes the title's sticky
+     positioning actually take effect. */
+  body.media-detail-active .page-topbar,
+  body:has(.page-shell[data-active-view="explorer"]) .page-topbar,
+  body:has(.page-shell[data-active-view="history"]) .page-topbar {
+    display: contents !important;
+  }
+
+  /* #appShell (display: grid) puts a var(--space-3) gap between EVERY row -
+     title/actions, and also actions/content. Canceling just the title-actions
+     gap with a negative margin left the second gap in place: once the
+     (non-sticky) actions row scrolls past, that gap is exposed as a bare
+     white strip directly under the sticky title, because it belongs to the
+     content row, not to anything that scrolls away with the actions row.
+     Simplest correct fix: kill the grid gap entirely here and re-add
+     breathing room only where it can scroll away with its owning row
+     (padding-bottom on the actions row, not a gap belonging to the next row). */
+  body.media-detail-active #appShell,
+  body:has(.page-shell[data-active-view="explorer"]) #appShell,
+  body:has(.page-shell[data-active-view="history"]) #appShell {
+    gap: 0 !important;
+  }
+
+  body.media-detail-active .page-topbar-title,
+  body:has(.page-shell[data-active-view="explorer"]) .page-topbar-title,
+  body:has(.page-shell[data-active-view="history"]) .page-topbar-title {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 90 !important;
+    background: var(--brand-menu) !important;
+    border-bottom: 1px solid var(--line) !important;
+    margin-inline: calc(var(--control-inline-padding) * -1) !important;
+    width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    padding: 0.5rem var(--control-inline-padding) !important;
+    box-sizing: border-box !important;
+  }
+
+  body.media-detail-active .page-topbar-actions,
+  body:has(.page-shell[data-active-view="explorer"]) .page-topbar-actions,
+  body:has(.page-shell[data-active-view="history"]) .page-topbar-actions,
+  body.media-detail-active #mediaDetailActions {
+    overflow: visible !important;
+  }
+
+  /* Controls row matches the navbar/title background and sits flush against
+     the title row (no more grid gap to cancel now that #appShell's gap is 0).
+     It also needs its own stacking position: .modal-backdrop-image is
+     `position: fixed` with z-index: 0, and a non-positioned (position:
+     static) element always paints *below* any positioned element in the
+     same context regardless of DOM order - so without this, the fixed
+     backdrop art was painting over the controls row instead of the other
+     way around. */
+  body.media-detail-active .page-topbar-actions,
+  body:has(.page-shell[data-active-view="explorer"]) .page-topbar-actions,
+  body:has(.page-shell[data-active-view="history"]) .page-topbar-actions {
+    position: relative !important;
+    z-index: 10 !important;
+    background: var(--brand-menu) !important;
+    margin-inline: calc(var(--control-inline-padding) * -1) !important;
+    width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    max-width: calc(100% + (var(--control-inline-padding) * 2)) !important;
+    padding-inline: var(--control-inline-padding) !important;
+    padding-bottom: var(--space-3) !important;
+    box-sizing: border-box !important;
+  }
+
+  body.media-detail-active #mediaDetailActions {
+    display: flex !important;
+    align-items: center !important;
+    flex-direction: row !important;
+    width: 100% !important;
+    margin: 0.25rem 0 0 0 !important;
+    padding: 0.25rem 0 0.4rem 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    gap: 0.15rem !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.media-detail-active #mediaDetailActions .actions-tools-dropdown {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+  }
+
+  body.media-detail-active #mediaDetailActions .actions-tools-trigger {
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+  }
+
+  body:not(.media-detail-active) #mediaDetailActions {
+    display: none !important;
+  }
+
+  body #mediaDetailActions::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  body #mediaDetailActions .action-pill,
+  body #mediaDetailActions .seerr-request-btn,
+  body #mediaDetailActions .rating-pill {
+    display: inline-flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.15rem !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+    padding: 0.2rem 0.25rem !important;
+    min-width: 3.2rem !important;
+    max-width: 4.8rem !important;
+    width: auto !important;
+    height: auto !important;
+    font-size: 0.55rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.01em !important;
+    text-align: center !important;
+    white-space: normal !important;
+    flex-shrink: 0 !important;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: color 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+    border-radius: 4px !important;
+    outline: none !important;
+  }
+
+  body #mediaDetailActions .action-pill:hover,
+  body #mediaDetailActions .seerr-request-btn:hover,
+  body #mediaDetailActions .rating-pill:hover {
+    opacity: 1;
+    color: var(--primary, #0088cc) !important;
+    background: var(--bg-hover, rgba(128, 128, 128, 0.08)) !important;
+  }
+
+  body #mediaDetailActions .action-pill:disabled,
+  body #mediaDetailActions .seerr-request-btn:disabled,
+  body #mediaDetailActions .rating-pill:disabled {
+    opacity: 0.3 !important;
+    color: var(--text) !important;
+    cursor: not-allowed !important;
+    background: transparent !important;
+  }
+
+  body #mediaDetailActions .personal-media-detail-action.has-personal-state {
+    color: var(--accent) !important;
+    opacity: 1;
+  }
+
+  body #mediaDetailActions .media-up-next-show-btn.is-added {
+    color: var(--green) !important;
+  }
+
+  body #mediaDetailActions .action-pill svg,
+  body #mediaDetailActions .seerr-request-btn svg,
+  body #mediaDetailActions .seerr-request-btn img,
+  body #mediaDetailActions .rating-pill svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    color: inherit !important;
+    fill: currentColor !important;
+  }
+
+  body #mediaDetailActions .action-pill span,
+  body #mediaDetailActions .seerr-request-btn span,
+  body #mediaDetailActions .rating-pill span {
+    display: block !important;
+    color: inherit !important;
+    line-height: 1.2 !important;
+    margin-top: 0.15rem !important;
+    text-align: center !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    font-size: 0.55rem !important;
+    min-height: 2.4em !important;
+  }
+
+  /* "Expand All"/"Collapse All" seasons stays reachable without scrolling
+     the (potentially collapsed/overflowing) actions row - pin it to the
+     right edge of the row's own scroll area, like Sonarr's season toolbar. */
+  body #mediaDetailActions .media-toggle-all-seasons-btn {
+    position: sticky !important;
+    right: 0 !important;
+    z-index: 2 !important;
+    background: var(--panel-3) !important;
+    flex-shrink: 0 !important;
+    margin-left: auto !important;
+  }
+
+  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  body #mediaDetailActions .action-pill,
+  body #mediaDetailActions .seerr-request-btn,
+  body #mediaDetailActions .rating-pill {
+    min-width: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] {
+    z-index: 99 !important;
+  }
+
+  body #mediaDetailActions summary::-webkit-details-marker {
+    display: none !important;
+  }
+
+  body #mediaDetailActions summary,
+  body #mediaDetailActions .actions-tools-trigger {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    list-style: none !important;
+  }
+
+  body #mediaDetailActions summary:focus,
+  body #mediaDetailActions summary:active,
+  body #mediaDetailActions .actions-tools-trigger:focus,
+  body #mediaDetailActions .actions-tools-trigger:active {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Sonarr-style dropdown card, shown whenever Tools is opened */
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    display: none;
+    position: absolute !important;
+    right: 0 !important;
+    top: calc(100% + 4px) !important;
+    background: var(--brand-menu) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.25)) !important;
+    border-radius: 6px !important;
+    z-index: 999 !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 0.25rem 0 !important;
+    width: max-content !important;
+    min-width: min(12rem, calc(100vw - 1rem)) !important;
+    max-width: calc(100vw - 1rem) !important;
+  }
+
+  body #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] .actions-tools-panel {
+    display: flex !important;
+  }
+
+  /* Tools actions stay in a readable stacked list inside the grouped menu. */
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.6rem !important;
+    width: 100% !important;
+    min-width: 9.5rem !important;
+    max-width: none !important;
+    padding: 0.5rem 0.8rem !important;
+    font-size: 0.81rem !important;
+    text-transform: none !important;
+    border-radius: 0 !important;
+    opacity: 0.95 !important;
+    text-align: left !important;
+    letter-spacing: normal !important;
+  }
+
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill:hover,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn:hover,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill:hover {
+    color: var(--primary) !important;
+    background: var(--bg-hover) !important;
+  }
+
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill svg,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn svg,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill svg {
+    width: 1rem !important;
+    height: 1rem !important;
+  }
+
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
+  body #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
+    margin: 0 !important;
+    font-size: 0.81rem !important;
+  }
+
+  /* Stats: collapse toolbar to stacked column on narrow screens */
+  .stats-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .stats-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .stats-controls .compact-field {
+    grid-template-columns: 6rem 1fr;
+  }
+
+  /* Stats KPI: 3-column so 5 cards fit neatly (3+2) without a lone orphan */
+  .stats-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Stats leader (#1): compact the poster, clamp the description */
+  .stats-lb-leader {
+    grid-template-columns: 4.5rem 1.8rem minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .stats-lb-leader-copy {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .stats-lb-leader-copy h3 {
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .stats-lb-leader-copy p {
+    font-size: 0.8rem;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  /* Stats podium: single column on small screens */
+  .stats-lb-podium {
+    grid-template-columns: 1fr;
+  }
+}

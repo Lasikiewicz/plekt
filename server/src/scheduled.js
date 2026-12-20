@@ -46,7 +46,8 @@ export {
   resumeProgressBlockedByPlaystate,
 } from "./utils/resumeAuthority.js";
 import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./utils/rewatchResume.js";
-import { deletePlaybackProgress, getPlaybackProgressForMedia, getPlaystateForMedia, loadLiveTrackingCache, mediaToPlaybackProgressRecord, updatePlaybackProgressTelemetry, upsertPlaybackProgress } from "./utils/dataRepo.js";
+import { deletePlaybackProgress, getPlaybackProgressForMedia, getPlaystateForMedia, mediaToPlaybackProgressRecord, updatePlaybackProgressTelemetry, upsertPlaybackProgress } from "./utils/dataRepo.js";
+import { loadLiveTrackingCache } from "./utils/liveTrackingCache.js";
 import { withSeriesIdentity } from "./utils/seriesIdentity.js";
 import { initialSyncHoldsScheduledSync } from "./utils/initialSyncStore.js";
 // Provider feed snapshots are complete; only canonical resume propagation is

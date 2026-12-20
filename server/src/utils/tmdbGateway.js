@@ -1,5 +1,5 @@
 import crypto from "node:crypto"; import { episodeOrderSeason } from "./episodeOrder.js";
-import { bumpDiscoverVersion, db, parseJson, toCompressedJson, toJson } from "../db.js";
+import { bumpDiscoverVersion, db, parseJson, toCompressedJson } from "../db.js";
 import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
 import { fetchWithTimeout } from "./outbound.js";
 import { retryAfterMs } from "./retryAfter.js";

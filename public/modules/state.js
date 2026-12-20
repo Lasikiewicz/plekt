@@ -1,6 +1,6 @@
-import { readStoredAdminToken } from "./auth.js?v=2.6.0.3.1";
-import { readStoredDebugLogs } from "./logs.js?v=2.6.0.3.1";
-import { isDemoMode, storageGet } from "./utils.js?v=2.6.0.3.1";
+import { readStoredAdminToken } from "./auth.js?v=2.6.0.4.1";
+import { readStoredDebugLogs } from "./logs.js?v=2.6.0.4.1";
+import { isDemoMode, storageGet } from "./utils.js?v=2.6.0.4.1";
 
 const TOKEN_KEY = "adminToken";
 const LEGACY_UPPER_TOKEN_KEY = "ADMIN_TOKEN";
@@ -200,8 +200,6 @@ const initialState = {
   tmdbDetailsCache: new SessionCache(),
   tmdbSeasonCache: new SessionCache(),
   tmdbPersonCache: new SessionCache(),
-  globalDiscoveryResults: new SessionCache(),
-  globalSearchRequestToken: 0,
   searchQuery: "",
   // True while the results shown are the loaded results narrowed to a longer query.
   searchNarrowed: false,
@@ -216,7 +214,6 @@ const initialState = {
   searchPeopleError: "",
   searchCollectionDetails: new SessionCache(),
   searchCollectionLoading: new Set(),
-  globalSearchRemoteTimer: undefined,
   discoverFeeds: {},
   discoverLoading: false,
   discoverLoadedAt: 0,

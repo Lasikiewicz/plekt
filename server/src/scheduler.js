@@ -67,10 +67,10 @@ import {
   mediaToWatchRecord,
   updateWatchTelemetry,
   upsertPlaystateForMedia,
-  loadLiveTrackingCache,
   repairEpisodeSeriesIdentity,
   clearTraktProviderOverrides,
 } from "./utils/dataRepo.js";
+import { loadLiveTrackingCache } from "./utils/liveTrackingCache.js";
 import { resolvePlexWatchDate, resolveWatchImportDate, runtimeMinutesForSourceItem, watchedAtForPlexItem } from "./utils/watchDates.js";
 import { dismissPendingManualWatchReviewsForMedia, enqueueManualWatchReview, hasPendingManualWatchReviewForMedia } from "./utils/manualWatchReview.js";
 import { brandEnv } from "./utils/brandEnv.js";

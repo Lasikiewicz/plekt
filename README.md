@@ -103,7 +103,7 @@ None of these talk to each other - they all talk to Plekt.
 - **Cross-platform resume** - Pause playback on one server and pick up right where you left off on another
 - **Watch Now** - Open a title from the server icons on its detail page, including Silo. If an app has the title on several connected servers, choose which server to open.
 - **Rewatch** - Plekt rechecks missing episodes when a partial server library fills in during a rewatch, preserving newer plays and resume positions.
-- **Dashboard** - Each show appears once across Now Playing and Up Next, including during a rewatch. Recently Watched keeps the Rewatching banner on the left and the episode count on the right when both appear. Playing or paused shows take priority, followed by part-watched episodes and then queued rewatches.
+- **Dashboard** - Open a Recently Watched poster menu to edit the watch date or fix a match directly from the dashboard. Each show appears once across Now Playing and Up Next, including during a rewatch. Recently Watched keeps the Rewatching banner on the left and the episode count on the right when both appear. Playing or paused shows take priority, followed by part-watched episodes and then queued rewatches.
 - **Up Next quick settings** - The dashboard cog includes **Sync Up Next to media apps**, five queue orders, and a separate **Part watched first** toggle. **Closest to finishing** counts released, unwatched episodes in the current season. **Custom** order is saved per account.
 - **Up Next sync** - Manual pushes use the current server queue, verify post-write native rail readbacks, and report episode membership separately from display order. Rail checks classify each item into one outcome (**Matched**, **Corrected**, **Protected**, **Unavailable**, **Unsupported**, **Conflict**, **Failed**, or **Unverified**), preserving genuine playback progress, explaining intentional exclusions (user dismissals, dropped titles, and later watched seasons), earlier unwatched mid-season episodes, and new-season rules, and never treating a failed fetch as an unavailable episode. Rail refreshes check duplicate episode copies for conflicting IDs, watched state and resume progress. Plex, Emby and Jellyfin receive resume or rail updates only after a successful feed read, while Silo calculates its own Continue Watching rail. The dashboard sync tooltip and the **Synced …** status button's details dialog surface these outcomes and separate display-order notes from the latest push (`GET /api/up-next/report` also provides a read-only cross-app report). Jellyfin rail refresh updates the predecessor's play date while preserving watched state, play count and resume position. Continue Watching removals sync bidirectionally across Plex, Emby, Jellyfin, Silo, and Plekt with live corroboration, durable per-connection retries, and verified newer-play revival while keeping watch history intact.
 - **Up Next overrides and Mirror** - Choose **Latest released** or pin a show's queue placement. Preview and opt in to Mirror per app to align display order (without affecting episode membership) and hide dismissed, dropped, or finished items on Plex and Emby; Jellyfin Mirror is order only, and Silo calculates its own Continue Watching rail.
@@ -689,9 +689,11 @@ reviews (below). The one-time Tautulli import uses the same connection.
 
 **From Tautulli (one-time):** open **Settings → Connections → One-time imports → Tautulli**,
 load the users of the saved Tautulli connection, select one user, preview completed
-history, and choose the media-server targets. Plekt creates a local watch-history
-backup before importing, keeps Tautulli unchanged, and merges same-day plays already
-represented by Trakt or another source while preserving rewatches on different days.
+history, and choose the media-server targets. Possible matches and rewatches stay in
+review until decided; the preview and import confirmation follow those decisions.
+Plekt creates a local watch-history backup before importing, keeps Tautulli unchanged,
+and merges same-day plays already represented by Trakt or another source while
+preserving rewatches on different days.
 With the Tautulli connection saved, a Plex watched flag waiting in Manual Watch Review closes on
 its own when Tautulli logged a completed play of that same item by your Plex account;
 the watch is recorded with Tautulli's play time and sent on once to your other servers

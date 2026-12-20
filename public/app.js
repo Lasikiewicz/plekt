@@ -1,19 +1,20 @@
-import { buildAuthHeaders, buildNowPlayingUrl, currentUser, getWebhookToken, isUserRoleSession, onAuthChange, readStoredAdminToken, rotateWebhookSecret, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.6.0.3.1";
-import { storageGet, storageSet, storageRemove, openConfirmDialog } from "./modules/utils.js?v=2.6.0.3.1";
-import { appendDebugLog, clearDebugLogs, logsToText, readStoredDebugLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./modules/logs.js?v=2.6.0.3.1";
-import { createLogsViewer } from "./modules/logs-viewer.js?v=2.6.0.3.1";
-import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.6.0.3.1";
-import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS, PERSONAL_MEDIA_VIEWS, PRIMARY_VIEWS } from "./modules/state.js?v=2.6.0.3.1";
-import { escapeHtml, escapeAttribute, sanitizeTitle, safeImageUrl, isDemoMode, slug, movieSlug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, showName, showTitleFrom, episodeTitle, startOfWeek, addDays, toDateInputValue, toDateTimeInputValue, formatDayName, formatDayDate, formatWeekRange, formatShortTime, formatNumber, formatDate, formatDateShort, shortMonthLabel, normalizePlatformSource, platformName, platformBadge, sourceClass, computeProgress, formatDuration, formatPlaybackClock, formatNowPlayingMeta, idLine, csvRows, normalizeHeader, formatTmdbDate, ordinalDay, formatLongAiringDate, knownShowAirtime, formatEpisodeAirtime, showEpisodeKey, episodeCode, seasonLabel, versionDisplayLabel } from "./modules/utils.js?v=2.6.0.3.1";
-import { isCachedStorageImageUrl, compactPosterUrl, clearPersistentPosterLookupCache, cachedPosterLookup, rememberPosterLookup, posterServerConfig, configuredImageUrl, posterUrlFor, posterMarkup, posterFallbackElement, lookupPosterUrl, hydratePosterFallbacks, bindPosterImageErrorHandler, hydratePosterImages, hydratePosters, tmdbImage, tmdbPoster, bestTmdbLogo, tmdbProfile, proxiedArtworkUrl } from "./modules/images.js?v=2.6.0.3.1";
-import { initSync, nowPlayingUrl, telemetryLineValue, historyAction, isWatchedHistoryAction, syncStatus, historySyncPill, getActiveTargets, sourcePlatform, normalizeTargetStatus, targetStateUnavailable, targetStateNoop, hasConfirmedMediaAvailability, sharedLibraryAvailability, getMediaTargetSyncStatus, getSyncStatusTone, getSyncStatusTooltip, renderSyncStatusDot, showAvailIssuePopup, renderAvailabilityPills, renderShowAvailabilityPills, renderMediaSyncPills, telemetryTargetStates, syncJobSortWeight, renderTargetPills, syncJobMediaType, syncHistoryTone, syncHistoryActionLabel, syncHistoryTargetPills, categorizeIssues, renderIssueCategory, renderSyncJobs, renderSyncHistory, loadSyncJobs, loadSyncHistory, activeSessionsKey, setActiveSessions, renderActiveSessions, loadActiveSessions, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerRetrySync, triggerCronSync, triggerStopSync, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.6.0.3.1";
-import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.6.0.3.1";
-import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.6.0.3.1";
-import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.6.0.3.1";
-import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.6.0.3.1";
-import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.6.0.3.1";
-import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.6.0.3.1";
-import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, STATUS_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation,isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.6.0.3.1";
+import { buildAuthHeaders, isUserRoleSession, onAuthChange, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.6.0.4.1";
+import { storageGet, storageSet, storageRemove, openConfirmDialog, escapeHtml, isDemoMode, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, formatNumber, versionDisplayLabel } from "./modules/utils.js?v=2.6.0.4.1";
+import { appendDebugLog, logsToText } from "./modules/logs.js?v=2.6.0.4.1";
+import { createLogsViewer } from "./modules/logs-viewer.js?v=2.6.0.4.1";
+import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.6.0.4.1";
+import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, PRIMARY_VIEWS } from "./modules/state.js?v=2.6.0.4.1";
+import { clearPersistentPosterLookupCache } from "./modules/images.js?v=2.6.0.4.1";
+import { initSync, renderSyncHistory, loadSyncJobs, loadSyncHistory, renderActiveSessions, loadActiveSessions, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.6.0.4.1";
+import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.6.0.4.1";
+import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.6.0.4.1";
+import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.6.0.4.1";
+import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.6.0.4.1";
+import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.6.0.4.1";
+import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.6.0.4.1";
+import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation, isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.6.0.4.1";
+import { bindElements } from "./modules/app-elements.js?v=2.6.0.4.1";
+import { isPersonalMediaView, renderPageTopbar } from "./modules/page-topbar.js?v=2.6.0.4.1";
 
 // Route, dialog, media-detail, and maintenance modules load on demand through
 // modules/route-modules.js: a route downloads only the modules it renders.
@@ -219,13 +220,12 @@ const ROUTE_MODULE_INITIALIZERS = {
     const tool = (read) => viaModule("tools", read);
     initAppEvents({
       authHeaders, setMessage, unlockWithToken, clearSearchInputs, resetPageEntryState, selectView,
-      renderLogs, logsText, copyToClipboard, selectBackupsTab, navigateTo, renderChangelog,
-      lockDashboard, toggleTheme, openConfirmDialog, showConfirmModal, closeGlobalSearchDropdown,
+      renderLogs, logsText, copyToClipboard, selectBackupsTab, navigateTo,
+      lockDashboard, toggleTheme, openConfirmDialog, showConfirmModal,
       saveAdminCredentials, applyActiveView, handleRouting, loadHistory, clearDerivedUiCaches,
       loadSavedConfig, renderDbStatus, showErrorExplainModal, runRefreshMetadataWorkflow,
       runRefreshTvdbMetadataWorkflow, showToast, logDebug, syncPageTopbar, setUnlocked,
-      renderSettingsStatus, renderAdminCredentialsStatus, toggleSet, renderGlobalSearchDropdown,
-      loadGlobalDiscovery,
+      renderSettingsStatus, renderAdminCredentialsStatus, toggleSet,
       closeDebugModal: live(() => closeDebugModal),
       closePersonProfile: live(() => closePersonProfile),
       closeMediaDetail: live(() => closeMediaDetail),
@@ -379,7 +379,7 @@ const THEME_KEY = "plembfin:theme";
 
 function updateThemeIcon() {
   const isLightMode = document.documentElement.classList.contains("light-mode");
-  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.6.0.3.1" : "/plekt_header_logo_dark.png?v=2.6.0.3.1";
+  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.6.0.4.1" : "/plekt_header_logo_dark.png?v=2.6.0.4.1";
   // Several logos can exist at once - the sidebar, setup wizard, and locked
   // login panel all need to track the selected theme.
   for (const logo of document.querySelectorAll(".brand-logo, [data-theme-logo]")) {
@@ -452,332 +452,6 @@ function scheduleDeferredStartupWork(task, timeout = STARTUP_DEFERRED_WORK_TIMEO
   } else {
     window.setTimeout(run, Math.min(timeout, 250));
   }
-}
-
-function bindElements() {
-  Object.assign(elements, {
-    appShell: document.querySelector("#appShell"),
-    appVersion: document.querySelector("#appVersion"),
-    aboutShareButton: document.querySelector("#aboutShareButton"),
-    aboutShareModal: document.querySelector("#aboutShareModal"),
-    aboutShareModalClose: document.querySelector("#aboutShareModalClose"),
-    aboutShareNativeButton: document.querySelector("#aboutShareNativeButton"),
-    aboutShareCopyButton: document.querySelector("#aboutShareCopyButton"),
-    aboutShareStatus: document.querySelector("#aboutShareStatus"),
-    sidebarOnboardingCta: document.querySelector("#sidebarOnboardingCta"),
-    sidebarOnboardingButton: document.querySelector("#sidebarOnboardingButton"),
-    sidebarOnboardingDismiss: document.querySelector("#sidebarOnboardingDismiss"),
-    sidebarSyncAttention: document.querySelector("#sidebarSyncAttention"),
-    sidebarSyncAttentionButton: document.querySelector("#sidebarSyncAttentionButton"),
-    sidebarSyncAttentionTitle: document.querySelector("#sidebarSyncAttentionTitle"),
-    sidebarSyncAttentionText: document.querySelector("#sidebarSyncAttentionText"),
-    startupScanNotice: document.querySelector("#startupScanNotice"),
-    syncProgressIndicator: document.querySelector("#syncProgressIndicator"),
-    syncProgressText: document.querySelector("#syncProgressText"),
-    syncActivityStatus: document.querySelector("#syncActivityStatus"),
-    syncActivityStatusText: document.querySelector("#syncActivityStatusText"),
-    syncActivityCurrentProgress: document.querySelector("#syncActivityCurrentProgress"),
-    syncActivityCurrentProgressLabel: document.querySelector("#syncActivityCurrentProgressLabel"),
-    syncActivityCurrentProgressTrack: document.querySelector("#syncActivityCurrentProgressTrack"),
-    syncActivityCurrentProgressFill: document.querySelector("#syncActivityCurrentProgressFill"),
-    syncActivityCurrentProgressMeta: document.querySelector("#syncActivityCurrentProgressMeta"),
-    syncActivityPause: document.querySelector("#syncActivityPause"),
-    syncActivityPauseStatus: document.querySelector("#syncActivityPauseStatus"),
-    syncActivityAttention: document.querySelector("#syncActivityAttention"),
-    syncActivitySummary: document.querySelector("#syncActivitySummary"),
-    syncActivityRetryAllFailed: document.querySelector("#syncActivityRetryAllFailed"),
-    syncActivityRefresh: document.querySelector("#syncActivityRefresh"),
-    syncActivitySearch: document.querySelector("#syncActivitySearch"),
-    syncActivityBackground: document.querySelector("#syncActivityBackground"),
-    syncActivityRows: document.querySelector("#syncActivityRows"),
-    syncActivityTraktProgress: document.querySelector("#syncActivityTraktProgress"),
-    syncActivityPagination: document.querySelector("#syncActivityPagination"),
-    syncActivityPrevious: document.querySelector("#syncActivityPrevious"),
-    syncActivityNext: document.querySelector("#syncActivityNext"),
-    syncActivityPageLabel: document.querySelector("#syncActivityPageLabel"),
-    syncActivityPageNumbers: document.querySelector("#syncActivityPageNumbers"),
-    syncActivityPageRange: document.querySelector("#syncActivityPageRange"),
-    changelogPanel: document.querySelector("#changelogPanel"),
-    changelogChannelTabs: document.querySelector("#changelogChannelTabs"),
-    changelogHeadingStatus: document.querySelector("#changelogHeadingStatus"),
-    changelogRefreshButton: document.querySelector("#changelogRefreshButton"),
-    aboutCurrentVersion: document.querySelector("#aboutCurrentVersion"),
-    aboutReleaseChannel: document.querySelector("#aboutReleaseChannel"),
-    authView: document.querySelector("#authView"),
-    authForm: document.querySelector("#authForm"),
-    authPanel: document.querySelector("#authPanel"),
-    authPanelSignIn: document.querySelector("#authPanelSignIn"),
-    authFooterBar: document.querySelector("#authFooterBar"),
-    authFooterBarMeta: document.querySelector("#authFooterBarMeta"),
-    claimPanel: document.querySelector("#claimPanel"),
-    claimForm: document.querySelector("#claimForm"),
-    claimUsername: document.querySelector("#claimUsername"),
-    claimPassword: document.querySelector("#claimPassword"),
-    claimPasswordConfirm: document.querySelector("#claimPasswordConfirm"),
-    claimMessage: document.querySelector("#claimMessage"),
-    setupPageRoot: document.querySelector("#setupPageRoot"),
-    setupFooterBarMeta: document.querySelector("#setupFooterBarMeta"),
-    adminToken: document.querySelector("#adminToken"),
-    adminEmail: document.querySelector("#adminEmail"),
-    adminCredentialsForm: document.querySelector("#adminCredentialsForm"),
-    adminCredentialsStatus: document.querySelector("#adminCredentialsStatus"),
-    currentAdminPassword: document.querySelector("#currentAdminPassword"),
-    newAdminPassword: document.querySelector("#newAdminPassword"),
-    confirmAdminPassword: document.querySelector("#confirmAdminPassword"),
-    clearImportButton: document.querySelector("#clearImportButton"),
-    closeModalButton: document.querySelector("#closeModalButton"),
-    confirmModal: document.querySelector("#confirmModal"),
-    confirmModalMedia: document.querySelector("#confirmModalMedia"),
-    confirmModalMessage: document.querySelector("#confirmModalMessage"),
-    approveConfirmButton: document.querySelector("#approveConfirmButton"),
-    cancelConfirmButton: document.querySelector("#cancelConfirmButton"),
-    closeConfirmModalButton: document.querySelector("#closeConfirmModalButton"),
-    clearLogsButton: document.querySelector("#clearLogsButton"),
-    downloadLogsButton: document.querySelector("#downloadLogsButton"),
-    downloadLogsRange: document.querySelector("#downloadLogsRange"),
-    copyLogsButton: document.querySelector("#copyLogsButton"),
-    dbStatus: document.querySelector("#dbStatus"),
-    debugModal: document.querySelector("#debugModal"),
-    explorerPanel: document.querySelector("#explorerPanel"),
-    pageTopbar: document.querySelector("#pageTopbar"),
-    pageTopbarActions: document.querySelector("#pageTopbarActions"),
-    pageTopbarOnboardingButton: document.querySelector("#pageTopbarOnboardingButton"),
-    topbarControlsMenu: document.querySelector("#topbarControlsMenu"),
-    topbarControlsPanel: document.querySelector("#topbarControlsPanel"),
-    settingsSubMenu: document.querySelector("#sidebarSettingsMenu"),
-    sidebarAppearanceWrap: document.querySelector("#sidebarAppearanceWrap"),
-    sidebarAppearanceButton: document.querySelector("#sidebarAppearanceButton"),
-    sidebarAppearancePanel: document.querySelector("#sidebarAppearancePanel"),
-    sidebarAppearanceMediaGroup: document.querySelector("#sidebarAppearanceMediaGroup"),
-    historyPanel: document.querySelector("#historyPanel"),
-    alphaFilterNav: document.querySelector("#alphaFilterNav"),
-    explorerSearchInput: document.querySelector("#explorerSearchInput"),
-    historySearchInput: document.querySelector("#historySearchInput"),
-    historyFilterButtons: [...document.querySelectorAll("[data-history-filter]")],
-    historyViewButtons: [...document.querySelectorAll("[data-history-view]")],
-    partWatchedPanel: document.querySelector("#partWatchedRows"),
-    partWatchedRows: document.querySelector("#partWatchedRows"),
-    partWatchedSection: document.querySelector("#partWatchedRows"),
-    partWatchedTvRow: document.querySelector("#partWatchedTvRow"),
-    partWatchedTvSection: document.querySelector("#partWatchedTvSection"),
-    partWatchedMovieRow: document.querySelector("#partWatchedMovieRow"),
-    partWatchedMovieSection: document.querySelector("#partWatchedMovieSection"),
-    explorerSort: document.querySelector("#explorerSort"),
-    explorerHideWatchedLabel: document.querySelector("#explorerHideWatchedLabel"),
-    explorerHideWatched: document.querySelector("#explorerHideWatched"),
-    explorerHideEndedLabel: document.querySelector("#explorerHideEndedLabel"),
-    explorerHideEnded: document.querySelector("#explorerHideEnded"),
-    explorerViewButtons: [...document.querySelectorAll("[data-explorer-view]")],
-    explorerTopbarControls: document.querySelector("#explorerTopbarControls"),
-    historyTopbarControls: document.querySelector("#historyTopbarControls"),
-    searchTopbarControls: document.querySelector("#searchTopbarControls"),
-    statsTopbarControls: document.querySelector("#statsTopbarControls"),
-    explorerSubtitle: document.querySelector("#explorerSubtitle"),
-    explorerTitle: document.querySelector("#explorerTitle"),
-    terminalModal: document.querySelector("#terminalModal"),
-    closeTerminalModalButton: document.querySelector("#closeTerminalModalButton"),
-    retryTerminalOutput: document.querySelector("#retryTerminalOutput"),
-    globalSearchInput: document.querySelector("#globalSearchInput"),
-    backupExportButton: document.querySelector("#createPlektBackupButton"),
-    backupExportPassphrase: document.querySelector("#backupExportPassphrase"),
-    backupExportRememberPassphrase: document.querySelector("#backupExportRememberPassphrase"),
-    backupExportLog: document.querySelector("#backupExportLog"),
-    backupExportStatus: document.querySelector("#plektBackupSummary"),
-    backupImportButton: document.querySelector("#backupImportButton"),
-    backupImportFile: document.querySelector("#backupImportFile"),
-    backupRestorePassphrase: document.querySelector("#backupRestorePassphrase"),
-    backupRestoreRemotePassphrase: document.querySelector("#backupRestoreRemotePassphrase"),
-    backupRestoreLog: document.querySelector("#backupRestoreLog"),
-    backupRestoreStatus: document.querySelector("#backupRestoreStatus"),
-    plektBackupSummary: document.querySelector("#plektBackupSummary"),
-    plektBackupEnabled: document.querySelector("#plektBackupEnabled"),
-    plektBackupTime: document.querySelector("#plektBackupTime"),
-    plektBackupRetention: document.querySelector("#plektBackupRetention"),
-    savePlektBackupConfigButton: document.querySelector("#savePlektBackupConfigButton"),
-    createPlektBackupButton: document.querySelector("#createPlektBackupButton"),
-    plektBackupRuntime: document.querySelector("#plektBackupRuntime"),
-    plektBackupList: document.querySelector("#plektBackupList"),
-    remotePlektBackupList: document.querySelector("#remotePlektBackupList"),
-    watchBackupSummary: document.querySelector("#watchBackupSummary"),
-    watchBackupEnabled: document.querySelector("#watchBackupEnabled"),
-    watchBackupTime: document.querySelector("#watchBackupTime"),
-    watchBackupRetention: document.querySelector("#watchBackupRetention"),
-    saveWatchBackupConfigButton: document.querySelector("#saveWatchBackupConfigButton"),
-    createWatchBackupButton: document.querySelector("#createWatchBackupButton"),
-    chooseWatchBackupFileButton: document.querySelector("#chooseWatchBackupFileButton"),
-    watchBackupUploadFile: document.querySelector("#watchBackupUploadFile"),
-    watchBackupUploadStatus: document.querySelector("#watchBackupUploadStatus"),
-    refreshWatchBackupsButton: document.querySelector("#refreshWatchBackupsButton"),
-    watchBackupRuntime: document.querySelector("#watchBackupRuntime"),
-    watchBackupList: document.querySelector("#watchBackupList"),
-    remoteWatchBackupList: document.querySelector("#remoteWatchBackupList"),
-    backupDestinationCards: document.querySelector("#backupDestinationCards"),
-    backupDestinationSummary: document.querySelector("#backupDestinationSummary"),
-    remoteWatchBackupSummary: document.querySelector("#remoteWatchBackupSummary"),
-    plektBackupRemoteEnabled: document.querySelector("#plektBackupRemoteEnabled"),
-    plektBackupRemotePassphrase: document.querySelector("#plektBackupRemotePassphrase"),
-    plektBackupRemoteRememberPassphrase: document.querySelector("#plektBackupRemoteRememberPassphrase"),
-    savePlektBackupRemoteButton: document.querySelector("#savePlektBackupRemoteButton"),
-    createPlektBackupRemoteButton: document.querySelector("#createPlektBackupRemoteButton"),
-    plektBackupRemoteSummary: document.querySelector("#plektBackupRemoteSummary"),
-    plektBackupRemoteRuntime: document.querySelector("#plektBackupRemoteRuntime"),
-    createRemoteWatchBackupButton: document.querySelector("#createRemoteWatchBackupButton"),
-    watchBackupRemoteRuntime: document.querySelector("#watchBackupRemoteRuntime"),
-    watchBackupProgress: document.querySelector("#watchBackupProgress"),
-    plektBackupProgress: document.querySelector("#plektBackupProgress"),
-    remoteWatchBackupProgress: document.querySelector("#remoteWatchBackupProgress"),
-    plektBackupRemoteProgress: document.querySelector("#plektBackupRemoteProgress"),
-    remoteWatchBackupEnabled: document.querySelector("#remoteWatchBackupEnabled"),
-    remoteWatchBackupTime: document.querySelector("#remoteWatchBackupTime"),
-    remoteWatchBackupRetention: document.querySelector("#remoteWatchBackupRetention"),
-    saveRemoteWatchBackupConfigButton: document.querySelector("#saveRemoteWatchBackupConfigButton"),
-    appearShowLogoArt: document.querySelector("#appearShowLogoArt"),
-    appearShowCast: document.querySelector("#appearShowCast"),
-    appearShowTrailers: document.querySelector("#appearShowTrailers"),
-    appearShowReviews: document.querySelector("#appearShowReviews"),
-    appearShowImages: document.querySelector("#appearShowImages"),
-    appearShowRelated: document.querySelector("#appearShowRelated"),
-    appearHideLinks: document.querySelector("#appearHideLinks"),
-    tvHistoryRow: document.querySelector("#tvHistoryRow"),
-    movieHistoryRow: document.querySelector("#movieHistoryRow"),
-    importFile: document.querySelector("#importFile"),
-    importPreview: document.querySelector("#importPreview"),
-    importProgress: document.querySelector("#importProgress"),
-    importProgressFill: document.querySelector("#importProgressFill"),
-    importProgressPercent: document.querySelector("#importProgressPercent"),
-    importTerminal: document.querySelector("#importTerminal"),
-    lockButton: document.querySelector("#lockButton"),
-    logsTerminal: document.querySelector("#logsTerminal"),
-    themeToggleButton: document.querySelector("#themeToggleButton"),
-    message: document.querySelector("#message"),
-    modalBody: document.querySelector("#modalBody"),
-    monthChart: document.querySelector("#monthChart"),
-    nowPlayingGrid: document.querySelector("#nowPlayingGrid"),
-    nowPlayingStatus: document.querySelector("#nowPlayingStatus"),
-    upNextPanel: document.querySelector("#upNextPanel"),
-    upNextSection: document.querySelector("#upNextDashboardSection"),
-    upNextSyncButton: document.querySelector("#upNextSyncButton"),
-    upNextDismissedButton: document.querySelector("#upNextDismissedButton"),
-    upNextSourceStatus: document.querySelector("#upNextSourceStatus"),
-    discoverPanel: document.querySelector("#discoverPanel"),
-    discoverTopbarControls: document.querySelector("#discoverTopbarControls"),
-    discoverMediaType: document.querySelector("#discoverMediaType"),
-    discoverGenre: document.querySelector("#discoverGenre"),
-    discoverRefreshButton: document.querySelector("#discoverRefreshButton"),
-    personalMediaTopbarControls: document.querySelector("#personalMediaTopbarControls"),
-    personalMediaPanel: document.querySelector("#personalMediaPanel"),
-    timelineView: document.querySelector("#timeline-view"),
-    refreshSyncButton: document.querySelector("#refreshSyncButton"),
-    runCronSyncButton: document.querySelector("#runCronSyncButton"),
-    forceSyncButton: document.querySelector("#forceSyncButton"),
-    stopSyncButton: document.querySelector("#stopSyncButton"),
-    forceSyncTerminal: document.querySelector("#forceSyncTerminal"),
-    syncProgress: document.querySelector("#syncProgress"),
-    syncProgressLabel: document.querySelector("#syncProgressLabel"),
-    syncProgressMeta: document.querySelector("#syncProgressMeta"),
-    syncProgressTrack: document.querySelector("#syncProgressTrack"),
-    syncProgressFill: document.querySelector("#syncProgressFill"),
-    syncIssuesToggle: document.querySelector("#syncIssuesToggle"),
-    syncIssuesContent: document.querySelector("#syncIssuesContent"),
-    syncIssuesToggleIcon: document.querySelector("#syncIssuesToggleIcon"),
-    syncHistoryToggle: document.querySelector("#syncHistoryToggle"),
-    syncHistoryContent: document.querySelector("#syncHistoryContent"),
-    syncHistoryToggleIcon: document.querySelector("#syncHistoryToggleIcon"),
-    syncToolsToggle: document.querySelector("#syncToolsToggle"),
-    syncToolsContent: document.querySelector("#syncToolsContent"),
-    syncToolsToggleIcon: document.querySelector("#syncToolsToggleIcon"),
-    runRepairButton: document.querySelector("#runRepairButton"),
-    repairStatus: document.querySelector("#repairStatus"),
-    repairLog: document.querySelector("#repairLog"),
-    traktBackfillButton: document.querySelector("#traktBackfillButton"),
-    traktBackfillLimit: document.querySelector("#traktBackfillLimit"),
-    traktBackfillRate: document.querySelector("#traktBackfillRate"),
-    traktBackfillStatus: document.querySelector("#traktBackfillStatus"),
-    traktBackfillLog: document.querySelector("#traktBackfillLog"),
-    phantomAuditButton: document.querySelector("#phantomAuditButton"),
-    phantomAuditStatus: document.querySelector("#phantomAuditStatus"),
-    phantomAuditLog: document.querySelector("#phantomAuditLog"),
-    phantomRepairButton: document.querySelector("#phantomRepairButton"),
-    phantomRepairStatus: document.querySelector("#phantomRepairStatus"),
-    phantomRepairLog: document.querySelector("#phantomRepairLog"),
-    duplicateWatchTvButton: document.querySelector("#duplicateWatchTvButton"),
-    duplicateWatchMovieButton: document.querySelector("#duplicateWatchMovieButton"),
-    duplicateWatchStatus: document.querySelector("#duplicateWatchStatus"),
-    duplicateWatchLog: document.querySelector("#duplicateWatchLog"),
-    episodeTitleAuditButton: document.querySelector("#episodeTitleAuditButton"),
-    episodeTitleBackfillButton: document.querySelector("#episodeTitleBackfillButton"),
-    episodeTitleStatus: document.querySelector("#episodeTitleStatus"),
-    episodeTitleLog: document.querySelector("#episodeTitleLog"),
-    wipeDataContent: document.querySelector("#wipeDataContent"),
-    refreshMetadataButton: document.querySelector("#refreshMetadataButton"),
-    refreshMetadataStatus: document.querySelector("#refreshMetadataStatus"),
-    refreshMetadataLog: document.querySelector("#refreshMetadataLog"),
-    refreshTvdbButton: document.querySelector("#refreshTvdbButton"),
-    refreshTvdbStatus: document.querySelector("#refreshTvdbStatus"),
-    refreshTvdbLog: document.querySelector("#refreshTvdbLog"),
-    rematchTvButton: document.querySelector("#rematchTvButton"),
-    rematchTvStatus: document.querySelector("#rematchTvStatus"),
-    rematchTvLog: document.querySelector("#rematchTvLog"),
-    settingsUsername: document.querySelector("#settingsUsername"),
-    settingsForm: document.querySelector("#settingsForm"),
-    settingsStatus: document.querySelector("#settingsStatus"),
-    settingsPanels: [...document.querySelectorAll("[data-settings-panel]")],
-    sourceRanking: document.querySelector("#sourceRanking"),
-    statsMediaFilter: document.querySelector("#statsMediaFilter"),
-    statsPeriodType: document.querySelector("#statsPeriodType"),
-    statsPeriodValue: document.querySelector("#statsPeriodValue"),
-    upcomingCalendar: document.querySelector("#upcomingCalendar"),
-    upcomingCalendarFeedButton: document.querySelector("#upcomingCalendarFeedButton"),
-    upcomingCalendarFeedDialog: document.querySelector("#upcomingCalendarFeedDialog"),
-    upcomingCalendarFeedClose: document.querySelector("#upcomingCalendarFeedClose"),
-    upcomingCalendarFeedUrl: document.querySelector("#upcomingCalendarFeedUrl"),
-    upcomingCalendarFeedUrlFields: document.querySelector("#upcomingCalendarFeedUrlFields"),
-    upcomingCalendarFeedStatus: document.querySelector("#upcomingCalendarFeedStatus"),
-    upcomingCalendarFeedActions: document.querySelector("#upcomingCalendarFeedActions"),
-    upcomingCalendarFeedIncludeTv: document.querySelector("#upcomingCalendarFeedIncludeTv"),
-    upcomingCalendarFeedIncludeMovies: document.querySelector("#upcomingCalendarFeedIncludeMovies"),
-    upcomingCalendarFeedCopy: document.querySelector("#upcomingCalendarFeedCopy"),
-    upcomingCalendarFeedRegenerate: document.querySelector("#upcomingCalendarFeedRegenerate"),
-    upcomingTopbarControls: document.querySelector("#upcomingTopbarControls"),
-    upcomingMonthTitle: document.querySelector("#upcomingMonthTitle"),
-    upcomingPrevButton: document.querySelector("#upcomingPrevButton"),
-    upcomingNextButton: document.querySelector("#upcomingNextButton"),
-    upcomingTodayButton: document.querySelector("#upcomingTodayButton"),
-    upcomingSearchInput: document.querySelector("#upcomingSearchInput"),
-    statsActivityTitle: document.querySelector("#statsActivityTitle"),
-    statsActivitySubtitle: document.querySelector("#statsActivitySubtitle"),
-    statsLeaderboardSubtitle: document.querySelector("#statsLeaderboardSubtitle"),
-    topMediaReport: document.querySelector("#topMediaReport"),
-    statsKpiStrip: document.querySelector("#statsKpiStrip"),
-    statsLeaderboard: document.querySelector("#statsLeaderboard"),
-    statsMoviesTvSplit: document.querySelector("#statsMoviesTvSplit"),
-    statsBookends: document.querySelector("#statsBookends"),
-    startImportButton: document.querySelector("#startImportButton"),
-    statusPill: document.querySelector("#statusPill"),
-    totalMovies: document.querySelector("#totalMovies"),
-    totalEpisodes: document.querySelector("#totalEpisodes"),
-    totalWatches: document.querySelector("#totalWatches"),
-    topPlatform: document.querySelector("#topPlatform"),
-    dbSize: document.querySelector("#dbSize"),
-    trackingSpan: document.querySelector("#trackingSpan"),
-    saveAdminCredentialsButton: document.querySelector("#saveAdminCredentialsButton"),
-    runCompleteCheckButton: document.querySelector("#runCompleteCheckButton"),
-    previewForceSyncButton: document.querySelector("#previewForceSyncButton"),
-    forceSyncPreviewPanel: document.querySelector("#forceSyncPreviewPanel"),
-    refreshCacheStatsButton: document.querySelector("#refreshCacheStatsButton"),
-    completeCheckResults: document.querySelector("#completeCheckResults"),
-    syncHistoryPanel: document.querySelector("#syncHistoryPanel"),
-    syncHistorySummary: document.querySelector("#syncHistorySummary"),
-    syncJobsPanel: document.querySelector("#syncJobsPanel"),
-    syncSummary: document.querySelector("#syncSummary"),
-    tabButtons: [...document.querySelectorAll("[data-view]")],
-    explorerButtons: [...document.querySelectorAll("[data-explorer-mode]")],
-    viewPanels: [...document.querySelectorAll("[data-view-panel]")],
-    closePersonModalButton: document.querySelector("#closePersonModalButton"),
-    personModal: document.querySelector("#personModal"),
-    personModalBody: document.querySelector("#personModalBody"),
-    personModalTitle: document.querySelector("#personModalTitle"),
-  });
 }
 
 function authHeaders() {
@@ -877,322 +551,6 @@ async function loadAppVersion() {
   }
 }
 
-
-function closeGlobalSearchDropdown() {
-  document.getElementById("globalSearchDropdown")?.remove();
-}
-
-function renderGlobalSearchDropdown(query) {
-  closeGlobalSearchDropdown();
-  const q = query.toLowerCase();
-
-  const movies = [];
-  const shows = [];
-  const people = [];
-
-  const seenMovies = new Set();
-  const seenShows = new Set();
-  const seenPeople = new Set();
-
-  // Candidates are collected from every source without a per-source cap, then
-  // ranked by how well each title matches the query and trimmed to the top few.
-  // Capping during collection ranked by source instead: five TMDB shows would
-  // crowd out a closer match that happened to come from TVDB.
-  const COLLECT_LIMIT = 50;
-
-  // 1. Local TV shows. Provider identity is the primary key: two series can
-  // legitimately share a title, and a title-only key sends both to the same
-  // legacy /tvshow/<slug> route.
-  for (const s of (state.showsRaw || [])) {
-    if (shows.length >= COLLECT_LIMIT) break;
-    if (!(s.title || "").toLowerCase().includes(q)) continue;
-    const identity = showSearchIdentity(s);
-    if (seenShows.has(identity)) continue;
-    seenShows.add(identity);
-    shows.push({
-      _type: "show",
-      title: s.title,
-      poster: s.poster_url || s.posterUrl || "",
-      href: s.tmdb_id ? tvShowTmdbHref(s.tmdb_id, s.title) : s.tvdb_id ? tvShowTvdbHref(s.tvdb_id, s.title) : `/tvshow/${slug(s.title)}`,
-      sub: "TV Show",
-      overview: "",
-      isLocal: true
-    });
-  }
-
-  // 2. Local Movies
-  for (const m of (state.history || [])) {
-    if (movies.length >= COLLECT_LIMIT) break;
-    if (m.media_type !== "movie") continue;
-    if (!(m.title || "").toLowerCase().includes(q)) continue;
-    if (seenMovies.has(comparableTitle(m.title))) continue;
-    seenMovies.add(comparableTitle(m.title));
-    movies.push({
-      _type: "movie",
-      title: m.title,
-      poster: m.poster_url || "",
-      href: movieHref(m),
-      sub: "Movie",
-      overview: "",
-      isLocal: true
-    });
-  }
-
-  // 3. TMDB Discovery
-  const discoveryState = state.globalDiscoveryResults.get(q.trim());
-  for (const item of (discoveryState?.results || [])) {
-    const mediaType = item.media_type || (item.title ? "movie" : "tv");
-    if (!["movie", "tv", "person"].includes(mediaType)) continue;
-
-    const title = item.title || item.name || "Unknown title";
-    const overview = item.overview || (item.known_for ? `Known for: ${item.known_for.map(x => x.title || x.name).filter(Boolean).join(", ")}` : "");
-    const year = (item.release_date || item.first_air_date || "").slice(0, 4);
-
-    if (mediaType === "movie") {
-      if (movies.length >= COLLECT_LIMIT) continue;
-      if (seenMovies.has(comparableTitle(title))) {
-        const existing = movies.find(m => comparableTitle(m.title) === comparableTitle(title));
-        if (existing && !existing.overview && overview) existing.overview = overview;
-        continue;
-      }
-      seenMovies.add(comparableTitle(title));
-      movies.push({
-        _type: "movie",
-        title,
-        poster: tmdbPoster(item.poster_path, item.id, "movie"),
-        href: movieTmdbHref(item.id, title),
-        sub: `Movie${year ? ` · ${year}` : ""} · TMDB`,
-        overview,
-        isLocal: false
-      });
-    } else if (mediaType === "tv") {
-      if (shows.length >= COLLECT_LIMIT) continue;
-      const identity = showSearchIdentity({ tmdb_id: item.id, title });
-      if (seenShows.has(identity)) {
-        const existing = shows.find(s => showSearchIdentity(s) === identity);
-        if (existing && !existing.overview && overview) existing.overview = overview;
-        continue;
-      }
-      seenShows.add(identity);
-      shows.push({
-        _type: "show",
-        title,
-        poster: tmdbPoster(item.poster_path, item.id, "tv"),
-        href: tvShowTmdbHref(item.id, title),
-        sub: `TV Show${year ? ` · ${year}` : ""} · TMDB`,
-        overview,
-        isLocal: false
-      });
-    } else if (mediaType === "person") {
-      if (seenPeople.has(comparableTitle(title))) continue;
-      seenPeople.add(comparableTitle(title));
-      people.push({
-        _type: "person",
-        title,
-        poster: tmdbProfile(item.profile_path) || tmdbPoster(item.profile_path),
-        href: `/person/${item.id}`,
-        sub: "Cast Member",
-        overview,
-        isLocal: false
-      });
-    }
-  }
-
-  // 4. TVDB series, searched alongside TMDB and de-duplicated against the local
-  // and TMDB shows already collected above
-  for (const item of (discoveryState?.tvdbShows || [])) {
-    if (shows.length >= COLLECT_LIMIT) break;
-    const title = item.name || "";
-    const identity = showSearchIdentity({ tvdb_id: item.tvdb_id, title });
-    if (!title || seenShows.has(identity)) continue;
-    seenShows.add(identity);
-    shows.push({
-      _type: "show",
-      title,
-      poster: proxiedArtworkUrl(item.image_url, "poster"),
-      href: tvShowTvdbHref(item.tvdb_id, title),
-      sub: `TV Show${item.year ? ` · ${item.year}` : ""} · TVDB`,
-      overview: "",
-      isLocal: false
-    });
-  }
-
-  const needle = comparableTitle(query);
-  const finalMovies = rankSearchResults(movies, needle).slice(0, 5);
-  const finalShows = rankSearchResults(shows, needle).slice(0, 5);
-  const finalPeople = rankSearchResults(people, needle).slice(0, 5);
-
-  if (!finalMovies.length && !finalShows.length && !finalPeople.length && !discoveryState?.loading && !discoveryState?.error) return;
-
-  const anchor = document.querySelector(".global-search");
-  if (!anchor) return;
-
-  const renderItem = (r) => `
-    <button class="global-search-result" data-href="${escapeAttribute(r.href)}" tabindex="0">
-      ${r.poster ? `<img src="${escapeAttribute(r.poster)}" alt="" class="gsr-thumb" loading="lazy">` : `<span class="gsr-thumb gsr-thumb--empty"></span>`}
-      <span class="gsr-text">
-        <span class="gsr-title">${escapeHtml(r.title)}</span>
-        <span class="gsr-sub">${escapeHtml(r.sub)}</span>
-        ${r.overview ? `<span class="gsr-overview">${escapeHtml(r.overview)}</span>` : ""}
-      </span>
-    </button>`;
-
-  const dd = document.createElement("div");
-  dd.id = "globalSearchDropdown";
-  dd.innerHTML = `
-    <div class="gsd-header">Top Results for "<strong>${escapeHtml(query)}</strong>"</div>
-    <div class="gsd-columns">
-      <div class="gsd-column">
-        <div class="gsd-column-header">Movies</div>
-        <div class="gsd-column-list">
-          ${finalMovies.length ? finalMovies.map(renderItem).join("") : '<div class="gsd-column-empty">No matching movies</div>'}
-        </div>
-      </div>
-      <div class="gsd-column">
-        <div class="gsd-column-header">TV Shows</div>
-        <div class="gsd-column-list">
-          ${finalShows.length ? finalShows.map(renderItem).join("") : '<div class="gsd-column-empty">No matching TV shows</div>'}
-        </div>
-      </div>
-      <div class="gsd-column">
-        <div class="gsd-column-header">People</div>
-        <div class="gsd-column-list">
-          ${finalPeople.length ? finalPeople.map(renderItem).join("") : '<div class="gsd-column-empty">No matching people</div>'}
-        </div>
-      </div>
-    </div>
-    ${discoveryState?.loading ? `<div class="gsd-loading">Searching TMDB…</div>` : ""}
-    ${discoveryState?.error ? `<div class="gsd-error" role="status">${escapeHtml(discoveryState.error)}</div>` : ""}
-    <button class="gsd-more" data-search="${escapeAttribute(query)}">View All Results</button>
-  `;
-
-  anchor.appendChild(dd);
-
-  dd.addEventListener("click", (e) => {
-    const more = e.target.closest(".gsd-more");
-    if (more) {
-      closeGlobalSearchDropdown();
-      navigateTo(`/search?q=${encodeURIComponent(more.dataset.search)}`);
-      return;
-    }
-    const btn = e.target.closest(".global-search-result");
-    if (!btn) return;
-    closeGlobalSearchDropdown();
-    elements.globalSearchInput.value = "";
-    navigateTo(btn.dataset.href);
-  });
-
-  dd.addEventListener("keydown", (e) => {
-    const btns = [...dd.querySelectorAll(".global-search-result, .gsd-more")];
-    const idx = btns.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") { e.preventDefault(); btns[(idx + 1) % btns.length]?.focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); (idx > 0 ? btns[idx - 1] : elements.globalSearchInput)?.focus(); }
-    else if (e.key === "Enter" && idx >= 0) { btns[idx].click(); }
-    else if (e.key === "Escape") { closeGlobalSearchDropdown(); elements.globalSearchInput.focus(); }
-  });
-}
-
-function comparableTitle(value) {
-  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function showSearchIdentity(show = {}) {
-  if (show.tmdb_id) return `tmdb:${String(show.tmdb_id)}`;
-  if (show.tvdb_id) return `tvdb:${String(show.tvdb_id)}`;
-  if (show.imdb_id) return `imdb:${String(show.imdb_id).toLowerCase()}`;
-  return `title:${comparableTitle(show.title)}`;
-}
-
-// How closely a title answers the query. An exact title beats a prefix, which
-// beats a match anywhere in the title.
-function searchRelevance(title, needle) {
-  const value = comparableTitle(title);
-  if (!value || !needle) return 0;
-  if (value === needle) return 8;
-  if (value.startsWith(`${needle} `)) return 6;
-  if (value.includes(` ${needle} `) || value.endsWith(` ${needle}`)) return 4;
-  if (value.includes(needle)) return 2;
-  if (needle.includes(value)) return 1;
-  return 0;
-}
-
-// Whatever is on a connected media server is grouped ahead of TMDB/TVDB-only
-// matches, then ranked by relevance within each group. Stable sort: equally
-// relevant results keep the order the sources were collected in, so the
-// ranking never reshuffles on a re-render.
-function rankSearchResults(results, needle) {
-  return results
-    .map((result, index) => ({ result, index, score: searchRelevance(result.title, needle) }))
-    .sort((a, b) => (Number(b.result.isLocal) - Number(a.result.isLocal)) || (b.score - a.score) || (a.index - b.index))
-    .map((entry) => entry.result);
-}
-
-// TVDB series search, kept to results that plausibly match the query. TVDB uses
-// the built-in project key, so this works whether or not a TMDB key is set.
-async function tvdbShowSearch(query) {
-  const needle = comparableTitle(query);
-  if (!needle) return [];
-  try {
-    const response = await fetch(`/api/tvdb-search?query=${encodeURIComponent(query)}`, { headers: authHeaders() });
-    if (!response.ok) return [];
-    const body = await response.json().catch(() => ({}));
-    return (body.results || []).filter((item) => {
-      const title = comparableTitle(item.name);
-      return title && (title.includes(needle) || needle.includes(title));
-    });
-  } catch {
-    return [];
-  }
-}
-
-async function fetchTmdbDiscovery(query) {
-  try {
-    const response = await fetch(`/api/tmdb-search?query=${encodeURIComponent(query)}&mediaType=multi`, { headers: authHeaders() });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(body.error || `Search failed with ${response.status}`);
-      error.status = response.status;
-      throw error;
-    }
-    return { results: body.results || [] };
-  } catch (error) {
-    console.warn("TMDB discovery search unavailable", error);
-    return {
-      results: [],
-      error: error.status === 504 || /timed out/i.test(error.message || "")
-        ? "TMDB is taking too long to respond. Local and TVDB results are still available; try again shortly."
-        : "TMDB results are unavailable right now. Local and TVDB results are still available; try again.",
-    };
-  }
-}
-
-async function loadGlobalDiscovery(query) {
-  const normalized = query.trim().toLowerCase();
-  if (normalized.length < 2) return;
-  const token = ++state.globalSearchRequestToken;
-  const loading = { loading: true, results: [] };
-  state.globalDiscoveryResults.set(normalized, loading);
-  renderGlobalSearchDropdown(query);
-  // Both catalogues are queried at once so TVDB series appear as quickly as TMDB
-  // ones, and so an unavailable TMDB does not hold back or hide TVDB results.
-  const [tmdb, tvdbShows] = await Promise.all([
-    !isDemoMode() && state.savedConfig.tmdb?.configured ? fetchTmdbDiscovery(query) : Promise.resolve({ results: [] }),
-    isDemoMode() ? Promise.resolve([]) : tvdbShowSearch(query),
-  ]);
-  if (state.globalDiscoveryResults.get(normalized) !== loading) return;
-  const discoveryResult = {
-    loading: false,
-    results: tmdb.results,
-    tvdbShows,
-    error: tmdb.error && !tvdbShows.length ? tmdb.error : "",
-  };
-  state.globalDiscoveryResults.set(normalized, discoveryResult);
-  if (token === state.globalSearchRequestToken && elements.globalSearchInput?.value.trim().toLowerCase() === normalized) {
-    renderGlobalSearchDropdown(query);
-  }
-  if (tmdb.error && state.globalDiscoveryResults.get(normalized) === discoveryResult) state.globalDiscoveryResults.delete(normalized);
-}
-
 function logDebug(message, details) {
   state.debugLogs = appendDebugLog(state.debugLogs, message, details);
   if (state.activeView === "settings" && state.activeSettingsRoute?.panel === "logs") {
@@ -1205,7 +563,6 @@ function logsText() {
   return logsToText(state.debugLogs);
 }
 
-
 function bootstrapTokenFromUrl() {
   const search = String(window.location.search || "");
   const hash = String(window.location.hash || "");
@@ -1217,8 +574,6 @@ function bootstrapTokenFromUrl() {
 }
 
 bootstrapTokenFromUrl();
-
-
 
 function persistentDashboardHistoryCacheKey() {
   const user = state.currentUser || {};
@@ -1412,8 +767,8 @@ function applyMustChangePassword() {
   }
 }
 
-function isPersonalMediaView(view) {
-  return PERSONAL_MEDIA_VIEWS.includes(view);
+function syncPageTopbar() {
+  renderPageTopbar(syncTopbarControlsMenuState);
 }
 
 function isConfigSensitiveRoute(path = "") {
@@ -1775,8 +1130,6 @@ function handleRoutingNow(path) {
 
 function clearSearchInputs() {
   window.clearTimeout(state.explorerSearchTimer);
-  window.clearTimeout(state.globalSearchDropdownTimer);
-  window.clearTimeout(state.globalSearchRemoteTimer);
   state.explorerSearch = "";
   if (elements.explorerSearchInput) {
     elements.explorerSearchInput.value = "";
@@ -1788,7 +1141,6 @@ function clearSearchInputs() {
     elements.globalSearchInput.value = "";
     elements.globalSearchInput.setAttribute("readonly", "true");
   }
-  closeGlobalSearchDropdown();
 }
 
 function routePathname(url) {
@@ -2063,223 +1415,6 @@ function selectBackupsTab(tab) {
   }
 }
 
-function settingsTopbarTitle() {
-  const route = state.activeSettingsRoute;
-  if (route?.title === "Settings overview") return "Settings";
-  const crumbs = ["Settings", route?.groupLabel, route?.title || "Overview"].filter(Boolean);
-  return crumbs.join(" - ");
-}
-
-
-
-function syncPageTopbar() {
-  if (!elements.pageTopbar) return;
-
-  const path = window.location.pathname;
-  const query = new URLSearchParams(window.location.search);
-  const isPersonDetail = path.startsWith("/person/");
-  const isInlineDetail = state.mediaDetailInline || isPersonDetail;
-  const isMobile = window.matchMedia("(max-width: 640px)").matches;
-  const isMobileTopbar = window.matchMedia("(max-width: 760px)").matches;
-  document.body.classList.toggle("media-detail-active", isInlineDetail);
-  document.body.classList.toggle("person-detail-active", isPersonDetail);
-  const controlGroups = [
-    elements.explorerTopbarControls,
-    elements.historyTopbarControls,
-    elements.searchTopbarControls,
-    elements.statsTopbarControls,
-    elements.upcomingTopbarControls,
-    elements.discoverTopbarControls,
-    elements.personalMediaTopbarControls,
-    elements.settingsSubMenu,
-  ].filter(Boolean);
-  let title = "Dashboard";
-  let subtitle = "Overview";
-  let activeControls = null;
-
-  if (state.activeView === "explorer") {
-    const mode = state.explorerMode === "shows" ? "shows" : "movies";
-    title = mode === "shows" ? "TV Shows" : "Movies";
-    if (isInlineDetail) {
-      if (mode === "shows" && state.activeShowModalKey) {
-        const activeShow = state.showsRaw?.find(s => slug(s.title) === state.activeShowModalKey);
-        if (activeShow?.title) title = `TV Shows - ${activeShow.title}`;
-      } else if (mode === "shows" && state.activeShowModalTitle) {
-        title = `TV Shows - ${state.activeShowModalTitle}`;
-      } else if (mode === "movies" && state.activeMovieModalId) {
-        const activeMovie =
-          state.history?.find(h => h.id === state.activeMovieModalId) ||
-          state.moviesRaw?.find(movie => String(movie.id) === String(state.activeMovieModalId));
-        if (activeMovie?.title) title = `Movies - ${activeMovie.title}`;
-      }
-    } else {
-      title = `${title} - ${state.savedConfig?.plex?.username || "Watched history library"}`;
-    }
-    subtitle = "";
-    activeControls = isInlineDetail ? null : elements.explorerTopbarControls;
-  } else if (state.activeView === "history") {
-    title = "Watch History";
-    subtitle = "";
-    activeControls = elements.historyTopbarControls;
-  } else if (state.activeView === "syncActivity") {
-    title = "Sync Activity";
-    subtitle = "";
-    activeControls = null;
-  } else if (state.activeView === "manualWatchReview") {
-    title = "Manual Watch review";
-    subtitle = "";
-    activeControls = null;
-  } else if (state.activeView === "initialSync") {
-    title = "Initial sync";
-    subtitle = "";
-    activeControls = null;
-  } else if (state.activeView === "stats") {
-    title = "Stats";
-    subtitle = "";
-    activeControls = elements.statsTopbarControls;
-  } else if (state.activeView === "upcoming") {
-    title = "Upcoming";
-    subtitle = "";
-    activeControls = elements.upcomingTopbarControls;
-  } else if (state.activeView === "discover") {
-    title = "Discover";
-    subtitle = "";
-    activeControls = elements.discoverTopbarControls;
-  } else if (isPersonalMediaView(state.activeView)) {
-    title = state.activeView === "ratings"
-      ? "Ratings"
-      : state.activeView === "playlists"
-        ? "Playlists"
-        : "Watchlist";
-    subtitle = "";
-    activeControls = elements.personalMediaTopbarControls;
-  } else if (state.activeView === "settings") {
-    title = settingsTopbarTitle();
-    subtitle = "";
-    activeControls = null;
-
-  } else if (state.activeView === "about") {
-    title = "About";
-    subtitle = "Product details, integrations, and privacy";
-    activeControls = null;
-
-  } else if (state.activeView === "search") {
-    const searchQuery = state.searchQuery || query.get("q") || "";
-    title = searchQuery
-      ? `Search Results for "${searchQuery}" - Local and global database search results`
-      : "Search Results - Local and global database search results";
-    subtitle = "";
-    activeControls = elements.searchTopbarControls;
-  } else if (state.activeView === "setup") {
-    title = "Initial Setup";
-    subtitle = "";
-    activeControls = null;
-  }
-
-  if (isPersonDetail && state.personProfileName) {
-    title = state.personProfileName;
-    subtitle = "";
-  }
-
-  const usePageOptionsMenu = Boolean(activeControls && isMobileTopbar && !isInlineDetail);
-
-  if (elements.explorerTitle) elements.explorerTitle.textContent = title;
-  if (elements.explorerSubtitle) {
-    elements.explorerSubtitle.textContent = subtitle;
-    elements.explorerSubtitle.classList.toggle("hidden", !subtitle);
-  }
-
-  elements.pageTopbarOnboardingButton?.classList.toggle(
-    "hidden",
-    !(state.activeView === "settings" && state.activeSettingsRoute?.group === "tools"),
-  );
-
-  const backButton = document.querySelector("#explorerBackButton");
-  backButton?.classList.toggle("hidden", !isInlineDetail);
-
-  document.body.classList.toggle("page-controls-options-active", usePageOptionsMenu);
-  if (elements.topbarControlsMenu && elements.pageTopbarActions) {
-    if (!usePageOptionsMenu && elements.topbarControlsMenu.parentElement !== elements.pageTopbarActions) {
-      elements.pageTopbarActions.insertBefore(elements.topbarControlsMenu, elements.pageTopbarActions.firstChild);
-    }
-    elements.topbarControlsMenu.classList.toggle("hidden", !usePageOptionsMenu);
-    const controlGroupId = usePageOptionsMenu ? activeControls.id : "";
-    if (!usePageOptionsMenu || elements.topbarControlsMenu.dataset.controlsFor !== controlGroupId) {
-      elements.topbarControlsMenu.removeAttribute("open");
-    }
-    if (usePageOptionsMenu) {
-      elements.topbarControlsMenu.dataset.controlsFor = controlGroupId;
-    } else {
-      delete elements.topbarControlsMenu.dataset.controlsFor;
-    }
-  }
-
-  for (const group of controlGroups) {
-    restoreTopbarControlGroup(group);
-    group.classList.add("hidden");
-  }
-
-  if (!isMobile && state.activeView === "settings" && elements.settingsSubMenu) {
-    elements.settingsSubMenu.classList.remove("hidden");
-  }
-
-
-  const mediaDetailActions = document.getElementById("mediaDetailActions");
-  // The detail action manager moves Options into the title row on phones.
-  // Keep it there when syncing the rest of the topbar because the original
-  // toolbar row is hidden at that viewport size.
-  const keepMediaActionsInline = isInlineDetail && isMobile &&
-    mediaDetailActions?.parentElement?.classList.contains("page-topbar-title");
-  if (elements.pageTopbarActions) {
-    if (usePageOptionsMenu && elements.topbarControlsMenu && elements.topbarControlsPanel) {
-      const titleContainer = elements.pageTopbar?.querySelector(".page-topbar-title");
-      if (titleContainer && elements.topbarControlsMenu.parentElement !== titleContainer) {
-        titleContainer.appendChild(elements.topbarControlsMenu);
-      }
-      elements.topbarControlsPanel.appendChild(activeControls);
-      activeControls.classList.remove("hidden");
-    } else if (activeControls) {
-      const targetNextSibling = mediaDetailActions || null;
-      if (activeControls.parentElement !== elements.pageTopbarActions || activeControls.nextSibling !== targetNextSibling) {
-        elements.pageTopbarActions.insertBefore(activeControls, targetNextSibling);
-      }
-      activeControls.classList.remove("hidden");
-    }
-    if (mediaDetailActions && mediaDetailActions.parentElement !== elements.pageTopbarActions && !keepMediaActionsInline) {
-      elements.pageTopbarActions.appendChild(mediaDetailActions);
-    }
-  }
-  syncTopbarControlsMenuState();
-  const hasVisibleTopbarAction = Boolean(
-    usePageOptionsMenu
-    || (activeControls && !activeControls.classList.contains("hidden"))
-    // The row is hidden while empty, so a control inside it has no client rects and the
-    // check below would never see it. Read the toggle state directly instead.
-    || Boolean(elements.pageTopbarOnboardingButton && !elements.pageTopbarOnboardingButton.classList.contains("hidden"))
-    || Array.from(elements.pageTopbarActions?.querySelectorAll("button, a, input, select, [role='button']") || [])
-      .some((control) => (
-        !control.closest(".hidden") && getComputedStyle(control).display !== "none" && control.getClientRects().length > 0
-      )),
-  );
-  const hasVisibleBackAction = isInlineDetail && backButton && !backButton.classList.contains("hidden");
-  elements.pageTopbar.classList.toggle("page-topbar--empty", !hasVisibleTopbarAction && !hasVisibleBackAction);
-}
-
-function restoreTopbarControlGroup(group) {
-  if (!group) return;
-  if (group.id === "sidebarSettingsMenu") {
-    const settingsButton = document.querySelector('[data-view="settings"]');
-    if (settingsButton && (group.parentElement !== settingsButton.parentElement || settingsButton.nextElementSibling !== group)) {
-      settingsButton.after(group);
-    }
-    return;
-  }
-  if (elements.topbarControlsPanel?.contains(group) && elements.pageTopbarActions) {
-    const mediaDetailActions = document.getElementById("mediaDetailActions");
-    elements.pageTopbarActions.insertBefore(group, mediaDetailActions || null);
-  }
-}
-
 let settingsStatusActive = false;
 function syncSettingsStatusLifecycle() {
   if (state.activeView !== "settings" || !state.token) {
@@ -2515,7 +1650,7 @@ function applyActiveViewNow() {
     }
     if (routePanels.has("tools")) loadWipeDataPreview().catch((error) => setMessage(error.message, "error"));
     if (routePanels.has("logs")) renderLogs().catch(() => { });
-    if (routePanels.has("changelog")) renderChangelog().catch(() => { });
+    if (routePanels.has("changelog")) renderChangelog().catch(routeModuleLoadFailed);
     if (routePanels.has("cache")) {
       renderCachePanel();
       if (!state.cacheStats && !state.cacheStatsLoading) loadCacheStats().catch((error) => setMessage(error.message, "error"));
@@ -3023,8 +2158,6 @@ function renderDbStatus(isOnline) {
   `;
 }
 
-
-
 function refreshHelpIfVisible() {}
 
 function toggleSet(set, key) {
@@ -3146,7 +2279,6 @@ async function lockDashboard() {
   setUnlocked(false);
   setMessage("Dashboard locked.");
 }
-
 
 function showConfirmModal(message, onApprove, options = {}) {
   if (!elements.confirmModal || !elements.confirmModalMessage) return;

@@ -1,0 +1,96 @@
+/* Sync dialogs mount outside the route panel. Keep their controls in reach on phones. */
+@media (max-width: 760px), (max-height: 520px) {
+  #sync-activity-view :is(.sync-attention-issue, .sync-work-item, .sync-attention-issue-actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .6rem;
+  }
+  #sync-activity-view .sync-work-card { padding: .85rem; gap: .75rem; }
+  #sync-activity-view .sync-work-card > .sync-work-actions { margin: 0; }
+  #sync-activity-view :is(.sync-work-card, .sync-attention-issue) :is(pre, code, a, button) {
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #sync-activity-view .sync-work-item > details { border-top: 1px solid var(--line); }
+  #sync-activity-view .sync-work-card summary { padding-block: .75rem; }
+  body:has(#sync-activity-view:not(.hidden)) :is(.confirm-dialog-overlay, .edit-dialog-overlay:has(.fix-match-dialog)) {
+    padding: max(.6rem, env(safe-area-inset-top)) .6rem max(.6rem, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    height: 100dvh;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.confirm-dialog, .fix-match-dialog, dialog.episode-order-dialog) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: calc(100dvh - 1.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.fix-match-dialog, dialog.episode-order-dialog) {
+    height: auto;
+    padding: .85rem;
+    overflow-y: auto;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.fix-match-dialog, .episode-order-dialog) > * {
+    flex-shrink: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.fix-match-results, .episode-order-list) {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: none;
+    overflow: visible;
+    flex: none;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.fix-match-search-row, .fix-match-yt-row, .episode-order-result, .edit-dialog-actions) {
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: .5rem;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.fix-match-dialog, .episode-order-dialog, .confirm-dialog) :is(button, input:not([type="checkbox"]), select) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body:has(#sync-activity-view:not(.hidden)) :is(.fix-match-input, .fix-match-yt-input, .episode-order-pick) {
+    flex: 1 1 100%;
+    font-size: 1rem;
+  }
+  body:has(#sync-activity-view:not(.hidden)) .confirm-dialog-content {
+    grid-template-columns: minmax(0, 1fr);
+    padding: .85rem;
+    gap: .75rem;
+  }
+  body:has(#sync-activity-view:not(.hidden)) .confirm-dialog {
+    width: min(100%, 28rem);
+    overflow-y: auto;
+  }
+  body:has(#sync-activity-view:not(.hidden)) .confirm-dialog > * { flex: none; }
+  body:has(#sync-activity-view:not(.hidden)) .confirm-dialog-body { max-height: none; overflow: visible; }
+  body:has(#sync-activity-view:not(.hidden)) .confirm-dialog-actions {
+    position: sticky;
+    bottom: 0;
+    padding: .75rem;
+  }
+  body:has(#sync-activity-view:not(.hidden)) .confirm-dialog-actions button { flex: 1 1 7rem; }
+}
+
+/* The Simkl checklist is mounted in a confirmation outside Settings. */
+body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+  padding-block: .5rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item small {
+  display: block;
+  color: var(--muted);
+}

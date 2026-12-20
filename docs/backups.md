@@ -314,7 +314,10 @@ history pipeline, and missing dates fall back to the release date only when a ne
 local record is needed.
 
 The final backup-and-import confirmation is shown in Plekt's in-app dialog, including
-the multiline target summary and any possible-match plays that will remain unimported.
+the multiline target summary. The new-record count includes review rows already
+marked to import as a separate play, and the undecided warning counts only rows
+that still have no decision. Backup and Import stay available when the original
+preview had zero ready plays if at least one review row is marked to import.
 After confirmation, the Connections page keeps the operation visible as `Importing...` and
 then reports `Import complete` while explaining that Plekt is now syncing the imported
 watches to the connected media servers.
@@ -370,7 +373,9 @@ Because the rewatch question usually has the same answer across a whole import, 
 also offers **All separate rewatches** and **All same viewing**, which apply to every
 undecided possible-rewatch row at once. They never touch a row the administrator has
 already decided, and never touch an ambiguous-match row, which has several candidates and
-no single sensible bulk answer.
+no single sensible bulk answer. After those bulk buttons have nothing left to apply they
+are disabled, and the preview summary and confirmation dialog follow the current
+decisions. Remaining **Possible match** rows still need an individual decision.
 
 Leaving a row undecided is itself safe and is the default: it stays in review, is not
 imported, and is reported as such in the final summary. Decisions are addressed by a

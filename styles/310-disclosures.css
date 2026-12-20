@@ -1,0 +1,360 @@
+/* Settings disclosures -----------------------------------------------------
+   Every collapsible header on a Settings page, in a Settings dialog or in the
+   setup wizard keeps its chevron at the right edge, as on the Media Servers
+   cards: pointing right when closed and down when open. Inline .accordion-chevron icons are moved
+   there; a summary without one gets the same chevron drawn after it. */
+html:root :is(#settings-view, #setup-view, .settings-modal-overlay) details:not(.settings-static-details) > summary:not(.user-card-summary),
+html:root #settings-view [data-user-card] .user-card-head {
+  position: relative;
+  padding-right: calc(var(--space-3) * 2 + 1rem) !important;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary) .accordion-chevron,
+#settings-view [data-user-card] summary.user-card-summary > .accordion-chevron {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: var(--space-3);
+  margin: 0;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron)) {
+  list-style: none;
+  cursor: pointer;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron))::-webkit-details-marker {
+  display: none;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron))::after,
+:is(#settings-view, #setup-view) .tracker-preview-chevron::before {
+  content: "";
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid var(--muted);
+  border-right: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron))::after {
+  position: absolute;
+  top: calc(50% - 3px);
+  right: calc(var(--space-3) + 7px);
+  transition: transform 0.2s ease;
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details > summary:not(.user-card-summary):not(:has(.accordion-chevron)):hover::after {
+  border-color: var(--text);
+}
+
+:is(#settings-view, #setup-view, .settings-modal-overlay) details[open] > summary:not(.user-card-summary):not(:has(.accordion-chevron))::after {
+  transform: rotate(135deg);
+}
+
+/* A closed disclosure inside an open one keeps its chevron pointing right. */
+:is(#settings-view, #setup-view, .settings-modal-overlay) details:not([open]) > summary .accordion-chevron {
+  transform: none !important;
+}
+
+/* A header with a status puts its description on a second row, so its chevron
+   centres on the title and status row. With no top offset, the absolute chevron
+   keeps the centred position its title flexbox gives it. */
+#settings-view .settings-pane .settings-row-main details:is(.sync-tool-details, .sync-match-report, .issue-category) > summary:has(> .status-pill:not(.hidden), > .server-plugin-summary-actions, > .sync-tool-summary-title > .status-pill) > .sync-tool-summary-title > .accordion-chevron {
+  top: auto;
+}
+
+/* The wizard's backup cards pad themselves, so their header adds no inset. */
+html:root #setup-view details.setup-backup-remote > summary.setup-backup-heading {
+  padding-right: calc(var(--space-3) + 1rem) !important;
+}
+
+#setup-view details.setup-backup-remote > summary.setup-backup-heading::after {
+  right: 7px;
+}
+
+/* The tracker full-sync preview groups are buttons, not details. */
+:is(#settings-view, #setup-view) .tracker-preview-group-toggle {
+  grid-template-columns: minmax(0, 1fr) auto 1rem;
+}
+
+:is(#settings-view, #setup-view) .tracker-preview-chevron {
+  order: 1;
+  align-items: center;
+  font-size: 0;
+}
+
+@media (max-width: 760px) {
+  :is(#settings-view, #setup-view) .tracker-preview-group-toggle {
+    grid-template-columns: minmax(0, 1fr) 1rem;
+  }
+
+  :is(#settings-view, #setup-view) .tracker-preview-group-toggle small {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  :is(#settings-view, #setup-view) .tracker-preview-chevron {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Settings service icons: the Media Servers card artwork and size beside each
+   service named in a header, list or picker, in Settings and the setup wizard. */
+.settings-service-icon {
+  display: inline-block;
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-right: 0.4rem;
+  object-fit: contain;
+  vertical-align: -0.22em;
+}
+
+.sync-tool-summary-title > .settings-service-icon {
+  margin-right: 0;
+}
+
+/* Restore file rows: the destination label is small and spaces its own children. */
+.watch-backup-copy .status-pill > .settings-service-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-right: 0;
+}
+
+/* Initial Watch-State Sync modal (shown after adding a new media server) */
+.settings-modal--initial-sync {
+  max-width: 720px;
+}
+
+.initial-sync-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.initial-sync-server-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.initial-sync-intro {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.initial-sync-libraries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border);
+  background: var(--panel-subtle, rgba(255, 255, 255, 0.03));
+}
+
+.initial-sync-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.initial-sync-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.initial-sync-option {
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.initial-sync-option.is-selected {
+  border-color: var(--accent, #3b82f6);
+}
+
+.initial-sync-option.is-disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.initial-sync-option .settings-choice-option-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.initial-sync-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.initial-sync-badge.is-danger {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+
+.initial-sync-disabled-reason {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: #fbbf24;
+}
+
+.initial-sync-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.initial-sync-warning.is-danger {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.initial-sync-warning-text {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.initial-sync-confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.initial-sync-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.initial-sync-progress-state {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.initial-sync-terminal {
+  max-height: 180px;
+  overflow: auto;
+  margin: 0;
+}
+
+.initial-sync-active-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  background: var(--panel-2);
+}
+
+.initial-sync-active-banner[data-status="completed"] {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+.initial-sync-active-banner[data-status="cancelled"] {
+  border-color: rgba(245, 158, 11, 0.48);
+}
+
+.initial-sync-active-banner[data-status="error"] {
+  border-color: rgba(239, 68, 68, 0.52);
+}
+
+.initial-sync-active-banner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.initial-sync-active-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.initial-sync-active-banner-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.initial-sync-active-banner-meta {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.initial-sync-active-banner-status {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.initial-sync-active-banner[data-status="completed"] .initial-sync-active-banner-status {
+  color: var(--green);
+}
+
+.initial-sync-active-banner[data-status="cancelled"] .initial-sync-active-banner-status {
+  color: var(--yellow);
+}
+
+.initial-sync-active-banner[data-status="error"] .initial-sync-active-banner-status {
+  color: var(--red);
+}
+
+.initial-sync-active-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.initial-sync-active-banner .initial-sync-terminal {
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--line-strong);
+  background: var(--panel-3);
+  color: var(--soft);
+  font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+html.light-mode .initial-sync-active-banner {
+  background: var(--panel-2);
+}
+
+html.light-mode .initial-sync-active-banner .initial-sync-terminal {
+  background: var(--panel-3);
+  color: var(--text);
+}

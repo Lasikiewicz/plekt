@@ -394,7 +394,7 @@ test("delete asks first and names the apps the playlist is deleted from", async 
   assert.deepEqual(requests, [{ action: "list-delete", list_id: "p1" }]);
 });
 
-test("the app picker offers connected apps, keeps a disconnected selected app, and explains availability", () => {
+test("the app picker offers connected apps, keeps a disconnected selected app, and explains availability", async () => {
   initPlaylists({
     dialogFrame: (title, body) => { dialogBody = `${title}\n${body}`; return { querySelector: () => null, isConnected: true }; },
   });
@@ -403,14 +403,14 @@ test("the app picker offers connected apps, keeps a disconnected selected app, a
     { provider: "emby", configured: false },
     { provider: "jellyfin", configured: false },
   ];
-  openPlaylistDialog();
+  await openPlaylistDialog();
   assert.match(dialogBody, /^Create a playlist/);
   assert.match(dialogBody, /value="plex" \/>/);
   assert.match(dialogBody, /value="emby" disabled \/>[\s\S]*?Emby <small>Not connected<\/small>/);
   assert.match(dialogBody, /holds only titles that are in that app's library/);
   assert.match(dialogBody, /An app gets no playlist until at least one of its titles is in that app's library\./);
 
-  openPlaylistDialog({ list: { id: "p1", name: "Road trip", providers: [{ provider: "jellyfin", status: "synced" }] } });
+  await openPlaylistDialog({ list: { id: "p1", name: "Road trip", providers: [{ provider: "jellyfin", status: "synced" }] } });
   assert.match(dialogBody, /^Edit Road trip/);
   assert.match(dialogBody, /value="jellyfin" checked \/>/, "an already selected app stays selectable while disconnected");
   assert.match(dialogBody, /Unticking an app deletes this playlist from that app\./);
@@ -463,23 +463,23 @@ test("the add-to dialog offers only playlists of the title's type", () => {
   assert.match(dialogBody, /data-dialog-create-list/);
 });
 
-test("the create dialog asks for Movies or TV, locked to the title's type when opened from a title", () => {
+test("the create dialog asks for Movies or TV, locked to the title's type when opened from a title", async () => {
   initPlaylists({
     dialogFrame: (title, body) => { dialogBody = `${title}\n${body}`; return { querySelector: () => null, isConnected: true }; },
   });
   state.playlistProviders = [];
-  openPlaylistDialog();
+  await openPlaylistDialog();
   assert.match(dialogBody, /name="kind" value="movie" required \/>/);
   assert.match(dialogBody, /name="kind" value="tv" required \/>/);
   assert.match(dialogBody, /name="kind" value="mixed" required \/>/);
   assert.doesNotMatch(dialogBody, /A TV show adds every episode/, "the retired series expansion is no longer described");
 
-  openPlaylistDialog({ afterCreateItem: { title: "Severance", media_type: "tv" } });
+  await openPlaylistDialog({ afterCreateItem: { title: "Severance", media_type: "tv" } });
   assert.match(dialogBody, /value="movie" required disabled \/>/);
   assert.match(dialogBody, /value="tv" required checked \/>/);
   assert.match(dialogBody, /value="mixed" required \/>/, "Mixed stays offered for any title");
 
-  openPlaylistDialog({ list: { id: "p1", name: "Road trip", kind: "movie", providers: [] } });
+  await openPlaylistDialog({ list: { id: "p1", name: "Road trip", kind: "movie", providers: [] } });
   assert.doesNotMatch(dialogBody, /name="kind"/, "the type cannot be changed after creation");
 });
 

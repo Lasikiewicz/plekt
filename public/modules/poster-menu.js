@@ -5,11 +5,12 @@
 // usually sits inside an <a> card - portaling the menu items out of that
 // anchor means clicking them never triggers card navigation.
 
-import { state } from "./state.js?v=2.6.0.3.1";
-import { customListsForPersonalItem, isPersonalWatchlisted, loadPersonalMedia, personalItemFromPosterMenuDataset } from "./personal-media.js?v=2.6.0.3.1";
-import { isShowInUpNext, upNextRemovalMatches } from "./up-next-shared.js?v=2.6.0.3.1";
-import { playlistAcceptsItem, playlistItemKind } from "./playlists.js?v=2.6.0.3.1";
-import { loadDroppedTitleState, handleDroppedTitleAction, isDroppedUnDropBusy } from "./dropped-titles.js?v=2.6.0.3.1";
+import { isRouteModuleLoaded, loadRouteModule } from "./route-modules.js?v=2.6.0.4.1";
+import { currentTenantCacheKey, state } from "./state.js?v=2.6.0.4.1";
+import { customListsForPersonalItem, isPersonalWatchlisted, loadPersonalMedia, personalItemFromPosterMenuDataset } from "./personal-media.js?v=2.6.0.4.1";
+import { isShowInUpNext, upNextRemovalMatches } from "./up-next-shared.js?v=2.6.0.4.1";
+import { playlistAcceptsItem, playlistItemKind } from "./playlists.js?v=2.6.0.4.1";
+import { loadDroppedTitleState, handleDroppedTitleAction, isDroppedUnDropBusy } from "./dropped-titles.js?v=2.6.0.4.1";
 
 let openMenu = null; // { dropdown, button, submenu, submenuTrigger, actionPending, keepOpen, actionButton }
 
@@ -585,7 +586,26 @@ function positionDropdown(dropdown, button) {
   dropdown.style.visibility = "visible";
 }
 
-export function initPosterOverflowMenu() {
+// A cold dashboard has no detail listener yet. Deliver the original click
+// directly after loading, without redispatching it to other document handlers.
+let pendingDetailAction = 0;
+export async function forwardPosterDetailAction(event, setMessage) {
+  const request = ++pendingDetailAction;
+  if (isRouteModuleLoaded("media-detail-events")) return;
+  const { href } = window.location;
+  const { token } = state;
+  const tenant = currentTenantCacheKey();
+  const current = () => request === pendingDetailAction && href === window.location.href
+    && token === state.token && tenant === currentTenantCacheKey();
+  try {
+    const detail = await loadRouteModule("media-detail-events");
+    if (current()) await detail.handleMediaDetailClick(event);
+  } catch (error) {
+    if (current()) setMessage(error.message, "error");
+  }
+}
+
+export function initPosterOverflowMenu(setMessage = () => {}) {
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const toggle = target?.closest(".poster-overflow-btn");
@@ -659,8 +679,9 @@ export function initPosterOverflowMenu() {
         setPosterOverflowMenuActionPending(watchlistAction, true);
         return;
       }
-      // A menu item - let the delegated action handlers (edit date / fix
-      // match / mark unwatched) act on the click, then close the menu.
+      if (target.closest(".media-edit-date-btn, .media-fix-match-btn, [data-unwatch-id], [data-up-next-show-add]")) {
+        void forwardPosterDetailAction(event, setMessage);
+      }
       closeOpenMenu();
       return;
     }

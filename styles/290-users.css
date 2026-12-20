@@ -1,0 +1,1573 @@
+/* Non-admin users cannot access Settings > Users. */
+html.non-admin-user [data-settings-group-parent="users"],
+html.non-admin-user [data-settings-path^="/settings/users"],
+html.supervised-child [data-settings-group-parent="users"],
+html.supervised-child [data-settings-path^="/settings/users"] {
+  display: none !important;
+}
+
+html.non-admin-user .account-admin-only {
+  display: none !important;
+}
+
+html.non-admin-user .account-user-only {
+  display: revert !important;
+}
+
+html.non-admin-user #adminCredentialsForm {
+  display: none !important;
+}
+
+html.non-admin-user #userPasswordForm {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: var(--space-3) !important;
+}
+
+html.elevated-admin .account-admin-only,
+html.elevated-admin #adminCredentialsForm {
+  display: none !important;
+}
+
+html.elevated-admin .account-user-only {
+  display: revert !important;
+}
+
+/* Shared backup destinations: only the install administrator manages
+   destinations, schedules and backup files; everyone else sees status. Full
+   encrypted backups belong to the install administrator's own view. */
+html.backup-status-only [data-backup-admin-control],
+html.backup-status-only [data-backup-full],
+html.backup-tenant-view [data-backup-full],
+html:not(.backup-status-only) [data-backup-status-only] {
+  display: none !important;
+}
+
+.backup-shared-note:empty,
+#backupSectionsPanel:empty {
+  display: none;
+}
+
+/* What goes into backups besides watch history (backup-sections.js). */
+.backup-sections {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.backup-sections p {
+  margin: 0;
+}
+
+.backup-sections-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.backup-sections-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.user-backup-sections[data-custom="1"] .backup-sections-shared,
+.user-backup-sections[data-custom="0"] .backup-sections-own {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .backup-sections-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .backup-sections-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+.backup-sections-line {
+  margin: 0;
+}
+
+.backup-dest-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.backup-dest-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.user-backups-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.user-backup-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.user-backup-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.user-backup-file .user-option-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-backup-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.user-backup-confirm.hidden {
+  display: none;
+}
+
+.user-backup-upload {
+  cursor: pointer;
+}
+
+.backup-dest-status-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Generic settings-card form layout uses display:flex !important, so explicitly
+   preserve the browser's hidden state until auth confirms a non-admin account. */
+.settings-pane .settings-card #userPasswordForm[hidden] {
+  display: none !important;
+}
+
+/* Keep webhook setup instructions within their card on narrow screens. */
+.webhook-guide-content details.sync-tool-details,
+.webhook-guide-content details.sync-tool-details > .tool-item-row,
+.webhook-guide-content .webhook-plugin-setup,
+.webhook-guide-content .webhook-instruction-list,
+.webhook-guide-content .webhook-instruction-list > li {
+  min-width: 0;
+}
+
+.webhook-guide-content .webhook-plugin-setup,
+.webhook-guide-content .webhook-instruction-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.webhook-guide-content .webhook-instruction-list .copy-block {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.webhook-guide-content .copy-block pre {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Install check: the one-time question and the exact-data preview in Settings. */
+.install-check-prompt {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: min(380px, calc(100vw - 32px));
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  background: var(--panel-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+}
+.install-check-prompt p { margin: 0; color: var(--soft); }
+.install-check-prompt .install-check-prompt-note { color: var(--muted); font-size: 0.875em; }
+.install-check-prompt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.install-check-payload {
+  margin: 8px 0 0;
+  padding: 12px;
+  overflow-x: auto;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--soft);
+}
+
+/* Per-show Episode order dialog: native <dialog> on the shared edit-dialog card. */
+dialog.episode-order-dialog {
+  margin: auto;
+  width: min(1500px, 96vw);
+  height: min(1000px, 94vh);
+  max-height: 94vh;
+  padding: var(--space-4);
+  color: var(--text);
+  overflow: hidden;
+}
+
+dialog.episode-order-dialog::backdrop {
+  background: rgba(7, 10, 13, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+dialog.episode-order-dialog:not([open]) {
+  display: none;
+}
+
+.episode-order-dialog .muted-copy {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.episode-order-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.episode-order-head p {
+  margin-top: 0.25rem;
+  max-width: 90ch;
+}
+
+.episode-order-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.episode-order-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-width: 11rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.episode-order-card span {
+  font-size: 0.74rem;
+  color: var(--muted, rgba(255, 255, 255, 0.62));
+}
+
+.episode-order-card:hover:not(:disabled) {
+  border-color: var(--accent, var(--text));
+}
+
+.episode-order-card.is-selected {
+  border-color: var(--accent, var(--text));
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.episode-order-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.episode-order-summarybar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.episode-order-summary {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.episode-order-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.episode-order-season {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.4rem 0.8rem;
+  background: var(--bg, #0d1117);
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.episode-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.85rem;
+}
+
+.episode-order-arrow {
+  opacity: 0.6;
+  text-align: center;
+}
+
+.episode-order-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.episode-order-target.is-changed {
+  font-weight: 700;
+}
+
+.episode-order-badge {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.episode-order-badge.is-warning {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.episode-order-pick {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.episode-order-small {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+}
+
+.episode-order-empty {
+  padding: 1rem 0;
+}
+
+.episode-order-simkl {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+}
+
+.episode-order-simkl p {
+  margin: 0;
+}
+
+.episode-order-simkl-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.episode-order-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line-strong);
+}
+
+.episode-order-footer .edit-dialog-status {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 760px) {
+  dialog.episode-order-dialog {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+
+  .episode-order-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .episode-order-arrow {
+    display: none;
+  }
+
+  .episode-order-result::before {
+    content: "→";
+    opacity: 0.6;
+  }
+
+  .episode-order-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .episode-order-card {
+    flex: 1 1 100%;
+  }
+
+  .up-next-sync-status:not([aria-busy="true"]) .up-next-sync-label {
+    display: none;
+  }
+}
+
+.up-next-card-cues {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  margin-top: 0.25rem;
+}
+
+/* Rewatch banner on a dashboard show card: top-left corner over the poster (the Now Playing tab is top-right), static (no animation, no sheen). */
+.dashboard-history-page-card:has(> .up-next-rewatch-banner) { position: relative; }
+.up-next-rewatch-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 0.25rem 1.1rem 0.25rem 0.9rem;
+  border-radius: 0 0 10px 0;
+  background: rgba(234, 179, 8, 0.14);
+  color: #fde68a;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Rewatch banner on the Now Playing card: top-left corner of the poster, opposite the Now Playing tab (static, no animation). */
+.now-poster-large-wrapper,
+.immersive-poster-frame:has(> .now-rewatch-banner) { position: relative; }
+.now-rewatch-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 0.25rem 0.9rem 0.25rem 0.7rem;
+  border-radius: 0 0 10px 0;
+  background-color: rgba(30, 24, 8, 0.78);
+  color: #fde68a;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.season-accordion-trigger:has([data-rewatch-slot="season-banner"]:not(:empty)) {
+  position: relative;
+}
+
+.season-accordion-trigger.has-row-poster .now-rewatch-banner {
+  max-width: 84px;
+  padding: 0.2rem 0.4rem;
+  white-space: normal;
+}
+
+.season-accordion-trigger:not(.has-row-poster):has([data-rewatch-slot="season-banner"]:not(:empty)) {
+  padding-top: 1.5rem;
+}
+
+html.light-mode .now-rewatch-banner {
+  background-color: rgba(255, 251, 235, 0.88);
+  color: #92400e;
+}
+html.light-mode .up-next-rewatch-banner {
+  background: rgba(255, 251, 235, 0.88);
+  color: #92400e;
+}
+/* Keep the rewatch banner at top left and mirror the episode tab on its poster. */
+.dashboard-collapsed-run-card:has(> .up-next-rewatch-banner) > .history-card-poster-wrapper > .dashboard-run-badge {
+  inset: -1px -1px auto auto;
+  border-width: 0 0 1px 1px;
+  border-radius: 0 10px 0 9px;
+}
+@media (max-width: 760px) {
+  .up-next-rewatch-banner { padding: 0.2rem 0.6rem 0.2rem 0.5rem; font-size: 0.72rem; }
+}
+
+/* Up Next cues are plain text (no pill box); the words name the kind and the colour only reinforces it. */
+.up-next-cue {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.up-next-cue--rewatch {
+  color: #fde68a;
+}
+
+.up-next-cue--new {
+  color: #a7f3d0;
+}
+
+.up-next-cue--pinned {
+  color: var(--soft);
+}
+
+html.light-mode .up-next-cue--rewatch {
+  color: #92400e;
+}
+
+html.light-mode .up-next-cue--new {
+  color: #065f46;
+}
+
+html.light-mode .up-next-cue--pinned {
+  color: #334155;
+}
+
+.backup-oauth-host:empty {
+  display: none;
+}
+
+.backup-oauth-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+html.light-mode .backup-oauth-panel {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.backup-oauth-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.backup-oauth-header > span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.backup-oauth-code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 1.35rem;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
+
+.backup-oauth-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.backup-oauth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.backup-oauth-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.backup-oauth-code-row .field {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .backup-oauth-code-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.backup-dest-accordions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.backup-dest-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) !important;
+  width: 100%;
+}
+
+.backup-dest-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.backup-dest-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0.45rem var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  min-width: 0;
+}
+
+html.light-mode .backup-dest-field {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.backup-dest-field-label {
+  flex: 0 0 auto;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.backup-dest-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0.35rem 0.6rem !important;
+}
+
+.backup-help-guides {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.backup-help-guides-heading {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.backup-help-guides-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.backup-help-guide-item > summary {
+  padding: var(--space-2) var(--space-3) !important;
+}
+
+@media (max-width: 760px) {
+  .backup-dest-fields,
+  .backup-dest-types {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.backup-dest-types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.backup-dest-type-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+html.light-mode .backup-dest-type-card {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.backup-dest-type-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.backup-dest-keep-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.backup-dest-keep-input {
+  width: 4.5rem !important;
+  text-align: center;
+  padding: 0.3rem 0.45rem !important;
+}
+
+.backup-dest-type-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.backup-dest-type-meta {
+  font-size: 0.82rem;
+}
+
+.backup-dest-subdetails {
+  margin-top: 0;
+}
+
+.backup-dest-guide-body {
+  padding: var(--space-3);
+}
+
+.backup-dest-add-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.backup-remote-schedule-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.backup-remote-schedule-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.backup-remote-schedule-section + .backup-remote-schedule-section {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.backup-remote-schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.remote-restore-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.remote-restore-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.remote-restore-group + .remote-restore-group {
+  margin-top: var(--space-3);
+}
+
+html.light-mode .remote-restore-group {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.remote-restore-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.remote-restore-group-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+/* Plekt Emby/Jellyfin plugin update notice (sidebar and Settings > Media Servers). */
+.sidebar-plugin-update .sidebar-onboarding-cta-button {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.plugin-update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--accent, #e5a00d);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, #e5a00d) 12%, transparent);
+}
+
+.plugin-update-notice.hidden {
+  display: none;
+}
+
+.plugin-update-notice a {
+  font-weight: 600;
+}
+
+.plugin-update-notice .plugin-update-recheck {
+  margin-left: auto;
+}
+
+.plugin-update-notice.is-result {
+  border-color: var(--line-strong);
+  background: transparent;
+}
+
+.plugin-update-recheck-result {
+  flex-basis: 100%;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+.plugin-update-recheck-result.is-error {
+  color: var(--red);
+}
+
+.plugin-update-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.plugin-update-notice-list.hidden {
+  display: none;
+}
+
+.plugin-update-notice-list .plugin-update-notice {
+  margin: 0;
+}
+
+/* Settings > Users: Add from server panel and user card links (user-setup-panel.js, user-setup-cards.js). */
+.users-add-from-server-row {
+  margin-top: var(--space-2);
+}
+
+.setup-body,
+.user-setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.setup-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.setup-group-head b {
+  font-size: 0.86rem;
+}
+
+.setup-group-head span,
+.setup-list-note {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+/* Surfaces (list, links box, option boxes) get their tone from the shared
+   Settings depth rules; only borders and layout live here. */
+.setup-list,
+.link-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* One row per person: name, one cell per connected server, Plekt username. */
+.setup-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) repeat(var(--setup-cols, 3), minmax(4.5rem, 7rem)) minmax(8rem, 11rem);
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.55rem var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.setup-ticks {
+  display: contents;
+}
+
+.setup-list-head {
+  padding-block: 0.4rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.setup-list-head [title] {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.setup-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.setup-cell-tick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.setup-profile-key,
+.link-profile-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.setup-profile-key .field,
+.link-profile-key .field {
+  width: 100%;
+  min-width: 0;
+}
+
+.setup-account-label {
+  flex-basis: 100%;
+}
+
+.setup-cell small,
+.setup-cell-none {
+  color: var(--muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.setup-cell-label {
+  display: none;
+}
+
+.setup-list-note {
+  margin: 0;
+}
+
+.user-setup-card[hidden] {
+  display: none;
+}
+
+/* The Links box sits at the same depth as the Options and Backups / Restore
+   disclosures below it, so it shares their border. */
+.user-setup-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.setup-row:first-child,
+.link-row:first-child {
+  border-top: 0;
+}
+
+.setup-row.is-ticked {
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.setup-row.is-disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.setup-row-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.setup-row-name b {
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.setup-row .field {
+  min-height: 1.9rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.setup-row .field[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.setup-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--nav-active-border);
+  border-radius: var(--radius);
+}
+
+.setup-summary-head {
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.setup-summary-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.setup-summary ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--soft);
+  font-size: 0.78rem;
+}
+
+.setup-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setup-notes p,
+.setup-summary p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.setup-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 0.6rem var(--space-3);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  border-radius: var(--radius);
+  background: rgba(244, 63, 94, 0.06);
+}
+
+.setup-error p {
+  margin: 0;
+  color: #fecdd3;
+  font-size: 0.78rem;
+}
+
+html.light-mode .setup-error p {
+  color: #be123c;
+}
+
+.setup-start {
+  align-items: center;
+}
+
+.setup-start > .message,
+.setup-body .message:empty,
+.user-setup-card > .message:empty {
+  margin: 0;
+}
+
+.setup-start > .message {
+  flex: 1 1 14rem;
+}
+
+.user-setup-card > .message:empty {
+  display: none;
+}
+
+.link-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.55rem var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.link-provider {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.link-remote {
+  min-width: 0;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+/* The server a link points to: muted, under the account name, wrapping on phones. */
+.link-server {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.link-remote.is-empty {
+  color: var(--muted);
+}
+
+/* Plex link states use the shared Settings status style (.status-dot, end of file). */
+.link-remote > .status-dot:not(:first-child) {
+  margin-left: var(--space-1);
+}
+
+.link-pending {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--line-strong);
+}
+
+/* A notice about one link: a full-width line under its row, inside the Links box. */
+.link-row-message {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-setup-links > .message {
+  margin: 0;
+}
+
+.user-setup-links > .message:empty {
+  display: none;
+}
+
+.link-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Link Emby / Link Jellyfin picker on a user card. */
+.link-picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.link-picker-controls .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.copy-field {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.copy-field .field {
+  min-width: 0;
+  font-size: 0.76rem;
+}
+
+.copy-field a.button-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  color: #fda4af;
+}
+
+.button-small {
+  min-height: 1.6rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+}
+
+.import-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.import-line .message {
+  margin: 0;
+}
+
+.import-line > .message + .message {
+  flex-basis: 100%;
+}
+
+.import-line .progress {
+  width: 8rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.import-line .progress > i {
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--blue);
+  animation: user-setup-progress 1.6s ease-in-out infinite;
+}
+
+@keyframes user-setup-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .import-line .progress > i {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Phones: name and Plekt username on one line, the server ticks as small
+     labelled chips under them; servers the person isn't on are left out. */
+  .setup-list-head {
+    display: none;
+  }
+
+  .setup-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem);
+    row-gap: var(--space-2);
+  }
+
+  .setup-row-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .setup-row .field {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .setup-ticks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .setup-cell {
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+
+  .setup-cell.is-absent {
+    display: none;
+  }
+
+  .setup-cell-label {
+    display: inline;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .link-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .link-provider {
+    grid-column: 1 / -1;
+  }
+
+  .copy-field {
+    flex-wrap: wrap;
+  }
+
+  .copy-field .field {
+    flex: 1 1 100%;
+  }
+
+  .copy-field > .button-ghost {
+    flex: 1 1 auto;
+  }
+
+  .users-add-from-server-row .user-options-footer,
+  .user-setup-card .user-options-footer {
+    justify-content: stretch;
+  }
+
+  .users-add-from-server-row .user-options-footer > button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Add from server / user card: wrap the heading and match the 2.75rem Settings touch targets on mobile. */
+.users-add-from-server-row .sync-static-heading,
+.users-add-from-server-row .sync-static-heading > div {
+  flex-wrap: wrap !important;
+}
+
+@media (max-width: 760px) {
+  .users-add-from-server-row .sync-static-heading > span {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  .settings-pane :is(.users-add-from-server-row, .user-setup-card) :is(button:not(.accordion-header), .field),
+  .settings-pane .user-setup-card .copy-field a.button-ghost {
+    min-height: 2.75rem !important;
+  }
+
+  .users-add-from-server-row .user-options-footer > button,
+  .user-setup-card .user-option-actions > *,
+  .copy-field > .button-ghost {
+    flex: 1 1 auto;
+  }
+
+  .users-add-from-server-row input[type="checkbox"] {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .link-button {
+    padding: 0 var(--space-2);
+  }
+
+  .link-row > .button-ghost,
+  .link-row > .link-button {
+    justify-self: end;
+  }
+
+  .link-pending,
+  .copy-field {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* Settings > Users: collapsed user cards (settings-users.js). The heading is one
+   grid on every card (name, state pill, detail, role, access) so the right-hand
+   columns line up from card to card; empty cells keep their space. Narrow cards
+   (and phones) relax to a wrapping line. The card body's boxes take their tone
+   from the shared Settings depth rules. */
+.users-list .user-card {
+  container: user-card / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.users-list .user-card > details.user-card-details {
+  padding: 0;
+}
+
+.settings-pane .settings-row-main > .settings-card > details.user-card-details {
+  padding: 0 !important;
+}
+
+.user-card-head {
+  display: grid;
+  /* name | icons | free space | role, access, state, detail (uptime). The name
+     and the free space share the room equally, so the fixed-width icon group
+     sits in the middle between the name's start and the role column, at the
+     same place on every card whatever the name's length. On a narrow card the
+     name keeps at least its longest word and the free space gives way. */
+  grid-template-columns: minmax(min-content, 1fr) 6.45rem minmax(0, 1fr) 6.75rem 6.25rem 5.75rem 8.5rem;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.settings-pane .settings-row-main > .settings-card > div.user-card-head {
+  padding: var(--space-3) !important;
+  gap: var(--space-1) var(--space-3) !important;
+}
+
+summary.user-card-summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+summary.user-card-summary::-webkit-details-marker {
+  display: none;
+}
+
+summary.user-card-summary:focus {
+  outline: none;
+}
+
+summary.user-card-summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+details.user-card-details[open] > summary.user-card-summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.user-card-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.user-card-name > p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}

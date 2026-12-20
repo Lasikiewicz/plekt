@@ -1,0 +1,1261 @@
+/* Show rewatch (public/modules/rewatch-dialog.js) */
+.rewatch-slot { display: contents; }
+.rewatch-slot:empty { display: none; }
+/* Own line in the card copy (the action row is hidden on phone cards). */
+.rewatch-episode-slot:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.45rem; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+/* Show rewatch controls are plain text: no pill box, border or fill. Buttons keep their action and focus. */
+.rewatch-text-action {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.rewatch-text-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rewatch-status-text {
+  display: inline;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--soft);
+  white-space: normal;
+  max-width: 100%;
+}
+.rewatch-status-text.is-issue { color: #f59e0b; white-space: normal; }
+.confirm-dialog.rewatch-dialog { width: min(520px, 94vw); }
+.rewatch-dialog-content { max-height: min(70vh, 40rem); overflow-y: auto; }
+.rewatch-dialog-content p { margin: 0; }
+.rewatch-scope-summary { font-weight: 800; color: var(--text); }
+.rewatch-dialog-note { font-size: 0.8rem; color: var(--soft); line-height: 1.45; }
+.rewatch-dialog-warning,
+.rewatch-dialog-notice {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: var(--radius);
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.rewatch-dialog-notice { border-color: var(--line-strong); background: var(--surface); }
+.rewatch-dialog-status:empty { display: none; }
+.rewatch-dialog-status.is-error { color: #f87171; }
+.rewatch-servers { display: grid; gap: 0.45rem; margin: 0; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.rewatch-servers legend { padding: 0 0.3rem; font-weight: 700; font-size: 0.84rem; }
+.rewatch-server, .rewatch-specials { display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; font-size: 0.88rem; }
+.rewatch-server input, .rewatch-specials input { margin-top: 0.2rem; }
+.rewatch-server.is-blocked { cursor: not-allowed; opacity: 0.6; }
+.rewatch-server-provider { color: var(--soft); font-size: 0.78rem; }
+.rewatch-server-reason { display: block; font-size: 0.78rem; color: var(--soft); }
+.rewatch-dialog-subhead { font-size: 0.84rem; }
+.rewatch-server-states, .rewatch-errors { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.84rem; color: var(--soft); }
+.rewatch-errors li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.3rem; }
+@media (max-width: 760px) {
+  .confirm-dialog.rewatch-dialog { width: 100%; }
+  .rewatch-dialog-content { max-height: 62vh; }
+  .rewatch-dialog .confirm-dialog-actions { flex-wrap: wrap; }
+  .rewatch-dialog .confirm-dialog-actions button { flex: 1 1 auto; }
+}
+
+.episode-watch-history {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.episode-watch-history-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.episode-watch-history-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.movie-watch-history-list {
+  max-height: 1.7rem;
+  overflow: hidden;
+  transition: max-height 180ms ease-out;
+}
+
+.movie-watch-history-list > .episode-watch-history-row {
+  flex: 0 0 auto;
+}
+
+.movie-watch-history-list > [hidden] {
+  display: none !important;
+}
+
+.movie-rewatch-history.is-expanded .movie-watch-history-list {
+  max-height: 20rem;
+}
+
+.watch-history-toggle-item {
+  list-style: none;
+  flex: 0 0 auto;
+}
+
+.movie-watch-history-list > .episode-watch-history-row + .episode-watch-history-row::before {
+  content: "-";
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.watch-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.watch-history-toggle:hover,
+.watch-history-toggle:focus-visible {
+  color: var(--accent);
+}
+
+.watch-history-toggle-icon {
+  font-size: 0.71rem;
+}
+
+.episode-watch-history-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.episode-watch-history-date {
+  font-size: 0.80rem;
+  font-weight: 700;
+  color: var(--soft);
+}
+
+/* Season grid cards are narrow: wrap the source badges under the date
+   instead of letting them run past the card edge. */
+.immersive-episode-row .episode-watch-history-row {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+}
+
+.part-watched-app-badge:hover,
+.part-watched-app-badge:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.history-sync-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.history-action-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sync-status-dot {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.04);
+  cursor: help;
+}
+
+.sync-status-dot--success {
+  color: #34d399;
+  background: #34d399;
+}
+
+.sync-status-dot--pending {
+  color: #f59e0b;
+  background: #f59e0b;
+}
+
+.sync-status-dot--error {
+  color: #fb7185;
+  background: #fb7185;
+}
+
+.status-ready,
+.status-success {
+  border-color: rgba(16, 185, 129, 0.48);
+  background: rgba(16, 185, 129, 0.12);
+  color: #9ff1cf;
+}
+
+.status-muted {
+  border-color: rgba(148, 163, 184, 0.3);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--muted);
+}
+
+.status-error {
+  border-color: rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.12);
+  color: #fecdd3;
+}
+
+.status-warning {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+}
+
+/* Plain-text status (was target/availability/history pills): words and tone colour only, no box. */
+.plain-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--soft);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.plain-status[data-status="success"], .plain-status[data-status="ready"] { color: var(--green); }
+.plain-status[data-status="error"] { color: var(--red); }
+.plain-status[data-status="pending"], .plain-status[data-status="warning"], .plain-status[data-status="partial"] { color: var(--yellow); }
+.plain-status[data-status="muted"] { color: var(--muted); }
+
+.media-sync-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+}
+
+.media-sync-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.retry-sync-btn {
+  padding: 0.1rem 0.4rem;
+  font-size: 0.68rem;
+  min-height: 1.4rem;
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--soft);
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: transparent;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.retry-sync-btn:hover {
+  border-color: var(--yellow);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fff;
+}
+
+.sync-job-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+
+.sync-job-actions .button-ghost,
+.sync-job-actions .retry-sync-btn {
+  min-height: 1.85rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+/* Slim name-only availability status: plain text */
+.avail-status-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 0.3rem;
+}
+
+.avail-status {
+  font-size: 0.74rem !important;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.avail-status[data-avail-issue] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.avail-status[data-avail-issue]:hover {
+  text-decoration-style: solid;
+}
+
+/* Unreleased episode pill */
+.unreleased-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--muted);
+  padding: 0.25rem 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 850;
+  white-space: nowrap;
+  font-style: italic;
+}
+
+.immersive-episode-row.is-unreleased {
+  opacity: 0.55;
+}
+
+/* Availability issue popup */
+.avail-issue-popup {
+  position: absolute;
+  z-index: 9999;
+  width: 280px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 10px;
+  background: #0f1419;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255,255,255,0.04);
+  padding: 0.85rem 1rem 0.9rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.avail-issue-close {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.55rem;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0.2rem;
+  border-radius: 4px;
+  transition: color 120ms ease;
+}
+
+.avail-issue-close:hover {
+  color: var(--text);
+}
+
+.avail-issue-headline {
+  display: block;
+  color: #fde68a;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  padding-right: 1.2rem;
+}
+
+.avail-issue-fix-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.avail-issue-steps {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.avail-issue-steps li {
+  color: var(--soft);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.import-terminal.compact-terminal {
+  min-height: 5.5rem;
+  max-height: 9rem;
+}
+
+/* Settings -> Tools -> Database Repairs -> Watch-State Aliases */
+.playstate-alias-list {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.playstate-alias-show {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.playstate-alias-show h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.playstate-alias-ids,
+.playstate-alias-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.playstate-alias-warning {
+  margin: 0;
+  color: var(--yellow);
+  font-size: 0.85rem;
+}
+
+.playstate-alias-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+}
+
+.playstate-alias-rows li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.playstate-alias-rows li small {
+  grid-column: 2 / -1;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .playstate-alias-rows li {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+
+  .playstate-alias-rows li > span:nth-child(3) {
+    grid-column: 2;
+  }
+}
+
+#tautulliPreviewSummary,
+#tautulliImportSummary {
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.source-plex {
+  border-color: rgba(234, 179, 8, 0.45);
+}
+
+.source-emby {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.source-jellyfin {
+  border-color: rgba(75, 150, 230, 0.55);
+}
+
+.source-silo {
+  border-color: rgba(168, 85, 247, 0.5);
+}
+
+.source-plembfin {
+  border-color: rgba(59, 130, 246, 0.55);
+}
+
+.source-meter .source-plex,
+.timeline-event.source-plex::before {
+  background: #eab308;
+}
+
+.source-meter .source-emby,
+.timeline-event.source-emby::before {
+  background: #10b981;
+}
+
+.source-meter .source-jellyfin,
+.timeline-event.source-jellyfin::before {
+  background: #4b96e6;
+}
+
+.source-meter .source-silo,
+.timeline-event.source-silo::before {
+  background: #a855f7;
+}
+
+.source-meter .source-plembfin,
+.timeline-event.source-plembfin::before {
+  background: #3b82f6;
+}
+
+.now-playing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.idle-state,
+.now-card,
+.ranking-row,
+.episode-row,
+.endpoint-box,
+.empty-log,
+.drop-zone,
+.movie-card,
+.folder-card,
+.season-card,
+.folder-trigger,
+.season-trigger,
+.day-slot,
+.timeline-event {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.idle-state {
+  display: grid;
+  min-height: 4rem;
+  place-items: center;
+  color: var(--muted);
+  text-align: center;
+}
+
+.idle-state b {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+
+.now-card {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  min-height: 8.75rem;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.now-card-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.live-now-card {
+  appearance: none;
+  border: 1px solid #243641;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.live-now-card:hover {
+  border-color: var(--yellow);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-1px);
+}
+
+.live-now-card:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+.now-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.now-card b {
+  overflow: hidden;
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-poster,
+.now-poster,
+.history-poster,
+.explorer-poster,
+.explorer-folder-poster,
+.explorer-episode-poster {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--poster-radius);
+  background: var(--panel-3);
+  object-fit: cover;
+  aspect-ratio: 2 / 3;
+}
+
+.explorer-search-box {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+}
+
+.now-poster {
+  width: 4.6rem;
+  aspect-ratio: 2 / 3;
+}
+
+.history-title-cell {
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.history-title-cell > span {
+  min-width: 0;
+}
+
+.folder-title span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.history-poster {
+  width: 2.35rem;
+  aspect-ratio: 2 / 3;
+}
+
+.explorer-poster {
+  width: 3.5rem;
+  aspect-ratio: 2 / 3;
+}
+
+/* Large movie poster grid (Image 2 style) */
+.movie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--poster-width, 160px), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.movie-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: var(--space-2);
+  text-decoration: none;
+}
+
+.movie-poster {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--poster-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+}
+
+.movie-card-body {
+  display: grid;
+  gap: 0.25rem;
+  align-items: start;
+}
+
+.movie-card-body b {
+  font-size: 0.95rem;
+}
+
+/* Now-playing large card: poster left, details right - mirrors part-watched layout */
+/* Deliberately the same geometry as the watch history page cards: no card
+   padding and no gap, so the poster sits flush against the top, left and bottom
+   edges, with the card's own overflow clipping it to the rounded corners. The
+   text side carries the padding instead. */
+.now-card-large {
+  display: flex;
+  gap: 0;
+  padding: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  transition: border-color 140ms ease, background 140ms ease;
+  align-items: stretch;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  text-align: left;
+}
+
+.now-poster-large-wrapper {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 2/3;
+  /* Flush against the card edge, so it carries neither its own rounding nor a
+     shadow that would read as a gap. */
+  border-radius: 0;
+  overflow: hidden;
+  display: block;
+}
+
+.now-poster-large {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
+  display: block;
+}
+
+.now-card-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 100%;
+  /* The card itself has no padding so the poster can reach its edges; the text
+     side owns the inset instead. */
+  padding: 0.85rem;
+  justify-content: space-between;
+}
+
+.now-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.now-card-title {
+  font-size: var(--fs-now-title);
+  font-weight: 850;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-card-episode {
+  font-size: var(--fs-now-episode);
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: var(--fs-now-meta);
+  color: #9b9b9b;
+}
+
+.now-card-meta > span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.now-card-progress-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+}
+
+.now-card-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.now-card-progress-fill {
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 72%, white)
+  );
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.now-card-progress-text {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.now-meta {
+  display: grid;
+  gap: 0.35rem;
+}
+
+/* History list in dashboard uses same movie-grid */
+.dashboard-history {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+.sync-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sync-heading .logs-actions {
+  align-items: center;
+}
+
+.sync-jobs-panel,
+.sync-history-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sync-job-card,
+.sync-history-card {
+  display: grid;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  padding: var(--space-3);
+}
+
+.sync-job-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.sync-history-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sync-history-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sync-history-summary b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-history-card[open] .sync-history-summary {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.sync-history-card[open] .sync-job-main {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.sync-job-title {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.sync-job-title b,
+.sync-job-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-job-title span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.sync-job-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.sync-job-meta div {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-3);
+  padding: var(--space-2);
+}
+
+.sync-job-meta span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.sync-job-meta b {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--soft);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.sync-target-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sync-telemetry {
+  max-height: 9rem;
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #090c0e;
+  color: #cbd5e1;
+  padding: var(--space-2);
+  font-family: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.explorer-folder-poster,
+.explorer-episode-poster {
+  width: 3.6rem;
+  aspect-ratio: 2 / 3;
+}
+
+.explorer-episode-poster {
+  width: 2.5rem;
+}
+
+.folder-trigger .accordion-chevron {
+  align-self: start;
+  margin-top: 0.1rem;
+}
+
+.folder-trigger .explorer-folder-poster {
+  border-radius: var(--library-poster-radius);
+}
+
+.poster-fallback::before {
+  content: "";
+  display: block;
+  width: 42%;
+  height: 42%;
+  margin: 58% auto 0;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transform: translateY(-50%);
+}
+
+/* Artwork that has not decoded yet shows a moving sheen instead of an empty
+   box, so a grid being scrolled reads as loading rather than broken. The
+   bitmap paints over this the moment it arrives; `is-loaded` then stops it. */
+img.poster-img:not(.is-loaded) {
+  background-color: var(--skeleton-base);
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    var(--skeleton-sheen) 42%,
+    var(--skeleton-sheen) 56%,
+    transparent 78%
+  );
+  background-repeat: no-repeat;
+  background-size: 250% 100%;
+  animation: poster-skeleton 1.2s ease-in-out infinite;
+}
+
+@keyframes poster-skeleton {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img.poster-img:not(.is-loaded) {
+    animation: none;
+  }
+}
+
+.stream-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #9ff1cf;
+  font-size: var(--fs-badge);
+  font-weight: 850;
+}
+
+.stream-indicator::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--green);
+}
+
+/* A paused session is still live - the media server is still holding it open -
+   so the card stays, but it must not read as actively playing. */
+.stream-indicator.is-paused {
+  color: var(--muted);
+}
+
+.stream-indicator.is-paused::before {
+  background: var(--muted);
+}
+
+.now-card-progress-fill.is-paused {
+  background: var(--muted);
+}
+
+.progress-track,
+.mini-bar {
+  overflow: hidden;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--panel-3);
+}
+
+.progress-track span,
+.mini-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+}
+
+.timeline-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.timeline-summary b {
+  font-size: 0.9rem;
+}
+
+.timeline-summary span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(10rem, 1fr));
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+
+.day-slot {
+  display: grid;
+  align-content: start;
+  min-height: 18rem;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.day-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem var(--space-2);
+}
+
+.day-head span {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.day-head b {
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.day-head em {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: #d7dee6;
+  font-size: 0.9rem;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.source-meter {
+  display: flex;
+  overflow: hidden;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--panel-3);
+}
+
+.source-meter span {
+  min-width: 0.45rem;
+}
+
+.empty-meter {
+  opacity: 0.5;
+}
+
+.day-events {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.timeline-event {
+  position: relative;
+  display: grid;
+  width: 100%;
+  gap: 0.25rem;
+  padding: 0.5rem 0.55rem 0.5rem 0.7rem;
+  color: inherit;
+  text-align: left;
+}
+
+.timeline-event::before {
+  content: "";
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.35rem;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.timeline-event:hover,
+.movie-card:hover,
+.folder-trigger:hover,
+.season-trigger:hover,
+.episode-row:hover,
+.help-menu-item:hover {
+  border-color: var(--accent);
+  background: #17202a;
+}
+
+.timeline-event b {
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.timeline-event small,
+.timeline-event time,
+.empty-day {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.compact-empty {
+  padding: var(--space-2) var(--space-3);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.stats-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: end;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.stats-toolbar p {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.stats-toolbar-title {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.stats-toolbar span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.stats-controls {
+  display: flex;
+  align-items: end;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

@@ -1,0 +1,1449 @@
+/* Watch history dashboard poster sizing overrides */
+#tvHistoryRow .movie-card,
+#movieHistoryRow .movie-card {
+  width: 180px;
+  flex: 1 1 180px;
+  flex-shrink: 0;
+  max-width: 220px;
+}
+
+/* Dashboard watch-history mini cards (poster + details, ~2 posters wide) */
+#tvHistoryRow.horizontal-scroll-row,
+#movieHistoryRow.horizontal-scroll-row {
+  padding: 0 0 var(--space-2);
+  scroll-padding: 0;
+}
+
+.history-mini-card {
+  display: flex;
+  gap: var(--space-3);
+  padding: 0.75rem;
+  width: 360px;
+  flex: 0 0 360px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  align-items: stretch;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.history-mini-card:hover {
+  border-color: var(--yellow);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-2px);
+}
+
+.history-mini-card-poster-wrapper {
+  flex: 0 0 118px;
+  width: 118px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--poster-radius);
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 130ms ease, box-shadow 130ms ease;
+  display: block;
+}
+
+.history-mini-card:hover .history-mini-card-poster-wrapper {
+  transform: scale(1.02);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.history-mini-card-poster-wrapper img,
+.history-mini-card-poster-wrapper span {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.history-mini-card-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.history-mini-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.history-mini-card-title {
+  font-size: 1rem;
+  font-weight: 850;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-mini-card-episode {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #10b981;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  width: 100%;
+}
+
+.history-mini-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: #9b9b9b;
+}
+
+.history-mini-card-meta > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.history-mini-card-apps .source-badge {
+  font-size: 0.68rem;
+}
+
+html.light-mode .history-mini-card-title {
+  color: var(--text);
+}
+
+@media (max-width: 480px) {
+  .history-mini-card {
+    width: 84vw;
+    flex: 0 0 84vw;
+    max-width: 320px;
+  }
+
+  .history-mini-card-poster-wrapper {
+    flex-basis: 84px;
+    width: 84px;
+  }
+}
+
+/* Person modal drawer styling */
+#personModal {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+  background: rgba(3, 6, 8, 0.45);
+  backdrop-filter: blur(4px);
+  z-index: 60;
+}
+
+#personModal .modal-panel {
+  width: min(580px, 100vw);
+  max-width: 580px;
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  border-left: 1px solid var(--line-strong);
+  border-top: 0;
+  border-bottom: 0;
+  border-right: 0;
+  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.5);
+  animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--space-4);
+  background: var(--bg);
+}
+
+#personModal .modal-head {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1rem;
+  flex: 0 0 auto;
+}
+
+#personModal #personModalBody {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding-top: var(--space-4);
+  min-height: 0;
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Clickable episode rows */
+.immersive-episode-row:not(.is-unreleased) {
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.immersive-episode-row:not(.is-unreleased):hover {
+  border-color: rgba(234, 179, 8, 0.45);
+  box-shadow: 0 0 10px rgba(234, 179, 8, 0.1);
+  background: #0f161c;
+}
+
+/* Seerr-style season disclosure */
+.season-accordions {
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.season-accordions .show-section-title > span {
+  color: var(--muted);
+  font-size: 0.81rem;
+  font-weight: 700;
+}
+
+.season-accordions .show-section-title .media-toggle-all-seasons-btn {
+  margin-left: auto;
+}
+
+.season-section-title {
+  justify-content: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.season-section-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.season-section-heading span {
+  color: var(--muted);
+  font-size: 0.81rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.season-section-title #seerrRequestContainer {
+  margin-left: auto;
+  min-width: 0;
+}
+
+.season-section-title #seerrRequestContainer:has(.tv-availability-summary) {
+  flex-wrap: nowrap !important;
+  gap: 0.35rem !important;
+  white-space: nowrap;
+}
+
+.season-section-title .tv-availability-summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.7rem;
+  margin: 0;
+  padding: 0.25rem 0.55rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .season-section-title {
+    gap: 0.4rem;
+  }
+
+  .season-section-heading {
+    gap: 0.4rem;
+  }
+
+  .season-section-heading h3 {
+    font-size: 0.9rem;
+  }
+
+  .season-section-heading span {
+    font-size: 0.7rem;
+  }
+
+  .season-section-title .tv-availability-summary {
+    min-height: 1.55rem;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.68rem;
+  }
+}
+
+.season-accordion-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.seasons-section.season-accordions {
+  scroll-margin-top: calc(var(--right-topbar-height) + 12px);
+}
+
+/* Season poster thumbnail at the start of each season row (media-detail-show.js). */
+.season-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.season-row-title-text {
+  min-width: 0;
+}
+
+/* Row poster follows the media card poster: 2:3, flush with the row's left, top
+   and bottom edges. Its left corners follow the card's inner curve, so the card's
+   rounded border shows around it (the open card doesn't clip its contents). */
+.season-accordion-trigger.has-row-poster {
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 0;
+}
+
+img.season-poster-contain[data-season-poster-fit] {
+  object-fit: contain;
+  background: var(--line-subtle);
+}
+
+.season-row-poster {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 126px;
+  object-fit: cover;
+  border-radius: calc(var(--season-card-radius, 6px) - 1px) 0 0 calc(var(--season-card-radius, 6px) - 1px);
+  background: var(--panel-2);
+}
+
+.season-accordion {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--season-card-radius, 6px);
+  background: color-mix(in srgb, var(--panel-2), transparent 92%);
+}
+
+.season-accordion.is-open {
+  border-color: color-mix(in srgb, var(--text), transparent 24%);
+}
+
+/* Collapsed-season saving feedback (media-detail-show.js): a bulk
+   watch/unwatch triggered from the show-level control bar reaches episodes
+   in seasons whose accordion panel isn't rendered (and so can't show the
+   per-episode .immersive-episode-row.is-saving pulse), so pulse the
+   collapsed header itself instead - same animation, same intent. */
+.season-accordion.is-saving .season-accordion-trigger {
+  pointer-events: none;
+  animation: episode-row-saving-pulse 1100ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-accordion.is-saving .season-accordion-trigger {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+.season-accordion-trigger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  column-gap: var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  cursor: pointer;
+  /* Reserves space for the sticky .page-topbar so scrollIntoView() (see
+     scrollSeasonAccordionIntoView in media-detail-show.js) lands this header
+     visible just below the bar instead of hidden underneath it. */
+  scroll-margin-top: calc(var(--right-topbar-height) + 12px);
+}
+
+.season-accordion-trigger:hover {
+  background: color-mix(in srgb, var(--panel-3), transparent 12%);
+}
+
+/* The open season keeps its background on hover. */
+.season-accordion.is-open .season-accordion-trigger:hover {
+  background: transparent;
+}
+
+.season-accordion.is-open .season-accordion-trigger {
+  border-bottom: 0;
+}
+
+.season-row-title {
+  min-width: 0;
+}
+
+.season-row-mobile-summary {
+  display: none;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.season-row-title strong {
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.season-row-col {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.3rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.season-row-episodes:empty {
+  display: none;
+}
+
+/* Season row text, stacked: "Season N", season name, episode count, watched, next airing. */
+.season-row-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.season-row-name {
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.season-row-next {
+  color: var(--soft);
+}
+
+.season-accordion-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.season-accordion-chevron {
+  width: 1.1rem;
+  height: 1.1rem;
+  transition: transform 160ms ease-out;
+}
+
+.season-accordion.is-open .season-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.season-accordion-panel {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* Season cards sit in their own column (.season-accordion-cards). The open
+   season's episodes (.season-accordion-detail) sit in a second column beside
+   them. Mobile drops the columns: the cards flow as one list and each open
+   season's episodes follow its card through the inline order set in
+   media-detail-show.js. */
+.season-accordion-cards {
+  display: contents;
+}
+
+.season-accordion-detail {
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel-2), transparent 92%);
+  overflow: hidden;
+}
+
+@media (min-width: 761px) {
+  .season-accordion-list {
+    grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
+    align-items: start;
+    /* positionSeasonDetails sets a min-height to fit the episode box; stretched
+       rows would then push the cards down, away from the box placed beside them. */
+    align-content: start;
+    column-gap: var(--space-4);
+  }
+
+  /* Each season keeps its own row (--season-row, set in media-detail-show.js):
+     the card in column 1 and, when open, its episodes in column 2 of that row,
+     top-aligned to the card. The card keeps its natural height, so the curves
+     meet its top and bottom edges. */
+  .season-accordion-cards {
+    display: contents;
+  }
+
+  .season-accordion-list {
+    position: relative;
+  }
+
+  .season-accordion {
+    grid-column: 1;
+    align-self: start;
+  }
+
+  /* Placed beside its card by positionSeasonDetails (media-detail-show.js). Out
+     of the row flow, so opening a season doesn't push the other cards down. */
+  .season-accordion-detail {
+    position: absolute;
+    /* The visible outline is the ::after frame below; the box's own borders
+       only keep the layout. */
+    border-color: transparent;
+    border-left: 0;
+    /* Square where the card's top line runs in, so the corner clips no notch. */
+    border-top-left-radius: 0;
+    overflow: visible;
+  }
+
+  /* The open season's outline runs from its card into the episode box: the card
+     has no right edge, and two curves in the gap take its top and bottom edges
+     into the episode box's left border. The top curve sits at the box's top
+     edge, the bottom curve at the card's bottom edge. */
+  .seasons-section .season-accordion-cards > .season-accordion.is-open {
+    border-right: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    position: relative;
+    overflow: visible;
+  }
+
+  /* Top: the card's top line runs across the gap into the episode box's rounded
+     top-left corner. */
+  /* --season-hairline (set in positionSeasonDetails) is a 1px border's real
+     drawn width: under the app shell's CSS zoom a border snaps to a whole
+     screen pixel, so a plain 1px line here would sit off the borders it joins. */
+  .season-accordion-detail::before {
+    content: "";
+    position: absolute;
+    top: calc(-1 * var(--season-hairline, 1px));
+    left: calc(-1 * var(--space-4));
+    width: var(--space-4);
+    height: var(--season-hairline, 1px);
+    background: var(--season-open-line);
+  }
+
+  /* The episode box's outline as one frame, so its rounded bottom-left corner
+     draws as a single curve. The frame's left edge is masked beside the card,
+     down to where the bottom curve ends: the card's height (--season-card-h,
+     set in positionSeasonDetails) plus the curve. */
+  .season-accordion-detail::after {
+    --join-y: calc(var(--season-card-h, 0px) - var(--season-hairline, 1px) + var(--season-card-radius, 6px));
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--season-hairline, 1px));
+    border: var(--season-hairline, 1px) solid var(--season-open-line);
+    border-radius: inherit;
+    pointer-events: none;
+    -webkit-mask:
+      linear-gradient(#000, #000) right top / calc(100% - var(--season-hairline, 1px)) 100% no-repeat,
+      linear-gradient(transparent var(--join-y), #000 var(--join-y)) left top / var(--season-hairline, 1px) 100% no-repeat;
+    mask:
+      linear-gradient(#000, #000) right top / calc(100% - var(--season-hairline, 1px)) 100% no-repeat,
+      linear-gradient(transparent var(--join-y), #000 var(--join-y)) left top / var(--season-hairline, 1px) 100% no-repeat;
+  }
+
+  /* Bottom: the card's bottom line runs across the gap, then curves down into the
+     episode box's left edge (a quarter circle of the card radius). The corner
+     inside the curve takes the open background, so it reads as one shape. */
+  .seasons-section .season-accordion-cards > .season-accordion.is-open::after {
+    --join-r: var(--season-card-radius, 6px);
+    --join-w: var(--season-hairline, 1px);
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 100%;
+    width: var(--space-4);
+    height: var(--join-r);
+    background:
+      radial-gradient(
+        circle var(--join-r) at 0 100%,
+        transparent calc(var(--join-r) - 1.5 * var(--join-w)),
+        var(--season-open-line) calc(var(--join-r) - var(--join-w)),
+        var(--season-open-line) calc(var(--join-r) - 0.5 * var(--join-w)),
+        var(--season-open-fill) var(--join-r)
+      ) right top / var(--join-r) var(--join-r) no-repeat,
+      linear-gradient(var(--season-open-line), var(--season-open-line)) left top / calc(100% - var(--join-r)) var(--join-w) no-repeat;
+  }
+
+  /* Fills the gap beside the open card with the card's own background, so the
+     card and the episode box read as one surface. */
+  .seasons-section .season-accordion-cards > .season-accordion.is-open::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--space-4);
+    background: inherit;
+  }
+
+  .season-row-poster {
+    width: 150px;
+    height: 225px;
+  }
+
+  /* Keeps wrapped lines (season name, next airing) off the card's top and bottom edges. */
+  .season-row-text {
+    padding-block: var(--space-2);
+  }
+
+  .season-accordion-detail .season-accordion-panel {
+    padding-top: var(--space-3);
+  }
+}
+
+.season-accordion-panel .show-season-block {
+  gap: 0;
+}
+
+.season-accordion-panel .show-season-head {
+  min-height: 44px;
+  padding: var(--space-2) 0;
+}
+
+.season-desktop-action-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.season-mobile-action-menu {
+  display: none;
+}
+
+.season-accordion-panel .show-episode-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.media-detail-page .season-accordion-panel .immersive-episode-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "thumb"
+    "copy";
+  gap: var(--space-2);
+  align-content: start;
+  align-items: start;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  padding: 0;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.media-detail-page .season-accordion-panel .immersive-episode-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.media-detail-page .season-accordion-panel .immersive-episode-row:hover {
+  box-shadow: none;
+}
+
+.media-detail-page .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-copy p {
+  display: block !important;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.season-accordion-panel .episode-thumb-wrap {
+  grid-area: thumb;
+  width: 100%;
+  max-width: none;
+  justify-self: start;
+}
+
+.media-detail-page .season-accordion-panel .immersive-episode-row:has(.episode-card-menu[open]) {
+  z-index: 3;
+  overflow: visible;
+}
+
+/* Native disclosure shares the dashboard menu styling while retaining
+   episode controls and their existing event handlers. */
+.episode-card-menu {
+  position: absolute;
+  z-index: 2;
+  top: 0.35rem;
+  right: 0.35rem;
+  left: 0.35rem;
+  pointer-events: none;
+}
+
+.episode-card-menu > summary {
+  position: relative;
+  top: auto;
+  right: auto;
+  margin-left: auto;
+  list-style: none;
+}
+
+.episode-card-menu > summary::-webkit-details-marker { display: none; }
+
+/* Keep the panel out of the trigger's sizing when the disclosure opens. */
+.episode-card-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  width: max-content;
+  min-width: min(170px, 100%);
+  max-width: 100%;
+  max-height: 11rem;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.episode-card-menu-panel button {
+  flex-shrink: 0;
+  height: auto;
+  min-height: 0;
+  font-weight: inherit;
+  line-height: 1.25;
+}
+
+html:root .episode-watch-history-row .source-badge--icon-only {
+  background: transparent;
+  padding: 0.1rem;
+}
+
+.episode-resolution,
+.episode-rating-value {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.season-accordion-panel .episode-thumb {
+  width: 100%;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.season-accordion-panel .immersive-episode-copy {
+  display: flex;
+  flex-direction: column;
+  grid-area: copy;
+  height: 100%;
+  min-height: 0;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+/* Reserve space for the collapsed three-line synopsis. */
+.season-accordion-panel .immersive-episode-copy-wrap {
+  min-height: 3.48rem;
+}
+
+.season-accordion-panel .immersive-episode-actions {
+  justify-content: flex-end;
+}
+
+.season-accordion-panel .immersive-episode-title-row b {
+  flex-wrap: wrap;
+}
+
+/* Move the release date and the watch history that follows it together. */
+.season-accordion-panel .immersive-episode-meta-row {
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.season-accordion-panel .immersive-episode-dates {
+  justify-content: flex-start;
+}
+
+/* Part-watched episode text: plain text, no pill box. */
+.episode-progress-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #92400e;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.episode-progress-text small {
+  color: inherit;
+  font-size: 0.68rem;
+  opacity: 0.9;
+}
+
+.episode-progress-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #92400e;
+  font-size: 0.80rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.episode-progress-track {
+  flex: 1 1 5rem;
+  height: 0.28rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(161, 98, 7, 0.22);
+}
+
+.episode-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #d97706;
+}
+
+html:not(.light-mode) .episode-progress-text {
+  color: #facc15;
+}
+
+html:not(.light-mode) .episode-progress-inline {
+  color: #facc15;
+}
+
+html:not(.light-mode) .episode-progress-track {
+  background: rgba(148, 163, 184, 0.28);
+}
+
+html:not(.light-mode) .episode-progress-fill {
+  background: #facc15;
+}
+
+@media (max-width: 1700px) {
+  .season-accordion-panel .show-episode-list {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1400px) {
+  .season-accordion-panel .show-episode-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1120px) {
+  .season-accordion-panel .show-episode-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .season-accordion-panel .show-episode-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .season-accordion-trigger {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 0.35rem;
+    padding-inline: var(--space-3);
+  }
+
+  .season-row-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.25;
+  }
+
+  .season-row-mobile-summary {
+    display: inline;
+    margin-left: 0.15rem;
+  }
+
+  .season-row-episodes,
+  .season-row-watched,
+  .season-row-next {
+    display: none;
+  }
+
+
+  .season-accordion-meta {
+    margin-left: 0;
+  }
+
+  .season-accordion-panel {
+    padding-inline: var(--space-3);
+  }
+
+  .season-accordion-panel .show-season-label.is-complete {
+    display: none;
+  }
+
+  .season-desktop-action-controls {
+    display: none;
+  }
+
+  .season-mobile-action-menu {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .season-mobile-action-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--panel-3), transparent 12%);
+    color: var(--soft);
+    font-size: 0.72rem;
+    font-weight: 800;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .season-mobile-action-trigger::-webkit-details-marker {
+    display: none;
+  }
+
+  .season-mobile-action-trigger::after {
+    content: "⌄";
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1;
+    transition: transform 160ms ease-out;
+  }
+
+  .season-mobile-action-menu[open] > .season-mobile-action-trigger::after {
+    transform: rotate(180deg);
+  }
+
+  .season-mobile-action-controls {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    right: 0;
+    z-index: 25;
+    display: grid;
+    min-width: min(15rem, calc(100vw - 3rem));
+    gap: 0.45rem;
+    padding: 0.55rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--panel-3);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .season-mobile-action-controls .action-pill,
+  .season-mobile-action-controls .season-request-controls,
+  .season-mobile-action-controls .season-request-controls .rating-pill {
+    width: 100%;
+  }
+
+  .season-mobile-action-controls .season-request-controls {
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .season-accordion-panel .show-episode-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .media-detail-page .season-accordion-panel .immersive-episode-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "thumb"
+      "copy";
+    min-height: 0;
+    gap: var(--space-3);
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-meta-row {
+    display: none;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-highlighted .immersive-episode-copy p {
+    display: -webkit-box !important;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+  }
+
+  .season-accordion-panel .immersive-episode-title-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.45rem;
+  }
+
+  .season-accordion-panel .immersive-episode-availability {
+    width: 100%;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .immersive-episode-meta-row {
+    display: none;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history {
+    margin-top: auto;
+    padding-top: var(--space-2);
+    border-top: 1px solid color-mix(in srgb, var(--line), transparent 12%);
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-list {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-row {
+    flex-wrap: nowrap;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-row:not(:first-child),
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-row .source-badge {
+    display: none;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-watch-history-date {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .season-accordion-panel .immersive-episode-row.is-watched .episode-edit-date-btn {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .season-accordion-panel .immersive-episode-actions {
+    justify-content: flex-end;
+  }
+
+  .episode-progress-inline {
+    gap: 0.25rem;
+  }
+}
+
+
+
+/* Tools tab collapsible sections */
+.tool-section-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  user-select: none;
+}
+
+.tool-section-summary::-webkit-details-marker { display: none; }
+
+.tool-section-summary::before {
+  content: "▶";
+  font-size: 0.7rem;
+  color: var(--muted);
+  transition: transform 0.15s;
+  flex-shrink: 0;
+}
+
+details[open] > .tool-section-summary::before {
+  transform: rotate(90deg);
+}
+
+.tool-section-summary-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.tool-section-summary-text b {
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.tool-section-summary-text span {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Tools tab layout */
+.tool-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tool-item-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.tool-item-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.tool-item-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.tool-item-title-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tool-item-title-desc b {
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.tool-item-title-desc span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Mobile responsive */
+@media (max-width: 900px) {
+  .settings-row {
+    flex-direction: column;
+  }
+  .settings-row-main,
+  .settings-row-help {
+    flex: none;
+    width: 100%;
+  }
+}
+
+/* Removed compact settings adjustments in favor of modern spacious layout */
+
+/* Alpha filter sidebar */
+
+/*
+ * Pull heading flush against the topbar with a negative margin equal to the
+ * page-shell padding-top (1.05rem). padding-top compensates visually.
+ * top: 3.5rem = topbar height → heading sticks immediately, zero movement.
+ */
+.explorer-heading-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bg);
+  margin-bottom: 0.5rem;
+}
+
+.explorer-heading-sticky.is-media-detail {
+  background: transparent !important;
+  border-bottom: none !important;
+}
+
+.explorer-with-alpha {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.explorer-with-alpha .explorer-panel {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.alpha-filter-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  position: sticky;
+  top: 0;
+  flex: 0 0 1.8rem;
+  width: 1.8rem;
+  height: 65vh;
+  max-height: 65vh;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.15rem;
+  z-index: 10;
+  user-select: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+.alpha-filter-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.alpha-filter-nav button {
+  display: block;
+  width: 1.5rem;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 0.15rem 0;
+  transition: background 0.1s, color 0.1s;
+  text-align: center;
+}
+
+.alpha-filter-nav button:hover:not(:disabled) {
+  background: var(--blue);
+  color: #fff;
+}
+
+.alpha-filter-nav button.alpha-empty {
+  color: var(--muted);
+  opacity: 0.35;
+  cursor: default;
+}
+
+.alpha-filter-nav button.alpha-current {
+  background: var(--blue);
+  color: #fff;
+}
+
+@media (max-width: 700px) {
+  .alpha-filter-nav {
+    display: none;
+  }
+}
+
+/*
+ * Large-screen layout: topbar = 3.5rem, page-shell padding-top = 1.05rem.
+ * margin-top: -1.05rem pulls heading up so its top edge sits right at the
+ * topbar bottom - no gap for content to scroll through.
+ * padding-top: calc(1.05rem + 0.25rem) restores the visual internal spacing.
+ * top: 3.5rem = heading sticks at topbar bottom with zero movement.
+ */
+@media (min-width: 761px) {
+  .page-shell[data-active-view="explorer"] {
+    padding-top: 0;
+  }
+
+  .explorer-heading-sticky {
+    top: 0;
+    margin-top: 0;
+    padding-top: var(--top-control-padding) !important;
+    padding-bottom: 0.5rem !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .alpha-filter-nav {
+    /* Heading is ~4.2rem tall once padding is applied, topbar = 3.5rem.
+       Strip sticks below heading at 3.5 + 4.2 = 7.7rem ≈ 8rem. */
+    top: 4rem;
+    height: 65vh;
+    max-height: 65vh;
+  }
+}
+
+.show-progress-bar-attached {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(14, 18, 22, 0.88);
+  color: #c8c8c8;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-align: center;
+  border-radius: var(--poster-radius) var(--poster-radius) 0 0;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  font-family: inherit;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.show-poster-attached {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+
+/* Search results header centering layout */
+.search-results-heading {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) auto minmax(10rem, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+@media (max-width: 1200px) {
+  .search-results-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--space-2);
+  }
+}
+
+/* Override default square icon button width for search filter text buttons */
+.search-view-filters .explorer-view-btn {
+  width: auto;
+}
+
+.history-filter-toggle .explorer-view-btn,
+.history-view-toggle .explorer-view-btn {
+  width: auto;
+  padding: 0 0.7rem;
+  font-size: 0.81rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Watch History Page Grid Layout */
+.history-grid-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--history-poster-width, 86px), 1fr));
+  gap: var(--space-3);
+  width: 100%;
+}
+
+/* Watch History day view: one box per calendar day, posters newest first inside it */
+.history-day-list {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.history-day-box {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--brand-menu);
+}
+
+.history-day-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.history-day-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.history-day-count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .history-day-box {
+    padding: 0.6rem;
+  }
+}
+
+.history-grid-card {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.history-grid-card:hover .history-grid-poster {
+  border-color: var(--yellow);
+  transform: translateY(-2px);
+}
+
+.history-grid-poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--poster-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.history-grid-poster.poster-fallback {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+
+.history-grid-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.history-grid-copy b,
+.history-grid-copy span,
+.history-grid-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-grid-copy b {
+  font-size: 0.86rem;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.history-grid-copy span,
+.history-grid-copy small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}

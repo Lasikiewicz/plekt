@@ -1,0 +1,255 @@
+/* Sidebar Hierarchical Navigation */
+.sidebar-sub-menu {
+  display: grid;
+  gap: 0.08rem;
+  padding-left: var(--space-3);
+  margin-top: 0.15rem;
+  margin-bottom: 0.35rem;
+}
+
+.sidebar-sub-menu .settings-tab,
+.sidebar-sub-menu .backups-sub-tab,
+.sidebar-sub-menu .help-menu-item {
+  width: 100%;
+  min-height: 1.4rem;
+  font-size: 0.78rem;
+  padding: 0.22rem 0.6rem;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+
+.sidebar-sub-menu .help-menu-item-desc {
+  display: none;
+}
+
+.sidebar-sub-menu .settings-tab:hover,
+.sidebar-sub-menu .backups-sub-tab:hover,
+.sidebar-sub-menu .help-menu-item:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sidebar-sub-menu .settings-tab.active,
+.sidebar-sub-menu .backups-sub-tab.active,
+.sidebar-sub-menu .help-menu-item.active {
+  border-color: var(--nav-active-border);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+/* Hierarchical settings menu: parent group headers vs their child sections */
+.sidebar-sub-menu .settings-group-parent {
+  font-weight: 700;
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: var(--text);
+  min-height: 1.15rem;
+  padding-top: 0.15rem;
+  padding-bottom: 0.15rem;
+  margin-top: 0.3rem;
+}
+
+.sidebar-sub-menu .settings-group-parent:first-child {
+  margin-top: 0;
+}
+
+.sidebar-sub-menu .settings-group-parent.active {
+  border-color: var(--nav-active-border);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+.sidebar-sub-menu .settings-group-child {
+  margin-left: 0.55rem;
+  padding-left: 0.65rem;
+  font-weight: 500;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-left: 2px solid var(--line);
+  border-radius: 0;
+}
+
+.sidebar-sub-menu .settings-group-child:hover {
+  border-left-color: var(--line-strong);
+}
+
+.sidebar-sub-menu .settings-group-child.active {
+  border-left-color: var(--nav-active-border);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+}
+
+.sidebar-sub-menu .settings-group-grandchild {
+  margin-left: 1.1rem;
+  padding-left: 1.25rem;
+  font-weight: 400;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.sidebar-sub-menu .settings-group-grandchild:hover,
+.sidebar-sub-menu .settings-group-grandchild:focus-visible {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* The indented Settings rows are grid items of .sidebar-sub-menu with left
+   margins for the hierarchy indentation. Stretch them (width: auto) instead
+   of forcing width: 100%, which would add the margin on top of the full
+   width and push the rows past the sidebar's right edge, surfacing an
+   unwanted horizontal scrollbar on .sidebar-scrollable. */
+.sidebar-scrollable .sidebar-sub-menu .settings-group-child,
+.sidebar-scrollable .sidebar-sub-menu .settings-group-grandchild {
+  width: auto;
+}
+
+/* Child sections use the same hover and selected styling as the top-level nav rows. */
+.sidebar-scrollable .sidebar-sub-menu .settings-group-child {
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  color: #c8c8c8;
+}
+
+.sidebar-scrollable .sidebar-sub-menu .settings-group-child:hover {
+  border-color: transparent;
+  border-left-color: rgba(16, 185, 129, 0.55);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.sidebar-scrollable .sidebar-sub-menu .settings-group-child.active {
+  border-color: transparent;
+  border-left-color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+html.light-mode .sidebar-scrollable .sidebar-sub-menu .settings-group-child {
+  color: var(--text);
+}
+
+html.light-mode .sidebar-scrollable .sidebar-sub-menu .settings-group-child:hover {
+  border-left-color: rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.04);
+  color: var(--blue);
+}
+
+html.light-mode .sidebar-scrollable .sidebar-sub-menu .settings-group-child.active {
+  border-left-color: var(--blue);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+}
+
+/* The visible Settings rows (General, Media servers, ...) are group headers, not children. */
+.sidebar-scrollable .sidebar-sub-menu .settings-group-parent {
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+}
+
+.sidebar-scrollable .sidebar-sub-menu .settings-group-parent:hover {
+  border-color: transparent;
+  border-left-color: rgba(16, 185, 129, 0.55);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.sidebar-scrollable .sidebar-sub-menu .settings-group-parent.active {
+  border-color: transparent;
+  border-left-color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+html.light-mode .sidebar-scrollable .sidebar-sub-menu .settings-group-parent:hover {
+  border-left-color: rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.04);
+  color: var(--blue);
+}
+
+html.light-mode .sidebar-scrollable .sidebar-sub-menu .settings-group-parent.active {
+  border-left-color: var(--blue);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+}
+
+.sidebar-sub-menu .help-menu-group {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.sidebar-sub-menu .help-menu-group p {
+  padding: 0.4rem 0.6rem 0.2rem;
+  color: var(--soft);
+  font-size: 0.71rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+/* Horizontal Scroll Row styling */
+.horizontal-scroll-row {
+  display: flex;
+  flex-direction: row;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  -webkit-overflow-scrolling: touch;
+}
+
+.horizontal-scroll-row .movie-card {
+  width: 160px;
+  flex: 0 0 160px;
+}
+
+@media (pointer: coarse) {
+  .history-timeline-panel .horizontal-scroll-row {
+    scroll-snap-type: x proximity;
+  }
+
+  .history-timeline-panel .horizontal-scroll-row .movie-card,
+  .history-timeline-panel .horizontal-scroll-row .history-mini-card {
+    scroll-snap-align: start;
+  }
+}
+
+/* Dashboard Row Title styling */
+.dashboard-row-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--muted);
+  margin: 0 0 var(--space-1);
+  padding-left: 0.2rem;
+}
+
+/* View More Card and placeholder styling */
+.view-more-poster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--poster-radius);
+  background: var(--panel-3);
+  border: 1px dashed var(--line-strong);
+  color: var(--blue);
+  font-weight: 800;
+  font-size: 0.9rem;
+  transition: all 140ms ease;
+}
+
+.view-more-card:hover .view-more-poster-placeholder {
+  border-color: var(--blue);
+  background: rgba(75, 150, 230, 0.04);
+  color: #fff;
+}

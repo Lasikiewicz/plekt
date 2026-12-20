@@ -1,0 +1,816 @@
+/* Phone layout guardrails -------------------------------------------------
+   Keep shared mobile control tabs readable at narrow widths. The previous
+   rules allowed labels to break at every character, which made the control
+   strip grow vertically and pushed page content below the fold. */
+@media (max-width: 640px) {
+  body .mobile-controls-row {
+    align-items: stretch !important;
+    min-height: 3.5rem !important;
+    overflow: hidden !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab {
+    min-height: 3rem !important;
+    padding: 0.35rem 0.15rem !important;
+    gap: 0.2rem !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab span {
+    min-height: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    line-height: 1.15 !important;
+  }
+
+  body .mobile-controls-row .mobile-control-tab svg {
+    width: 1.15rem !important;
+    height: 1.15rem !important;
+  }
+
+  /* Upcoming is a two-part control group: search first, calendar second. */
+  body #upcomingTopbarControls:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100% !important;
+    gap: 0.5rem !important;
+    align-items: stretch !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-search-field {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-search-field input {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-month-controls {
+    display: grid !important;
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem !important;
+    width: 100% !important;
+    gap: 0.5rem !important;
+    align-items: center !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-month-title {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+  }
+
+  body #upcomingTopbarControls #upcomingTodayButton {
+    grid-column: 1 / -1 !important;
+    justify-self: center !important;
+    min-width: 7rem !important;
+  }
+
+  /* Detail actions remain a single compact, horizontally scrollable row. */
+  body #mediaDetailActions {
+    min-height: 3.5rem !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+  }
+
+  body #mediaDetailActions > * {
+    flex: 0 0 auto !important;
+  }
+
+  body #mediaDetailActions > *:not(.media-toggle-all-seasons-btn) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+
+  body #mediaDetailActions .media-toggle-all-seasons-btn {
+    flex: 0 0 4.25rem !important;
+    width: 4.25rem !important;
+    min-width: 4.25rem !important;
+    max-width: 4.25rem !important;
+    margin-left: 0 !important;
+  }
+
+  body #mediaDetailActions .action-pill span,
+  body #mediaDetailActions .seerr-request-btn span,
+  body #mediaDetailActions .rating-pill span {
+    min-height: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    line-height: 1.15 !important;
+  }
+}
+.unknown-show-evidence {
+  margin: 0.9rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--surface) 82%, var(--accent) 18%);
+}
+
+.unknown-show-evidence h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.unknown-show-evidence p {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.unknown-show-evidence ul {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.unknown-show-evidence li {
+  color: var(--text);
+  font-size: 0.84rem;
+}
+
+.unknown-show-evidence li span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* Shared settings row treatment ------------------------------------------
+   Keep every settings tool panel on the same visual system as Sync Tools:
+   compact sibling spacing, bordered rows, left-aligned descriptions, and
+   controls/content that use the full available width. */
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel) > div:has(details.sync-tool-details),
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel) > div:has(details.sync-match-report) {
+  gap: var(--space-2) !important;
+}
+
+/* Older page-specific rules reset these content wrappers to zero padding.
+   Restore the shared Sync Tools inset and compact row rhythm. */
+.settings-pane .settings-row-main #refreshMetadataContent,
+.settings-pane .settings-row-main #diagnosticsContent,
+.settings-pane .settings-row-main #imageCacheContent,
+.settings-pane .settings-row-main #installCheckContent,
+.settings-pane .settings-row-main #plexServerContent,
+.settings-pane .settings-row-main #embyServerContent,
+.settings-pane .settings-row-main #jellyfinServerContent,
+.settings-pane .settings-row-main #metadataProviderContent,
+.settings-pane .settings-row-main #migrationContent,
+.settings-pane .settings-row-main #databaseRepairsContent,
+.settings-pane .settings-row-main #rebuildsContent,
+.settings-pane .settings-row-main #syncTuningContent,
+.settings-pane .settings-row-main #syncToolsContent,
+.settings-pane .settings-row-main #syncIssuesContent,
+.settings-pane .settings-row-main #syncMatchReportContent,
+.settings-pane .settings-row-main #syncHistoryContent,
+.settings-pane .settings-row-main #oneTimeImportsContent,
+.settings-pane .settings-row-main #seerrContent,
+.settings-pane .settings-row-main #accountContent,
+.settings-pane .settings-row-main #syncTuningFields {
+  margin-top: 0 !important;
+  padding: var(--space-3) !important;
+  gap: var(--space-2) !important;
+}
+
+.settings-pane .settings-row-main > .settings-card > #oneTimeImportsHome {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0 !important;
+}
+
+.settings-pane .settings-row-main #syncTuningContent #syncTuningFields {
+  padding: 0 !important;
+}
+
+.settings-pane .settings-row-main #syncIssuesContainer,
+.settings-pane .settings-row-main #syncHistoryPanel {
+  display: grid !important;
+  gap: var(--space-2) !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card) {
+  gap: 0 !important;
+  border: 1px solid var(--line) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card):hover,
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card):focus-within {
+  border-color: var(--blue) !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-rows: auto auto;
+  align-items: center !important;
+  gap: 0.25rem var(--space-3) !important;
+  min-width: 0;
+  padding: var(--space-3) !important;
+  cursor: pointer !important;
+  list-style: none !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary::-webkit-details-marker {
+  display: none !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > :first-child {
+  grid-column: 1;
+  min-width: 0;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > span:not(.status-pill) {
+  grid-column: 1;
+  grid-row: 2;
+  max-width: none !important;
+  color: var(--muted) !important;
+  font-size: 0.9rem !important;
+  font-weight: 400 !important;
+  line-height: 1.45;
+  text-align: left !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > .status-pill {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  justify-self: end !important;
+  align-self: center !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > .status-pill:is(.status-ready, .status-success) {
+  color: var(--green) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > .status-pill.status-muted {
+  color: var(--muted) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > .status-pill.status-warning {
+  color: var(--yellow, #f59e0b) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary > .status-pill.status-error {
+  color: var(--red, #f43f5e) !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.settings-pane .settings-row-main details.sync-tool-details[open] > summary,
+.settings-pane .settings-row-main details.sync-match-report[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-pane .settings-row-main details.sync-tool-details > .tool-item-row,
+.settings-pane .settings-row-main details.sync-match-report > #syncMatchReportContainer,
+.settings-pane .settings-row-main details.issue-category > :not(summary) {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3) !important;
+}
+
+.settings-pane .settings-row-main details.sync-tool-details > .tool-item-row {
+  border-bottom: 0 !important;
+}
+
+.settings-pane .settings-row-main details.settings-static-details > summary {
+  pointer-events: none;
+  cursor: default !important;
+}
+
+.settings-pane .settings-row-main details.settings-static-details > summary .accordion-chevron {
+  display: none !important;
+}
+
+@media (max-width: 760px) {
+  .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary {
+    grid-template-columns: 1fr !important;
+  }
+
+  .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category) > summary:has(> .status-pill) {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+}
+
+/* Canonical settings layout ----------------------------------------------
+   Sync Tools is the reference for every settings page. Keep the shell,
+   headings, content insets, controls, and interactive rows consistent while
+   allowing genuinely long result/list panels to remain expandable. */
+.settings-pane .settings-row {
+  align-items: flex-start;
+}
+
+.settings-pane .settings-row-main,
+.settings-pane .settings-row-help {
+  gap: var(--space-2) !important;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0;
+  width: 100%;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading {
+  display: flex !important;
+  flex: 0 0 auto;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-3) !important;
+  margin: 0 !important;
+  padding: var(--space-3) !important;
+  border-bottom: 1px solid var(--line) !important;
+  background: transparent !important;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > div,
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > .sync-heading-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading.sync-static-heading > div:first-child {
+  width: auto !important;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > span,
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > div > span {
+  min-width: 0;
+  max-width: none !important;
+  color: var(--muted) !important;
+  font-size: 0.9rem !important;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: right;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin-top: 0 !important;
+  padding: var(--space-3) !important;
+  /* Use the same measured sibling gap as the Sync Tools boxes everywhere. */
+  gap: var(--space-2) !important;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > .settings-card-grid,
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > form,
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > .settings-actions {
+  min-width: 0;
+}
+
+/* Keep one-off section actions in the same top control bar as the heading. */
+.settings-pane .settings-row-main .settings-heading-action {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* The page top bar clips its action row; don't lift a hovered action outside it. */
+#pageTopbarActions .sync-action-btn:hover:not(:disabled) {
+  transform: none;
+}
+
+/* #restore-local/#restore-remote are card shells too, but they sit one level
+   deeper than the rule above expects - inside #restoreSectionsHome, kept there
+   because the onboarding wizard's "Restore from backup" step reparents them
+   (see settings-shell.js and docs/settings.md). Restate the same card shell
+   directly by id so the extra nesting level doesn't fall through to the
+   generic 1.5rem .settings-card padding. */
+#restore-local,
+#restore-remote {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0;
+  width: 100%;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius) !important;
+  background: #202428 !important;
+  box-shadow: none !important;
+}
+
+html.light-mode #restore-local,
+html.light-mode #restore-remote {
+  background: var(--panel-2) !important;
+}
+
+#restore-local > .section-heading,
+#restore-remote > .section-heading {
+  display: flex !important;
+  flex: 0 0 auto;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-3) !important;
+  margin: 0 !important;
+  padding: var(--space-3) !important;
+  border-bottom: 1px solid var(--line) !important;
+  background: transparent !important;
+}
+
+#restore-local > .section-heading > div,
+#restore-local > .section-heading > .sync-heading-title,
+#restore-remote > .section-heading > div,
+#restore-remote > .section-heading > .sync-heading-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#restore-local > .section-heading.sync-static-heading > div:first-child,
+#restore-remote > .section-heading.sync-static-heading > div:first-child {
+  width: auto !important;
+}
+
+#restore-local > .section-heading > span,
+#restore-local > .section-heading > div > span,
+#restore-remote > .section-heading > span,
+#restore-remote > .section-heading > div > span {
+  min-width: 0;
+  max-width: none !important;
+  color: var(--muted) !important;
+  font-size: 0.9rem !important;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: right;
+}
+
+#restore-local > :not(.section-heading),
+#restore-remote > :not(.section-heading) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin-top: 0 !important;
+  padding: var(--space-3) !important;
+  gap: var(--space-2) !important;
+}
+
+/* Help cards use the same heading boundary and panel tokens, but retain a
+   normal content inset because their prose is not an action-row list. */
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) {
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-3) !important;
+  gap: var(--space-3) !important;
+  justify-content: flex-start !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: none !important;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading {
+  display: flex !important;
+  flex: 0 0 auto;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap;
+  min-height: 46px;
+  gap: var(--space-3) !important;
+  margin: calc(var(--space-3) * -1) calc(var(--space-3) * -1) 0 !important;
+  padding: var(--space-3) !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading p,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading h2 {
+  margin: 0 !important;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > .settings-help-link {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > .settings-help-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > .settings-help-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > span {
+  min-width: 0;
+  color: var(--muted) !important;
+  font-size: 0.9rem !important;
+  font-weight: 400 !important;
+  line-height: 1.45;
+  text-align: right;
+}
+
+/* Help mirrors the left-hand controls: each topic gets its own readable block
+   instead of becoming one uninterrupted paragraph column. */
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) {
+  display: grid !important;
+  gap: var(--space-3);
+  margin: 0 !important;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > div {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 !important;
+  padding: 0 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Use the same scan pattern as Account Help everywhere: each help topic has a
+   visible bullet, an indented title, and its explanation on the following line.
+   Account's semantic list keeps its own native bullet treatment. */
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > div:not(:has(ul)):not(:empty) {
+  position: relative;
+  padding-left: 1.2rem;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > div:not(:has(ul)):not(:empty)::before {
+  content: "•";
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.settings-pane .settings-row-help .settings-help-content > div > b,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) > div > b {
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.settings-pane .settings-row-help .settings-help-content p,
+.settings-pane .settings-row-help .settings-help-content ul,
+.settings-pane .settings-row-help .settings-help-content ol,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) p,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) ul,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) ol {
+  margin: 0 !important;
+  line-height: 1.45 !important;
+}
+
+.settings-pane .settings-row-help .settings-help-content ul,
+.settings-pane .settings-row-help .settings-help-content ol,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) ul,
+.settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > :not(.section-heading) ol {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: 1.2rem;
+}
+
+.settings-pane .settings-row-help .settings-help-content li > span {
+  display: block;
+}
+
+.settings-pane .settings-row-help .settings-help-content li > span + span {
+  margin-top: var(--space-1);
+}
+
+/* Account fields are action rows like Sync Tuning, rather than a three-column
+   form that compresses as the main settings column narrows. */
+.settings-pane :is(#adminCredentialsForm, #userPasswordForm) {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: var(--space-2) !important;
+}
+
+.settings-pane #syncTuningForm {
+  gap: var(--space-2) !important;
+}
+
+.settings-pane #adminCredentialsForm > .field-label,
+.settings-pane #adminCredentialsForm .admin-credentials-grid > .field-label,
+.settings-pane #userPasswordForm .admin-credentials-grid > .field-label {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem) !important;
+  align-items: center !important;
+  gap: var(--space-3) !important;
+  min-width: 0;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: var(--space-3) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  transition: border-color 160ms ease, background 160ms ease !important;
+}
+
+.settings-pane #adminCredentialsForm > .field-label:hover,
+.settings-pane #adminCredentialsForm > .field-label:focus-within,
+.settings-pane #adminCredentialsForm .admin-credentials-grid > .field-label:hover,
+.settings-pane #adminCredentialsForm .admin-credentials-grid > .field-label:focus-within,
+.settings-pane #userPasswordForm .admin-credentials-grid > .field-label:hover,
+.settings-pane #userPasswordForm .admin-credentials-grid > .field-label:focus-within {
+  border-color: var(--blue) !important;
+}
+
+.settings-pane #adminCredentialsForm .admin-credentials-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: var(--space-2) !important;
+  min-width: 0;
+  width: 100%;
+}
+
+.settings-pane #userPasswordForm .admin-credentials-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: var(--space-2) !important;
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .settings-pane #adminCredentialsForm .admin-credentials-grid,
+  .settings-pane #userPasswordForm .admin-credentials-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.settings-pane #adminCredentialsForm .admin-credentials-grid .field,
+.settings-pane #adminCredentialsForm > .field-label .field,
+.settings-pane #userPasswordForm .admin-credentials-grid .field {
+  width: 100% !important;
+  min-width: 0;
+  margin: 0 !important;
+}
+
+.settings-pane #adminCredentialsStatus {
+  margin: 0 !important;
+  padding: var(--space-1) 0 !important;
+}
+
+.settings-pane #userPasswordStatus {
+  margin: 0 !important;
+  padding: var(--space-1) 0 !important;
+}
+
+/* Service cards, log filters, and backup destinations are all sibling rows in
+   the Sync Tools visual system. */
+.settings-pane .settings-card-grid {
+  gap: var(--space-2) !important;
+}
+
+.settings-pane .settings-card-grid .service-card {
+  min-height: 6rem;
+  padding: var(--space-3) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  transition: border-color 160ms ease, background 160ms ease !important;
+  transform: none !important;
+}
+
+.settings-pane .settings-card-grid .service-card:hover,
+.settings-pane .settings-card-grid .service-card:focus-visible {
+  border-color: var(--blue) !important;
+  transform: none !important;
+}
+
+.settings-pane .settings-card-grid .service-card b {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.settings-pane #logsCategoryFilter {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) !important;
+  margin: 0 !important;
+  padding: var(--space-3) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  background: var(--panel-2) !important;
+}
+
+.settings-pane #logsTerminal {
+  margin-top: var(--space-2) !important;
+  padding: var(--space-3) !important;
+  border-radius: var(--radius) !important;
+}
+
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel) > .settings-actions,
+.settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel) .settings-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: wrap;
+  gap: var(--space-2) !important;
+  margin: 0 !important;
+}
+
+/* Keep the shared button scale and make destructive cancellation readable in
+   both themes without introducing a second button language. */
+.settings-pane .settings-row-main button:not(.accordion-header),
+.settings-pane .settings-row-help button:not(.accordion-header) {
+  min-height: 2.05rem !important;
+  height: auto !important;
+  border-radius: 4px !important;
+  padding: 0.45rem 0.72rem !important;
+  font-size: 0.78rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+}
+
+.settings-pane .settings-row-help .help-read-more.hidden {
+  display: none !important;
+}
+
+@media (max-width: 760px) {
+  .settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading,
+  .settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading {
+    align-items: flex-start !important;
+    flex-direction: column !important;
+  }
+
+  .settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > span,
+  .settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > div > span,
+  .settings-pane .settings-row-help > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) > .section-heading > span {
+    width: 100%;
+    text-align: left;
+  }
+
+  .settings-pane #adminCredentialsForm > .field-label,
+  .settings-pane #adminCredentialsForm .admin-credentials-grid > .field-label,
+  .settings-pane #userPasswordForm .admin-credentials-grid > .field-label {
+    grid-template-columns: 1fr !important;
+    align-items: stretch !important;
+  }
+
+  .settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel) .settings-actions {
+    align-items: stretch !important;
+    flex-direction: column !important;
+  }
+
+  .settings-pane .settings-row-main > :is(.settings-card, .sync-panel, .logs-panel) .settings-actions > button {
+    width: 100%;
+  }
+}

@@ -216,7 +216,7 @@ test("dismissal is refused for a missing or ended run", async () => {
 });
 
 test("the Up Next Remove route sends a rewatch dismissal to the Plekt-only path before any unwatch or app removal", () => {
-  const source = fs.readFileSync(new URL("../server/src/routes/sync.js", import.meta.url), "utf8");
+  const source = fs.readFileSync(new URL("../server/src/routes/progressSync.js", import.meta.url), "utf8");
   const handler = source.slice(source.indexOf("export async function handleUpNextRemove"));
   const branch = handler.indexOf('body.dismissal_scope === "rewatch"');
   assert.ok(branch > 0);

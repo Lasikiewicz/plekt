@@ -1,0 +1,1755 @@
+/* Inline Media Detail Overrides */
+#explorerPanel .media-detail-page {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-height: auto !important;
+}
+
+html.light-mode #explorerPanel .media-detail-page {
+  background: transparent !important;
+}
+
+#explorerPanel .modal-backdrop-image {
+  opacity: 0.12 !important;
+}
+
+/* Keep the inline detail backdrop inside the media region. It bleeds through
+   the media section's small surrounding gaps, while the control bar keeps its
+   own opaque surface and never gets artwork painted underneath it. */
+body:has(#explorerPanel > .modal-backdrop-image) .page-shell {
+  background: transparent !important;
+}
+
+body:has(#explorerPanel > .modal-backdrop-image) .page-topbar {
+  background: var(--brand-menu) !important;
+  border-bottom-color: color-mix(in srgb, var(--line), transparent 35%);
+}
+
+/* Media pages: the navbar (and its stacked title and controls rows on phones)
+   uses the left menu's colour. */
+body.media-detail-active .page-topbar,
+body.media-detail-active .page-topbar-title,
+body.media-detail-active .page-topbar-actions {
+  background: var(--brand-menu) !important;
+}
+
+body:has(#explorerPanel > .modal-backdrop-image) #explorerPanel > .modal-backdrop-image {
+  position: absolute;
+  /* Bleed across the whole gap the media region has above it, not just part of
+     it: #appShell's grid gap (var(--space-3)) plus the view panel's own
+     padding-top (var(--space-2)). Covering only part of it left a hairline of
+     page background showing as a white sliver under the topbar. The topbar is
+     opaque in this state and paints above the artwork, so the extra overlap
+     behind it stays invisible. */
+  top: calc(-1 * (var(--space-2) + var(--space-3)));
+  right: calc(-1 * var(--control-inline-padding));
+  bottom: 0;
+  left: calc(-1 * var(--control-inline-padding));
+  width: auto;
+  height: auto;
+}
+
+/* A glass panel's backdrop filter can become the containing surface for a
+   fixed descendant. Disable it while the detail artwork is active so the
+   backdrop is truly viewport-wide and can show beneath the control bar. */
+body:has(#explorerPanel > .modal-backdrop-image) .view-panel[data-view-panel="explorer"] > .glass-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Highlighted Episode Row */
+.immersive-episode-row.is-highlighted {
+  border-color: var(--yellow) !important;
+  background: rgba(234, 179, 8, 0.08) !important;
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.18) !important;
+}
+
+/* Poster size slider styles */
+.explorer-size-slider {
+  min-width: 120px;
+  max-width: 200px;
+  flex-shrink: 0;
+}
+
+.explorer-size-slider input[type="range"] {
+  accent-color: var(--accent);
+  height: 6px;
+  border-radius: var(--radius);
+  background: var(--line);
+  cursor: pointer;
+  width: 100%;
+  padding: 0;
+}
+
+/* ── Explorer view toggle ─────────────────────────────────── */
+
+.explorer-view-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px;
+  background: var(--panel-2);
+  flex-shrink: 0;
+}
+
+.explorer-view-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.explorer-view-btn:hover {
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+}
+
+.explorer-view-btn.active {
+  background: var(--panel-3);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+/* ── List view ────────────────────────────────────────────── */
+
+/* poster | title | source | release | watched | year | runtime | sync */
+.movies-list {
+  --list-cols: calc(var(--poster-width, 160px) * 0.4) 1fr 8rem 10rem 11rem 5rem 7rem 3rem;
+}
+
+/* poster | title | next-air | episodes | seasons | last-watched | year */
+.shows-list {
+  --list-cols: calc(var(--poster-width, 160px) * 0.4) 16rem 11rem 1fr 6rem 11rem 5rem;
+}
+
+.explorer-list-view {
+  display: grid;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.explorer-list-header {
+  display: grid;
+  grid-template-columns: var(--list-cols);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 1rem;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.explorer-list-header span {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  user-select: none;
+}
+
+.list-header-sortable {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.list-header-sortable:hover {
+  color: var(--text);
+}
+
+.sort-arrow {
+  font-size: 0.71rem;
+  color: var(--yellow);
+  flex-shrink: 0;
+}
+
+.explorer-list-card {
+  display: grid;
+  grid-template-columns: var(--list-cols);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.explorer-list-card:last-child {
+  border-bottom: none;
+}
+
+.explorer-list-card:hover {
+  background: rgba(255,255,255,0.04);
+}
+
+.list-thumb-poster {
+  width: calc(var(--poster-width, 160px) * 0.4);
+  height: calc(var(--poster-width, 160px) * 0.4 * 1.5);
+  object-fit: cover;
+  border-radius: var(--poster-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  flex-shrink: 0;
+  display: block;
+}
+
+.list-thumb-poster.poster-fallback {
+  width: calc(var(--poster-width, 160px) * 0.4);
+  height: calc(var(--poster-width, 160px) * 0.4 * 1.5);
+}
+
+.list-card-title {
+  min-width: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.list-card-col {
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Status fallback in the "Next Airing" column (Returning / Ended / etc.) -
+   dimmed and italic so genuine upcoming dates stand out. */
+.list-next-air-status {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.list-eps-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding-right: 0.5rem;
+}
+
+.list-eps-bar-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.list-eps-bar-fill {
+  height: 100%;
+  background: #f59e0b;
+  border-radius: inherit;
+  transition: width 300ms ease;
+}
+
+.list-eps-label {
+  font-size: 0.81rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.list-card-year {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.list-card-platform {
+  display: flex;
+  align-items: center;
+}
+
+.list-card-sync {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.list-show-nav {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.list-show-nav:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+/* ── Overview view ────────────────────────────────────────── */
+
+.explorer-overview-view {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.explorer-overview-card {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  cursor: pointer;
+  overflow: hidden;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.explorer-overview-card:hover {
+  background: var(--panel-3);
+  border-color: var(--line-strong);
+}
+
+.overview-thumb-poster {
+  width: 100%;
+  height: 100%;
+  min-height: 160px;
+  object-fit: cover;
+  display: block;
+}
+
+.overview-thumb-poster.poster-fallback {
+  width: 100%;
+  min-height: 160px;
+  background: var(--panel-3);
+}
+
+.overview-show-poster-btn,
+.overview-show-poster-btn:focus {
+  outline: none;
+  display: block;
+  line-height: 0;
+}
+
+.overview-card-meta {
+  padding: 0.85rem;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  align-content: start;
+}
+
+.overview-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.overview-card-header b {
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+
+.overview-show-title-btn b {
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+
+.overview-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.overview-card-attrs {
+  font-size: 0.80rem;
+  color: var(--muted);
+  line-height: 1.3;
+  min-height: 1em;
+}
+
+.overview-card-text {
+  font-size: 0.78rem;
+  color: var(--soft);
+  line-height: 1.55;
+  margin: 0;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 3.6em;
+}
+
+.overview-card-date {
+  font-size: 0.80rem;
+  color: var(--muted);
+}
+
+/* Cast Styles */
+.cast-compact-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+  margin-top: 0.25rem;
+  overflow-x: auto;
+  padding-bottom: 0.75rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* Rail artwork waits for data-rail-src to be promoted to src as the rail is
+   reached; keep the card's own placeholder instead of showing alt text. */
+img[data-rail-src] {
+  visibility: hidden;
+}
+
+.cast-more-card {
+  flex: 0 0 100px;
+  width: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+}
+
+.cast-more-card-image {
+  width: 100px;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--poster-radius);
+  background: color-mix(in srgb, var(--panel) 82%, var(--accent) 18%);
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.cast-more-card:hover .cast-more-card-image,
+.cast-more-card:focus-visible .cast-more-card-image {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--panel) 68%, var(--accent) 32%);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cast-more-card-plus {
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.cast-compact-row::-webkit-scrollbar {
+  height: 6px;
+}
+
+.cast-compact-row::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cast-compact-row::-webkit-scrollbar-thumb {
+  background-color: var(--line-strong);
+  border-radius: 3px;
+}
+
+.cast-member-card {
+  flex: 0 0 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.3rem;
+}
+
+.cast-avatar-img {
+  width: 100px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--poster-radius);
+  border: 1px solid var(--line);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+/* Stands in for a cast photo when TMDB has none (same box as .cast-avatar-img). */
+.cast-avatar-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100px;
+  aspect-ratio: 2 / 3;
+  padding: 0.4rem;
+  border-radius: var(--poster-radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.cast-member-card:hover .cast-avatar-img,
+.cast-member-card:focus-visible .cast-avatar-img {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cast-actor-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e8e8e8;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: 100%;
+}
+
+.cast-character-name {
+  font-size: 0.81rem;
+  color: #e8e8e8;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: 100%;
+  opacity: 0.65;
+}
+
+/* Trailer/Video Styles */
+.media-detail-page .trailer-scroll-row {
+  display: flex !important;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding-bottom: 0.75rem;
+}
+
+.trailer-card {
+  flex: 0 0 480px !important;
+  width: 480px !important;
+  min-width: 480px !important;
+  flex-shrink: 0 !important;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.trailer-thumb-container {
+  position: relative;
+  width: 100% !important;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  background: #000000;
+}
+
+.trailer-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 150ms ease;
+}
+
+.trailer-card:hover .trailer-thumb {
+  transform: scale(1.03);
+}
+
+.play-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  opacity: 0.8;
+  transition: opacity 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.trailer-card:hover .play-overlay {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.2);
+  color: #ef4444; /* red play button accent on hover */
+}
+
+.trailer-title {
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: var(--soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Media Images Section */
+.media-images-scroll-row {
+  display: flex;
+  flex-direction: row;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding: 0.25rem 0 0.8rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.media-images-scroll-row::-webkit-scrollbar {
+  height: 6px;
+}
+
+.media-images-scroll-row::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.media-images-scroll-row::-webkit-scrollbar-thumb {
+  background-color: var(--line-strong);
+  border-radius: 3px;
+}
+
+.media-image-card {
+  flex: 0 0 260px;
+  width: 260px;
+  aspect-ratio: 16 / 9;
+  display: block;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.media-image-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.media-image-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Review Styles */
+.review-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+}
+
+@media (max-width: 900px) {
+  .review-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.review-card {
+  background: rgba(13, 19, 26, 0.65);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.review-author {
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.review-rating {
+  font-size: 0.81rem;
+  font-weight: 800;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+}
+
+.review-content {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--soft);
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.review-content.expanded {
+  display: block;
+  -webkit-line-clamp: initial;
+  overflow: visible;
+}
+
+.review-toggle-btn {
+  align-self: flex-start;
+  margin-top: 0.25rem;
+  font-size: 0.7rem !important;
+  padding: 0.2rem 0.5rem !important;
+  cursor: pointer;
+}
+
+/* Person profile */
+.person-profile-container {
+  --person-section-gap: 1.35rem;
+  display: grid;
+  grid-template-columns: minmax(360px, 440px) minmax(0, 1fr);
+  gap: var(--person-section-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.person-profile-sidebar,
+.person-profile-content {
+  min-width: 0;
+}
+
+.person-profile-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--person-section-gap);
+}
+
+.person-profile-sidebar .person-profile-name,
+.person-profile-sidebar .person-profile-meta,
+.person-profile-sidebar .person-socials-section,
+.person-profile-sidebar .person-biography-section,
+.person-profile-sidebar > .muted-copy {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+@media (min-width: 921px) {
+  /* Keep the profile itself inside the viewport so the two columns, rather
+     than the explorer page, own vertical scrolling. */
+  .page-shell:has(.person-profile-container) {
+    padding-bottom: 0;
+  }
+
+  #explorerPanel:has(> .person-profile-container) {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .person-profile-container {
+    height: calc(100vh - var(--right-topbar-height) - var(--space-3) - var(--control-inline-padding));
+    max-height: calc(100vh - var(--right-topbar-height) - var(--space-3) - var(--control-inline-padding));
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .person-profile-sidebar,
+  .person-profile-content {
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 0.75rem;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--line-strong), var(--muted) 18%) transparent;
+  }
+
+  .person-profile-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--person-section-gap);
+    /* Keep the outer column fixed; the movie and TV panes own the scrolling. */
+    overflow-y: hidden;
+  }
+
+  .person-photos-section {
+    flex: 0 0 auto;
+  }
+
+  .person-profile-sidebar::-webkit-scrollbar,
+  .person-profile-content::-webkit-scrollbar {
+    width: 7px;
+  }
+
+  .person-profile-sidebar::-webkit-scrollbar-track,
+  .person-profile-content::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .person-profile-sidebar::-webkit-scrollbar-thumb,
+  .person-profile-content::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--line-strong), var(--muted) 18%);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  .person-profile-sidebar:hover::-webkit-scrollbar-thumb,
+  .person-profile-content:hover::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--line-strong), var(--muted) 38%);
+    background-clip: padding-box;
+  }
+}
+
+.person-profile-name {
+  margin: 1.25rem 0 0;
+  font-size: clamp(1.55rem, 2.2vw, 2rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.person-profile-age {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.person-socials-section {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.person-socials-section h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.person-socials-section .person-socials-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.person-biography-section {
+  margin-top: 0;
+}
+
+@media (max-width: 920px) {
+  .person-profile-container {
+    grid-template-columns: 1fr;
+    gap: var(--person-section-gap);
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .person-profile-sidebar,
+  .person-profile-content {
+    height: auto;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+
+  .person-profile-sidebar {
+    max-width: 42rem;
+  }
+
+  .person-profile-img {
+    width: min(100%, 250px) !important;
+  }
+
+  .person-profile-meta .meta-item {
+    min-width: 0;
+  }
+}
+
+.person-profile-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+.person-profile-meta {
+  margin: 0 0 1.1rem;
+  padding: 0 0 0.35rem;
+}
+
+.person-profile-meta-items {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.person-profile-meta h3 {
+  font-size: 0.9rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--blue);
+  letter-spacing: 0.05em;
+  margin: 0 0 0.55rem;
+}
+
+.person-profile-meta .meta-item {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+
+.person-profile-meta .meta-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.person-profile-meta .meta-value {
+  font-size: 0.85rem;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.person-socials .person-socials-links {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.person-social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  padding: 0.35rem;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--border), transparent 20%);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.person-social-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.person-social-icon {
+  display: block;
+  height: 2rem;
+  width: auto;
+}
+
+.person-biography-section h3 {
+  font-size: 1.1rem;
+  margin: 1.4rem 0 0.5rem;
+  color: #fff;
+}
+
+.person-biography-text {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--soft);
+  white-space: pre-line;
+  margin: 0;
+  max-width: 65ch;
+}
+
+.person-biography-toggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .person-biography-text:not(.is-expanded) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+  }
+
+  .person-biography-toggle:not(.hidden) {
+    display: inline-flex;
+    margin-top: 0.45rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+}
+
+.person-photos-section {
+  min-width: 0;
+}
+
+.person-photos-section h3,
+.person-credits-section h3 {
+  font-size: 1.1rem;
+  margin-bottom: 0.75rem;
+  color: #fff;
+}
+
+.person-photos-section h3 {
+  margin-top: 0;
+}
+
+@media (min-width: 921px) {
+  .person-profile-content .person-credits-section {
+    margin-top: 0;
+  }
+}
+
+.person-photos-count {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--soft);
+  font-size: 0.78rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.person-photos-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.person-photo-thumb {
+  flex: 0 0 auto;
+  width: 120px;
+  height: 180px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  cursor: zoom-in;
+  transition: opacity 120ms ease;
+}
+
+.person-photo-thumb:hover {
+  opacity: 0.85;
+}
+
+/* Photo lightbox */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: rgba(0, 0, 0, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.photo-lightbox-img-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 86vw;
+  height: calc(86vh - 60px);
+  cursor: pointer;
+  content-visibility: auto;
+}
+
+.photo-lightbox-img-wrap.grabbing {
+  cursor: grabbing;
+}
+
+.photo-lightbox-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* var(--poster-radius) is 8px, sized for poster thumbnails - at this
+     image's much larger on-screen scale that reads as barely-rounded, so
+     scale it up to actually look rounded like a poster does. */
+  border-radius: calc(var(--poster-radius) * 2);
+  transform-origin: center center;
+  transition: transform 150ms ease;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.photo-lightbox-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 10px;
+  padding: 0.4rem 0.55rem;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  z-index: 2;
+}
+
+.photo-lightbox-btn {
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  color: #111;
+  border-radius: 6px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  line-height: 1;
+  font-weight: 700;
+  min-width: 2.25rem;
+  min-height: 2rem;
+}
+
+.photo-lightbox-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.3);
+}
+
+.photo-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(0,0,0,0.5);
+  border: none;
+  color: #fff;
+  font-size: 1.75rem;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  border-radius: 6px;
+  z-index: 2;
+}
+
+.photo-lightbox-nav:hover { background: rgba(0,0,0,0.8); }
+.photo-lightbox-nav--prev { left: 0.5rem; }
+.photo-lightbox-nav--next { right: 0.5rem; }
+
+.photo-lightbox-counter {
+  color: #111;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0 0.35rem;
+}
+
+.person-credits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.4rem 0.85rem;
+}
+
+.person-credits-section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 2.5rem;
+}
+
+@media (max-width: 920px) {
+  .person-profile-content .person-credits-section {
+    margin-top: var(--person-section-gap);
+  }
+}
+
+.person-credits-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.65rem 1.2rem;
+  padding: 0.55rem 0 0.8rem;
+}
+
+.person-credit-filter {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 0.45rem;
+}
+
+.person-credit-filter > span {
+  flex: 0 0 auto;
+  color: var(--soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.person-media-filter-buttons {
+  display: flex;
+  min-width: 0;
+  gap: 0.3rem;
+}
+
+.person-filter-button {
+  min-height: 1.9rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.person-filter-button:hover {
+  border-color: color-mix(in srgb, var(--blue), transparent 35%);
+  color: var(--soft);
+}
+
+.person-filter-button.active {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue), transparent 88%);
+  color: var(--blue);
+}
+
+.person-filter-button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.person-filter-menu {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+}
+
+.person-filter-group-label {
+  color: var(--soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.person-filter-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.person-filter-menu-option {
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.person-credits-controls .person-filter-menu {
+  flex-wrap: nowrap;
+}
+
+.person-credits-controls .person-filter-options {
+  flex-wrap: nowrap;
+  max-width: min(72vw, 56rem);
+  overflow-x: auto;
+  padding-bottom: 0.2rem;
+  scrollbar-width: thin;
+}
+
+.person-filter-menu-option:hover,
+.person-filter-menu-option:focus-visible {
+  background: color-mix(in srgb, var(--blue), transparent 86%);
+  color: var(--blue);
+}
+
+.person-filter-menu-option.active {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue), transparent 88%);
+  color: var(--blue);
+}
+
+.person-credit-filter select {
+  width: auto;
+  min-width: 7rem;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.person-credit-filter select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.person-credits-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 0 0.85rem;
+}
+
+.person-credits-header-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+}
+
+.person-credits-header-main .person-credits-controls {
+  padding: 0;
+}
+
+.person-credits-header h3 {
+  margin: 0;
+}
+
+.person-credits-split {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  min-height: 0;
+}
+
+.person-credits-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel-2), transparent 25%);
+  padding: 0.75rem;
+}
+
+.person-credits-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.7rem;
+}
+
+.person-credits-pane-header h4 {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.person-credits-pane .person-credit-filter {
+  gap: 0.3rem;
+}
+
+.person-credits-pane .person-credit-filter > span {
+  color: var(--muted);
+  font-size: 0.71rem;
+}
+
+.person-credits-pane .person-credit-filter select {
+  min-width: 5.5rem;
+  font-size: 0.78rem;
+}
+
+.person-credits-pane .person-credits-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 0.45rem;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line-strong), var(--muted) 18%) transparent;
+}
+
+.person-credits-pane .person-credits-grid::-webkit-scrollbar {
+  width: 7px;
+}
+
+.person-credits-pane .person-credits-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.person-credits-pane .person-credits-grid::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line-strong), var(--muted) 18%);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.person-credits-pane .person-credits-grid:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line-strong), var(--muted) 38%);
+  background-clip: padding-box;
+}
+
+@media (min-width: 921px) {
+  .person-profile-content {
+    overflow-y: auto;
+  }
+
+  .person-profile-content .person-credits-section,
+  .person-profile-content .person-credits-split {
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .person-profile-content .person-credits-pane .person-credits-grid {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding-right: 0;
+  }
+}
+
+.person-credits-count {
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.person-credits-loading {
+  display: flex;
+  min-height: 100px;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pill-toggle-group {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.pill-toggle {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 100ms, color 100ms, background 100ms;
+  white-space: nowrap;
+}
+
+.pill-toggle:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.pill-toggle.active {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue), transparent 88%);
+}
+
+html.light-mode .pill-toggle {
+  background: #fff;
+  border-color: var(--line);
+}
+
+html.light-mode .pill-toggle.active {
+  background: color-mix(in srgb, var(--blue), transparent 88%);
+}
+
+.filmography-load-sentinel {
+  grid-column: 1 / -1;
+  height: 1px;
+}
+
+.person-credit-card {
+  display: block;
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 160ms ease;
+}
+
+.person-credit-card:any-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.person-credit-card:hover {
+  transform: translateY(-3px);
+}
+
+.person-credit-card:focus-visible {
+  border-radius: var(--poster-radius);
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.person-credit-poster-wrap {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--line);
+  border-radius: var(--poster-radius);
+  background: var(--panel-2);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.person-credit-card.in-library .person-credit-poster-wrap {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.person-credit-card.in-library:hover .person-credit-poster-wrap {
+  border-color: var(--green);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.12);
+}
+
+.person-credit-card:not(.in-library):hover .person-credit-poster-wrap {
+  border-color: color-mix(in srgb, var(--blue), transparent 50%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.person-credit-poster {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  display: block;
+  background: #111;
+}
+
+.person-credit-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.5rem 0.1rem 0;
+  min-width: 0;
+}
+
+.person-credit-title-row {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.person-credit-title {
+  min-width: 0;
+  flex: 1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-credit-character {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-credit-year {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  color: var(--soft);
+}
+
+.person-credit-badges {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: flex-end;
+}
+
+.library-badge,
+.watch-state-badge {
+  padding: 0.15rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.71rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.library-badge,
+.watch-state-badge.is-complete {
+  background: var(--green);
+  color: #04120d;
+}
+
+.watch-state-badge.is-partial {
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  background: rgba(234, 179, 8, 0.14);
+  color: #facc15;
+}
+
+.watch-state-badge small {
+  margin-left: 0.15rem;
+  color: inherit;
+  font-size: 0.58rem;
+  opacity: 0.8;
+}
+
+@media (max-width: 1100px) {
+  .person-credits-controls {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .person-credits-pane-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .person-credits-pane-header h4 {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+
+  .person-credits-pane-header .person-filter-menu {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .person-credits-pane-header .person-filter-options {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .person-media-filter-buttons {
+    flex-wrap: wrap;
+  }
+
+  .person-credits-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem var(--space-2);
+  }
+
+  .person-credits-split {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .person-credits-pane {
+    min-height: 0;
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .person-credits-pane .person-credits-grid {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .person-photos-grid {
+    display: flex !important;
+    gap: var(--space-2) !important;
+  }
+
+  .person-photo-thumb {
+    width: auto !important;
+    height: 150px !important;
+    aspect-ratio: auto !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .person-credits-controls {
+    align-items: stretch;
+  }
+
+  .person-credit-filter {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .person-credits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

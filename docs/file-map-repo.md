@@ -14,7 +14,8 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `docker-compose.yml` | Published-image quick-start: port 5056, `./data:/data`, required admin password from `.env`. |
 | `docker-compose.dev.yml` | Local source-build overlay with local image, optional Trakt credentials and resource limits. |
 | `docker-compose.secure.yml` | Hardened overlay: read-only rootfs, tmpfs `/tmp`, required env vars (`ADMIN_PASSWORD`, `SESSION_SECRET`, `API_KEY`, `WEBHOOK_SECRET`), forces `COOKIE_SECURE=true`. |
-| `.dockerignore` | Excludes `node_modules`, `data`, `docs`, `scratch`, markdown, secrets and `public/demo-assets` from the Docker build context while whitelisting the required runtime scripts. |
+| `.dockerignore` | Excludes `node_modules`, `data`, `docs`, `scratch`, markdown, secrets, `styles/` sources and `public/demo-assets` from the Docker build context while whitelisting the required runtime scripts. |
+| `styles/` | Numbered CSS sources assembled into `public/styles.css` by `npm run styles:build`. |
 | `packaging/demo-image/` | `Dockerfile` and `Dockerfile.dockerignore` for the thin `<version>-demo` layer: the released Plekt image plus `public/demo-assets`, built in the main and manual publish workflows and deployed to the OCI public demo. |
 | `.env.example` | Commented template of every supported environment variable - copy to `.env` (loaded by `server/src/env.js`). The variables are documented in the README [Configuration Reference](../README.md#configuration-reference); conventions are in [architecture-flows.md](architecture-flows.md#environment-variables). |
 | `website/` | Static Astro documentation site. Its build reads the root release data and shared assets, runs the website checks, and outputs `website/dist/` for Cloudflare Pages. |
@@ -63,6 +64,7 @@ homepage screenshot content hashes/bytes. Neither script acquires a lock or publ
 
 | File | What it is |
 | --- | --- |
+| `assemble-styles.js` | `npm run styles:build` - concatenates the numbered `styles/*.css` sources into `public/styles.css`. |
 | `build-check.js` | The `npm run build` gate: syntax-checks every JS file, runs `docs-check.js`, validates the JSON manifests, rejects bare `fetch(` in `server/` (must be `fetchWithTimeout`), then boots the server once against a temp DATA_DIR (`PLEKT_BUILD_CHECK=1`). |
 | `codeql-local.js` | `npm run codeql:local` - runs the CI CodeQL scan and High/Critical gate locally on a clean copy of the repository files, applying the config's query exclusions. Run by `workflow-check.js precheck` for push, alpha and main, with no skip option. |
 | `official-links.js` | The official Plekt places (Plekt.net, Discord, Reddit, GitHub) shown as one row in CHANGELOG.md, the GitHub release notes and the Discord release post; the in-app changelog keeps a matching copy that `test/officialLinks.test.js` checks. |

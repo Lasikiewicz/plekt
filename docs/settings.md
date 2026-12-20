@@ -490,7 +490,10 @@ the historical sync policy`. A play matching more than one existing
 record, or sitting within 31 days of a single existing record, is held in a review list with
 its candidates; the administrator chooses to use an existing record, import it as a separate
 play, or skip it, and anything left undecided is not imported. A bulk control applies one
-answer to every undecided possible rewatch. A real playback timestamp within two days of an
+answer to every undecided possible rewatch, then disables once none remain; remaining
+Possible match rows still need an individual decision. The preview summary and import
+confirmation follow those decisions, including when the only plays to import are review
+rows marked as a separate play. A real playback timestamp within two days of an
 approximated date (a round clock hour) is merged automatically as the same viewing. The final summary breaks the result down into imported,
 already represented, incomplete, reviewed-and-merged, reviewed-and-imported,
 reviewed-and-skipped, still undecided, unresolved, and rejected.

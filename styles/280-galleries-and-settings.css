@@ -1,0 +1,1328 @@
+/* Keep mobile Watchlist and Ratings poster galleries aligned with the library's two-up grid. */
+@media (max-width: 760px) {
+  .page-shell:is([data-active-view="watchlist"], [data-active-view="ratings"]) [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    justify-content: stretch !important;
+    align-items: start !important;
+    gap: 0.75rem !important;
+  }
+
+  .page-shell:is([data-active-view="watchlist"], [data-active-view="ratings"]) [data-view-panel="personal-media"].page-card-mode-compact .personal-media-card-grid > .shared-media-card--personal:not(.page-card-open) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    justify-self: stretch !important;
+  }
+}
+
+/* Watch History poster mode uses the same balanced two-column gallery on phones. */
+@media (max-width: 760px) {
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list, .history-grid-view, .history-table-view) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    justify-content: stretch !important;
+    align-items: start !important;
+    gap: 0.75rem !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .page-shell[data-active-view="history"] [data-view-panel="history"].page-card-mode-compact :is(.history-list > .history-page-card, .history-grid-view > .history-grid-card, .history-table-view > .history-list-row):not(.page-card-open) {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    aspect-ratio: 2 / 3 !important;
+  }
+}
+
+/* Keep Watch History's mobile options aligned with the Movies and TV library menu. */
+@media (max-width: 760px) {
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls {
+    height: auto !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+    gap: 0.4rem !important;
+    justify-content: flex-start !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .page-action-primary {
+    flex: 0 0 auto !important;
+    justify-content: flex-start !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .explorer-search-box {
+    display: grid !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+    grid-template-columns: 3.25rem minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 0.45rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .explorer-search-box > span {
+    display: block !important;
+    overflow: hidden !important;
+    font-size: 0.68rem !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .explorer-search-box input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .explorer-view-toggle[aria-label="History view type"] {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .history-filter-toggle {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap !important;
+    gap: 0.3rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #historyTopbarControls > .history-filter-toggle .history-filter-btn {
+    min-width: 0 !important;
+    min-height: 2.45rem !important;
+    flex: 1 1 0 !important;
+    justify-content: center !important;
+    padding-inline: 0.35rem !important;
+    font-size: 0.76rem !important;
+  }
+}
+
+/* Watch History full cards use a two-column page-scrolling grid on phones. */
+@media (max-width: 760px) {
+  .page-shell[data-active-view="history"] [data-view-panel="history"]:not(.page-card-mode-compact) .history-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: stretch !important;
+    gap: 0.75rem !important;
+    overflow: visible !important;
+    scroll-snap-type: none !important;
+  }
+
+  .page-shell[data-active-view="history"] [data-view-panel="history"]:not(.page-card-mode-compact) .history-list > .history-page-card:not(.page-card-open) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    flex: initial !important;
+    align-self: stretch !important;
+    scroll-snap-align: none !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="dashboard"] .dashboard-history-heading {
+    align-items: center !important;
+  }
+
+  .page-shell[data-active-view="dashboard"] .dashboard-history-heading > .dashboard-compact-toggle {
+    box-sizing: border-box !important;
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    height: 1.85rem !important;
+    min-height: 1.85rem !important;
+    flex: 0 0 1.85rem !important;
+    align-self: center !important;
+    padding: 0 !important;
+  }
+}
+
+/* Stack Stats filters as compact, label-aligned rows in its mobile menu. */
+@media (max-width: 760px) {
+  body.page-controls-options-active #topbarControlsPanel:has(> #statsTopbarControls:not(.hidden)) {
+    width: min(19rem, calc(100vw - 1.5rem)) !important;
+    min-width: min(16rem, calc(100vw - 1.5rem)) !important;
+    max-height: min(62vh, 24rem) !important;
+    padding: 0.45rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel > #statsTopbarControls:not(.hidden) {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    gap: 0.45rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #statsTopbarControls > .stats-action-primary {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.45rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #statsTopbarControls .stats-filter-field {
+    display: grid !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    flex: 0 0 auto !important;
+    grid-template-columns: 3.25rem minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 0.45rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #statsTopbarControls .stats-filter-field > span {
+    display: block !important;
+    overflow: hidden !important;
+    font-size: 0.68rem !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #statsTopbarControls .stats-filter-field select.field {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.75rem !important;
+    box-sizing: border-box !important;
+    background: var(--brand-main) !important;
+  }
+}
+
+/* Keep the Stats canvas on the documented main brand surface in both themes. */
+.page-shell[data-active-view="stats"] {
+  background: var(--brand-main);
+}
+
+/* Stats panels follow the Settings brand-surface hierarchy: first-level boxes
+   use the left-menu tone, their card contents use the main tone, then nested
+   detail pills return to the left-menu tone. */
+html #stats-view .stats-leaderboard-panel,
+html #stats-view .stats-insight-col > .glass-panel,
+html #stats-view .stats-kpi-strip > .stats-kpi-card {
+  background: var(--brand-menu) !important;
+  background-image: none !important;
+}
+
+html #stats-view :is(.stats-lb-leader, .stats-lb-podium-card, .stats-lb-row) {
+  background: var(--brand-main) !important;
+  background-image: none !important;
+}
+
+html #stats-view :is(.stats-lb-leader-poster, .stats-lb-podium-poster, .stats-lb-row-poster) {
+  background: var(--brand-main) !important;
+}
+
+html #stats-view .stats-review-facts > b {
+  background: var(--brand-menu) !important;
+  background-image: none !important;
+}
+
+/* Keep the leaderboard title and its selected scope on one readable line. */
+#stats-view #topMediaReport > .section-heading > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+#stats-view #topMediaReport > .section-heading > div > h2 {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+#stats-view #topMediaReport > .section-heading > div > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 960px) {
+  .page-shell[data-active-view="stats"] #appShell {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: minmax(var(--right-topbar-height), auto) minmax(0, 1fr);
+  }
+
+  #stats-view {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  #stats-view > .stats-toolbar {
+    display: none;
+  }
+
+  #stats-view > .stats-body-grid {
+    height: 100%;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  #stats-view .stats-leaderboard-panel {
+    height: 100%;
+    min-height: 0;
+  }
+
+  #stats-view .stats-lb-content {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  #stats-view .stats-lb-rows {
+    display: grid;
+    flex: 1 1 0;
+    min-height: 0;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+
+  #stats-view .stats-lb-row {
+    grid-template-columns: 4.5rem 1.8rem minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  #stats-view .stats-insight-col {
+    min-height: 0;
+  }
+
+  #stats-view .stats-insight-col > article:last-child {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  #stats-view .stats-insight-col > article:last-child .month-chart {
+    height: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+    align-items: stretch;
+  }
+
+  #stats-view .month-column {
+    display: grid;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+
+  #stats-view .month-column > :is(b, small) {
+    justify-self: center;
+  }
+
+  #stats-view .month-column > span {
+    height: var(--month-bar-height) !important;
+    max-height: none;
+    align-self: end;
+    justify-self: center;
+  }
+}
+
+/* Hide only the empty action row; keep the page title and navbar visible. */
+.page-topbar.page-topbar--empty .page-topbar-actions {
+  display: none !important;
+}
+
+/* Person pages keep the Back/title row but have no detail actions. Hiding the
+   separate actions row avoids reserving space for its empty media toolbar. */
+body.person-detail-active #pageTopbarActions {
+  display: none !important;
+}
+
+/* Cast filmography uses one media pane at a time, with the two key filters
+   grouped into clear, full-width fields below the media switch. */
+.person-credits-section .person-credits-header {
+  align-items: center;
+  padding-bottom: 0.7rem;
+}
+
+.person-credits-section .person-media-filter-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+
+.person-credits-section .person-media-filter-buttons .person-filter-button {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.person-credits-section .person-media-filter-buttons .person-filter-button.active {
+  border-color: color-mix(in srgb, var(--blue), transparent 38%);
+  background: color-mix(in srgb, var(--blue), transparent 91%);
+}
+
+.person-media-filter-count {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.person-credits-section .person-credits-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  padding: 0;
+  margin-bottom: 0.9rem;
+}
+
+.person-credits-section .person-credit-filter {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.person-credits-section .person-credit-filter > span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.person-credits-section .person-credit-filter select {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: var(--text);
+}
+
+.person-credits-section .person-credits-split {
+  display: block;
+}
+
+.person-credits-section .person-credits-pane[hidden] {
+  display: none !important;
+}
+
+.person-credits-section .person-credits-pane.is-active {
+  display: flex;
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel-2), transparent 25%);
+}
+
+@media (max-width: 420px) {
+  .person-credits-section .person-media-filter-buttons,
+  .person-credits-section .person-credits-controls {
+    gap: 0.35rem;
+  }
+
+  .person-credits-section .person-media-filter-buttons .person-filter-button {
+    padding-inline: 0.4rem;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .person-profile-container {
+    padding-top: var(--space-4);
+  }
+
+  .person-profile-sidebar {
+    width: 100%;
+    max-width: none;
+    align-items: center;
+    text-align: center;
+  }
+
+  .person-profile-img {
+    margin-inline: auto;
+  }
+
+  .person-profile-sidebar .person-profile-name,
+  .person-profile-sidebar .person-biography-section,
+  .person-profile-sidebar > .muted-copy {
+    width: 100%;
+    text-align: center;
+  }
+
+  .person-profile-meta {
+    width: 100%;
+  }
+
+  .person-profile-meta-items {
+    align-items: center;
+  }
+
+  .person-profile-meta .meta-item {
+    justify-content: center;
+  }
+
+  .person-socials-links,
+  .person-socials-section .person-socials-links {
+    justify-content: center;
+  }
+
+  .person-biography-toggle:not(.hidden) {
+    display: flex;
+    margin-inline: auto;
+  }
+}
+.netflix-import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.settings-pane .settings-row-main details.sync-tool-details > .tool-item-row.netflix-import-panel > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.netflix-obtain-steps {
+  display: grid;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.settings-pane .settings-row-main .netflix-obtain-steps.tautulli-step-note {
+  font-size: 0.92rem !important;
+  line-height: 1.35 !important;
+}
+
+.netflix-obtain-steps p {
+  margin: 0;
+}
+
+.netflix-obtain-steps ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.netflix-import-panel > .field-label {
+  display: grid;
+  gap: 8px;
+}
+
+.netflix-file-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.netflix-file-field > .field-label {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.netflix-file-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.netflix-file-picker input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.netflix-file-picker:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.netflix-file-picker label {
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.netflix-file-picker > span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.netflix-profile-choice {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.netflix-profile-choice legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.netflix-profile-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.netflix-profile-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.netflix-profile-list label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.netflix-profile-list label:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.netflix-profile-list input {
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.netflix-profile-list label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.netflix-review-list {
+  display: grid;
+  gap: 12px;
+}
+
+.netflix-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.netflix-review-group {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-color, rgba(148, 163, 184, .24));
+  border-radius: var(--radius);
+}
+
+.netflix-review-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+
+.netflix-review-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.netflix-review-card-head > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.netflix-media-type {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.netflix-match-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.netflix-match-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  gap: 8px 9px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.netflix-match-option:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+
+.netflix-match-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.netflix-match-option > input {
+  grid-row: span 2;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.netflix-match-option-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.netflix-match-option-label strong {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.netflix-match-option-label > span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.netflix-catalog-links {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.8rem;
+}
+
+.netflix-catalog-links a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.netflix-catalog-links a:hover {
+  color: var(--text-primary, #f8fafc);
+}
+
+.netflix-show-candidates {
+  margin-block: 4px;
+}
+
+.netflix-review-group h4 {
+  margin: 0;
+}
+
+.netflix-year-matched > summary {
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+}
+
+.netflix-year-matched > summary::-webkit-details-marker {
+  display: none;
+}
+
+.netflix-year-matched[open] > summary {
+  margin-bottom: 8px;
+}
+
+.netflix-review-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.netflix-review-group,
+.netflix-review-row > * {
+  min-width: 0;
+}
+
+.netflix-review-row .field {
+  width: 100%;
+  max-width: 100%;
+}
+
+.netflix-show-choice {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.netflix-show-episodes > summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+
+.netflix-season-suggestions {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.netflix-season-suggestions h5 {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .netflix-review-row {
+    grid-template-columns: 1fr;
+  }
+  .netflix-review-group .sync-tool-button {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+.settings-row.one-time-imports-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  align-items: start;
+}
+
+.settings-row.one-time-imports-row > .settings-row-main,
+.settings-row.one-time-imports-row > .settings-row-help {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-pane .settings-row-main > .tool-item-row.netflix-import-panel {
+  padding-bottom: 0 !important;
+  border-bottom: 0 !important;
+}
+
+#netflixImportProgress[hidden],
+#netflixImportStatus[hidden],
+#netflixImportSummary[hidden] {
+  display: none !important;
+}
+
+.netflix-summary-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 0.65rem;
+}
+
+.netflix-summary-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-3);
+}
+
+.netflix-summary-box strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.netflix-summary-box span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  .settings-row.one-time-imports-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.upcoming-feed-button {
+  white-space: nowrap;
+}
+
+.upcoming-feed-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 34rem);
+  max-width: 34rem;
+  max-height: min(42rem, 88vh);
+  gap: 0;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--panel-3);
+}
+
+.upcoming-feed-modal .modal-head {
+  align-items: flex-start;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.upcoming-feed-modal .confirm-modal-body {
+  padding: 0.9rem 0 0;
+}
+
+.upcoming-feed-description {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.upcoming-feed-type-fieldset {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.upcoming-feed-type-fieldset legend {
+  margin-bottom: var(--space-2);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.upcoming-feed-type-grid .settings-choice-option {
+  min-height: 4.2rem;
+}
+
+.upcoming-feed-url-fields {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.upcoming-feed-url-fields label {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.upcoming-feed-url {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 540px) {
+  .upcoming-feed-type-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* Settings > Users "Multi-user stats": a settings-row card like the other Users
+   sections, so the canonical card padding, heading and gaps apply. The tiles
+   take their tone from the shared Settings depth rules. */
+.users-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.users-stat {
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.users-stat dt {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.users-stat dd {
+  margin: var(--space-1) 0 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.settings-pane #addUserForm .users-add-user-grid > .field-label {
+  box-sizing: border-box;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--brand-menu);
+  transition: border-color 160ms ease;
+}
+
+.settings-pane #addUserForm .users-add-user-grid > .field-label:focus-within {
+  border-color: var(--blue);
+}
+
+.users-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.users-add-user-row {
+  margin-top: var(--space-2);
+}
+
+details.sync-tool-details > .tool-item-row.user-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.user-options-shell {
+  position: relative;
+}
+
+.user-options-details > summary.accordion-header {
+  min-height: 3.5rem;
+  align-items: center !important;
+  gap: var(--space-3);
+}
+
+.user-options-heading-actions {
+  position: static;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.user-options > .user-option-instance-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.user-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-width: 0;
+  transition: border-color 160ms ease;
+}
+
+.user-options-grid > .user-option:hover,
+.user-options-grid > .user-option:focus-within {
+  border-color: var(--blue);
+}
+
+.settings-card .user-options-grid > form.user-option {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: space-between !important;
+  gap: var(--space-3) !important;
+}
+
+.user-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.user-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.user-option-copy > b {
+  font-size: 0.86rem;
+}
+
+.user-option-copy > span,
+.user-confirm > p,
+.user-confirm-check {
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.user-option-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.user-option-actions > .field {
+  width: min(12rem, 100%);
+  max-width: 100%;
+}
+
+.user-option-card > .user-option-actions {
+  margin-top: auto;
+}
+
+.user-options-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.user-confirm {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.user-confirm.hidden {
+  display: none;
+}
+
+.user-confirm > p {
+  margin: 0;
+}
+
+.user-confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.user-options > .user-action-status {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.user-options > .user-action-status:not(:empty) {
+  padding: 0 var(--space-1);
+}
+
+.user-options > .user-action-status:empty {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .user-options-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user-options-details > summary.accordion-header {
+    align-items: center !important;
+    flex-direction: row !important;
+  }
+
+  .user-options-heading-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* The signed-in account sits above Version; administrators can open its switcher. */
+.sidebar-current-user-wrap,
+.sidebar-current-user-button,
+.sidebar-current-user-static {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sidebar-current-user-wrap {
+  position: relative;
+  display: grid;
+  width: calc(100% - var(--space-3));
+  max-width: 13rem;
+}
+
+.sidebar-current-user-button,
+.sidebar-current-user-static {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  padding: 0.35rem var(--space-2);
+  overflow: hidden;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-current-user-button {
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar-current-user-button:hover,
+.sidebar-current-user-button:focus-visible,
+.sidebar-current-user-button.active {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.sidebar-current-user-button > span,
+.sidebar-current-user-static {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-current-user-button > span {
+  flex: 1 1 auto;
+  text-align: center;
+}
+
+.sidebar-current-user-list {
+  position: absolute;
+  z-index: var(--z-dropdown, 50);
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  width: min(14rem, calc(100vw - var(--space-6)));
+  max-height: min(60vh, 24rem);
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--brand-menu);
+  box-shadow: 0 0.6rem 1.8rem rgb(0 0 0 / 28%);
+}
+
+.sidebar-current-user-list .sidebar-switch-user-error {
+  padding: var(--space-2);
+}
+
+.sidebar-switch-user-list.hidden {
+  display: none;
+}
+
+.sidebar-switch-user-list {
+  display: grid;
+  gap: 0;
+}
+
+.sidebar-switch-user-item {
+  font-family: inherit;
+  justify-content: space-between;
+}
+
+.sidebar-switch-user-item > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sidebar-switch-user-item:disabled {
+  cursor: default;
+}
+
+.sidebar-switch-user-item:disabled:not(.active) {
+  opacity: 0.55;
+}
+
+.sidebar-switch-user-note {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.sidebar-switch-user-error {
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.sidebar-switch-user-error:empty {
+  display: none;
+}
+
+/* Foot of the setup page: the users as the app's own secondary buttons. */
+.setup-switch-user {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  margin: 1rem auto 0;
+}
+
+.setup-switch-user > .muted-copy {
+  margin: 0;
+}
+
+.setup-switch-user-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.setup-switch-user-list .button-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.account-user-only {
+  display: none !important;
+}

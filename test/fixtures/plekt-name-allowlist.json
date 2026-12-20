@@ -3636,7 +3636,7 @@
         ]
       ]
     },
-    "public/modules/media-detail-show.js": {
+    "public/modules/show-live-updates.js": {
       "reason": "internal",
       "lines": [
         [
@@ -3650,7 +3650,12 @@
         [
           ": ignoredWatchedRow && normalizePlatformSource(currentWatched?.source) === \"plembfin\"",
           1
-        ],
+        ]
+      ]
+    },
+    "public/modules/show-metadata.js": {
+      "reason": "internal",
+      "lines": [
         [
           "const incomingIsManual = normalizePlatformSource(row.source) === \"plembfin\";",
           1
@@ -4677,31 +4682,7 @@
           1
         ],
         [
-          "managed_by_plembfin INTEGER NOT NULL DEFAULT 0 CHECK (managed_by_plembfin IN (0, 1)),",
-          1
-        ],
-        [
-          "// puts it above Plembfin's own resume threshold, so size alone can no",
-          1
-        ],
-        [
-          "// Plembfin-only; positions follow the previous updated_at DESC order.",
-          1
-        ],
-        [
-          "// App playlist entries Plembfin could not identify, counted per app at",
-          1
-        ],
-        [
-          "// Plembfin-only playlist has no target).",
-          1
-        ],
-        [
           "// Recheck under an IMMEDIATE transaction. Two Plembfin processes may",
-          1
-        ],
-        [
-          "origin TEXT NOT NULL CHECK (origin IN ('plembfin', 'provider')),",
           1
         ]
       ]
@@ -4874,46 +4855,6 @@
     "server/src/routes/sync.js": {
       "reason": "internal",
       "lines": [
-        [
-          "// record in Plembfin before anything is written.",
-          1
-        ],
-        [
-          "// This projects a watch Plembfin already recorded onto a library item that",
-          1
-        ],
-        [
-          "const sourceLabel = source.startsWith(\"manual\") || source.startsWith(\"force_sync\") || source.startsWith(\"plembfin\") ? \"Plekt\" : source;",
-          1
-        ],
-        [
-          "// the explicit Plembfin decision only after every remote call has",
-          1
-        ],
-        [
-          "// settled: Plembfin is the authority, and transport side effects",
-          1
-        ],
-        [
-          "// explicit Plembfin decision after the grouped tracker write has",
-          1
-        ],
-        [
-          "// settled; Plembfin remains the authority.",
-          1
-        ],
-        [
-          "// Up Next removal combines Plembfin's canonical progress clear with Plex and",
-          1
-        ],
-        [
-          "// Push Plembfin's authoritative Up Next snapshot to every configured media",
-          1
-        ],
-        [
-          "// Dismissed items that Plembfin still considers unwatched, so they can be put",
-          1
-        ],
         [
           "// The header was named for Plembfin before the rename; webhooks set up then still send it.",
           1
@@ -5145,19 +5086,7 @@
       "reason": "internal",
       "lines": [
         [
-          "// changing Plembfin's local Up Next view.",
-          1
-        ],
-        [
-          "// contributes observations and receives the canonical Plembfin value.",
-          1
-        ],
-        [
           "merged.publicBaseUrl = normalizePublicBaseUrl(envValue(\"PLEKT_PUBLIC_URL\", \"PLEMBFIN_PUBLIC_URL\") || merged.publicBaseUrl);",
-          1
-        ],
-        [
-          "WHEN LOWER(COALESCE(source, '')) LIKE 'manual%' OR LOWER(COALESCE(source, '')) LIKE 'force_sync%' OR LOWER(COALESCE(source, '')) LIKE 'plembfin%' THEN 'plembfin '",
           1
         ]
       ]
@@ -5179,14 +5108,6 @@
         ],
         [
           "// An explicit Plembfin \"Mark watched\" is the newest user decision for the",
-          1
-        ],
-        [
-          "// Plembfin is the source of truth for what a user deliberately leaves behind:",
-          1
-        ],
-        [
-          "// the one show Plembfin has proven for this title. It must not override an",
           1
         ],
         [
@@ -5222,35 +5143,7 @@
           1
         ],
         [
-          "// this leaves playstate stuck reporting \"watched\" for an item Plembfin no",
-          1
-        ],
-        [
-          "// it as Plembfin's own canonical unwatched row, faithfully copying the",
-          1
-        ],
-        [
-          "// the shadowed watched row's own date. This only fixes Plembfin's own",
-          1
-        ],
-        [
-          "// performed directly on a media server (not through Plembfin) looks like.",
-          1
-        ],
-        [
           "// Plembfin row has the established show ids. Unwatch transitions use this",
-          1
-        ],
-        [
-          "// even when Plembfin's preferred display title is (or a Fix Match rename",
-          1
-        ],
-        [
-          "// Not loadHistoryRowsByType/isPlembfinTrackedWatchRow: a show whose every",
-          1
-        ],
-        [
-          "// rows stay excluded via isPlembfinTrackedEpisodeRow.",
           1
         ],
         [
@@ -11969,6 +11862,93 @@
         ],
         [
           "document.addEventListener(\"plembfin:config-changed\", () => { ui.scope = null; render(); });",
+          1
+        ]
+      ]
+    },
+    "styles/030-show-and-library.css": {
+      "reason": "internal",
+      "lines": [
+        [
+          ".source-plembfin {",
+          1
+        ],
+        [
+          ".source-meter .source-plembfin,",
+          1
+        ],
+        [
+          ".timeline-event.source-plembfin::before {",
+          1
+        ]
+      ]
+    },
+    "styles/040-statistics.css": {
+      "reason": "internal",
+      "lines": [
+        [
+          "#plembfinRestoreForm {",
+          1
+        ],
+        [
+          "#plembfinRestoreForm .backup-settings-left {",
+          1
+        ],
+        [
+          "#plembfinRestoreForm .backup-passphrase-label {",
+          1
+        ],
+        [
+          "#plembfinRestoreForm .backup-settings-right {",
+          1
+        ]
+      ]
+    },
+    "styles/260-modern-dark.css": {
+      "reason": "internal",
+      "lines": [
+        [
+          "html:root .source-plembfin,",
+          1
+        ],
+        [
+          "html:root .media-app-link--plembfin {",
+          1
+        ]
+      ]
+    },
+    "server/src/migrationsThrough29.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "managed_by_plembfin INTEGER NOT NULL DEFAULT 0 CHECK (managed_by_plembfin IN (0, 1)),",
+          1
+        ]
+      ]
+    },
+    "server/src/migrationsFrom64.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "origin TEXT NOT NULL CHECK (origin IN ('plembfin', 'provider')),",
+          1
+        ]
+      ]
+    },
+    "server/src/utils/syncHistoryRepository.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "WHEN LOWER(COALESCE(source, '')) LIKE 'manual%' OR LOWER(COALESCE(source, '')) LIKE 'force_sync%' OR LOWER(COALESCE(source, '')) LIKE 'plembfin%' THEN 'plembfin '",
+          1
+        ]
+      ]
+    },
+    "server/src/routes/syncActivity.js": {
+      "reason": "internal",
+      "lines": [
+        [
+          "const sourceLabel = source.startsWith(\"manual\") || source.startsWith(\"force_sync\") || source.startsWith(\"plembfin\") ? \"Plekt\" : source;",
           1
         ]
       ]

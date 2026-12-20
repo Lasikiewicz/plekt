@@ -1,0 +1,1609 @@
+/* Watch History View Segmented Control inside Settings */
+.settings-segmented-control {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 0.25rem;
+  max-width: 320px;
+}
+
+/* Light mode overrides for settings segmented control */
+html.light-mode .settings-segmented-control {
+  border-color: rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.02);
+}
+
+/* Reusing sidebar-segmented-btn inside settings card */
+.settings-segmented-control .sidebar-segmented-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.35rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.4rem 0.8rem;
+  transition: all 140ms ease;
+  font-size: 0.8rem;
+}
+
+.settings-segmented-control .sidebar-segmented-btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.settings-segmented-control .sidebar-segmented-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.settings-segmented-control .sidebar-segmented-btn.active {
+  border-color: color-mix(in srgb, var(--blue), transparent 50%);
+  background: color-mix(in srgb, var(--blue), transparent 90%);
+  color: var(--blue);
+}
+
+/* Sign out button restyling inside settings submenu */
+.sidebar-sub-menu .settings-tab.button-signout {
+  margin-top: var(--space-3) !important;
+  border-top: 1px solid var(--line) !important;
+  padding-top: var(--space-3) !important;
+  color: var(--red) !important;
+  border-radius: 0 0 4px 4px !important;
+}
+
+.sidebar-sub-menu .settings-tab.button-signout:hover {
+  border-color: transparent !important;
+  background: rgba(244, 63, 94, 0.08) !important;
+  color: #ffa1b2 !important;
+}
+
+/* Mobile responsive adjustments */
+@media (max-width: 900px) {
+  .sidebar-sub-menu .settings-tab.button-signout {
+    padding-left: 1.5rem !important;
+    border-left: 3px solid transparent !important;
+  }
+  .sidebar-sub-menu .settings-tab.button-signout:hover {
+    border-left-color: var(--red) !important;
+  }
+}
+
+/* ── Settings Redesign (Outfit & Glassmorphic Aesthetics) ── */
+.settings-hub {
+  width: 100%;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-top: 0;
+  margin-top: 0;
+  /* Keeps scrollIntoView from tucking a section under the sticky .page-topbar. */
+  scroll-margin-top: calc(var(--right-topbar-height) + var(--space-3));
+}
+
+.settings-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0;
+  scroll-margin-top: calc(var(--right-topbar-height) + var(--space-3));
+}
+
+.settings-row-main {
+  flex: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-row-help {
+  flex: 40;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-row-help > .settings-card,
+.settings-row-help > article,
+.settings-row-help > section {
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  align-self: flex-start;
+  box-sizing: border-box;
+}
+
+.settings-row-help > article.help-collapsed,
+.settings-row-help > section.help-collapsed,
+.settings-row-help > .settings-card.help-collapsed {
+  height: var(--help-match-height, auto) !important;
+  max-height: var(--help-match-height, none) !important;
+  min-height: var(--help-match-height, 0px) !important;
+  overflow: hidden !important;
+}
+
+.settings-row-help > article.help-expanded,
+.settings-row-help > section.help-expanded,
+.settings-row-help > .settings-card.help-expanded {
+  height: auto !important;
+  max-height: none !important;
+  min-height: var(--help-match-height, 0px) !important;
+}
+
+.settings-card {
+  padding: 1.5rem !important;
+  gap: 1.5rem !important;
+  transition: all 0.3s ease;
+}
+
+.settings-card .section-heading {
+  margin-bottom: 0 !important;
+}
+
+.settings-row-help .settings-card {
+  background: rgba(30, 41, 59, 0.25);
+  justify-content: flex-start !important;
+  gap: var(--space-5) !important;
+}
+
+.settings-row-help .settings-card .section-heading {
+  margin-bottom: var(--space-3) !important;
+}
+
+.database-repairs-help {
+  display: grid;
+  grid-template-rows: auto repeat(3, minmax(0, 1fr));
+  align-content: stretch;
+}
+
+.settings-row-help .guide-callout {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+
+.settings-row-help .tool-accordion-desc {
+  line-height: 1.5;
+  color: var(--soft);
+  margin-bottom: 0;
+  font-size: 0.9rem;
+}
+
+.settings-pane .field-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.settings-pane .field {
+  height: 2.6rem !important;
+  min-height: 2.6rem !important;
+  border-radius: 8px;
+  padding: 0.5rem 0.85rem !important;
+  font-size: 0.9rem !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.settings-pane .field:focus {
+  border-color: var(--blue) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue), transparent 80%), inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+}
+
+.settings-pane .button-primary,
+.settings-pane .button-ghost,
+.settings-pane .button-danger,
+.settings-pane .backup-file-button {
+  min-height: 2.05rem !important;
+  height: auto !important;
+  border-radius: 4px !important;
+  padding: 0.45rem 0.72rem !important;
+  font-size: 0.78rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+}
+
+.settings-pane .button-primary {
+  border: 1px solid var(--line-strong) !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+}
+
+.backup-settings-inline .field {
+  height: 2.05rem !important;
+  min-height: 2.05rem !important;
+}
+
+.settings-pane .button-primary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--blue), transparent 40%) !important;
+  background: transparent !important;
+  color: var(--blue) !important;
+  transform: none !important;
+}
+
+.settings-pane .button-ghost,
+.settings-pane .backup-file-button {
+  border: 1px solid var(--line-strong) !important;
+  background: #111820 !important;
+  color: var(--soft) !important;
+}
+
+.settings-pane .button-ghost:hover:not(:disabled),
+.settings-pane .backup-file-button:hover {
+  border-color: var(--accent) !important;
+  color: #f4f8fb !important;
+  transform: none !important;
+}
+
+.settings-pane .button-danger {
+  border: 1px solid var(--line-strong) !important;
+  background: transparent !important;
+  color: #fda4af !important;
+}
+
+.settings-pane .button-danger:hover:not(:disabled) {
+  border-color: rgba(244, 63, 94, 0.7) !important;
+  background: transparent !important;
+  color: #fff1f2 !important;
+  transform: none !important;
+}
+
+/* Custom Slide Switch */
+.settings-pane .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.settings-pane .checkbox-label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 2.6rem;
+  height: 1.4rem;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  position: relative;
+  outline: none;
+  cursor: pointer;
+  transition: background 0.3s ease;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  margin: 0;
+}
+
+.settings-pane .checkbox-label input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  top: 0.07rem;
+  left: 0.07rem;
+  background: #cbd5e1;
+  transition: transform 0.3s ease, background 0.3s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.settings-pane .checkbox-label input[type="checkbox"]:checked {
+  background: var(--blue);
+}
+
+.settings-pane .checkbox-label input[type="checkbox"]:checked::before {
+  transform: translateX(1.25rem);
+  background: #ffffff;
+}
+
+/* Operational activity log */
+.activity-log {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.activity-log:has(> .import-terminal.hidden) {
+  display: none !important;
+}
+
+.activity-log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.activity-log-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.activity-log-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.activity-log-copy {
+  display: grid;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.activity-log-copy strong {
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.activity-log-copy small,
+.activity-log-state {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.activity-log-state {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-progress {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-3);
+}
+
+.sync-progress.hidden {
+  display: none;
+}
+
+.sync-progress-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-progress-summary strong {
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.sync-progress-summary span {
+  color: var(--muted);
+  font-size: 0.74rem;
+  text-align: right;
+}
+
+.sync-progress-track {
+  height: 0.38rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line-strong) 72%, transparent);
+}
+
+.sync-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sync-progress[data-status="complete"] .sync-progress-fill {
+  background: var(--green);
+}
+
+.sync-progress[data-status="error"] .sync-progress-fill {
+  background: var(--red);
+}
+
+.sync-progress[data-status="stopped"] .sync-progress-fill {
+  background: var(--yellow);
+}
+
+.full-sync-progress {
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.full-sync-progress-details {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-pane .logs-terminal,
+.settings-pane .import-terminal {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  font-family: 'JetBrains Mono', 'Cascadia Mono', monospace !important;
+  font-size: 0.82rem !important;
+  line-height: 1.6 !important;
+  padding: 1rem !important;
+  color: #e2e8f0 !important;
+}
+
+.settings-pane #forceSyncTerminal {
+  height: clamp(18rem, 48vh, 38rem);
+  min-height: 18rem;
+  max-height: 38rem;
+}
+
+@media (max-width: 30rem) {
+  .sync-progress-summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .sync-progress-summary span {
+    text-align: left;
+  }
+
+  .full-sync-progress-details {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-pane #forceSyncTerminal {
+    height: 22rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-progress-fill {
+    transition: none;
+  }
+}
+
+/* Cache Gauges */
+.cache-gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1.25rem;
+}
+
+.cache-gauge-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  transition: all 0.2s ease;
+}
+
+.cache-gauge-card:hover {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cache-gauge-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.cache-gauge-title {
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.cache-gauge-size {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--blue);
+}
+
+.cache-gauge-count {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.cache-gauge-bar {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cache-gauge-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--blue), #6366f1);
+  border-radius: 999px;
+}
+
+/* Mobile responsive adjustments */
+@media (max-width: 900px) {
+  .settings-row {
+    flex-direction: column;
+  }
+  .settings-row-main,
+  .settings-row-help {
+    flex: none;
+    width: 100%;
+  }
+
+  .settings-pane[data-settings-panel="backups"] .backup-settings-inline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .settings-pane[data-settings-panel="backups"] .backup-settings-left,
+  .settings-pane[data-settings-panel="backups"] .backup-settings-center,
+  .settings-pane[data-settings-panel="backups"] .backup-settings-right {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+
+  .settings-pane[data-settings-panel="backups"] .backup-settings-inline .field-label {
+    align-items: stretch !important;
+    flex-direction: column !important;
+    white-space: normal !important;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .settings-pane[data-settings-panel="backups"] .backup-settings-inline .field-label .field,
+  .settings-pane[data-settings-panel="backups"] .backup-settings-inline .field {
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+
+  .settings-pane[data-settings-panel="backups"] .import-terminal {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Light Mode Overrides */
+html.light-mode .settings-row-help .settings-card {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+html.light-mode .settings-pane .field {
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+  color: #0f172a !important;
+}
+
+html.light-mode .settings-pane .field:focus {
+  border-color: var(--blue) !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+}
+
+html.light-mode .backup-section-heading .status-muted {
+  border-color: rgba(100, 116, 139, 0.24);
+  background: rgba(100, 116, 139, 0.1);
+  color: #475569;
+}
+
+html.light-mode .status-muted {
+  border-color: rgba(100, 116, 139, 0.24);
+  background: rgba(100, 116, 139, 0.1);
+  color: #475569;
+}
+
+html.light-mode .settings-pane .button-ghost {
+  background: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+  color: #0f172a !important;
+}
+
+html.light-mode .settings-pane .button-ghost:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.02) !important;
+  border-color: rgba(0, 0, 0, 0.2) !important;
+}
+
+html.light-mode .settings-pane .button-primary {
+  border: 1px solid var(--line-strong) !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .settings-pane .button-primary:hover:not(:disabled) {
+  border-color: rgba(37, 99, 235, 0.55) !important;
+  background: transparent !important;
+  color: #2563eb !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.light-mode .settings-pane .button-danger,
+html.light-mode .settings-pane .sync-tools-content .sync-tools-cancel-button {
+  border: 1px solid var(--line-strong) !important;
+  background: transparent !important;
+  color: #dc2626 !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .settings-pane .button-danger:hover:not(:disabled),
+html.light-mode .settings-pane .sync-tools-content .sync-tools-cancel-button:hover:not(:disabled) {
+  border-color: rgba(220, 38, 38, 0.6) !important;
+  background: transparent !important;
+  color: #b91c1c !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.light-mode .settings-pane .button-ghost,
+html.light-mode .settings-pane .backup-file-button {
+  border: 1px solid var(--line) !important;
+  background: #ffffff !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .settings-pane .button-ghost:hover:not(:disabled),
+html.light-mode .settings-pane .backup-file-button:hover {
+  border-color: var(--line-strong) !important;
+  background: var(--panel-2) !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.light-mode .activity-log {
+  background: var(--panel-3);
+  border-color: var(--line-strong);
+}
+
+html.light-mode .activity-log-header {
+  background: var(--panel-2);
+  border-bottom-color: var(--line);
+}
+
+html.light-mode .settings-pane .logs-terminal,
+html.light-mode .settings-pane .import-terminal {
+  color: #0f172a !important;
+}
+
+html.light-mode .settings-pane .checkbox-label input[type="checkbox"] {
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+html.light-mode .settings-pane .checkbox-label input[type="checkbox"]::before {
+  background: #ffffff;
+}
+
+html.light-mode .settings-pane .checkbox-label input[type="checkbox"]:checked {
+  background: var(--blue);
+}
+
+html.light-mode .cache-gauge-card {
+  background: rgba(0, 0, 0, 0.01);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+/* Refined Trakt drop zone */
+.settings-pane .drop-zone {
+  min-height: 10rem;
+  border: 1px dashed rgba(255, 255, 255, 0.15) !important;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 0.3s ease;
+}
+
+.settings-pane .drop-zone:hover {
+  border-color: var(--blue) !important;
+  box-shadow: 0 0 15px color-mix(in srgb, var(--blue), transparent 95%);
+}
+
+html.light-mode .settings-pane .drop-zone {
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+html.light-mode .settings-pane .drop-zone:hover {
+  border-color: var(--blue) !important;
+}
+
+.mobile-controls-row {
+  display: none;
+}
+
+@media (min-width: 761px) {
+  body .action-pill br,
+  body .seerr-request-btn br,
+  body .rating-pill br {
+    display: none !important;
+  }
+}
+
+/* --- Upcoming calendar ------------------------------------------------- */
+
+.upcoming-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.upcoming-month-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.upcoming-month-title {
+  font-size: 0.81rem;
+  font-weight: 800;
+  line-height: 1.2;
+  min-width: 0;
+  padding: 0 0.35rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.upcoming-nav-button {
+  min-width: 0;
+  min-height: 1.8rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.81rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.upcoming-search-field {
+  grid-template-columns: auto minmax(0, 1fr);
+  width: min(21rem, 28vw);
+  min-width: 0;
+}
+
+.upcoming-search-field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.upcoming-calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.upcoming-month-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* One block per month. The block is what confines its sticky heading - without
+   it every heading in the range would pile up at the top of the scroller. */
+.upcoming-month-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.upcoming-month-block + .upcoming-month-block {
+  margin-top: var(--space-3);
+}
+
+.upcoming-month-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Monday-start week row. Days belonging to the neighbouring month render as
+   invisible spacers so the columns stay aligned. */
+.upcoming-week-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--space-3);
+  /* Clears the sticky topbar and month heading when a row is scrolled to. */
+  scroll-margin-top: calc(var(--right-topbar-height) + 3.75rem);
+}
+
+.upcoming-week-day.is-outside {
+  visibility: hidden;
+}
+
+.upcoming-month-heading {
+  position: sticky;
+  /* Parks a little below the topbar rather than flush against it. */
+  top: calc(var(--right-topbar-height) + 0.5rem);
+  z-index: 5;
+  padding: 0.5rem 0.75rem;
+  /* Opaque so week rows scrolling underneath never show through. */
+  background: var(--panel-3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+  scroll-margin-top: calc(var(--right-topbar-height) + var(--space-3) + 0.5rem);
+}
+
+.upcoming-entry {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 3.525rem;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.upcoming-entry:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.upcoming-entry-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.upcoming-entry-overflow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.upcoming-entry-overflow[hidden] {
+  display: none !important;
+}
+
+.upcoming-view-more {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.73rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.upcoming-view-more:hover,
+.upcoming-view-more:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.upcoming-entry-poster-wrap {
+  display: block;
+  flex: 0 0 2.35rem;
+  width: 2.35rem;
+  min-height: 3.525rem;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+  background: var(--panel-3);
+}
+
+.upcoming-entry-poster {
+  width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+  object-fit: cover;
+  background: var(--panel-3);
+  display: block;
+}
+
+.upcoming-entry-poster.poster-fallback {
+  border: 0;
+}
+
+.upcoming-entry-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  justify-content: center;
+  padding: 0.3rem 0.45rem 0.3rem 0.3rem;
+}
+
+.upcoming-entry-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.upcoming-entry-code {
+  color: var(--accent);
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.upcoming-entry-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upcoming-entry-episode {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upcoming-status {
+  color: var(--muted);
+  padding: 0.6rem 0.2rem;
+}
+
+html.light-mode .upcoming-month-heading {
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+html.light-mode .upcoming-entry {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+html.light-mode .upcoming-entry:hover {
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.upcoming-week-day {
+  min-height: 8.5rem;
+  min-width: 0;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.upcoming-week-day.is-past {
+  opacity: 0.55;
+}
+
+.upcoming-week-day.is-today {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.upcoming-week-day-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.35rem;
+}
+
+.upcoming-week-day-weekday {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.upcoming-week-day-number {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.upcoming-week-day.is-today .upcoming-week-day-number {
+  color: var(--accent);
+}
+
+.upcoming-week-day-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+html.light-mode .upcoming-week-day {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+/* Mobile (≤760px): the 7-column grid becomes an agenda list. Empty days stay
+   visible so Today remains a useful anchor even when nothing airs that day;
+   only the neighbouring-month spacer cells are hidden. */
+@media (max-width: 760px) {
+  .upcoming-controls {
+    display: flex;
+    width: max-content;
+    gap: 0.45rem;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .upcoming-month-controls {
+    grid-template-columns: 2.75rem minmax(8rem, 1fr) 2.75rem auto;
+    width: max-content;
+    gap: 0.45rem;
+  }
+
+  .upcoming-month-title {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    font-size: 0.96rem;
+    line-height: 1.2;
+    align-self: center;
+  }
+
+  .upcoming-nav-button {
+    min-width: 2.75rem;
+  }
+
+  #upcomingPrevButton {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  #upcomingNextButton {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  #upcomingTodayButton {
+    grid-column: 4;
+    grid-row: 1;
+    justify-self: start;
+    min-width: 5.5rem;
+  }
+
+  .upcoming-search-field {
+    grid-template-columns: auto minmax(0, 1fr);
+    width: 14rem;
+    min-width: 14rem;
+  }
+
+  body .page-topbar-actions .upcoming-search-field input {
+    min-width: 10rem !important;
+  }
+
+  .upcoming-search-field input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .upcoming-controls .button-ghost {
+    min-height: 2.75rem;
+  }
+
+  .upcoming-entry {
+    min-height: 4.6rem;
+    gap: 0;
+    padding: 0;
+    font-size: 0.82rem;
+  }
+
+  .upcoming-entry-poster-wrap {
+    flex-basis: 2.9rem;
+    width: 2.9rem;
+    min-height: 4.35rem;
+  }
+
+  .upcoming-entry-text {
+    padding: 0.45rem;
+  }
+
+  .upcoming-entry-title,
+  .upcoming-entry-episode {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .upcoming-entry-title {
+    -webkit-line-clamp: 2;
+  }
+
+  .upcoming-entry-episode {
+    -webkit-line-clamp: 2;
+  }
+
+  .upcoming-month-list {
+    gap: 0.4rem;
+  }
+
+  .upcoming-month-block {
+    gap: 0.4rem;
+  }
+
+  /* Agenda list: week rows stack their days, and spacing comes from the day
+     cells themselves so a week with no visible days collapses to nothing while
+     still holding its place as a scroll anchor. */
+  .upcoming-month-grid,
+  .upcoming-week-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .upcoming-week-row .upcoming-week-day {
+    margin-bottom: 0.4rem;
+  }
+
+  .upcoming-month-heading {
+    font-size: 0.9rem;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .upcoming-week-day.is-outside {
+    display: none;
+  }
+
+  .upcoming-week-day {
+    min-height: 0;
+    padding: 0.5rem;
+    gap: 0.35rem;
+  }
+
+  .upcoming-week-day.is-past {
+    opacity: 0.75;
+  }
+
+  .upcoming-week-day-entries {
+    gap: 0.35rem;
+  }
+}
+
+/* Upcoming mobile header --------------------------------------------------
+   Keep the two calendar navigation concerns separate: search/Today share a
+   utility row, while month navigation gets a full-width row with generous
+   touch targets. Search is the only disclosure on this page. */
+.upcoming-calendar-utilities {
+  display: contents;
+}
+
+.upcoming-month-controls {
+  order: 2;
+}
+
+.upcoming-search-dropdown {
+  position: relative;
+  display: flex;
+  order: 1;
+  flex: 0 0 auto;
+}
+
+.upcoming-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 1.8rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.81rem;
+  font-weight: 800;
+  line-height: 1.2;
+  list-style: none;
+}
+
+.upcoming-search-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.upcoming-search-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  z-index: 999;
+  display: none;
+  width: min(21rem, calc(100vw - 1rem));
+  box-sizing: border-box;
+  padding: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-3);
+  box-shadow: var(--shadow-lg, 0 10px 15px -3px rgba(0, 0, 0, 0.25));
+}
+
+.upcoming-search-dropdown[open] > .upcoming-search-panel {
+  display: block;
+}
+
+.upcoming-search-panel .upcoming-search-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+}
+
+.upcoming-search-panel .upcoming-search-field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.upcoming-today-button {
+  order: 3;
+}
+
+body .page-topbar-actions:has(.upcoming-search-dropdown[open]) {
+  overflow: visible !important;
+}
+
+@media (max-width: 760px) {
+  body #upcomingTopbarControls:not(.hidden) {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body #upcomingTopbarControls .page-action-primary {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas: "utilities" "month";
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 0.5rem !important;
+    align-items: stretch !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-calendar-utilities {
+    display: flex !important;
+    grid-area: utilities;
+    width: 100% !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-search-trigger,
+  body #upcomingTopbarControls .upcoming-today-button {
+    display: inline-flex !important;
+    min-height: 2.75rem !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.35rem !important;
+    padding: 0.5rem 0.65rem !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-search-trigger {
+    width: 2.75rem !important;
+    min-width: 2.75rem !important;
+    padding-inline: 0 !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-today-button {
+    min-width: 6rem !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-month-controls {
+    display: grid !important;
+    grid-area: month;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 1.4fr) minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 0.5rem !important;
+    align-items: stretch !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-nav-button {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.75rem !important;
+    flex: 1 1 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.35rem !important;
+    padding-inline: 0.5rem !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-nav-button svg {
+    flex: 0 0 auto !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-month-title {
+    display: flex !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+    font-size: 0.9rem !important;
+    text-align: center !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body #upcomingTopbarControls .upcoming-search-panel {
+    left: 0;
+    width: min(18rem, calc(100vw - 1rem));
+  }
+
+  body #upcomingTopbarControls:has(.upcoming-search-dropdown[open]) {
+    overflow: visible !important;
+  }
+
+  .upcoming-week-day {
+    scroll-margin-top: calc(var(--right-topbar-height) + 3.75rem);
+  }
+}
+
+@media (max-width: 420px) {
+  .upcoming-month-controls {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  }
+
+  #upcomingTodayButton {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    min-width: 7rem;
+  }
+
+  .upcoming-month-title {
+    font-size: 0.9rem;
+  }
+
+  .upcoming-entry {
+    align-items: stretch;
+  }
+}
+
+/* Compact topbar controls reflow within the available column instead of
+   relying on a hidden horizontal swipe for calendar navigation. */
+@media (max-width: 1023px) {
+  body .page-topbar-actions .upcoming-controls:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+  }
+
+  body .page-topbar-actions .upcoming-search-field {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body .page-topbar-actions .upcoming-search-field input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body .page-topbar-actions .upcoming-month-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  body .page-topbar-actions .stats-controls:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+  }
+
+  body .page-topbar-actions .stats-controls .compact-field {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: var(--space-1) !important;
+  }
+
+  body .page-topbar-actions .stats-controls .compact-field:last-child {
+    grid-column: 1 / -1;
+  }
+
+  body .page-topbar-actions .stats-controls .field {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body .page-topbar-actions .upcoming-controls:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+  }
+
+  body .page-topbar-actions .upcoming-search-field {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body .page-topbar-actions .upcoming-search-field input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body .page-topbar-actions .upcoming-month-controls {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  body .page-topbar-actions .upcoming-nav-button {
+    width: 2.75rem !important;
+    min-width: 2.75rem !important;
+    padding-inline: 0 !important;
+  }
+
+  body .page-topbar-actions #upcomingTodayButton {
+    width: auto !important;
+    min-width: 7rem !important;
+  }
+
+  .brand-link,
+  .nav-tab,
+  .settings-tab,
+  .button-primary,
+  .button-ghost,
+  .icon-button,
+  .field,
+  .theme-toggle-button {
+    min-height: 2.75rem;
+  }
+
+  .brand-link {
+    display: flex;
+    align-items: center;
+  }
+
+  body .page-topbar-actions .compact-field input,
+  body .page-topbar-actions .compact-field select,
+  body .page-topbar-actions .sidebar-sub-menu .settings-tab {
+    min-height: 2.75rem !important;
+    height: 2.75rem !important;
+  }
+}
+
+@media (max-width: 420px) {
+  body .page-topbar-actions .upcoming-month-controls {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  }
+}
+
+/* iOS enlarges the visual viewport when a focused form control renders below
+   16px. Keep text-entry controls at that threshold on phone-sized screens so
+   search, sign-in, and settings fields do not zoom the whole application. */
+@media (max-width: 760px) {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="url"],
+  input[type="tel"],
+  input[type="number"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

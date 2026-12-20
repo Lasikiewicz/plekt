@@ -12,8 +12,8 @@
 // version and never raises an update prompt - the server forces
 // alphaBuild.newerBuildAvailable false off the alpha channel for exactly that
 // reason.
-import { state, elements } from "./state.js?v=2.6.0.3.1";
-import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.6.0.3.1";
+import { state, elements } from "./state.js?v=2.6.0.4.1";
+import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.6.0.4.1";
 
 export function renderChangelogText(value) {
   const text = String(value || "");
@@ -69,6 +69,28 @@ export function renderChangelogHighlights(entry) {
 let _cb = {};
 export function initChangelog(callbacks = {}) {
   _cb = callbacks;
+  const main = document.querySelector('[data-settings-panel="changelog"] .settings-row-main');
+  if (!main || main.querySelector("#changelogPanel")) return;
+  main.innerHTML = `
+    <article class="glass-panel p-section settings-card tool-section-card">
+      <div class="section-heading sync-heading sync-static-heading changelog-heading">
+        <div class="sync-heading-title">
+          <p style="margin: 0;">Changelog<span id="changelogHeadingStatus" class="changelog-heading-status"></span></p>
+        </div>
+        <div id="changelogChannelTabs" class="changelog-heading-tabs"></div>
+        <span>Your version and newer releases from GitHub</span>
+      </div>
+      <div id="changelogPanel" class="changelog-panel" aria-live="polite"></div>
+      <div class="settings-actions" style="margin-top: var(--space-3);">
+        <button id="changelogRefreshButton" class="button-ghost sync-action-btn sync-tool-button" type="button">Check for updates</button>
+      </div>
+    </article>`;
+  elements.changelogPanel = main.querySelector("#changelogPanel");
+  elements.changelogChannelTabs = main.querySelector("#changelogChannelTabs");
+  elements.changelogHeadingStatus = main.querySelector("#changelogHeadingStatus");
+  main.querySelector("#changelogRefreshButton").addEventListener("click", () => {
+    renderChangelog(true).catch(() => {});
+  });
 }
 
 // Which tab is showing. Held here rather than in state.js because it is purely

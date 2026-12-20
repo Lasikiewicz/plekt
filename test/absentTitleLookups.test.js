@@ -6,7 +6,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
-const explorerSource = read("public/modules/explorer.js");
+const explorerSource = read("public/modules/explorer-shows.js");
 const showSource = read("public/modules/media-detail-show.js");
 const sharedSource = read("public/modules/media-detail-shared.js");
 const adminSource = read("server/src/routes/admin.js");
@@ -61,7 +61,7 @@ test("all three show lookup shapes consult and record the miss", () => {
 });
 
 test("TVDB-backed show metadata hydrates seasons through its TVDB identity", () => {
-  const lookup = showSource.match(/export function showSeasonLookupId[\s\S]*?\n}/)?.[0] || "";
+  const lookup = read("public/modules/show-seasons.js").match(/export function showSeasonLookupId[\s\S]*?\n}/)?.[0] || "";
   assert.match(lookup, /external_ids\?\.tvdb_id/);
   assert.match(lookup, /if \(tvdbId\) return `tvdb:\$\{tvdbId\}`/);
   assert.match(lookup, /const tmdbId = String\(tmdbData\?\.id/);

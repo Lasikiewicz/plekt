@@ -12,6 +12,7 @@
     "dev": "node --watch-path=server scripts/start-local.js",
     "test": "node scripts/run-tests.js",
     "test:multiprocess": "node --test test/multiprocess.test.js",
+    "styles:build": "node scripts/assemble-styles.js",
     "build": "node scripts/build-check.js",
     "docs:check": "node scripts/docs-check.js",
     "code-index": "node scripts/generate-code-index.js",

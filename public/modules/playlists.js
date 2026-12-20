@@ -3,12 +3,11 @@
 // "Missing from <app>" notes, held-change banners, and Recently deleted.
 // personal-media.js imports this module one way and injects its helpers
 // through initPlaylists(), so there is no import cycle.
-import { state } from "./state.js?v=2.6.0.3.1";
-import { episodeCode, escapeAttribute, escapeHtml, platformIconUrl } from "./utils.js?v=2.6.0.3.1";
-import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.3.1";
-import { openEpisodePicker } from "./playlist-episode-picker.js?v=2.6.0.3.1";
-import { openPlaylistImportDialog } from "./playlist-import.js?v=2.6.0.3.1";
-import { bindRuleEditor, choiceCardHtml, handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml, playlistRuleHeadingHtml, playlistRuleMenuItemsHtml, playlistRulePanelHtml, readRuleFromForm, ruleEditorHtml } from "./playlist-rules.js?v=2.6.0.3.1";
+import { currentTenantCacheKey, state } from "./state.js?v=2.6.0.4.1";
+import { episodeCode, escapeAttribute, escapeHtml, platformIconUrl } from "./utils.js?v=2.6.0.4.1";
+import { listConfiguredConnections, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.6.0.4.1";
+import { loadRouteModule } from "./route-modules.js?v=2.6.0.4.1";
+import { handleRuleClick, isAutomaticPlaylist, playlistRefreshIndicatorHtml, playlistRuleHeadingHtml, playlistRuleMenuItemsHtml, playlistRulePanelHtml } from "./playlist-rules.js?v=2.6.0.4.1";
 
 export const PLAYLIST_PROVIDER_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 const PLAYLIST_KIND_LABELS = { movie: "Movies", tv: "TV Shows", mixed: "Mixed" };
@@ -36,12 +35,32 @@ export function playlistAcceptsItem(list = {}, item = {}) {
 export function openShowEpisodePicker(item, listId) {
   const list = listById(listId);
   if (!list) throw new Error("That playlist no longer exists.");
-  return openEpisodePicker({ show: item, list, helpers });
+  return openDeferredDialog("playlist-episode-picker", ({ openEpisodePicker }) => openEpisodePicker({ show: item, list, helpers }));
 }
 const PLAYLIST_PROVIDER_ORDER = ["plex", "emby", "jellyfin"];
 const VISIBLE_RAILS = 4;
 
 let helpers = {};
+
+// The registry shares downloads. Only the most recent click may open a
+// dialog, and only while it still belongs to the same page and account.
+let dialogRequest = 0;
+async function openDeferredDialog(key, open) {
+  const request = ++dialogRequest;
+  const { href } = window.location;
+  const { token } = state;
+  const tenant = currentTenantCacheKey();
+  const current = () => request === dialogRequest && window.location.href === href
+    && state.token === token && currentTenantCacheKey() === tenant;
+  let dialog;
+  try {
+    dialog = await loadRouteModule(key);
+  } catch {
+    if (current()) helpers.setMessage("Could not load the playlist dialog. Please try again.", "error");
+    return;
+  }
+  if (current()) return open(dialog);
+}
 
 export function initPlaylists(injected = {}) {
   helpers = injected;
@@ -547,7 +566,11 @@ function removeWatchedHelp(automaticTv) {
 
 // Create (list = null) or edit an existing playlist. The create path is also
 // used from media pages and the poster menu, with an item to add afterwards.
-export function openPlaylistDialog({ list = null, afterCreateItem = null } = {}) {
+export function openPlaylistDialog(options = {}) {
+  return openDeferredDialog("playlist-rule-editor", (editor) => renderPlaylistDialog(options, editor));
+}
+
+function renderPlaylistDialog({ list = null, afterCreateItem = null }, { bindRuleEditor, choiceCardHtml, readRuleFromForm, ruleEditorHtml }) {
   const editing = Boolean(list);
   const automatic = editing && isAutomaticPlaylist(list);
   // Automatic is offered when creating from the Playlists page; a playlist
@@ -753,13 +776,13 @@ export function openPlaylistDialog({ list = null, afterCreateItem = null } = {})
 }
 
 export function openCreateListDialog(afterCreateItem = null) {
-  openPlaylistDialog({ afterCreateItem });
+  return openPlaylistDialog({ afterCreateItem });
 }
 
 // "Import from apps" (decision 21); only connected apps can be ticked as targets.
 export function openImportPlaylistsDialog() {
   const connected = (state.playlistProviders || []).filter((entry) => entry.configured).map((entry) => entry.provider);
-  return openPlaylistImportDialog({ helpers, connected });
+  return openDeferredDialog("playlist-import", ({ openPlaylistImportDialog }) => openPlaylistImportDialog({ helpers, connected }));
 }
 
 export function openAddToListDialog(item) {

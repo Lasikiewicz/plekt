@@ -1,0 +1,246 @@
+/* Settings Page Layout (Desktop Viewports) */
+@media (min-width: 900px) {
+  /* Admin credentials side-by-side password grid */
+  .settings-pane .admin-credentials-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) !important;
+    gap: var(--space-3) !important;
+  }
+
+  /* Form field-label containers: label above control, left-aligned */
+  .settings-pane .field-label:not(.backup-enable-row):not(.checkbox-label):not(.tool-item-row .field-label):not(.backup-type-card .field-label) {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    text-align: left !important;
+    gap: 0.4rem !important;
+    width: 100% !important;
+    max-width: none !important;
+    white-space: normal !important;
+  }
+
+  /* Inputs inside field labels fill width */
+  .settings-pane .field-label:not(.backup-enable-row):not(.checkbox-label):not(.tool-item-row .field-label):not(.backup-type-card .field-label) .field {
+    text-align: left !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  /* Align checkbox toggles naturally */
+  .settings-pane .checkbox-label:not(.backup-enable-row):not(.tool-item-row .checkbox-label):not(.backup-type-card .checkbox-label) {
+    display: flex !important;
+    align-items: center !important;
+    gap: var(--space-2) !important;
+    text-align: left !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .settings-pane .checkbox-label:not(.backup-enable-row):not(.tool-item-row .checkbox-label):not(.backup-type-card .checkbox-label) input {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    justify-self: start !important;
+  }
+
+  .settings-pane .checkbox-label:not(.backup-enable-row):not(.tool-item-row .checkbox-label):not(.backup-type-card .checkbox-label) span {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    color: var(--soft) !important;
+    white-space: normal !important;
+  }
+
+  /* Anchor settings action buttons (Save / Test buttons) to the bottom-right of the box */
+  .settings-pane .settings-actions {
+    display: flex !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    gap: var(--space-2) !important;
+    width: 100% !important;
+    margin-top: var(--space-4) !important;
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+  }
+}
+
+/* ── Accordion toggle & chevron styling ────────────────────────────── */
+summary::-webkit-details-marker {
+  display: none !important;
+}
+summary {
+  list-style: none !important;
+}
+
+.accordion-header {
+  user-select: none;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.accordion-header:hover {
+  opacity: 0.9;
+}
+
+.accordion-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--muted);
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.accordion-header:hover .accordion-chevron,
+details summary:hover .accordion-chevron {
+  color: var(--text);
+}
+
+details[open] > summary .accordion-chevron,
+.accordion-header.open .accordion-chevron,
+button[aria-expanded="true"] .accordion-chevron {
+  transform: rotate(90deg);
+}
+
+/* Sub-card styling for accordions inside settings sections (Sync Issues, Match Report) */
+details.issue-category,
+details.sync-match-report {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius) !important;
+  padding: 0 !important;
+  margin-bottom: var(--space-3) !important;
+  overflow: hidden !important;
+}
+
+details.issue-category > summary,
+details.sync-match-report > summary {
+  padding: var(--space-3) var(--space-4) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+}
+
+details.issue-category > summary:hover,
+details.sync-match-report > summary:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+
+/* Ensure details cards (issue-category, sync-match-report) match main glass-panel card styling without bloated container padding */
+details.settings-card,
+details.tool-section-card,
+details.issue-category,
+details.sync-match-report {
+  padding: 0 !important;
+}
+
+details.settings-card > summary,
+details.tool-section-card > summary,
+details.issue-category > summary,
+details.sync-match-report > summary {
+  padding: var(--space-3) !important;
+}
+
+
+
+/* ── Sonarr-style settings: landing link list ─────────────────────────── */
+.settings-link-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ── Grouped settings overview ─────────────────────────────────────────── */
+/* Each landing card matches a Settings section card: the same border, radius
+   and inner padding as a section heading (var(--space-3)), and its tone from
+   the shared Settings depth rules. It never grows past its column. */
+.settings-group-section {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.settings-group-section:hover,
+.settings-group-section:focus-visible {
+  border-color: var(--blue);
+}
+
+.settings-group-section:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.settings-group-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.settings-group-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 48rem) {
+  .settings-link-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Sonarr-style settings: service card grid ─────────────────────────── */
+.settings-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+}
+
+/* ── Guided setup (/setup) ─────────────────────────────────────────────── */
+
+/* The setup view is a three-row flex column filling the visible page-shell
+   height: logo, the onboarding box, and the footer bar. The logo/footer rows
+   grow to share whatever space is left above/below the box equally
+   (flex: 1 1 0 on both), and each centers its own content within that space -
+   which is what puts the logo and footer bar exactly halfway between the page
+   edge and the box, rather than pinned to a fixed offset. #setupPageRoot is
+   `display: contents` so its two rendered children (.setup-brand and
+   .setup-shell) act as direct flex items here instead of being boxed inside
+   an extra wrapper; #setupFooterBar is a real DOM sibling (not part of that
+   re-rendered innerHTML) so it survives every setup page render untouched.
+   The box itself only grows as tall as its content, so it ends up vertically
+   centered as a side effect of the two flexible rows around it being equal.
+   Each row also has a min-height floor so a tall step's content (many
+   provider/server cards) can't squeeze the logo or footer bar down to no
+   visible gap at all - past that floor the page scrolls, same as any other
+   view here, rather than the box being clipped or the flex rows going to 0. */
+.page-shell[data-active-view="setup"] .app-shell {
+  /* .app-shell is a bare `display: grid` box sized to its content by
+     default, so #setup-view's own `min-height: 100%` below would otherwise
+     resolve against an auto-height ancestor and collapse to content size
+     (percentage heights against an auto-height parent are ignored per the
+     CSS spec) - it needs a real height to measure against, matching the
+     dashboard's identical fix above. */
+  height: 100%;
+}

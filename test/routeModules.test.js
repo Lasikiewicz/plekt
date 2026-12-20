@@ -12,7 +12,7 @@ const {
 
 const staticImports = (name) => {
   const source = fs.readFileSync(path.join(modulesDir, `${name}.js`), "utf8");
-  return [...source.matchAll(/^import [^;]*? from "\.\/([\w-]+)\.js[^"]*";/gm)].map((match) => match[1]);
+  return [...source.matchAll(/^(?:import|export) [^;]*? from "\.\/([\w-]+)\.js[^"]*";/gm)].map((match) => match[1]);
 };
 
 function staticClosure(name, seen = new Set()) {
@@ -63,6 +63,22 @@ test("the core graph imported by app.js contains no registered route module", ()
   assert.deepEqual(leaked, [], `route modules leaked into the core graph: ${leaked.join(", ")}`);
 });
 
+test("dashboard and shell keep optional dialogs and panels off the startup path", () => {
+  const startup = new Set([...SHELL_ROUTE_MODULES, "dashboard", "up-next", "poster-menu"]);
+  for (const key of startup) {
+    for (const dependency of declaredClosure(key)) startup.add(dependency);
+    for (const dependency of staticClosure(key)) startup.add(dependency);
+  }
+  const html = fs.readFileSync(path.resolve(modulesDir, "../index.html"), "utf8");
+  for (const key of ["playlist-import", "playlist-episode-picker", "playlist-rule-editor", "changelog-channels",
+    "episode-order", "cast-disclosure", "manual-watch-review-bulk", "dropped-title-views"]) {
+    assert.ok(!startup.has(key), key + " loads on dashboard");
+    assert.ok(!html.includes("/modules/" + key + ".js"), key + " is preloaded");
+  }
+  assert.ok(!html.includes("/modules/dropped-titles.js"));
+  assert.ok(!html.includes('id="changelogRefreshButton"'));
+});
+
 test("module groups only name registered modules", () => {
   for (const group of [SHELL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, STATUS_ROUTE_MODULES, WATCH_ROUTE_MODULES, DETAIL_ROUTE_MODULES]) {
     for (const key of group) assert.ok(keys.includes(key), `${key} is not registered`);
@@ -71,14 +87,15 @@ test("module groups only name registered modules", () => {
   assert.ok(!SHELL_ROUTE_MODULES.includes("onboarding"));
   assert.ok(!SHELL_ROUTE_MODULES.includes("changelog-channels"));
   assert.ok(!SHELL_ROUTE_MODULES.includes("help-content"));
-  assert.ok(SETTINGS_ROUTE_MODULES.includes("changelog-channels"));
+  assert.ok(!SETTINGS_ROUTE_MODULES.includes("changelog-channels"));
+  assert.ok(keys.includes("changelog-channels"));
   assert.ok(routeModuleDeps("settings-services").includes("help-content"));
   assert.ok(!SHELL_ROUTE_MODULES.includes("media-detail-events"));
   assert.ok(DETAIL_ROUTE_MODULES.includes("media-detail-events"));
   // The watch-date prompt's close and preset buttons are handled there, and a
   // dashboard card menu opens the prompt without the detail route loaded.
   assert.ok(routeModuleDeps("watch-action").includes("media-detail-events"));
-  assert.deepEqual([...SETTINGS_ROUTE_MODULES], ["settings-services", "changelog-channels", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard"]);
+  assert.deepEqual([...SETTINGS_ROUTE_MODULES], ["settings-services", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard"]);
   assert.ok(!SHELL_ROUTE_MODULES.includes("rating-sync-settings"), "settings status modules must not be global shell work");
 });
 
@@ -92,7 +109,8 @@ test("every registered module that app.js binds has an initializer", () => {
   const initializerBlock = appSource.slice(appSource.indexOf("const ROUTE_MODULE_INITIALIZERS = {"), appSource.indexOf("for (const [key, initializer] of Object.entries(ROUTE_MODULE_INITIALIZERS))"));
   // poster-menu, settings-events and install-check are wired by app-events; media-detail-movie only serves lazyExport;
   // full-sync-wizard initializes itself on import.
-  const withoutInitializer = new Set(["poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard"]);
+  // Playlist dialogs take their helpers directly from playlists.js when opened.
+  const withoutInitializer = new Set(["playlist-rule-editor", "playlist-import", "playlist-episode-picker", "poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard"]);
   for (const key of keys) {
     if (withoutInitializer.has(key)) continue;
     const pattern = /^[a-z]+$/.test(key) ? new RegExp(`^  ${key}\\(module\\)`, "m") : new RegExp(`^  "${key}"\\(module\\)`, "m");

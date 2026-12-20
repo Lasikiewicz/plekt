@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { requireInstallAdmin, resolveAdminPrincipal } from "../utils/auth.js";
-import { readFormData, readJson } from "../utils/requestBody.js";
+import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
-import { fetchWithTimeout, assertSafeOutboundUrl } from "../utils/outbound.js";
+import { fetchWithTimeout } from "../utils/outbound.js";
 import { AUTH, verifyWebhookToken } from "../appConfig.js";
-import { db, parseJson, toJson, writeAuditLog } from "../db.js";
+import { db, writeAuditLog } from "../db.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { buildSyncMatchReport } from "../utils/syncMatchReport.js";
 import { listActiveSessions, deleteActiveSession, upsertActiveSession } from "../utils/activeSessions.js";
@@ -14,20 +14,20 @@ import { runForceSync } from "../utils/forceSyncRun.js";
 import { runScheduledSync } from "../scheduled.js";
 import { getActiveTargetsForConfig } from "../utils/syncDispatchQueue.js";
 import { getLogs as getDiagnosticLogs, clearLogs as clearDiagnosticLogs } from "../utils/diagnosticLogger.js";
-import { appendSyncHistory, loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistory, loadRuntimeState, setRuntimeState, appendRuntimeLog } from "../utils/configStore.js";
-import { findPlexItem, markPlexPlayed, setPlexProgress, markPlexUnplayedByRatingKey, fetchPlexWatchedItems, fetchPlexMetadataItem, fetchPlexSeriesEpisodes } from "../utils/plexClient.js";
+import { loadMediaConfig } from "../utils/configStore.js";
+import { findPlexItem } from "../utils/plexClient.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
 import { markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, fetchEmbyWatchedItems, findEmbyItems, fetchEmbySeriesEpisodes } from "../utils/embyClient.js";
 import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, findJellyfinItems, fetchJellyfinSeriesEpisodes } from "../utils/jellyfinClient.js";
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
 import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
-import { getTargetsForSource, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
+import { syncCanonicalPlaystate } from "../utils/syncOrchestrator.js";
 import { runWithConcurrency } from "../utils/concurrency.js";
 import { watchedPlayedSyncEnabled } from "../utils/syncFlags.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
-import { cacheBackdropFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
-import { getTmdbDetails, getTmdbImages, getTmdbPerson, getTmdbSeason, searchTmdb, getCachedTvdbId } from "../utils/tmdbGateway.js";
-import { searchTvdbSeriesList, resolveTvdbSeriesId, getTvdbSeriesArtwork, getTvdbSeriesExtended } from "../utils/tvdbGateway.js";
+import { cachePosterFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
+import { getTmdbDetails } from "../utils/tmdbGateway.js";
+import { resolveTvdbSeriesId, getTvdbSeriesArtwork, getTvdbSeriesExtended } from "../utils/tvdbGateway.js";
 import { getFanartMovieArt, getFanartTvArt, getAllFanartMovieImages, getAllFanartTvImages } from "../utils/fanartGateway.js";
 import { getOmdbRating } from "../utils/omdbGateway.js";
 import { outboundGovernorTelemetry } from "../utils/outboundGovernor.js";
@@ -47,58 +47,21 @@ import {
   countPlaybackProgressRows,
   countWatchedPlaystateRows,
   watchHistoryQualityCounts,
-  deletePlaybackProgress,
-  deleteWatchRecord,
-  deleteWatchRecordById,
-  updateWatchRecord,
-  mergeShows,
-  getWatchRecordById,
   getWatchRecordByIdLight,
-  getWatchRecordByMediaKey,
-  getHistoryCacheVersion,
-  getWatchStats,
   invalidateHistoryDerivedCaches,
-  insertWatchRecord,
   listLibraryItemsForRefresh,
-  relatedPosterRows,
   setWatchPosterUrls,
-  setWatchBackdropUrl,
-  listPlaybackProgressRowsForReplay,
-  listWatchedPlaystateRowsForReplay,
-  mediaToPlaybackProgressRecord,
-  mediaToWatchRecord,
   mediaKeyFor,
-  progressRowToMedia,
-  querySyncJobs,
-  queryMovies,
-  queryShowDetail,
-  queryShows,
-  queryWatchHistory,
-  queryWatchHistoryPreview,
-  requireDb,
   updateWatchPosterUrl,
-  updatePlaybackProgressTelemetry,
-  updateWatchTelemetry,
-  upsertPlaybackProgress,
-  upsertPlaystateForMedia,
-  normalizeWatchRecordForInsert,
   watchRowToMedia,
-  getCachedShows,
-  getCachedMovies,
   getCachedHistory,
-  findExistingWatch,
-  findWatchedByAnyMediaKey,
-  getPlaystateForMedia,
   countMissingPosterTraktRows,
   listMissingPosterTraktRows,
   stampWatchPoster,
   setWatchMediaType,
-  deleteMovieByWatchId,
   deletePosterCacheByMediaKey,
   auditEpisodeTitleGaps,
   backfillEpisodeTitleGaps,
-  backfillUnknownShowTitles,
-  clearWatchArtworkUrls,
 } from "../utils/dataRepo.js";
 import { auditPhantomWatchHistory } from "../utils/phantomWatchAudit.js";
 import { findMalformedScheduledEpisodeRows, repairMalformedScheduledEpisodeRows, repairPhantomWatchBursts } from "../utils/phantomWatchRepair.js";

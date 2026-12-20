@@ -1,18 +1,34 @@
 {
-  "version": "2.6.0.3.1",
+  "version": "2.6.0.4.1",
   "build": 1,
-  "resetCommit": "055092b2a91525c716a7cd1b9b5e72bfc419bb03",
-  "updatedAt": "2026-12-19T12:08:09.076Z",
+  "resetCommit": "cd68742b3eaa436ae541fa0c996d439e12084866",
+  "updatedAt": "2026-12-20T18:13:12.045Z",
   "entries": [
     {
       "build": 1,
-      "date": "2026-12-19T12:08:09.076Z",
-      "commit": "012d48f862182d401f1837e0f9469e01e55ed518",
-      "message": "Fix - Clarify season watch progress",
+      "date": "2026-12-20T18:13:12.045Z",
+      "commit": "3642da4484d28211a9160ce6c5d684cc51404303",
+      "message": "This update includes trim unused search and startup code, reduce frontend startup downloads, keep Tautulli import confirmation in step with review decisions, keep dashboard poster actions working with deferred loading, and describe Tautulli review decisions and assembled styles.",
       "author": "Lasikiewicz",
       "details": [
-        "Show a single All X Watched label when every episode in a season is watched.",
-        "Show current rewatch progress on its own line on season cards."
+        "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page.",
+        "Load playlist tools when opened and Changelog controls when visiting that panel.",
+        "Ignore outdated playlist dialog requests after navigation or an account change.",
+        "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+        "Backup and Import stay available when the only plays left to import are those decided review rows.",
+        "Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+        "Edit watch dates and fix matches directly from Recently Watched.",
+        "Keep the same styles across themes and screen sizes while loading one stylesheet.",
+        "Clean up completed playback sessions without loading every session into memory.",
+        "The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions.",
+        "Dashboard, frontend, and packaging docs name the Recently Watched poster menu and the assembled stylesheet."
+      ],
+      "messageFragments": [
+        "Fix - Trim unused search and startup code",
+        "Fix - Reduce frontend startup downloads",
+        "Fix - Keep Tautulli import confirmation in step with review decisions",
+        "Fix - Keep dashboard poster actions working with deferred loading",
+        "Docs - Describe Tautulli review decisions and assembled styles"
       ]
     }
   ]

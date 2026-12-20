@@ -11,7 +11,7 @@ globalThis.document.querySelector = () => null;
 globalThis.document.querySelectorAll = () => [];
 
 const read = (file) => fs.readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8");
-const appSource = read("public/app.js");
+const appSource = read("public/app.js") + read("public/modules/page-topbar.js");
 const appEventsSource = read("public/modules/app-events.js");
 const indexSource = read("public/index.html");
 const upcomingSource = read("public/modules/upcoming.js");
@@ -21,9 +21,9 @@ const personalMediaSource = read("public/modules/personal-media.js");
 const mediaDetailContextSource = read("public/modules/media-detail-context.js");
 const mediaDetailMovieSource = read("public/modules/media-detail-movie.js");
 const mediaDetailSharedSource = read("public/modules/media-detail-shared.js");
-const showDetailSource = read("public/modules/media-detail-show.js");
+const showDetailSource = read("public/modules/media-detail-show.js") + read("public/modules/show-seasons.js");
 const showDetailEventsSource = read("public/modules/media-detail-events.js");
-const editDialogsSource = read("public/modules/edit-dialogs.js");
+const editDialogsSource = read("public/modules/edit-watch-dates.js");
 const watchActionSource = read("public/modules/watch-action.js");
 
 const { state } = await import("../public/modules/state.js");

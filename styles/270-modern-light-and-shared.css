@@ -1,0 +1,2089 @@
+/* Light ------------------------------------------------------------------- */
+/* The dark rules above, redrawn on white. The accent is the light mode's own
+   (blue), as dark uses the dark accent: amber text on white would not
+   meet contrast. */
+
+/* The sections are solid white, bordered cards in light mode. Over the page
+   backdrop any white tint or border shows as a box, so they go clear and the
+   page shade alone keeps the headings readable. */
+html:root.light-mode .page-shell[data-page-art] #timeline-view .glass-panel {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card,
+html:root.light-mode #history-view .history-list .history-page-card {
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.92) 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+/* Keep the featured Up Next copies and the rail on one light-theme edge
+   treatment. Their backdrops can leave the standard white card shadow reading
+   as a bright outline against the dashboard artwork. */
+html:root.light-mode #timeline-view :is(#upNextPanel, #nowPlayingGrid) [data-up-next-card-id] {
+  border-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+html:root.light-mode #timeline-view #nowPlayingGrid .live-now-card {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html:root.light-mode #timeline-view :is(#upNextPanel, #nowPlayingGrid) [data-up-next-card-id]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card:hover,
+html:root.light-mode #history-view .history-list .history-page-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #ffffff 0%, rgba(248, 250, 252, 0.96) 100%);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+  transform: translateY(-2px);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-poster-wrapper,
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-poster-wrapper .history-card-poster-link,
+html:root.light-mode #history-view .history-list .history-page-card > .history-card-poster-wrapper,
+html:root.light-mode #history-view .history-list .history-page-card > .history-card-poster-wrapper .history-card-poster-link {
+  border-radius: 0;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card:hover .history-card-poster-wrapper,
+html:root.light-mode #history-view .history-list .history-page-card:hover .history-card-poster-wrapper {
+  transform: none;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .meta-label,
+html:root.light-mode #history-view .history-list .history-page-card .meta-label {
+  color: rgba(71, 85, 105, 0.8);
+  font-size: var(--fs-card-label);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .history-card-meta-row .meta-value,
+html:root.light-mode #history-view .history-list .history-page-card .history-card-meta-row .meta-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .history-card-episode,
+html:root.light-mode #history-view .history-list .history-page-card .history-card-episode {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html:root.light-mode #timeline-view .history-card-meta-row .meta-value.history-card-watch-count {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(2, 132, 199, 0.3);
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.1);
+  padding: 0.08rem 0.5rem;
+  color: #0369a1;
+  font-size: var(--fs-card-watch-count);
+  font-weight: 700;
+}
+
+/* Provider colours darkened, where dark lightens them, so they read on white. */
+html:root.light-mode #timeline-view .source-badge:not([class*="media-app-link--"]),
+html:root.light-mode #history-view .history-list .source-badge,
+html:root.light-mode :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .source-badge:not([class*="media-app-link--"]) {
+  color: color-mix(in srgb, var(--modern-provider, var(--soft)), #000000 28%);
+}
+
+html:root.light-mode :is(#timeline-view, #history-view, :is(#explorerPanel, #explorerDroppedPanel)) .source-badge:not([class*="media-app-link--"]) > span:last-child {
+  color: var(--soft);
+}
+
+html:root.light-mode .page-shell :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .history-card-apps .source-badge > span:last-child {
+  color: var(--soft);
+}
+
+html:root.light-mode #timeline-view .source-badge--link:hover,
+html:root.light-mode #timeline-view .source-badge--link:focus-visible,
+html:root.light-mode #history-view .history-list .source-badge--link:hover,
+html:root.light-mode #history-view .history-list .source-badge--link:focus-visible,
+html:root.light-mode #timeline-view .part-watched-app-badge:hover {
+  color: var(--text);
+}
+
+html:root.light-mode .topnav .nav-tab {
+  border-radius: 0 8px 8px 0;
+}
+
+html:root.light-mode .topnav .nav-tab.active {
+  border-left-color: transparent;
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.16) 0%, rgba(37, 99, 235, 0.03) 100%);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: #1d4ed8;
+}
+
+/* Collapsed runs carry an episode counter on the poster (.dashboard-run-badge,
+   modules/dashboard-modern.js), so a posters-only card still shows the size of
+   the run. A corner tab flush with the poster's top left, following its rounded corner,
+   in the accent of the full card's .dashboard-run-count. */
+.dashboard-collapsed-run-card > .history-card-poster-wrapper {
+  position: relative;
+}
+
+.dashboard-collapsed-run-card > .history-card-poster-wrapper > .dashboard-run-badge {
+  position: absolute;
+  inset: -1px auto auto -1px;
+  width: auto !important;
+  height: auto !important;
+  z-index: 2;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 35%);
+  border-width: 0 1px 1px 0;
+  border-radius: 10px 0 9px 0;
+  background: #0b0f14;
+  padding: 0.2rem 0.6rem 0.22rem 0.55rem;
+  color: #fff;
+  font-size: var(--fs-badge);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* Discover and Personal Media cards (.shared-media-card, modules/media-card.js)
+   take the dashboard card look: the same surface, hover, square poster corners
+   (the card clips its own), receding labels, and the rating as a small pill.
+   Scoped to .page-shell so the Fix Match dialog's result cards are untouched. */
+html:root:not(.light-mode) .page-shell .shared-media-card {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.82) 0%, rgba(15, 19, 25, 0.82) 100%);
+  box-shadow: none;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+html:root:not(.light-mode) .page-shell .shared-media-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, rgba(38, 46, 57, 0.9) 0%, rgba(18, 23, 30, 0.9) 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root.light-mode .page-shell .shared-media-card {
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.92) 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+html:root.light-mode .page-shell .shared-media-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #ffffff 0%, rgba(248, 250, 252, 0.96) 100%);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+  transform: translateY(-2px);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Library overview and list modes use the same Modern surface language as
+   dashboard and Discover cards, while keeping the existing library layouts. */
+html:root:not(.light-mode) .page-shell :is(.explorer-overview-card, .explorer-list-view) {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+}
+
+html:root:not(.light-mode) .page-shell .explorer-overview-card {
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.94), rgba(15, 19, 25, 0.94));
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+html:root:not(.light-mode) .page-shell .explorer-overview-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #262e39, #12171e);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root.light-mode .page-shell :is(.explorer-overview-card, .explorer-list-view) {
+  border-color: rgba(15, 23, 42, 0.1);
+  border-radius: 10px;
+}
+
+html:root.light-mode .page-shell .explorer-overview-card {
+  background: linear-gradient(180deg, #fff, #f1f5f9);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+html:root.light-mode .page-shell .explorer-overview-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #fff, #f8fafc);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+  transform: translateY(-2px);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root .page-shell .explorer-list-view {
+  overflow: hidden;
+}
+
+html:root .page-shell .explorer-list-header {
+  background: color-mix(in srgb, var(--panel-2) 78%, var(--accent) 7%);
+  border-color: color-mix(in srgb, var(--line) 75%, var(--accent) 25%);
+}
+
+html:root .page-shell .explorer-list-header span,
+html:root .page-shell .overview-card-attrs,
+html:root .page-shell .overview-card-date,
+html:root .page-shell .list-card-col {
+  letter-spacing: 0.025em;
+}
+
+html:root .page-shell .overview-card-meta {
+  padding: 0.9rem;
+  gap: 0.45rem;
+}
+
+html:root .page-shell .overview-card-header b,
+html:root .page-shell .overview-show-title-btn b,
+html:root .page-shell .list-card-title {
+  font-weight: 700;
+}
+
+html:root .page-shell .explorer-list-card {
+  transition: background 140ms ease;
+}
+
+html:root:not(.light-mode) .page-shell .explorer-list-card:hover {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+html:root.light-mode .page-shell .explorer-list-card:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+html:root .page-shell .explorer-overview-card .source-badge,
+html:root .page-shell .explorer-list-card .source-badge {
+  border-color: color-mix(in srgb, var(--modern-provider, currentColor), transparent 55%);
+  font-weight: 700;
+}
+
+/* Raw provider colours miss 4.5:1 on these surfaces: lighten in dark, darken in light. */
+html:root:not(.light-mode) .page-shell :is(.explorer-overview-card, .explorer-list-card) .source-badge {
+  color: color-mix(in srgb, var(--modern-provider, var(--soft)), #ffffff 35%);
+}
+
+html:root.light-mode .page-shell :is(.explorer-overview-card, .explorer-list-card) .source-badge {
+  color: color-mix(in srgb, var(--modern-provider, var(--soft)), #000000 40%);
+}
+
+html:root .page-shell .overview-thumb-poster,
+html:root .page-shell .list-thumb-poster {
+  border-radius: 0;
+}
+
+/* Discover and Personal Media posters sit flush with the card's edge (left on
+   desktop, top on phones), so the card's own corners round them. */
+html:root .page-shell .shared-media-card:is(.shared-media-card--discover, .shared-media-card--personal) .shared-media-card-poster-wrap,
+html:root .page-shell .shared-media-card:is(.shared-media-card--discover, .shared-media-card--personal) .shared-media-card-poster {
+  border-radius: 0;
+}
+
+html:root:not(.light-mode) .page-shell .shared-media-card :is(.shared-media-card-type, .shared-media-card-release-label) {
+  color: rgba(148, 163, 184, 0.72);
+}
+
+html:root.light-mode .page-shell .shared-media-card :is(.shared-media-card-type, .shared-media-card-release-label) {
+  color: rgba(71, 85, 105, 0.8);
+}
+
+html:root .page-shell .shared-media-card :is(.shared-media-card-type, .shared-media-card-release-label) {
+  font-size: var(--fs-card-label);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+html:root .page-shell .shared-media-card .shared-media-card-release-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* History, Discover, and Personal Media cards take the dashboard's backdrop
+   (modules/card-art.js) under the same heavy shade, which reads whether the
+   poster sits beside the text or above it on phones. */
+html:root #history-view .history-list .history-page-card[data-art],
+html:root .page-shell .shared-media-card[data-art] {
+  position: relative;
+  isolation: isolate;
+}
+
+html:root #history-view .history-list .history-page-card[data-art]::before,
+html:root #history-view .history-list .history-page-card[data-art]::after,
+html:root .page-shell .shared-media-card[data-art]::before,
+html:root .page-shell .shared-media-card[data-art]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+html:root #history-view .history-list .history-page-card[data-art]::before,
+html:root .page-shell .shared-media-card[data-art]::before {
+  background: var(--modern-art, none) center 30% / cover no-repeat;
+}
+
+html:root #history-view .history-list .history-page-card[data-art]::after,
+html:root .page-shell .shared-media-card[data-art]::after {
+  opacity: var(--modern-art-shade, 0);
+  background: linear-gradient(90deg, rgba(12, 16, 22, 0.94) 0%, rgba(12, 16, 22, 0.84) 55%, rgba(12, 16, 22, 0.66) 100%);
+}
+
+html:root.light-mode #history-view .history-list .history-page-card[data-art]::after,
+html:root.light-mode .page-shell .shared-media-card[data-art]::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.86) 55%, rgba(255, 255, 255, 0.7) 100%);
+}
+
+html:root .page-shell .shared-media-card .shared-media-card-rating {
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 60%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent), transparent 86%);
+  padding: 0.05rem 0.45rem;
+  font-size: var(--fs-badge);
+  line-height: 1.4;
+}
+
+/* Movies and TV library cards share the dashboard history card appearance.
+   The surface rules name [data-view-panel="explorer"] and .history-page-card to
+   outrank the cards-mode layout rule above (radius, border and background). */
+html:root .page-shell[data-active-view="explorer"] [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .history-page-card.explorer-history-card {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.82) 0%, rgba(15, 19, 25, 0.82) 100%);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+html:root .page-shell[data-active-view="explorer"] [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .history-page-card.explorer-history-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, rgba(38, 46, 57, 0.9) 0%, rgba(18, 23, 30, 0.9) 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card::before,
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card::before {
+  background: var(--modern-art, none) center 30% / cover no-repeat;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card::after {
+  opacity: var(--modern-art-shade, 0);
+  background: linear-gradient(90deg, rgba(12, 16, 22, 0.94) 0%, rgba(12, 16, 22, 0.84) 55%, rgba(12, 16, 22, 0.66) 100%);
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card > .history-card-poster-wrapper,
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card > .history-card-poster-wrapper .history-card-poster-link {
+  border-radius: 0;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card:hover .history-card-poster-wrapper {
+  transform: none;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .meta-label {
+  color: rgba(148, 163, 184, 0.72);
+  font-size: var(--fs-card-label);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .history-card-meta-row .meta-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .history-card-episode {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html:root .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .history-card-meta-row .meta-value.history-card-watch-count {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  padding: 0.08rem 0.5rem;
+  color: #7dd3fc;
+  font-size: var(--fs-card-watch-count);
+  font-weight: 700;
+}
+
+html:root.light-mode .page-shell[data-active-view="explorer"] [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .history-page-card.explorer-history-card {
+  border-color: rgba(15, 23, 42, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.92) 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html:root.light-mode .page-shell[data-active-view="explorer"] [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .history-page-card.explorer-history-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #ffffff 0%, rgba(248, 250, 252, 0.96) 100%);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+}
+
+html:root.light-mode .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.86) 55%, rgba(255, 255, 255, 0.7) 100%);
+}
+
+html:root.light-mode .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .meta-label {
+  color: rgba(71, 85, 105, 0.8);
+}
+
+html:root.light-mode .page-shell[data-active-view="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .history-card-meta-row .meta-value.history-card-watch-count {
+  border-color: rgba(2, 132, 199, 0.3);
+  background: rgba(14, 165, 233, 0.1);
+  color: #0369a1;
+}
+
+/* History grid and list modes. Poster mode (.page-card-mode-compact) is left
+   alone until its design call is made, except for a poster opened into its
+   tile or row (.page-card-open, modules/page-card-open.js). */
+html:root .page-shell [data-view-panel="history"] :where(.history-grid-card):is(:not(.page-card-mode-compact *), .page-card-open) .history-grid-poster {
+  border-radius: 10px;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html:root:not(.light-mode) .page-shell [data-view-panel="history"] :where(.history-grid-card):is(:not(.page-card-mode-compact *), .page-card-open) .history-grid-poster {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+html:root.light-mode .page-shell [data-view-panel="history"] :where(.history-grid-card):is(:not(.page-card-mode-compact *), .page-card-open) .history-grid-poster {
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html:root .page-shell [data-view-panel="history"] .history-grid-card:is(:not(.page-card-mode-compact *), .page-card-open):hover .history-grid-poster {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root:not(.light-mode) .page-shell [data-view-panel="history"] .history-grid-card:is(:not(.page-card-mode-compact *), .page-card-open):hover .history-grid-poster {
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+}
+
+html:root.light-mode .page-shell [data-view-panel="history"] .history-grid-card:is(:not(.page-card-mode-compact *), .page-card-open):hover .history-grid-poster {
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+}
+
+html:root .page-shell [data-view-panel="history"] :where(.history-grid-card, .history-list-row):is(:not(.page-card-mode-compact *), .page-card-open) :is(.history-grid-copy b, .history-list-title) {
+  font-weight: 700;
+}
+
+/* The episode title line, as on the cards; movies keep the muted "Movie". */
+html:root .page-shell [data-view-panel="history"] .history-grid-card[data-prefetch-type="tv"]:is(:not(.page-card-mode-compact *), .page-card-open) .history-grid-copy span:not(.rewatch-badge) {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html:root .page-shell [data-view-panel="history"]:not(.page-card-mode-compact) .history-table-view {
+  border-radius: 10px;
+}
+
+html:root:not(.light-mode) .page-shell [data-view-panel="history"]:not(.page-card-mode-compact) .history-table-view {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html:root.light-mode .page-shell [data-view-panel="history"]:not(.page-card-mode-compact) .history-table-view {
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html:root .page-shell [data-view-panel="history"]:not(.page-card-mode-compact) .history-list-header {
+  background: color-mix(in srgb, var(--panel-2) 78%, var(--accent) 7%);
+  border-color: color-mix(in srgb, var(--line) 75%, var(--accent) 25%);
+}
+
+html:root .page-shell [data-view-panel="history"]:not(.page-card-mode-compact) .history-list-header span {
+  letter-spacing: 0.025em;
+}
+
+/* The accent tint drops --muted to about 4.2:1 on the light header. */
+html:root.light-mode .page-shell [data-view-panel="history"]:not(.page-card-mode-compact) .history-list-header span,
+html:root.light-mode .page-shell .explorer-list-header span {
+  color: #475569;
+}
+
+html:root:not(.light-mode) .page-shell [data-view-panel="history"] .history-list-row:is(:not(.page-card-mode-compact *), .page-card-open):hover {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+html:root.light-mode .page-shell [data-view-panel="history"] .history-list-row:is(:not(.page-card-mode-compact *), .page-card-open):hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+/* Provider badges as on the library list (step 3): tinted border, and the
+   colour lightened (dark) or darkened (light) to reach 4.5:1. */
+html:root .page-shell [data-view-panel="history"] .history-list-row:is(:not(.page-card-mode-compact *), .page-card-open) .source-badge {
+  border-color: color-mix(in srgb, var(--modern-provider, currentColor), transparent 55%);
+  font-weight: 700;
+}
+
+html:root:not(.light-mode) .page-shell [data-view-panel="history"] .history-list-row:is(:not(.page-card-mode-compact *), .page-card-open) .source-badge {
+  color: color-mix(in srgb, var(--modern-provider, var(--soft)), #ffffff 35%);
+}
+
+html:root.light-mode .page-shell [data-view-panel="history"] .history-list-row:is(:not(.page-card-mode-compact *), .page-card-open) .source-badge {
+  color: color-mix(in srgb, var(--modern-provider, var(--soft)), #000000 40%);
+}
+
+/* Media detail: corners, surfaces, labels and hover. The highlighted episode keeps its
+   !important yellow treatment from the rules above. */
+/* Shows wrap the poster in a frame; movies place the image directly. */
+html:root .media-detail-page .immersive-poster-frame,
+html:root .media-detail-page .immersive-poster-img,
+html:root .media-detail-page .season-poster-img {
+  border-radius: 10px;
+}
+
+html:root .media-detail-page .season-poster-img {
+  transition: transform 150ms ease, border-color 150ms ease, outline-color 160ms ease;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+html:root .media-detail-page .season-poster-card:hover .season-poster-img {
+  outline-color: var(--accent);
+}
+
+/* Fact labels recede like the card labels; their colours stay as the base
+   rules set them, since they sit over the backdrop. */
+html:root .media-detail-page :is(.media-fact > span, .media-fact-table-label) {
+  font-size: var(--fs-fact-label);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+html:root .media-detail-page .season-accordion {
+  border-radius: 10px;
+  transition: border-color 160ms ease;
+}
+
+html:root:not(.light-mode) .media-detail-page .season-accordion {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.55) 0%, rgba(15, 19, 25, 0.55) 100%);
+}
+
+html:root.light-mode .media-detail-page .season-accordion {
+  border-color: rgba(15, 23, 42, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(241, 245, 249, 0.55) 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html:root .media-detail-page .season-accordion.is-open {
+  border-color: color-mix(in srgb, var(--accent), transparent 55%);
+}
+
+html:root .seasons-section.season-accordions {
+  --season-open-line: color-mix(in srgb, var(--accent), transparent 55%);
+  --season-card-radius: 10px;
+  --season-open-fill: rgba(15, 19, 25, 0.55);
+}
+
+html:root.light-mode .seasons-section.season-accordions {
+  --season-open-fill: rgba(241, 245, 249, 0.55);
+}
+
+html:root .media-detail-page .season-accordion.is-open .season-accordion-trigger:hover {
+  background: transparent;
+}
+
+/* The gradient runs over the open card's height (--season-card-h, set beside the
+   card on desktop; minus the card's two border lines), then holds its end colour,
+   so the episode box matches the card row for row across the join. */
+html:root:not(.light-mode) .media-detail-page .season-accordion-detail {
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.55) 0, rgba(15, 19, 25, 0.55) calc(var(--season-card-h, 100%) - 2px), rgba(15, 19, 25, 0.55) 100%);
+}
+
+html:root.light-mode .media-detail-page .season-accordion-detail {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0, rgba(241, 245, 249, 0.55) calc(var(--season-card-h, 100%) - 2px), rgba(241, 245, 249, 0.55) 100%);
+}
+
+html:root .media-detail-page .season-accordion.is-open .season-accordion-trigger {
+  border-bottom-color: color-mix(in srgb, var(--line), var(--accent) 20%);
+}
+
+html:root .media-detail-page .season-accordion.is-open .season-accordion-chevron {
+  color: var(--accent);
+}
+
+html:root:not(.light-mode) .media-detail-page .season-accordion-trigger:hover {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+html:root.light-mode .media-detail-page .season-accordion-trigger:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+/* Episode tiles take the dashboard card surface. The tile clips its corners
+   around the flush, square thumbnail. */
+html:root .media-detail-page .season-accordion-panel .immersive-episode-row {
+  border-radius: 10px;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+html:root:not(.light-mode) .media-detail-page .season-accordion-panel .immersive-episode-row {
+  border-color: rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.82) 0%, rgba(15, 19, 25, 0.82) 100%);
+}
+
+html:root.light-mode .media-detail-page .season-accordion-panel .immersive-episode-row {
+  border-color: rgba(15, 23, 42, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.92) 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html:root .media-detail-page .season-accordion-panel .immersive-episode-row:hover {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root:not(.light-mode) .media-detail-page .season-accordion-panel .immersive-episode-row:hover {
+  background: linear-gradient(180deg, rgba(38, 46, 57, 0.9) 0%, rgba(18, 23, 30, 0.9) 100%);
+}
+
+html:root.light-mode .media-detail-page .season-accordion-panel .immersive-episode-row:hover {
+  background: linear-gradient(180deg, #ffffff 0%, rgba(248, 250, 252, 0.96) 100%);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+}
+
+html:root .media-detail-page .season-accordion-panel .immersive-episode-row .episode-thumb-syncing {
+  border-radius: 0;
+}
+
+html:root .media-detail-page .action-pill {
+  border-radius: 8px;
+}
+
+/* Settings, a light pass: corners, surfaces and field labels only. The
+   settings rules above use !important throughout, so these must too. */
+html:root .settings-pane :is(.settings-row-main, .settings-row-help) > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) {
+  border-radius: 10px !important;
+}
+
+html:root:not(.light-mode) .settings-pane :is(.settings-row-main, .settings-row-help) > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html:root.light-mode .settings-pane :is(.settings-row-main, .settings-row-help) > :is(.settings-card, .sync-panel, .logs-panel, .backup-settings-panel) {
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* The accordions and history cards inside a section. */
+html:root .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .sync-task-guide > div, .user-card) {
+  border-radius: 10px !important;
+  transition: border-color 160ms ease, background 160ms ease, outline-color 160ms ease;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+html:root:not(.light-mode) .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .sync-task-guide > div, .user-card) {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+html:root.light-mode .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .sync-task-guide > div, .user-card) {
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+html:root .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .user-card):is(:hover, :focus-within) {
+  border-width: 1px !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  outline-color: transparent;
+}
+
+html:root .settings-pane .settings-row-main details:is(.sync-tool-details, .sync-match-report, .issue-category, .user-card-details)[open] > summary .accordion-chevron {
+  color: var(--accent);
+}
+
+/* Field labels recede like the card labels. Inputs and selects keep their own
+   case and spacing (the browser resets both on form controls). The passphrase
+   labels carry a sentence-case hint, so they are left as they are. */
+html:root .settings-pane .field-label:not(.checkbox-label):not(.backup-enable-row):not(.backup-passphrase-label) {
+  font-size: var(--fs-field-label);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+html:root:not(.light-mode) .settings-pane .field-label:not(.checkbox-label):not(.backup-enable-row):not(.backup-passphrase-label) {
+  color: #94a3b8;
+}
+
+html:root.light-mode .settings-pane .field-label:not(.checkbox-label):not(.backup-enable-row):not(.backup-passphrase-label) {
+  color: #64748b;
+}
+
+/* Match the queue card hover treatment to the Recently watched cards. */
+html:root #timeline-view #upNextDashboardSection .dashboard-history-page-card,
+html:root #timeline-view #upNextPanel .dashboard-history-page-card,
+html:root #timeline-view #nowPlayingGrid .dashboard-history-page-card,
+html:root #timeline-view #nowPlayingGrid .live-now-card {
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+/* Resting queue cards have no edge in either mode: over the dashboard
+   artwork any border or shadow reads as a bright outline. Only hover and
+   keyboard focus draw an edge. The artwork layers stop at the padding box,
+   so the card's own panel colour is clipped there too; otherwise it shows
+   through the transparent border as a light ring. */
+html:root #timeline-view #upNextDashboardSection .dashboard-history-page-card,
+html:root #timeline-view #upNextPanel .dashboard-history-page-card,
+html:root #timeline-view #nowPlayingGrid .dashboard-history-page-card,
+html:root #timeline-view #nowPlayingGrid .live-now-card {
+  border-color: transparent;
+  box-shadow: none;
+  background-clip: padding-box;
+}
+
+html:root #timeline-view #upNextDashboardSection .dashboard-history-page-card:hover,
+html:root #timeline-view #upNextPanel .dashboard-history-page-card:hover,
+html:root #timeline-view #nowPlayingGrid .dashboard-history-page-card:hover,
+html:root #timeline-view #nowPlayingGrid .live-now-card:hover {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+html:root:not(.light-mode) #timeline-view #upNextDashboardSection .dashboard-history-page-card:hover,
+html:root:not(.light-mode) #timeline-view #upNextPanel .dashboard-history-page-card:hover,
+html:root:not(.light-mode) #timeline-view #nowPlayingGrid .dashboard-history-page-card:hover,
+html:root:not(.light-mode) #timeline-view #nowPlayingGrid .live-now-card:hover {
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+}
+
+html:root.light-mode #timeline-view #upNextDashboardSection .dashboard-history-page-card:hover,
+html:root.light-mode #timeline-view #upNextPanel .dashboard-history-page-card:hover,
+html:root.light-mode #timeline-view #nowPlayingGrid .dashboard-history-page-card:hover,
+html:root.light-mode #timeline-view #nowPlayingGrid .live-now-card:hover {
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.14);
+}
+
+/* The regular Up Next row has a few pixels of inset, like the Recently
+   watched rails, so its cards can lift without clipping. The featured rail
+   touches its scrollport edge, so it keeps the outline and shadow in place. */
+html:root #timeline-view #upNextDashboardSection .dashboard-history-page-card:hover,
+html:root #timeline-view #upNextPanel .dashboard-history-page-card:hover,
+html:root #timeline-view #nowPlayingGrid .dashboard-history-page-card:hover,
+html:root #timeline-view #nowPlayingGrid .live-now-card:hover {
+  transform: translateY(-2px);
+}
+
+/* Both scrolling rails need the same inset as Recently watched so a lifted
+   card and its shadow remain inside the scrollport. */
+html:root #timeline-view #nowPlayingGrid {
+  padding: 0.55rem 0.2rem 0;
+}
+
+@media (max-width: 640px) {
+  /* The phone featured rail sits directly below its compact title band. */
+  html:root #timeline-view #nowPlayingGrid {
+    padding-top: 0.2rem;
+  }
+}
+
+/* The idle-feature wrapper is a single featured card, not a scrolling rail.
+   Let its hover edge reach the padding on #nowPlayingGrid instead of clipping
+   it at a nested overflow boundary. */
+html:root #timeline-view #nowPlayingGrid .modern-idle-feature {
+  overflow: visible;
+}
+
+/* Keep phone history metadata together beside its poster. */
+@media (max-width: 640px) {
+  :is(#timeline-view, [data-view-panel="search"]) :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card > .history-card-details {
+    justify-content: flex-start;
+    gap: 0.45rem;
+  }
+
+  :is(#timeline-view, [data-view-panel="search"]) :is(#tvHistoryRow, #movieHistoryRow, .dashboard-history-row) > .dashboard-history-page-card .history-card-header {
+    margin-bottom: 0;
+  }
+}
+
+/* Center the media-detail title within the phone topbar instead of letting
+   the Back button push it off the viewport center. Keep the title bounded so
+   long names ellipsize before reaching the navigation target. */
+@media (max-width: 980px) {
+  body.media-detail-active .page-topbar-title {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  body.media-detail-active .page-topbar-title > #explorerBackButton {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  body.media-detail-active .page-topbar-title > .page-topbar-copy {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    min-width: 0;
+    max-width: calc(100vw - 160px);
+  }
+
+  body.media-detail-active .page-topbar-copy h1 {
+    min-width: 0;
+  }
+}
+
+/* Keep the compact-tablet detail title from competing with its action row.
+   The full-width title row keeps the same centered alignment as phones, and
+   the action row can scroll when its controls need more room. */
+@media (min-width: 761px) and (max-width: 980px) {
+  body.media-detail-active .page-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  body.media-detail-active .page-topbar-title {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+
+  body.media-detail-active .page-topbar-actions {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  body.media-detail-active .page-topbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* On phones, keep the title and Options trigger on one line. The actions
+   container is promoted into the title by syncMediaActionsMenuState(). */
+@media (max-width: 640px) {
+  body.media-detail-active #pageTopbarActions.media-actions-inline-source {
+    display: none !important;
+  }
+
+  body.media-detail-active .page-topbar-title > #mediaDetailActions {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center !important;
+    justify-self: end !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.media-detail-active #mediaDetailActions > .actions-tools-dropdown {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+
+  body.media-detail-active #mediaDetailActions .actions-tools-trigger {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 2.75rem !important;
+    min-width: 2.75rem !important;
+    max-width: 2.75rem !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    gap: 0 !important;
+    padding: 0.5rem !important;
+    font-size: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  body.media-detail-active #mediaDetailActions .actions-tools-trigger svg {
+    width: 1.3rem !important;
+    height: 1.3rem !important;
+  }
+
+  body.media-detail-active #mediaDetailActions .actions-tools-trigger span {
+    display: none !important;
+  }
+
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel {
+    width: min(15rem, calc(100vw - 1rem)) !important;
+    min-width: min(14rem, calc(100vw - 1rem)) !important;
+    max-width: calc(100vw - 1rem) !important;
+    height: auto !important;
+    max-height: min(68vh, 28rem) !important;
+    max-height: min(68dvh, 28rem) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    white-space: nowrap !important;
+  }
+
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-dropdown[open] > .actions-tools-panel {
+    animation: mobile-actions-options-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel br {
+    display: none !important;
+  }
+
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill,
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn,
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill {
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+  }
+
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .action-pill span,
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .seerr-request-btn span,
+  body.media-detail-active #mediaDetailActions.actions-collapsed .actions-tools-panel .rating-pill span {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+  }
+
+}
+
+/* Next Airing is a show-first list: give each series its own card and surface
+   the metadata labels that the standard list header normally provides. */
+html:root .page-shell .next-air-card-view {
+  gap: 0.7rem;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  padding: 0.55rem 0.3rem;
+}
+
+.page-shell .next-air-card-view > .explorer-list-header {
+  display: none;
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card {
+  grid-template-columns: 10rem minmax(7rem, 1.35fr) repeat(4, minmax(5.5rem, 1fr));
+  grid-template-rows: repeat(2, minmax(7.3rem, 1fr));
+  grid-template-areas:
+    "poster title airing watched season year"
+    "poster progress airing watched season year";
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  min-height: 15.3rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  padding: 0 0.9rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html:root:not(.light-mode) .page-shell .next-air-card-view > .explorer-list-show-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.94), rgba(15, 19, 25, 0.94));
+}
+
+html:root.light-mode .page-shell .next-air-card-view > .explorer-list-show-card {
+  border-color: rgba(15, 23, 42, 0.1);
+  background: linear-gradient(180deg, #fff, #f1f5f9);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html:root:not(.light-mode) .page-shell .next-air-card-view > .explorer-list-show-card:hover {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: linear-gradient(180deg, #262e39, #12171e);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+  transform: translateY(-1px);
+}
+
+html:root.light-mode .page-shell .next-air-card-view > .explorer-list-show-card:hover {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: linear-gradient(180deg, #fff, #f8fafc);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.12);
+  transform: translateY(-1px);
+}
+
+html:root .page-shell .next-air-card-view .list-thumb-poster {
+  grid-area: poster;
+  align-self: stretch;
+  width: calc(100% + 1px);
+  height: calc(100% + 2px);
+  min-width: 0;
+  min-height: 0;
+  margin: -1px 0 -1px -1px;
+  border: 0;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+  object-fit: cover;
+}
+
+.page-shell .next-air-card-view .list-card-title {
+  grid-area: title;
+  align-self: center;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  font-size: 1.2rem;
+}
+
+.page-shell .next-air-card-view [data-list-next-air] {
+  grid-area: airing;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.page-shell .next-air-card-view [data-list-next-air]::before,
+.page-shell .next-air-card-view [data-list-eps]::before,
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(5)::before,
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(6)::before,
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7)::before {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.page-shell .next-air-card-view [data-list-next-air]::before {
+  content: "Next airing";
+}
+
+.page-shell .next-air-card-view [data-list-eps] {
+  grid-area: progress;
+  align-self: start;
+  min-width: 0;
+  padding-right: 0;
+}
+
+.page-shell .next-air-card-view [data-list-eps]::before {
+  content: "Episodes watched";
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(5) {
+  grid-area: season;
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(5)::before {
+  content: "Seasons";
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(6) {
+  grid-area: watched;
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(6)::before {
+  content: "Last watched";
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7) {
+  grid-area: year;
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7)::before {
+  content: "Release year";
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7):empty::before {
+  content: none;
+}
+
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(5),
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(6),
+.page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7) {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: center;
+  gap: 0.2rem;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+  color: var(--text);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.page-shell .next-air-card-view .list-eps-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 24rem;
+}
+
+.page-shell .next-air-card-view .list-eps-bar-track {
+  height: 6px;
+}
+
+.page-shell .next-air-card-view .list-eps-bar-fill {
+  background: var(--accent);
+}
+
+.page-shell .next-air-card-view [data-list-eps],
+.page-shell .next-air-card-view [data-list-eps]::before,
+.page-shell .next-air-card-view .list-eps-label {
+  color: var(--accent);
+}
+
+@media (max-width: 1100px) {
+  .page-shell .next-air-card-view > .explorer-list-show-card {
+    grid-template-columns: 8.5rem minmax(7rem, 1.25fr) repeat(2, minmax(4.8rem, 1fr));
+    grid-template-rows: repeat(2, minmax(6.2rem, 1fr));
+    grid-template-areas:
+      "poster title airing watched"
+      "poster progress season year";
+    min-height: 13rem;
+    gap: 0.35rem 0.7rem;
+  }
+
+  html:root .page-shell .next-air-card-view .list-thumb-poster {
+    width: calc(100% + 1px);
+  }
+}
+
+@media (max-width: 600px) {
+  .page-shell .next-air-card-view > .explorer-list-show-card {
+    grid-template-columns: 5rem minmax(4.1rem, 1fr) repeat(2, minmax(3.5rem, 0.9fr));
+    grid-template-rows: repeat(2, minmax(3.55rem, 1fr));
+    grid-template-areas:
+      "poster title airing watched"
+      "poster progress season year";
+    min-height: 7.8rem;
+    gap: 0.35rem 0.4rem;
+    padding-right: 0.5rem;
+  }
+
+  html:root .page-shell .next-air-card-view .list-thumb-poster {
+    width: calc(100% + 1px);
+  }
+
+  .page-shell .next-air-card-view .list-card-title { font-size: 1rem; }
+
+  .page-shell .next-air-card-view [data-list-next-air] {
+    font-size: 0.82rem;
+  }
+
+  .page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(5),
+  .page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(6),
+  .page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7) {
+    font-size: 0.76rem;
+  }
+
+  .page-shell .next-air-card-view [data-list-next-air]::before,
+  .page-shell .next-air-card-view [data-list-eps]::before,
+  .page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(5)::before,
+  .page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(6)::before,
+  .page-shell .next-air-card-view > .explorer-list-show-card > :nth-child(7)::before {
+    font-size: 0.62rem;
+  }
+}
+
+/* Topbar controls sit on the menu surface, so their boxed fields use the
+   alternate brand surface. Keep focus to a single clear border without the
+   extra glow that made the navbar search look doubled. */
+html:root .page-shell .page-topbar-actions :is(input.field, select.field, textarea.field) {
+  background: var(--brand-main);
+}
+
+html:root .page-shell .page-topbar-actions :is(input.field, select.field, textarea.field):focus {
+  border-color: var(--accent);
+  background: var(--brand-main);
+  box-shadow: none;
+  outline: none;
+}
+
+html:root .page-shell .page-topbar-actions .explorer-view-toggle {
+  background: var(--brand-main);
+}
+
+html:root .page-shell .page-topbar-actions .explorer-view-btn.active {
+  background: var(--brand-menu);
+}
+
+/* Page-level controls collapse into one Options menu beside the title on
+   narrow screens. The panel uses the same menu surface as the sidebar and
+   media-detail Options menu while keeping every page control available. */
+@media (max-width: 760px) {
+  body.page-controls-options-active #pageTopbarActions {
+    display: none !important;
+  }
+
+  body.page-controls-options-active .page-topbar-title {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+    overflow: visible !important;
+  }
+
+  body.page-controls-options-active .page-topbar-title > .page-topbar-copy {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  body.page-controls-options-active .page-topbar-copy h1 {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsMenu:not(.hidden) {
+    position: relative !important;
+    display: block !important;
+    flex: 0 0 2.75rem !important;
+    width: 2.75rem !important;
+    min-width: 2.75rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+
+  body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger {
+    display: inline-flex !important;
+    width: 2.75rem !important;
+    min-width: 2.75rem !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 6px !important;
+    background: var(--bg-hover) !important;
+    color: var(--text) !important;
+    cursor: pointer !important;
+    list-style: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger::-webkit-details-marker,
+  body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger::after {
+    display: none !important;
+    content: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger svg {
+    display: block !important;
+    width: 1.3rem !important;
+    height: 1.3rem !important;
+    flex: 0 0 auto !important;
+  }
+
+  body.page-controls-options-active #topbarControlsMenu > .topbar-controls-trigger:hover,
+  body.page-controls-options-active #topbarControlsMenu[open] > .topbar-controls-trigger {
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel {
+    position: absolute !important;
+    top: calc(100% + 0.4rem) !important;
+    right: 0 !important;
+    z-index: 120 !important;
+    display: none !important;
+    width: min(22rem, calc(100vw - 1.5rem)) !important;
+    min-width: min(17rem, calc(100vw - 1.5rem)) !important;
+    max-width: calc(100vw - 1.5rem) !important;
+    max-height: min(68vh, 28rem) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    margin: 0 !important;
+    padding: 0.5rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: var(--radius) !important;
+    background: var(--brand-menu) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4) !important;
+  }
+
+  body.page-controls-options-active #topbarControlsMenu[open] > #topbarControlsPanel {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.55rem !important;
+    animation: page-options-menu-enter 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel > :not(.hidden) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel > #explorerTopbarControls:not(.hidden),
+  body.page-controls-options-active #topbarControlsPanel > #historyTopbarControls:not(.hidden),
+  body.page-controls-options-active #topbarControlsPanel > #statsTopbarControls:not(.hidden),
+  body.page-controls-options-active #topbarControlsPanel > #upcomingTopbarControls:not(.hidden),
+  body.page-controls-options-active #topbarControlsPanel > #discoverTopbarControls:not(.hidden),
+  body.page-controls-options-active #topbarControlsPanel > #searchTopbarControls:not(.hidden),
+  body.page-controls-options-active #topbarControlsPanel > #personalMediaTopbarControls:not(.hidden) {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 0.55rem !important;
+    overflow: visible !important;
+  }
+
+  /* Keep the library options panel compact instead of turning every control
+     into a full-width form row. The two view controls share the first row,
+     search and sort stay easy to reach, and show-only filters respect the
+     visibility set by explorer.js. */
+  body.page-controls-options-active #topbarControlsPanel:has(> #explorerTopbarControls:not(.hidden)) {
+    width: min(19rem, calc(100vw - 1.5rem)) !important;
+    min-width: min(16rem, calc(100vw - 1.5rem)) !important;
+    max-height: min(62vh, 24rem) !important;
+    padding: 0.45rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel > #explorerTopbarControls:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 0.45rem 0.55rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .page-action-primary {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    display: flex !important;
+    width: auto !important;
+    min-width: 0 !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .page-card-mode-toggle {
+    width: 2.45rem !important;
+    min-width: 2.45rem !important;
+    height: 2.45rem !important;
+    min-height: 2.45rem !important;
+    padding: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .page-card-mode-toggle svg {
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .mobile-controls-row {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-search-box {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .compact-field:not(.explorer-search-box):not(.explorer-hide-toggle) {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-search-box,
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .compact-field:not(.explorer-search-box):not(.explorer-hide-toggle) {
+    display: grid !important;
+    grid-template-columns: 3.25rem minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 0.45rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .compact-field:not(.explorer-search-box):not(.explorer-hide-toggle) > span,
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-search-box > span {
+    display: block !important;
+    overflow: hidden !important;
+    font-size: 0.68rem !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls :is(.explorer-search-box input, select) {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.4rem !important;
+    padding: 0.4rem 0.5rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-view-toggle {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    display: flex !important;
+    width: max-content !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex-wrap: nowrap !important;
+    justify-self: end !important;
+    gap: 0.15rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .explorer-view-btn {
+    width: 2.1rem !important;
+    min-width: 2.1rem !important;
+    height: 2.1rem !important;
+    min-height: 2.1rem !important;
+    flex: 0 0 auto !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .explorer-view-btn svg {
+    width: 1.1rem !important;
+    height: 1.1rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerHideWatchedLabel,
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerHideEndedLabel,
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerDroppedOnlyLabel {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.25rem !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.3rem !important;
+    margin: 0 !important;
+    padding: 0.25rem 0.35rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 5px !important;
+    background: var(--brand-main) !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerHideWatchedLabel {
+    grid-column: 1 !important;
+    grid-row: 4 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerHideEndedLabel {
+    grid-column: 2 !important;
+    grid-row: 4 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerDroppedOnlyLabel {
+    grid-column: 1 !important;
+    grid-row: 5 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > :is(#explorerHideWatchedLabel, #explorerHideEndedLabel, #explorerDroppedOnlyLabel)[style*="display: none"] {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-hide-toggle > span {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    font-size: 0.64rem !important;
+    line-height: 1.15 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .explorer-hide-checkbox {
+    width: 1rem !important;
+    min-width: 1rem !important;
+    height: 1rem !important;
+    min-height: 1rem !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .page-action-primary,
+  body.page-controls-options-active #topbarControlsPanel .personal-media-toolbar-actions {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.45rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .mobile-controls-row {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .compact-field {
+    display: grid !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    justify-items: stretch !important;
+    gap: 0.3rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .compact-field > span {
+    display: block !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(input.field, select.field, textarea.field) {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.75rem !important;
+    box-sizing: border-box !important;
+    background: var(--brand-main) !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .explorer-view-toggle {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+    gap: 0.3rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel .explorer-view-btn {
+    min-width: 2.75rem !important;
+    min-height: 2.75rem !important;
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(button, .action-pill, .button-primary, .button-ghost) {
+    min-height: 2.75rem !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+}
+
+@keyframes page-options-menu-enter {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.page-controls-options-active #topbarControlsMenu[open] > #topbarControlsPanel {
+    animation-duration: 1ms !important;
+  }
+}
+
+/* On phones, library cards follow Discover's poster-above-details layout;
+   desktop keeps its horizontal poster-and-details cards. */
+@media (max-width: 760px) {
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    justify-content: stretch !important;
+    justify-items: stretch !important;
+    align-items: stretch !important;
+    padding-block-start: var(--space-3) !important;
+    gap: 0.75rem !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+    border: 1px solid var(--line) !important;
+    border-radius: var(--radius) !important;
+    background: var(--panel-2) !important;
+    scroll-margin-top: calc(var(--right-topbar-height) + var(--space-3)) !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) > .history-card-poster-wrapper {
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    flex: 0 0 auto !important;
+    aspect-ratio: 2 / 3 !important;
+    align-self: stretch !important;
+    border-radius: var(--poster-radius) var(--poster-radius) 0 0 !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) .history-page-poster {
+    width: 100% !important;
+    height: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) > .history-card-details {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    gap: 0.45rem !important;
+    overflow: visible !important;
+    padding: 0.65rem !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) .history-card-summary {
+    display: -webkit-box !important;
+    margin: 0.2rem 0 0 !important;
+    overflow: hidden !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 3 !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) :is(.history-card-meta, .history-card-footer) {
+    display: flex !important;
+    min-width: 0 !important;
+    flex-wrap: wrap !important;
+    gap: 0.25rem 0.45rem !important;
+    overflow: hidden !important;
+    font-size: 0.68rem !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card:not(.page-card-open) .history-card-title {
+    display: -webkit-box !important;
+    overflow: hidden !important;
+    font-size: 0.95rem !important;
+    line-height: 1.2 !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 2 !important;
+  }
+
+  /* Folded library posters open across the row on phones, with the details
+     beside the poster and clear of the sticky title. */
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"].page-card-mode-compact :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) {
+    padding-block-start: var(--space-3) !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"].page-card-mode-compact :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card.page-card-open {
+    grid-column: 1 / -1 !important;
+    justify-self: stretch !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+    aspect-ratio: auto !important;
+    scroll-margin-top: calc(var(--right-topbar-height) + var(--space-3)) !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"].page-card-mode-compact :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card.page-card-open > .history-card-poster-wrapper {
+    width: var(--page-card-open-poster-width, 10rem) !important;
+    height: var(--page-card-open-poster-height, 15rem) !important;
+    max-height: none !important;
+    flex: 0 0 var(--page-card-open-poster-width, 10rem) !important;
+    align-self: flex-start !important;
+    aspect-ratio: 2 / 3 !important;
+    border-radius: var(--poster-radius) 0 0 var(--poster-radius) !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"].page-card-mode-compact :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card.page-card-open .history-page-poster {
+    width: 100% !important;
+    height: 100% !important;
+    aspect-ratio: 2 / 3 !important;
+    object-fit: cover !important;
+  }
+
+  .page-shell[data-active-view="explorer"] [data-view-panel="explorer"].page-card-mode-compact :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view) > .explorer-history-card.page-card-open > .history-card-details {
+    display: flex !important;
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 0.45rem !important;
+    overflow: hidden !important;
+    padding: 0.65rem !important;
+  }
+}
+
+.page-card-mode-label {
+  display: none;
+}
+
+.mobile-card-mode-options {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="explorer"] #explorerTopbarControls > .explorer-view-toggle {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .page-action-primary {
+    grid-column: 1 / -1 !important;
+    grid-row: 4 !important;
+    width: 100% !important;
+    align-items: stretch !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .page-action-primary:has(.page-card-mode-toggle.hidden) {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .page-card-mode-toggle {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 2.4rem !important;
+    justify-content: flex-start !important;
+    gap: 0.55rem !important;
+    padding: 0.4rem 0.55rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .page-card-mode-toggle svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    flex: 0 0 auto !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .page-card-mode-label {
+    display: inline !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerHideWatchedLabel {
+    grid-column: 1 / -1 !important;
+    grid-row: 5 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerHideEndedLabel {
+    grid-column: 1 / -1 !important;
+    grid-row: 6 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > #explorerDroppedOnlyLabel {
+    grid-column: 1 / -1 !important;
+    grid-row: 7 !important;
+  }
+
+  /* The filter toggles use the Card view / Poster view text size. */
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-hide-toggle > span {
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .explorer-view-toggle,
+  .page-shell[data-active-view="explorer"] #explorerTopbarControls > .explorer-view-toggle {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .page-card-mode-toggle {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls > .page-action-primary {
+    flex-direction: column !important;
+    gap: 0.35rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .mobile-card-mode-options:not(.hidden) {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    gap: 0.4rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .mobile-card-mode-option {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.45rem !important;
+    align-items: center !important;
+    gap: 0.6rem !important;
+    box-sizing: border-box !important;
+    padding: 0.45rem 0.55rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 6px !important;
+    background: var(--brand-main) !important;
+    color: var(--text) !important;
+    cursor: pointer !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .mobile-card-mode-option > svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    flex: 0 0 auto !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .mobile-card-mode-option > span {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #explorerTopbarControls .mobile-card-mode-option > input[type="radio"] {
+    width: 1rem !important;
+    min-width: 1rem !important;
+    height: 1rem !important;
+    min-height: 1rem !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    accent-color: var(--accent) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  body.page-controls-options-active #topbarControlsPanel:has(> #discoverTopbarControls:not(.hidden)) {
+    width: min(19rem, calc(100vw - 1.5rem)) !important;
+    min-width: min(16rem, calc(100vw - 1.5rem)) !important;
+    max-height: min(62vh, 24rem) !important;
+    padding: 0.45rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel > #discoverTopbarControls:not(.hidden) {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.45rem !important;
+    overflow: visible !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls > .page-action-primary {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.45rem !important;
+    margin: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .page-card-mode-toggle {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .mobile-card-mode-options:not(.hidden) {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    gap: 0.4rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .mobile-card-mode-option {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.45rem !important;
+    align-items: center !important;
+    gap: 0.6rem !important;
+    box-sizing: border-box !important;
+    padding: 0.45rem 0.55rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 6px !important;
+    background: var(--brand-main) !important;
+    color: var(--text) !important;
+    cursor: pointer !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .mobile-card-mode-option > svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    flex: 0 0 auto !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .mobile-card-mode-option > span {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .mobile-card-mode-option > input[type="radio"] {
+    width: 1rem !important;
+    min-width: 1rem !important;
+    height: 1rem !important;
+    min-height: 1rem !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    accent-color: var(--accent) !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .discover-filter-field {
+    display: grid !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    grid-template-columns: 3.25rem minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 0.45rem !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .discover-filter-field > span {
+    display: block !important;
+    overflow: hidden !important;
+    font-size: 0.68rem !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .discover-filter-field select {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.4rem !important;
+    padding: 0.4rem 0.5rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel #discoverTopbarControls .discover-refresh-action {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.4rem !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.45rem !important;
+    padding: 0.4rem 0.55rem !important;
+  }
+}
+
+@media (max-width: 760px) {
+  body.page-controls-options-active #topbarControlsPanel:has(> #historyTopbarControls:not(.hidden)),
+  body.page-controls-options-active #topbarControlsPanel:has(> #personalMediaTopbarControls:not(.hidden)) {
+    width: min(19rem, calc(100vw - 1.5rem)) !important;
+    min-width: min(16rem, calc(100vw - 1.5rem)) !important;
+    max-height: min(62vh, 24rem) !important;
+    padding: 0.45rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(#historyTopbarControls, #personalMediaTopbarControls) .page-card-mode-toggle {
+    display: none !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(#historyTopbarControls, #personalMediaTopbarControls) .mobile-card-mode-options:not(.hidden) {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    flex-direction: column !important;
+    gap: 0.4rem !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(#historyTopbarControls, #personalMediaTopbarControls) .mobile-card-mode-option {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.45rem !important;
+    align-items: center !important;
+    gap: 0.6rem !important;
+    box-sizing: border-box !important;
+    padding: 0.45rem 0.55rem !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 6px !important;
+    background: var(--brand-main) !important;
+    color: var(--text) !important;
+    cursor: pointer !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(#historyTopbarControls, #personalMediaTopbarControls) .mobile-card-mode-option > svg {
+    width: 1.2rem !important;
+    height: 1.2rem !important;
+    flex: 0 0 auto !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(#historyTopbarControls, #personalMediaTopbarControls) .mobile-card-mode-option > span {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  body.page-controls-options-active #topbarControlsPanel :is(#historyTopbarControls, #personalMediaTopbarControls) .mobile-card-mode-option > input[type="radio"] {
+    width: 1rem !important;
+    min-width: 1rem !important;
+    height: 1rem !important;
+    min-height: 1rem !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    accent-color: var(--accent) !important;
+  }
+}

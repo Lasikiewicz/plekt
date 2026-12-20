@@ -9,7 +9,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | Path or pattern | Handler | File |
 | --- | --- | --- |
 | `/^tracker-auth\/[a-z0-9_-]+\/(?:start\|[a-f\d-]+\/status)$/i` | `handleTrackerAuth` | `routes/trackerAuth.js` |
-| `active-sessions` | `handleActiveSessions` | `routes/sync.js` |
+| `active-sessions` | `handleActiveSessions` | `routes/sessionSync.js` |
 | `add-watch-date` | `handleAddWatchDate` | `routes/media.js` |
 | `admin-backfill-status` | `handleBackfillStatus` | `routes/maintenance.js` |
 | `admin-backfill-trakt` | `handleBackfillTrakt` | `routes/maintenance.js` |
@@ -32,8 +32,8 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `clear-cache` | `handleClearCache` | `routes/maintenance.js` |
 | `clear-missing-telemetry` | `handleClearMissingTelemetry` | `routes/media.js` |
 | `config` | `handleConfig` | `routes/admin.js` |
-| `cron-sync/status` | `handleCronSyncStatus` | `routes/sync.js` |
-| `cron-sync` | `handleCronSync` | `routes/sync.js` |
+| `cron-sync/status` | `handleCronSyncStatus` | `routes/sessionSync.js` |
+| `cron-sync` | `handleCronSync` | `routes/sessionSync.js` |
 | `dashboard/import-summary`, `dashboard/import-summary/dismiss` | `handleImportSummary` | `routes/importSummary.js` |
 | `debug-plex-match` | `handleDebugPlexMatch` | `routes/maintenance.js` |
 | `delete-history-record` | `handleDeleteHistoryRecord` | `routes/media.js` |
@@ -52,13 +52,13 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `episode-title-backfill` | `handleEpisodeTitleBackfill` | `routes/maintenance.js` |
 | `fanart-images` | `handleFanartImages` | `routes/metadata.js` |
 | `fix-match-search` | `handleFixMatchSearch` | `routes/metadata.js` |
-| `force-sync/library/cancel`, `force-sync/media/cancel` | `handleForceSyncCancellation` | `routes/sync.js` |
-| `force-sync/library/status` | `handleLibraryForceSyncStatus` | `routes/sync.js` |
-| `force-sync/library` | `handleLibraryForceSync` | `routes/sync.js` |
-| `force-sync/media/status` | `handleMediaForceSyncStatus` | `routes/sync.js` |
-| `force-sync/media` | `handleMediaForceSync` | `routes/sync.js` |
-| `force-sync/plan`, `startsWith("force-sync/plan/")` | `handleForceSyncPlan` | `routes/sync.js` |
-| `force-sync` | `handleForceSync` | `routes/sync.js` |
+| `force-sync/library/cancel`, `force-sync/media/cancel` | `handleForceSyncCancellation` | `routes/forceSync.js` |
+| `force-sync/library/status` | `handleLibraryForceSyncStatus` | `routes/forceSync.js` |
+| `force-sync/library` | `handleLibraryForceSync` | `routes/forceSync.js` |
+| `force-sync/media/status` | `handleMediaForceSyncStatus` | `routes/forceSync.js` |
+| `force-sync/media` | `handleMediaForceSync` | `routes/forceSync.js` |
+| `force-sync/plan`, `startsWith("force-sync/plan/")` | `handleForceSyncPlan` | `routes/forceSync.js` |
+| `force-sync` | `handleForceSync` | `routes/forceSync.js` |
 | `full-sync-watchstates` | `handleFullSyncWatchstates` | `routes/media.js` |
 | `health/sync` | `handleSyncHealth` | `routes/maintenance.js` |
 | `history-audit` | `handleHistoryAudit` | `routes/media.js` |
@@ -72,9 +72,9 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `live-updates` | `handleLiveUpdates` | `routes/liveUpdates.js` |
 | `login` | `handleLogin` | `utils/auth.js` |
 | `logout` | `handleLogout` | `utils/auth.js` |
-| `manual-unwatch` | `handleManualUnwatch` | `routes/sync.js` |
+| `manual-unwatch` | `handleManualUnwatch` | `routes/manualWatches.js` |
 | `manual-watch-review`, `startsWith("manual-watch-review/")` | `handleManualWatchReview` | `routes/manualWatchReview.js` |
-| `manual-watch` | `handleManualWatch` | `routes/sync.js` |
+| `manual-watch` | `handleManualWatch` | `routes/manualWatches.js` |
 | `media-app-links` | `handleMediaAppLinks` | `routes/admin.js` |
 | `media-auth/emby/login`, `media-auth/jellyfin/login`, `media-auth/jellyfin/quick-connect/start`, `/^media-auth\/jellyfin\/quick-connect\/[a-f\d-]+\/status$/i` | `handleEmbyLikeAuth` | `routes/mediaAuth.js` |
 | `media-auth/plex/shares`, `media-auth/plex/shares/connect` | `handlePlexShares` | `routes/plexShares.js` |
@@ -92,15 +92,15 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `netflix/import/preview/start` | `handleNetflixImport` | `routes/netflixImport.js` |
 | `netflix/import/preview/status` | `handleNetflixImport` | `routes/netflixImport.js` |
 | `netflix/import` | `handleNetflixImport` | `routes/netflixImport.js` |
-| `now-playing` | `handleNowPlaying` | `routes/sync.js` |
+| `now-playing` | `handleNowPlaying` | `routes/sessionSync.js` |
 | `omdb-rating` | `handleOmdbRating` | `routes/metadata.js` |
 | `personal-media` | `handlePersonalMedia` | `routes/personal.js` |
 | `phantom-watch-audit` | `handlePhantomWatchAudit` | `routes/maintenance.js` |
 | `phantom-watch-repair` | `handlePhantomWatchRepair` | `routes/maintenance.js` |
 | `ping` | `handlePing` | `routes/maintenance.js` |
-| `playback-progress/unwatch` | `handlePlaybackProgressUnwatch` | `routes/sync.js` |
-| `playback-progress/watch` | `handlePlaybackProgressWatch` | `routes/sync.js` |
-| `playback-progress` | `handlePlaybackProgressList` | `routes/sync.js` |
+| `playback-progress/unwatch` | `handlePlaybackProgressUnwatch` | `routes/progressSync.js` |
+| `playback-progress/watch` | `handlePlaybackProgressWatch` | `routes/progressSync.js` |
+| `playback-progress` | `handlePlaybackProgressList` | `routes/progressSync.js` |
 | `playstate-aliases`, `startsWith("playstate-aliases/")` | `handlePlaystateAliases` | `routes/playstateAliases.js` |
 | `plembfin-backups/restore` | `handlePlektRestore` | `routes/plektRestore.js` |
 | `plembfin-backups/upload` | `handlePlektRestoreUpload` | `routes/plektRestore.js` |
@@ -114,7 +114,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `rematch-show` | `handleRematchShow` | `routes/media.js` |
 | `rematch-tv-shows` | `handleRematchTvShows` | `routes/maintenance.js` |
 | `remote-artwork` | `handleRemoteArtwork` | `routes/metadata.js` |
-| `retry-sync` | `handleRetrySync` | `routes/sync.js` |
+| `retry-sync` | `handleRetrySync` | `routes/syncRetries.js` |
 | `rewatch/mark-watched` | `handleRewatchMarkWatched` | `routes/rewatch.js` |
 | `rewatch/retry` | `handleRewatchRetry` | `routes/rewatch.js` |
 | `rewatch/show` | `handleRewatchShow` | `routes/rewatch.js` |
@@ -125,9 +125,9 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `seerr/media-status` | `handleSeerrMediaStatus` | `routes/admin.js` |
 | `seerr/request` | `handleSeerrRequest` | `routes/admin.js` |
 | `seerr/status` | `handleSeerrStatus` | `routes/admin.js` |
-| `server-initial-sync/cancel` | `handleServerInitialSyncCancel` | `routes/sync.js` |
-| `server-initial-sync/status` | `handleServerInitialSyncStatus` | `routes/sync.js` |
-| `server-initial-sync` | `handleServerInitialSync` | `routes/sync.js` |
+| `server-initial-sync/cancel` | `handleServerInitialSyncCancel` | `routes/forceSync.js` |
+| `server-initial-sync/status` | `handleServerInitialSyncStatus` | `routes/forceSync.js` |
+| `server-initial-sync` | `handleServerInitialSync` | `routes/forceSync.js` |
 | `setup/checklist/dismiss` | `handleSetupChecklistDismiss` | `routes/onboarding.js` |
 | `setup/complete` | `handleSetupComplete` | `routes/onboarding.js` |
 | `setup/cta-dismiss` | `handleSetupCtaDismiss` | `routes/onboarding.js` |
@@ -156,23 +156,23 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `startsWith("silo/history/")` | `handleSiloHistory` | `routes/siloHistory.js` |
 | `startsWith("sync-wizard/")` | `handleSyncWizard` | `routes/syncWizard.js` |
 | `startsWith("webhook-test/")` | `handleWebhookTest` | `routes/webhookTest.js` |
-| `stop-force-sync` | `handleStopForceSync` | `routes/sync.js` |
+| `stop-force-sync` | `handleStopForceSync` | `routes/forceSync.js` |
 | `storage/compact-db` | `handleStorageCompactDb` | `routes/storage.js` |
 | `storage/optimize-artwork` | `handleStorageOptimizeArtwork` | `routes/storage.js` |
 | `storage/recompress-backups` | `handleStorageRecompressBackups` | `routes/storage.js` |
 | `storage/status` | `handleStorageStatus` | `routes/storage.js` |
-| `sync-activity/group` | `handleSyncActivityGroup` | `routes/sync.js` |
-| `sync-activity` | `handleSyncActivity` | `routes/sync.js` |
+| `sync-activity/group` | `handleSyncActivityGroup` | `routes/syncActivity.js` |
+| `sync-activity` | `handleSyncActivity` | `routes/syncActivity.js` |
 | `sync-attention` | `handleSyncAttention` | `routes/syncAttention.js` |
-| `sync-history/dismiss` | `handleDismissSyncHistory` | `routes/sync.js` |
-| `sync-history/retry-all` | `handleRetryAllSyncActivity` | `routes/sync.js` |
-| `sync-history/retry-group` | `handleRetrySyncActivityGroup` | `routes/sync.js` |
-| `sync-history/retry` | `handleRetrySyncHistory` | `routes/sync.js` |
-| `sync-history` | `handleSyncHistory` | `routes/sync.js` |
-| `sync-jobs` | `handleSyncJobs` | `routes/sync.js` |
-| `sync-match-report/dismiss` | `handleDismissSyncMatch` | `routes/sync.js` |
+| `sync-history/dismiss` | `handleDismissSyncHistory` | `routes/syncRetries.js` |
+| `sync-history/retry-all` | `handleRetryAllSyncActivity` | `routes/syncRetries.js` |
+| `sync-history/retry-group` | `handleRetrySyncActivityGroup` | `routes/syncRetries.js` |
+| `sync-history/retry` | `handleRetrySyncHistory` | `routes/syncRetries.js` |
+| `sync-history` | `handleSyncHistory` | `routes/syncActivity.js` |
+| `sync-jobs` | `handleSyncJobs` | `routes/syncActivity.js` |
+| `sync-match-report/dismiss` | `handleDismissSyncMatch` | `routes/syncActivity.js` |
 | `sync-match-report` | `handleSyncMatchReport` | `routes/maintenance.js` |
-| `sync/libraries` | `handleSyncLibraries` | `routes/sync.js` |
+| `sync/libraries` | `handleSyncLibraries` | `routes/syncActivity.js` |
 | `tautulli/backup` | `handleTautulli` | `routes/tautulli.js` |
 | `tautulli/import/preview/start` | `handleTautulli` | `routes/tautulli.js` |
 | `tautulli/import/preview/status` | `handleTautulli` | `routes/tautulli.js` |
@@ -195,12 +195,12 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `tracker-connections`, `/^tracker-connections\/[a-z0-9_-]+(?:\/full-sync(?:\/compare)?)?$/i` | `handleTrackerConnections` | `routes/trackerAuth.js` |
 | `tvdb-images` | `handleTvdbImages` | `routes/metadata.js` |
 | `tvdb-search` | `handleTvdbSearch` | `routes/metadata.js` |
-| `up-next/dismissed` | `handleUpNextDismissed` | `routes/sync.js` |
-| `up-next/remove` | `handleUpNextRemove` | `routes/sync.js` |
+| `up-next/dismissed` | `handleUpNextDismissed` | `routes/progressSync.js` |
+| `up-next/remove` | `handleUpNextRemove` | `routes/progressSync.js` |
 | `up-next/report` | `handleUpNextReport` | `routes/upNextReport.js` |
-| `up-next/restore` | `handleUpNextRestore` | `routes/sync.js` |
+| `up-next/restore` | `handleUpNextRestore` | `routes/progressSync.js` |
 | `up-next/show` | `handleUpNextShow` | `routes/metadata.js` |
-| `up-next/sync` | `handleUpNextSync` | `routes/sync.js` |
+| `up-next/sync` | `handleUpNextSync` | `routes/progressSync.js` |
 | `up-next` | `handleUpNext` | `routes/metadata.js` |
 | `upcoming` | `handleUpcoming` | `routes/metadata.js` |
 | `update-watch-dates` | `handleUpdateWatchDates` | `routes/media.js` |

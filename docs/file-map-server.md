@@ -21,6 +21,10 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `src/scheduled.js` | The background sync orchestrator: `runScheduledSync` (the per-run order of catch-up steps), per-platform resumable and Up Next catch-up (`syncRecentlyResumableFrom*`, `syncRecentlyNextUpFrom*`), and resume-progress replication (`syncResumableMedia`). The live-session, watched-import, unwatched-poll, dispatch-queue and force-sync code lives in the `utils/` modules listed in the `utils/` table. See [scheduled-sync.md](scheduled-sync.md). |
 | `src/scheduler.js` | Scheduler wrapper and Plex notification listener lifecycle: per-minute tick orchestration, scheduled backup runs, watchlist/rating worker hooks, cache-backed metadata warm-up/backfill, next-airing cache refresh, startup/shutdown listener control, and Plex library-item unwatch callback. |
 
+### Database upgrades
+
+`src/db.js` runs schema upgrades in transactions and owns database routing and compatibility checks. `schemaMigrations.js` assembles the ordered lists from `migrationsThrough29.js`, `migrations30To63.js` and `migrationsFrom64.js`. Migration 69 loads `siloSyncSchema.js` independently of the runtime repository. The first two groups share the legacy JSON reader in `migrationJson.js`.
+
 ## `server/src/routes/`
 
 | File | What it is |
@@ -40,7 +44,13 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `legacyImage.js` (route) | Admin-only `GET /api/legacy-image`: reports whether this install runs the retiring Plembfin Docker image (`PLEKT_LEGACY_IMAGE=1`). |
 | `metadata.js` | Poster proxy and metadata/search handlers: TMDB details/search/season/images/person/poster/profile, the remote-artwork caching proxy, TVDB search/images, Fanart images, media search, Discover feeds and recommendation exclusions, Upcoming episodes, cached Up Next, YouTube metadata, and OMDb ratings. |
 | `netflixImport.js` | Netflix CSV preview jobs and confirmed watch-history import API. |
-| `sync.js` | Sync/runtime handlers: webhook ingestion, manual watch/unwatch, playback progress, retry sync, sync job/history listing, Now Playing, active sessions, cron sync, library-wide planner Force Sync, Settings library Force Sync modes and status polling, title-scoped detail-page Force Sync modes and status polling, and stop-force-sync. |
+| `sync.js` | Webhook ingestion and compatibility exports. The route table imports handlers from their owners. |
+| `webhookMedia.js`, `newItemSync.js` | Webhook normalization, poster selection and watched-state projection for newly added items. |
+| `syncRecording.js` | Dispatch telemetry, record conversion and Sync Activity recording. |
+| `syncActivity.js`, `syncRetries.js` | Activity reads, queued entries and match dismissal, then retry selection, dismissal and worker jobs. |
+| `forceSync.js` | Title, library, initial server and full sync plans, status and cancellation. |
+| `manualWatches.js`, `progressSync.js` | Manual watches and unwatches, playback progress and Up Next actions. |
+| `sessionSync.js` | Now Playing, active sessions and scheduled sync handlers. |
 | `nowPlayingSessions.js` | `mergeNowPlayingSessions()` for `GET /api/now-playing`: merges the live-session poll cache with event-reported active sessions, deduplicates them and applies Emby pause and resume events to the matching card. |
 | `pluginUpdates.js` (route) | Admin `/api/plugin-updates` status, dismiss and recheck, narrowed to own connections for an added user (`scopePluginStatusForUser`), and the plugin version noted from accepted webhooks. |
 | `ratingSync.js` | Authenticated personal-rating status, snapshot, local-push, and retry actions. |
@@ -65,7 +75,13 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 
 | File | What it is |
 | --- | --- |
-| `dataRepo.js` | **The data repository** - pure SQLite. All prepared-statement CRUD for watch history, playstate, playback progress, live tracking cache; the memoized derived caches (`getCachedHistory/Movies/Shows`, `getWatchStats`); canonical show-poster enrichment; `mediaKeyFor` canonical keys; query functions behind `/api/history`, `/api/movies`, `/api/shows`, `/api/show`; dedup/merge/rematch/backfill helpers. |
+| `playstateRepository.js` | Identity-aware reads, writes and replay snapshots for playstate. |
+| `historyRepairs.js` | Audits and repairs for stale dispatches and inconsistent unwatches. |
+| `historySeriesIdentity.js`, `seriesRepairs.js` | Series profiles, title disambiguation, series and playstate alias repairs. |
+| `syncPreferences.js` | Sync defaults and normalization for scope, pacing, ratings, watchlists, Up Next and Now Playing. |
+| `syncRuntime.js` | Runtime state, operation ownership, restore locks and background progress. |
+| `syncHistoryRepository.js` | Sync history persistence, search, grouping and issue counts. |
+| `dataRepo.js` | **The data repository** - pure SQLite. Watch and playstate operations, with shared statements in `watchHistoryStatements.js`; playback progress exports wired to `playbackProgressRepository.js`; the memoized derived caches (`getCachedHistory/Movies/Shows`, `getWatchStats`); canonical show-poster enrichment; `mediaKeyFor` canonical keys; history queries and compatibility exports for library queries; dedup/merge/rematch/backfill helpers. |
 | `mediaAppLinks.js` | Multi-server `/api/media-app-links` deep-link builder and Seerr availability/media-status helpers (`handleSeerrMediaStatus`). |
 | `userLinks.js` | Links from Plekt users to people on the admin's Emby/Jellyfin/Plex servers (`user_server_links`, admin database only): list, find, add, remove, rename, remove all for a removed user. |
 | `linkedProviderConfig.js` | Run-time Emby/Jellyfin config for a linked user without a personal connection: the admin's connection with the linked remote user ID and the admin's library choices (`linkedViaAdmin`), never stored; a Link Plex, Emby or Jellyfin linked user without a saved library choice of their own gets the admin's at run time (marked `libraryMonitoringInherited`, also applied to `/api/config` by `withInheritedLibraryMonitoring`) until they save their own; non-secret link state for `publicMediaConfig`. |
@@ -81,6 +97,16 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `netflixEpisodeAliases.js` | Adds verified TVDB/curated episode aliases and resolves source-pinned full rows from `server/resources/netflix-episode-title-aliases.json`, retaining current TMDB coordinates. |
 | `parsers.js` | Webhook normalization: `parsePlexWebhook` (multipart), `parseEmbyWebhook`, `parseJellyfinWebhook`, `parseCustomWebhook` → a unified `media` object with a `phase` field (`active`/`completed`/`ended`/`unplayed`/`ignored`). Also `parsePlexGuids`, `normalizeProviderIds`, `decodeHtmlEntities`, `buildPlexMediaFromMetadata`. See [webhooks.md](webhooks.md). |
 | `resumeAuthority.js` | Shared ordering rules for resume candidates versus canonical watched/unwatched state: same-position acknowledgement matching, reliable source/receipt timestamps, stored-progress deletion authority, and Emby/Jellyfin ambiguous `UserDataSaved` phase resolution. |
+| `libraryGrouping.js` | Movie and show grouping, provider aliases, rewatch summaries and yielding cache builds. Sync retries reuse the same grouping keys. |
+| `libraryQueries.js` | Movie and show lists, detail lookups, sorting, filters, paging, per-user episode snapshots and known series IDs. |
+| `watchHistoryStatements.js` | Shared SQLite statements for history and playstate. Database selection follows the active user at execution time. |
+| `historyMutations.js` | Single watch edits, bulk date changes, match dismissal and record or library item deletion with playstate and progress cleanup. |
+| `historyInserts.js` | Single and batch watch-history inserts, import telemetry, audit events, watchlist updates and asset prefetching. |
+| `watchDateRepository.js` | Watch-date listing, additions, single and bulk deletion, duplicate grouping, survivor selection, playstate reconciliation and suppression of deleted events. |
+| `mediaRecordIdentity.js` | Shared title normalization, media keys, episode coordinates, row matching and series profile comparisons for history, playstate and progress. |
+| `playbackProgressRepository.js` | Per-user resume reads, replay snapshots, writes, telemetry, deletion, audit and Up Next invalidation. The repository receives restore checks, telemetry resolution, series profiles and metadata prefetch from `dataRepo.js`. |
+| `historyArtworkRepository.js` | History poster and backdrop writes, sibling artwork clearing, missing tracker posters, per-user artwork lookup and show and season enrichment. Uses the existing history selectors and cache invalidation hooks. |
+| `liveTrackingCache.js` | Per-user SQLite session reads, upserts, completion and deletion. Cleanup deletes only completed rows strictly older than the cutoff in one transaction. `dataRepo.js` re-exports the five operations for existing callers. |
 | `liveSessionCompletion.js` | Live-session completion and progress path used by the scheduler: `refreshLiveSessions()` reconciles `live_tracking_cache` against each poll, `processCompletedSession` detects and dispatches a finished session (`dispatchSessionWatch`), `processStoppedSessionProgress` writes resume progress for a stopped one, and the `__set*Hook` seams that the restart and race tests use. |
 | `recentWatchImport.js` | Catch-up watched-history import per platform: `syncRecentlyWatchedFromPlex` / `Emby` / `Jellyfin`, the library-history authority rules (`libraryHistoryDecision`, `recentUnwatchBlocksLibraryImport`), and the provider watch fingerprint. |
 | `unwatchedStatusPoll.js` | Fallback unwatched-status polls for Plex, Emby and Jellyfin (`checkPlexUnwatchedStatus`, `checkEmbyUnwatchedStatus`, `checkJellyfinUnwatchedStatus`), the Jellyfin confirmation window, and `runDueUnwatchedPolls`, which runs the due polls on their own intervals. |

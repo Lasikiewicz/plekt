@@ -738,9 +738,10 @@ not valid semver. See `docs/decisions.md` entry 18.
 - **`docker-compose.secure.yml`** - hardened overlay (read-only rootfs, tmpfs `/tmp`,
   required secrets, forced `COOKIE_SECURE`); usage in
   [hardening.md](hardening.md).
-- **`.dockerignore`** - keeps `data/`, `docs/`, markdown, and scratch files out of the
-  image; whitelists only the install, entrypoint, and worker-health scripts the image needs.
-  It also excludes `public/demo-assets`; the demo layer's own
+- **`.dockerignore`** - keeps `data/`, `docs/`, markdown, scratch files, and the numbered
+  `styles/` sources out of the image; the packaged app serves the assembled
+  `public/styles.css`. It whitelists only the install, entrypoint, and worker-health scripts
+  the image needs. It also excludes `public/demo-assets`; the demo layer's own
   `packaging/demo-image/Dockerfile.dockerignore` brings that folder back for the demo image.
 
 ## One-shot operational scripts

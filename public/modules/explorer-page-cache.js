@@ -1,4 +1,4 @@
-import { state } from "./state.js?v=2.6.0.3.1";
+import { state } from "./state.js?v=2.6.0.4.1";
 
 const MEMORY_TTL_MS = 30 * 60 * 1000;
 const PERSISTED_KEY = "plekt:explorerPageCache:v3";

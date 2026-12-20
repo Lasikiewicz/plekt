@@ -1,0 +1,1666 @@
+/* One segmented "< Move >" pill, centred at the bottom of the card. */
+.page-shell .personal-media-list-row .shared-media-card--personal .shared-media-card-actions .playlist-move-control {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: stretch;
+  justify-self: center;
+  overflow: hidden;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text, #fff) 5%, transparent);
+  white-space: nowrap;
+}
+
+.page-shell .personal-media-list-row .shared-media-card--personal .shared-media-card-actions .playlist-move-control .playlist-move {
+  width: auto;
+  min-width: 2rem;
+  min-height: 1.75rem;
+  padding: 0 0.55rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.page-shell .personal-media-list-row .shared-media-card--personal .shared-media-card-actions .playlist-move-control .playlist-move:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent, var(--yellow)) 18%, transparent);
+  color: var(--accent, var(--yellow));
+}
+
+.page-shell .personal-media-list-row .shared-media-card--personal .shared-media-card-actions .playlist-move-control .playlist-move:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.playlist-move-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  border-inline: 1px solid var(--line-strong, var(--line));
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.personal-media-list-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+}
+
+.personal-media-list-heading h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.personal-media-list-heading span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Playlists: the Options menu (Info, Refresh now, Edit, Stop updating, Delete). */
+.playlist-options {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.playlist-options > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.8rem;
+  padding: 0.28rem 0.55rem;
+  cursor: pointer;
+  font-size: 0.7rem;
+  list-style: none;
+}
+
+.playlist-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+.playlist-options-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.3rem);
+  right: 0;
+  display: grid;
+  min-width: 10rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.playlist-options-item {
+  padding: 0.45rem 0.65rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.playlist-options-item:hover,
+.playlist-options-item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.playlist-options-item:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.playlist-options-item--danger {
+  color: var(--red, #e5484d);
+}
+
+/* The rule in full, in the Info pop-up. */
+.playlist-rule-info {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.45rem 1rem;
+  margin: 0 0 var(--space-3, 0.75rem);
+  font-size: 0.85rem;
+}
+
+.playlist-rule-info dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.playlist-rule-info dd {
+  margin: 0;
+  color: var(--text);
+}
+
+/* Left of the title while the rule is checked. */
+.personal-media-list-heading .playlist-refresh-indicator {
+  flex: 0 0 auto;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: remote-search-spin 0.8s linear infinite;
+}
+
+.personal-media-list-heading .playlist-refresh-indicator[hidden] {
+  display: none;
+}
+
+/* Playlists: app badges, reorder, missing notes, held changes, Recently deleted. */
+.playlist-heading-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.playlist-provider-icons {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.playlist-provider-icon {
+  position: relative;
+}
+
+.playlist-provider-icon--pending img {
+  opacity: 0.45;
+}
+
+.playlist-provider-icon:is(.playlist-provider-icon--error, .playlist-provider-icon--missing)::after {
+  content: "";
+  position: absolute;
+  right: -0.15rem;
+  bottom: -0.15rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1px solid var(--panel);
+  border-radius: 50%;
+  background: var(--yellow);
+}
+
+.playlist-provider-icon--error::after {
+  background: var(--red);
+}
+
+.personal-media-list-heading .playlist-provider-only {
+  font-weight: 600;
+}
+
+.playlist-item-missing {
+  margin: 0;
+  color: var(--yellow);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* Posters-only view hides the card body, so the missing note moves onto the
+   poster's top-left corner (the top right holds the menu and stack count). */
+.playlist-missing-badge {
+  display: none;
+  position: absolute;
+  left: 0.35rem;
+  top: 0.35rem;
+  z-index: 2;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: #111;
+  font-size: 0.68rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.page-card-mode-compact .shared-media-card:not(.page-card-open) .playlist-missing-badge {
+  display: inline-block;
+}
+
+/* Episode stacks (plan/archive/custom-playlist-sync/plan.md decision 26): only in
+   Posters only. There a collapsed stack's episodes are hidden behind the stack
+   poster; elsewhere the stack is hidden and every episode shows. */
+[data-view-panel="personal-media"]:not(.page-card-mode-compact) [data-playlist-stack],
+.page-card-mode-compact [data-playlist-stack-member][data-stack-collapsed="1"] {
+  display: none !important;
+}
+
+[data-playlist-stack] {
+  position: relative;
+}
+
+[data-playlist-stack] .poster-overflow-btn {
+  display: none;
+}
+
+[data-playlist-stack] .shared-media-card-poster-wrap {
+  /* Two card edges peeking out to the right, inside the rail gap, so the
+     scrolling rail cannot clip them. */
+  box-shadow: 3px 0 0 -1px var(--panel, #222), 4px 0 0 0 color-mix(in srgb, var(--text, #fff) 45%, transparent),
+    7px 0 0 -1px var(--panel, #222), 8px 0 0 0 color-mix(in srgb, var(--text, #fff) 25%, transparent);
+}
+
+[data-playlist-stack][data-stack-expanded="1"] .shared-media-card-poster-wrap {
+  outline: 2px solid var(--accent, var(--yellow));
+  outline-offset: -2px;
+}
+
+.playlist-stack-count {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 2;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+[data-playlist-drag-key] {
+  cursor: grab;
+}
+
+[data-playlist-stack] {
+  cursor: pointer;
+}
+
+/* While dragged, the card's slot in the rail is an empty insert outline; the
+   browser's drag image is the picked-up card (playlists.js). */
+[data-playlist-drag-key].is-dragging {
+  border-color: transparent;
+  outline: 2px dashed var(--accent, var(--yellow));
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent, var(--yellow)) 8%, transparent);
+  box-shadow: none;
+  cursor: grabbing;
+}
+
+[data-playlist-drag-key].is-dragging > * {
+  visibility: hidden;
+}
+
+.playlist-held-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--yellow);
+  border-radius: 0.6rem;
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.playlist-unidentified-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.playlist-held-change > span {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.playlist-held-actions,
+.playlist-deleted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.playlist-held-actions button,
+.playlist-deleted-actions button {
+  min-height: 1.8rem;
+  padding: 0.28rem 0.65rem;
+  font-size: 0.72rem;
+}
+
+.personal-media-dialog:has(.playlist-recently-deleted) {
+  width: min(100%, 50rem);
+  max-height: 85vh;
+}
+
+.playlist-recently-deleted-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin: 0 0 0.8rem;
+}
+
+.playlist-recently-deleted-head button {
+  flex: none;
+}
+
+.playlist-recently-deleted-copy {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.playlist-recently-deleted .playlist-deleted-row {
+  padding: 0.7rem 0.9rem;
+}
+
+.playlist-recently-deleted .playlist-deleted-copy b {
+  font-size: 0.95rem;
+}
+
+.playlist-recently-deleted .playlist-deleted-copy span {
+  font-size: 0.8rem;
+}
+
+.playlist-recently-deleted .playlist-deleted-actions button,
+.playlist-recently-deleted-head button {
+  min-height: 2rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+.playlist-deleted-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playlist-deleted-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.playlist-deleted-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.playlist-deleted-copy span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.playlist-provider-picker {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.playlist-provider-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.playlist-provider-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.playlist-provider-choice img {
+  width: 1rem;
+  height: 1rem;
+}
+
+.playlist-provider-choice.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.playlist-provider-choice small {
+  color: var(--muted);
+}
+
+.playlist-availability-notice,
+.playlist-deselect-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.personal-media-list-heading .playlist-kind-label {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.playlist-kind-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.playlist-kind-picker .playlist-availability-notice {
+  flex-basis: 100%;
+}
+
+.playlist-kind-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.playlist-kind-choice:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.playlist-kind-choice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Automatic playlists (playlist-rules.js): the rule editor and the panel. */
+.playlist-rule-editor {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.playlist-rule-genres-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.playlist-rule-genres-head .field {
+  width: auto;
+}
+
+.playlist-rule-genre-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: 15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* Genre chips look like the dialog's choice cards: only the tick is accented. */
+.playlist-rule-genre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+
+.playlist-rule-genre input {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: 0;
+  accent-color: var(--blue);
+}
+
+.playlist-rule-genre:hover {
+  border-color: var(--line-strong);
+}
+
+.playlist-rule-genre:has(input:checked) {
+  border-color: var(--line-strong);
+  background: var(--panel-2);
+}
+
+.playlist-rule-genre:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Create / edit playlist dialog: steps down the side (like Setup's steps). */
+.personal-media-dialog:has(.playlist-wizard) {
+  width: min(100%, 72rem);
+  max-height: 92vh;
+}
+
+/* Larger text than the compact Settings defaults. */
+.personal-media-dialog:has(.playlist-wizard) .personal-media-dialog-head h2 {
+  font-size: 1.2rem;
+}
+
+.playlist-wizard .playlist-wizard-tab,
+.playlist-wizard .personal-media-dialog-actions > button {
+  font-size: 0.9rem;
+}
+
+.playlist-wizard .playlist-wizard-tab {
+  min-height: 2.6rem;
+}
+
+.playlist-wizard .field-label,
+.playlist-wizard legend {
+  font-size: 0.9rem;
+}
+
+.playlist-wizard .field {
+  min-height: 2.6rem;
+  font-size: 0.95rem;
+}
+
+.playlist-wizard .settings-choice-option {
+  min-height: 5rem;
+  padding: var(--space-3);
+}
+
+.playlist-wizard .settings-choice-option-title {
+  font-size: 0.98rem;
+}
+
+.playlist-wizard .settings-choice-option-description,
+.playlist-wizard .personal-media-dialog-copy,
+.playlist-wizard .playlist-rule-genre {
+  font-size: 0.88rem;
+}
+
+.personal-media-create-form.playlist-wizard {
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5, 1.5rem);
+}
+
+.playlist-wizard-steps {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: var(--space-2);
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--line);
+}
+
+.playlist-wizard-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Quieter than the Settings defaults: the accent marks only the step number
+   and the chosen radio, not whole tabs and cards. */
+.playlist-wizard .playlist-wizard-tab.active {
+  border-color: var(--line-strong);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.playlist-wizard .playlist-wizard-tab.active .playlist-wizard-number {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--panel);
+}
+
+.playlist-wizard .settings-choice-option:has(input:checked) {
+  border-color: var(--line-strong);
+  background: var(--panel-2);
+  box-shadow: none;
+}
+
+.playlist-wizard .settings-choice-option:hover {
+  border-color: var(--line-strong);
+}
+
+/* A neutral focus for the name box instead of the thick orange ring. */
+.playlist-wizard .field:focus,
+.playlist-wizard .field:focus-visible,
+html.light-mode .playlist-wizard .field:focus {
+  border-color: color-mix(in srgb, var(--text) 45%, var(--line));
+  box-shadow: none;
+  outline: none;
+}
+
+html.light-mode .personal-media-dialog-head .icon-button {
+  border-color: var(--line);
+  background: #ffffff;
+  color: var(--text);
+}
+
+html.light-mode .personal-media-dialog-head .icon-button:hover {
+  background: var(--panel-2);
+}
+
+.playlist-wizard-tab[hidden],
+.playlist-wizard-panel[hidden],
+.personal-media-dialog-actions > [hidden] {
+  display: none;
+}
+
+.playlist-wizard-number {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.playlist-wizard-main {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 30rem;
+  align-content: start;
+}
+
+.playlist-wizard-panel {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.playlist-wizard-panel h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.playlist-wizard-fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.playlist-wizard-kinds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.playlist-wizard .personal-media-dialog-actions {
+  margin-top: auto;
+}
+
+.playlist-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.playlist-rule-years {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.playlist-rule-editor.hidden,
+.playlist-rule-years.hidden {
+  display: none;
+}
+
+.playlist-rule-error {
+  margin: 0;
+}
+
+.playlist-rule-label {
+  flex: 0 0 auto;
+  cursor: help;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* A confirmed held check, waiting for the next check (decision 64). */
+.playlist-rule-confirmed {
+  flex: 0 0 auto;
+  cursor: help;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.playlist-rule-status {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.playlist-rule-error {
+  color: var(--red, #e5484d);
+  font-size: 0.78rem;
+}
+
+.playlist-rule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* The "Remove items once watched" switch: words on the left, box on the right.
+   The generic .settings-modal-field rules force a column with !important. */
+.settings-modal-field.playlist-remove-watched {
+  flex-direction: row !important;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.playlist-remove-watched .settings-modal-field-label {
+  flex: 1 1 auto;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 0.25rem !important;
+  min-width: 0;
+}
+
+.playlist-remove-watched .settings-modal-field-title {
+  flex: 0 1 auto;
+}
+
+.playlist-remove-watched .settings-field-help {
+  text-align: left !important;
+  margin-left: 0 !important;
+}
+
+.playlist-remove-watched .settings-modal-field-control {
+  width: auto !important;
+  flex: 0 0 auto;
+  align-self: center !important;
+}
+
+@media (max-width: 760px) {
+  .playlist-rule-grid,
+  .playlist-wizard-kinds,
+  .playlist-wizard .settings-choice-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The steps become a scrolling row above the step. */
+  .personal-media-create-form.playlist-wizard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .playlist-wizard-steps {
+    position: static;
+    display: flex;
+    overflow-x: auto;
+    padding: 0 0 var(--space-2);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .playlist-wizard-tab {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  .playlist-wizard-main {
+    min-height: 0;
+  }
+}
+
+/* Episode picker: the season list scrolls so the actions stay in view. */
+.playlist-episode-seasons {
+  display: grid;
+  gap: 0.4rem;
+  max-height: min(52vh, 26rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.playlist-episode-season {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.playlist-episode-season summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.5rem 0.65rem;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.playlist-episode-season summary span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.playlist-episode-season-toggle {
+  margin: 0 0.65rem 0.4rem;
+}
+
+.playlist-episode-list {
+  display: grid;
+  margin: 0;
+  padding: 0 0.35rem 0.4rem;
+  list-style: none;
+}
+
+.playlist-episode-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.3rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+
+.playlist-episode-choice:hover {
+  background: var(--panel-2);
+}
+
+.playlist-episode-choice.is-held {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.playlist-episode-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-episode-choice small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .playlist-episode-seasons {
+    max-height: 50vh;
+  }
+
+  .playlist-episode-name {
+    white-space: normal;
+  }
+}
+
+/* "Import from apps" dialog (playlist-import.js). */
+.personal-media-dialog:has(.playlist-import) {
+  width: min(100%, 46rem);
+  max-height: 90vh;
+}
+
+.playlist-import-apps {
+  display: grid;
+  gap: 0.75rem;
+  max-height: calc(90vh - 15rem);
+  overflow-y: auto;
+}
+
+.playlist-import-app h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+}
+
+.playlist-import-app h3 img {
+  width: 1rem;
+  height: 1rem;
+}
+
+.playlist-import-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playlist-import-row {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.playlist-import-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+
+.playlist-import-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-import-pick small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.playlist-import-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.playlist-import-note.is-error {
+  color: var(--danger);
+}
+
+.playlist-import-options {
+  display: grid;
+  gap: 0.45rem;
+  padding-left: 1.5rem;
+}
+
+.playlist-import-options[hidden] {
+  display: none;
+}
+
+.playlist-import-mode {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.82rem;
+}
+
+.playlist-import-mode label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.playlist-import-targets {
+  display: grid;
+  gap: 0.3rem;
+}
+
+@media (max-width: 760px) {
+  .playlist-import-apps {
+    max-height: 55vh;
+  }
+
+  .playlist-import-pick {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .playlist-import-pick small {
+    grid-column: 2;
+  }
+
+  .playlist-import-title {
+    white-space: normal;
+  }
+
+  .playlist-import-options {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .page-shell[data-active-view="playlists"] .personal-media-list-heading {
+    flex-wrap: wrap;
+  }
+}
+
+.personal-media-rating-section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+/* Same rail height as playlists: no 18rem floor, so a card's poster is not
+   stretched by an empty band underneath it. */
+.personal-media-rating-section .personal-media-list-row {
+  min-height: 0;
+}
+
+/* Ratings cards keep their overview, so their body is taller than a playlist
+   card. Fix the poster width so the poster stays the playlist size. */
+.personal-media-rating-section .personal-media-list-row .shared-media-card--personal .shared-media-card-poster-wrap {
+  flex: 0 0 10rem;
+  width: 10rem;
+  height: auto;
+  max-height: none;
+}
+
+.personal-media-empty {
+  min-height: 10rem;
+  align-content: center;
+  justify-items: start;
+}
+
+.personal-media-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(2, 6, 23, 0.72);
+}
+
+.personal-media-dialog {
+  width: min(100%, 30rem);
+  max-height: min(90vh, 42rem);
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.45);
+}
+
+.personal-media-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.personal-media-dialog-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.personal-media-dialog-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.personal-media-dialog-copy {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.personal-media-dialog-error {
+  margin: 0;
+  color: var(--danger);
+  line-height: 1.4;
+}
+
+.personal-rating-grid,
+.personal-list-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.personal-rating-choice {
+  min-height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 850;
+}
+
+.personal-rating-choice:hover,
+.personal-rating-choice.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent), transparent 86%);
+  color: var(--accent);
+}
+
+.personal-list-choice-grid {
+  grid-template-columns: 1fr;
+}
+
+.personal-list-choice--added,
+.personal-list-choice--added:disabled {
+  cursor: default;
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--accent), transparent 48%);
+  background: color-mix(in srgb, var(--accent), transparent 90%);
+  color: var(--accent);
+}
+
+.personal-media-dialog-actions {
+  justify-content: flex-end;
+}
+
+.personal-media-create-form {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  gap: var(--space-3);
+}
+
+.personal-media-create-form .field-label {
+  width: 100%;
+  min-width: 0;
+}
+
+.personal-media-create-form .field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.personal-media-create-form .personal-media-dialog-actions {
+  width: 100%;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.personal-media-create-form .personal-media-dialog-actions > * {
+  flex: 0 0 auto;
+}
+
+@media (min-width: 761px) {
+  .page-shell[data-active-view="playlists"] {
+    overflow-y: hidden;
+  }
+
+  .page-shell[data-active-view="playlists"] .app-shell {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .page-shell[data-active-view="playlists"] #personal-media-view {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding-top: 0;
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-shell {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-panel {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    flex-direction: column;
+    align-content: start;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-list-viewport {
+    flex: 0 0 100%;
+    min-height: 0;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-list-overflow {
+    flex: 0 0 auto;
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-list-section {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-list-row {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .page-shell[data-active-view="playlists"] .personal-media-list-overflow .personal-media-list-row {
+    flex: 0 0 14rem;
+    min-height: 14rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .personal-media-toolbar-actions {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .personal-media-toolbar-actions > * {
+    flex: 1 1 auto;
+  }
+
+  body .page-topbar-actions .personal-media-topbar-controls:not(.hidden) {
+    display: flex !important;
+    width: auto !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+  }
+
+  body .page-topbar-actions .personal-media-topbar-controls .personal-media-toolbar-actions {
+    width: auto !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+  }
+
+  body .page-topbar-actions .personal-media-topbar-controls .personal-media-toolbar-actions > * {
+    flex: 0 0 auto !important;
+  }
+
+  .personal-media-list-row .shared-media-card--personal {
+    width: min(88vw, 26rem);
+    flex-basis: min(88vw, 26rem);
+  }
+}
+
+.dashboard-part-watched-rows {
+  display: block;
+  min-width: 0;
+}
+
+.dashboard-history-progress-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dashboard-history-subheading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dashboard-history-subheading h3 {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.74rem;
+  font-weight: 850;
+}
+
+.dashboard-history-subheading span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.dashboard-part-watched-row {
+  min-width: 0;
+  padding: 0.1rem 0.1rem 0.45rem;
+}
+
+.dashboard-part-watched-row .part-watched-page-card {
+  width: min(25rem, 100%);
+  flex-basis: min(25rem, 100%);
+}
+
+.dashboard-part-watched-row .part-watched-card-title {
+  font-size: 0.9rem;
+}
+
+.dashboard-part-watched-row .part-watched-card-meta {
+  gap: 0.2rem;
+  font-size: 0.72rem;
+}
+
+.dashboard-part-watched-row .part-watched-card-actions {
+  margin-top: 0.2rem;
+}
+
+.dashboard-part-watched-row .part-watched-action-btn {
+  min-height: 1.8rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.7rem;
+}
+
+.dashboard-part-watched-row .part-watched-card-poster-wrapper {
+  flex-basis: 5.5rem;
+  width: 5.5rem;
+}
+
+/* Dashboard Up Next shares the four-section desktop split. */
+#timeline-view #upNextDashboardSection {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  flex: 1 1 0;
+  flex-grow: 1;
+  overflow: hidden;
+}
+
+#timeline-view .dashboard-history-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  flex: 1 1 0;
+  flex-grow: 1;
+  overflow: hidden;
+}
+
+#timeline-view #upNextPanel {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  align-items: stretch;
+  gap: var(--space-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+#timeline-view #upNextPanel .up-next-loading-tiles {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: var(--space-3);
+  width: max-content;
+}
+
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton {
+  display: flex;
+  flex: 0 0 clamp(14rem, 18vw, 20rem);
+  min-width: 0;
+  height: 100%;
+  gap: 0.85rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-lg, 0.75rem);
+  background: var(--panel, rgba(255, 255, 255, 0.04));
+}
+
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-poster,
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details span {
+  background: linear-gradient(100deg, var(--skeleton-base) 30%, var(--skeleton-sheen) 50%, var(--skeleton-base) 70%);
+  background-size: 220% 100%;
+  animation: up-next-tile-shimmer 1.25s ease-in-out infinite;
+}
+
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-poster {
+  flex: 0 0 38%;
+  height: 100%;
+  border-radius: 0.55rem;
+}
+
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.7rem;
+}
+
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details span {
+  display: block;
+  height: 0.65rem;
+  border-radius: 999px;
+}
+
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details span:first-child { width: 88%; height: 0.85rem; }
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details span:nth-child(2) { width: 64%; }
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details span:nth-child(3) { width: 78%; }
+#timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton-details span:nth-child(4) { width: 48%; }
+
+@keyframes up-next-tile-shimmer {
+  to { background-position: -220% 0; }
+}
+
+#timeline-view #upNextPanel .shared-media-card {
+  height: 100%;
+}
+
+#timeline-view #upNextPanel .shared-media-card--up-next {
+  width: clamp(14rem, 18vw, 20rem);
+  flex-basis: clamp(14rem, 18vw, 20rem);
+  min-height: 0;
+}
+
+#timeline-view #upNextPanel .shared-media-card--up-next .shared-media-card-poster {
+  flex: 0 0 auto;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 2 / 3;
+}
+
+#timeline-view #upNextPanel .shared-media-card--up-next .shared-media-card-body {
+  min-height: 0;
+}
+
+#timeline-view #upNextPanel .shared-media-card--up-next .shared-media-card-actions {
+  width: 100%;
+  margin-top: auto;
+}
+
+#timeline-view #upNextPanel .up-next-watch-button {
+  width: 100%;
+}
+
+#timeline-view #upNextPanel .up-next-empty-state {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+#timeline-view #upNextPanel .up-next-empty-state span {
+  max-width: 42ch;
+}
+
+html.light-mode .shared-media-card {
+  background: var(--panel);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
+}
+
+@media (max-width: 760px) {
+  #timeline-view #upNextDashboardSection,
+  #timeline-view .dashboard-history-panel {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  #timeline-view #upNextPanel {
+    flex: 0 0 auto;
+    min-height: 0;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+
+  #timeline-view #upNextPanel .up-next-loading-tiles { flex: 0 0 auto; }
+  #timeline-view :is(#upNextPanel, #nowPlayingGrid) .up-next-skeleton {
+    flex-basis: min(88vw, 26rem);
+    height: 13rem;
+  }
+
+  #timeline-view #upNextPanel .shared-media-card {
+    height: auto;
+    width: min(88vw, 26rem);
+    min-height: 9rem;
+  }
+
+  #timeline-view #upNextPanel .shared-media-card--up-next {
+    flex-basis: min(88vw, 26rem);
+  }
+
+  .dashboard-part-watched-row {
+    overflow-x: auto;
+  }
+
+  .dashboard-part-watched-row .part-watched-page-card {
+    width: min(88vw, 26rem);
+    flex-basis: min(88vw, 26rem);
+  }
+
+  .discover-controls .compact-field {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .shared-media-card--discover {
+    width: min(88vw, 26rem);
+  }
+
+  .discover-feed-row .shared-media-card--discover {
+    flex-basis: min(88vw, 26rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #timeline-view #upNextPanel .up-next-skeleton-poster,
+  #timeline-view #upNextPanel .up-next-skeleton-details span { animation: none; }
+}
+
+html.light-mode .watch-date-close {
+  color: var(--muted);
+}
+
+html.light-mode .watch-date-close:hover {
+  color: var(--text);
+}
+
+html.light-mode .watch-date-dialog p {
+  color: var(--muted);
+}
+
+html.light-mode .watch-date-episodes {
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+
+html.light-mode .watch-date-episodes-head {
+  background: var(--panel-3);
+  border-bottom-color: var(--line);
+  color: var(--muted);
+}
+
+html.light-mode .watch-date-episode {
+  border-bottom-color: var(--line);
+}
+
+html.light-mode .watch-date-episode-code {
+  color: var(--text);
+}
+
+html.light-mode .watch-date-episode-title {
+  color: var(--text);
+}
+
+html.light-mode .watch-date-episode-air {
+  color: var(--muted);
+}
+
+html.light-mode .watch-date-section-label {
+  color: var(--muted);
+}
+
+html.light-mode .watch-date-pick {
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+
+html.light-mode .watch-date-specials-toggle {
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+
+html.light-mode .watch-date-pick:hover:not(:disabled) {
+  background: var(--panel-3);
+  border-color: var(--accent);
+}
+
+html.light-mode .watch-date-pick:disabled {
+  background: var(--panel-2);
+  border-color: var(--line);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+html.light-mode .watch-date-pick-title {
+  color: var(--text);
+}
+
+html.light-mode .watch-date-pick-sub {
+  color: var(--muted);
+}
+
+html.light-mode .watch-date-custom {
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+
+html.light-mode .watch-date-custom label {
+  color: var(--muted);
+}
+
+/* The picker uses theme variables (--field, --blue, --line, --text, --muted),
+   so it inherits the light palette automatically - no overrides needed. */

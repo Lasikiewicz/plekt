@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.6.0.3.1";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.3.1";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.6.0.3.1";
+import { state } from "./state.js?v=2.6.0.4.1";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.1";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.6.0.4.1";
 import {
   PLEX_HISTORICAL_SYNC_LABEL,
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.6.0.3.1";
+} from "./plex-history-policy.js?v=2.6.0.4.1";
 
 let bound = false;
 let preview = null;
@@ -63,16 +63,132 @@ function renderPlexNotice() {
     + `Turn that setting on before importing if you want Plex updated too.`;
   node.hidden = false;
 }
+function decidedReviewAction(review = {}) {
+  const action = reviewDecisions[review.reviewKey]?.action;
+  return action === "import" || action === "merge" || action === "skip" ? action : "";
+}
+
+// Local decisions overlay the last preview. The preview counts stay as the
+// server returned them so a re-preview is not required, and backup state is
+// left alone while the administrator works through the review list.
+function effectivePreviewResult(result = {}) {
+  const reviews = Array.isArray(result.reviews) ? result.reviews : [];
+  let extraNew = 0;
+  let extraMerged = 0;
+  let extraSkipped = 0;
+  let undecided = 0;
+  for (const review of reviews) {
+    const action = decidedReviewAction(review);
+    if (action === "import") extraNew += 1;
+    else if (action === "merge") extraMerged += 1;
+    else if (action === "skip") extraSkipped += 1;
+    else undecided += 1;
+  }
+  return {
+    ...result,
+    new: Number(result.new || 0) + extraNew,
+    merged: Number(result.merged || 0) + extraMerged,
+    needs_review: undecided,
+    reviewed_imported: Number(result.reviewed_imported || 0) + extraNew,
+    reviewed_merged: Number(result.reviewed_merged || 0) + extraMerged,
+    reviewed_skipped: Number(result.reviewed_skipped || 0) + extraSkipped,
+  };
+}
+
+function hasImportableRecords() {
+  return Boolean(preview && Number(effectivePreviewResult(preview.result).new || 0) > 0);
+}
+
+function undecidedRewatchCount(reviews = []) {
+  return reviews.filter((review) => review.reason === "possible_rewatch" && !decidedReviewAction(review)).length;
+}
+
+function undecidedPossibleMatchCount(reviews = []) {
+  return reviews.filter((review) => review.reason !== "possible_rewatch" && !decidedReviewAction(review)).length;
+}
+
+function previewSummaryText(result = {}) {
+  const reviewed = Number(result.reviewed_merged || 0) + Number(result.reviewed_imported || 0) + Number(result.reviewed_skipped || 0);
+  return [
+    `Preview found ${Number(result.total || 0).toLocaleString()} plays in the selected history:`,
+    `• ${Number(result.new || 0).toLocaleString()} plays are ready to import into Plekt.`,
+    `• ${Number(result.merged || 0).toLocaleString()} plays are already in Plekt, so they will be skipped.`,
+    `• ${Number(result.skipped_incomplete || 0).toLocaleString()} incomplete or part-watched plays will be ignored.`,
+    `• ${Number(result.skipped_newer_unwatch || 0).toLocaleString()} plays are older than a later unwatch in Plekt, so they will be skipped.`,
+    `• ${Number(result.needs_review || 0).toLocaleString()} have more than one possible match and still need a decision below.`,
+    `• ${Number(result.unresolved || 0).toLocaleString()} could not be matched because key details were missing.`,
+    ...(reviewed ? [
+      `Review decisions applied: ${Number(result.reviewed_imported || 0).toLocaleString()} imported as separate plays, ${Number(result.reviewed_merged || 0).toLocaleString()} merged into an existing record, ${Number(result.reviewed_skipped || 0).toLocaleString()} skipped.`,
+    ] : []),
+    "",
+    "Where this import will be sent:",
+    ...(result.targetPlan || []).map((entry) => `• ${TARGET_LABELS[entry.target] || entry.target}: ${DECISION_COPY[entry.decision] || entry.decision}`),
+  ].join("\n");
+}
+
+function reviewProgressMessage({ bulkApplied = null } = {}) {
+  const reviews = preview?.result?.reviews || [];
+  const decided = decidedReviewCount(reviews);
+  const remainingMatches = undecidedPossibleMatchCount(reviews);
+  const remainingRewatches = undecidedRewatchCount(reviews);
+  let prefix = "";
+  if (bulkApplied != null) {
+    prefix = bulkApplied
+      ? `Applied to ${bulkApplied} undecided possible rewatch${bulkApplied === 1 ? "" : "es"}. `
+      : "No undecided possible rewatches remain. ";
+  }
+  if (reviews.length && decided === reviews.length) {
+    return { text: `${prefix}All possible matches decided. Run the import to apply them.`, tone: "success" };
+  }
+  let text = `${prefix}${decided} of ${reviews.length} possible matches decided. Undecided plays are not imported.`;
+  if (!remainingRewatches && remainingMatches) {
+    text += remainingMatches === 1
+      ? " 1 Possible match play still needs a decision; bulk rewatch buttons skip those."
+      : ` ${remainingMatches} Possible match plays still need a decision; bulk rewatch buttons skip those.`;
+  }
+  return { text, tone: "warning" };
+}
+
+function syncReviewUi({ bulkApplied = null } = {}) {
+  if (!preview?.result) return;
+  const effective = effectivePreviewResult(preview.result);
+  if (el("tautulliPreviewSummary")) el("tautulliPreviewSummary").textContent = previewSummaryText(effective);
+  const progress = reviewProgressMessage({ bulkApplied });
+  if (progress.text) message(progress.text, progress.tone, "tautulliPreviewMessage");
+  updateBulkReviewControls(preview.result.reviews || []);
+  updateActionState();
+}
+
+function updateBulkReviewControls(reviews = []) {
+  const bulk = el("tautulliReviewBulk");
+  if (!bulk) return;
+  const rewatches = reviews.filter((review) => review.reason === "possible_rewatch").length;
+  const remainingRewatches = undecidedRewatchCount(reviews);
+  const remainingMatches = undecidedPossibleMatchCount(reviews);
+  bulk.hidden = rewatches < 2;
+  const note = el("tautulliReviewBulkNote") || bulk.querySelector?.(".muted-copy");
+  if (note) {
+    note.textContent = remainingRewatches
+      ? "Bulk options for possible rewatches:"
+      : remainingMatches
+        ? "No undecided possible rewatches remain. Possible match rows are skipped by these bulk buttons."
+        : "All possible rewatches are decided.";
+  }
+  for (const button of bulk.querySelectorAll?.("[data-tautulli-review-bulk]") || []) {
+    button.disabled = remainingRewatches === 0;
+  }
+}
+
 function updateActionState() {
   const config = state.savedConfig?.tautulli || {};
   const userId = el("tautulliUserId")?.value || config.userId || "";
   const ready = Boolean(config.configured);
   if (el("tautulliLoadUsersButton")) el("tautulliLoadUsersButton").disabled = !ready;
   if (el("tautulliPreviewButton")) el("tautulliPreviewButton").disabled = previewPending || !ready || !userId;
-  const hasImportableRecords = Boolean(preview && preview.result?.new !== 0);
-  if (el("tautulliBackupButton")) el("tautulliBackupButton").disabled = backupPending || importPending || previewPending || !ready || !userId || !hasImportableRecords || backupDecision !== "pending";
-  if (el("tautulliSkipBackupButton")) el("tautulliSkipBackupButton").disabled = backupPending || importPending || previewPending || !ready || !userId || !hasImportableRecords || backupDecision !== "pending";
-  if (el("tautulliImportButton")) el("tautulliImportButton").disabled = importPending || backupPending || previewPending || !ready || !userId || !hasImportableRecords || backupDecision === "pending";
+  const canImport = hasImportableRecords();
+  if (el("tautulliBackupButton")) el("tautulliBackupButton").disabled = backupPending || importPending || previewPending || !ready || !userId || !canImport || backupDecision !== "pending";
+  if (el("tautulliSkipBackupButton")) el("tautulliSkipBackupButton").disabled = backupPending || importPending || previewPending || !ready || !userId || !canImport || backupDecision !== "pending";
+  if (el("tautulliImportButton")) el("tautulliImportButton").disabled = importPending || backupPending || previewPending || !ready || !userId || !canImport || backupDecision === "pending";
 }
 
 function previewElapsedLabel(startedAt) {
@@ -294,14 +410,18 @@ function renderReviews(reviews = []) {
   }
   panel.hidden = false;
   const rewatches = reviews.filter((review) => review.reason === "possible_rewatch").length;
+  const decided = decidedReviewCount(reviews);
   if (count) {
-    count.textContent = rewatches && rewatches !== reviews.length
-      ? `${reviews.length} to review (${rewatches} possible rewatches)`
-      : `${reviews.length} to review`;
+    const remaining = reviews.length - decided;
+    count.textContent = remaining
+      ? (rewatches && rewatches !== reviews.length
+        ? `${remaining} still need a decision (${rewatches} possible rewatches)`
+        : `${remaining} still need a decision`)
+      : `${reviews.length} decided`;
   }
   // Deciding a hundred rows one at a time is not reasonable, and the rewatch
   // question usually has the same answer for a whole import.
-  if (bulk) bulk.hidden = rewatches < 2;
+  updateBulkReviewControls(reviews);
   list.innerHTML = reviews.map((review) => {
     const key = escapeAttribute(review.reviewKey);
     const chosen = reviewDecisions[review.reviewKey];
@@ -346,12 +466,7 @@ function applyBulkRewatchDecision(action) {
     applied += 1;
   }
   renderReviews(preview?.result?.reviews || []);
-  const all = preview?.result?.reviews || [];
-  message(
-    `Applied to ${applied} undecided possible rewatch${applied === 1 ? "" : "es"}. ${decidedReviewCount(all)} of ${all.length} decided.`,
-    decidedReviewCount(all) === all.length ? "success" : "warning",
-    "tautulliPreviewMessage",
-  );
+  syncReviewUi({ bulkApplied: applied });
 }
 
 function decidedReviewCount(reviews = []) {
@@ -508,25 +623,10 @@ async function previewImport() {
     preview = { body, result };
     renderPolicyNote(result.targetPlan || []);
     renderReviews(result.reviews || []);
-    const reviewed = Number(result.reviewed_merged || 0) + Number(result.reviewed_imported || 0) + Number(result.reviewed_skipped || 0);
-    const summary = [
-      `Preview found ${Number(result.total || 0).toLocaleString()} plays in the selected history:`,
-      `• ${Number(result.new || 0).toLocaleString()} plays are ready to import into Plekt.`,
-      `• ${Number(result.merged || 0).toLocaleString()} plays are already in Plekt, so they will be skipped.`,
-      `• ${Number(result.skipped_incomplete || 0).toLocaleString()} incomplete or part-watched plays will be ignored.`,
-      `• ${Number(result.skipped_newer_unwatch || 0).toLocaleString()} plays are older than a later unwatch in Plekt, so they will be skipped.`,
-      `• ${Number(result.needs_review || 0).toLocaleString()} have more than one possible match and still need a decision below.`,
-      `• ${Number(result.unresolved || 0).toLocaleString()} could not be matched because key details were missing.`,
-      ...(reviewed ? [
-        `Review decisions applied: ${Number(result.reviewed_imported || 0).toLocaleString()} imported as separate plays, ${Number(result.reviewed_merged || 0).toLocaleString()} merged into an existing record, ${Number(result.reviewed_skipped || 0).toLocaleString()} skipped.`,
-      ] : []),
-      "",
-      "Where this import will be sent:",
-      ...(result.targetPlan || []).map((entry) => `• ${TARGET_LABELS[entry.target] || entry.target}: ${DECISION_COPY[entry.decision] || entry.decision}`),
-    ].join("\n");
-    if (el("tautulliPreviewSummary")) el("tautulliPreviewSummary").textContent = summary;
+    const effective = effectivePreviewResult(result);
+    if (el("tautulliPreviewSummary")) el("tautulliPreviewSummary").textContent = previewSummaryText(effective);
     backupDecision = "pending";
-    const pending = Number(result.needs_review || 0);
+    const pending = Number(effective.needs_review || 0);
     message(
       pending
         ? `Preview ready. ${pending} play${pending === 1 ? "" : "s"} still need a decision below; anything left undecided is not imported.`
@@ -542,8 +642,9 @@ async function previewImport() {
 // because the policy decides whether Plex sees this import at all and the user
 // should not discover that afterwards.
 function importConfirmationText(result = {}) {
-  const lines = [`Import ${Number(result.new || 0)} new Tautulli watch record(s)?`];
-  const pending = Number(result.needs_review || 0);
+  const effective = effectivePreviewResult(result);
+  const lines = [`Import ${Number(effective.new || 0)} new Tautulli watch record(s)?`];
+  const pending = Number(effective.needs_review || 0);
   if (pending) lines.push(`${pending} play(s) with more than one possible match have no decision yet and will NOT be imported.`);
   for (const entry of result.targetPlan || []) {
     lines.push(`${TARGET_LABELS[entry.target] || entry.target}: ${DECISION_COPY[entry.decision] || entry.decision}`);
@@ -692,14 +793,17 @@ function handleReviewClick(event) {
   else reviewDecisions[key] = action === "merge" ? { action, matchedId } : { action };
   paintReviewRow(key);
   const reviews = preview?.result?.reviews || [];
-  const decided = decidedReviewCount(reviews);
-  message(
-    decided === reviews.length
-      ? "All possible matches decided. Run the import to apply them."
-      : `${decided} of ${reviews.length} possible matches decided. Undecided plays are not imported.`,
-    decided === reviews.length ? "success" : "warning",
-    "tautulliPreviewMessage",
-  );
+  const count = el("tautulliReviewCount");
+  if (count && reviews.length) {
+    const remaining = reviews.length - decidedReviewCount(reviews);
+    const rewatches = reviews.filter((review) => review.reason === "possible_rewatch").length;
+    count.textContent = remaining
+      ? (rewatches && rewatches !== reviews.length
+        ? `${remaining} still need a decision (${rewatches} possible rewatches)`
+        : `${remaining} still need a decision`)
+      : `${reviews.length} decided`;
+  }
+  syncReviewUi();
 }
 export function initTautulliImport(callbacks = {}) {
   if (callbacks.openConfirmDialog) _openConfirmDialog = callbacks.openConfirmDialog;
@@ -716,7 +820,7 @@ export function initTautulliImport(callbacks = {}) {
   el("tautulliReviewList")?.addEventListener("click", handleReviewClick);
   el("tautulliReviewBulk")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-tautulli-review-bulk]");
-    if (button) applyBulkRewatchDecision(button.dataset.tautulliReviewBulk);
+    if (button && !button.disabled) applyBulkRewatchDecision(button.dataset.tautulliReviewBulk);
   });
   document.addEventListener("plembfin:config-changed", () => { renderConfig(); loadStatus({ maxAgeMs: 2000 }).catch(() => null); });
   renderConfig();

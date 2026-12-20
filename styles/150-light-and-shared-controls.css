@@ -1,0 +1,1775 @@
+/* Light mode theme */
+html.light-mode {
+  color-scheme: light;
+  --bg: #ffffff;       /* Pure white - main content background */
+  --panel: #ffffff;    /* Pure white - crisp cards and containers */
+  --panel-2: #f8fafc;  /* Slate 50 - light surface for internal elements */
+  --panel-3: #f1f5f9;  /* Slate 100 - cool grey sidebar background */
+  --brand-menu: #f1f5f9;
+  --brand-main: #fbfbfb;
+  --line: #e2e8f0;     /* Slate 200 - clean and subtle border */
+  --line-strong: #cbd5e1; /* Slate 300 - more visible border */
+  --skeleton-base: #e2e8f0;   /* Slate 200 - placeholder tile while artwork loads */
+  --skeleton-sheen: rgba(255, 255, 255, 0.85);
+  --text: #0f172a;     /* Slate 900 - dark slate for high legibility */
+  --soft: #334155;     /* Slate 700 - medium dark text */
+  --muted: #64748b;    /* Slate 500 - muted text with high contrast */
+  --blue: #2563eb;
+  --green: #059669;
+  --yellow: #d97706;
+  --red: #dc2626;
+  --field: #ffffff;
+  --accent: #2563eb;
+  --surface: #f1f5f9;
+  --surface-hover: #e2e8f0;
+  --text-primary: #0f172a;
+  --nav-active-border: #315b86;
+  --nav-active-bg: #172232;
+  --nav-active-text: #d9ecff;
+}
+
+html.light-mode,
+html.light-mode body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+html.light-mode .glass-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.05), 0 4px 6px -1px rgba(15, 23, 42, 0.01);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.light-mode .view-panel > .glass-panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+html.light-mode .topnav {
+  background: var(--panel-3);
+  border-right: 1px solid var(--line);
+}
+
+html.light-mode .sidebar-primary,
+html.light-mode .sidebar-secondary {
+  background: var(--panel-3);
+}
+
+html.light-mode .nav-label {
+  color: var(--muted);
+}
+
+html.light-mode .sidebar-view-toggle {
+  --sidebar-view-blue: var(--blue);
+}
+
+html.light-mode .nav-tab {
+  color: var(--text);
+  border-left: 3px solid transparent;
+}
+
+html.light-mode .nav-tab:hover {
+  background: rgba(37, 99, 235, 0.04);
+  color: var(--blue);
+  border-left-color: rgba(37, 99, 235, 0.3);
+}
+
+html.light-mode .nav-tab.active {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+  border-left-color: var(--blue);
+}
+
+/* Keep portaled three-dot menus in the same navigation visual language as the
+   left menu when the light theme is active. */
+html.light-mode .poster-overflow-item:hover,
+html.light-mode .poster-overflow-item:focus-visible,
+html.light-mode .episode-card-menu-panel button:not(:disabled):is(:hover, :focus-visible) {
+  border-left-color: rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.04);
+  color: var(--blue);
+}
+
+html.light-mode .poster-overflow-item-danger:hover,
+html.light-mode .poster-overflow-item-danger:focus-visible {
+  border-left-color: rgba(220, 38, 38, 0.55);
+  background: rgba(220, 38, 38, 0.08);
+  color: var(--red);
+}
+
+html.light-mode .poster-overflow-item-has-submenu:hover::after,
+html.light-mode .poster-overflow-item-has-submenu:focus-visible::after {
+  color: var(--blue);
+}
+
+html.light-mode .poster-overflow-item-has-submenu[aria-expanded="true"] {
+  border-left-color: var(--blue);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+}
+
+html.light-mode .sidebar-appearance-list-item {
+  color: var(--text);
+}
+
+html.light-mode .sidebar-appearance-list-item:hover {
+  background: rgba(37, 99, 235, 0.04);
+  color: var(--blue);
+  border-left-color: rgba(37, 99, 235, 0.3);
+}
+
+html.light-mode .sidebar-appearance-list-item.active,
+html.light-mode .sidebar-appearance-list-item:has(input:checked) {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+  border-left-color: var(--blue);
+}
+
+html.light-mode .sidebar-appearance-list-item input:focus-visible {
+  outline-color: var(--blue);
+}
+
+html.light-mode .page-topbar {
+  background: var(--brand-menu);
+  border-bottom: 1px solid var(--line);
+}
+
+html.light-mode .page-shell {
+  background: var(--bg);
+}
+
+html.light-mode button,
+html.light-mode input {
+  color: var(--text);
+}
+
+html.light-mode input[type="text"],
+html.light-mode input[type="email"],
+html.light-mode input[type="password"],
+html.light-mode input[type="search"],
+html.light-mode input[type="url"],
+html.light-mode input[type="datetime-local"],
+html.light-mode input[type="date"],
+html.light-mode input[type="time"],
+html.light-mode input[type="number"],
+html.light-mode textarea,
+html.light-mode select,
+html.light-mode .field {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  color-scheme: light;
+  color: var(--text);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+html.light-mode input[type="text"]:focus,
+html.light-mode input[type="email"]:focus,
+html.light-mode input[type="password"]:focus,
+html.light-mode input[type="search"]:focus,
+html.light-mode input[type="url"]:focus,
+html.light-mode input[type="datetime-local"]:focus,
+html.light-mode input[type="date"]:focus,
+html.light-mode input[type="time"]:focus,
+html.light-mode input[type="number"]:focus,
+html.light-mode textarea:focus,
+html.light-mode select:focus,
+html.light-mode .field:focus {
+  border-color: var(--blue);
+  background: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 3px rgba(37, 99, 235, 0.15);
+  outline: none;
+}
+
+/* The left menu search is an underlined field in both themes, not a boxed input. */
+html.light-mode .global-search input,
+html.light-mode .global-search input:focus {
+  border: 0;
+  border-bottom: 1px solid #cbd5e1;
+  background: transparent;
+  box-shadow: none;
+}
+
+html.light-mode .global-search input:focus {
+  border-bottom-color: #10b981;
+}
+
+html.light-mode .button-primary {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
+
+html.light-mode .button-primary:hover {
+  background: transparent;
+  border-color: rgba(37, 99, 235, 0.55);
+  color: #2563eb;
+}
+
+html.light-mode .button-ghost {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  color: var(--text);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  transition: all 150ms ease;
+}
+
+html.light-mode .button-ghost:hover {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.08);
+}
+
+html.light-mode .up-next-sync-button:hover,
+html.light-mode .up-next-sync-button:focus-visible,
+html.light-mode .up-next-sync-status:hover,
+html.light-mode .up-next-sync-status:focus-visible {
+  border-color: var(--accent);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--accent);
+}
+
+html.light-mode .up-next-sync-button:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+html.light-mode .button-danger {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: #dc2626;
+  box-shadow: none;
+}
+
+html.light-mode .button-danger:hover:not(:disabled) {
+  border-color: rgba(220, 38, 38, 0.6);
+  background: transparent;
+  color: #b91c1c;
+  box-shadow: none;
+}
+
+html.light-mode h1,
+html.light-mode h2,
+html.light-mode h3,
+html.light-mode h4,
+html.light-mode h5,
+html.light-mode h6 {
+  color: var(--text);
+}
+
+html.light-mode .section-heading {
+  color: var(--text);
+}
+
+html.light-mode .muted,
+html.light-mode .muted-copy {
+  color: var(--muted);
+}
+
+html.light-mode .eyebrow {
+  color: var(--muted);
+}
+
+html.light-mode code {
+  background: rgba(241, 245, 249, 0.9);
+  color: #2563eb;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(203, 213, 225, 0.8);
+}
+
+html.light-mode .modal-backdrop-image {
+  opacity: 0.08;
+}
+
+html.light-mode .media-detail-page {
+  background: rgba(248, 250, 252, 0.18);
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html.light-mode .modal-overlay {
+  background: rgba(15, 23, 42, 0.3);
+}
+
+html.light-mode .media-info-overlay--detail-page {
+  background: transparent;
+}
+
+html.light-mode .modal-panel {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 10px 10px -5px rgba(15, 23, 42, 0.04);
+}
+
+html.light-mode .confirm-modal-panel {
+  border-color: var(--line-strong);
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.16);
+}
+
+html.light-mode .confirm-modal-head {
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
+}
+
+html.light-mode .confirm-modal--error .confirm-modal-panel {
+  border-color: color-mix(in srgb, var(--red) 38%, var(--line-strong));
+}
+
+html.light-mode .confirm-modal--error .confirm-modal-head {
+  border-bottom-color: color-mix(in srgb, var(--red) 22%, var(--line));
+  background: color-mix(in srgb, var(--panel) 92%, var(--red) 8%);
+}
+
+html.light-mode .confirm-modal-error-summary {
+  border-color: color-mix(in srgb, var(--red) 34%, var(--line));
+  background: color-mix(in srgb, var(--red) 6%, var(--panel));
+}
+
+html.light-mode .confirm-modal-error-mark {
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: #b91c1c;
+}
+
+html.light-mode .sidebar-footer {
+  background: var(--panel-3);
+}
+
+html.light-mode .movie-card b,
+html.light-mode .folder-title b {
+  color: var(--text);
+}
+
+html.light-mode .history-card-title {
+  color: var(--text);
+}
+
+html.light-mode .field-label {
+  color: var(--text);
+}
+
+html.light-mode .page-topbar .immersive-back-button {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--text-muted, var(--text)) !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .page-topbar .immersive-back-button:hover {
+  background: transparent !important;
+  color: var(--primary) !important;
+}
+
+html.light-mode .rating-pill {
+  background: var(--panel-2);
+}
+
+html.light-mode .rating-pill-link:hover {
+  background: var(--panel-3);
+}
+
+/* Keep the TMDB/TVDB/IMDb pills backgroundless in light mode too, winning
+   over the plain .rating-pill light background above - including on hover,
+   which otherwise still picked up the plain pill's hover fill. */
+html.light-mode .rating-pill--brand {
+  background: transparent;
+}
+
+html.light-mode .rating-pill--brand:hover {
+  background: transparent;
+}
+
+html.light-mode .sidebar-sub-menu .settings-tab.active,
+html.light-mode .sidebar-sub-menu .backups-sub-tab.active,
+html.light-mode .sidebar-sub-menu .help-menu-item.active {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+
+html.light-mode .sidebar-sub-menu .settings-tab:hover,
+html.light-mode .sidebar-sub-menu .backups-sub-tab:hover,
+html.light-mode .sidebar-sub-menu .help-menu-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+html.light-mode .watched-pill {
+  color: var(--green);
+  background: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.25);
+}
+
+html.light-mode .status-ready,
+html.light-mode .status-success {
+  border-color: rgba(5, 150, 105, 0.25);
+  background: rgba(5, 150, 105, 0.08);
+  color: var(--green);
+}
+
+html.light-mode .status-success {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+html.light-mode .status-error {
+  border-color: rgba(220, 38, 38, 0.25);
+  background: rgba(220, 38, 38, 0.08);
+  color: var(--red);
+}
+
+html.light-mode .status-warning {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+  color: var(--yellow);
+}
+
+html.light-mode .sync-activity-row-feedback--success {
+  border-color: rgba(5, 150, 105, 0.25);
+  background: rgba(5, 150, 105, 0.08);
+  color: var(--green);
+}
+
+html.light-mode .sync-activity-row-feedback--warning {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+  color: var(--yellow);
+}
+
+html.light-mode .sync-activity-row-feedback--error {
+  border-color: rgba(220, 38, 38, 0.25);
+  background: rgba(220, 38, 38, 0.08);
+  color: var(--red);
+}
+
+html.light-mode .sync-activity-row-feedback--muted {
+  border-color: rgba(148, 163, 184, 0.3);
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--muted);
+}
+
+html.light-mode .endpoint-box code,
+html.light-mode .webhook-endpoint-container code,
+html.light-mode .help-doc-body code,
+html.light-mode .copy-block pre code {
+  background: #f8fafc;
+  color: #1e293b;
+  border-color: #cbd5e1;
+}
+
+html.light-mode #dropZone {
+  background: var(--panel-2) !important;
+}
+
+html.light-mode .import-progress-track {
+  background: var(--line) !important;
+}
+
+html.light-mode .history-page-card {
+  background: var(--panel);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+}
+
+html.light-mode .history-page-card:hover {
+  background: var(--panel);
+  border-color: var(--blue);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+html.light-mode .season-accordion {
+  background: color-mix(in srgb, var(--panel-2), transparent 92%);
+  border: 1px solid var(--line);
+}
+
+html.light-mode .season-accordion.is-open {
+  border-color: var(--line-strong);
+}
+
+html.light-mode .season-accordion-trigger:hover {
+  background: var(--panel);
+}
+
+html.light-mode .history-poster,
+html.light-mode .explorer-poster {
+  background: var(--panel-2);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+html.light-mode .movie-card:hover .movie-poster,
+html.light-mode .folder-trigger:hover .explorer-folder-poster,
+html.light-mode .season-trigger:hover .explorer-folder-poster {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
+}
+
+/* Theme toggle button */
+.theme-toggle-button {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.theme-toggle-button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.theme-toggle-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 34px;
+  border-radius: 0;
+  background: var(--panel-3);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.theme-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  height: calc(100% - 4px);
+  border-radius: 0;
+  background: var(--surface-hover);
+  transform: translateX(100%);
+  transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), background 220ms ease, box-shadow 220ms ease;
+  z-index: 0;
+}
+
+html.light-mode .theme-toggle-thumb {
+  transform: translateX(0);
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.15);
+}
+
+.theme-toggle-label {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  transition: color 180ms ease;
+  user-select: none;
+}
+
+/* Dark mode: thumb is on the right ("Dark" side active) */
+.theme-toggle-label--light {
+  color: var(--muted);
+}
+
+.theme-toggle-label--dark {
+  color: #e2e8f0;
+}
+
+/* Light mode: thumb slides left ("Light" side active) */
+html.light-mode .theme-toggle-label--light {
+  color: var(--text);
+}
+
+html.light-mode .theme-toggle-label--dark {
+  color: var(--muted);
+}
+
+/* Appearance panel theme switcher: each option is a row styled like the
+   .sidebar-appearance-list-item rows above; the current option is highlighted. */
+.sidebar-appearance-theme {
+  display: grid;
+  gap: 0;
+}
+
+.sidebar-appearance-theme-group {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.sidebar-appearance-theme .theme-toggle-button {
+  width: 100%;
+  margin-left: 0;
+  margin-bottom: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+.sidebar-appearance-theme .theme-toggle-button:focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+.sidebar-appearance-theme .theme-toggle-track {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: auto;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.sidebar-appearance-theme .theme-toggle-thumb {
+  display: none;
+}
+
+.sidebar-appearance-theme .theme-toggle-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  min-height: 2rem;
+  padding: 0.4rem 0.65rem 0.4rem 1.4rem;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: #c8c8c8;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sidebar-appearance-theme .theme-toggle-button:hover .theme-toggle-label {
+  border-left-color: rgba(16, 185, 129, 0.55);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+html:not(.light-mode) .sidebar-appearance-theme #themeToggleButton .theme-toggle-label--dark,
+html.light-mode .sidebar-appearance-theme #themeToggleButton .theme-toggle-label--light {
+  border-left-color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+html:not(.light-mode) .sidebar-appearance-theme .theme-toggle-label--dark svg,
+html.light-mode .sidebar-appearance-theme .theme-toggle-label--light svg,
+.sidebar-appearance-text-size[open] > summary svg {
+  opacity: 1;
+}
+
+html.light-mode .sidebar-appearance-theme .theme-toggle-label {
+  color: var(--text);
+}
+
+html.light-mode .sidebar-appearance-theme .theme-toggle-button:hover .theme-toggle-label {
+  border-left-color: rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.04);
+  color: var(--blue);
+}
+
+html.light-mode .sidebar-appearance-theme #themeToggleButton .theme-toggle-label--light {
+  border-left-color: var(--blue);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--blue);
+}
+
+/* Ensure sidebar footer has proper styling */
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: stretch;
+  padding: var(--space-3);
+}
+
+/* On desktop, pin the footer (Sync - Idle, version, Appearance) to the bottom
+   of the sidebar while the nav above it scrolls. Without this, expanding the
+   Settings menu pushes the footer below the fold. `margin-top: auto` (set
+   earlier) still centers it in the available space when there is no overflow.
+   Mobile is excluded: there the topnav itself becomes a clipped, fixed-height
+   shell, and a sticky footer would be pulled over the brand/search bar. */
+@media (min-width: 761px) {
+  .sidebar-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    /* Matches .topnav's dark-mode background (#1f242c) so scrolling nav items
+       don't show through behind the pinned footer. Light mode overrides this
+       via `html.light-mode .sidebar-footer`. */
+    background: #1f242c;
+  }
+}
+
+/* Media details page specific overrides */
+html.light-mode .immersive-title {
+  color: var(--text);
+}
+
+html.light-mode .cast-actor-name {
+  color: var(--text);
+}
+
+html.light-mode .cast-character-name {
+  color: var(--soft);
+}
+
+html.light-mode .action-pill {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+html.light-mode .action-pill:hover {
+  background: transparent;
+  border-color: rgba(37, 99, 235, 0.55);
+  color: #2563eb;
+}
+
+html.light-mode .action-pill-ghost {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+html.light-mode .action-pill-ghost:hover {
+  background: transparent;
+  border-color: rgba(220, 38, 38, 0.35);
+  color: var(--red);
+}
+
+html.light-mode .action-pill-danger {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--red);
+  box-shadow: none;
+}
+
+html.light-mode .action-pill-danger:hover {
+  background: transparent;
+  border-color: rgba(220, 38, 38, 0.45);
+  color: var(--red);
+  box-shadow: none;
+}
+
+html.light-mode .seerr-request-btn {
+  background: rgba(99, 102, 241, 0.08);
+  border-color: rgba(99, 102, 241, 0.25);
+  color: #4f46e5;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+}
+
+html.light-mode .seerr-request-btn:hover {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: rgba(99, 102, 241, 0.4);
+  color: #4338ca;
+}
+
+html.light-mode .seerr-owned-pill {
+  color: var(--green);
+  background: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.25);
+}
+
+/* Appearance settings - hide media page sections */
+body.hide-logo-art .immersive-logo { display: none !important; }
+body.hide-logo-art .immersive-title.sr-only {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  clip: auto !important;
+  white-space: normal !important;
+}
+body.hide-cast .cast-section { display: none !important; }
+body.hide-trailers .trailers-section { display: none !important; }
+body.hide-reviews .reviews-section { display: none !important; }
+body.hide-images .media-images-section { display: none !important; }
+body.hide-related .related-section { display: none !important; }
+
+
+html.light-mode .seerr-owned-pill-4k {
+  color: #0d9488;
+  background: rgba(13, 148, 136, 0.08);
+  border-color: rgba(13, 148, 136, 0.25);
+}
+
+html.light-mode .seerr-owned-pill-partial {
+  color: var(--yellow);
+  background: rgba(217, 119, 6, 0.08);
+  border-color: rgba(217, 119, 6, 0.25);
+}
+
+html.light-mode .season-availability-pill {
+  background: var(--panel-2);
+  border-color: var(--line);
+  color: var(--soft);
+}
+
+html.light-mode .season-availability-pill.is-complete {
+  color: var(--green);
+  background: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.25);
+}
+
+html.light-mode .season-availability-pill.is-partial {
+  color: var(--yellow);
+  background: rgba(217, 119, 6, 0.08);
+  border-color: rgba(217, 119, 6, 0.25);
+}
+
+html.light-mode .season-availability-pill.is-missing {
+  color: var(--red);
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.25);
+}
+
+html.light-mode .season-availability-pill.is-4k {
+  color: #0d9488;
+  background: rgba(13, 148, 136, 0.08);
+  border-color: rgba(13, 148, 136, 0.25);
+}
+
+html.light-mode .season-pill-4k-tag {
+  border-color: rgba(13, 148, 136, 0.3);
+  background: rgba(13, 148, 136, 0.1);
+  color: #0d9488;
+}
+
+html.light-mode .season-pill-4k-tag.is-full {
+  border-color: rgba(13, 148, 136, 0.45);
+  background: rgba(13, 148, 136, 0.18);
+  color: #0f766e;
+}
+
+html.light-mode .media-detail-page .immersive-poster-img {
+  box-shadow: none;
+}
+
+html.light-mode .person-profile-img {
+  box-shadow: none;
+}
+
+html.light-mode .person-biography-section h3,
+html.light-mode .person-photos-section h3,
+html.light-mode .person-credits-section h3 {
+  color: var(--text);
+}
+
+html.light-mode .person-photos-count {
+  background: var(--panel-3);
+  color: var(--soft);
+}
+
+html.light-mode .person-credit-filter select {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--soft);
+}
+
+html.light-mode .live-now-card {
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+html.light-mode .live-now-card:hover {
+  border-color: var(--yellow);
+  background: rgba(234, 179, 8, 0.04);
+}
+
+html.light-mode .now-card-title {
+  color: var(--text);
+}
+
+html.light-mode .source-badge {
+  background: var(--panel-3);
+  border-color: var(--line);
+  color: var(--soft);
+}
+
+html.light-mode .watch-state-badge.is-partial {
+  border-color: rgba(180, 110, 0, 0.4);
+  background: rgba(217, 119, 6, 0.1);
+  color: #92400e;
+}
+
+html.light-mode .library-badge,
+html.light-mode .watch-state-badge.is-complete {
+  color: #052e16;
+}
+
+html.light-mode .review-card {
+  background: var(--panel-2);
+  border-color: var(--line);
+  color: var(--text);
+}
+
+/* Part Watched Page List Layout */
+/* Part Watched cards live in the dashboard horizontal scroll row */
+#partWatchedRow.horizontal-scroll-row {
+  padding-top: 6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  padding-bottom: 10px;
+  scroll-padding-left: 6px;
+  scroll-padding-right: 6px;
+}
+
+#partWatchedRow .part-watched-page-card {
+  width: 400px;
+  flex: 0 0 400px;
+}
+
+@media (max-width: 480px) {
+  #partWatchedRow .part-watched-page-card {
+    width: 86vw;
+    flex: 0 0 86vw;
+    max-width: 360px;
+  }
+}
+
+.part-watched-page-card {
+  display: flex;
+  gap: var(--space-3);
+  padding: 0.85rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+  align-items: flex-start;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.part-watched-page-card:hover {
+  border-color: var(--yellow);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-2px);
+}
+
+.part-watched-card-poster-wrapper {
+  flex: 0 0 var(--part-watched-poster-width, 120px);
+  width: var(--part-watched-poster-width, 120px);
+  aspect-ratio: 2/3;
+  border-radius: var(--poster-radius);
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 130ms ease, box-shadow 130ms ease;
+  display: block;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+.part-watched-page-card:hover .part-watched-card-poster-wrapper {
+  transform: scale(1.02);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.part-watched-card-poster-wrapper img,
+.part-watched-card-poster-wrapper span {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.part-watched-card-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 100%;
+  justify-content: space-between;
+}
+
+.part-watched-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.part-watched-card-title {
+  font-size: 1.1rem;
+  font-weight: 850;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.part-watched-card-episode {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.part-watched-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: #9b9b9b;
+}
+
+.part-watched-card-meta > span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Progress bar container */
+.part-watched-progress-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+}
+
+.part-watched-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.part-watched-progress-fill {
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 72%, white)
+  );
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.part-watched-progress-text {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+/* Actions */
+.part-watched-card-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+}
+
+.part-watched-action-btn {
+  flex: 1;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.78rem;
+  min-height: 1.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.part-watched-action-btn[data-action-watch] {
+  background: color-mix(in srgb, var(--blue), transparent 88%);
+  border-color: color-mix(in srgb, var(--blue), transparent 60%);
+  color: var(--blue);
+}
+
+.part-watched-action-btn[data-action-watch]:hover {
+  background: color-mix(in srgb, var(--blue), transparent 80%);
+  border-color: color-mix(in srgb, var(--blue), transparent 40%);
+}
+
+html.light-mode .part-watched-action-btn[data-action-watch] {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #2563eb;
+}
+
+html.light-mode .part-watched-action-btn[data-action-watch]:hover {
+  background: rgba(37, 99, 235, 0.15);
+  border-color: rgba(37, 99, 235, 0.55);
+}
+
+html.light-mode .part-watched-page-card {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+html.light-mode .part-watched-page-card:hover {
+  background: rgba(0, 0, 0, 0.02);
+}
+
+html.light-mode .part-watched-card-title {
+  color: var(--text);
+}
+
+/* Light mode watch date overlay and dialog */
+html.light-mode .watch-date-overlay {
+  background: rgba(15, 23, 42, 0.3);
+}
+
+html.light-mode .watch-date-dialog {
+  background: #ffffff;
+  border-color: var(--line);
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 10px 10px -5px rgba(15, 23, 42, 0.04);
+}
+
+html.light-mode .watch-date-head h3 {
+  color: var(--text);
+}
+
+html.light-mode .watch-date-sub {
+  color: var(--muted);
+}
+
+/* Scrob-inspired media discovery and dashboard card system */
+.shared-media-card {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: 0.65rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.shared-media-card:hover {
+  border-color: var(--accent);
+  background: var(--panel);
+  transform: translateY(-2px);
+}
+
+.shared-media-card-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--poster-radius);
+  color: inherit;
+  text-decoration: none;
+}
+
+.shared-media-card-poster-wrap {
+  position: relative;
+  display: block;
+  flex: 0 0 6.25rem;
+  width: 6.25rem;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--poster-radius);
+}
+
+.shared-media-card-poster-image,
+.shared-media-card-poster .poster-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shared-media-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+}
+
+.shared-media-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 850;
+  line-height: 1.25;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.shared-media-card-title:hover,
+.shared-media-card-title:focus-visible {
+  color: var(--accent);
+}
+
+/* overflow: hidden drops the flex minimum height, so without flex-shrink: 0 a
+   short card squeezes this one line until its text is cut in half. */
+.shared-media-card-meta,
+.shared-media-card-status {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-media-card-status {
+  color: var(--accent);
+}
+
+.shared-media-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+}
+
+.shared-media-card-badges .card-status-text {
+  font-size: 0.68rem;
+}
+
+.shared-media-card-description {
+  display: -webkit-box;
+  margin: 0.15rem 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.shared-media-card-type-rating {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-height: 1rem;
+}
+
+.shared-media-card-type {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-card-label);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-media-card-rating {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  z-index: 1;
+  color: var(--accent);
+  font-size: var(--fs-badge);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.shared-media-card-rating:hover,
+.shared-media-card-rating:focus-visible {
+  text-decoration: underline;
+}
+
+button.shared-media-card-rating--action {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+html.light-mode button.shared-media-card-rating--action {
+  color: var(--accent);
+}
+
+.shared-media-card-release {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 0.35em;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.shared-media-card-release-label {
+  color: var(--muted);
+  font-size: var(--fs-card-label);
+  font-weight: 700;
+}
+
+.shared-media-card-release-value {
+  overflow: hidden;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+}
+
+.shared-media-card--discover .shared-media-card-description,
+.shared-media-card--personal .shared-media-card-description {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  align-items: center;
+  margin: 0.15rem 0;
+  -webkit-box-orient: initial;
+  -webkit-line-clamp: initial;
+}
+
+.shared-media-card--discover .shared-media-card-description-text,
+.shared-media-card--personal .shared-media-card-description-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.shared-media-card--discover {
+  position: relative;
+  display: flex;
+  width: 385px;
+  flex-direction: row;
+  gap: 0;
+  padding: 0;
+  align-self: stretch;
+  height: 100%;
+}
+
+.shared-media-card--discover .shared-media-card-poster {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+}
+
+.shared-media-card--discover .shared-media-card-poster-wrap {
+  flex: 0 0 auto;
+  width: auto;
+  height: 100%;
+  max-height: 100%;
+  align-self: stretch;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+  background: var(--panel-3);
+}
+
+.shared-media-card--discover .shared-media-card-body {
+  gap: 0.35rem;
+  padding: 0.65rem;
+  justify-content: flex-start;
+}
+
+.shared-media-card--discover .shared-media-card-title {
+  min-height: 2.5em;
+  padding-right: 2.75rem;
+}
+
+.shared-media-card--discover .shared-media-card-description {
+  margin-top: 0.15rem;
+}
+
+.shared-media-card--discover .shared-media-card-poster .poster-fallback {
+  background: var(--panel-3);
+}
+
+.shared-media-card--collection-part {
+  width: 12rem;
+  padding: 0.45rem;
+}
+
+.shared-media-card--collection-part .shared-media-card-poster {
+  flex-basis: 3.5rem;
+  width: 3.5rem;
+}
+
+.shared-media-card--collection-part .shared-media-card-poster-wrap {
+  flex-basis: 3.5rem;
+  width: 3.5rem;
+}
+
+.search-collection-toggle {
+  align-self: flex-start;
+  margin-top: 0.25rem;
+}
+
+.search-collection-parts {
+  display: flex;
+  width: 100%;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.search-collection-parts .shared-media-card {
+  flex: 0 0 12rem;
+}
+
+.discover-shell {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.discover-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.discover-controls .compact-field {
+  min-width: 12rem;
+}
+
+.page-topbar-actions .discover-controls {
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.page-topbar-actions .discover-controls .compact-field {
+  min-width: 0;
+}
+
+.page-topbar-actions .personal-media-topbar-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.page-topbar-actions .personal-media-topbar-controls .personal-media-toolbar-actions {
+  justify-content: flex-end;
+}
+
+.discover-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.discover-feed {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.discover-feed-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.discover-feed-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.discover-feed-heading span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.discover-feed-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  min-height: 18rem;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.15rem 0.1rem 0.5rem;
+}
+
+.discover-feed-row .shared-media-card {
+  flex: 0 0 385px;
+}
+
+.discover-feed-row.is-empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.discover-feed-empty {
+  width: 100%;
+  min-height: 8rem;
+  align-content: center;
+  text-align: center;
+}
+
+/* Desktop Discover mirrors the dashboard's viewport-fit treatment: each of
+   the four feeds gets the same vertical slice, while its cards stay in their
+   own horizontal rail. Mobile keeps the natural stacked page so the rails
+   remain comfortable to browse by touch. */
+@media (min-width: 761px) {
+  .page-shell[data-active-view="discover"] {
+    overflow-y: hidden;
+  }
+
+  .page-shell[data-active-view="discover"] .app-shell {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .page-shell[data-active-view="discover"] #discover-view {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding-top: 0;
+  }
+
+  .page-shell[data-active-view="discover"] .discover-shell {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    gap: var(--space-3);
+  }
+
+  .page-shell[data-active-view="discover"] #discoverPanel {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .page-shell[data-active-view="discover"] .discover-panel {
+    height: 100%;
+    min-height: 0;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .page-shell[data-active-view="discover"] .discover-feed {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--space-1);
+    overflow: hidden;
+  }
+
+  .page-shell[data-active-view="discover"] .discover-feed-row {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0.35rem 0.1rem 0.5rem;
+  }
+
+  .page-shell[data-active-view="discover"] .discover-feed-row .shared-media-card {
+    flex: 0 0 385px;
+    min-height: 0;
+  }
+
+  .page-shell[data-active-view="discover"] .discover-feed-row .shared-media-card:hover,
+  .page-shell[data-active-view="discover"] .discover-feed-row .shared-media-card:focus-within {
+    position: relative;
+    z-index: 1;
+  }
+
+  .page-shell[data-active-view="discover"] .shared-media-card--discover {
+    width: 385px;
+    min-height: 0;
+  }
+}
+
+.personal-media-shell {
+  min-height: 0;
+}
+
+.personal-media-panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.personal-media-toolbar-actions,
+.personal-media-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.personal-media-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 385px), 385px));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.personal-media-card-grid .shared-media-card--personal {
+  position: relative;
+  min-height: 0;
+  height: auto;
+  gap: 0;
+  padding: 0;
+  align-items: stretch;
+  align-self: stretch;
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-poster-wrap {
+  flex: 0 0 10rem;
+  width: 10rem;
+  height: auto;
+  max-height: none;
+  align-self: stretch;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+  background: var(--panel-3);
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-poster {
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-body {
+  min-height: 0;
+  gap: 0.35rem;
+  padding: 0.65rem;
+  justify-content: flex-start;
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-title,
+.personal-media-list-row .shared-media-card--personal .shared-media-card-title {
+  min-height: 2.5em;
+  padding-right: 2.75rem;
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-description,
+.personal-media-list-row .shared-media-card--personal .shared-media-card-description {
+  -webkit-line-clamp: 6;
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-poster .poster-fallback {
+  background: var(--panel-3);
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 0.3rem;
+}
+
+.personal-media-card-grid .shared-media-card--personal .shared-media-card-actions button {
+  min-width: 0;
+  width: 100%;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.personal-media-list-viewport,
+.personal-media-list-overflow {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.personal-media-list-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  min-height: 18rem;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.15rem 0.1rem 0.5rem;
+}
+
+.personal-media-list-row.is-empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.personal-media-list-empty {
+  width: 100%;
+  min-height: 8rem;
+  align-content: center;
+  text-align: center;
+}
+
+.personal-media-list-row .shared-media-card--personal {
+  position: relative;
+  display: flex;
+  width: 385px;
+  flex: 0 0 385px;
+  min-height: 0;
+  height: 100%;
+  gap: 0;
+  padding: 0;
+  align-items: stretch;
+  align-self: stretch;
+}
+
+.personal-media-list-row .shared-media-card--personal .shared-media-card-poster-wrap {
+  flex: 0 0 auto;
+  width: auto;
+  height: 100%;
+  max-height: 100%;
+  align-self: stretch;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+  background: var(--panel-3);
+}
+
+.personal-media-list-row .shared-media-card--personal .shared-media-card-poster {
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+}
+
+.personal-media-list-row .shared-media-card--personal .shared-media-card-body {
+  min-height: 0;
+  gap: 0.35rem;
+  padding: 0.65rem;
+  justify-content: flex-start;
+}
+
+.personal-media-list-row .shared-media-card--personal .shared-media-card-poster .poster-fallback {
+  background: var(--panel-3);
+}
+
+.personal-media-list-row .shared-media-card--personal .shared-media-card-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 0.3rem;
+}
+
+.personal-media-list-row .shared-media-card--personal .shared-media-card-actions button {
+  min-width: 0;
+  width: 100%;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.72rem;
+}

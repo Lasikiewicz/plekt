@@ -6,9 +6,13 @@ import { runScheduledTick, startPlexNotificationListener, stopPlexNotificationLi
 import { handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups } from "./routes/backups.js";
 import { handleAppearance, handleConfig, handleMediaAppLinks, handleSeerrMediaStatus, handleSeerrRequest, handleSeerrStatus, handleTestConnection, handleTestPlexNotifications } from "./routes/admin.js";
 import { handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate, handleDeleteWatchDates, handleDuplicateWatchCleanup, handleDuplicateWatchScan, handleFullSyncWatchstates, handleHistory, handleHistoryAudit, handleMergeShows, handleMovies, handleRematchShow, handleShow, handleShows, handleUpdateWatch, handleUpdateWatchDates, handleWatchDates } from "./routes/media.js";
-import { handleActiveSessions, handleCronSync, handleCronSyncStatus, handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleLibraryForceSync, handleLibraryForceSyncStatus, handleManualUnwatch, handleMediaForceSync, handleMediaForceSyncStatus, handleManualWatch, handleNowPlaying, handlePlaybackProgressList, handlePlaybackProgressUnwatch, handlePlaybackProgressWatch, handleDismissSyncHistory, handleDismissSyncMatch, handleRetryAllSyncActivity, handleRetrySync, handleRetrySyncActivityGroup, handleRetrySyncHistory, handleServerInitialSync, handleServerInitialSyncCancel, handleServerInitialSyncStatus, handleStopForceSync, handleSyncActivity, handleSyncActivityGroup, handleSyncHistory, handleSyncJobs, handleSyncLibraries, handleUpNextRemove, handleUpNextSync,
-  handleUpNextDismissed,
-  handleUpNextRestore, handleWebhook } from "./routes/sync.js";
+import { handleActiveSessions, handleCronSync, handleCronSyncStatus, handleNowPlaying } from "./routes/sessionSync.js";
+import { handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleLibraryForceSync, handleLibraryForceSyncStatus, handleMediaForceSync, handleMediaForceSyncStatus, handleServerInitialSync, handleServerInitialSyncCancel, handleServerInitialSyncStatus, handleStopForceSync } from "./routes/forceSync.js";
+import { handleManualUnwatch, handleManualWatch } from "./routes/manualWatches.js";
+import { handlePlaybackProgressList, handlePlaybackProgressUnwatch, handlePlaybackProgressWatch, handleUpNextRemove, handleUpNextSync, handleUpNextDismissed, handleUpNextRestore } from "./routes/progressSync.js";
+import { handleDismissSyncHistory, handleRetryAllSyncActivity, handleRetrySync, handleRetrySyncActivityGroup, handleRetrySyncHistory } from "./routes/syncRetries.js";
+import { handleDismissSyncMatch, handleSyncActivity, handleSyncActivityGroup, handleSyncHistory, handleSyncJobs, handleSyncLibraries } from "./routes/syncActivity.js";
+import { handleWebhook } from "./routes/sync.js";
 import { handleSeasonPosterOptions, handleSeasonPosters } from "./routes/seasonArtwork.js";
 import { handleShowSeasonSource, handleShowSeasonSourcePreview, handleShowSeasonSourceTraktPreview, handleShowSeasonSourceTraktReplace } from "./routes/showSeasonSource.js";
 import { handleEpisodeOrder, handleEpisodeOrderPreflight } from "./routes/episodeOrder.js";

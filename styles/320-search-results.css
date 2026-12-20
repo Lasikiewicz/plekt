@@ -1,0 +1,138 @@
+/* Search results reuse the Discover feed rows; collection films sit under their rail. */
+.search-collection-films {
+  margin-top: 0.75rem;
+}
+
+.search-collection-films-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+
+
+
+
+
+/* Search results: Discover rails with the dashboard poster size. Posters only
+   folds each card to a fixed 11rem poster (2:3). An open card keeps the shared
+   Discover card layout, so its poster fills the card height. */
+.page-shell [data-view-panel="search"].page-card-mode-compact .discover-feed-row > .shared-media-card--discover:not(.page-card-open) {
+  box-sizing: border-box;
+  width: 11rem;
+  min-width: 11rem;
+  max-width: 11rem;
+  flex: 0 0 11rem;
+  height: auto;
+  align-self: flex-start;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+
+.page-shell [data-view-panel="search"].page-card-mode-compact .shared-media-card--discover:not(.page-card-open) .shared-media-card-poster-wrap {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  flex: 0 0 auto;
+  align-self: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--poster-radius) var(--poster-radius) 0 0;
+}
+
+.page-shell [data-view-panel="search"].page-card-mode-compact .shared-media-card--discover:not(.page-card-open) .shared-media-card-poster {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--poster-radius) var(--poster-radius) 0 0;
+}
+
+.page-shell [data-view-panel="search"].page-card-mode-compact .shared-media-card--discover:not(.page-card-open) .shared-media-card-body {
+  display: none !important;
+}
+
+/* Search collection cards open at poster width: the title, overview and
+   "Hide films" sit over the poster instead of opening a wide details panel.
+   The films load beside the card as posters. !important beats the dashboard
+   open-card width, which this page shares. */
+/* Opened collection: a wide card. The poster stays on the left and the collection's
+   information sits to its right, within the open card width. */
+[data-view-panel="search"] #searchViewResults .search-collection-card.dashboard-card-open {
+  flex: 0 0 var(--compact-open-width, 385px) !important;
+  position: relative;
+}
+
+[data-view-panel="search"] #searchViewResults .search-collection-card.dashboard-card-open > .history-card-details {
+  position: static !important;
+  inset: auto !important;
+  width: calc(var(--compact-open-width, 385px) - var(--compact-poster-width, 11rem) - 2px) !important;
+  /* --panel is translucent, so the card used to show no background at all. */
+  background: var(--surface) !important;
+  visibility: visible !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+[data-view-panel="search"] #searchViewResults .search-collection-card.dashboard-card-open > .history-card-poster-wrapper {
+  width: var(--compact-poster-width, 11rem);
+  max-width: none;
+}
+
+/* The open collection's overview is clamped so it ends with an ellipsis inside
+   the card instead of running past its bottom edge. */
+/* Hide films sits in the card's bottom-right corner: the header fills the
+   details column, so its last child (the button) drops to the bottom. */
+[data-view-panel="search"] #searchViewResults .search-collection-card.dashboard-card-open > .history-card-details > .history-card-header {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-view-panel="search"] #searchViewResults .search-collection-card.dashboard-card-open .history-card-header > .search-collection-toggle {
+  align-self: flex-end;
+  margin-top: auto;
+}
+
+/* Cards with no artwork show their label in the poster box. */
+.poster-fallback.poster-no-art,
+.history-card-poster-wrapper .poster-fallback.poster-no-art {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.5rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.poster-fallback.poster-no-art::before {
+  display: none;
+}
+
+.poster-fallback.poster-no-art .poster-no-art-text {
+  margin: 0;
+  height: auto;
+  align-self: center;
+}
+
+/* Any open search card (collection or film) clamps its overview to six lines,
+   so the text ends with an ellipsis inside the card. */
+[data-view-panel="search"] #searchViewResults .dashboard-card-open > .history-card-details .history-card-summary {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}

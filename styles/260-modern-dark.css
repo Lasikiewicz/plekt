@@ -1,0 +1,764 @@
+/* ==========================================================================
+   Modern look (merged from styles-modern.css; plan/archive/modern-only).
+   These rules override the base rules above. Each keeps the html:root prefix
+   so it has the same specificity it was written with (html:root matches the
+   same as the old html[data-style="modern"]); dark rules use
+   html:root:not(.light-mode) and light rules html:root.light-mode.
+   ========================================================================== */
+
+/* Dark: dashboard cards --------------------------------------------------- */
+/* The History page's cards mode uses the same card markup and styles. */
+
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card,
+html:root:not(.light-mode) #history-view .history-list .history-page-card {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(32, 39, 49, 0.82) 0%, rgba(15, 19, 25, 0.82) 100%);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card:hover,
+html:root:not(.light-mode) #history-view .history-list .history-page-card:hover {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, rgba(38, 46, 57, 0.9) 0%, rgba(18, 23, 30, 0.9) 100%);
+  /* Kept within the card row's ~8.8px bottom padding, which clips overflow. */
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+  /* A 1px border fades on the rounded corners; an outline drawn over it keeps
+     the corners as bright as the straight edges. */
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* The card clips its own corners; square poster corners avoid a sliver of card
+   surface showing between the 8px poster radius and the 10px card radius. */
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-poster-wrapper,
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card > .history-card-poster-wrapper .history-card-poster-link,
+html:root:not(.light-mode) #history-view .history-list .history-page-card > .history-card-poster-wrapper,
+html:root:not(.light-mode) #history-view .history-list .history-page-card > .history-card-poster-wrapper .history-card-poster-link {
+  border-radius: 0;
+}
+
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card:hover .history-card-poster-wrapper,
+html:root:not(.light-mode) #history-view .history-list .history-page-card:hover .history-card-poster-wrapper {
+  transform: none;
+}
+
+/* Field labels recede so the values stand out. */
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .meta-label,
+html:root:not(.light-mode) #history-view .history-list .history-page-card .meta-label {
+  color: rgba(148, 163, 184, 0.72);
+  font-size: var(--fs-card-label);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .history-card-meta-row .meta-value,
+html:root:not(.light-mode) #history-view .history-list .history-page-card .history-card-meta-row .meta-value {
+  color: var(--text);
+  font-weight: 600;
+}
+
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card .history-card-episode,
+html:root:not(.light-mode) #history-view .history-list .history-page-card .history-card-episode {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* "Watched Twice" / "Watched N Times" as a small blue pill. */
+html:root:not(.light-mode) #timeline-view .history-card-meta-row .meta-value.history-card-watch-count {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  padding: 0.08rem 0.5rem;
+  color: #7dd3fc;
+  font-size: var(--fs-card-watch-count);
+  font-weight: 700;
+}
+
+/* Dark: provider badges in each provider's colour (no pill background) ---- */
+
+html:root .source-plex,
+html:root .media-app-link--plex {
+  --modern-provider: #10b981;
+}
+
+html:root .source-emby,
+html:root .media-app-link--emby {
+  --modern-provider: #52b54b;
+}
+
+html:root .source-jellyfin,
+html:root .media-app-link--jellyfin {
+  --modern-provider: #aa5cc3;
+}
+
+html:root .source-silo,
+html:root .media-app-link--silo {
+  --modern-provider: #a855f7;
+}
+
+html:root .source-plembfin,
+html:root .media-app-link--plembfin {
+  --modern-provider: #38bdf8;
+}
+
+/* App Used badges only: the Watch Now app links keep the plain text colour. */
+html:root:not(.light-mode) #timeline-view .source-badge:not([class*="media-app-link--"]),
+html:root:not(.light-mode) #history-view .history-list .source-badge,
+html:root:not(.light-mode) :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .source-badge:not([class*="media-app-link--"]) {
+  color: color-mix(in srgb, var(--modern-provider, var(--soft)), #ffffff 35%);
+}
+
+/* Keep provider branding on the icon while the app name stays neutral. */
+html:root :is(#timeline-view, #history-view, :is(#explorerPanel, #explorerDroppedPanel)) .source-badge:not([class*="media-app-link--"]) > span:last-child {
+  color: var(--soft);
+}
+
+html:root .page-shell :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card .history-card-apps .source-badge > span:last-child {
+  color: var(--soft);
+}
+
+html:root:not(.light-mode) #timeline-view .source-badge--link:hover,
+html:root:not(.light-mode) #timeline-view .source-badge--link:focus-visible,
+html:root:not(.light-mode) #history-view .history-list .source-badge--link:hover,
+html:root:not(.light-mode) #history-view .history-list .source-badge--link:focus-visible,
+html:root:not(.light-mode) #timeline-view .part-watched-app-badge:hover {
+  color: #ffffff;
+}
+
+/* Collapsed runs (modules/dashboard-modern.js): the count pill, the expand
+   affordance and the expanded edge. */
+.dashboard-collapsed-run-card {
+  cursor: pointer;
+}
+
+.dashboard-run-count {
+  display: inline-flex;
+  align-self: flex-start;
+  margin-top: 0.2rem;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 55%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent), transparent 86%);
+  padding: 0.05rem 0.5rem;
+  color: var(--accent);
+  font-size: var(--fs-badge);
+  font-weight: 700;
+}
+
+/* An expanded run: its cards share an accent top edge. */
+#timeline-view .dashboard-run-expanded,
+#history-view .dashboard-run-expanded {
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent), transparent 35%);
+}
+
+/* Backdrop artwork (modules/dashboard-modern.js). Each [data-art] key gets
+   --modern-art and --modern-art-shade from an injected stylesheet once its
+   backdrop resolves; until then (or without one) the surface shows as is. */
+html:root #nowPlayingGrid .live-now-card,
+html:root :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card {
+  position: relative;
+  isolation: isolate;
+}
+
+html:root #nowPlayingGrid .live-now-card::before,
+html:root :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--modern-art, none) center 30% / cover no-repeat;
+  pointer-events: none;
+}
+
+html:root #nowPlayingGrid .live-now-card::after,
+html:root :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: var(--modern-art-shade, 0);
+  background: linear-gradient(90deg, rgba(10, 13, 18, 0.97) 0%, rgba(10, 13, 18, 0.82) 32%, rgba(10, 13, 18, 0.2) 75%);
+  pointer-events: none;
+}
+
+/* The small cards' text runs the full width, so the shade stays heavy. */
+html:root:not(.light-mode) :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card::after {
+  background: linear-gradient(90deg, rgba(12, 16, 22, 0.94) 0%, rgba(12, 16, 22, 0.84) 55%, rgba(12, 16, 22, 0.66) 100%);
+}
+
+/* The featured Up Next card spans the Now Playing panel, so its shade fades
+   out to the right and the backdrop shows across the extra width. */
+html:root:not(.light-mode) #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card::after {
+  background: linear-gradient(90deg, rgba(12, 16, 22, 0.94) 0%, rgba(12, 16, 22, 0.84) 30%, rgba(12, 16, 22, 0.25) 75%);
+}
+
+html:root.light-mode #nowPlayingGrid .live-now-card::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 255, 255, 0.86) 32%, rgba(255, 255, 255, 0.3) 75%);
+}
+
+/* Light: the same backdrops under a white shade, so the dark text reads. */
+html:root.light-mode :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.86) 55%, rgba(255, 255, 255, 0.7) 100%);
+}
+
+html:root.light-mode #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.86) 30%, rgba(255, 255, 255, 0.3) 75%);
+}
+
+/* Card Art off (Appearance menu): no card shows a backdrop, even one already
+   loaded or loaded for the page backdrop. */
+html[data-card-art="off"] [data-art] {
+  --modern-art: none;
+  --modern-art-shade: 0;
+}
+
+/* Background Art off (Appearance menu): details pages drop their backdrop.
+   A hidden element's background image is not downloaded. The Dashboard
+   backdrop is never set while it is off (modules/dashboard-modern.js). */
+html[data-background-art="off"] .modal-backdrop-image {
+  display: none;
+}
+
+/* The dashboard's main area shows the backdrop of the top item (the featured
+   Up Next card, or the first live session) under a shade of the page colour,
+   fading to plain background further down. It stays put while the page
+   scrolls, since .page-shell is the scroller. */
+html:root .page-shell[data-active-view="dashboard"][data-page-art] {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bg), transparent 22%) 0%, color-mix(in srgb, var(--bg), transparent 10%) 55%, var(--bg) 100%),
+    var(--modern-page-art, none) center top / cover no-repeat,
+    var(--bg);
+}
+
+/* The dashboard sections keep their glass tint but not its blur, so the page
+   backdrop stays sharp behind every row. */
+html:root #timeline-view .glass-panel {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Now Playing (modules/dashboard-modern.js). While idle, the panel holds copies of the first two Up Next cards, side by side and
+   stretched to share the panel width; the heading then reads "Up Next" and
+   the rail's own title is hidden. During playback it reads "Now Playing" and
+   the rail's title returns. Below: that layout, the chrome-less panel, the
+   live sessions' backdrop layout, and a backdrop spanning each featured card. */
+html:root #timeline-view .live-panel {
+  /* The glass tint stays, so the page backdrop reads the same behind this
+     panel as behind the other sections. */
+  border-color: transparent;
+  box-shadow: none;
+  /* Without the panel chrome the feature would sit against the top edge. */
+  padding: 0.75rem 0 0;
+}
+
+#timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy > h2 {
+  display: none;
+}
+
+html:root #nowPlayingGrid {
+  gap: 0.75rem;
+  padding: 0;
+}
+
+#nowPlayingGrid > .idle-state:has(~ .modern-idle-feature) {
+  display: none;
+}
+
+/* dashboard-modern.js marks each rail card it copies into the panel, and each
+   card for media playing live, so the rail does not show it twice. */
+#timeline-view #upNextPanel > [data-up-next-card-id][data-featured-in-panel] {
+  display: none;
+}
+
+/* Up Next cards (in the rail and featured in the panel) show the episode title
+   in the normal text colour, not the accent. Two ids outrank the accent rules. */
+html :is(#upNextPanel, #nowPlayingGrid) [data-up-next-card-id] .history-card-episode,
+html #timeline-view :is(#upNextPanel, #nowPlayingGrid) [data-up-next-card-id] .history-card-episode {
+  color: var(--text);
+}
+
+/* Options popup opened by the cog beside the Now Playing heading
+   (modules/now-playing-options.js). */
+#timeline-view .live-panel {
+  position: relative;
+}
+
+.now-playing-options-menu {
+  position: fixed;
+  top: 2.4rem;
+  left: 0;
+  z-index: 1000;
+  display: grid;
+  gap: 0.75rem;
+  width: min(22rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.now-playing-options-menu.hidden {
+  display: none;
+}
+
+.now-playing-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: var(--fs-option);
+  cursor: pointer;
+}
+
+.now-playing-option > input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+}
+
+.now-playing-option-copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.now-playing-option-copy small {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.now-playing-option-count {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.now-playing-option-count input {
+  width: 4.5rem;
+  flex: 0 0 auto;
+}
+
+.now-playing-option-select {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.now-playing-option-select select {
+  width: 100%;
+  min-height: 2.1rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85em;
+}
+
+.now-playing-option-error {
+  margin: 0;
+  color: var(--danger, #f87171);
+  font-size: var(--fs-option-error);
+}
+
+.now-playing-option-error.hidden {
+  display: none;
+}
+
+/* The row wrapper normally adds breathing room around its cards. The featured
+   copies share a row with live cards, so remove that inset and let their card
+   edges align to the same full-height grid bounds. */
+#timeline-view #nowPlayingGrid .modern-idle-feature {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+}
+
+#timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Only the card stretches: its text column keeps to the width of its text,
+   so the progress bar and Clear end where the text does. */
+#timeline-view #nowPlayingGrid .modern-idle-feature .history-card-details {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 24rem;
+}
+
+html:root #nowPlayingGrid .live-now-card {
+  display: flex;
+  flex: 1 1 0;
+  align-items: stretch;
+  gap: 1rem;
+  width: auto;
+  min-width: min(24rem, 100%);
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  /* The poster meets the top, left and bottom edges, like the other cards;
+     only the text side is inset. */
+  padding: 0 1rem 0 0;
+}
+
+html:root #nowPlayingGrid .live-now-card:hover {
+  border-color: color-mix(in srgb, var(--accent), transparent 40%);
+}
+
+html:root #nowPlayingGrid .live-now-card .now-poster-large-wrapper {
+  display: block;
+  flex: 0 0 auto;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 0;
+}
+
+html:root #nowPlayingGrid .live-now-card .now-poster-large-wrapper :is(img, .poster-fallback) {
+  border-radius: 0;
+}
+
+html:root #nowPlayingGrid .live-now-card .now-card-details {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  /* Live, title and episode anchor to the top; the details and progress bar
+     sit at the bottom (the meta block's auto top margin). */
+  justify-content: flex-start;
+  gap: 0.3rem;
+  min-width: 0;
+  height: 100%;
+  /* The same 0.65rem the Up Next card's text column has, top and bottom; the
+     card's own padding and gap inset the sides. */
+  padding: 0.65rem 0;
+  overflow: hidden;
+}
+
+html:root #nowPlayingGrid .live-now-card .stream-indicator {
+  color: var(--accent);
+  font-size: var(--fs-badge);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+html:root #nowPlayingGrid .live-now-card .stream-indicator.is-paused {
+  color: var(--muted);
+}
+
+html:root #nowPlayingGrid .live-now-card .now-card-title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-now-title);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html:root #nowPlayingGrid .live-now-card .now-card-episode {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-now-episode);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html:root #nowPlayingGrid .live-now-card .now-card-meta {
+  display: flex;
+  /* One detail per line: User, Device, App Used. */
+  flex-flow: column nowrap;
+  margin-top: auto;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-size: var(--fs-now-meta);
+}
+
+html:root #nowPlayingGrid .live-now-card .now-card-progress-container {
+  width: min(18rem, 100%);
+  margin-top: 0.2rem;
+}
+
+html:root #nowPlayingGrid .live-now-card .now-card-progress-bar {
+  height: 4px;
+}
+
+/* A session that is playing (not paused) has an accent outline, and its "Now
+   playing" label is a solid accent tab in the card's top right corner. The title keeps
+   clear of the pill. Paused cards keep the plain look. */
+html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) {
+  border-color: color-mix(in srgb, var(--accent), transparent 55%);
+}
+
+html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) .now-card-header {
+  padding-right: 9rem;
+}
+
+/* A corner tab: flush with the card's top and right edges, rounded only on its
+   bottom left, so it joins the card's own border. A sheen sweeps across it. */
+html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.25rem 1.1rem;
+  border-radius: 0 0 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 60%);
+  border-top: 0;
+  border-right: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent), transparent 84%) 0%, color-mix(in srgb, var(--accent), transparent 97%) 100%), var(--panel-2);
+  color: var(--blue);
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+}
+
+html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: now-playing-live-sheen 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes now-playing-live-sheen {
+  0%,
+  35% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::after {
+    animation: none;
+    transform: none;
+    opacity: 0;
+  }
+}
+
+/* A playing dashboard show card (Up Next, Recently Watched, TV rail) carries the same
+   Now Playing corner tab as the Now Playing panel, with its sheen. */
+.dashboard-history-page-card > .stream-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+
+.dashboard-history-page-card > .stream-indicator:not(.is-paused) {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.25rem 1.1rem;
+  border-radius: 0 0 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 60%);
+  border-top: 0;
+  border-right: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent), transparent 84%) 0%, color-mix(in srgb, var(--accent), transparent 97%) 100%), var(--panel-2);
+  color: var(--blue);
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+}
+
+.dashboard-history-page-card > .stream-indicator:not(.is-paused)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: now-playing-live-sheen 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-history-page-card > .stream-indicator:not(.is-paused)::after {
+    animation: none;
+    transform: none;
+    opacity: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  /* On a phone the corner tab would cover the show title, so the title starts below it. */
+  :is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card:has(> .stream-indicator:not(.is-paused)) > .history-card-details,
+  #timeline-view #nowPlayingGrid .dashboard-history-page-card:has(> .stream-indicator:not(.is-paused)) > .history-card-details {
+    padding-top: 2.5rem;
+  }
+
+  html:root #nowPlayingGrid .live-now-card {
+    height: auto;
+    min-height: 10.5rem;
+    min-width: min(22rem, 88vw);
+  }
+
+  html:root #nowPlayingGrid .live-now-card .now-poster-large-wrapper {
+    width: 6.5rem;
+    height: auto;
+    aspect-ratio: auto;
+    align-self: stretch;
+  }
+
+  html:root #nowPlayingGrid .live-now-card .now-card-details {
+    padding: 0.75rem 0;
+  }
+}
+
+/* Up to 760px the features take the live cards' layout (6.5rem poster beside
+   the text). Without it, phones stack the rail cards poster-over-text, so a
+   full-width feature's poster fills the screen, and at 641-760px the poster
+   sizes from the card height and squeezes the text into a sliver. */
+@media (max-width: 760px) {
+  #timeline-view #nowPlayingGrid .modern-idle-feature {
+    height: auto;
+    min-width: min(18rem, 100%);
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card {
+    flex-direction: row;
+    gap: 0;
+    padding: 0;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card > .history-card-poster-wrapper {
+    flex: 0 0 6.5rem;
+    width: 6.5rem;
+    height: auto;
+    aspect-ratio: auto;
+    align-self: stretch;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card > .history-card-poster-wrapper,
+#timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card > .history-card-poster-wrapper .history-card-poster-link {
+    border-radius: 0;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature .history-card-details {
+    flex: 1 1 auto;
+    max-width: none;
+    padding: 0.65rem 0.75rem;
+  }
+
+  /* The text now runs the full width, so the shade stays heavy like the
+     rail cards' instead of fading out to the right. */
+  html:root:not(.light-mode) #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card::after {
+    background: linear-gradient(90deg, rgba(12, 16, 22, 0.94) 0%, rgba(12, 16, 22, 0.84) 55%, rgba(12, 16, 22, 0.66) 100%);
+  }
+
+  html:root.light-mode #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card::after {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.86) 55%, rgba(255, 255, 255, 0.7) 100%);
+  }
+}
+
+/* Phones: two features no longer fit side by side, so each takes most of the
+   row like the live cards and the second peeks in from the right. The live
+   cards take the features' wider poster and height so both look the same. */
+@media (max-width: 640px) {
+  html:root #nowPlayingGrid .live-now-card {
+    min-width: min(24rem, calc(100% - 1.75rem));
+    min-height: 14rem;
+  }
+
+  html:root #nowPlayingGrid .live-now-card .now-poster-large-wrapper {
+    flex: 0 0 clamp(7.5rem, 34vw, 9rem);
+    width: clamp(7.5rem, 34vw, 9rem);
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature {
+    min-width: min(24rem, calc(100% - 1.75rem));
+    min-height: 14rem;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card {
+    min-height: 14rem;
+  }
+
+  #timeline-view #nowPlayingGrid .modern-idle-feature > .dashboard-history-page-card > .history-card-poster-wrapper {
+    flex-basis: clamp(7.5rem, 34vw, 9rem);
+    width: clamp(7.5rem, 34vw, 9rem);
+  }
+
+  /* Bring the featured card closer to its title on phones. */
+  #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) .live-panel {
+    padding-top: 0;
+  }
+
+  #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) .live-panel > .section-heading {
+    min-height: 2.75rem;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+
+  #timeline-view #nowPlayingGrid {
+    scrollbar-width: thin;
+  }
+
+  #timeline-view #nowPlayingGrid::-webkit-scrollbar {
+    display: block;
+    height: 0.5rem;
+  }
+
+  #timeline-view #nowPlayingGrid::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  #timeline-view #nowPlayingGrid::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+
+  /* The lower title repeats the featured rail's "Up Next" label, so keep its
+     actions as a compact, right-aligned toolbar instead of a blank title band. */
+  #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading {
+    min-height: 2.75rem;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+
+  #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy {
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+
+  #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextSyncButton {
+    min-width: 2.75rem;
+  }
+}
+
+/* Dark: sidebar ------------------------------------------------------------ */
+
+html:root:not(.light-mode) .topnav .nav-tab {
+  border-radius: 0 8px 8px 0;
+}
+
+html:root:not(.light-mode) .topnav .nav-tab.active {
+  border-left-color: transparent;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.24) 0%, rgba(16, 185, 129, 0.05) 100%);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: #10b981;
+}

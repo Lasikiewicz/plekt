@@ -1,0 +1,442 @@
+/* Watch History Page Dense List Layout */
+.history-table-view {
+  --history-list-cols: calc(var(--history-poster-width, 86px) * 0.42) minmax(12rem, 1.4fr) minmax(10rem, 1fr) 7rem 10rem 8rem;
+  display: grid;
+  grid-template-columns: 1fr;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.history-list-header,
+.history-list-row {
+  display: grid;
+  grid-template-columns: var(--history-list-cols);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.history-list-header {
+  padding: 0.45rem 1rem;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.history-list-header span {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.history-list-row {
+  min-width: 0;
+  padding: 0.45rem 1rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+  transition: background 120ms ease;
+}
+
+.history-list-row:last-child {
+  border-bottom: 0;
+}
+
+.history-list-row:hover {
+  background: rgba(255,255,255,0.04);
+}
+
+.history-list-poster {
+  width: calc(var(--history-poster-width, 86px) * 0.42);
+  height: calc(var(--history-poster-width, 86px) * 0.42 * 1.5);
+  object-fit: cover;
+  border-radius: var(--poster-radius);
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  display: block;
+}
+
+.history-list-poster.poster-fallback {
+  width: calc(var(--history-poster-width, 86px) * 0.42);
+  height: calc(var(--history-poster-width, 86px) * 0.42 * 1.5);
+}
+
+.history-list-title,
+.history-list-col {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-list-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.history-list-col {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.history-list-source {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .history-table-view {
+    --history-list-cols: calc(var(--history-poster-width, 86px) * 0.42) minmax(0, 1fr) minmax(8rem, 0.8fr) 9rem;
+  }
+  .history-list-header > *:nth-child(4),
+  .history-list-row > *:nth-child(4),
+  .history-list-header > *:nth-child(6),
+  .history-list-row > *:nth-child(6) {
+    display: none;
+  }
+}
+
+/* Watch History Page List Layout */
+.history-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.85rem;
+  width: 100%;
+}
+
+@media (max-width: 1200px) {
+  .history-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .history-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .history-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 500px) {
+  .history-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.history-page-card {
+  display: flex;
+  gap: var(--space-3);
+  padding: 0.6rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+  align-items: stretch;
+}
+
+.history-page-card:hover {
+  border-color: var(--yellow);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-1px);
+}
+
+.history-card-poster-wrapper {
+  flex: 0 0 var(--history-poster-width, 86px);
+  width: var(--history-poster-width, 86px);
+  /* The card stretches its items, which hands the poster a definite height and
+     cancels aspect-ratio. Opting out of the stretch keeps posters at 2:3 when
+     wrapped detail text makes the card taller than the poster. */
+  align-self: flex-start;
+  aspect-ratio: 2/3;
+  border-radius: var(--poster-radius);
+  overflow: hidden;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 130ms ease, box-shadow 130ms ease;
+}
+
+.history-card-poster-link {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.history-page-card:hover .history-card-poster-wrapper {
+  transform: scale(1.02);
+  box-shadow: 0 6px 15px rgba(0, 0, 0, 0.45);
+}
+
+.history-card-poster-wrapper img,
+.history-card-poster-wrapper span {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.history-card-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+/* Let the card-view history poster form the leading surface of its tile while
+   the existing detail inset remains unchanged. */
+.history-list .history-page-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.history-list .history-page-card > .history-card-poster-wrapper {
+  align-self: stretch;
+  height: auto;
+  max-height: none;
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+}
+
+.history-list .history-page-card > .history-card-poster-wrapper .history-card-poster-link {
+  border-radius: var(--poster-radius) 0 0 var(--poster-radius);
+}
+
+.history-list .history-page-card > .history-card-details {
+  padding: 0.6rem;
+}
+
+.history-list .history-page-card .history-card-poster-wrapper .poster-fallback {
+  background: var(--panel-3);
+}
+
+.history-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.history-card-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #fff;
+  white-space: normal;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.history-card-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.history-card-title-link:hover,
+.history-card-title-link:focus-visible {
+  color: var(--accent);
+}
+
+.history-card-title-row {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.history-card-title-row .history-card-title-link {
+  min-width: 0;
+}
+
+.history-card-episode {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: normal;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.history-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: #9b9b9b;
+}
+
+.history-card-meta > span,
+.history-card-meta > div {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.history-card-meta .history-card-meta-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+}
+
+.history-card-meta-row .meta-value {
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+/* Dashboard cards: keep Last Played / progress / the app row together at the
+   bottom, directly under each other, instead of spread by space-between. */
+.dashboard-history-page-card:not(.explorer-history-card) .history-card-header {
+  margin-bottom: auto;
+}
+
+/* Season/Ep sits in the header, right under the episode name. */
+.history-card-header .history-card-meta-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+}
+
+.history-card-meta-row .meta-value.history-card-watch-count {
+  color: var(--muted, #666);
+  font-size: var(--fs-card-watch-count);
+  font-weight: 700;
+}
+
+.history-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+}
+
+.history-card-apps {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.meta-label {
+  font-weight: 800;
+  color: var(--muted, #666);
+  text-transform: uppercase;
+  font-size: var(--fs-card-label);
+  letter-spacing: 0.05em;
+}
+
+/* Card text weights on the dashboard, History and library cards. */
+:is(:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card, #history-view .history-list .history-page-card, :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card) .meta-label {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+:is(:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card, #history-view .history-list .history-page-card, :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card) .history-card-meta-row .meta-value {
+  font-weight: 600;
+}
+
+:is(:is(#timeline-view, [data-view-panel="search"]) .dashboard-history-page-card, #history-view .history-list .history-page-card, :is(#explorerPanel, #explorerDroppedPanel) .explorer-history-card) .history-card-episode {
+  font-weight: 600;
+}
+
+/* Animations */
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+/* Enhanced sync button styling */
+.sync-btn {
+  transition: all 0.2s ease;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+.sync-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.sync-action-btn {
+  transition: all 0.2s ease;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.sync-action-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(75, 150, 230, 0.3);
+}
+
+/* Sync issue card expandable styling */
+.sync-issue-card {
+  transition: all 0.2s ease;
+}
+
+.sync-issue-card[open] {
+  background: rgba(0, 0, 0, 0.08);
+  border-left-color: var(--blue);
+}
+
+.sync-issue-card summary:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.dismiss-issue-btn {
+  font-size: 1.1rem !important;
+  padding: 0.25rem 0.35rem !important;
+  min-height: auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dismiss-issue-btn:hover {
+  color: var(--red) !important;
+}
+
+@media (max-width: 600px) {
+  .history-table-view {
+    --history-list-cols: 2.4rem minmax(0, 1fr) 6.5rem;
+  }
+  .history-list-header > *:nth-child(n+4),
+  .history-list-row > *:nth-child(n+4) {
+    display: none;
+  }
+  .history-page-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+  .history-card-poster-wrapper {
+    width: 64px;
+    /* The card stacks at this width, so a flex-basis would pin the poster's
+       height instead of its width and flatten it to a square. Sizing from width
+       alone lets aspect-ratio set the height. */
+    flex: 0 0 auto;
+  }
+
+  .history-list .history-page-card > .history-card-poster-wrapper,
+  .history-list .history-page-card > .history-card-poster-wrapper .history-card-poster-link {
+    border-radius: var(--poster-radius) var(--poster-radius) 0 0;
+  }
+}
