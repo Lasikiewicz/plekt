@@ -1,10 +1,81 @@
 {
   "baseVersion": "2.6.0",
-  "build": 4,
-  "version": "2.6.0.4.0",
-  "updatedAt": "2026-12-19T12:24:27.777Z",
+  "build": 5,
+  "version": "2.6.0.5.0",
+  "updatedAt": "2026-12-20T18:36:43.213Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 5,
+      "version": "2.6.0.5.0",
+      "shortVersion": "2.6.0.5.0",
+      "date": "2026-12-20T18:36:43.213Z",
+      "commit": "3befa99a1e1443c5c523cd83888d61eb04d55a17",
+      "message": "Fix - Keep review counts, poster actions, and startup loading in step",
+      "author": "Lasikiewicz",
+      "details": [
+        "Fix: Keep review counts, poster actions, and startup loading in step",
+        "Fix: The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+        "Fix: Backup and Import stay available when the only plays left to import are those decided review rows.",
+        "Fix: Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+        "Fix: The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions.",
+        "Fix: Edit watch dates and fix matches directly from Recently Watched.",
+        "Fix: Keep the same styles across themes and screen sizes while loading one stylesheet.",
+        "Fix: Clean up completed playback sessions without loading every session into memory.",
+        "Fix: Load playlist tools when opened and Changelog controls when visiting that panel.",
+        "Fix: Ignore outdated playlist dialog requests after navigation or an account change.",
+        "Fix: The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+      ],
+      "sections": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          "Keep review counts, poster actions, and startup loading in step",
+          "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+          "Backup and Import stay available when the only plays left to import are those decided review rows.",
+          "Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+          "The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions.",
+          "Edit watch dates and fix matches directly from Recently Watched.",
+          "Keep the same styles across themes and screen sizes while loading one stylesheet.",
+          "Clean up completed playback sessions without loading every session into memory.",
+          "Load playlist tools when opened and Changelog controls when visiting that panel.",
+          "Ignore outdated playlist dialog requests after navigation or an account change.",
+          "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+        ],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          {
+            "title": "Tautulli imports",
+            "details": [
+              "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+              "Backup and Import stay available when the only plays left to import are those decided review rows.",
+              "The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions."
+            ]
+          },
+          {
+            "title": "Manual Watch & watch actions",
+            "details": [
+              "Edit watch dates and fix matches directly from Recently Watched."
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Keep review counts, poster actions, and startup loading in step",
+              "Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+              "Keep the same styles across themes and screen sizes while loading one stylesheet.",
+              "Clean up completed playback sessions without loading every session into memory.",
+              "Load playlist tools when opened and Changelog controls when visiting that panel.",
+              "Ignore outdated playlist dialog requests after navigation or an account change.",
+              "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+            ]
+          }
+        ],
+        "tweaks": []
+      }
+    },
     {
       "build": 4,
       "version": "2.6.0.4.0",
@@ -240,5 +311,5 @@
       ]
     }
   ],
-  "shortVersion": "2.6.0.4.0"
+  "shortVersion": "2.6.0.5.0"
 }

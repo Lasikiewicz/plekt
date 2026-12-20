@@ -1,5 +1,5 @@
-import { escapeHtml, escapeAttribute } from "./utils.js?v=2.6.0.4.2";
-import { currentInitialSyncSummary } from "./initial-sync.js?v=2.6.0.4.2";
+import { escapeHtml, escapeAttribute } from "./utils.js?v=2.6.0.5.0";
+import { currentInitialSyncSummary } from "./initial-sync.js?v=2.6.0.5.0";
 
 // Two goals only. Legacy migrate/together remain readable for mid-setup installs.
 const goals = {

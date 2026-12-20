@@ -1,10 +1,10 @@
-import { state } from "./state.js?v=2.6.0.4.2";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.2";
-import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.6.0.4.2";
-import { mountShowSeasonSource } from "./show-season-source.js?v=2.6.0.4.2";
-import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.6.0.4.2";
-import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.6.0.4.2";
-import { extractYouTubeId } from "./edit-artwork.js?v=2.6.0.4.2";
+import { state } from "./state.js?v=2.6.0.5.0";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.6.0.5.0";
+import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.6.0.5.0";
+import { mountShowSeasonSource } from "./show-season-source.js?v=2.6.0.5.0";
+import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.6.0.5.0";
+import { fullShowWatchedRows } from "./edit-watch-dates.js?v=2.6.0.5.0";
+import { extractYouTubeId } from "./edit-artwork.js?v=2.6.0.5.0";
 
 // Search providers often return a related series with a year suffix (for
 // example, "The Grand Tour" and "The Grand Tour (2016)"). Use this only as a

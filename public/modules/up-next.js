@@ -1,18 +1,18 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.2";
-import { state, elements } from "./state.js?v=2.6.0.4.2";
-import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.6.0.4.2";
-import { hydratePosters } from "./images.js?v=2.6.0.4.2";
-import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.6.0.4.2";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.5.0";
+import { state, elements } from "./state.js?v=2.6.0.5.0";
+import { escapeAttribute, escapeHtml, openConfirmDialog, registerConfirmDialog, releaseConfirmDialog, slug } from "./utils.js?v=2.6.0.5.0";
+import { hydratePosters } from "./images.js?v=2.6.0.5.0";
+import { renderDashboardUpNextCard, updateDashboardRowWithMotion } from "./dashboard.js?v=2.6.0.5.0";
 import {
   manualShowMatches, provenDifferentShow, chooseUpNextAddOptions,
   upNextCoordinateDismissalKey, upNextShowDismissalKeys, upNextDismissalKeys, nowPlayingFirst, oneCardPerEpisode, upNextRemovalMatches, dashboardQueueItems,
   upNextSortMode, sortUpNextDisplayItems, applyUpNextSyncControlState, applyUpNextSyncStatusControl, handleUpNextDialogKey,
-} from "./up-next-shared.js?v=2.6.0.4.2";
-import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.6.0.4.2";
-export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.6.0.4.2";
-import { renderMediaCard } from "./media-card.js?v=2.6.0.4.2";
-import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.6.0.4.2";
-import { openSettingsEditModal } from "./settings-ui.js?v=2.6.0.4.2";
+} from "./up-next-shared.js?v=2.6.0.5.0";
+import { initUpNextSyncDetails } from "./up-next-sync-details.js?v=2.6.0.5.0";
+export { chooseUpNextRemovalScope, upNextHasSiblingCard } from "./up-next-shared.js?v=2.6.0.5.0";
+import { renderMediaCard } from "./media-card.js?v=2.6.0.5.0";
+import { handleDroppedTitleAction } from "./dropped-titles.js?v=2.6.0.5.0";
+import { openSettingsEditModal } from "./settings-ui.js?v=2.6.0.5.0";
 
 const UP_NEXT_TIMEOUT_MS = 20000;
 const UP_NEXT_DROP_SLIDE_MS = 600;
