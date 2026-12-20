@@ -245,8 +245,8 @@ remain the files that are committed and published.
 npm run push:prepare
 ```
 
-That is the whole step. It rebuilds the changelog, stages `changelog.develop.json` and
-`public` together, commits them, then re-runs the pending-commit and committed-changelog
+That is the whole step. It rebuilds the changelog, stages `changelog.develop.json`,
+`public`, and `styles` together, commits them, then re-runs the pending-commit and committed-changelog
 checks and prints exactly what will be pushed. It is safe to run repeatedly: when the
 changelog is already current it commits nothing and says so. It refuses to run when there
 are uncommitted changes outside the changelog and assets, so product work cannot be
@@ -256,13 +256,14 @@ It replaced three separate commands, because all three were once skipped in one 
 
 ```bash
 node scripts/rebuild-develop-changelog.js
-git add changelog.develop.json public
+git add changelog.develop.json public styles
 git commit -m "chore: rebuild develop changelog"
 ```
 
-`public` must be staged. The rebuild now also stamps the develop build's own
+`public` and `styles` must be staged. The rebuild now also stamps the develop build's own
 five-segment version (`<release>.<alpha>.<dev>`) onto every `?v=` asset reference,
-so each develop build gets its own immutable-cache URL instead of every build in a
+including the numbered stylesheet sources, so each develop build gets its own
+immutable-cache URL instead of every build in a
 cycle sharing one - the same failure `docs/decisions.md` entry 10 fixed for alpha,
 which that entry now also covers for develop. Expect a large, entirely mechanical
 diff across `public/`.

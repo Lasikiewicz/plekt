@@ -108,7 +108,16 @@ function inspectFile(filePath) {
   return { source, references };
 }
 
-const files = textFiles(publicDir);
+const stylesDir = path.join(root, "styles");
+const files = [
+  ...textFiles(publicDir),
+  // Numbered stylesheet sources are assembled into public/styles.css. A restamp
+  // that updates only the shipped file leaves those sources on the previous
+  // cache version and fails the assembled-stylesheet check. Skip the sources
+  // when restamping a packaged copy through --public-dir, so a one-off Windows
+  // asset version cannot rewrite the repository sources.
+  ...(!requestedPublicDir && fs.existsSync(stylesDir) ? textFiles(stylesDir) : []),
+];
 const violations = [];
 let references = 0;
 let dynamicVersions = 0;

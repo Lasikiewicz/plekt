@@ -15,7 +15,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `docker-compose.dev.yml` | Local source-build overlay with local image, optional Trakt credentials and resource limits. |
 | `docker-compose.secure.yml` | Hardened overlay: read-only rootfs, tmpfs `/tmp`, required env vars (`ADMIN_PASSWORD`, `SESSION_SECRET`, `API_KEY`, `WEBHOOK_SECRET`), forces `COOKIE_SECURE=true`. |
 | `.dockerignore` | Excludes `node_modules`, `data`, `docs`, `scratch`, markdown, secrets, `styles/` sources and `public/demo-assets` from the Docker build context while whitelisting the required runtime scripts. |
-| `styles/` | Numbered CSS sources assembled into `public/styles.css` by `npm run styles:build`. |
+| `styles/` | Numbered CSS sources assembled into `public/styles.css` by `npm run styles:build`. Asset-version restamps rewrite the `?v=` font URLs here as well as in the assembled file. |
 | `packaging/demo-image/` | `Dockerfile` and `Dockerfile.dockerignore` for the thin `<version>-demo` layer: the released Plekt image plus `public/demo-assets`, built in the main and manual publish workflows and deployed to the OCI public demo. |
 | `.env.example` | Commented template of every supported environment variable - copy to `.env` (loaded by `server/src/env.js`). The variables are documented in the README [Configuration Reference](../README.md#configuration-reference); conventions are in [architecture-flows.md](architecture-flows.md#environment-variables). |
 | `website/` | Static Astro documentation site. Its build reads the root release data and shared assets, runs the website checks, and outputs `website/dist/` for Cloudflare Pages. |

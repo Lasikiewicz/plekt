@@ -40,7 +40,7 @@ Only now run the mutating promotion:
 ```bash
 node scripts/promote-alpha-to-main.js --confirm X.Y.Z
 npm run docs:check
-git add README.md changelog.json changelog.alpha.json changelog.develop.json CHANGELOG.md package.json package-lock.json public website
+git add README.md changelog.json changelog.alpha.json changelog.develop.json CHANGELOG.md package.json package-lock.json public styles website
 git commit -m "chore: promote alpha to main v<version>"
 ```
 
@@ -49,7 +49,7 @@ history from origin/main, bumps semver (honouring a manually-set higher version)
 manifests and CHANGELOG, resets alpha/develop counters, and restamps public assets and
 website baselines. It refuses outstanding website guides or release-process text. Fix
 process-text failures in the source on develop, repeat Force to alpha, and restart approval.
-Both `public` and `website` must be staged: missing public restamps fail asset-version checks;
+`public`, `styles`, and `website` must be staged: missing public or stylesheet-source restamps fail asset-version checks;
 missing website changes/baselines would publish stale documentation. Inspect the staged diff
 so no unrelated change enters the release commit.
 

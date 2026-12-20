@@ -354,7 +354,7 @@ async function main() {
     for (const file of [...modified, ...untracked]) {
       if (/^server\.(stdout|stderr)\.log$/.test(file)) continue;
       if (/^(changelog(\.alpha|\.develop)?\.json|CHANGELOG\.md)$/.test(file)) continue;
-      if (/^(package(-lock)?\.json|public\/|website\/src\/content\/docs\/)/.test(file) && !untracked.includes(file)) {
+      if (/^(package(-lock)?\.json|public\/|styles\/|website\/src\/content\/docs\/)/.test(file) && !untracked.includes(file)) {
         assertRestampOnly(command('git', ['show', `HEAD:${file}`], config.worktree), fs.readFileSync(path.join(config.worktree, file), 'utf8').trim(), file);
       } else throw Error(`Unexpected candidate change: ${file}. Do not patch the pinned source.`);
     }
@@ -364,7 +364,7 @@ async function main() {
     console.log('Pinned candidate, port owner and served release metadata pass. Human app/changelog approval is still required.');
   } else if (phase === 'staged') {
     assertSafePaths(git('diff', '--cached', '--name-only').split('\n'));
-    if (git('diff', '--name-only', '--', 'README.md', 'package.json', 'package-lock.json', 'changelog.json', 'changelog.alpha.json', 'changelog.develop.json', 'public')) throw Error('Index differs from checked README/manifests/public. Stage the complete reviewed restamp set before running staged checks.');
+    if (git('diff', '--name-only', '--', 'README.md', 'package.json', 'package-lock.json', 'changelog.json', 'changelog.alpha.json', 'changelog.develop.json', 'public', 'styles')) throw Error('Index differs from checked README/manifests/public. Stage the complete reviewed restamp set before running staged checks.');
     node('scripts/docs-check.js'); node('scripts/asset-versions.js');
   } else if (phase === 'before-push') {
     assertBugBacklogClear();

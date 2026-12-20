@@ -370,7 +370,7 @@ git checkout develop
 git merge --ff-only origin/develop
 git merge origin/main --no-edit
 npm run docs:check
-node scripts/promote-develop-to-alpha.js && git add README.md changelog.alpha.json changelog.develop.json public && git commit -m "chore: promote develop changelog to alpha"
+node scripts/promote-develop-to-alpha.js && git add README.md changelog.alpha.json changelog.develop.json public styles && git commit -m "chore: promote develop changelog to alpha"
 git log origin/alpha..HEAD --oneline
 git push origin HEAD:alpha --force
 git push origin develop
@@ -788,7 +788,8 @@ immutable cache, so that query has to change whenever the files do.
 The version is **the alpha build's version while a cycle is open** (`0.15.0.4`), and the
 package version once a release to main resets alpha (`0.15.1`). `scripts/asset-versions.js`
 derives it, and both `promote-develop-to-alpha.js` and `promote-alpha-to-main.js` restamp
-every reference while promoting, so each published build serves its own asset URLs.
+every reference while promoting, including the numbered `styles/*.css` sources that
+assemble into `public/styles.css`, so each published build serves its own asset URLs.
 
 Before this, every alpha build in a cycle shared one asset version: a tester who pulled a new
 image could still be running the previous build's JavaScript, and the same caught local

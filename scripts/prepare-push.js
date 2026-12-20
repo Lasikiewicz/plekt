@@ -48,7 +48,7 @@ function main() {
     console.error(stagedWebsite);
     process.exit(1);
   }
-  const dirty = git(["status", "--porcelain", "--", ":!changelog.develop.json", ":!public", ":!website"])
+  const dirty = git(["status", "--porcelain", "--", ":!changelog.develop.json", ":!public", ":!styles", ":!website"])
     .split("\n")
     .filter(Boolean);
   if (dirty.length > 0) {
@@ -81,17 +81,18 @@ function main() {
     run("The changelog rebuild", [path.join(root, "scripts", "rebuild-develop-changelog.js")]);
   }
 
-  const changed = git(["status", "--porcelain", "--", "changelog.develop.json", "public"])
+  const changed = git(["status", "--porcelain", "--", "changelog.develop.json", "public", "styles"])
     .split("\n")
     .filter(Boolean);
 
   if (changed.length === 0) {
     console.log("\nChangelog already current; nothing to commit.");
   } else {
-    // `public` must go in with the manifest: the rebuild restamps every ?v=
-    // asset reference to this build's version, and asset-versions.js checks them
-    // against the committed manifest during the build gate.
-    git(["add", "changelog.develop.json", "public"]);
+    // `public` and `styles` must go in with the manifest: the rebuild restamps
+    // every ?v= asset reference to this build's version, including the numbered
+    // stylesheet sources, and asset-versions.js checks them against the
+    // committed manifest during the build gate.
+    git(["add", "changelog.develop.json", "public", "styles"]);
     git([
       "commit",
       "-m", "chore: rebuild develop changelog",

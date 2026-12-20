@@ -54,7 +54,7 @@ still require at least three bullets.
 Then complete step 3a below and wait for the user's approval. Only after that:
 
 ```bash
-git add README.md changelog.alpha.json changelog.develop.json public
+git add README.md changelog.alpha.json changelog.develop.json public styles
 git commit -m "chore: promote develop changelog to alpha"
 ```
 

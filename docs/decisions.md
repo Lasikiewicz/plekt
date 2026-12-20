@@ -269,6 +269,10 @@ cycle. `scripts/asset-versions.js` derives the expected version from
 `changelog.develop.json` before `changelog.alpha.json`, so the `npm run build` check agrees
 with whichever command stamped last.
 
+**Extended 2026-12-20:** restamps also rewrite the `?v=` font URLs in the numbered
+`styles/*.css` sources. Those files assemble into `public/styles.css`, and a restamp that
+updated only the shipped file left the sources on the previous cache version.
+
 **Rejected:** Shortening the cache lifetime, which gives up the performance win for every end
 user in order to fix a problem that only affects testers mid-cycle.
 

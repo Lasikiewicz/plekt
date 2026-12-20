@@ -84,7 +84,9 @@ list, not from a background of its own.
   dialog primitives. `settings-services.js` owns media-server/metadata behavior, while
   `tools-backups.js` consumes the same primitives for remote destinations.
 - **`styles/*.css`** - edit the numbered sources and run `npm run styles:build`. Commit
-  the regenerated `public/styles.css` alongside the source. The three-digit prefixes set
+  the regenerated `public/styles.css` alongside the source. Asset-version restamps rewrite
+  the `?v=` font URLs in both the sources and the assembled file so they stay identical.
+  The three-digit prefixes set
   cascade order. Keep late overrides in position even when they share an earlier feature.
   The packaged app serves the assembled file followed by `public/tracker-full-sync.css`,
   which also styles Sync Activity confirmations. The main file includes the ≤ 760px mobile rules. Any
