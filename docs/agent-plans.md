@@ -1,5 +1,10 @@
 # Plan and backlog rules
 
+## Phase completion
+
+Finish the current phase before starting the next one. Verify every acceptance check, record the
+results and update the checklist. If a check is blocked, keep the phase open and report the blocker.
+
 ## Documentation and backlog sync
 
 [`todo.md`](../todo.md) is generated, never edited by hand. `npm run todo` builds it from the plan
@@ -18,7 +23,10 @@ summaries, and the Stop hook runs the same build, so it updates itself. Every op
   are" and the step files.
 
 The entry date is the summary's `Last updated:` line, and entries are ordered newest first. Each line is
-written from the project root (`plan/<name>.md`). Headings follow the newest entry in
+written from the project root (`plan/<name>.md`). The first section, "Recently worked on", repeats
+the three most recently updated open plans across all sections. Use the local date and time
+when recording work so same-day updates sort correctly. Equal timestamps sort by filename.
+Keep each plan in its own release section as well. Headings follow the newest entry in
 [`CHANGELOG.md`](../CHANGELOG.md): Release is the next minor version and Hotfix the next patch, so nothing
 rolls forward by hand. `todo.md` lists only open work: a plan with no Todo line, or a finished plan, is not
 listed. Its checked items live in the plan. `npm run todo:check` fails if the file is out of date or a Todo

@@ -30,6 +30,10 @@ test("builds headings from the CHANGELOG and groups entries by section and statu
   const { text, errors } = buildTodo(root);
   assert.deepEqual(errors, []);
   assert.match(text, /^# Plekt TODO/m);
+  const recent = text.split("## Requires Remote Testing")[0];
+  assert.match(recent, /^## Recently worked on$/m);
+  assert.deepEqual(recent.match(/plan\/\w+\.md/g), ["plan/delta.md", "plan/gamma.md", "plan/beta.md"]);
+  assert.match(text.split("## Future Release")[1], /plan\/beta\.md/);
   assert.ok(text.indexOf("## Requires Remote Testing") < text.indexOf("## Post Release (v2.6.0)"));
   assert.ok(text.indexOf("## Post Release (v2.6.0)") < text.indexOf("## Release: v2.7.0 (Expected)"));
   assert.ok(text.indexOf("## Release: v2.7.0 (Expected)") < text.indexOf("## Future Release"));
@@ -42,6 +46,7 @@ test("lists a hotfix heading only when a hotfix entry exists", (t) => {
   const root = fixture(t, { fix: { todo: "hotfix | todo | - | Crash on save.", updated: "6 December 2026" } });
   const { text } = buildTodo(root);
   assert.match(text, /## Hotfix: v2\.6\.1 \(Expected\)/);
+  assert.match(text, /## Recently worked on[\s\S]*plan\/fix\.md[\s\S]*## Hotfix/);
 });
 
 test("orders entries newest first within a section", (t) => {
@@ -50,7 +55,22 @@ test("orders entries newest first within a section", (t) => {
     newer: { todo: "future | todo | - | New.", updated: "1 November 2026" },
   });
   const { text } = buildTodo(root);
-  assert.ok(text.indexOf("plan/newer.md") < text.indexOf("plan/older.md"));
+  const future = text.split("## Future Release")[1];
+  assert.ok(future.indexOf("plan/newer.md") < future.indexOf("plan/older.md"));
+});
+
+test("recent plans follow same-day work across releases with stable ties", (t) => {
+  const root = fixture(t, {
+    old: { todo: "post | wip | - | Earlier." },
+    next: { todo: "release | wip | - | Next.", updated: "1 December 2026, 10:02" },
+    fix: { todo: "hotfix | todo | - | Fix.", updated: "1 December 2026, 10:01" },
+    idea: { todo: "future | todo | - | Idea.", updated: "1 December 2026, 10:02" },
+  });
+  const recent = () => buildTodo(root).text.split("## Hotfix")[0].match(/plan\/\w+\.md/g);
+  assert.deepEqual(recent(), ["plan/idea.md", "plan/next.md", "plan/fix.md"]);
+  const old = path.join(root, "plan/old.md");
+  fs.writeFileSync(old, fs.readFileSync(old, "utf8").replace("10:00", "10:03"));
+  assert.deepEqual(recent(), ["plan/old.md", "plan/idea.md", "plan/next.md"]);
 });
 
 test("reports invalid Todo lines, missing dates and over-long summaries", (t) => {

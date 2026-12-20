@@ -85,9 +85,8 @@ function entryLines(entry) {
 }
 
 function listEntries(entries) {
-  const sorted = [...entries].sort((a, b) => b.time - a.time);
-  if (!sorted.length) return ["None.", ""];
-  return sorted.flatMap((entry) => [...entryLines(entry), ""]);
+  if (!entries.length) return ["None.", ""];
+  return entries.flatMap((entry) => [...entryLines(entry), ""]);
 }
 
 // Renders todo.md from the entries. Returns the text and any plan errors.
@@ -99,6 +98,7 @@ export function buildTodo(rootDir = root) {
     errors.push(...result.errors);
     if (result.entry) entries.push(result.entry);
   }
+  entries.sort((a, b) => b.time - a.time || a.file.localeCompare(b.file, "en"));
   const bySection = (section) => entries.filter((e) => e.section === section);
   const released = releasedVersion(rootDir);
   const [major, minor, patch] = released || [0, 0, 0];
@@ -110,6 +110,7 @@ export function buildTodo(rootDir = root) {
   const future = bySection("future");
 
   const out = ["# Plekt TODO", "", "Generated from the plan summaries by `npm run todo`. Edit a plan's `Todo:` line, not this file.", ""];
+  out.push("## Recently worked on", "", ...listEntries(entries.slice(0, 3)));
   if (hotfix.length) out.push(`## Hotfix: v${major}.${minor}.${patch + 1} (Expected)`, "", ...listEntries(hotfix));
   if (remote.length) out.push("## Requires Remote Testing", "", ...listEntries(remote));
   if (post.length) out.push(`## Post Release (v${major}.${minor}.${patch})`, "", ...listEntries(post));
