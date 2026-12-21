@@ -75,6 +75,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `media-person.js`: closePersonProfile, findLibraryItem, hydratePersonFilmographyWatchStatuses, initMediaPerson, libraryTvWatchProgress and 2 more
 - `media-records.js`: dedupeMediaRecords, mediaRecordIdentity
 - `media-routing.js`: movieById, movieBySlugOrId, nowPlayingHref
+- `mobile-search.js`: initMobileSearch
 - `netflix-import.js`: initNetflixImport
 - `now-playing-options.js`: NOW_PLAYING_DEFAULTS, NOW_PLAYING_ITEM_COUNT_MAX, nowPlayingOptions, upNextSortOption
 - `onboarding-backups.js`: createOnboardingBackups

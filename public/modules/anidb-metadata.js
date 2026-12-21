@@ -1,6 +1,6 @@
-import { state } from "./state.js?v=2.6.0.4.5";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.5";
-import { escapeHtml } from "./utils.js?v=2.6.0.4.5";
+import { state } from "./state.js?v=2.6.0.4.6";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
+import { escapeHtml } from "./utils.js?v=2.6.0.4.6";
 
 // One bounded read for the same batch already requested by tmdb.js. Failures
 // preserve the original metadata and never affect identity or numbering.

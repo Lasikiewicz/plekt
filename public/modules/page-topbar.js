@@ -1,5 +1,5 @@
-import { slug } from "./utils.js?v=2.6.0.4.5";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.6.0.4.5";
+import { slug } from "./utils.js?v=2.6.0.4.6";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.6.0.4.6";
 
 export function isPersonalMediaView(view) {
   return PERSONAL_MEDIA_VIEWS.includes(view);
@@ -35,6 +35,8 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   let title = "Dashboard";
   let subtitle = "Overview";
   let activeControls = null;
+  // On phones the search tabs sit at the top of the results, not in the tune menu.
+  let searchTabsInline = false;
 
   if (state.activeView === "explorer") {
     const mode = state.explorerMode === "shows" ? "shows" : "movies";
@@ -108,7 +110,8 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
       ? `Search Results for "${searchQuery}" - Local and global database search results`
       : "Search Results - Local and global database search results";
     subtitle = "";
-    activeControls = elements.searchTopbarControls;
+    searchTabsInline = isMobileTopbar;
+    activeControls = searchTabsInline ? null : elements.searchTopbarControls;
   } else if (state.activeView === "setup") {
     title = "Initial Setup";
     subtitle = "";
@@ -156,6 +159,10 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   for (const group of controlGroups) {
     restoreTopbarControlGroup(group);
     group.classList.add("hidden");
+  }
+  if (searchTabsInline && elements.searchTopbarControls) {
+    document.getElementById("searchViewLoading")?.before(elements.searchTopbarControls);
+    elements.searchTopbarControls.classList.remove("hidden");
   }
 
   if (!isMobile && state.activeView === "settings" && elements.settingsSubMenu) {

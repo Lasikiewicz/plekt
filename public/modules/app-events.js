@@ -1,10 +1,11 @@
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.6.0.4.5";
-import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.6.0.4.5";
-import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.6.0.4.5";
-import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.6.0.4.5";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.6.0.4.5";
-import { applyTextScale } from "./appearance.js?v=2.6.0.4.5";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.6.0.4.5";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.6.0.4.6";
+import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.6.0.4.6";
+import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.6.0.4.6";
+import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.6.0.4.6";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.6.0.4.6";
+import { applyTextScale } from "./appearance.js?v=2.6.0.4.6";
+import { initMobileSearch } from "./mobile-search.js?v=2.6.0.4.6";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.6.0.4.6";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module
@@ -49,11 +50,10 @@ let _cb = {};
 function getMobileMenuElements() {
   const hamburgerButton = document.getElementById("hamburgerButton");
   const topnav = document.querySelector(".topnav");
+  // The search box is not listed: when the menu is closed, styles.css hides it with
+  // visibility or display, and an inert box could not be opened from the top bar.
   const collapsibleRegions = topnav
-    ? [
-      topnav.querySelector(".global-search"),
-      topnav.querySelector(".sidebar-scrollable"),
-    ].filter(Boolean)
+    ? [topnav.querySelector(".sidebar-scrollable")].filter(Boolean)
     : [];
   return { hamburgerButton, topnav, collapsibleRegions };
 }
@@ -133,15 +133,14 @@ function attachEvents() {
   const cardModeKey = (target) => (target === "explorer" ? explorerCardModeKey(state.explorerMode) : `plembfin:card-mode:${target}`);
   const persistCardMode = (target, compact) => {
     try {
-      if (compact) localStorage.setItem(cardModeKey(target), "1");
-      else localStorage.removeItem(cardModeKey(target));
+      // Full cards store an explicit "0", so the posters default does not return.
+      localStorage.setItem(cardModeKey(target), compact ? "1" : "0");
     } catch { /* storage unavailable; this page still updates */ }
   };
   const syncCardMode = (target) => {
-    let compact = false;
+    let compact = true;
     try {
-      const stored = localStorage.getItem(cardModeKey(target));
-      if (stored !== null) compact = stored === "1";
+      compact = localStorage.getItem(cardModeKey(target)) !== "0";
     } catch { /* storage unavailable */ }
     cardModeTargets[target]?.classList.toggle("page-card-mode-compact", compact);
     document.querySelectorAll(`[data-card-mode-toggle="${target}"]`).forEach((button) => {
@@ -1307,6 +1306,8 @@ function attachEvents() {
       return;
     }
     if (query.length < GLOBAL_SEARCH_MIN_LENGTH) return;
+    // On phones the results open under the top bar, so a menu left open would cover them.
+    closeMobileMenu();
     const url = `/search?q=${encodeURIComponent(query)}`;
     if (onSearchPage) {
       if (new URLSearchParams(window.location.search).get("q") === query) return;
@@ -1347,14 +1348,7 @@ function attachEvents() {
   elements.explorerSearchInput?.addEventListener("pointerdown", unlockExplorerSearch);
   elements.explorerSearchInput?.addEventListener("focus", unlockExplorerSearch);
 
-  document.querySelectorAll(".search-filter-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".search-filter-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.searchFilter = btn.dataset.filter;
-      renderSearchPage();
-    });
-  });
+  initMobileSearch({ renderSearchPage });
 
   // A click on an open collection card folds it (dashboard-modern.js) and hides its films.
   document.getElementById("searchViewResults")?.addEventListener("card-closed-in-place", (e) => {

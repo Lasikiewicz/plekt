@@ -1,9 +1,9 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.5";
-import { state, SessionCache } from "./state.js?v=2.6.0.4.5";
-import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.5";
-import { hydratePosters, bindPosterImageErrorHandler, tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.6.0.4.5";
-import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.6.0.4.5";
-import { syncDashboardCompactControls } from "./dashboard-modern.js?v=2.6.0.4.5";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
+import { state, SessionCache } from "./state.js?v=2.6.0.4.6";
+import { escapeHtml, escapeAttribute, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.6";
+import { hydratePosters, bindPosterImageErrorHandler, tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.6.0.4.6";
+import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.6.0.4.6";
+import { syncDashboardCompactControls } from "./dashboard-modern.js?v=2.6.0.4.6";
 
 let callbacks = {};
 export function initExplorerSearch(injected) {
@@ -14,6 +14,8 @@ const searchResultsCache = new SessionCache();
 let searchRequestId = 0;
 let searchPeopleRequestId = 0;
 let searchCollectionRequestId = 0;
+// Phone layout breakpoint, the same one styles.css uses for the mobile search page.
+const SEARCH_MOBILE_QUERY = "(max-width: 760px)";
 // ---------------------------------------------------------------------------
 // Search page
 // ---------------------------------------------------------------------------
@@ -464,7 +466,7 @@ export function renderSearchPage() {
       // open card never shows a blank synopsis area.
       return searchCard({ id: `search:collection:${collectionId}`, title: r.title, poster_url: r.poster, media_type: "collection" }, {
         explorerSummary: r.overview || "", explorerHref: r.href,
-        explorerClass: "search-result-card search-collection-card",
+        explorerClass: `search-result-card search-collection-card${expanded ? " search-collection-expanded" : ""}`,
         explorerAttributes: ` data-search-collection-card="${escapeAttribute(collectionId)}"`,
         searchActionsHtml: `<span class="search-result-type">Collection</span>${toggle}`,
       }) + collectionFilmCards(r);
@@ -479,7 +481,7 @@ export function renderSearchPage() {
   // Under "All", a category with no results is left out entirely. A chip filter
   // still shows its empty message, so the user sees why nothing is listed.
   // rowTailHtml is a last card inside the row (e.g. "Load more"), shown only with results.
-  const feedSection = (key, label, items, emptyText, extraHtml = "", rowTailHtml = "") => (!items.length && !extraHtml && state.searchFilter === "all") ? "" : `
+  const feedSection = (key, label, items, emptyText, extraHtml = "", rowTailHtml = "") => (!items.length && !extraHtml && state.searchFilter === "all" && !mobileColumns) ? "" : `
     <section class="discover-feed search-feed" aria-labelledby="search-${key}-title">
       <div class="discover-feed-heading">
         <h3 id="search-${key}-title">${escapeHtml(label)}</h3>
@@ -513,6 +515,7 @@ export function renderSearchPage() {
     }).join("") + `<span class="search-collection-divider" aria-hidden="true"></span>`;
   };
   const filter = state.searchFilter;
+  const mobileColumns = filter === "all" && window.matchMedia(SEARCH_MOBILE_QUERY).matches;
   const categoryOf = (mediaType) => allResults.filter((r) => r.mediaType === mediaType);
   const movies = categoryOf("movie");
   const shows = categoryOf("tv");
@@ -525,15 +528,19 @@ export function renderSearchPage() {
     if (resultsEl) resultsEl.innerHTML = metadataWarning;
     return;
   }
-  const feedsHtml = [
-    wants("movies") && feedSection("movies", "Movies", movies, "No matching movies"),
-    wants("shows") && feedSection("shows", "TV Shows", shows, "No matching TV shows"),
-    wants("collections") && feedSection("collections", "Collections", collections, "No matching collections"),
-    wants("people") && (feedSection("people", "People", people, "No matching people", "", renderSearchPeoplePager())
-      // With no people in the All view, an invisible slot keeps the other rails at
-      // the same size and position as when all four categories have results.
-      || (filter === "all" ? `<section class="search-feed search-feed-placeholder" aria-hidden="true"></section>` : "")),
-  ].filter(Boolean).join("");
+  // On phones the default view is Movies and TV Shows side by side, each with its
+  // own list. Tapping a tab shows only that type, in one list.
+  const feedsHtml = mobileColumns
+    ? `<div class="search-mobile-columns">${feedSection("movies", "Movies", movies, "No matching movies")}${feedSection("shows", "TV Shows", shows, "No matching TV shows")}</div>`
+    : [
+      wants("movies") && feedSection("movies", "Movies", movies, "No matching movies"),
+      wants("shows") && feedSection("shows", "TV Shows", shows, "No matching TV shows"),
+      wants("collections") && feedSection("collections", "Collections", collections, "No matching collections"),
+      wants("people") && (feedSection("people", "People", people, "No matching people", "", renderSearchPeoplePager())
+        // With no people in the All view, an invisible slot keeps the other rails at
+        // the same size and position as when all four categories have results.
+        || (filter === "all" ? `<section class="search-feed search-feed-placeholder" aria-hidden="true"></section>` : "")),
+    ].filter(Boolean).join("");
   if (resultsEl) {
     // The class lives in index.html; the posters-only state is kept on this element.
     // Re-rendering rebuilds the rows, so each row keeps its sideways scroll position
@@ -550,7 +557,9 @@ export function renderSearchPage() {
     const peopleRow = [...resultsEl.querySelectorAll(".search-feed")].find((feed) => feed.querySelector("#search-people-title"))?.querySelector(".dashboard-history-row");
     const peopleCanLoadMore = displayablePeopleCount() > state.searchPeopleVisible
       || Number(state.searchPeoplePage || 1) < Number(state.searchPeopleTotalPages || 1);
-    if (peopleRow && peopleRow.scrollWidth <= peopleRow.clientWidth + 1 && peopleCanLoadMore && !state.searchPeopleLoading && state.searchQuery) {
+    // On phones the people list is a vertical list, so it never overflows and must not
+    // fetch every page on its own; its "Load more" button asks for the next people.
+    if (peopleRow && !window.matchMedia(SEARCH_MOBILE_QUERY).matches && peopleRow.scrollWidth <= peopleRow.clientWidth + 1 && peopleCanLoadMore && !state.searchPeopleLoading && state.searchQuery) {
       setTimeout(() => loadMoreSearchPeople(), 0);
     }
     hydratePosters(resultsEl);

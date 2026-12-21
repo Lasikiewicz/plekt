@@ -1,9 +1,9 @@
-import { state } from "./state.js?v=2.6.0.4.5";
-import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml } from "./utils.js?v=2.6.0.4.5";
-import { isWatchedHistoryAction } from "./sync.js?v=2.6.0.4.5";
-import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.6.0.4.5";
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.6.0.4.5";
-import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.6.0.4.5";
+import { state } from "./state.js?v=2.6.0.4.6";
+import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml } from "./utils.js?v=2.6.0.4.6";
+import { isWatchedHistoryAction } from "./sync.js?v=2.6.0.4.6";
+import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.6.0.4.6";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.6.0.4.6";
+import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.6.0.4.6";
 
 async function apiUpdateWatchDates(updates = []) {
   const res = await fetch("/api/update-watch-dates", {

@@ -733,7 +733,7 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 
   /* The lower title repeats the featured rail's "Up Next" label, so keep its
-     actions as a compact, right-aligned toolbar instead of a blank title band. */
+     actions as a compact, left-aligned toolbar instead of a blank title band. */
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading {
     min-height: 2.75rem;
     margin-bottom: 0;
@@ -741,8 +741,8 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy {
-    justify-content: flex-end;
-    margin-left: auto;
+    justify-content: flex-start;
+    margin-left: 0;
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextSyncButton {

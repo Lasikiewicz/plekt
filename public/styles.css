@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.6.0.4.5") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.6.0.4.6") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.6.0.4.5") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.6.0.4.6") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.6.0.4.5") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.6.0.4.6") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.6.0.4.5") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.6.0.4.6") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -33708,7 +33708,8 @@ html.light-mode .manual-watch-review-season {
    page is its own view (#about-view), not a Settings route, so the card is not
    under #settings-view and the shared Settings depth rules do not reach it. */
 #about-view .about-page-card {
-  background: var(--brand-menu) !important;
+  background: var(--surface, var(--panel)) !important;
+  border: 1px solid var(--line);
 }
 
 .settings-pane .about-page-card > .about-page-inner {
@@ -33781,18 +33782,34 @@ html.light-mode .manual-watch-review-season {
   line-height: 1.45 !important;
 }
 
+.about-build-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
 .about-build-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto;
+  margin: 0;
   color: var(--muted);
   font-size: 0.78rem;
   line-height: 1.4;
-  white-space: nowrap;
+}
+
+.about-build-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.08);
 }
 
 .about-build-line strong {
@@ -33802,6 +33819,81 @@ html.light-mode .manual-watch-review-season {
 
 .about-build-separator {
   color: var(--line-strong);
+}
+
+.about-link-grid {
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)) !important;
+  gap: var(--space-3) !important;
+}
+
+.about-link-card {
+  padding: 0.85rem 1rem !important;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 0.75rem);
+  background: rgba(127, 127, 127, 0.05);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.about-link-card:hover,
+.about-link-card:focus-visible {
+  border-color: var(--line-strong);
+  background: rgba(127, 127, 127, 0.1);
+}
+
+.about-contributors-panel {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.about-contributors-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-contributor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.07);
+  color: var(--text);
+  font-size: 0.82rem;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.about-contributor-chip strong {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.about-contributor-chip small {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.about-contributor-chip:hover,
+.about-contributor-chip:focus-visible {
+  border-color: var(--line-strong);
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.changelog-plembfin-warning {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  background: rgba(245, 158, 11, 0.08) !important;
+}
+
+.changelog-plembfin-warning code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  background: rgba(127, 127, 127, 0.16);
+  font-size: 0.82em;
 }
 
 .about-fact-grid {
@@ -37256,7 +37348,7 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 
   /* The lower title repeats the featured rail's "Up Next" label, so keep its
-     actions as a compact, right-aligned toolbar instead of a blank title band. */
+     actions as a compact, left-aligned toolbar instead of a blank title band. */
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection > .up-next-section-heading {
     min-height: 2.75rem;
     margin-bottom: 0;
@@ -37264,8 +37356,8 @@ html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused)::afte
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextDashboardSection .up-next-heading-copy {
-    justify-content: flex-end;
-    margin-left: auto;
+    justify-content: flex-start;
+    margin-left: 0;
   }
 
   #timeline-view:not(:has(#nowPlayingGrid > [data-now-playing-card-id])):has(.modern-idle-feature) #upNextSyncButton {
@@ -44903,4 +44995,411 @@ body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item
 body:has(#sync-activity-view:not(.hidden)) .confirm-dialog .tracker-preview-item small {
   display: block;
   color: var(--muted);
+}
+
+/* Phone search (<=760px): the dashboard search icon opens the search box under the
+   top bar, the four search tabs sit above the results, and the default Movies and
+   TV Shows view is two columns. The search box stays in the menu on other pages. */
+.mobile-search-toggle {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .mobile-search-toggle {
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    order: 2;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--soft);
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+  }
+
+  .mobile-search-toggle svg {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+
+  .mobile-search-toggle:hover,
+  .mobile-search-toggle.active {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .mobile-search-toggle.active {
+    color: #10b981;
+  }
+
+  .app-chassis:has(> .page-shell[data-active-view="dashboard"]) .mobile-search-toggle,
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .mobile-search-toggle {
+    display: flex;
+  }
+
+  /* Dashboard: the search box stays hidden until the icon opens it, and animates up when closed. */
+  .app-chassis:has(> .page-shell[data-active-view="dashboard"]) .topnav.nav-closed:not(.mobile-search-open) .global-search {
+    overflow: hidden;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: 0;
+    transform: translateY(-0.5rem);
+    pointer-events: none;
+    transition: max-height 0.22s ease, opacity 0.18s ease, transform 0.22s ease, padding 0.22s ease, margin 0.22s ease;
+  }
+
+  .app-chassis:has(> .page-shell[data-active-view="dashboard"]) .topnav.nav-closed.mobile-search-open .global-search {
+    max-height: 5rem;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    transition: max-height 0.22s ease, opacity 0.18s ease, transform 0.22s ease;
+  }
+
+  /* Opened from the icon, or on the results page (until scrolled/dismissed), the search box shows under the top bar. */
+  .topnav.nav-closed.mobile-search-open .global-search,
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed:not(.mobile-search-scrolled) .global-search {
+    visibility: visible;
+    overflow: hidden;
+    max-height: 5rem;
+    opacity: 1;
+    transform: translateY(0);
+    transition: max-height 0.22s ease, opacity 0.18s ease, transform 0.22s ease, padding 0.22s ease, margin 0.22s ease;
+  }
+
+  /* On the search results page, scrolling down or clicking outside slides the search box up to the normal 3.5rem bar. */
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed.mobile-search-scrolled {
+    height: 3.5rem !important;
+    max-height: 3.5rem !important;
+    overflow: hidden !important;
+  }
+
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed.mobile-search-scrolled .brand-search {
+    row-gap: 0 !important;
+  }
+
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed.mobile-search-scrolled .global-search {
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    opacity: 0;
+    transform: translateY(-0.5rem);
+    padding: 0 !important;
+    margin: 0 !important;
+    border-width: 0 !important;
+    pointer-events: none;
+  }
+
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed.mobile-search-scrolled .global-search input {
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-width: 0 !important;
+  }
+
+  .topnav.nav-closed.mobile-search-open,
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed:not(.mobile-search-scrolled) {
+    max-height: 10rem;
+  }
+
+  /* The hidden menu still takes up room, so it is removed while the search box is shown. */
+  .topnav.nav-closed.mobile-search-open .sidebar-scrollable,
+  .topnav.nav-closed.mobile-search-open .sidebar-footer,
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed .sidebar-scrollable,
+  .app-chassis:has(> .page-shell[data-active-view="search"]) .topnav.nav-closed .sidebar-footer {
+    display: none;
+  }
+
+  /* The four tabs replace the All tab on phones; tapping the open tab returns to the two columns. */
+  .search-filter-all {
+    display: none !important;
+  }
+
+  .search-view-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.35rem;
+    width: 100%;
+    margin-bottom: var(--space-2);
+  }
+
+  .search-view-filters .search-filter-btn {
+    min-width: 0;
+    padding: 0.4rem 0.2rem !important;
+    font-size: 0.76rem !important;
+    white-space: nowrap;
+    justify-content: center;
+  }
+
+  .search-mobile-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-4);
+    align-items: start;
+  }
+
+  .search-mobile-columns > .search-feed,
+  #searchViewResults .search-feed {
+    min-width: 0;
+  }
+
+  /* Each category is a grid on phones instead of a sideways rail: three compact posters
+     per row for a single type, and one per row inside each Movies / TV Shows column. */
+  #searchViewResults .search-feed > .dashboard-history-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--space-2);
+    overflow: visible;
+    padding: 0;
+  }
+
+  #searchViewResults .search-mobile-columns .search-feed > .dashboard-history-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #searchViewResults .search-collection-divider {
+    display: block;
+    grid-column: 1 / -1;
+    height: 1px;
+    background: var(--border, rgba(255, 255, 255, 0.12));
+    margin: 0.35rem 0 0.65rem;
+  }
+
+  /* The word "Collection" is not needed on phones. */
+  #searchViewResults .search-collection-card .search-result-type {
+    display: none !important;
+  }
+
+  /* Hide the "Show films" button on collapsed collection cards on phones. */
+  #searchViewResults .search-collection-card:not(.search-collection-expanded) .search-collection-toggle {
+    display: none !important;
+  }
+
+  /* When a collection is expanded on phone, it spans the full width and matches
+     the dashboard card layout: poster flush to the top/left/bottom edges at 2:3
+     and matching the 3-column poster width, with padded details on the right. */
+  [data-view-panel="search"] #searchViewResults .search-collection-card.search-collection-expanded {
+    grid-column: 1 / -1;
+    flex: none !important;
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    overflow: hidden;
+    background: var(--surface) !important;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+    border-radius: var(--poster-radius, 8px);
+    box-sizing: border-box;
+  }
+
+  [data-view-panel="search"] #searchViewResults .search-collection-card.search-collection-expanded > .history-card-poster-wrapper {
+    width: calc((100% - 2 * var(--space-2)) / 3) !important;
+    max-width: none !important;
+    flex: 0 0 calc((100% - 2 * var(--space-2)) / 3) !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3 !important;
+    border-radius: 0 !important;
+  }
+
+  [data-view-panel="search"] #searchViewResults .search-collection-card.search-collection-expanded > .history-card-details {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0;
+    padding: 0.7rem 0.75rem !important;
+    background: transparent !important;
+    justify-content: flex-start;
+    gap: 0.35rem;
+  }
+
+  [data-view-panel="search"] #searchViewResults .search-collection-card.search-collection-expanded > .history-card-details > .history-card-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  [data-view-panel="search"] #searchViewResults .search-collection-card.search-collection-expanded .history-card-summary {
+    display: -webkit-box !important;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: var(--muted, var(--soft));
+  }
+
+  [data-view-panel="search"] #searchViewResults .search-collection-card.search-collection-expanded .history-card-header > .search-collection-toggle {
+    align-self: flex-end !important;
+    width: auto;
+    margin-top: auto !important;
+  }
+
+  #searchViewResults .search-feed > .dashboard-history-row > .dashboard-history-page-card {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    flex: none;
+  }
+
+  /* Phone results are a poster with its title under it; the overview text is left out.
+     The search results use the posters-only compact layout by default, whose overlay
+     rules are more specific, so these overrides are marked !important. */
+  #searchViewResults .search-result-card {
+    flex-direction: column !important;
+    gap: 0.35rem;
+    height: auto !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  #searchViewResults .search-result-card .history-card-poster-wrapper {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    aspect-ratio: 2 / 3;
+    flex: none !important;
+  }
+
+  #searchViewResults .search-result-card .history-card-poster-wrapper img,
+  #searchViewResults .search-result-card .history-page-poster {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    object-fit: cover;
+  }
+
+  #searchViewResults .search-result-card .history-card-details {
+    position: static !important;
+    inset: auto !important;
+    display: flex !important;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 0.2rem;
+    min-width: 0;
+    width: 100% !important;
+    padding: 0 0.1rem !important;
+    background: transparent !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+
+  #searchViewResults .search-result-card .history-card-header {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 0.2rem;
+  }
+
+  #searchViewResults .search-result-card .history-card-summary {
+    display: none !important;
+  }
+
+  #searchViewResults .search-result-card .history-card-title {
+    display: -webkit-box !important;
+    overflow: hidden;
+    font-size: 0.82rem;
+    line-height: 1.25;
+    white-space: normal;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+/* The results heading repeats the query shown in the search box, so on phones it is
+   hidden visually. It stays in the page for screen readers. */
+@media (max-width: 760px) {
+  .page-shell[data-active-view="search"] #explorerTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+    padding: 0;
+  }
+
+  /* Compact secondary page topbar across all mobile pages. */
+  html body .page-topbar,
+  html body #pageTopbar {
+    min-height: 0 !important;
+    padding: 0.2rem 0.65rem !important;
+    gap: 0.2rem !important;
+  }
+
+  html body .page-topbar-title,
+  html body.page-controls-options-active .page-topbar-title,
+  html body.media-detail-active .page-topbar-title {
+    min-height: 0 !important;
+    padding: 0.2rem 0.65rem !important;
+    gap: 0.35rem !important;
+  }
+
+  html body .page-topbar-title button,
+  html body .page-topbar-title .icon-button,
+  html body.page-controls-options-active .page-topbar-title button {
+    width: 1.9rem !important;
+    height: 1.9rem !important;
+    min-height: 1.9rem !important;
+    padding: 0.2rem !important;
+  }
+
+  html body .page-topbar-title,
+  html body .page-topbar-title h1,
+  html body .page-topbar-title h2,
+  html body #explorerTitle {
+    font-size: 0.85rem !important;
+    line-height: 1.2 !important;
+  }
+
+  html body .page-topbar-actions {
+    gap: 0.3rem !important;
+  }
+
+  html body .page-topbar-actions button,
+  html body .page-topbar-actions select,
+  html body .page-topbar-actions input {
+    font-size: 0.74rem !important;
+    min-height: 1.8rem !important;
+    padding: 0.2rem 0.45rem !important;
+  }
+
+  /* Movies & TV Shows libraries (inside data-view-panel="explorer"): rows of three compact posters on phones. */
+  html body .page-shell[data-active-view="explorer"] [data-view-panel="explorer"]:not(.page-card-mode-compact) :is(#explorerPanel, #explorerDroppedPanel) .movie-grid:not(.explorer-list-view, .explorer-overview-view),
+  html body .page-shell [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .movie-grid,
+  html body .page-shell [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-overview-view,
+  html body .page-shell [data-view-panel="explorer"] :is(#explorerPanel, #explorerDroppedPanel) .explorer-list-view,
+  .page-card-mode-compact .explorer-overview-view,
+  .page-card-mode-compact .explorer-list-view,
+  .page-card-mode-compact .history-list,
+  .page-card-mode-compact .history-grid-view,
+  .page-card-mode-compact .history-table-view,
+  .personal-media-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.45rem !important;
+  }
+
+  /* Keep posters on all mobile pages no larger than dashboard posters. */
+  .discover-feed-row > .shared-media-card--discover:not(.page-card-open),
+  .personal-media-list-row > .shared-media-card--personal:not(.page-card-open) {
+    flex: 0 0 8.5rem !important;
+    width: 8.5rem !important;
+    min-width: 8.5rem !important;
+    max-width: 8.5rem !important;
+  }
 }

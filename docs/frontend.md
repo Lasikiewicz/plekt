@@ -206,7 +206,7 @@ Rules that keep this correct:
   episode in that run; a run longer than the preview sent shows the real length from the
   newest entry's `run_episode_total` and expands to the sent entries only. The same module owns the compact toggle beside each
   "Recently watched" title (stored per row under `plembfin:dashboard-compact:tv`
-  and `:movie`; the Up Next heading has a `:upnext` toggle, off by default; the search results have their own `:search` setting, posters by default): every card in the row folds to its poster (the details slide closed behind
+  and `:movie`; the Up Next heading has a `:upnext` toggle and the search results their own `:search` setting; all four default to posters): every card in the row folds to its poster (the details slide closed behind
   it), clicking a folded poster opens that card, and a further click behaves as normal. The
   Now Playing heading is hidden; the panel holds 3 items by default. Live sessions come
   first, and the slots they leave (all of them when nothing is playing) take the Up Next
@@ -221,6 +221,9 @@ Rules that keep this correct:
   saved in `upNextSync.enabled`, sharing the Settings control's state. One
   MutationObserver on `#timeline-view` drives all of this, so `sync.js` and `up-next.js`
   have no hooks for it.
+- Posters only is the default everywhere it is offered (Dashboard rows, Library, Discover,
+  History, Watchlist, Ratings, Playlists, and search). Switching to full cards stores an
+  explicit "0" per browser, so the choice survives a reload.
 - The Posters only switch on Library, Discover, History, Watchlist, Ratings, and Playlists
   (`data-card-mode-toggle`, wired in `app-events.js`, which puts `.page-card-mode-compact` on
   the page panel) folds every item to its poster in every view. The Library switch is
@@ -811,6 +814,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Shared media identity/deduplication (provider IDs before title fallback; artwork URLs are never identities) | `modules/media-records.js` |
 | Stats rendering | `modules/stats.js` |
 | Explorer grid and history, search, show cards and lookups | `modules/explorer.js`, `modules/explorer-search.js`, `modules/explorer-shows.js` |
+| Phone search: dashboard search icon, search box under the top bar, and the four search tabs | `modules/mobile-search.js` (wired from `app-events.js`) |
 | History Days view: one newest-first box per calendar day | `modules/history-day-view.js` |
 | Persisted Movies and TV Shows explorer-page cache | `modules/explorer-page-cache.js` |
 | Upcoming page (scrolling month calendar, private calendar feed subscription controls) | `modules/upcoming.js` |

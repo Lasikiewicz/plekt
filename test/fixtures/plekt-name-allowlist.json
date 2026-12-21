@@ -3489,6 +3489,26 @@
         [
           "<li><a href=\"https://www.reddit.com/r/plembfin/\" target=\"_blank\" rel=\"noreferrer\"><span>Reddit</span><small>Community posts and announcements.</small></a></li>",
           1
+        ],
+        [
+          "<article id=\"changelogPlembfinWarning\" class=\"glass-panel p-section settings-card changelog-plembfin-warning hidden\" role=\"alert\">",
+          1
+        ],
+        [
+          "<p>Plembfin image support is expiring</p>",
+          1
+        ],
+        [
+          "<p style=\"margin: 0 0 0.6rem;\">This container is running the retiring <b>Plembfin</b> Docker image. It will stop receiving updates after <strong id=\"changelogPlembfinExpiry\">the end of the support window</strong>.</p>",
+          1
+        ],
+        [
+          "<li><b>Switch image</b><span>Update your Docker image to <code>ghcr.io/lasikiewicz/plekt</code> or <code>plembfin/plekt</code> (Docker Hub).</span></li>",
+          1
+        ],
+        [
+          "<li><b>Docker image</b><span>Use <code>ghcr.io/lasikiewicz/plekt</code> or <code>plembfin/plekt</code> on port <code>5056</code>.</span></li>",
+          1
         ]
       ]
     },
@@ -3553,6 +3573,22 @@
       "lines": [
         [
           "if (!/^https:\\/\\/(?:plekt\\.net|plembfin\\.com)(?:\\/|$)/i.test(websiteUrl)) return \"\";",
+          1
+        ],
+        [
+          "async function syncPlembfinWarning() {",
+          1
+        ],
+        [
+          "const card = document.querySelector(\"#changelogPlembfinWarning\");",
+          1
+        ],
+        [
+          "const expiry = card.querySelector(\"#changelogPlembfinExpiry\");",
+          1
+        ],
+        [
+          "syncPlembfinWarning();",
           1
         ]
       ]
@@ -3789,11 +3825,11 @@
       "reason": "internal",
       "lines": [
         [
-          "try { compactCards = localStorage.getItem(\"plembfin:card-mode:personal\") === \"1\"; } catch { /* storage unavailable */ }",
+          "try { compactCards = localStorage.getItem(\"plembfin:card-mode:personal\") !== \"0\"; } catch { /* storage unavailable */ }",
           1
         ],
         [
-          "try { return localStorage.getItem(\"plembfin:card-mode:personal\") === \"1\"; } catch { return false; }",
+          "try { return localStorage.getItem(\"plembfin:card-mode:personal\") !== \"0\"; } catch { return true; }",
           1
         ]
       ]
@@ -4167,6 +4203,14 @@
         ],
         [
           "html:root .media-app-link--plembfin {",
+          1
+        ],
+        [
+          ".changelog-plembfin-warning {",
+          1
+        ],
+        [
+          ".changelog-plembfin-warning code {",
           1
         ]
       ]
@@ -11949,6 +11993,19 @@
       "lines": [
         [
           "const sourceLabel = source.startsWith(\"manual\") || source.startsWith(\"force_sync\") || source.startsWith(\"plembfin\") ? \"Plekt\" : source;",
+          1
+        ]
+      ]
+    },
+    "styles/240-mobile-controls.css": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          ".changelog-plembfin-warning {",
+          1
+        ],
+        [
+          ".changelog-plembfin-warning code {",
           1
         ]
       ]

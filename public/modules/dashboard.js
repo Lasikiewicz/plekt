@@ -1,12 +1,12 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.5";
-import { state, elements } from "./state.js?v=2.6.0.4.5";
-import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.6.0.4.5";
-import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.4.5";
-import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.4.5";
-import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.6.0.4.5";
-import { cardArtAttribute } from "./card-art.js?v=2.6.0.4.5";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.4.5";
-import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.6.0.4.5";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
+import { state, elements } from "./state.js?v=2.6.0.4.6";
+import { escapeHtml, escapeAttribute, safeHttpUrl, slug, showTitleFrom, showName, movieHref, movieTmdbHref, tvShowBaseHrefFromEpisode, sourceBadgeHtml, formatDate, resolveEpisodeTitle, episodeTitle, episodeCode, normalizePlatformSource, platformBadge, sourceClass, platformIconMarkup, platformSourceValues, computeProgress, formatRemainingDuration, isDemoMode } from "./utils.js?v=2.6.0.4.6";
+import { posterMarkup, posterOverflowMenu, hydratePosters, lookupPosterUrl, bindPosterImageErrorHandler, safePosterElementUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.4.6";
+import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.4.6";
+import { bindDashboardRuns, dashboardTvRowUnits, renderDashboardTvRowUnit, createDashboardHistoryLiveRefresh } from "./dashboard-modern.js?v=2.6.0.4.6";
+import { cardArtAttribute } from "./card-art.js?v=2.6.0.4.6";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.6.0.4.6";
+import { upNextCardBannerHtml, upNextCardCuesHtml, withoutLiveNowItems } from "./up-next-shared.js?v=2.6.0.4.6";
 
 const PART_WATCHED_DASHBOARD_LIMIT = 30;
 const EXPLORER_PAGE_SIZE = 240;

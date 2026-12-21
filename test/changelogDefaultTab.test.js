@@ -21,7 +21,7 @@ test("changelog text renders HTTPS markdown links while escaping unsafe content"
 
 test("changelog opens on the tab matching the install until a tab is picked", () => {
   assert.equal(defaultChangelogChannel("alpha"), "alpha");
-  assert.equal(defaultChangelogChannel("develop"), "alpha");
+  assert.equal(defaultChangelogChannel("develop"), "develop");
   assert.equal(defaultChangelogChannel("release"), "main");
   assert.equal(defaultChangelogChannel(undefined), "main");
 

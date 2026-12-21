@@ -1,10 +1,10 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.5";
-import { state, elements } from "./state.js?v=2.6.0.4.5";
-import { escapeAttribute, escapeHtml, formatTmdbDate, episodeCode } from "./utils.js?v=2.6.0.4.5";
-import { hydratePosters } from "./images.js?v=2.6.0.4.5";
-import { normalizeMediaCardRecord, renderMediaCard } from "./media-card.js?v=2.6.0.4.5";
-import { hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata } from "./personal-media-metadata.js?v=2.6.0.4.5";
-import { bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog, openCreateListDialog, openImportPlaylistsDialog, openShowEpisodePicker, recentlyDeletedButtonHtml, renderPlaylists, watchUncheckedPlaylistRules } from "./playlists.js?v=2.6.0.4.5";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
+import { state, elements } from "./state.js?v=2.6.0.4.6";
+import { escapeAttribute, escapeHtml, formatTmdbDate, episodeCode } from "./utils.js?v=2.6.0.4.6";
+import { hydratePosters } from "./images.js?v=2.6.0.4.6";
+import { normalizeMediaCardRecord, renderMediaCard } from "./media-card.js?v=2.6.0.4.6";
+import { hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata } from "./personal-media-metadata.js?v=2.6.0.4.6";
+import { bindPlaylistDragAndDrop, handlePlaylistClick, initPlaylists, openAddToListDialog, openCreateListDialog, openImportPlaylistsDialog, openShowEpisodePicker, recentlyDeletedButtonHtml, renderPlaylists, watchUncheckedPlaylistRules } from "./playlists.js?v=2.6.0.4.6";
 
 export { openAddToListDialog, openCreateListDialog };
 
@@ -621,8 +621,8 @@ function renderPersonalRatingSections(ratings) {
 }
 
 function renderPersonalControls() {
-  let compactCards = false;
-  try { compactCards = localStorage.getItem("plembfin:card-mode:personal") === "1"; } catch { /* storage unavailable */ }
+  let compactCards = true;
+  try { compactCards = localStorage.getItem("plembfin:card-mode:personal") !== "0"; } catch { /* storage unavailable */ }
   const createListSource = state.personalMediaTab === "lists" ? "playlists" : "";
   const syncType = state.personalMediaTab === "ratings"
     ? "ratings"
@@ -718,7 +718,7 @@ export function renderPersonalMedia() {
     elements.personalMediaTopbarControls.innerHTML = state.token ? renderPersonalControls() : "";
   }
   elements.personalMediaPanel?.closest('[data-view-panel="personal-media"]')?.classList.toggle("page-card-mode-compact", (() => {
-    try { return localStorage.getItem("plembfin:card-mode:personal") === "1"; } catch { return false; }
+    try { return localStorage.getItem("plembfin:card-mode:personal") !== "0"; } catch { return true; }
   })());
   if (!state.token) {
     panel.innerHTML = "";

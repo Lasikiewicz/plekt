@@ -1,10 +1,10 @@
-import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.6.0.4.5";
-import { state } from "./state.js?v=2.6.0.4.5";
-import { artKey, requestArtKey } from "./card-art.js?v=2.6.0.4.5";
-import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.6.0.4.5";
-import { nowPlayingOptions } from "./now-playing-options.js?v=2.6.0.4.5";
+import { episodeCode, escapeAttribute, escapeHtml, showName } from "./utils.js?v=2.6.0.4.6";
+import { state } from "./state.js?v=2.6.0.4.6";
+import { artKey, requestArtKey } from "./card-art.js?v=2.6.0.4.6";
+import { ART_TOGGLE_EVENT, isArtEnabled } from "./appearance.js?v=2.6.0.4.6";
+import { nowPlayingOptions } from "./now-playing-options.js?v=2.6.0.4.6";
 // The same folded-poster behaviour on the Library and History pages.
-import "./page-card-open.js?v=2.6.0.4.5";
+import "./page-card-open.js?v=2.6.0.4.6";
 
 // Dashboard behaviour added with the Modern theme style (plan/archive/theme-styles/plan.md),
 // now the only style: compact rows, collapsed TV runs, the featured Up Next cards
@@ -45,9 +45,9 @@ export function createDashboardHistoryLiveRefresh(loadHistory, renderHistory) {
 // when another card opens. The toggle is remembered per browser, per row.
 
 const COMPACT_KEY_PREFIX = "plembfin:dashboard-compact:";
-// The search results have their own setting, posters only by default.
+// Every row, and the search results, starts posters only.
 const COMPACT_ROW_IDS = { tv: "tvHistoryRow", movie: "movieHistoryRow", upnext: "upNextPanel", search: "searchViewResults" };
-const COMPACT_DEFAULTS = { tv: false, movie: false, upnext: false, search: true };
+const COMPACT_DEFAULTS = { tv: true, movie: true, upnext: true, search: true };
 const compactRows = {
   tv: readCompactRow("tv"),
   movie: readCompactRow("movie"),
@@ -156,7 +156,7 @@ export function setDashboardRowCompact(kind, compact) {
   if (!(kind in compactRows)) return;
   compactRows[kind] = Boolean(compact);
   closeCompactCards();
-  // An explicit "0" is stored, so a default of posters (search) survives a reload.
+  // An explicit "0" is stored, so choosing full cards survives a reload.
   try {
     localStorage.setItem(COMPACT_KEY_PREFIX + kind, compact ? "1" : "0");
   } catch { /* storage unavailable: the choice lasts for this page only */ }

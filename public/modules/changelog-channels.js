@@ -12,8 +12,8 @@
 // version and never raises an update prompt - the server forces
 // alphaBuild.newerBuildAvailable false off the alpha channel for exactly that
 // reason.
-import { state, elements } from "./state.js?v=2.6.0.4.5";
-import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.6.0.4.5";
+import { state, elements } from "./state.js?v=2.6.0.4.6";
+import { escapeAttribute, escapeHtml, formatBuildVersion, formatListDate, versionDisplayLabel } from "./utils.js?v=2.6.0.4.6";
 
 export function renderChangelogText(value) {
   const text = String(value || "");
@@ -102,7 +102,9 @@ let selectedChannel = null;
 // build notes; a release install opens on Main. Opening every install on Main
 // showed the previous release's text first on alpha (loose-ends step 14).
 export function defaultChangelogChannel(installChannel) {
-  return installChannel === "alpha" || installChannel === "develop" ? "alpha" : "main";
+  if (installChannel === "develop") return "develop";
+  if (installChannel === "alpha") return "alpha";
+  return "main";
 }
 
 export function selectedChangelogChannel(installChannel) {
@@ -110,11 +112,11 @@ export function selectedChangelogChannel(installChannel) {
 }
 
 export function setSelectedChangelogChannel(channel) {
-  selectedChannel = channel === "alpha" ? "alpha" : "main";
+  selectedChannel = channel === "develop" ? "develop" : (channel === "alpha" ? "alpha" : "main");
   return selectedChannel;
 }
 
-export function renderChangelogChannelTabs({ selected = "main", alphaCount = 0 } = {}) {
+export function renderChangelogChannelTabs({ selected = "main", alphaCount = 0, developCount = 0 } = {}) {
   const tab = (channel, label, count) => `
     <button
       class="changelog-channel-tab${selected === channel ? " is-selected" : ""}"
@@ -128,6 +130,7 @@ export function renderChangelogChannelTabs({ selected = "main", alphaCount = 0 }
     <div class="changelog-channel-tabs" role="tablist" aria-label="Changelog channel">
       ${tab("main", "Main")}
       ${tab("alpha", "Alpha", alphaCount)}
+      ${tab("develop", "Develop", developCount)}
     </div>`;
 }
 
@@ -261,8 +264,31 @@ function setChannelTabs(html = "") {
   if (elements.changelogChannelTabs) elements.changelogChannelTabs.innerHTML = html;
 }
 
+async function syncPlembfinWarning() {
+  const card = document.querySelector("#changelogPlembfinWarning");
+  if (!card) return;
+  try {
+    const response = await fetch("/api/legacy-image", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) return;
+    const notice = await response.json();
+    if (!notice?.legacyImage) {
+      card.classList.add("hidden");
+      return;
+    }
+    const expiry = card.querySelector("#changelogPlembfinExpiry");
+    if (expiry && notice.supportedUntil) {
+      const parsed = new Date(`${notice.supportedUntil}T00:00:00Z`);
+      expiry.textContent = Number.isNaN(parsed.getTime())
+        ? notice.supportedUntil
+        : parsed.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    }
+    card.classList.remove("hidden");
+  } catch { /* offline or unavailable: leave hidden */ }
+}
+
 export async function renderChangelog(force = false) {
   if (!elements.changelogPanel) return;
+  syncPlembfinWarning();
   setChannelTabs();
   elements.changelogPanel.innerHTML = `<div class="idle-state"><b>Loading changelog...</b></div>`;
   try {
@@ -511,7 +537,7 @@ export async function renderChangelog(force = false) {
       partitionAlphaEntriesByBase(alphaBuildEntries, data.current);
 
     const alphaSection = currentAlphaEntries.length
-      ? `<h4 class="changelog-section-heading">${data.channel === "develop" ? "Alpha builds for this release" : "Current alpha build"}</h4>${currentAlphaEntries.map((entry) => renderAlphaBuildEntry(entry)).join("")}`
+      ? currentAlphaEntries.map((entry) => renderAlphaBuildEntry(entry)).join("")
       : "";
 
     const olderAlphaSection = olderAlphaCycles.map(([, cycleEntries]) => `
@@ -527,24 +553,24 @@ export async function renderChangelog(force = false) {
       );
     // Develop builds belong with alpha: both are pre-release, and grouping them
     // keeps the Main tab to published releases only.
-    const alphaPanel = pendingDevelopSection +
-      developSection +
-      pendingAlphaSection +
+    const alphaPanel = pendingAlphaSection +
       alphaSection +
       olderAlphaSection ||
       `<div class="idle-state"><b>No alpha builds published for this release yet.</b></div>`;
 
+    const developPanel = pendingDevelopSection +
+      developSection ||
+      `<div class="idle-state"><b>No develop builds published for this release yet.</b></div>`;
+
     setChannelTabs(renderChangelogChannelTabs({
       selected: channel,
-      // Everything the Alpha panel shows, not just the alpha entries: the
-      // panel also carries develop builds, so counting alpha alone read as a
-      // mismatch against the visible list.
-      alphaCount: pendingDevelopEntries.length + developBuildEntries.length
-        + pendingAlphaEntries.length + alphaBuildEntries.length,
+      alphaCount: pendingAlphaEntries.length + alphaBuildEntries.length,
+      developCount: pendingDevelopEntries.length + developBuildEntries.length,
     }));
     elements.changelogPanel.innerHTML = banner +
       `<div class="changelog-channel-panel" data-changelog-panel="main"${channel === "main" ? "" : " hidden"}>${mainPanel}</div>` +
-      `<div class="changelog-channel-panel" data-changelog-panel="alpha"${channel === "alpha" ? "" : " hidden"}>${alphaPanel}</div>`;
+      `<div class="changelog-channel-panel" data-changelog-panel="alpha"${channel === "alpha" ? "" : " hidden"}>${alphaPanel}</div>` +
+      `<div class="changelog-channel-panel" data-changelog-panel="develop"${channel === "develop" ? "" : " hidden"}>${developPanel}</div>`;
 
     bindChangelogChannelTabs(elements.changelogChannelTabs, () => {
       renderChangelog(false).catch(() => { });

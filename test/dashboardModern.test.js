@@ -112,13 +112,13 @@ test("posters-only collapses consecutive episodes of one show into a keyed run",
 test("the compact toggle is per row and re-renders the runs of the TV row only", () => {
   const calls = [];
   bindDashboardRuns(() => calls.push("runs"));
-  assert.equal(isDashboardRowCompact("tv"), false);
+  // Earlier tests leave TV on full cards; Movies has not been touched, so it shows the default.
+  assert.equal(isDashboardRowCompact("movie"), true);
+  assert.equal(isDashboardRowCompact("upnext"), true);
   setDashboardRowCompact("tv", true);
   assert.equal(isDashboardRowCompact("tv"), true);
-  assert.equal(isDashboardRowCompact("movie"), false);
-  setDashboardRowCompact("movie", true);
-  assert.deepEqual(calls, ["runs"]);
   setDashboardRowCompact("movie", false);
+  assert.deepEqual(calls, ["runs"]);
   setDashboardRowCompact("tv", false);
   assert.equal(isDashboardRowCompact("tv"), false);
   assert.deepEqual(calls, ["runs", "runs"]);
@@ -409,7 +409,7 @@ test("desktop Dashboard gives the library selection banner its own auto row", as
   );
 });
 
-test("search results default to posters only with their own setting, apart from the dashboard rows", () => {
+test("search results have their own setting, apart from the dashboard rows", () => {
   assert.equal(isDashboardRowCompact("search"), true);
   assert.equal(isDashboardRowCompact("tv"), false);
   assert.equal(isDashboardRowCompact("movie"), false);

@@ -9,34 +9,34 @@
     <link rel="icon" href="/favicon.svg?v=2.6.0.0.0" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png?v=20261009a" />
     <meta name="apple-mobile-web-app-title" content="Plekt" />
-    <link rel="manifest" href="/manifest.webmanifest?v=2.6.0.4.5" />
+    <link rel="manifest" href="/manifest.webmanifest?v=2.6.0.4.6" />
     <meta name="theme-color" content="#05080c" />
-    <script src="/theme-boot.js?v=2.6.0.4.5"></script>
+    <script src="/theme-boot.js?v=2.6.0.4.6"></script>
     <link rel="preconnect" href="https://image.tmdb.org" />
-    <link rel="modulepreload" href="/modules/app-elements.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/page-topbar.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/app.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/auth.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/logs.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/logs-viewer.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/settings-shell.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/user-role-settings.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/state.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/appearance.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/status-indicators.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/dashboard-import-card.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/initial-sync.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/full-sync-indicator.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/media-routing.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/explorer-page-cache.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/utils.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/images.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/sync.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/route-modules.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/library-monitoring.js?v=2.6.0.4.5" />
-    <link rel="modulepreload" href="/modules/server-disambiguation.js?v=2.6.0.4.5" />
-    <link rel="stylesheet" href="/styles.css?v=2.6.0.4.5" />
+    <link rel="modulepreload" href="/modules/app-elements.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/page-topbar.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/app.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/auth.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/logs.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/logs-viewer.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/settings-shell.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/user-role-settings.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/state.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/appearance.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/status-indicators.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/dashboard-import-card.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/initial-sync.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/full-sync-indicator.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/media-routing.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/explorer-page-cache.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/utils.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/images.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/sync.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/route-modules.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/library-monitoring.js?v=2.6.0.4.6" />
+    <link rel="modulepreload" href="/modules/server-disambiguation.js?v=2.6.0.4.6" />
+    <link rel="stylesheet" href="/styles.css?v=2.6.0.4.6" />
     <link rel="stylesheet" href="/tracker-full-sync.css?v=5" />
   </head>
   <body class="auth-locked">
@@ -54,6 +54,9 @@
             <span></span>
             <span></span>
             <span></span>
+          </button>
+          <button id="mobileSearchToggle" class="mobile-search-toggle" type="button" aria-label="Open search" aria-expanded="false" aria-controls="globalSearchInput" title="Search">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </button>
         </div>
 
@@ -1370,23 +1373,23 @@
                         <div>
                           <ul>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/tmdb.svg?v=2.6.0.4.5" alt="" />TMDB</b>
+                              <b><img class="settings-service-icon" src="/icons/tmdb.svg?v=2.6.0.4.6" alt="" />TMDB</b>
                               <span>Provides core movie and TV metadata, posters, backdrops, cast bios, trailers, release dates, and recommendations. A personal key is used when configured; otherwise the built-in project access is used.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/youtube.svg?v=2.6.0.4.5" alt="" />YouTube</b>
+                              <b><img class="settings-service-icon" src="/icons/youtube.svg?v=2.6.0.4.6" alt="" />YouTube</b>
                               <span>Provides trailer descriptions and duration details for media pages when a YouTube Data API key is configured.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/fanart.svg?v=2.6.0.4.5" alt="" />Fanart.tv</b>
+                              <b><img class="settings-service-icon" src="/icons/fanart.svg?v=2.6.0.4.6" alt="" />Fanart.tv</b>
                               <span>Supplies fallback posters, backdrops, logos, clearart, and disc art when TMDB does not have the artwork. The built-in project key works without a personal key; your own key raises rate limits.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/tvdb.svg?v=2.6.0.4.5" alt="" />TheTVDB</b>
+                              <b><img class="settings-service-icon" src="/icons/tvdb.svg?v=2.6.0.4.6" alt="" />TheTVDB</b>
                               <span>Provides TV series names, season and episode ordering, air dates, and artwork. The built-in project key works without a personal key; your own key gives you your own quota.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/imdb.svg?v=2.6.0.4.5" alt="" />OMDb</b>
+                              <b><img class="settings-service-icon" src="/icons/imdb.svg?v=2.6.0.4.6" alt="" />OMDb</b>
                               <span>Adds IMDb ratings and Rotten Tomatoes comparisons to movie pages when configured. Ratings are cached for seven days and the free tier allows 1,000 requests per day.</span>
                             </li>
                           </ul>
@@ -1413,7 +1416,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/tmdb.svg?v=2.6.0.4.5" alt="" /><b>Refresh All TMDB Metadata</b>
+                              <img class="settings-service-icon" src="/icons/tmdb.svg?v=2.6.0.4.6" alt="" /><b>Refresh All TMDB Metadata</b>
                             </div>
                             <span id="refreshMetadataStatus" class="status-pill status-muted">Idle</span>
                             <span>Pre-cache trailers, posters, cast, and summaries locally</span>
@@ -1431,7 +1434,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/tvdb.svg?v=2.6.0.4.5" alt="" /><b>Refresh All TVDB Metadata</b>
+                              <img class="settings-service-icon" src="/icons/tvdb.svg?v=2.6.0.4.6" alt="" /><b>Refresh All TVDB Metadata</b>
                             </div>
                             <span id="refreshTvdbStatus" class="status-pill status-muted">Idle</span>
                             <span>Fetch episode schedules, series details, and artwork from TVDB</span>
@@ -1489,7 +1492,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/simkl.svg?v=2.6.0.4.5" alt="" /><b>Simkl</b>
+                              <img class="settings-service-icon" src="/icons/simkl.svg?v=2.6.0.4.6" alt="" /><b>Simkl</b>
                             </div>
                             <span id="simklConnectionStatus" class="status-pill status-muted">Checking</span>
                             <span>Connect your account; sync is not enabled yet</span>
@@ -1522,7 +1525,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.5" alt="" /><b>Trakt</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.6" alt="" /><b>Trakt</b>
                             </div>
                             <span id="traktConnectionStatus" class="status-pill status-muted">Checking</span>
                             <span>Live connection, manual connection and history import</span>
@@ -1532,7 +1535,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.5" alt="" /><b>Live Trakt Connection</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.6" alt="" /><b>Live Trakt Connection</b>
                             </div>
                             <span>Keep watched and unwatched state synchronized in both directions</span>
                             <span id="traktConnectedSummary" class="trakt-connected-summary hidden"></span>
@@ -1606,7 +1609,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.5" alt="" /><b>Trakt History Importer</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.6" alt="" /><b>Trakt History Importer</b>
                             </div>
                             <span id="importProgress" class="status-pill status-muted">Idle</span>
                             <span>Bulk import records from a Trakt.tv export</span>
@@ -1678,7 +1681,7 @@
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
                           <p style="margin: 0;">One-time imports</p>
-                          <p class="user-role-imports-title" style="margin: 0;"><img class="settings-service-icon" src="/icons/netflix.svg?v=2.6.0.4.5" alt="" />Netflix import</p>
+                          <p class="user-role-imports-title" style="margin: 0;"><img class="settings-service-icon" src="/icons/netflix.svg?v=2.6.0.4.6" alt="" />Netflix import</p>
                         </div>
                         <span class="admin-imports-note">Bring in past watch history from Tautulli or Netflix once</span>
                         <span class="user-role-imports-note">Import your Netflix viewing history from its CSV</span>
@@ -1689,7 +1692,7 @@
                         <summary class="accordion-header">
                           <div class="sync-tool-summary-title">
                             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.6.0.4.5" alt="" /><b>Tautulli</b>
+                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.6.0.4.6" alt="" /><b>Tautulli</b>
                           </div>
                           <span id="tautulliImportConnectionStatus" class="status-pill status-muted">Connect Tautulli first</span>
                           <span>Import past completed movies and episodes once, without changing Tautulli</span>
@@ -1808,7 +1811,7 @@
                       <summary class="accordion-header">
                         <div class="sync-tool-summary-title">
                           <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                          <img class="setup-borrowed-service-icon" src="/icons/netflix.svg?v=2.6.0.4.5" alt="" /><b>Netflix</b>
+                          <img class="setup-borrowed-service-icon" src="/icons/netflix.svg?v=2.6.0.4.6" alt="" /><b>Netflix</b>
                         </div>
                         <span id="netflixImportFileStatus" class="status-pill status-muted">Choose CSV</span>
                         <span>Import your Netflix Viewing Activity CSV into Plekt and connected services</span>
@@ -1893,7 +1896,7 @@
                     <article class="glass-panel p-section settings-card tool-section-card">
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
-                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/seerr.svg?v=2.6.0.4.5" alt="" />Seerr - Live connection</p>
+                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/seerr.svg?v=2.6.0.4.6" alt="" />Seerr - Live connection</p>
                         </div>
                         <span>Optional request integration for movie and TV detail pages</span>
                       </div>
@@ -1902,7 +1905,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/seerr.svg?v=2.6.0.4.5" alt="" /><b>Seerr</b>
+                              <img class="settings-service-icon" src="/icons/seerr.svg?v=2.6.0.4.6" alt="" /><b>Seerr</b>
                             </div>
                             <span id="seerrStatus" class="status-pill status-muted">Not configured</span>
                             <span>Optional request integration for movie and TV detail pages</span>
@@ -1938,7 +1941,7 @@
                     <article class="glass-panel p-section settings-card tool-section-card">
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
-                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/tautulli.svg?v=2.6.0.4.5" alt="" />Tautulli - Live connection</p>
+                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/tautulli.svg?v=2.6.0.4.6" alt="" />Tautulli - Live connection</p>
                         </div>
                         <span>Plex play history for the people you add and for Plex watch reviews</span>
                       </div>
@@ -1948,7 +1951,7 @@
                         <summary class="accordion-header">
                           <div class="sync-tool-summary-title">
                             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.6.0.4.5" alt="" /><b>Tautulli</b>
+                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.6.0.4.6" alt="" /><b>Tautulli</b>
                           </div>
                           <span id="tautulliStatus" class="status-pill status-muted">Not configured</span>
                           <span>Stays connected so Plekt can read Plex plays from Tautulli when it needs them</span>
@@ -2211,7 +2214,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.5" alt="" /><b>Backfill Trakt Imports</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.6" alt="" /><b>Backfill Trakt Imports</b>
                             </div>
                             <span id="traktBackfillStatus" class="status-pill status-muted">Idle</span>
                             <span>Fetch missing posters for imported Trakt events</span>
@@ -2876,7 +2879,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.5" alt="" /><b>Plex Watchlist Sync</b>
+                              <img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.6" alt="" /><b>Plex Watchlist Sync</b>
                             </div>
                             <span>Add or remove an item in Plekt or Plex and keep both watchlists aligned</span>
                           </summary>
@@ -2884,7 +2887,7 @@
                             <section id="watchlistSyncPanel" class="personal-watchlist-sync-panel" aria-labelledby="watchlistSyncHeading">
                               <div class="personal-watchlist-sync-heading">
                                 <div>
-                                  <strong id="watchlistSyncHeading"><img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.5" alt="" />Plex Watchlist Sync</strong>
+                                  <strong id="watchlistSyncHeading"><img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.6" alt="" />Plex Watchlist Sync</strong>
                                   <small>Add or remove an item in Plekt or the Plex app and Plekt keeps both watchlists aligned.</small>
                                 </div>
                                 <span id="watchlistSyncStatus" class="activity-log-state">Disabled</span>
@@ -3287,18 +3290,18 @@
                       <div class="logs-panel-body">
                         <div id="logsCategoryFilter" class="logs-category-filter">
                           <button type="button" class="logs-cat-btn active" data-category="all">All Logs</button>
-                          <button type="button" class="logs-cat-btn" data-category="plex-notifications"><img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.5" alt="" />Plex WebSockets</button>
+                          <button type="button" class="logs-cat-btn" data-category="plex-notifications"><img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.6" alt="" />Plex WebSockets</button>
                           <button type="button" class="logs-cat-btn" data-category="sync">Outbound Sync</button>
                           <button type="button" class="logs-cat-btn" data-category="scheduled-poll">Scheduled Polls</button>
                           <button type="button" class="logs-cat-btn" data-category="system">System Logs</button>
                           <span class="logs-cat-divider" aria-hidden="true"></span>
-                          <button type="button" class="logs-cat-btn" data-category="plex"><img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.5" alt="" />Plex</button>
-                          <button type="button" class="logs-cat-btn" data-category="emby"><img class="settings-service-icon" src="/icons/emby.svg?v=2.6.0.4.5" alt="" />Emby</button>
-                          <button type="button" class="logs-cat-btn" data-category="jellyfin"><img class="settings-service-icon" src="/icons/jellyfin.svg?v=2.6.0.4.5" alt="" />Jellyfin</button>
+                          <button type="button" class="logs-cat-btn" data-category="plex"><img class="settings-service-icon" src="/icons/plex.svg?v=2.6.0.4.6" alt="" />Plex</button>
+                          <button type="button" class="logs-cat-btn" data-category="emby"><img class="settings-service-icon" src="/icons/emby.svg?v=2.6.0.4.6" alt="" />Emby</button>
+                          <button type="button" class="logs-cat-btn" data-category="jellyfin"><img class="settings-service-icon" src="/icons/jellyfin.svg?v=2.6.0.4.6" alt="" />Jellyfin</button>
                           <span class="logs-cat-divider" aria-hidden="true"></span>
-                          <button type="button" class="logs-cat-btn" data-category="trakt"><img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.5" alt="" />Trakt</button>
-                          <button type="button" class="logs-cat-btn" data-category="simkl"><img class="settings-service-icon" src="/icons/simkl.svg?v=2.6.0.4.5" alt="" />Simkl</button>
-                          <button type="button" class="logs-cat-btn" data-category="silo"><img class="settings-service-icon" src="/icons/silo.svg?v=2.6.0.4.5" alt="" />Silo</button>
+                          <button type="button" class="logs-cat-btn" data-category="trakt"><img class="settings-service-icon" src="/icons/trakt.svg?v=2.6.0.4.6" alt="" />Trakt</button>
+                          <button type="button" class="logs-cat-btn" data-category="simkl"><img class="settings-service-icon" src="/icons/simkl.svg?v=2.6.0.4.6" alt="" />Simkl</button>
+                          <button type="button" class="logs-cat-btn" data-category="silo"><img class="settings-service-icon" src="/icons/silo.svg?v=2.6.0.4.6" alt="" />Silo</button>
                         </div>
 
                         <div class="settings-actions logs-viewer-controls">
@@ -3356,19 +3359,34 @@
                   </div>
 
                   <div class="settings-row-help">
+                    <article id="changelogPlembfinWarning" class="glass-panel p-section settings-card changelog-plembfin-warning hidden" role="alert">
+                      <div class="section-heading">
+                        <p>Plembfin image support is expiring</p>
+                      </div>
+                      <div class="settings-help-content">
+                        <div>
+                          <p style="margin: 0 0 0.6rem;">This container is running the retiring <b>Plembfin</b> Docker image. It will stop receiving updates after <strong id="changelogPlembfinExpiry">the end of the support window</strong>.</p>
+                          <ul>
+                            <li><b>Switch image</b><span>Update your Docker image to <code>ghcr.io/lasikiewicz/plekt</code> or <code>plembfin/plekt</code> (Docker Hub).</span></li>
+                            <li><b>Keep your data</b><span>Keep your existing tag, volumes, and settings—everything carries over automatically.</span></li>
+                            <li><b>Port &amp; webhooks</b><span>The default port is now <code>5056</code> (was <code>5055</code>). Update Jellyfin, Emby, or Plex webhooks to match, or keep your old port mapping.</span></li>
+                          </ul>
+                        </div>
+                      </div>
+                    </article>
+
                     <article class="glass-panel p-section settings-card">
                       <div class="section-heading">
-                        <p>Plembfin is now Plekt</p>
+                        <p>Release channels</p>
                       </div>
 
                       <div class="settings-help-content">
                         <div>
                           <ul>
-                            <li><b>Docker installs</b><span>Change the image to ghcr.io/lasikiewicz/plekt or plembfin/plekt.</span></li>
-                            <li><b>Keep your settings</b><span>Keep your existing tag, volumes and settings.</span></li>
-                            <li><b>Old image names</b><span>Both receive updates for at least six months after the rebrand release.</span></li>
-                            <li><b>Web port</b><span>The default is now 5056 (it was 5055).</span></li>
-                            <li><b>Webhooks</b><span>If Jellyfin, Emby or Plex webhooks point at port 5055, update them to 5056, or keep your old port mapping.</span></li>
+                            <li><b>Main</b><span>Stable published releases (<code>:latest</code>).</span></li>
+                            <li><b>Alpha</b><span>Pre-release builds for testing upcoming features (<code>:alpha</code>).</span></li>
+                            <li><b>Develop</b><span>Active development builds (<code>:develop</code>).</span></li>
+                            <li><b>Docker image</b><span>Use <code>ghcr.io/lasikiewicz/plekt</code> or <code>plembfin/plekt</code> on port <code>5056</code>.</span></li>
                           </ul>
                         </div>
                       </div>
@@ -3389,46 +3407,61 @@
                     <article class="glass-panel p-section settings-card tool-section-card about-page-card">
                       <div class="about-page-inner">
                         <header class="about-page-intro">
-                          <div class="about-page-intro-copy">
+                          <div class="about-page-brand">
+                            <img class="about-page-brand-logo" data-theme-logo alt="Plekt logo" loading="lazy" decoding="async" />
                             <h2 class="sr-only">About Plekt</h2>
-                            <div class="about-page-brand">
-                              <img class="about-page-brand-logo" data-theme-logo alt="Plekt logo" loading="lazy" decoding="async" />
-                              <p class="about-page-tagline">The local brain for your media stack.</p>
-                            </div>
+                            <p class="about-page-tagline">The local brain for your media stack — watch history, stats, discovery, and sync across Plex, Emby, and Jellyfin.</p>
+                          </div>
+                          <div class="about-build-row">
+                            <p class="about-build-line" aria-label="Build information">
+                              <span class="about-build-pill">Version <strong id="aboutCurrentVersion">v2.6.0</strong></span>
+                              <span class="about-build-pill">Channel <strong id="aboutReleaseChannel">Latest</strong></span>
+                            </p>
+                            <button id="aboutShareButton" class="button-ghost sync-tool-button" type="button" data-share-url="https://github.com/Lasikiewicz/plekt">Share</button>
                           </div>
                         </header>
-
-                        <p class="about-build-line" aria-label="Build information">
-                          <span>Version <strong id="aboutCurrentVersion">v2.6.0</strong></span>
-                          <span class="about-build-separator" aria-hidden="true">·</span>
-                          <span>Channel <strong id="aboutReleaseChannel">Latest</strong></span>
-                        </p>
 
                         <section class="about-resources about-links-panel" aria-labelledby="about-resources-title">
                           <div class="about-resources-head">
                             <div class="about-resources-copy">
-                              <h3 id="about-resources-title">Links</h3>
-                              <p>Project, documentation, support, and release links.</p>
-                            </div>
-                            <div class="about-resource-actions">
-                              <button id="aboutShareButton" class="button-ghost sync-tool-button" type="button" data-share-url="https://github.com/Lasikiewicz/plekt">Share</button>
+                              <h3 id="about-resources-title">Project links</h3>
+                              <p>Source code, documentation, release notes, and community channels.</p>
                             </div>
                           </div>
                           <nav class="about-resource-links" aria-label="Plekt links">
-                            <ul class="about-link-list">
-                              <li><a href="https://github.com/Lasikiewicz/plekt" target="_blank" rel="noreferrer"><span>GitHub project</span><small>Source code and project development.</small></a></li>
-                              <li><a href="https://github.com/Lasikiewicz/plekt/tree/main/docs" target="_blank" rel="noreferrer"><span>Documentation</span><small>Setup guides and reference material.</small></a></li>
-                              <li><a href="https://github.com/Lasikiewicz/plekt/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer"><span>Release notes</span><small>Changes and improvements by version.</small></a></li>
-                              <li><a href="https://github.com/Lasikiewicz/plekt/issues" target="_blank" rel="noreferrer"><span>Issue tracker</span><small>Report bugs or suggest improvements.</small></a></li>
-                              <li><a href="https://plekt.net" target="_blank" rel="noreferrer"><span>Website</span><small>Project overview and public information.</small></a></li>
-                              <li><a href="https://github.com/sponsors/Lasikiewicz" target="_blank" rel="noreferrer"><span>Support Plekt</span><small>Help keep every feature free and maintained.</small></a></li>
-                              <li><a href="https://discord.gg/7ZmEGKcRC5" target="_blank" rel="noreferrer"><span>Discord</span><small>Community help and discussion.</small></a></li>
-                              <li><a href="https://www.reddit.com/r/plembfin/" target="_blank" rel="noreferrer"><span>Reddit</span><small>Community posts and announcements.</small></a></li>
+                            <ul class="about-link-list about-link-grid">
+                              <li><a class="about-link-card" href="https://github.com/Lasikiewicz/plekt" target="_blank" rel="noreferrer"><span>GitHub project</span><small>Source code and project development.</small></a></li>
+                              <li><a class="about-link-card" href="https://github.com/Lasikiewicz/plekt/tree/main/docs" target="_blank" rel="noreferrer"><span>Documentation</span><small>Setup guides and reference material.</small></a></li>
+                              <li><a class="about-link-card" href="https://github.com/Lasikiewicz/plekt/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer"><span>Release notes</span><small>Changes and improvements by version.</small></a></li>
+                              <li><a class="about-link-card" href="https://github.com/Lasikiewicz/plekt/issues" target="_blank" rel="noreferrer"><span>Issue tracker</span><small>Report bugs or suggest improvements.</small></a></li>
+                              <li><a class="about-link-card" href="https://plekt.net" target="_blank" rel="noreferrer"><span>Website</span><small>Project overview and public information.</small></a></li>
+                              <li><a class="about-link-card" href="https://github.com/sponsors/Lasikiewicz" target="_blank" rel="noreferrer"><span>Support Plekt</span><small>Help keep every feature free and maintained.</small></a></li>
+                              <li><a class="about-link-card" href="https://discord.gg/7ZmEGKcRC5" target="_blank" rel="noreferrer"><span>Discord</span><small>Community help and discussion.</small></a></li>
+                              <li><a class="about-link-card" href="https://www.reddit.com/r/plekt/" target="_blank" rel="noreferrer"><span>Reddit</span><small>Community posts and announcements.</small></a></li>
                             </ul>
                           </nav>
                         </section>
 
                         <p class="about-attribution"><strong>Artwork &amp; metadata:</strong> Artwork and metadata can come from TMDB, TheTVDB, Fanart.tv, OMDb, and YouTube. Plekt is not endorsed or certified by those services.</p>
+
+                        <section class="about-resources about-contributors-panel" aria-labelledby="about-contributors-title">
+                          <div class="about-resources-head">
+                            <div class="about-resources-copy">
+                              <h3 id="about-contributors-title">Special mentions</h3>
+                              <p>Thanks to everyone who reported a bug on GitHub that has since been resolved.</p>
+                            </div>
+                          </div>
+                          <ul class="about-contributors-grid" aria-label="GitHub bug reporters">
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/64" target="_blank" rel="noreferrer"><strong>@rmferko</strong><small>#64</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/61" target="_blank" rel="noreferrer"><strong>@shanethegooner</strong><small>#61</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/56" target="_blank" rel="noreferrer"><strong>@wurzel666</strong><small>#56</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/55" target="_blank" rel="noreferrer"><strong>@ctann69</strong><small>#55</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/52" target="_blank" rel="noreferrer"><strong>@DrSeussFreak</strong><small>#52</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/39" target="_blank" rel="noreferrer"><strong>@Nishan-Vivek</strong><small>#39</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/38" target="_blank" rel="noreferrer"><strong>@Indianmack</strong><small>#38</small></a></li>
+                            <li><a class="about-contributor-chip" href="https://github.com/Lasikiewicz/plekt/issues/31" target="_blank" rel="noreferrer"><strong>@bblairau</strong><small>#31</small></a></li>
+                          </ul>
+                        </section>
                       </div>
                     </article>
                   </div>
@@ -3443,7 +3476,7 @@
           <section class="glass-panel p-section">
             <div class="view-control-source">
               <div id="searchTopbarControls" class="explorer-view-toggle search-view-filters">
-                <button class="explorer-view-btn search-filter-btn active" data-filter="all" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">All</button>
+                <button class="explorer-view-btn search-filter-btn search-filter-all active" data-filter="all" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">All</button>
                 <button class="explorer-view-btn search-filter-btn" data-filter="movies" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">Movies</button>
                 <button class="explorer-view-btn search-filter-btn" data-filter="shows" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">TV Shows</button>
                 <button class="explorer-view-btn search-filter-btn" data-filter="people" type="button" style="padding: 0.35rem 0.75rem; font-weight: 800; font-size: 0.81rem; min-height: auto;">People</button>
@@ -3657,8 +3690,8 @@
       </article>
     </div>
 
-    <script type="module" src="/modules/analytics.js?v=2.6.0.4.5"></script>
-    <script type="module" src="/modules/legacy-image-banner.js?v=2.6.0.4.5"></script>
-    <script type="module" src="/app.js?v=2.6.0.4.5"></script>
+    <script type="module" src="/modules/analytics.js?v=2.6.0.4.6"></script>
+    <script type="module" src="/modules/legacy-image-banner.js?v=2.6.0.4.6"></script>
+    <script type="module" src="/app.js?v=2.6.0.4.6"></script>
   </body>
 </html>

@@ -86,6 +86,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `discover.js` | `/discover` cached TMDB feeds, watch-history recommendations, watched-title filtering, persisted Don't recommend actions, type/genre filters, browser/server cache hydration, SSE refresh, error/empty states, and poster hydration. See [metadata.md](metadata.md). |
 | `stats.js` | Stats page: KPI cards, leaderboards, platform split, month chart, yearly/monthly review reports. See [stats.md](stats.md). |
 | `explorer-search.js` | Search results, collections and pagination. |
+| `mobile-search.js` | Phone search: the dashboard search icon and the four search tabs. |
 | `explorer-shows.js` | Show cards, sorting and cached show details. |
 | `explorer.js` | Movies grid, TV Shows grid, History page: paging, sorting, filters, collection expansion, IntersectionObserver infinite scroll, TMDB prefetch. See [movies.md](movies.md), [tv-shows.md](tv-shows.md), [history-search.md](history-search.md). |
 | `rewatch-dialog.js` | Show rewatch on TV Show detail: the "Rewatching · N of M" / "Restoring" plain-text progress line, Options **Rewatch show** / **Stop rewatch**, **Rewatch season**, the episode card's three-dot menu (**Rewatch from here**), the **Rewatch pending** thumbnail banner and **Mark Rewatched**, plus the Start, Status (Retry) and Stop dialogs. `media-detail-show.js` only calls its slot helpers; it wires its own clicks. |

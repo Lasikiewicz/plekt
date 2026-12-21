@@ -198,6 +198,19 @@ Behavior:
 - The filter chips include **Collections** alongside movies, TV shows, and people. Collection
   membership is informational in this first slice; personal lists/watchlist actions remain
   part of the later personal-tracking phase.
+- Phones (width 760px or less): the dashboard and search pages show a search icon at the top
+  right. Tapping it opens the search box under the top bar (the menu closes first), and typing
+  runs the search as above. Scrolling or clicking outside slides the search box back up to the
+  normal top bar height; tapping the search icon reopens it. Other pages keep the box in the
+  menu. Typing a search closes the menu, so results are never covered by it.
+- Phone results open on **Movies** and **TV Shows** side by side, each as its own list.
+  The four tabs (Movies, TV Shows, People, Collections) sit above the results, and a tab shows
+  only its type in a three-column poster grid. Tapping the open tab again returns to the
+  two-column view. The **All** chip is shown only on wider screens. On the Collections tab,
+  collection cards omit the type label and "Show films" button; tapping a collection card
+  expands it into a full-width card matching the dashboard card layout with its films in a
+  three-column grid underneath. On phones the people list does not load every page on its own;
+  use **Load more people**.
 
 ## Related state
 
