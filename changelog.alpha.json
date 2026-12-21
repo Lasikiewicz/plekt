@@ -1,10 +1,175 @@
 {
   "baseVersion": "2.6.0",
-  "build": 4,
-  "version": "2.6.0.4.0",
-  "updatedAt": "2026-12-19T12:24:27.777Z",
+  "build": 6,
+  "version": "2.6.0.6.0",
+  "updatedAt": "2026-12-21T20:13:13.741Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 6,
+      "version": "2.6.0.6.0",
+      "shortVersion": "2.6.0.6.0",
+      "date": "2026-12-21T20:13:13.741Z",
+      "commit": "7edf259d1179cde3c093d68ad19d25557019e59e",
+      "message": "This update adds phone search, opens posters by default, adds log filters for each service, and fixes Simkl checks and Up Next air dates.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Feature: Search from a phone with a search icon on the Dashboard and search pages. It opens the search box under the top bar and hides it again on scroll or an outside tap.",
+        "Feature: Phone search results show Movies and TV Shows side by side, with tabs for Movies, TV Shows, People and Collections.",
+        "Feature: Poster view is now the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists. Plekt remembers if you switch back to full cards.",
+        "Feature: Settings Logs has filter tabs for Plex, Emby, Jellyfin, Trakt, Simkl and Silo that work across every log category, with updated help and a layout that matches the other settings pages.",
+        "Feature: The About page has a new layout with build details, link cards that fit any screen size, and a Special mentions section crediting people who reported fixed bugs.",
+        "Feature: The Settings Changelog has separate Main, Alpha and Develop tabs, with a summary of the release channels alongside.",
+        "Feature: The Changelog page warns you when you are running the retiring Plembfin Docker image.",
+        "Fix: Find Simkl episodes from repeat watch-throughs, so they are no longer reported as missing.",
+        "Fix: Simkl checks no longer fail when Simkl leaves out unchanged groups such as anime.",
+        "Fix: Older Full Sync items waiting on Simkl clear themselves after 24 hours when Simkl already has the watch under another date, or leaves the episode out of a season it marks as fully watched. Your local and Simkl history stay unchanged.",
+        "Fix: Older Full Sync watches that really are missing from Simkl move to Needs attention with a plain explanation instead of being rechecked forever.",
+        "Fix: Up Next hides episodes with a future air date unless a connected media library has them, even when the media server does not send the air date.",
+        "Fix: Plex and other outside requests reuse recent address lookups and open connections instead of reconnecting every time. Blocked addresses stay blocked.",
+        "Fix: A failed Plex account lookup waits briefly before trying again, and the failure is not treated as a missing user.",
+        "Fix: The Plex notification connection stays open when failover keeps the same address, and repeated identical connection errors no longer flood the logs."
+      ],
+      "sections": {
+        "newFeatures": [
+          "Search from a phone with a search icon on the Dashboard and search pages. It opens the search box under the top bar and hides it again on scroll or an outside tap.",
+          "Phone search results show Movies and TV Shows side by side, with tabs for Movies, TV Shows, People and Collections.",
+          "Poster view is now the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists. Plekt remembers if you switch back to full cards.",
+          "Settings Logs has filter tabs for Plex, Emby, Jellyfin, Trakt, Simkl and Silo that work across every log category, with updated help and a layout that matches the other settings pages.",
+          "The About page has a new layout with build details, link cards that fit any screen size, and a Special mentions section crediting people who reported fixed bugs.",
+          "The Settings Changelog has separate Main, Alpha and Develop tabs, with a summary of the release channels alongside.",
+          "The Changelog page warns you when you are running the retiring Plembfin Docker image."
+        ],
+        "majorBugFixes": [
+          "Find Simkl episodes from repeat watch-throughs, so they are no longer reported as missing.",
+          "Simkl checks no longer fail when Simkl leaves out unchanged groups such as anime.",
+          "Older Full Sync items waiting on Simkl clear themselves after 24 hours when Simkl already has the watch under another date, or leaves the episode out of a season it marks as fully watched. Your local and Simkl history stay unchanged.",
+          "Older Full Sync watches that really are missing from Simkl move to Needs attention with a plain explanation instead of being rechecked forever.",
+          "Up Next hides episodes with a future air date unless a connected media library has them, even when the media server does not send the air date.",
+          "Plex and other outside requests reuse recent address lookups and open connections instead of reconnecting every time. Blocked addresses stay blocked.",
+          "A failed Plex account lookup waits briefly before trying again, and the failure is not treated as a missing user.",
+          "The Plex notification connection stays open when failover keeps the same address, and repeated identical connection errors no longer flood the logs."
+        ],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [
+          {
+            "title": "Settings",
+            "details": [
+              "Settings Logs has filter tabs for Plex, Emby, Jellyfin, Trakt, Simkl and Silo that work across every log category, with updated help and a layout that matches the other settings pages.",
+              "The Settings Changelog has separate Main, Alpha and Develop tabs, with a summary of the release channels alongside."
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Search from a phone with a search icon on the Dashboard and search pages. It opens the search box under the top bar and hides it again on scroll or an outside tap.",
+              "Phone search results show Movies and TV Shows side by side, with tabs for Movies, TV Shows, People and Collections.",
+              "Poster view is now the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists. Plekt remembers if you switch back to full cards.",
+              "The About page has a new layout with build details, link cards that fit any screen size, and a Special mentions section crediting people who reported fixed bugs.",
+              "The Changelog page warns you when you are running the retiring Plembfin Docker image."
+            ]
+          }
+        ],
+        "majorBugFixes": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "Up Next hides episodes with a future air date unless a connected media library has them, even when the media server does not send the air date."
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Find Simkl episodes from repeat watch-throughs, so they are no longer reported as missing.",
+              "Simkl checks no longer fail when Simkl leaves out unchanged groups such as anime.",
+              "Older Full Sync items waiting on Simkl clear themselves after 24 hours when Simkl already has the watch under another date, or leaves the episode out of a season it marks as fully watched. Your local and Simkl history stay unchanged.",
+              "Older Full Sync watches that really are missing from Simkl move to Needs attention with a plain explanation instead of being rechecked forever.",
+              "Plex and other outside requests reuse recent address lookups and open connections instead of reconnecting every time. Blocked addresses stay blocked.",
+              "A failed Plex account lookup waits briefly before trying again, and the failure is not treated as a missing user.",
+              "The Plex notification connection stays open when failover keeps the same address, and repeated identical connection errors no longer flood the logs."
+            ]
+          }
+        ],
+        "tweaks": []
+      },
+      "messageFragments": [
+        "Feature - Add phone search, poster view by default and log filters for each service",
+        "Fix - Correct Simkl checks and Up Next air dates"
+      ]
+    },
+    {
+      "build": 5,
+      "version": "2.6.0.5.0",
+      "shortVersion": "2.6.0.5.0",
+      "date": "2026-12-20T18:36:43.213Z",
+      "commit": "3befa99a1e1443c5c523cd83888d61eb04d55a17",
+      "message": "Fix - Keep review counts, poster actions, and startup loading in step",
+      "author": "Lasikiewicz",
+      "details": [
+        "Fix: Keep review counts, poster actions, and startup loading in step",
+        "Fix: The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+        "Fix: Backup and Import stay available when the only plays left to import are those decided review rows.",
+        "Fix: Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+        "Fix: The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions.",
+        "Fix: Edit watch dates and fix matches directly from Recently Watched.",
+        "Fix: Keep the same styles across themes and screen sizes while loading one stylesheet.",
+        "Fix: Clean up completed playback sessions without loading every session into memory.",
+        "Fix: Load playlist tools when opened and Changelog controls when visiting that panel.",
+        "Fix: Ignore outdated playlist dialog requests after navigation or an account change.",
+        "Fix: The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+      ],
+      "sections": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          "Keep review counts, poster actions, and startup loading in step",
+          "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+          "Backup and Import stay available when the only plays left to import are those decided review rows.",
+          "Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+          "The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions.",
+          "Edit watch dates and fix matches directly from Recently Watched.",
+          "Keep the same styles across themes and screen sizes while loading one stylesheet.",
+          "Clean up completed playback sessions without loading every session into memory.",
+          "Load playlist tools when opened and Changelog controls when visiting that panel.",
+          "Ignore outdated playlist dialog requests after navigation or an account change.",
+          "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+        ],
+        "tweaks": []
+      },
+      "sectionGroups": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          {
+            "title": "Tautulli imports",
+            "details": [
+              "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
+              "Backup and Import stay available when the only plays left to import are those decided review rows.",
+              "The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions."
+            ]
+          },
+          {
+            "title": "Manual Watch & watch actions",
+            "details": [
+              "Edit watch dates and fix matches directly from Recently Watched."
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Keep review counts, poster actions, and startup loading in step",
+              "Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
+              "Keep the same styles across themes and screen sizes while loading one stylesheet.",
+              "Clean up completed playback sessions without loading every session into memory.",
+              "Load playlist tools when opened and Changelog controls when visiting that panel.",
+              "Ignore outdated playlist dialog requests after navigation or an account change.",
+              "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page."
+            ]
+          }
+        ],
+        "tweaks": []
+      }
+    },
     {
       "build": 4,
       "version": "2.6.0.4.0",
@@ -240,5 +405,5 @@
       ]
     }
   ],
-  "shortVersion": "2.6.0.4.0"
+  "shortVersion": "2.6.0.6.0"
 }

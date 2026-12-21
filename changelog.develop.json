@@ -1,52 +1,7 @@
 {
-  "version": "2.6.0.4.7",
-  "build": 7,
-  "resetCommit": "cd68742b3eaa436ae541fa0c996d439e12084866",
-  "updatedAt": "2026-12-21T20:00:26.535Z",
-  "entries": [
-    {
-      "build": 7,
-      "date": "2026-12-21T20:00:26.535Z",
-      "commit": "70200b73b6d1f3e53205ba8bbee982dc97a31a50",
-      "message": "This update includes keep review counts, poster actions, and startup loading in step, reuse outbound DNS lookups and Plex connections, add Settings Logs service filters, fix Simkl holds and Up Next air checks, and add phone search, redesign About and default to poster view.",
-      "author": "Lasikiewicz",
-      "details": [
-        "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
-        "Backup and Import stay available when the only plays left to import are those decided review rows.",
-        "Bulk rewatch buttons disable once none remain, and remaining Possible match rows are called out for an individual decision.",
-        "The one-time Tautulli help asks you to decide possible matches and rewatches before importing, and says the preview and confirmation follow those decisions.",
-        "Edit watch dates and fix matches directly from Recently Watched.",
-        "Keep the same styles across themes and screen sizes while loading one stylesheet.",
-        "Clean up completed playback sessions without loading every session into memory.",
-        "Load playlist tools when opened and Changelog controls when visiting that panel.",
-        "Ignore outdated playlist dialog requests after navigation or an account change.",
-        "The dashboard downloads about 5.7 KiB less on a first visit, with search still opening the full results page.",
-        "Repeated Plex and other outbound requests reuse a short-lived DNS answer and keep-alive connection instead of looking up and reconnecting every time",
-        "Cloud-metadata and other blocked outbound targets stay refused after a cached lookup",
-        "A failed Plex /accounts lookup waits briefly before retrying, and still does not treat the failure as a missing user",
-        "The Plex notification socket stays connected when failover only rewrites the same URL, and repeated identical connection-error log lines are rate-limited",
-        "Wrap the Settings Logs body in a single card container so padding and spacing match the other settings pages",
-        "Add filter tabs for each media server (Plex, Emby, Jellyfin) and tracker (Trakt, Simkl, Silo) with icons and visual dividers",
-        "Filter diagnostic logs case-insensitively across all categories when a media server or tracker tab is selected (Plex also includes plex-notifications entries)",
-        "Update Logs help text and documentation to cover the new per-service filter tabs",
-        "Check both unfiltered Simkl history and a date_from pass after the connection date (and any newer primary last_watched_at) so secondary watch-through episodes are not misreported as absent",
-        "Allow omitted unchanged buckets such as anime on Simkl date_from delta responses while keeping strict validation on unfiltered reads",
-        "Auto-cancel legacy Full Sync wizard holds after 24 hours when already watched on Simkl under another date, and when an episode is absent from a completed show's fully watched season, without resending or changing local or Simkl history",
-        "Stop automatic rechecks and move genuinely absent legacy wizard holds to Needs attention with plain-English copy, and update Background checks wording so legacy receipt checks do not promise automatic exact-match clearance",
-        "Hide future-dated episodes unless a connected media library confirms availability, even when the provider rail omits the air date",
-        "Add a search icon on phones for the Dashboard and search pages that opens the search box under the top bar and hides it again on scroll or an outside click",
-        "Show phone search results as Movies and TV Shows side by side, with tabs for Movies, TV Shows, People and Collections",
-        "Make poster view the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists, and remember a switch back to full cards",
-        "Redesign the About page with standard glass panels, build pills, responsive link cards and a Special mentions section crediting resolved GitHub bug reporters",
-        "Split Settings Changelog into Main, Alpha and Develop tabs and remove the extra Alpha builds heading inside the Alpha tab",
-        "Add a retiring Plembfin Docker image warning to the Changelog sidebar, shown only when running the legacy image, alongside a Release channels summary"
-      ],
-      "messageFragments": [
-        "Fix - Keep review counts, poster actions, and startup loading in step",
-        "Fix - Reuse outbound DNS lookups and Plex connections",
-        "Feature - Add Settings Logs service filters, fix Simkl holds and Up Next air checks",
-        "Feature - Add phone search, redesign About and default to poster view"
-      ]
-    }
-  ]
+  "version": "2.6.0.6.0",
+  "build": 0,
+  "resetCommit": "7edf259d1179cde3c093d68ad19d25557019e59e",
+  "updatedAt": "2026-12-21T20:13:13.741Z",
+  "entries": []
 }

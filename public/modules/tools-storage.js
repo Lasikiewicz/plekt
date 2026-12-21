@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.7";
-import { state } from "./state.js?v=2.6.0.4.7";
-import { escapeHtml, formatNumber } from "./utils.js?v=2.6.0.4.7";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.6.0";
+import { state } from "./state.js?v=2.6.0.6.0";
+import { escapeHtml, formatNumber } from "./utils.js?v=2.6.0.6.0";
 
 let _setMessage = () => {};
 let _showConfirmModal = () => {};
