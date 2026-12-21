@@ -386,6 +386,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `traktProviderReconciliation.js`: groupTraktProviderOverrideRows, reconcileTraktProviderOverrides, seasonContainsEpisodes
 - `translatedSeasonWarmup.js`: needsTranslatedSeasonWarmup, translatedRowSeasons, warmTranslatedRowSeasons
 - `tuning.js`: AUDIT_RETENTION_DAYS_RANGE, DEFAULT_AUDIT_RETENTION_DAYS, DEFAULT_PLEX_HISTORICAL_WATCHED_SYNC, DEFAULT_WATCH_IMPORT_MODE, WATCH_IMPORT_MODES and 19 more
+- `tvdbArtwork.js`: isTvdbSeasonBackground, tvdbSeasonPosterPath
 - `tvdbGateway.js`: RELATED_TV_SEARCH_MISS_TTL_MS, getCachedTvdbEpisodeKind, getCachedTvdbSeasonEpisodes, getTvdbEnglishSeriesOverview, getTvdbSeasonArtworks and 14 more
 - `tvdbOrderGateway.js`: getCachedTvdbOrderCatalogue, getTvdbOrderCatalogue, normalizeTvdbOrderEpisodes
 - `tvdbOrderTypes.js`: AIRED_ORDER, ALTERNATE_ORDERS, ORDER_NAMES, ORDER_TYPES, isAlternateOrder

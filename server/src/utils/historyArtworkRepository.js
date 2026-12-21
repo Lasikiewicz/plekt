@@ -4,6 +4,7 @@ import { timeCacheRebuildAsync } from "./cacheTelemetry.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
 import { canonicalTitleKey, cleanString, mediaKeyFor, showTitleFrom } from "./mediaRecordIdentity.js";
 import { trackerImportSource } from "./trackers/registry.js";
+import { isTvdbSeasonBackground } from "./tvdbArtwork.js";
 
 const updatePosterStmt = db.prepare("UPDATE watch_history SET poster_url = ?, updated_at = ? WHERE id = ?");
 const updateBackdropStmt = db.prepare("UPDATE watch_history SET backdrop_url = ?, updated_at = ? WHERE id = ?");
@@ -250,6 +251,8 @@ export function createHistoryArtworkRepository({
       }
       return {
         ...row,
+        // Older rows may have stored a landscape season background as their poster.
+        ...(isTvdbSeasonBackground(row.poster_url) ? { poster_url: showPosterUrl } : {}),
         season_poster_url: seasonPosterUrl,
         show_poster_url: row.show_poster_url || showPosterUrl,
         show_imdb_id: row.show_imdb_id || group.imdb_id || null,

@@ -4,6 +4,115 @@ Release history for Plekt. This file covers published releases on `main` only -
 for the current pre-release build on `alpha` or `develop`, open **Settings → About**
 in a running instance, which lists that channel's build history separately.
 
+## v2.7.0 - 21 December 2026
+
+Rewatch any show without losing earlier plays, review your history before the first sync, and search from your phone. Posters are now the default view.
+
+### Show rewatches
+
+Rewatch a whole show, a season, or from any episode, and keep every earlier play. Up Next follows your progress.
+
+### Guided first sync
+
+Review matches and uncertain watch dates before anything is sent. Then choose where your imported history goes.
+
+### Phone search
+
+Search from your phone using the new search icon. Results have tabs for movies, TV shows, people and collections.
+
+### Poster view by default
+
+The Dashboard rows and main browsing pages now open as posters, and Plekt remembers if you switch back to full cards. You can also fold Up Next to posters.
+
+### More reliable Silo sync
+
+Failed Silo updates retry in the background. Restoring your watch history keeps the original dates in Silo.
+
+### Also new
+
+- Filter logs by media server or tracker.
+- Rate, rewatch or change the watch status of an episode from its thumbnail menu.
+- Edit watch dates and fix matches directly from Recently Watched.
+- Search, Discover and library scrolling load faster.
+- The About page has a new layout, and the changelog has a tab for each release channel.
+- Simkl checks no longer report some watched episodes as missing.
+- Up Next hides episodes that have not aired unless they are in your library.
+
+### Worth knowing
+
+If you still use the old Plembfin Docker image, move to the Plekt image.
+
+### Full changelog
+
+#### Features
+
+##### Show rewatches
+
+- Rewatch a whole show, a season, or from any episode. Plekt marks it unwatched on the media servers you choose and keeps every earlier play in your history and trackers.
+- Show pages track rewatch progress, flag episodes missing from your library, and have a Stop button that puts the servers back as they were.
+- Up Next has a rewatch row that resumes where you left off, and rewatched titles carry a Rewatching banner on the Dashboard and in Now Playing.
+- If a server is offline when a rewatch starts or stops, Plekt retries every 5 minutes until it recovers.
+- Full backups include rewatch progress, and Wipe Data warns you when a rewatch is active.
+
+##### First sync and Silo
+
+- Review history matches and uncertain watch dates, then choose where imported activity goes before the first transfer. You can also leave the first sync until later.
+- Import Silo history during setup, and review unusually large groups of plays that share a date.
+- Failed Silo updates retry in the background, and you can retry restore problems from Sync Attention.
+- Restoring watch history keeps the original dates in Silo and skips anything newer there.
+- Dismissing a Silo item in Manual Watch review also marks it unplayed in Silo.
+
+##### Search and browsing
+
+- Phones have a search icon on the Dashboard and search pages, with result tabs for Movies, TV Shows, People and Collections.
+- Poster view is now the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists. Plekt remembers if you switch back to full cards.
+- Fold the Up Next row to posters and open individual cards when you need them.
+- Search and Discover load ahead of background work, and search still shows other results when TMDB rejects your key.
+
+##### Show and episode pages
+
+- The episode thumbnail menu lets you rate, rewatch, change watch status and edit watch dates.
+- Episode cards show availability and your rating beside the title, and label repeat plays as Rewatched.
+- Marking many episodes at once updates Trakt and Simkl faster.
+
+##### Settings and About
+
+- Settings Logs has filter tabs for Plex, Emby, Jellyfin, Trakt, Simkl and Silo.
+- Settings Changelog has separate Main, Alpha and Develop tabs, and warns you if you are running the retiring Plembfin Docker image.
+- The About page has a new layout and credits people who reported bugs that are now fixed.
+
+#### Bug Fixes
+
+##### Watch history and Up Next
+
+- Up Next hides episodes that have not aired unless a connected library has them.
+- Edit watch dates and fix matches directly from Recently Watched.
+- Marking one episode unwatched no longer closes reviews for other episodes.
+- Movies with the same title but different editions stay separate.
+- Older full backups with a damaged tracker cache entry can be restored.
+
+##### Simkl and Silo
+
+- Episodes from repeat Simkl watch-throughs are no longer reported as missing.
+- Simkl checks no longer fail when Simkl leaves out unchanged groups such as anime.
+- Older Full Sync items waiting on Simkl clear after 24 hours when Simkl already has the watch. Watches that really are missing move to Needs attention.
+- Shows with a different episode order now match correctly in Silo.
+- Deleting a watch that came from Silo stops Silo importing it again, and a newer unwatch in Silo is kept.
+
+##### Plex and Tautulli
+
+- Plex notifications stay connected through failover, and repeated connection errors no longer flood the logs.
+- Plex requests reuse open connections instead of reconnecting every time.
+- A failed Plex account lookup is no longer treated as a missing user.
+- The Tautulli import summary counts the rows you have already decided and warns only about the rest.
+
+##### Seasons and library pages
+
+- Movies and TV Shows load the next titles earlier as you scroll, and visible posters load first.
+- The open season stays in place when you return to the browser tab.
+- Announced seasons show as TBA, and the latest season with episodes opens by default.
+- Season cards show rewatch progress on its own line and pick better-fitting posters.
+
 ## v2.6.0 - 15 December 2026
 
 Silo support, a rebuilt Full Sync wizard with separate Pull in and Review steps, a new Up Next sync details dialog, and faster Sync Activity and show pages.

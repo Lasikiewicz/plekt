@@ -3,7 +3,7 @@ title: Navigation and global controls
 description: Find the main Plekt pages and use the controls shared across the app.
 category: Use the app
 order: 1
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/app.js
@@ -69,6 +69,9 @@ the project links when you do not need them.
 The lower part of the sidebar contains controls that are available across pages:
 
 - **Finish Setup** appears while the instance still has unfinished setup steps.
+- **Initial sync** appears while the first transfer to your apps is still running or has titles to fix.
+  It opens the Initial sync page. Scheduled sync waits meanwhile, and the Sync indicator reads
+  **Sync - Hold**. See [Follow the initial sync](/docs/onboarding/#follow-the-initial-sync).
 - The **Sync** indicator opens **Sync Activity**. Its status is a summary, so read the
   activity row or [Settings → Logs](/docs/settings/logs/) for the detailed reason.
 - **Sync - Attention** appears on the Sync indicator when restore or sync repair items need
@@ -90,7 +93,8 @@ controls:
 - On movie and TV detail pages, the same panel also holds the optional section switches
   for Logo Art, Cast Members, Trailers & Clips, Reviews, Images, and Related Shows.
 
-On phones, open the navigation drawer to reach the Appearance panel. For what each switch
+On phones, open the navigation drawer to reach the Appearance panel. The Dashboard also has a
+[search icon](/docs/dashboard/#global-search) at the top right. For what each switch
 changes on a page, see [Appearance](/docs/appearance/).
 
 ## Page navigation

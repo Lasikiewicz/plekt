@@ -779,24 +779,6 @@ html:root .episode-watch-history-row .source-badge--icon-only {
   justify-content: flex-start;
 }
 
-/* Part-watched episode text: plain text, no pill box. */
-.episode-progress-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: #92400e;
-  font-size: 0.74rem;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.episode-progress-text small {
-  color: inherit;
-  font-size: 0.68rem;
-  opacity: 0.9;
-}
-
 .episode-progress-inline {
   display: flex;
   align-items: center;
@@ -815,14 +797,55 @@ html:root .episode-watch-history-row .source-badge--icon-only {
   background: rgba(161, 98, 7, 0.22);
 }
 
+/* Red X that clears the saved position. The hit area is larger than the icon. */
+.episode-progress-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin: -0.35rem -0.35rem -0.35rem -0.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #dc2626;
+  cursor: pointer;
+}
+
+.episode-progress-clear svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.episode-progress-clear:hover,
+.episode-progress-clear:focus-visible {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.episode-progress-clear:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+html.light-mode button.episode-progress-clear {
+  color: #dc2626;
+}
+
+html:not(.light-mode) .episode-progress-clear {
+  color: #f87171;
+}
+
 .episode-progress-fill {
   height: 100%;
   border-radius: inherit;
   background: #d97706;
-}
-
-html:not(.light-mode) .episode-progress-text {
-  color: #facc15;
 }
 
 html:not(.light-mode) .episode-progress-inline {
@@ -1049,6 +1072,12 @@ html:not(.light-mode) .episode-progress-fill {
 
   .episode-progress-inline {
     gap: 0.25rem;
+  }
+
+  .episode-progress-clear {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: -0.7rem -0.7rem -0.7rem -0.35rem;
   }
 }
 

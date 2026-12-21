@@ -3,7 +3,7 @@ title: Up Next
 description: One queue of resume cards and next episodes, pushed to the Plex, Emby, and Jellyfin rails.
 category: Features
 order: 3.2
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/modules/up-next.js
   - public/modules/dropped-titles.js
@@ -71,8 +71,16 @@ mode for Plex or Emby also hides dismissed, dropped, finished, and superseded it
 - The episode or movie playing right now moves to the top while it plays.
 - Shows that share a title but have different TMDB or TVDB ids stay separate cards, and a
   re-release or reboot from a different year is not merged.
-- When your latest play is behind the furthest episode you have watched, the episode after it gets
-  its own card beside the show's ordinary next episode. See [Rewatch tracking](/docs/rewatch-tracking/).
+- An episode with a future air date appears only when one of your connected media libraries already
+  has it.
+- During a [show rewatch](/docs/rewatch-tracking/#rewatch-a-show), the show's card follows the rewatch and
+  carries a **Rewatching** banner. When your latest play is behind the furthest episode you have
+  watched, the card follows that rewatch as well.
+
+### Posters or full cards
+
+Up Next opens as posters. Use the button beside the heading to switch between posters and full cards.
+In poster view, select a poster to open its card in place. The choice is remembered in this browser.
 
 ### What a card shows
 

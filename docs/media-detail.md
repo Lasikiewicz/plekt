@@ -142,6 +142,10 @@ of a premature "no episodes" message.
   back to the selected season provider. The selected provider continues to supply episode
   numbers, air dates, artwork, and runtime. Streaming availability, Watch Now links, and
   ratings share the same labeled facts table on desktop and mobile.
+- **Part watched episodes** - an unwatched episode with a saved position shows one progress bar
+  with "N% watched" and a red X. The X asks first, then runs the same clear as the Up Next card
+  (`POST /api/playback-progress/unwatch`) and updates only that episode card
+  (`public/modules/episode-progress-clear.js`).
 - **Responsive episode cards** - expanded TV seasons use a five-column desktop grid,
   narrowing with the available width and settling into two cards per row on phone-sized
   screens so episode artwork and actions remain scannable without making each tile fill

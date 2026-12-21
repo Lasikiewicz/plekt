@@ -4,7 +4,7 @@ seoTitle: "Back Up & Restore Plex, Jellyfin and Emby Watch History"
 description: Back up watched state and resume progress, then restore it carefully after a server or library rebuild.
 category: Guides
 order: 6.1
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - website/src/content/docs/settings/backup.mdx
   - website/src/content/docs/settings/restore.mdx
@@ -20,7 +20,7 @@ screenshots:
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 
-*Plekt steps reviewed against v2.4.0.*
+*Plekt steps reviewed against v2.7.0.*
 
 A library rebuild can change item identifiers or temporarily remove titles. Before replacing a server, reinstalling its operating system, or rescanning a library, make a fresh backup and decide how much state the restored data should change.
 
@@ -44,7 +44,7 @@ A library rebuild can change item identifiers or temporarily remove titles. Befo
 3. Open [Settings → Restore → Local](/docs/settings/restore/#local-restore), select the Watch History backup, and review the preview before confirming.
 4. Choose the restore behavior deliberately. **Both choices replace Plekt's current local watch history, playstate, and resume progress with the backup, then push to connected Plex, Emby, and Jellyfin apps.** When included in the backup, **Ratings**, **Watchlist**, **Playlists**, and **Up Next choices** replace Plekt's local copies without being pushed to media apps. The difference is what happens to extra watched items on those apps:
    - **Merge into existing state** adds the backup's watched items to connected apps while leaving their other watched items alone.
-   - **Replace existing state** marks watched items in connected apps as unwatched, then reapplies only the backup's watched set. Use it only when those apps should match the backup exactly.
+   - **Replace existing state** marks watched items in connected apps as unwatched, then reapplies only the backup's watched set. Use it only when those apps should match the backup exactly. This does not clear [Silo](/docs/silo/).
 5. Let the restore and its push finish; do not start another sync operation while it is active. Check the restore terminal and [restore attention results](/docs/sync-tools/#restore-attention-and-match-repair) for destination failures. Then check a small sample of films, episodes, and resume positions in Plekt and each connected app.
 
 <ScreenshotFigure

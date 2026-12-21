@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { db, parseJson, transaction } from "../db.js";
 import { MEDIA_DIR } from "../paths.js";
+import { isTvdbSeasonBackground } from "./tvdbArtwork.js";
 
 // Show and movie artwork is deliberately stored separately from watch_history.poster_url.
 // The latter belongs to the recorded media item (and can be an episode still),
@@ -199,6 +200,7 @@ function cachedSeasonPosterUrl(rawPoster, tmdbId = "") {
   }
 
   if (url) {
+    if (isTvdbSeasonBackground(url.pathname)) return "";
     const host = url.hostname.toLowerCase();
     if (host === "image.tmdb.org") {
       const file = url.pathname.split("/").filter(Boolean).at(-1) || "";

@@ -35,6 +35,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `edit-watch-dates.js`: applyWatchedAtToLocalWatchRecord, editDateOptionsFromButton, episodeTimingFromButton, fullShowWatchedRows, openEditDateDialog and 2 more
 - `episode-order-conflict.js`: renderEpisodeOrderConflict, renderEpisodeOrderConflictGroup
 - `episode-order.js`: episodeOrderButtonHtml, episodeReviewNoticeHtml, initEpisodeOrder, preflightEpisodeOrderAction
+- `episode-progress-clear.js`: clearEpisodeProgress
 - `explorer-page-cache.js`: cachedExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows, isStaleExplorerPage, rememberExplorerPage
 - `explorer-search.js`: initExplorerSearch, loadMoreSearchPeople, loadSearchCollection, renderSearchPage, triggerSearchPage
 - `explorer-shows.js`: cachedShowDetail, cachedShowDetailMiss, currentExplorerSort, currentExplorerView, firstAlphaLetter and 15 more
@@ -119,7 +120,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `show-live-updates.js`: patchShowModalEpisodeFromLive, patchShowModalEpisodesSavingState, syncShowModalWatchActionControls
 - `show-metadata.js`: fallbackSeasonList, hydrateAllSeasonEpisodeDetails, hydrateMissingSeasonDetails, hydrateShowForWatch, mergeShowWithLoadedHistory
 - `show-season-source.js`: confirmationHtml, mountShowSeasonSource, traktConfirmationHtml
-- `show-seasons.js`: buildShowEpisodeRows, ensurePlaybackProgressLoaded, patchShowModalDom, positionSeasonDetails, renderEpisodeRowHtml and 10 more
+- `show-seasons.js`: buildShowEpisodeRows, ensurePlaybackProgressLoaded, forgetPlaybackProgress, patchShowModalDom, positionSeasonDetails and 11 more
 - `sidebar-navigation.js`: attachSidebarMiddleClickNavigation, sidebarNavigationPath, sidebarUserPresentation
 - `silo-history-import.js`: SILO_REVIEW_TABS, groupSiloReviewItemsByTab, openSiloHistoryImportModal, siloReviewTabForReason
 - `silo-writeback-settings.js`: formatSiloWritebackStatus, openSiloWritebackSettingsModal

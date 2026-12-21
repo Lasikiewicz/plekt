@@ -2,36 +2,12 @@
   "schemaVersion": 1,
   "generatedBy": "website/scripts/capture-inventory.mjs",
   "changes": {
-    "added": [
-      "public/assets/icons/backblaze.svg",
-      "public/assets/icons/netflix.svg",
-      "public/assets/icons/seerr.svg",
-      "public/assets/icons/silo.svg",
-      "public/assets/icons/simkl.svg",
-      "public/assets/icons/tautulli.svg",
-      "public/assets/icons/youtube.svg"
-    ],
+    "added": [],
     "changed": [
       "public/assets/app-captures/dashboard-dark.png",
       "public/assets/app-captures/dashboard-home-dark.png",
       "public/assets/app-captures/dashboard-home-light.png",
-      "public/assets/app-captures/dashboard-up-next-dark.png",
-      "public/assets/app-captures/dashboard-up-next-dismissed-dark.png",
-      "public/assets/app-captures/dashboard-up-next-light.png",
-      "public/assets/app-captures/media-action-row-dark.png",
-      "public/assets/app-captures/media-action-row-light.png",
-      "public/assets/app-captures/settings-index-focused-dark.png",
-      "public/assets/app-captures/settings-index-focused-light.png",
-      "public/assets/app-captures/settings-media-servers-focused-dark.png",
-      "public/assets/app-captures/settings-media-servers-focused-light.png",
-      "public/assets/app-captures/settings-sync-tools-dark.png",
-      "public/assets/app-captures/settings-sync-tools-light.png",
-      "public/assets/app-captures/settings-users-add-from-server-dark.png",
-      "public/assets/app-captures/settings-users-add-from-server-light.png",
-      "public/assets/app-captures/settings-users-card-links-dark.png",
-      "public/assets/app-captures/settings-users-card-links-light.png",
-      "public/assets/app-captures/sync-activity-focused-dark.png",
-      "public/assets/app-captures/sync-activity-focused-light.png"
+      "public/assets/app-captures/dashboard-light.png"
     ],
     "removed": [],
     "unreferenced": [
@@ -97,7 +73,7 @@
   "docs": [
     {
       "slug": "appearance",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/appearance-dashboard-dark.png",
         "public/assets/app-captures/appearance-dashboard-light.png",
@@ -107,12 +83,12 @@
     },
     {
       "slug": "collect-logs-and-test-builds",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "concepts",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/history-dark.png",
         "public/assets/app-captures/history-light.png",
@@ -128,12 +104,12 @@
     },
     {
       "slug": "cross-platform-resume",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "dashboard",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/dashboard-dark.png",
         "public/assets/app-captures/dashboard-history-movies-dark.png",
@@ -157,7 +133,7 @@
     },
     {
       "slug": "discover",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/discover-dark.png",
         "public/assets/app-captures/discover-light.png"
@@ -165,12 +141,12 @@
     },
     {
       "slug": "drop-titles",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "emby",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-media-servers-emby-dark.png",
         "public/assets/app-captures/settings-media-servers-emby-light.png"
@@ -178,32 +154,32 @@
     },
     {
       "slug": "faq-and-limits",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "first-time-sync-and-large-libraries",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "fix-episode-ordering-and-matches",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "getting-started",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "guides",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "history-search",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/history-dark.png",
         "public/assets/app-captures/history-days-dark.png",
@@ -213,32 +189,32 @@
     },
     {
       "slug": "import-netflix-viewing-history",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "install-docker-compose",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "install-node-js",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "install-unraid",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "install-windows",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "integrations",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-connections-seerr-dark.png",
         "public/assets/app-captures/settings-connections-seerr-light.png",
@@ -262,7 +238,7 @@
     },
     {
       "slug": "jellyfin",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-media-servers-jellyfin-dark.png",
         "public/assets/app-captures/settings-media-servers-jellyfin-light.png"
@@ -270,7 +246,7 @@
     },
     {
       "slug": "libraries",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/library-poster-menu-dark.png",
         "public/assets/app-captures/library-poster-menu-light.png",
@@ -280,12 +256,12 @@
     },
     {
       "slug": "manual-watch-review",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "media-details",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/fix-match-focus-dark.png",
         "public/assets/app-captures/fix-match-focus-light.png",
@@ -321,7 +297,7 @@
     },
     {
       "slug": "metadata-providers",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-metadata-providers-dark.png",
         "public/assets/app-captures/settings-metadata-providers-light.png"
@@ -329,7 +305,7 @@
     },
     {
       "slug": "move-friends-from-plex-to-emby-or-jellyfin",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-users-add-from-server-dark.png",
         "public/assets/app-captures/settings-users-add-from-server-light.png"
@@ -337,12 +313,12 @@
     },
     {
       "slug": "move-from-other-sync-tools",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "movies",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/library-poster-menu-dark.png",
         "public/assets/app-captures/library-poster-menu-light.png",
@@ -354,7 +330,7 @@
     },
     {
       "slug": "movies/media-page",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/fix-match-focus-dark.png",
         "public/assets/app-captures/fix-match-focus-light.png",
@@ -398,12 +374,12 @@
     },
     {
       "slug": "moving-to-port-5056",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "multi-server",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-media-servers-focused-dark.png",
         "public/assets/app-captures/settings-media-servers-focused-light.png"
@@ -411,7 +387,7 @@
     },
     {
       "slug": "multi-user-setup",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-users-add-from-server-dark.png",
         "public/assets/app-captures/settings-users-add-from-server-light.png",
@@ -421,7 +397,7 @@
     },
     {
       "slug": "navigation",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/appearance-dashboard-dark.png",
         "public/assets/app-captures/appearance-dashboard-light.png",
@@ -435,7 +411,7 @@
     },
     {
       "slug": "now-playing",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/now-playing-dark.png",
         "public/assets/app-captures/now-playing-light.png",
@@ -445,7 +421,7 @@
     },
     {
       "slug": "onboarding",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/dashboard-dark.png",
         "public/assets/app-captures/dashboard-home-dark.png",
@@ -457,7 +433,7 @@
     },
     {
       "slug": "operations",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/dashboard-dark.png",
         "public/assets/app-captures/dashboard-home-dark.png",
@@ -481,7 +457,7 @@
     },
     {
       "slug": "playlists",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/media-action-row-dark.png",
         "public/assets/app-captures/media-action-row-light.png",
@@ -493,7 +469,7 @@
     },
     {
       "slug": "plex",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-media-servers-plex-dark.png",
         "public/assets/app-captures/settings-media-servers-plex-light.png"
@@ -501,12 +477,12 @@
     },
     {
       "slug": "portainer",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "ratings",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/media-action-row-dark.png",
         "public/assets/app-captures/media-action-row-light.png",
@@ -522,7 +498,7 @@
     },
     {
       "slug": "rewatch-tracking",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/history-dark.png",
         "public/assets/app-captures/history-light.png"
@@ -530,12 +506,12 @@
     },
     {
       "slug": "run-plex-with-emby-or-jellyfin",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "safe-daily-workflows",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/dashboard-dark.png",
         "public/assets/app-captures/dashboard-home-dark.png",
@@ -547,7 +523,7 @@
     },
     {
       "slug": "seerr",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-connections-seerr-dark.png",
         "public/assets/app-captures/settings-connections-seerr-light.png"
@@ -555,7 +531,7 @@
     },
     {
       "slug": "settings",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-index-focused-dark.png",
         "public/assets/app-captures/settings-index-focused-light.png"
@@ -563,7 +539,7 @@
     },
     {
       "slug": "settings/about",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-about-dark.png",
         "public/assets/app-captures/settings-about-light.png"
@@ -571,7 +547,7 @@
     },
     {
       "slug": "settings/backup",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-backup-local-dark.png",
         "public/assets/app-captures/settings-backup-local-light.png",
@@ -581,12 +557,12 @@
     },
     {
       "slug": "settings/changelog",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "settings/connections",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-connections-seerr-dark.png",
         "public/assets/app-captures/settings-connections-seerr-light.png",
@@ -598,7 +574,7 @@
     },
     {
       "slug": "settings/general",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-general-account-dark.png",
         "public/assets/app-captures/settings-general-account-light.png",
@@ -612,7 +588,7 @@
     },
     {
       "slug": "settings/logs",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-logs-controls-dark.png",
         "public/assets/app-captures/settings-logs-controls-light.png"
@@ -620,7 +596,7 @@
     },
     {
       "slug": "settings/media-servers",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-media-servers-emby-dark.png",
         "public/assets/app-captures/settings-media-servers-emby-light.png",
@@ -634,7 +610,7 @@
     },
     {
       "slug": "settings/metadata",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-metadata-providers-dark.png",
         "public/assets/app-captures/settings-metadata-providers-light.png",
@@ -648,7 +624,7 @@
     },
     {
       "slug": "settings/restore",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-restore-focused-dark.png",
         "public/assets/app-captures/settings-restore-focused-light.png",
@@ -660,7 +636,7 @@
     },
     {
       "slug": "settings/sync",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-sync-tools-dark.png",
         "public/assets/app-captures/settings-sync-tools-light.png",
@@ -672,7 +648,7 @@
     },
     {
       "slug": "settings/tools",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-tools-database-repairs-dark.png",
         "public/assets/app-captures/settings-tools-database-repairs-light.png",
@@ -684,7 +660,7 @@
     },
     {
       "slug": "settings/users",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-users-add-from-server-dark.png",
         "public/assets/app-captures/settings-users-add-from-server-light.png",
@@ -694,30 +670,35 @@
     },
     {
       "slug": "silo",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "simkl",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "stats",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/stats-dark.png",
         "public/assets/app-captures/stats-light.png"
       ]
     },
     {
+      "slug": "sync-jellyfin-with-trakt",
+      "sourceVersion": "2.7.0",
+      "screenshots": []
+    },
+    {
       "slug": "sync-plex-with-trakt",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "sync-tools",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-logs-controls-dark.png",
         "public/assets/app-captures/settings-logs-controls-light.png",
@@ -733,7 +714,7 @@
     },
     {
       "slug": "tautulli",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-connections-tautulli-dark.png",
         "public/assets/app-captures/settings-connections-tautulli-light.png"
@@ -741,7 +722,7 @@
     },
     {
       "slug": "trakt",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-connections-trakt-dark.png",
         "public/assets/app-captures/settings-connections-trakt-light.png"
@@ -749,7 +730,7 @@
     },
     {
       "slug": "troubleshooting",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/dashboard-dark.png",
         "public/assets/app-captures/dashboard-light.png",
@@ -789,7 +770,7 @@
     },
     {
       "slug": "tv-shows",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/tv-spoilers-off-dark.png",
         "public/assets/app-captures/tv-spoilers-off-light.png",
@@ -799,7 +780,7 @@
     },
     {
       "slug": "tv-shows/media-page",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/media-action-row-dark.png",
         "public/assets/app-captures/media-action-row-light.png",
@@ -841,12 +822,12 @@
     },
     {
       "slug": "up-next-and-activity-logs",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "up-next",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/dashboard-up-next-dark.png",
         "public/assets/app-captures/dashboard-up-next-dismissed-dark.png",
@@ -856,7 +837,7 @@
     },
     {
       "slug": "upcoming",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/upcoming-dark.png",
         "public/assets/app-captures/upcoming-light.png"
@@ -864,17 +845,17 @@
     },
     {
       "slug": "update-emby-jellyfin-plugin",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "upgrading-from-plembfin",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": []
     },
     {
       "slug": "watch-history-before-library-rebuild",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/settings-backup-local-dark.png",
         "public/assets/app-captures/settings-backup-local-light.png",
@@ -884,7 +865,7 @@
     },
     {
       "slug": "watch-progress-not-syncing",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/sync-activity-focused-dark.png",
         "public/assets/app-captures/sync-activity-focused-light.png"
@@ -892,7 +873,7 @@
     },
     {
       "slug": "watchlist",
-      "sourceVersion": "2.6.0",
+      "sourceVersion": "2.7.0",
       "screenshots": [
         "public/assets/app-captures/media-action-row-dark.png",
         "public/assets/app-captures/media-action-row-light.png",
@@ -908,11 +889,11 @@
   "assets": [
     {
       "path": "public/assets/app-captures/appearance-dashboard-dark.png",
-      "bytes": 8432,
-      "sha256": "fa43b855890613c5c65c562045a2b46684269705bf626a8ccf30b69e66c94de6",
+      "bytes": 8451,
+      "sha256": "9102187caa73c0cc3180f83f0100af6ff3d37d97aa9019c2c62b1db624208985",
       "dimensions": {
-        "width": 209,
-        "height": 152
+        "width": 232,
+        "height": 194
       },
       "referencedBy": [
         "appearance",
@@ -921,11 +902,11 @@
     },
     {
       "path": "public/assets/app-captures/appearance-dashboard-light.png",
-      "bytes": 8019,
-      "sha256": "afaa45677f994a11ca69e9f22a7e4ab7b69d4a592837d5c6df28e359687e4f10",
+      "bytes": 7774,
+      "sha256": "50f1c7a4ba03470cdf6992ecc2dbe87adfd164f95ecf96ea2d5cd73f10ac11ff",
       "dimensions": {
-        "width": 209,
-        "height": 152
+        "width": 232,
+        "height": 194
       },
       "referencedBy": [
         "appearance",
@@ -934,11 +915,11 @@
     },
     {
       "path": "public/assets/app-captures/dashboard-dark.png",
-      "bytes": 844691,
-      "sha256": "309f5082e884c7f4b979514d6e123348ca8996ffb00656a5e07174c416c8b74c",
+      "bytes": 1528348,
+      "sha256": "53121d01bbbdb613fb21c1673b315444a49b4424c58fa16f623f66e2f3ec73ed",
       "dimensions": {
-        "width": 1440,
-        "height": 683
+        "width": 1396,
+        "height": 950
       },
       "referencedBy": [
         "dashboard",
@@ -999,8 +980,8 @@
     },
     {
       "path": "public/assets/app-captures/dashboard-home-dark.png",
-      "bytes": 849214,
-      "sha256": "8cf5830ed247bcb5a866a25196bca3764546a7487771aa086efd965b13cd4bd0",
+      "bytes": 1093929,
+      "sha256": "433c8da00f6e8cb07b208231307521f8ea06dccb72e1b244ae63958f585499c5",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1016,8 +997,8 @@
     },
     {
       "path": "public/assets/app-captures/dashboard-home-light.png",
-      "bytes": 763362,
-      "sha256": "cbad0b30412aeba3512a8997f5e07588277f6614f6a973c3dfbf36fa892bad75",
+      "bytes": 1058013,
+      "sha256": "d3a22646c78a62d5c48eef43296b1722340aa37f1c71dcd9d6bafd1b32b8f194",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1033,8 +1014,8 @@
     },
     {
       "path": "public/assets/app-captures/dashboard-light.png",
-      "bytes": 1264290,
-      "sha256": "453ad2671a506dc04f2aa81871f1171281eff82d83ae3afd5f74cbb4f621a144",
+      "bytes": 1487661,
+      "sha256": "88d93125b70e8fd10c5795df816822627e9c8eec60c06509420d931113e2f954",
       "dimensions": {
         "width": 1396,
         "height": 950
@@ -1050,11 +1031,11 @@
     },
     {
       "path": "public/assets/app-captures/dashboard-up-next-dark.png",
-      "bytes": 251074,
-      "sha256": "d2a9b387687467b19242d4c4a06628ea14db0d2b72b95ee9a32bc9ba58eab43e",
+      "bytes": 362509,
+      "sha256": "1a7c3165378f6f75c47ef3cca0f18bf6d4678b0101dfc719a8d05e10ccd5d49a",
       "dimensions": {
         "width": 1221,
-        "height": 177
+        "height": 231
       },
       "referencedBy": [
         "dashboard",
@@ -1092,11 +1073,11 @@
     },
     {
       "path": "public/assets/app-captures/dashboard-up-next-light.png",
-      "bytes": 280632,
-      "sha256": "2fe6ba1e1903feffe5e2dc0e80acec55df89e763f67a989660993fe6a32adb62",
+      "bytes": 342910,
+      "sha256": "24b5a64680a76ce0dd9cd949c3e04ccc04b999f217664c1c20f5780adfbc1675",
       "dimensions": {
         "width": 1221,
-        "height": 177
+        "height": 231
       },
       "referencedBy": [
         "dashboard",
@@ -1108,8 +1089,8 @@
     },
     {
       "path": "public/assets/app-captures/discover-dark.png",
-      "bytes": 1063983,
-      "sha256": "8f2fdbdbdff503ffc3b37a65eae2a4c6b38d6077cca62ba088eada77aaf29150",
+      "bytes": 886464,
+      "sha256": "1a36d2650eb9c1e26046c5229fdb40cd700ffc113ebe458d76dd74b1a7074c84",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1121,8 +1102,8 @@
     },
     {
       "path": "public/assets/app-captures/discover-light.png",
-      "bytes": 1018361,
-      "sha256": "ce175c7cd06af23892746b01e229cd01e47f66324cbedd4fea2fd7c304cde9e8",
+      "bytes": 887878,
+      "sha256": "e65742b381e3e09dfaa3bf67337373179f86a0a19aa99db33f3bed1ec81d4e4b",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1134,8 +1115,8 @@
     },
     {
       "path": "public/assets/app-captures/fix-match-dark.png",
-      "bytes": 202478,
-      "sha256": "81ae1dc991368df893d38aae86a926747ad41e96d9d66dafbd33e3046ae161a6",
+      "bytes": 197984,
+      "sha256": "ee05db966e9649fc033d04f7a02c9dca95cb65aa8733ed8f0c85d4133f0f5ead",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1146,8 +1127,8 @@
     },
     {
       "path": "public/assets/app-captures/fix-match-focus-dark.png",
-      "bytes": 158993,
-      "sha256": "d6477fc436b4b4316a52c5858d1f24d19fb1730c83284d5017c489f5886d3b8a",
+      "bytes": 158818,
+      "sha256": "75fa7d9551513b93d88e2008eb30b3524aa9f8a261ab7fb24b2b99d1480a1865",
       "dimensions": {
         "width": 1320,
         "height": 642
@@ -1159,8 +1140,8 @@
     },
     {
       "path": "public/assets/app-captures/fix-match-focus-light.png",
-      "bytes": 159923,
-      "sha256": "20a31f1cf67a21a6b40e82c6552097f358d15bb1a61e0f7fb564c5e431d9a3f5",
+      "bytes": 159637,
+      "sha256": "1cd7b0c089d7d0dc8d8c79036f949aecd97802c41e535b64cafa2bc6a011af1e",
       "dimensions": {
         "width": 1320,
         "height": 642
@@ -1172,8 +1153,8 @@
     },
     {
       "path": "public/assets/app-captures/fix-match-light.png",
-      "bytes": 202236,
-      "sha256": "c1848ef00554134cd4a19e73b5021b24627d4c3aef7758800a4bb825738c71c4",
+      "bytes": 199345,
+      "sha256": "3bc4d0844ad4718780756f6343a3f7a76abc81ce1d0cf33e91bf7c35edaca8ac",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1184,11 +1165,11 @@
     },
     {
       "path": "public/assets/app-captures/global-search-dark.png",
-      "bytes": 54693,
-      "sha256": "6341236cbf1efbc139432e7569dea841290e49f7f33f94b62275bd3c37207bea",
+      "bytes": 759912,
+      "sha256": "1a512fb7b7f3b1a14d162bc9c3b00a7b0c49d25141b9e8f48c986eabb305e8cb",
       "dimensions": {
-        "width": 900,
-        "height": 358
+        "width": 1440,
+        "height": 683
       },
       "referencedBy": [
         "dashboard"
@@ -1196,11 +1177,11 @@
     },
     {
       "path": "public/assets/app-captures/global-search-light.png",
-      "bytes": 54614,
-      "sha256": "32892c7a43d60e708fefee0701f76b0f61f7cbb37615fa598eb0ac8725eaa96c",
+      "bytes": 760590,
+      "sha256": "74642b1417882db89c151931089958f81daf2c846bbc117385f4a0e2e702e837",
       "dimensions": {
-        "width": 900,
-        "height": 358
+        "width": 1440,
+        "height": 683
       },
       "referencedBy": [
         "dashboard"
@@ -1208,8 +1189,8 @@
     },
     {
       "path": "public/assets/app-captures/history-dark.png",
-      "bytes": 4470,
-      "sha256": "47fa1e4f3df881fa1fd23039158e924ce675979a9208718fe3f23232141d5324",
+      "bytes": 553129,
+      "sha256": "8d9d9ff6014e292817cd376218b798bf1ee68c3589ad49b3263753d2c4ae4c5c",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1222,11 +1203,11 @@
     },
     {
       "path": "public/assets/app-captures/history-days-dark.png",
-      "bytes": 179963,
-      "sha256": "d49d2087431cb3cc7511fcfa7445b7da68d9fcf1124ec6c56984693054d721b4",
+      "bytes": 442373,
+      "sha256": "fc804f60bc7f84a9ca24f3cfeb1ab7e3eb3ac6a33d34a2879c0e497297350bde",
       "dimensions": {
-        "width": 1231,
-        "height": 224
+        "width": 1205,
+        "height": 467
       },
       "referencedBy": [
         "history-search"
@@ -1234,11 +1215,11 @@
     },
     {
       "path": "public/assets/app-captures/history-days-light.png",
-      "bytes": 171990,
-      "sha256": "5c10128279ce84fdd8e44e748f7a37f25264a5ddb63dcc1149bc89f39f24c419",
+      "bytes": 443993,
+      "sha256": "9f332def14e09179592f7f4932db18b8a32afdf8957f03d795b4965a8ca0a0bb",
       "dimensions": {
-        "width": 1231,
-        "height": 224
+        "width": 1205,
+        "height": 467
       },
       "referencedBy": [
         "history-search"
@@ -1246,8 +1227,8 @@
     },
     {
       "path": "public/assets/app-captures/history-light.png",
-      "bytes": 629822,
-      "sha256": "35cc138663004ad93ba0bfd9fe35619ac099e103f0b51ce04e0562a3d2e2f9f6",
+      "bytes": 553018,
+      "sha256": "bfb21d843a4276d38ce57b2efe3576237905738e4611697d0ac3c6e49d86a745",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1260,8 +1241,8 @@
     },
     {
       "path": "public/assets/app-captures/library-poster-menu-dark.png",
-      "bytes": 444844,
-      "sha256": "413a2b5f95d4e55d3e443a4bfb71f35ee47734544ce230005d207c57a9e72f64",
+      "bytes": 418777,
+      "sha256": "d60659a1112377aa5a0ae5cd1dd28a6f04335aa7f97bd2a2ce4550175b8931ee",
       "dimensions": {
         "width": 722,
         "height": 546
@@ -1274,8 +1255,8 @@
     },
     {
       "path": "public/assets/app-captures/library-poster-menu-light.png",
-      "bytes": 425074,
-      "sha256": "84640c24303c2cf57f63341b6f0a4d399e0408d461b2e2038cfd4b7fef9ad048",
+      "bytes": 419838,
+      "sha256": "86c8dfbe0ff2083d8b0a4cc7b44397fcd21d6c1c7045626336dbbd2806612833",
       "dimensions": {
         "width": 722,
         "height": 546
@@ -1362,11 +1343,11 @@
     },
     {
       "path": "public/assets/app-captures/media-appearance-dark.png",
-      "bytes": 838825,
-      "sha256": "83d7232738c02cf12db79d1566317cd86df3091feba39c75e44a0f56b5bc950d",
+      "bytes": 1047965,
+      "sha256": "5428d011d2b66f4d4f917ac10e8214af9113432d4ef833462c7959968348a3fb",
       "dimensions": {
         "width": 1440,
-        "height": 683
+        "height": 1000
       },
       "referencedBy": [
         "appearance",
@@ -1378,11 +1359,11 @@
     },
     {
       "path": "public/assets/app-captures/media-appearance-light.png",
-      "bytes": 839041,
-      "sha256": "b77ef7912a92a7faab9d37a8f64e1ff139f3bfac033febac907145fa4e001501",
+      "bytes": 1048672,
+      "sha256": "3e3f41d2867536f28f6682760f13247de9d2304549a935eb5218573e328956b5",
       "dimensions": {
         "width": 1440,
-        "height": 683
+        "height": 1000
       },
       "referencedBy": [
         "appearance",
@@ -1472,11 +1453,11 @@
     },
     {
       "path": "public/assets/app-captures/media-detail-overview-dark.png",
-      "bytes": 350681,
-      "sha256": "96df2a57a8d0e8820fee5a6f7f8eda846d543d35bf0b121079a0adce7453fc16",
+      "bytes": 288866,
+      "sha256": "77cb0d1f597fad54d8370ac854ad97a68521605c9d833112944f1971e2aa4076",
       "dimensions": {
-        "width": 1247,
-        "height": 331
+        "width": 1221,
+        "height": 338
       },
       "referencedBy": [
         "media-details",
@@ -1487,11 +1468,11 @@
     },
     {
       "path": "public/assets/app-captures/media-detail-overview-light.png",
-      "bytes": 351482,
-      "sha256": "3c0a99baa11a6c5f05cbf8129b4685b194051adb31848e06385964ea771209ca",
+      "bytes": 289009,
+      "sha256": "1aa599a67d78d3c8e8e57cb0bf4655813e09f1ea8e2adb80d766cfdf776eb3ea",
       "dimensions": {
-        "width": 1247,
-        "height": 331
+        "width": 1221,
+        "height": 338
       },
       "referencedBy": [
         "media-details",
@@ -1550,11 +1531,11 @@
     },
     {
       "path": "public/assets/app-captures/media-header-dark.png",
-      "bytes": 350681,
-      "sha256": "96df2a57a8d0e8820fee5a6f7f8eda846d543d35bf0b121079a0adce7453fc16",
+      "bytes": 288866,
+      "sha256": "77cb0d1f597fad54d8370ac854ad97a68521605c9d833112944f1971e2aa4076",
       "dimensions": {
-        "width": 1247,
-        "height": 331
+        "width": 1221,
+        "height": 338
       },
       "referencedBy": [
         "movies/media-page"
@@ -1562,11 +1543,11 @@
     },
     {
       "path": "public/assets/app-captures/media-header-light.png",
-      "bytes": 351482,
-      "sha256": "3c0a99baa11a6c5f05cbf8129b4685b194051adb31848e06385964ea771209ca",
+      "bytes": 289009,
+      "sha256": "1aa599a67d78d3c8e8e57cb0bf4655813e09f1ea8e2adb80d766cfdf776eb3ea",
       "dimensions": {
-        "width": 1247,
-        "height": 331
+        "width": 1221,
+        "height": 338
       },
       "referencedBy": [
         "movies/media-page"
@@ -1844,11 +1825,11 @@
     },
     {
       "path": "public/assets/app-captures/movie-detail-page-dark.png",
-      "bytes": 2405732,
-      "sha256": "7bb34603f203717b069fff397366087965ed06091b4d194dbd41b1e6ee91fa00",
+      "bytes": 2138870,
+      "sha256": "722ce1c0e0fe281cd7a4a3bee593f0056c1390a3c5fe75fd0699328f62c9714b",
       "dimensions": {
         "width": 1440,
-        "height": 1676
+        "height": 1763
       },
       "referencedBy": [
         "movies/media-page"
@@ -1856,11 +1837,11 @@
     },
     {
       "path": "public/assets/app-captures/movie-detail-page-light.png",
-      "bytes": 1984344,
-      "sha256": "ca7cebaa3adee7a67c95554575bc51f4e6b6fe288429497b2a601a099e6af75d",
+      "bytes": 2138423,
+      "sha256": "09dacd8363766aa90b6c19e274633c0da93578fd68ff2dbf93f7ccf5a11b8829",
       "dimensions": {
         "width": 1440,
-        "height": 1676
+        "height": 1763
       },
       "referencedBy": [
         "movies/media-page"
@@ -1868,8 +1849,8 @@
     },
     {
       "path": "public/assets/app-captures/movies-dark.png",
-      "bytes": 1090920,
-      "sha256": "d4eb4096871b1866eaedaea0b0935f19aca032be7e8d05edf2dca949e40a57ba",
+      "bytes": 1087732,
+      "sha256": "cec5958ffa24d62dad3465b4286b5701aaa8b9bd465b1d5db9c44a4ab5906fd7",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1881,8 +1862,8 @@
     },
     {
       "path": "public/assets/app-captures/movies-light.png",
-      "bytes": 1031662,
-      "sha256": "15b686548885416b1ae7175044ad56a1d063b097a39338de98a43b52387e3c90",
+      "bytes": 1087775,
+      "sha256": "1745902d4d527ffb0c0dfeba278d140e151f024b8f78876157aa25b0ff0d68e7",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -1922,11 +1903,11 @@
     },
     {
       "path": "public/assets/app-captures/now-playing-options-dark.png",
-      "bytes": 14531,
-      "sha256": "307a163be5225bed39618a66bb2c2dc98bfd84fbc22d4895dae4434a4eb30836",
+      "bytes": 22912,
+      "sha256": "e28ddbcd08fc64d2ad625657c29498137ea38d5ee1230ad1ab779a47e29e1494",
       "dimensions": {
-        "width": 352,
-        "height": 245
+        "width": 396,
+        "height": 407
       },
       "referencedBy": [
         "dashboard",
@@ -1935,11 +1916,11 @@
     },
     {
       "path": "public/assets/app-captures/now-playing-options-light.png",
-      "bytes": 14656,
-      "sha256": "15e7ebd47f7547563039cf8edbbaaee75fc8d057bea840498c9688e5f82c4260",
+      "bytes": 22840,
+      "sha256": "78d10f651c58ab88fa0fe8167103c789b2a890f2e619387f4e5aaf7e5b0e51ff",
       "dimensions": {
-        "width": 352,
-        "height": 245
+        "width": 396,
+        "height": 407
       },
       "referencedBy": [
         "dashboard",
@@ -2022,8 +2003,8 @@
     },
     {
       "path": "public/assets/app-captures/ratings-dark.png",
-      "bytes": 1150391,
-      "sha256": "efc4330546d55b838fb8f7d580b3fcc2ad1da4005931fe8d863de70ae98e56cf",
+      "bytes": 652695,
+      "sha256": "b22db29d712ca77a848ba91314a9477160b26073d6b6e3e5255dc7efd3a2034d",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -2058,8 +2039,8 @@
     },
     {
       "path": "public/assets/app-captures/ratings-light.png",
-      "bytes": 1106184,
-      "sha256": "bca6b36cfa075d50aed98a36f72468b040ba2f0dbb512e872375769692792fd0",
+      "bytes": 652877,
+      "sha256": "fe1510d8d6ab90a3ff4ff86a79bd9c9f5fe004fe06ebb8c54c7dd77f42aca716",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -2070,11 +2051,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-about-dark.png",
-      "bytes": 34849,
-      "sha256": "8fc854af5fe8804db685cd32965052357edd49cc3bb56cd60836459f4d87421b",
+      "bytes": 50775,
+      "sha256": "555b3b718edbe3876587e319242b1cb55a1b440e0c21ead2a5d3bbe985d03655",
       "dimensions": {
-        "width": 1231,
-        "height": 517
+        "width": 1205,
+        "height": 594
       },
       "referencedBy": [
         "settings/about"
@@ -2082,11 +2063,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-about-light.png",
-      "bytes": 32612,
-      "sha256": "baffb7bc4ca0b3f0e890a348d24d5ab1ec1dc247d991cdd5fafb3e99ab9e9f81",
+      "bytes": 47877,
+      "sha256": "e9f2690d57d498b64e9cfdebb4e5b25a79af8b1c57dfc3f2f1cadff4349ff4a6",
       "dimensions": {
-        "width": 1231,
-        "height": 517
+        "width": 1205,
+        "height": 594
       },
       "referencedBy": [
         "settings/about"
@@ -2114,11 +2095,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-backup-local-dark.png",
-      "bytes": 9875,
-      "sha256": "bc4b27086da623c056ba0e64b1c69752b81c74b3149002a41e86452728f24aaa",
+      "bytes": 14038,
+      "sha256": "5a4db187d44d085d2c744e37d22d92044006b939e0780afb1105f7fecbd317ab",
       "dimensions": {
-        "width": 733,
-        "height": 167
+        "width": 716,
+        "height": 179
       },
       "referencedBy": [
         "operations",
@@ -2128,11 +2109,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-backup-local-light.png",
-      "bytes": 11497,
-      "sha256": "4a7a34260e29aae05fe7fffd0f5fdec89c8f32f070754f7cf633c9f8c4ee82aa",
+      "bytes": 13407,
+      "sha256": "373e95d1e7d843bfc7f1b5af7c58f6441086db70a13c28a0a66716b64deb5b2b",
       "dimensions": {
-        "width": 733,
-        "height": 167
+        "width": 716,
+        "height": 179
       },
       "referencedBy": [
         "operations",
@@ -2142,11 +2123,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-backup-remote-dark.png",
-      "bytes": 37447,
-      "sha256": "aeb32895b8c32c938d87999d68db7f4569eccea39bae07279f7eaa4edc732b9d",
+      "bytes": 40384,
+      "sha256": "8997e35a829ff2cea22d68604d06074858e39edf0342348ddf7c60b0a3a0fb03",
       "dimensions": {
-        "width": 733,
-        "height": 394
+        "width": 716,
+        "height": 462
       },
       "referencedBy": [
         "operations",
@@ -2155,11 +2136,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-backup-remote-light.png",
-      "bytes": 35873,
-      "sha256": "f0f9c92af05e2cd42b741e7f1b702766c9583b95cee5cedebb9bf6baafa2a1e2",
+      "bytes": 38954,
+      "sha256": "c167e2ee4de429c4d44e7b14daaec6fd734030b191ae8a0abfcac7ac18ca300e",
       "dimensions": {
-        "width": 733,
-        "height": 394
+        "width": 716,
+        "height": 462
       },
       "referencedBy": [
         "operations",
@@ -2188,11 +2169,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-connections-seerr-dark.png",
-      "bytes": 11398,
-      "sha256": "dc9f13788b65c9df8968ff210db6ea35470323318969ff414f5a756cf785abc7",
+      "bytes": 13587,
+      "sha256": "a3e6a60225aff6315d1d2c33ea8d5d0955e7070609d7f2aaaca0aef77942bbaf",
       "dimensions": {
-        "width": 1231,
-        "height": 108
+        "width": 1205,
+        "height": 117
       },
       "referencedBy": [
         "integrations",
@@ -2202,11 +2183,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-connections-seerr-light.png",
-      "bytes": 10960,
-      "sha256": "43d7f75bcd86cace4fb910c2ca53bbc9c7675da497e13062912f028cf04e6647",
+      "bytes": 12848,
+      "sha256": "c47ed29676b9b760248c3d56e160f0929db32549757ca54b7ff23cfc0c67d6a5",
       "dimensions": {
-        "width": 1231,
-        "height": 108
+        "width": 1205,
+        "height": 117
       },
       "referencedBy": [
         "integrations",
@@ -2216,11 +2197,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-connections-tautulli-dark.png",
-      "bytes": 26162,
-      "sha256": "e011b65489061a3858976bc86fb1c305cfe6070a6bf3cd2067c771ac3345cd74",
+      "bytes": 27499,
+      "sha256": "cba8a58fcf970f32c587236aae00331bdf02566e1875e36d5522492cd70b7a9a",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "integrations",
@@ -2230,11 +2211,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-connections-tautulli-light.png",
-      "bytes": 25203,
-      "sha256": "2387d2f2e1b30b4d6d5cd13d716b422fca18c46001afc13f7e7193d2d80a4f93",
+      "bytes": 26931,
+      "sha256": "9724a5bd18e3577293e45bdfea046aa6bfd94dbb45123c650da45b3bbdcef513",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "integrations",
@@ -2244,11 +2225,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-connections-trakt-dark.png",
-      "bytes": 27345,
-      "sha256": "36d98d836b21a4153f8d9fe56b50ab76289b98d651c9892aef1bd5293d68d14a",
+      "bytes": 26751,
+      "sha256": "36ba1366739ce9e8c9200648fe9c53d216ed50c7b816066defad4ecd7e2720fc",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "integrations",
@@ -2260,11 +2241,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-connections-trakt-light.png",
-      "bytes": 26287,
-      "sha256": "3c6e2b65be1c2b91cdd1d878123d0d03e7714276231d5abfffb6e053c62852a9",
+      "bytes": 26211,
+      "sha256": "5c29481016173843c0239d4fef205295c9fa430541b3d6343be63d47e96b76ea",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "integrations",
@@ -2276,11 +2257,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-account-dark.png",
-      "bytes": 20655,
-      "sha256": "404d6c9b722a04e76fd700c1d0f8b09c27c479bc2e927ad430342179a1f7545f",
+      "bytes": 27265,
+      "sha256": "7a6fba67353a2bc8faa08b39c1592ef3d53278a9e4096d44670353d98ac5fd32",
       "dimensions": {
-        "width": 1231,
-        "height": 198
+        "width": 1205,
+        "height": 214
       },
       "referencedBy": [
         "operations",
@@ -2289,11 +2270,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-account-light.png",
-      "bytes": 24162,
-      "sha256": "d89c1c4a57859b6af784449f566e93311c663802ab1ca2e71694353e1a2b412d",
+      "bytes": 25658,
+      "sha256": "f1ae11727b6e638ef73a653ee9342b4440c55d43c2268fe2c1c38f5b0ed4b99f",
       "dimensions": {
-        "width": 1231,
-        "height": 198
+        "width": 1205,
+        "height": 214
       },
       "referencedBy": [
         "operations",
@@ -2312,11 +2293,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-integrity-dark.png",
-      "bytes": 20387,
-      "sha256": "ddd78dcdbf0be375fdb5be628be64a37641297a31b780e280c1efab67b48b198",
+      "bytes": 28569,
+      "sha256": "6c0771141a39064ad0268ae99b56dc746c29781113c10b46a45343be807dd668",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/general",
@@ -2325,11 +2306,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-integrity-light.png",
-      "bytes": 25436,
-      "sha256": "1c396658f62f1409543c1225e3f430bfb7b686b6bc765744ea985d1600e18f7d",
+      "bytes": 27783,
+      "sha256": "9bd548e9a6307343918a7e71f119b5a219d72f1456240de778538fd27a44de35",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/general",
@@ -2348,11 +2329,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-privacy-dark.png",
-      "bytes": 43531,
-      "sha256": "65198b3a649f2216a2d23ea76b34ad0725cd1cbb9ab518744edbb5150968e4c7",
+      "bytes": 53150,
+      "sha256": "2f33f028471fa04d421dedcfdd69b6d3aa1887cfba7bc5c59343b55869b55b2e",
       "dimensions": {
-        "width": 1231,
-        "height": 326
+        "width": 1205,
+        "height": 438
       },
       "referencedBy": [
         "settings/general"
@@ -2360,11 +2341,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-privacy-light.png",
-      "bytes": 40046,
-      "sha256": "8e87b6d9d0463bc11c983b6762b6f6f14b4c95a2942c1345c0635c308114de7e",
+      "bytes": 51698,
+      "sha256": "002b8b1d91352cd1c0a42bb290082ab35825bf6df1ee95f92f61f8ee85d2cf74",
       "dimensions": {
-        "width": 1231,
-        "height": 326
+        "width": 1205,
+        "height": 438
       },
       "referencedBy": [
         "settings/general"
@@ -2372,11 +2353,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-storage-cache-dark.png",
-      "bytes": 23523,
-      "sha256": "6e5e7f53423eeb6097721ca717403db86af20a87d6552c20e013d96fc93988e0",
+      "bytes": 26113,
+      "sha256": "cccf5dc9edc140eb1dab7cc4c420104cac8565b40f9b373a7c6a1ec99176a476",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/general"
@@ -2384,11 +2365,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-general-storage-cache-light.png",
-      "bytes": 22995,
-      "sha256": "8ad07a77c8891c9c98a1f69c2b85637812f5eb0690704c4a177ad5453f290dac",
+      "bytes": 25826,
+      "sha256": "bd79a278c1688fcfb152f891a17c0e2b2fa8d973e259beda3305311d07663d7f",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/general"
@@ -2406,11 +2387,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-index-focused-dark.png",
-      "bytes": 30939,
-      "sha256": "552861f0487f76a0c949481f7a3f9b6d3a7cebd09387d616a0535837dc1804e3",
+      "bytes": 45694,
+      "sha256": "62cd6bfc8dc3a215f8ee2c6bc3f7cab198afd25748c323010b772181035c689b",
       "dimensions": {
-        "width": 1190,
-        "height": 683
+        "width": 1165,
+        "height": 881
       },
       "referencedBy": [
         "navigation",
@@ -2421,11 +2402,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-index-focused-light.png",
-      "bytes": 30718,
-      "sha256": "907929760f0a7bf9df913505f41cb4bec6b064df204668a446c808b2cd5423c8",
+      "bytes": 45501,
+      "sha256": "ee16d46a9b5f71d82a121e04a4b9af220fde5837861e67e4d97bbf73652238f1",
       "dimensions": {
-        "width": 1190,
-        "height": 683
+        "width": 1165,
+        "height": 881
       },
       "referencedBy": [
         "navigation",
@@ -2446,10 +2427,10 @@
     },
     {
       "path": "public/assets/app-captures/settings-logs-controls-dark.png",
-      "bytes": 119630,
-      "sha256": "f2cdd7f7403a28a8e59c15f54bf9203bdae58f1a3a00067c8f90b87a8a3b4d55",
+      "bytes": 127892,
+      "sha256": "d4c00be80172264b5d4f4f02cb5d045ab3fb4c2e85507334de3f655f31c78594",
       "dimensions": {
-        "width": 1231,
+        "width": 1205,
         "height": 619
       },
       "referencedBy": [
@@ -2459,10 +2440,10 @@
     },
     {
       "path": "public/assets/app-captures/settings-logs-controls-light.png",
-      "bytes": 109981,
-      "sha256": "8836a06e28bcfc9838e7288172a4cc2c1a776ec5841629cfca8ee2f6548a6827",
+      "bytes": 119449,
+      "sha256": "4c5e165018342de219a49a9a47bb8e2e3957a6e184e7aab52d714e52588ac889",
       "dimensions": {
-        "width": 1231,
+        "width": 1205,
         "height": 619
       },
       "referencedBy": [
@@ -2628,11 +2609,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-providers-dark.png",
-      "bytes": 58958,
-      "sha256": "bf054ea048a6c2c09a8374ef7f1e165cc6fd9139b3b640f0eabba34f209896b9",
+      "bytes": 82304,
+      "sha256": "bd9f7b8cae501169ea0d8784c9679be1e2fa8bc5264d8534cc898a7042fe1424",
       "dimensions": {
-        "width": 1231,
-        "height": 563
+        "width": 1205,
+        "height": 622
       },
       "referencedBy": [
         "integrations",
@@ -2643,11 +2624,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-providers-light.png",
-      "bytes": 66200,
-      "sha256": "269ac7a63c35897107a866e909a25a8ea36108cf2bfcfcbb4da06446d79848cc",
+      "bytes": 78260,
+      "sha256": "405d0c5c5435c5c834dd9e0c5e7c56979bb0c7ab5f5c1ff1519d51ede1d131c2",
       "dimensions": {
-        "width": 1231,
-        "height": 563
+        "width": 1205,
+        "height": 622
       },
       "referencedBy": [
         "integrations",
@@ -2658,11 +2639,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-refresh-dark.png",
-      "bytes": 20523,
-      "sha256": "b612330b39115ceab52327cbc9d5ecf99461c5f931e1e06cf2749ea6e57b2568",
+      "bytes": 31803,
+      "sha256": "fe06a560290a63fc4a208e3e1929087b72a1429dc782676e3f4975aa0aee5763",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/metadata",
@@ -2671,11 +2652,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-refresh-light.png",
-      "bytes": 24465,
-      "sha256": "9673c5daf0cdb7b494b30e7b6cbf491a94fd86fa55a93215c7629ced61d271c2",
+      "bytes": 30564,
+      "sha256": "37c604f8ed3b79e7759b9d3dd29d74b48fe811380ea8d165d0edc5637d75f6ce",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/metadata",
@@ -2684,11 +2665,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-refresh-tmdb-dark.png",
-      "bytes": 22898,
-      "sha256": "dd9a1a37703ffee84221cede3c4bd0b9bc47eff66c85495464f05634ac48a06f",
+      "bytes": 33779,
+      "sha256": "2680d1a3a2f632de72a86d06d4eebf6648b08a7ebf3584dfe9656dc0797889ed",
       "dimensions": {
-        "width": 1231,
-        "height": 211
+        "width": 1205,
+        "height": 228
       },
       "referencedBy": [
         "settings/metadata"
@@ -2696,11 +2677,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-refresh-tmdb-light.png",
-      "bytes": 26812,
-      "sha256": "5e68ecc74711926eb49fee111fbeac506e507334f648d92a3ad8a65f3ea4b6d0",
+      "bytes": 32563,
+      "sha256": "e31c7c60a2fd5119b9709db91672b31a10c49049fb5fc793be7b2c25470eb5d4",
       "dimensions": {
-        "width": 1231,
-        "height": 211
+        "width": 1205,
+        "height": 228
       },
       "referencedBy": [
         "settings/metadata"
@@ -2708,11 +2689,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-refresh-tvdb-dark.png",
-      "bytes": 25359,
-      "sha256": "da787fcff54e84efbb1d12c836ac7533aad22d843521e0d1644114019337fbcd",
+      "bytes": 35892,
+      "sha256": "f7d2cd3a34d9db737069bde2bcdf899cfdb384d92559b1181f4dbc50a089db1d",
       "dimensions": {
-        "width": 1231,
-        "height": 255
+        "width": 1205,
+        "height": 278
       },
       "referencedBy": [
         "settings/metadata"
@@ -2720,11 +2701,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-metadata-refresh-tvdb-light.png",
-      "bytes": 28496,
-      "sha256": "e0d2a4a21bba9733704fa33da66bd1b903f0d4b349eaae160316e53c3256b1ac",
+      "bytes": 34528,
+      "sha256": "33b32e33d6738770b5b5c8ef6546abc1432a2424e33f9633e265aab8e23dac40",
       "dimensions": {
-        "width": 1231,
-        "height": 255
+        "width": 1205,
+        "height": 278
       },
       "referencedBy": [
         "settings/metadata"
@@ -2742,11 +2723,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-restore-focused-dark.png",
-      "bytes": 55716,
-      "sha256": "b81b28765bf9cec178eb263c0d546e780a2a7ecb63cb3bb905e299ded7a3527a",
+      "bytes": 56320,
+      "sha256": "ee0fff6d30274b91e843ee829f50f05a91898f08449a03503f0a05def317afa6",
       "dimensions": {
-        "width": 1231,
-        "height": 344
+        "width": 1205,
+        "height": 369
       },
       "referencedBy": [
         "settings/restore"
@@ -2754,11 +2735,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-restore-focused-light.png",
-      "bytes": 51795,
-      "sha256": "06a9a16c64352b5e3cb7000115a6be93d9f673a73d05817d36e41df304928c51",
+      "bytes": 55156,
+      "sha256": "c57d9ff41d93336760b18c94795bcf6aa8b16f22a7112ce7e9b4405815d096c5",
       "dimensions": {
-        "width": 1231,
-        "height": 344
+        "width": 1205,
+        "height": 369
       },
       "referencedBy": [
         "settings/restore"
@@ -2776,11 +2757,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-restore-merge-replace-dark.png",
-      "bytes": 32146,
-      "sha256": "03b8789e3d0613a97ed4774fb939ec4eaa19c9800f37555267697cc862612c74",
+      "bytes": 44355,
+      "sha256": "e76166c55f5625b7a68d185d7ea83c6e9dda4e580a8c3250e8a63932def05ba0",
       "dimensions": {
-        "width": 713,
-        "height": 429
+        "width": 694,
+        "height": 472
       },
       "referencedBy": [
         "settings/restore",
@@ -2789,11 +2770,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-restore-merge-replace-light.png",
-      "bytes": 39256,
-      "sha256": "b3321f2151fb4ddc15bb5e732356220c68888a6cf561f00b386ee38aca574d98",
+      "bytes": 41567,
+      "sha256": "7b9469f7e7634e4f50594ae948fd64a4c2014bcf723cbaab95a86537cc316a20",
       "dimensions": {
-        "width": 713,
-        "height": 429
+        "width": 694,
+        "height": 472
       },
       "referencedBy": [
         "settings/restore",
@@ -2802,11 +2783,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-restore-watch-history-dark.png",
-      "bytes": 70900,
-      "sha256": "e863b86a0738d0b12279cf7ce3d8a0398ed7b6843cb7ce09a9e2ea6f13dc3582",
+      "bytes": 91529,
+      "sha256": "c89c80f2d8fafa7bf89e1a5ff56a1c06ecc3c1e573f564f43bbc6ab387ee0c86",
       "dimensions": {
-        "width": 1231,
-        "height": 629
+        "width": 1205,
+        "height": 622
       },
       "referencedBy": [
         "operations",
@@ -2816,11 +2797,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-restore-watch-history-light.png",
-      "bytes": 84748,
-      "sha256": "8b0203ff347c5f9b5a5a88a15ce6d4b2be958f8fabb26a053b5e6e7bcaa32b2f",
+      "bytes": 85590,
+      "sha256": "d42240e4584a5cb31e29f4f6f458e3b9128102204b9d5a2cf3c51946ad4ad765",
       "dimensions": {
-        "width": 1231,
-        "height": 629
+        "width": 1205,
+        "height": 622
       },
       "referencedBy": [
         "operations",
@@ -2890,11 +2871,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-sync-overview-focused-dark.png",
-      "bytes": 111471,
-      "sha256": "cee932617b3fd27bb311a95ef4bf75ff45564cfc1380a4e373a9bf48da275dbd",
+      "bytes": 155386,
+      "sha256": "a26aa84f489c37635f9016a02dc30bd61fa027be1bf738895bd4690a4605e690",
       "dimensions": {
-        "width": 1161,
-        "height": 735
+        "width": 1126,
+        "height": 978
       },
       "referencedBy": [
         "concepts"
@@ -2902,11 +2883,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-sync-overview-focused-light.png",
-      "bytes": 110994,
-      "sha256": "f97405d2112a94ffb01a8cd863365e7a32175fba53ee3bf0736b24429d9f7245",
+      "bytes": 153801,
+      "sha256": "1914f3bcdab07bd0f31635271a15e225aaf401af2ed463c825c03f23a7e77678",
       "dimensions": {
-        "width": 1161,
-        "height": 735
+        "width": 1126,
+        "height": 978
       },
       "referencedBy": [
         "concepts"
@@ -2914,11 +2895,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-sync-tools-dark.png",
-      "bytes": 74548,
-      "sha256": "be5793446fa94f6732f87c4ce26234150f8d95886eb1e478b41b1730269a56d8",
+      "bytes": 100066,
+      "sha256": "06e39b9cc0dea972e265e7858f51ad9d22387e258ea7dcd43cc97eb6096eee1f",
       "dimensions": {
-        "width": 1190,
-        "height": 620
+        "width": 1205,
+        "height": 622
       },
       "referencedBy": [
         "media-details",
@@ -2930,11 +2911,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-sync-tools-light.png",
-      "bytes": 66261,
-      "sha256": "1ecf770d4ee858c8f2b1db79e1b0e8b95b472ca1e37235ebf86d634d37e87b0e",
+      "bytes": 94331,
+      "sha256": "b96f3eedee098946a0fc73843eef6b33d14251c94e7e6cb50304f2878678153f",
       "dimensions": {
-        "width": 1190,
-        "height": 620
+        "width": 1205,
+        "height": 622
       },
       "referencedBy": [
         "media-details",
@@ -2946,11 +2927,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-sync-tuning-dark.png",
-      "bytes": 112111,
-      "sha256": "a21c945aa8344bd2ca1ade54ee839c47373ebc2c36bff8ae1ab1e5bdfeb088bb",
+      "bytes": 124191,
+      "sha256": "0e70984d6ce163aebe97ecc1c505941dd373613db3b6bd0380076c32e65d14aa",
       "dimensions": {
-        "width": 1231,
-        "height": 629
+        "width": 1205,
+        "height": 715
       },
       "referencedBy": [
         "concepts",
@@ -2961,11 +2942,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-sync-tuning-light.png",
-      "bytes": 103909,
-      "sha256": "f9f72907a1a759bd4a2d82eb2a9a8c950a2a3724b3184aed0a443293b6182f95",
+      "bytes": 123531,
+      "sha256": "bd4d8e2d0a0d3ef66e04c375e6eed037e860fb4426cac796f93132c1c617a9e7",
       "dimensions": {
-        "width": 1231,
-        "height": 629
+        "width": 1205,
+        "height": 715
       },
       "referencedBy": [
         "concepts",
@@ -2986,11 +2967,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-tools-database-repairs-dark.png",
-      "bytes": 76242,
-      "sha256": "25ba82c95156ae84ae219735fe4e9c2408459d0abdd59e680cc1c41b3192cfd3",
+      "bytes": 90830,
+      "sha256": "1f8a001c2b8a28f68f902f767204432f3827508f691f8710b63ced40173a2e8a",
       "dimensions": {
-        "width": 1231,
-        "height": 406
+        "width": 1205,
+        "height": 492
       },
       "referencedBy": [
         "settings/tools"
@@ -2998,11 +2979,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-tools-database-repairs-light.png",
-      "bytes": 70941,
-      "sha256": "7926af953b56099be8bdab03a630b41e1ed4f02dc2a34239a1902c3257712026",
+      "bytes": 90030,
+      "sha256": "518443ab43854af4736e6da774c6da056041fe15fd9aeda6ca7a32435a12610b",
       "dimensions": {
-        "width": 1231,
-        "height": 406
+        "width": 1205,
+        "height": 492
       },
       "referencedBy": [
         "settings/tools"
@@ -3034,11 +3015,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-tools-library-rebuilds-dark.png",
-      "bytes": 20022,
-      "sha256": "fe77d3ab359fa698e58b1f7f4e5b37d0106c46eb239c33e369b3fe53fcbe0d9f",
+      "bytes": 30373,
+      "sha256": "3cd318b48399e5a2b00cdfa1668aed6c3f967c89573c7284d9993dc35a89ee20",
       "dimensions": {
-        "width": 1231,
-        "height": 167
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/tools"
@@ -3046,11 +3027,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-tools-library-rebuilds-light.png",
-      "bytes": 26480,
-      "sha256": "76d30086d058e2ce3a2e11a5c5e3aa3c8bec98ea34822af2d64c4111d5823abc",
+      "bytes": 28809,
+      "sha256": "b6837e2322f9ef5d5967d13c258648d886e38cb60e6497ca45a38646e2530cd9",
       "dimensions": {
-        "width": 1231,
-        "height": 182
+        "width": 1205,
+        "height": 179
       },
       "referencedBy": [
         "settings/tools"
@@ -3068,11 +3049,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-tools-wipe-data-dark.png",
-      "bytes": 48309,
-      "sha256": "f4aea6b710a830c88e1f5ee0c1a011e93b437d85fc9b7b52f4aa4ba438d1fa40",
+      "bytes": 71719,
+      "sha256": "fd271c3affddfd438a109b37baa4805f81f8fe0893246716adbe469ecb898e9c",
       "dimensions": {
-        "width": 1231,
-        "height": 403
+        "width": 1205,
+        "height": 446
       },
       "referencedBy": [
         "settings/tools"
@@ -3080,11 +3061,11 @@
     },
     {
       "path": "public/assets/app-captures/settings-tools-wipe-data-light.png",
-      "bytes": 61819,
-      "sha256": "30236e166945c39212c1348c2b9624ccb1f1f9d5f9e878d45491e76a4ea85120",
+      "bytes": 67842,
+      "sha256": "858a9f64f76a915760690887a44d91dea23ee209030c6ce959bec09299ac1ec3",
       "dimensions": {
-        "width": 1231,
-        "height": 425
+        "width": 1205,
+        "height": 446
       },
       "referencedBy": [
         "settings/tools"
@@ -3254,11 +3235,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-cast-focus-dark.png",
-      "bytes": 225770,
-      "sha256": "d28e7c8f4b8e1d0e251d57766fb7dfb9643ffede47b3489554b25e96d2b166db",
+      "bytes": 277239,
+      "sha256": "263d2276149b2e55cc4fe1e93d09cbbf7e0ffc0c4c563aa24c1c631cfe44afa7",
       "dimensions": {
-        "width": 1231,
-        "height": 201
+        "width": 1205,
+        "height": 212
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3266,11 +3247,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-cast-focus-light.png",
-      "bytes": 223782,
-      "sha256": "764ecdcd1a327688c56a8fd7b507ec0d6b2f8500bec94fffe4c12bee515913c8",
+      "bytes": 275901,
+      "sha256": "9553c668af980e66530bdd0d6dd6282ea36ecf582c62bf97ef2285e4edfeb309",
       "dimensions": {
-        "width": 1231,
-        "height": 201
+        "width": 1205,
+        "height": 212
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3278,11 +3259,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-detail-page-dark.png",
-      "bytes": 2994703,
-      "sha256": "d4a787e11d9339f0e54daaaa8f61a406049cf72b3ad1c2183af62864c5464e01",
+      "bytes": 2770440,
+      "sha256": "b4763c0d5970694225b2e8eade1ff5f2945ec8f571273f83ecafbfd020d5dcb7",
       "dimensions": {
         "width": 1373,
-        "height": 2183
+        "height": 2267
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3290,11 +3271,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-detail-page-light.png",
-      "bytes": 2962185,
-      "sha256": "2cb833d30a693580f5cd57e16710bd7ab0e8d8ffc2d247a84f62c74031cede45",
+      "bytes": 2754825,
+      "sha256": "dcbcc2bc5eee86fa61a39826d22e8b31395859b7fe72b915ef34fd3c020a372f",
       "dimensions": {
         "width": 1373,
-        "height": 2183
+        "height": 2267
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3302,8 +3283,8 @@
     },
     {
       "path": "public/assets/app-captures/tv-episode-order-dialog-dark.png",
-      "bytes": 80286,
-      "sha256": "11e482e43a81e0483380dc88e8daa6419901c81648cd4cba6ab901534294b87f",
+      "bytes": 74004,
+      "sha256": "d5251c0c9007b663c473e47b329c85e5277de3ad49649272fbac51208762485a",
       "dimensions": {
         "width": 1382,
         "height": 642
@@ -3314,8 +3295,8 @@
     },
     {
       "path": "public/assets/app-captures/tv-episode-order-dialog-light.png",
-      "bytes": 79156,
-      "sha256": "bca96b9cd1a680180fb30a0bec5fce72a35446b8a2dc0b541a85c2e710a05306",
+      "bytes": 72810,
+      "sha256": "e2b5cb125cf34a3a5bb1a4dd5ab6873e3fe9234c6098ede6302c54cf60b13345",
       "dimensions": {
         "width": 1382,
         "height": 642
@@ -3398,11 +3379,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-seasons-episodes-focus-dark.png",
-      "bytes": 894986,
-      "sha256": "a6156d4ff5c1b6c0569216f799c9f596d64567b38f3fdc3ebbea6fced5af3c49",
+      "bytes": 771112,
+      "sha256": "19099567d970741456d961e9c731c5c7de1af16c667998bddb87a5a250c57ea2",
       "dimensions": {
-        "width": 1161,
-        "height": 1063
+        "width": 1126,
+        "height": 1074
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3410,11 +3391,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-seasons-episodes-focus-light.png",
-      "bytes": 845510,
-      "sha256": "2624141d042c223d104a6ff60db1e4d0ecea1a6fc5b8f1c8658e0289ecd70c59",
+      "bytes": 723128,
+      "sha256": "0e5d1c729ad8dbb1cd99b36d8a1522f7fbadf700c2b094f484dc54bb902a0468",
       "dimensions": {
-        "width": 1161,
-        "height": 1063
+        "width": 1126,
+        "height": 1074
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3422,11 +3403,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-spoilers-off-dark.png",
-      "bytes": 970784,
-      "sha256": "6fe8fc1f8e8403f565eb8409f2e3eb76c4d7623a6b538ba824f602a22ed16a93",
+      "bytes": 851073,
+      "sha256": "493cb63182c170f0091de2011536f66aa63a6bb46bed5a90a6660c49cb43ea68",
       "dimensions": {
-        "width": 1196,
-        "height": 1022
+        "width": 1165,
+        "height": 1025
       },
       "referencedBy": [
         "media-details",
@@ -3436,11 +3417,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-spoilers-off-light.png",
-      "bytes": 950850,
-      "sha256": "f077f9d52ef534e3e8b55c9322bcb1248ee3a1dc186adcafeab2aca15217ef9f",
+      "bytes": 836227,
+      "sha256": "31b9bd771198b8cb64ada89b2fa58752ef67521419e27ae2cb263405d232db07",
       "dimensions": {
-        "width": 1196,
-        "height": 1022
+        "width": 1165,
+        "height": 1025
       },
       "referencedBy": [
         "media-details",
@@ -3450,11 +3431,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-spoilers-on-dark.png",
-      "bytes": 881598,
-      "sha256": "ea22a0ce0cdc69513e412314c9952706333080ce01eb7c2868a6d698c31984da",
+      "bytes": 773914,
+      "sha256": "d21ef4c039fded039e1fcee89d57fc43bb902c41954b3a9cebc28a1f63d73d1f",
       "dimensions": {
-        "width": 1196,
-        "height": 1022
+        "width": 1165,
+        "height": 1025
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3462,11 +3443,11 @@
     },
     {
       "path": "public/assets/app-captures/tv-spoilers-on-light.png",
-      "bytes": 860986,
-      "sha256": "5c9cedd4ff2696713070cdc9e34e511f19ba2dd8f608f0cc151ec4f0380763bb",
+      "bytes": 759126,
+      "sha256": "d3e9bc71ef9844ca70e01f1caaa2334d8ee110bf439f04fef6380f1019c90165",
       "dimensions": {
-        "width": 1196,
-        "height": 1022
+        "width": 1165,
+        "height": 1025
       },
       "referencedBy": [
         "tv-shows/media-page"
@@ -3498,8 +3479,8 @@
     },
     {
       "path": "public/assets/app-captures/tvshows-dark.png",
-      "bytes": 1172109,
-      "sha256": "4420eaf80dcd67b1f017f34d7aff81bb6659f92270d3e9d878dd85e2fc32333a",
+      "bytes": 1156208,
+      "sha256": "1632e574e0f7c52f15c36c24ab2e3a22baba0d49b94f61344c15a936c0601871",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -3511,8 +3492,8 @@
     },
     {
       "path": "public/assets/app-captures/tvshows-light.png",
-      "bytes": 1123849,
-      "sha256": "2debe6e887501bdd3ea385f377b3b7fbcd7a0e71a5892fb73e1d3db97a04f0ae",
+      "bytes": 1155824,
+      "sha256": "67767ca89d489d34cc29e3a566c5a08db6f1cc4185c61e6a7337063fef5648ae",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -3572,8 +3553,8 @@
     },
     {
       "path": "public/assets/app-captures/watchlist-dark.png",
-      "bytes": 326510,
-      "sha256": "0864fb969e89e5fc59b1dfc86fe7e644a70ca8a6ff82b31fb340a23aefd68bfe",
+      "bytes": 209242,
+      "sha256": "67086ecd404f9455f30e923dd41a0ff66fed24909e66b775b51216f18608ef1e",
       "dimensions": {
         "width": 1440,
         "height": 683
@@ -3585,8 +3566,8 @@
     },
     {
       "path": "public/assets/app-captures/watchlist-light.png",
-      "bytes": 307043,
-      "sha256": "e45c8f48dfb497207107b086c7e615763daf614c9af01e12de7152fc5cc433e3",
+      "bytes": 209370,
+      "sha256": "17451fe39a4f56c38f28d0aea79b3cbce3263693b6296869355329a9e06e2740",
       "dimensions": {
         "width": 1440,
         "height": 683

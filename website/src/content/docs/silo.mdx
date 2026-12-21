@@ -3,7 +3,7 @@ title: Silo
 description: Connect a Silo profile, choose monitored libraries and verify that the profile can receive existing Plex watches.
 category: Connect services
 order: 4.35
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - docs/onboarding.md
   - public/modules/silo-writeback-settings.js
@@ -29,8 +29,20 @@ An inbound plugin is optional. A successful connection test alone does not prove
 
 ## Check a transfer
 
-If [moving from Plex](/docs/run-plex-with-emby-or-jellyfin/), select Plex as the import source. Leave **Preview and import history** alone unless you also want to import Silo’s existing plays. Check that Silo is included as a recipient on **Import & sync**.
+If [moving from Plex](/docs/run-plex-with-emby-or-jellyfin/), select Plex as the import source. During setup, **Import & sync** also brings in the Silo profile’s existing plays and asks you to review uncertain matches. After setup, use **Preview and import history** only if you want those plays. Check that Silo is included as a recipient on **Import & sync**.
 
 Choose a movie watched on Plex and unwatched on Silo. After the transfer, open the same profile in Silo and check that movie. Check another unwatched movie stayed unwatched.
+
+## Failed updates and restores
+
+- Plekt retries a failed Silo update in the background.
+- If you mark something unwatched in Silo while an older watch is being sent, Silo keeps it unwatched.
+- Deleting a watch that came from Silo stops Silo importing it again.
+- Restoring watch history sends the original dates to Silo. Silo keeps its own change when that is newer. If
+  an item fails, choose **Retry on Silo** in [Sync Activity](/docs/sync-tools/#restore-attention-and-match-repair).
+- **Dismiss** in [Manual Watch review](/docs/manual-watch-review/) also marks the item unplayed in Silo.
+- Shows with a different episode order are matched to Silo by their aired numbers.
+
+## If a transfer is blocked
 
 If the profile is blocked, check the role, webhook mapping and selected libraries. If a library read fails, check access and retry after correcting it. For a missing title, check that both servers identify the same edition and episode. Use [Sync tools](/docs/sync-tools/) to review counts and matches before sending again.

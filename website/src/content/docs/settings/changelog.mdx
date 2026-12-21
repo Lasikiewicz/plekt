@@ -3,7 +3,7 @@ title: In-app changelog
 description: Read Plekt release notes in the app, open the changelog from the version control, and review what changed between releases.
 category: Settings
 order: 5.12
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/app.js
@@ -18,22 +18,25 @@ screenshots: []
 ---
 
 The Changelog is the in-app release history. It shows the release running on this instance,
-newer published releases, and the pre-release builds available for the current cycle. Its
-**Alpha** tab includes both Alpha and Develop build notes.
+newer published releases, and the pre-release builds available for the current cycle. It has separate
+**Main**, **Alpha**, and **Develop** tabs, with a short summary of the release channels beside them.
 
 ## Open the in-app Changelog
 
 1. Click the version button in the bottom-left corner of the Plekt sidebar, such as
-   **v2.4.0**.
+   **v2.7.0**.
 2. Plekt opens **Settings → Changelog**.
-3. Use **Main** for published releases or **Alpha** for pre-release work. Stable installs open
-   on Main; Alpha and Develop installs open on Alpha.
+3. Use **Main** for published releases, **Alpha** for pre-release builds, or **Develop** for the latest
+   work.
 4. Select **Check for updates** when you want to refresh the release data.
 
 The version button is a navigation control, not an upgrade action. Reading Alpha builds or
 checking for updates never changes the installed version.
 
 New stable entries open with a short overview, followed by the full list of changes.
+
+If you still run the old Plembfin Docker image, this page warns you that it is being retired. Follow
+[Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) to switch.
 
 The public site also has a [Changelog](/changelog/) for release notes without opening a
 running instance. Use [About](/docs/settings/about/) when you only need to confirm which

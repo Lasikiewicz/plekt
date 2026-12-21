@@ -3,7 +3,7 @@ title: Move from Plex or use it alongside Jellyfin, Emby or Silo
 description: Keep watch history, resume progress, and rewatches aligned while running Plex with Emby or Jellyfin on the same media library, or while migrating off Plex.
 category: Guides
 order: 4.58
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - docs/plex.md
   - docs/architecture.md
@@ -26,12 +26,12 @@ through each server's API.
 ## Set up a new Plekt installation
 
 1. Create a [watch history backup](/docs/settings/backup/) if Plekt already has history. Pause [other sync tools](/docs/move-from-other-sync-tools/) to avoid duplicate plays.
-2. In [onboarding](/docs/onboarding/), choose **Move from Plex** for a one-way move or **Keep using Plex alongside other servers** for continued use. Both suggest importing Plex alone. Choose **Combine existing histories** to include other servers or **Start fresh** to skip historical imports. You can change each selection.
+2. In [onboarding](/docs/onboarding/), choose **Full Plekt** to import history from your connected servers and trackers, or **Start fresh** to skip historical imports. For a one-way move, untick every history source except Plex.
 3. Connect [Plex](/docs/plex/) and select your movie and TV libraries. Check **Import watched status from** Plex. If you need older plays that Plex no longer reports, review your [Tautulli import](/docs/tautulli/). Adding household members requires [separate accounts](/docs/multi-user-setup/).
 4. Connect [Jellyfin](/docs/jellyfin/), [Emby](/docs/emby/) or [Silo](/docs/silo/) and select matching libraries. Each role describes what that server does. For a one-way move choose **Send only** on Plex and **Receive only** on the new server. For ongoing shared activity choose **Two-way**. Setup suggestions leave roles unchanged.
 5. Use one event sender per Emby or Jellyfin server. Plex uses WebSockets. Check Silo writeback for the receiving profile. Preview Silo history only if you want to bring its watches into Plekt.
-6. On **Import & sync**, confirm the source list and receiving profiles. Exclude a send-only Plex source from receiving, then fix or exclude any other blocked recipient. **Continue** starts selected server imports. Plekt then adds missing watched flags without removing existing ones, replacing dates or replaying every rewatch.
-7. Open **Initial sync results** in [Sync tools](/docs/sync-tools/). Check a movie, a TV episode and a title that should stay unwatched. If an item is held, compare the library, external IDs and episode order. Correct the match and choose **Recheck missing watches**. Check [resume positions](/docs/cross-platform-resume/) and [Up Next](/docs/up-next/) separately.
+6. On **Import & sync**, confirm the source list and receiving profiles. Exclude a send-only Plex source from receiving, then fix or exclude any other blocked recipient. Imports start when you open the step, and **Continue** unlocks when they finish. Plekt then adds missing watched flags without removing existing ones, replacing dates or replaying every rewatch.
+7. Open **Initial sync** in the sidebar to [follow the transfer](/docs/onboarding/#follow-the-initial-sync). Check a movie, a TV episode and a title that should stay unwatched. If an item is held, compare the library, external IDs and episode order. Use **Fix match** or **Fix watch date** on the same page, then **Retry held**. Check [resume positions](/docs/cross-platform-resume/) and [Up Next](/docs/up-next/) separately.
 
 ## Add a server later
 
@@ -43,7 +43,7 @@ Each platform stores playback metadata slightly differently:
 
 | Capability | Plex | Emby | Jellyfin | Trakt / Simkl |
 | --- | --- | --- | --- | --- |
-| **Historical watch dates** | Accepts watched state only and stamps its own current activity time. Controlled by **Sync historical watched items to Plex** in [Settings → Sync](/docs/settings/sync/) (enabled by default). | Preserves original play dates. | Preserves original play dates. | Trakt preserves original play dates; Simkl syncs watched state and timestamps where supported. |
+| **Historical watch dates** | Accepts watched state only and stamps its own current activity time. Controlled by **Sync historical watched items to Plex** under **This server** in [Settings → Media servers](/docs/settings/media-servers/#per-server-settings) (enabled by default). | Preserves original play dates. | Preserves original play dates. | Trakt preserves original play dates; Simkl syncs watched state and timestamps where supported. |
 | **Resume progress** | Syncs in-progress timestamps across Plex, Emby, and Jellyfin without overwriting completed plays ([Cross-platform resume](/docs/cross-platform-resume/)). | Syncs across Plex, Emby, and Jellyfin. | Syncs across Plex, Emby, and Jellyfin. | Not used for live media-server resume positions. |
 | **Rewatches** | Stores view counts and latest played state ([Rewatch tracking](/docs/rewatch-tracking/)). | Stores view counts and latest played state. | Stores view counts and latest played state. | Plekt preserves full rewatch dates and syncs individual rewatches to [Trakt](/docs/trakt/). |
 | **Up Next / Drop** | Supports hiding dropped titles from Continue Watching ([Drop and Un-drop](/docs/drop-titles/)). | Supports hiding dropped titles from Continue Watching. | `Next Up` cannot hide a show while preserving playback progress. | Managed in Plekt; trackers keep watch history. |

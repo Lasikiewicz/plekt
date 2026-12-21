@@ -3,7 +3,7 @@ title: Shared library controls
 description: Use the controls shared by the Movies and TV Shows libraries.
 category: Features
 order: 4
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/explorer.js
@@ -38,8 +38,8 @@ Both libraries provide a similar set of browsing controls.
 The exact available sort values depend on the page and the loaded data.
 
 - **Show poster view** / **Show full cards** (**Poster view** / **Card view** on mobile) folds
-  cards to their posters or expands them back to full cards, and is remembered separately for
-  Movies and TV Shows.
+  cards to their posters or expands them back to full cards. Both libraries open in poster view, and
+  your choice is remembered separately for Movies and TV Shows.
 - **Search** narrows the loaded titles by the title and available library fields.
 - **Sort** changes the order by title or watch date, plus **Next Airing** on **TV Shows**
   (selecting **Sort → Next Airing** switches TV Shows to its list view; **Next Airing** is not
@@ -56,7 +56,8 @@ where they are, and selecting the open card again opens its media detail page. L
 keep the **Watched Twice** or **Watched N Times** label when a title has multiple recorded
 watches; Dashboard history cards omit that line.
 
-Large libraries load progressively as you scroll.
+Large libraries load progressively as you scroll. The next titles load before you reach the end of the
+page, and the posters nearest the screen load first.
 
 A card's state or availability indicator describes the latest known record and can change
 after a sync or metadata refresh.
@@ -70,7 +71,8 @@ after a sync or metadata refresh.
   caption="The poster three-dot menu exposes quick actions without leaving the library."
 />
 
-The three-dot menu is the quick-action menu on movie, TV, and supported History cards.
+The three-dot menu is the quick-action menu on movie, TV, and supported History cards. It is also on
+the Dashboard's recently watched posters.
 
 On a desktop pointer, hover the poster card to reveal the button.
 

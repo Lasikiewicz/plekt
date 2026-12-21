@@ -4,6 +4,7 @@ import { getCanonicalSeasonPosterUrls, getSavedSeasonPosterUrls } from "../utils
 import { getFanartTvSeasonPosters } from "../utils/fanartGateway.js";
 import { getCachedTvdbId, getTmdbDetails, getTmdbSeasonArtwork } from "../utils/tmdbGateway.js";
 import { getTvdbSeriesExtended, getTvdbSeasonArtworks, resolveTvdbSeriesId } from "../utils/tvdbGateway.js";
+import { isTvdbSeasonBackground } from "../utils/tvdbArtwork.js";
 
 // Season artwork for the Edit Images "Season Posters" tab. The options come from
 // the same providers as the show Poster tab, narrowed to one season: TMDB's season
@@ -95,7 +96,7 @@ export async function handleSeasonPosterOptions(req, res) {
       const tvdbSeason = (Array.isArray(extended?.seasons) ? extended.seasons : []).find((season) => Number(season.number) === seasonNumber
         && (season.type?.type === "official" || season.type?.name === "Aired Order"));
       const image = String(tvdbSeason?.image || "");
-      if (image) add(image.startsWith("/") ? `${TVDB_ARTWORK_ROOT}${image}` : image, "TVDB");
+      if (image && !isTvdbSeasonBackground(image)) add(image.startsWith("/") ? `${TVDB_ARTWORK_ROOT}${image}` : image, "TVDB");
       if (tvdbSeason?.id) {
         const seriesPosters = (extended.artworks || []).filter((item) =>
           Number(item.seasonId) === Number(tvdbSeason.id) && Number(item.type) === TVDB_SEASON_POSTER_TYPE);

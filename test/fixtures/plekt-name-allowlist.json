@@ -1379,6 +1379,14 @@
         [
           "- The notice on the retiring Plembfin image no longer obscures the sidebar logo or phone heading.",
           1
+        ],
+        [
+          "If you still use the old Plembfin Docker image, move to the Plekt image.",
+          1
+        ],
+        [
+          "- Settings Changelog has separate Main, Alpha and Develop tabs, and warns you if you are running the retiring Plembfin Docker image.",
+          1
         ]
       ]
     },
@@ -2213,6 +2221,18 @@
         ],
         [
           "\"The notice on the retiring Plembfin image no longer obscures the sidebar logo or phone heading.\",",
+          2
+        ],
+        [
+          "\"worthKnowing\": \"If you still use the old Plembfin Docker image, move to the Plekt image.\"",
+          1
+        ],
+        [
+          "\"Feature: Settings Changelog has separate Main, Alpha and Develop tabs, and warns you if you are running the retiring Plembfin Docker image.\",",
+          1
+        ],
+        [
+          "\"Settings Changelog has separate Main, Alpha and Develop tabs, and warns you if you are running the retiring Plembfin Docker image.\",",
           2
         ]
       ]
@@ -8480,6 +8500,18 @@
         [
           "\"plembfin:dashboard-compact:movie\": \"1\"",
           1
+        ],
+        [
+          "\"plembfin:dashboard-compact:tv\": \"0\"",
+          1
+        ],
+        [
+          "\"plembfin:dashboard-compact:movie\": \"0\"",
+          1
+        ],
+        [
+          "\"plembfin:card-mode:personal\": \"0\"",
+          5
         ]
       ]
     },
@@ -9783,6 +9815,14 @@
         ],
         [
           "2. Plembfin opens **Settings → Changelog**.",
+          1
+        ],
+        [
+          "If you still run the old Plembfin Docker image, this page warns you that it is being retired. Follow",
+          1
+        ],
+        [
+          "[Upgrading from Plembfin to Plekt](/docs/upgrading-from-plembfin/) to switch.",
           1
         ]
       ]
@@ -11807,6 +11847,10 @@
       "lines": [
         [
           "\"upgrading-from-plembfin\": \"Reviewed 9cc5165: notice placement and a startup log line changed, but the image-switch and data-preservation steps did not.\"",
+          1
+        ],
+        [
+          "\"upgrading-from-plembfin\": \"Reviewed against v2.7.0: the image names, support date, data paths and rollback steps did not change.\"",
           1
         ]
       ]

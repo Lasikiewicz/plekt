@@ -1715,7 +1715,7 @@ html.light-mode .changelog-entry {
 .changelog-detail-subgroup h6 { margin: 0; color: var(--muted); font-size: 0.74rem; font-weight: 700; }
 .changelog-highlights p { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
 .changelog-highlights .changelog-detail-subgroup h6 { color: var(--text); }
-.changelog-full-heading { margin: var(--space-2) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border, rgba(255,255,255,0.1)); color: var(--text); font-size: 0.78rem; font-weight: 700; }
+.changelog-full-heading { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--text); font-size: 0.78rem; font-weight: 700; }
 
 .help-doc-body ol,
 .credential-guide ul {

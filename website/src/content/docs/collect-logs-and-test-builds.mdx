@@ -3,7 +3,7 @@ title: Collect redacted logs and test fixes
 description: Verify webhooks, export time-bounded logs, redact sensitive browser entries before sharing, and safely test alpha or develop builds.
 category: Guides
 order: 4.92
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/modules/logs.js
   - public/modules/logs-viewer.js
@@ -40,7 +40,9 @@ The downloaded file includes all server log categories (up to **21,000** kept ro
 Plekt's ring buffer, regardless of which category tab or text filter is active) plus up to
 **500** browser debug lines appended under `=== FRONTEND DEBUG LOGS ===`.
 
-When watching logs live, use **Pause updates** and **Filter text** if entries scroll too fast.
+When watching logs live, use **Pause updates** and **Filter text** if entries scroll too fast. Use the
+**Plex**, **Emby**, **Jellyfin**, **Trakt**, **Simkl**, or **Silo** tab to see one app's entries from every
+category.
 If an already-open browser tab keeps logging `Failed to fetch` after you stop the Plekt
 container, that is only the tab retrying until you close or refresh it.
 

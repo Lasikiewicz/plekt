@@ -3,7 +3,7 @@ title: Restore
 description: Restore watch history or a full encrypted Plekt backup from local or remote storage.
 category: Settings
 order: 5.8
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/tools-backups.js
@@ -46,7 +46,7 @@ and resume progress with the backup:
 - **Merge into existing state** adds the backup's watched items to connected apps without touching their
   other watched items. Confirm with **Restore and Push**.
 - **Replace existing state** clears current watched items on each connected app, then reapplies only the
-  backup set. Confirm with **Wipe Apps and Restore**.
+  backup set. Confirm with **Wipe Apps and Restore**. This clears Plex, Emby, and Jellyfin, not Silo.
 
 <DocsCallout tone="warning">
 
@@ -91,6 +91,9 @@ administrator only. A household user added under [Users](/docs/settings/users/) 
 Both compressed encrypted full backups and older uncompressed backups restore cleanly, with
 damaged-file detection before import begins. An upload is limited to 4 GB and is refused when the server
 would be left with too little free disk space.
+
+A full Plekt backup includes [show rewatch](/docs/rewatch-tracking/#rewatch-a-show) progress. After a restore,
+Plekt reads your media servers again before it sends anything for a rewatch.
 
 ### Recovery copy
 

@@ -1,7 +1,26 @@
 {
-  "publishedVersion": "2.5.0",
+  "publishedVersion": "2.6.0",
   "unchanged": {
-    "install-node-js": "Only docs/development.md changed (code-index file names and the changelog highlights format); the Node.js version requirement and install steps are unchanged.",
-    "tv-shows": "Commit 18c445d makes TV show pages open faster and builds long show episode lists faster, and it fixes empty-season layout. None of the documented steps, labels or the 30-minute refresh change, so the guide stays accurate for v2.6.0."
+    "cross-platform-resume": "Reviewed against v2.7.0: the resume steps, labels and provider behaviour are unchanged; rewatch behaviour is covered in rewatch-tracking.",
+    "drop-titles": "Reviewed against v2.7.0: Drop and Un-drop keep the same menus, labels and effects.",
+    "fix-episode-ordering-and-matches": "Reviewed against v2.7.0: the Episode order and Fix Match steps and labels still match the app; the release changed only the matching behind them.",
+    "getting-started": "Reviewed against v2.7.0: the install choices, addresses and first steps are unchanged; the new first sync choices are covered in onboarding.",
+    "install-docker-compose": "Reviewed against v2.7.0: the Compose files, image names, ports and data volume did not change.",
+    "install-node-js": "Reviewed against v2.7.0: the required Node.js version and start commands did not change.",
+    "install-unraid": "Reviewed against v2.7.0: the template defaults, ports and data path did not change.",
+    "install-windows": "Reviewed against v2.7.0: the installer tasks and data folder did not change.",
+    "moving-to-port-5056": "Reviewed against v2.7.0: the port mapping and webhook steps did not change.",
+    "multi-server": "Reviewed against v2.7.0: adding several servers and choosing libraries works as described.",
+    "multi-user-setup": "Reviewed against v2.7.0: the users panel changed only the styling of its status text; steps and labels are the same.",
+    "portainer": "Reviewed against v2.7.0: the quickstart Compose file and secret length rules did not change.",
+    "safe-daily-workflows": "Reviewed against v2.7.0: the daily checks and the pages they point to are unchanged.",
+    "seerr": "Reviewed against v2.7.0: the connection fields and request actions did not change.",
+    "settings/users": "Reviewed against v2.7.0: the users panel changed only the styling of its status text; steps and labels are the same.",
+    "stats": "Reviewed against v2.7.0: the Stats page code changed only its asset version stamps.",
+    "sync-plex-with-trakt": "Reviewed against v2.7.0: the connection steps and the first import choice still match the app.",
+    "up-next-and-activity-logs": "Reviewed against v2.7.0: the order options and log steps still match; the new rewatch lane is covered in up-next.",
+    "upcoming": "Reviewed against v2.7.0: the Upcoming page code changed only its asset version stamps.",
+    "update-emby-jellyfin-plugin": "Reviewed against v2.7.0: the plugin versions and update steps did not change with this release.",
+    "upgrading-from-plembfin": "Reviewed against v2.7.0: the image names, support date, data paths and rollback steps did not change."
   }
 }

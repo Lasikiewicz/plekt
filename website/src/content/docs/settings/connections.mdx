@@ -3,7 +3,7 @@ title: Connections
 description: Connect Trakt, Simkl, Tautulli, Netflix, and Seerr for watch-history imports, sync, and media requests.
 category: Settings
 order: 5.4
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -23,8 +23,8 @@ screenshots:
 
 import ScreenshotFigure from "../../../components/ScreenshotFigure.astro";
 
-Connections organizes optional services into three cards (**External trackers**, **One Time
-Imports**, and **Seerr - Live connection**) that extend the local archive without replacing a
+Connections organizes optional services into three cards (**External trackers**, **One-time
+imports**, and **Seerr - Live connection**) that extend the local archive without replacing a
 media server connection.
 
 ## External trackers
@@ -64,7 +64,7 @@ watch dates, and removals enter the same synchronization pipeline as media-serve
 Plekt should be the only Trakt bridge. Disable Emby and Jellyfin Trakt plugins and scheduled
 Trakt tasks so a second writer cannot reapply old state.
 
-## One Time Imports
+## One-time imports
 
 ### Tautulli
 
@@ -80,8 +80,9 @@ API key, and user, then preview the import before committing it.
 
 The import is deliberately safe: Step 3 offers **Create backup (Recommended)** or **Skip
 backup** before importing, matches rows by provider identity where possible, and keeps
-ambiguous rows in the preview for review. It does not silently overwrite existing watch
-history.
+ambiguous rows in the preview for review. Decide each **Possible match**, and choose whether a
+possible rewatch is a separate play. It does not silently overwrite existing watch history. See
+[Tautulli](/docs/tautulli/).
 
 ### Netflix
 

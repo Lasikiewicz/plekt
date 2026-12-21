@@ -1,16 +1,16 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.6.0";
-import { state, elements } from "./state.js?v=2.6.0.6.0";
+import { buildAuthHeaders } from "./auth.js?v=2.7.0.0.0";
+import { state, elements } from "./state.js?v=2.7.0.0.0";
 import {
   startInitialSyncUi,
   stopInitialSyncUi,
   loadInitialSyncSummary,
   INITIAL_SYNC_RESULTS_PATH,
-} from "./initial-sync.js?v=2.6.0.6.0";
-import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.6.0.6.0";
-import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.6.0.6.0";
-import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.6.0.6.0";
-import { startDateBurstCard, stopDateBurstCard } from "./dashboard-date-burst-card.js?v=2.6.0.6.0";
-import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.6.0.6.0";
+} from "./initial-sync.js?v=2.7.0.0.0";
+import { renderLibrarySelectionBanner, resetLibraryMonitoringCache } from "./library-monitoring.js?v=2.7.0.0.0";
+import { startPluginUpdateNotice, stopPluginUpdateNotice } from "./plugin-update-notice.js?v=2.7.0.0.0";
+import { startImportCard, stopImportCard } from "./dashboard-import-card.js?v=2.7.0.0.0";
+import { startDateBurstCard, stopDateBurstCard } from "./dashboard-date-burst-card.js?v=2.7.0.0.0";
+import { loadFullSyncRuns, resetFullSyncIndicator } from "./full-sync-indicator.js?v=2.7.0.0.0";
 
 const REVIEW_POLL_MS = 30000;
 

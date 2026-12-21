@@ -5,6 +5,7 @@ import { loadMediaConfig, loadRuntimeState, setRuntimeState } from "./configStor
 import { readSharedTvdbToken, writeSharedTvdbToken } from "./sharedMetadataStore.js";
 import { ORDER_TYPES } from "./tvdbOrderTypes.js";
 import { todayLocalDate } from "./watchDates.js";
+import { tvdbSeasonPosterPath } from "./tvdbArtwork.js";
 
 // Shared TVDB v4 project key - intentionally public: TVDB issues these for
 // open-source apps to embed, and rate-limits them upstream. Operators can swap
@@ -802,7 +803,7 @@ export function shapeTvdbSeriesAsTmdb(extended, { englishOverview = "" } = {}) {
       season_number: season.number,
       episode_count: episodeCounts.get(Number(season.number)) ?? null,
       name: season.name || (season.number === 0 ? "Specials" : `Season ${season.number}`),
-      poster_path: season.image || null,
+      poster_path: tvdbSeasonPosterPath(season, extended.artworks),
     }));
 
   const tmdbId = bestRemoteId(extended.remoteIds, ["TheMovieDB"]);

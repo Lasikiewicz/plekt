@@ -125,7 +125,10 @@ async function newVariantContext(variant) {
   }, [storage.mode.key, storage.mode.values[v.mode], storage.style.key, storage.style.values[v.style], extraLocalStorage]);
   const page = await context.newPage();
   await page.goto(baseUrl + "/");
-  if (await page.locator("#adminEmail").isVisible({ timeout: 4000 }).catch(() => false)) {
+  // locator.isVisible() does not wait; wait for either the sign-in input or the
+  // signed-in dashboard shell so a slow auth check cannot skip sign-in silently.
+  await page.locator("#adminEmail, #nowPlayingGrid").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  if (await page.locator("#adminEmail").isVisible().catch(() => false)) {
     await page.fill("#adminEmail", user);
     await page.fill("#adminToken", password);
     await page.click("#authForm button[type=submit]");

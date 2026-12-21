@@ -5,8 +5,8 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.6.0.6.0";
-import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.6.0.6.0";
+import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.7.0.0.0";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.7.0.0.0";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
@@ -278,7 +278,7 @@ function renderShell(root) {
                 <b>Show people on your servers</b>
               </div>
               <span>Choose server accounts and set their Plekt usernames</span>
-              <span class="card-status-text is-success hidden" data-setup-ticked></span>
+              <span class="status-pill status-success hidden" data-setup-ticked></span>
             </summary>
             <div class="tool-item-row setup-body" data-setup-body></div>
           </details>

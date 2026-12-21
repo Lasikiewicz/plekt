@@ -3,7 +3,7 @@ title: "Plex, Emby or Jellyfin watch progress not syncing?"
 description: Trace one watch event from its source through Plekt and on to the destination.
 category: Guides
 order: 7.1
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - website/src/content/docs/integrations.mdx
   - website/src/content/docs/sync-tools.mdx
@@ -17,7 +17,7 @@ screenshots:
 
 import ScreenshotFigure from "../../components/ScreenshotFigure.astro";
 
-*Plekt steps reviewed against v2.4.0.*
+*Plekt steps reviewed against v2.7.0.*
 
 When a film or episode is watched on one server but stays unwatched, or keeps the wrong resume position elsewhere, trace one event before changing anything. Repeatedly toggling watched state can make it harder to tell which service has the latest value.
 
@@ -39,6 +39,12 @@ For Emby and Jellyfin, the [Test button](/docs/settings/media-servers/#test-an-e
 
 Without an event, live playback checks run every 5 minutes while idle and every 10 seconds while active. Manual watched-state changes also depend on [scheduled sync and review settings](/docs/settings/sync/); those playback intervals are not a deadline for every watched-state change.
 
+## Check whether sync is on hold
+
+If the sidebar reads **Sync - Hold**, the first transfer to your apps has not finished and scheduled sync is waiting. Select it to open **Initial sync**, then [fix the held titles](/docs/onboarding/#follow-the-initial-sync).
+
+During a [show rewatch](/docs/rewatch-tracking/#rewatch-a-show), episodes you have not rewatched yet stay unwatched on the servers you chose. That is expected.
+
 ## Read the destination result
 
 <ScreenshotFigure
@@ -51,7 +57,7 @@ Without an event, live playback checks run every 5 minutes while idle and every 
 Open [Sync Activity](/docs/sync-tools/#read-an-activity-row), find the newest event for the title, and expand its group. Check each destination's result and reason:
 
 - **Skipped** often means no matching item was found, the destination is not configured, or the item was outside the operation's scope.
-- **Failed** means the provider request did not complete. Check [Settings → Logs](/docs/settings/logs/) for the provider detail.
+- **Failed** means the provider request did not complete. Check [Settings → Logs](/docs/settings/logs/) and choose that app's tab for the detail.
 - **Success** means Plekt recorded a successful delivery response. Confirm the resulting state in the destination service too.
 
 Correct the cause shown in the row. If a retry is available, [retry the affected result](/docs/sync-tools/#retry-one-result), then confirm that its result updates. Missing media is skipped rather than retried. Avoid a library-wide replay for a single mismatch.

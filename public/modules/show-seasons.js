@@ -1,15 +1,15 @@
-import { state } from "./state.js?v=2.6.0.6.0";
-import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode } from "./utils.js?v=2.6.0.6.0";
-import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.6.0.6.0";
-import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.6.0.6.0";
-import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.6.0.6.0";
-import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.6.0";
-import { authHeaders } from "./media-detail-context.js?v=2.6.0.6.0";
-import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.6.0.6.0";
-import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.6.0.6.0";
-import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.6.0.6.0";
-import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.6.0.6.0";
-import { renderSeasonSeerrControls, episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.6.0.6.0";
+import { state } from "./state.js?v=2.7.0.0.0";
+import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode } from "./utils.js?v=2.7.0.0.0";
+import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.7.0.0.0";
+import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.7.0.0.0";
+import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.7.0.0.0";
+import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.7.0.0.0";
+import { authHeaders } from "./media-detail-context.js?v=2.7.0.0.0";
+import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.7.0.0.0";
+import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.7.0.0.0";
+import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.7.0.0.0";
+import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.7.0.0.0";
+import { renderSeasonSeerrControls, episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.7.0.0.0";
 
 let _playbackProgressRows = [];
 let _playbackProgressLoaded = false;
@@ -200,6 +200,13 @@ function playbackProgressByEpisode(show = {}, resolvedTmdbId = "") {
     }
   }
   return map;
+}
+
+// A cleared position must not come back from the rows loaded with the page.
+export function forgetPlaybackProgress(mediaKey) {
+  const keep = (row) => String(row?.media_key || "") !== String(mediaKey);
+  _playbackProgressRows = _playbackProgressRows.filter(keep);
+  if (Array.isArray(state.partWatchedRaw)) state.partWatchedRaw = state.partWatchedRaw.filter(keep);
 }
 
 export async function ensurePlaybackProgressLoaded() {
@@ -409,18 +416,6 @@ function episodeWatchHistoryHtml(watched, { loading = false } = {}) {
   `;
 }
 
-function episodeProgressHtml(episode) {
-  if (episode.watched || !episode.progress) return "";
-  const progressPercent = Math.max(0, Math.min(100, Math.round(Number(episode.progress.progress || 0))));
-  if (!progressPercent) return "";
-  return `
-    <span class="card-status-text episode-progress-text" title="${escapeAttribute(`${progressPercent}% watched`)}">
-      <span>Part watched</span>
-      <small>${progressPercent}%</small>
-    </span>
-  `;
-}
-
 function episodeProgressBarHtml(episode) {
   if (episode.watched || !episode.progress) return "";
   const progressPercent = Math.max(0, Math.min(100, Math.round(Number(episode.progress.progress || 0))));
@@ -431,6 +426,7 @@ function episodeProgressBarHtml(episode) {
         <div class="episode-progress-fill" style="width: ${progressPercent}%;"></div>
       </div>
       <span>${progressPercent}% watched</span>
+      ${episode.progress.media_key ? `<button class="episode-progress-clear" type="button" data-clear-episode-progress="${escapeAttribute(episode.key)}" title="Clear progress" aria-label="${escapeAttribute(`Clear progress for ${episodeCode(episode.seasonNumber, episode.episodeNumber)} ${episode.title}`)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>` : ""}
     </div>
   `;
 }
@@ -659,7 +655,7 @@ export function renderEpisodeRowHtml(episode, {
   const episodeUnwatching = Boolean(episode.watched && state.savingUnwatchIds.has(episode.watched.id));
   const episodeSyncing = isMediaSyncing(episode.watched || episode);
   const episodeTilesLoading = Boolean(loading || watchHistoryLoading || seasonDataPending);
-  const episodeAvailabilityPillsHtml = `${episodeProgressHtml(episode)}${episodeResolutionPillHtml(tvSeerrStatus, episode.seasonNumber, episode.episodeNumber)}`;
+  const episodeAvailabilityPillsHtml = episodeResolutionPillHtml(tvSeerrStatus, episode.seasonNumber, episode.episodeNumber);
   const ratingItem = {
     media_type: "episode",
     title: episode.title,

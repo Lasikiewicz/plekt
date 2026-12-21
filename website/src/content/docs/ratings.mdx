@@ -3,7 +3,7 @@ title: Ratings
 description: Give movies, TV shows, and episodes private scores from 1 to 10.
 category: Features
 order: 3.32
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/personal-media.js
@@ -62,11 +62,12 @@ false watch.
   darkSrc="/assets/app-captures/ratings-cards-dark.png"
   lightSrc="/assets/app-captures/ratings-cards-light.png"
   alt="Plekt Ratings page grouped into Movies, TV Shows, and Episodes"
-  caption="Open Ratings from the sidebar to review personal scores by media type."
+  caption="Open Ratings from the sidebar to review personal scores by media type. Shown with Posters only off."
 />
 
 Select **Ratings** in the sidebar. The page groups existing scores under **Movies**, **TV
-Shows**, and **Episodes**, so a show-level score is not confused with one of its episodes.
+Shows**, and **Episodes**, so a show-level score is not confused with one of its episodes. The page opens as posters. Turn off
+**Posters only** to see full cards; Plekt remembers the choice in this browser.
 
 ## Rate a title
 
@@ -95,7 +96,8 @@ On a movie or TV detail page, use the personal rating control in the media facts
 shows the current value when one exists and opens the same 1–10 chooser when you want to
 change it.
 
-Episode detail and episode-card actions use the same personal rating domain. This control is
+To score an episode from its show page, open the three-dot menu on the episode thumbnail and choose
+**Rate Episode**. Episode detail and episode-card actions use the same personal rating domain. This control is
 distinct from TMDB, IMDb, or TheTVDB provider ratings.
 
 ## Change or remove a rating
@@ -174,7 +176,7 @@ episode therefore does not become multiple ratings when provider IDs differ.
   darkSrc="/assets/app-captures/ratings-episode-focus-dark.png"
   lightSrc="/assets/app-captures/ratings-episode-focus-light.png"
   alt="Plekt Ratings page showing the Episodes group with episode identity retained"
-  caption="Episode ratings retain show, season, and episode context inside their own group."
+  caption="Episode ratings retain show, season, and episode context inside their own group. Shown with Posters only off."
 />
 
 Episode scores retain the show, season, and episode coordinates. Separate provider records for the

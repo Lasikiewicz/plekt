@@ -3,7 +3,7 @@ title: The sync model
 description: How Plekt records canonical state, routes changes, and explains delivery.
 category: Understand the app
 order: 2
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - docs/architecture.md
   - docs/webhooks.md
@@ -152,7 +152,7 @@ Plekt keeps separate watch events so a real rewatch is not lost. Duplicate deliv
 collapsed instead of creating noisy history rows.
 
 Retrying a network request is therefore safe, while a new play at a later time remains visible in History
-and Stats.
+and Stats. To watch a TV show again from any point, use a [show rewatch](/docs/rewatch-tracking/#rewatch-a-show).
 
 <DocsCallout>
 

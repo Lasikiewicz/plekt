@@ -3,7 +3,7 @@ title: TV Shows media page
 description: Read and use a single TV show media page in Plekt.
 category: Features
 order: 3.1
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/app.js
   - public/index.html
@@ -105,8 +105,8 @@ local series or episode records.
   caption="Each expanded season keeps its episode artwork, watched state, release date, and actions together."
 />
 
-Opening a show without a season in the link expands the latest regular season and keeps
-the page at the top. A link to Season 1 also starts at the top; links to other seasons
+Opening a show without a season in the link expands the latest regular season that has episodes and
+keeps the page at the top. An announced season with no episodes yet shows **TBA** and stays collapsed. A link to Season 1 also starts at the top; links to other seasons
 smoothly scroll to the named season after its details load.
 
 On desktop, season cards show their posters in a column beside the expanded season's
@@ -122,7 +122,13 @@ shimmer while artwork arrives, so the show header and controls remain usable on 
 
 - Select a season row to expand or collapse its episodes individually.
 - Episode rows show episode identity, air date, watched state, and available actions once
-  that season has loaded.
+  that season has loaded. Availability and your rating appear beside the title.
+- The three-dot menu on the episode thumbnail holds **Rate Episode**, the watched-state actions, and
+  the watch-date editor. Hover over the thumbnail to see it; on touch screens it is always visible.
+- An unwatched episode with a saved position shows a progress bar with **N% watched** and a red **X**
+  beside it to clear the saved position across connected apps.
+- A season with every episode watched shows **All N Watched**. Repeat plays are labelled **Rewatched**
+  in the episode's watch history.
 
 Episode rows prefer the real episode name stored on the watch record. Verified metadata with no
 title remains **No title provided**.
@@ -169,6 +175,12 @@ already watched, the season control becomes **Resync season** and replays that s
 without creating a new watch event. Once all episodes of the show are watched, show-level
 **Mark watched** is hidden; use **Options → Force Sync** to replay a fully watched show. Use
 [Sync Activity](/docs/sync-tools/) to confirm destination results.
+
+### Rewatch
+
+Use **Options → Rewatch show**, **Rewatch season**, or **Rewatch from here** on an episode to watch it
+again without losing earlier plays. While a rewatch runs, the header shows **Rewatching · N of M** and
+season cards show its progress. See [Rewatch a show](/docs/rewatch-tracking/#rewatch-a-show).
 
 ### Hide Spoilers Enabled
 

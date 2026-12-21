@@ -3,7 +3,7 @@ title: Sync
 description: Tune synchronization, run controlled repair tools, and review delivery history.
 category: Settings
 order: 5.6
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/settings-shell.js
@@ -63,14 +63,12 @@ Up Next is ordered and mirrored, and how resume progress is kept:
 - **Outbound Request Timeout (sec)** controls how long Plekt waits for a media-server response.
 - **Watch Audit Retention (days)** sets how long diagnostic watch-audit events are retained (default 90
   days; set `0` to retain diagnostic audit events forever; watch history is never deleted).
-- **Sync historical watched items to Plex** controls whether older watched items are pushed to Plex during
-  sync operations (enabled by default).
-- **Fast Local-Network Sync** removes most outbound pacing delays for bulk sync operations. Enable it only
-  when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local network as Plekt. It is not
-  safe for servers reached over the public internet.
-- **Up Next controls**: configure **Up Next order**, **Part watched first**, **Custom order for new cards**,
-  **Mirror Plex Continue Watching**, **Mirror Emby Continue Watching**, and **Mirror Jellyfin Next Up
-  (order only)**.
+- **Up Next controls**: configure **Sync Up Next to media apps**, **Up Next order**, **Part watched first**, and
+  **Custom order for new cards**.
+
+**Fast Local-Network Sync**, **Sync historical watched items to Plex**, and the Continue Watching and Next Up
+mirror options are set for each server under **This server** in
+[Settings → Media servers](/docs/settings/media-servers/#per-server-settings).
 
 <DocsCallout>
 
@@ -204,7 +202,8 @@ under **Sync tools → Full Sync**. It has six steps:
 </DocsSteps>
 
 Decisions are made on Pull in and Review, so Push out has nothing new to decide. A completed run can be
-reopened at Review to resolve remaining issues, and earlier decisions are kept. Active runs survive
+reopened at Review to resolve remaining issues, and earlier decisions are kept. Episodes in an active
+[show rewatch](/docs/rewatch-tracking/#rewatch-a-show) are skipped and counted. Active runs survive
 restarts and can be resumed from the left menu.
 
 Trakt and Simkl are not written by Full Sync in this release.

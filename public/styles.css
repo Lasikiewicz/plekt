@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.6.0.6.0") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.7.0.0.0") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.6.0.6.0") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.7.0.0.0") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.6.0.6.0") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.7.0.0.0") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.6.0.6.0") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.7.0.0.0") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -9663,7 +9663,7 @@ html.light-mode .changelog-entry {
 .changelog-detail-subgroup h6 { margin: 0; color: var(--muted); font-size: 0.74rem; font-weight: 700; }
 .changelog-highlights p { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
 .changelog-highlights .changelog-detail-subgroup h6 { color: var(--text); }
-.changelog-full-heading { margin: var(--space-2) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border, rgba(255,255,255,0.1)); color: var(--text); font-size: 0.78rem; font-weight: 700; }
+.changelog-full-heading { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--text); font-size: 0.78rem; font-weight: 700; }
 
 .help-doc-body ol,
 .credential-guide ul {
@@ -20312,24 +20312,6 @@ html:root .episode-watch-history-row .source-badge--icon-only {
   justify-content: flex-start;
 }
 
-/* Part-watched episode text: plain text, no pill box. */
-.episode-progress-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: #92400e;
-  font-size: 0.74rem;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.episode-progress-text small {
-  color: inherit;
-  font-size: 0.68rem;
-  opacity: 0.9;
-}
-
 .episode-progress-inline {
   display: flex;
   align-items: center;
@@ -20348,14 +20330,55 @@ html:root .episode-watch-history-row .source-badge--icon-only {
   background: rgba(161, 98, 7, 0.22);
 }
 
+/* Red X that clears the saved position. The hit area is larger than the icon. */
+.episode-progress-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin: -0.35rem -0.35rem -0.35rem -0.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #dc2626;
+  cursor: pointer;
+}
+
+.episode-progress-clear svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.episode-progress-clear:hover,
+.episode-progress-clear:focus-visible {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.episode-progress-clear:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+html.light-mode button.episode-progress-clear {
+  color: #dc2626;
+}
+
+html:not(.light-mode) .episode-progress-clear {
+  color: #f87171;
+}
+
 .episode-progress-fill {
   height: 100%;
   border-radius: inherit;
   background: #d97706;
-}
-
-html:not(.light-mode) .episode-progress-text {
-  color: #facc15;
 }
 
 html:not(.light-mode) .episode-progress-inline {
@@ -20582,6 +20605,12 @@ html:not(.light-mode) .episode-progress-fill {
 
   .episode-progress-inline {
     gap: 0.25rem;
+  }
+
+  .episode-progress-clear {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: -0.7rem -0.7rem -0.7rem -0.35rem;
   }
 }
 
@@ -41278,13 +41307,13 @@ dialog.episode-order-dialog:not([open]) {
   top: 0;
   left: 0;
   z-index: 1;
-  padding: 0.25rem 1.1rem 0.25rem 0.9rem;
-  border-radius: 0 0 10px 0;
-  background: rgba(234, 179, 8, 0.14);
+  padding: 0.2rem 0.55rem 0.22rem 0.5rem;
+  border-radius: 0 0 9px 0;
+  background: rgba(30, 24, 8, 0.82);
   color: #fde68a;
-  font-size: 0.9rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--fs-badge);
+  font-weight: 700;
+  line-height: 1.3;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -41325,7 +41354,7 @@ html.light-mode .now-rewatch-banner {
   color: #92400e;
 }
 html.light-mode .up-next-rewatch-banner {
-  background: rgba(255, 251, 235, 0.88);
+  background: rgba(255, 251, 235, 0.92);
   color: #92400e;
 }
 /* Keep the rewatch banner at top left and mirror the episode tab on its poster. */
@@ -41334,8 +41363,14 @@ html.light-mode .up-next-rewatch-banner {
   border-width: 0 0 1px 1px;
   border-radius: 0 10px 0 9px;
 }
-@media (max-width: 760px) {
-  .up-next-rewatch-banner { padding: 0.2rem 0.6rem 0.2rem 0.5rem; font-size: 0.72rem; }
+/* On short desktop windows (such as 1440x683) and narrow screens, poster tiles are too
+   narrow to hold both Rewatching and N eps along the top edge without colliding. */
+@media (max-height: 760px), (max-width: 760px) {
+  .dashboard-collapsed-run-card:has(> .up-next-rewatch-banner) > .history-card-poster-wrapper > .dashboard-run-badge {
+    inset: auto -1px -1px auto;
+    border-width: 1px 0 0 1px;
+    border-radius: 9px 0 10px 0;
+  }
 }
 
 /* Up Next cues are plain text (no pill box); the words name the kind and the colour only reinforces it. */

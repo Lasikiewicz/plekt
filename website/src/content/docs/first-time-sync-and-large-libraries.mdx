@@ -3,7 +3,7 @@ title: First-time sync and large libraries
 description: Know what to configure before your first import, how large libraries page and time out, and how to confirm progress without interrupting sync.
 category: Guides
 order: 4.52
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/modules/onboarding.js
   - public/modules/library-monitoring.js
@@ -44,7 +44,12 @@ retries and makes it clear whether Plekt is still making progress.
 - **Setup transfers are reviewed:** The initial sync during onboarding writes to servers and
   trackers one item at a time, rechecking and reading back each write. Held items are reported
   and never sent, and the transfer does not remove, unwatch, or re-date anything. Changing
-  exclusions during setup stops a waiting transfer until you select **Continue**.
+  which apps are ticked during setup stops a waiting transfer until you select **Continue**.
+- **Scheduled sync waits:** The sidebar reads **Sync - Hold** until the first transfer finishes. Open
+  **Initial sync** to see progress and [fix held titles](/docs/onboarding/#follow-the-initial-sync). If only
+  Trakt or Simkl has titles left, choose **Come back later** to let syncing resume.
+- **Watches without a date:** In setup, choose whether to be asked about each title or to use release dates
+  or nearby episode dates.
 - **Adding a server later:** Signing back into a server you already use does not repeat the
   initial transfer offer. Adding a new server can preview its missing watches first. Merge and
   overwrite modes are under **Settings → Sync → Sync Tools → Advanced merge or overwrite**.
@@ -69,7 +74,8 @@ active and drops to **5 minutes** when idle. Scheduled catch-up scans run every 
 by default.
 
 If a very large or slow server times out during initial scans, adjust **Sync Tuning** in
-[Settings → Sync](/docs/settings/sync/) and choose **Save Sync Tuning**:
+[Settings → Sync](/docs/settings/sync/) and choose **Save Sync Tuning**. Fast Local-Network Sync is set
+for each server under **This server** in [Settings → Media servers](/docs/settings/media-servers/#per-server-settings):
 
 | Setting | Default | When to change it |
 | --- | --- | --- |

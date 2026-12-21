@@ -89,6 +89,7 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `mobile-search.js` | Phone search: the dashboard search icon and the four search tabs. |
 | `explorer-shows.js` | Show cards, sorting and cached show details. |
 | `explorer.js` | Movies grid, TV Shows grid, History page: paging, sorting, filters, collection expansion, IntersectionObserver infinite scroll, TMDB prefetch. See [movies.md](movies.md), [tv-shows.md](tv-shows.md), [history-search.md](history-search.md). |
+| `episode-progress-clear.js` | The red X beside "N% watched" on a TV Show episode card: confirms, clears the saved position through the Up Next clear route and patches that one card. |
 | `rewatch-dialog.js` | Show rewatch on TV Show detail: the "Rewatching · N of M" / "Restoring" plain-text progress line, Options **Rewatch show** / **Stop rewatch**, **Rewatch season**, the episode card's three-dot menu (**Rewatch from here**), the **Rewatch pending** thumbnail banner and **Mark Rewatched**, plus the Start, Status (Retry) and Stop dialogs. `media-detail-show.js` only calls its slot helpers; it wires its own clicks. |
 | `rewatch-server-labels.js` | Server labels for the rewatch dialogs ("Plex · Living room"); Silo falls back to its profile name. Pure, no DOM, unit-tested. |
 | `route-modules.js` | Registry of on-demand route modules: their `import()` loaders, dependency order, one-time initializers, and the `lazyExport`/`ifLoaded` wrappers the shell event modules use. See [frontend.md](frontend.md#core-graph-and-route-modules). |

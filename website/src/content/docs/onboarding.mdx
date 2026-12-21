@@ -3,7 +3,7 @@ title: Onboarding
 description: Claim your Plekt instance, complete Guided Setup, and confirm your first sync.
 category: Start here
 order: 5
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - docs/onboarding.md
   - docs/dashboard.md
@@ -61,12 +61,12 @@ Follow the stages in order when possible. Each step explains what it configures 
 skipped if you are not ready to set it up yet:
 
 1. **Overview**: confirm the instance is running and see which optional services are available.
-2. **Trackers**: choose a [setup goal](/docs/run-plex-with-emby-or-jellyfin/) to suggest history sources. You can change each choice. Optionally connect Trakt or Simkl, or import an existing history archive.
+2. **Trackers**: choose **Full Plekt** to import history from every suggested source, or **Start fresh** to begin without it. You can change each source. Optionally connect Trakt or Simkl, or import an existing history archive.
 3. **Metadata**: add a TMDB key first; add optional personal keys for TheTVDB, Fanart.tv,
    OMDb, or YouTube when you need their additional data or higher quotas.
 4. **Media Servers**: connect and test Plex, Emby, Jellyfin, [Silo](/docs/silo/) or several servers. Each server
-   expands in place like a card in Settings. Tick the libraries to monitor; each tick is saved at
-   once and **Continue** unlocks when every connected server has at least one library selected. See
+   expands in place like a card in Settings. Tick the libraries to monitor and
+   choose **Save libraries**. **Continue** unlocks when every connected server has at least one library selected. See
    [Connect several media servers](/docs/multi-server/).
 5. **Plugins**: set up event delivery for each Emby or Jellyfin server. The in-app guide
    recommends the Plekt Jellyfin plugin (or the beta Plekt Emby plugin) and also explains the
@@ -77,15 +77,18 @@ skipped if you are not ready to set it up yet:
 7. **Backup**: schedule local backups and optionally configure a remote backup target
    (Backblaze B2, S3-compatible / Cloudflare R2, WebDAV, Dropbox, or an external mounted
    folder).
-8. **Import & sync**: run optional **One Time Imports** (such as Tautulli or a Netflix CSV
-   export) and monitor import progress. Check the named sources, recipients and libraries. Fix or explicitly exclude blocked destinations. Selecting **Continue** starts the selected server imports and queues the initial outward sync
-   after selected imports finish. For a user added from a media server, **Continue** simply moves
+8. **Import & sync**: run optional **One-time imports** (such as Tautulli or a Netflix CSV
+   export) and monitor import progress. Opening this step starts the imports you selected. If one says **Needs review**, decide the uncertain
+   matches there or choose **Review later** where it is offered. **Continue** unlocks when every import is in. It then
+   sends missing watches to the apps you left ticked. Untick an app to skip it for this first transfer. For a user added from a media server, **Continue** simply moves
    on, because their history is already imported and new plays sync automatically.
 9. **Options**: configure **When you manually mark an item as watched in Plex / Emby /
    Jellyfin** (**Require review** sends provider Mark Played events without a reliable
    completion time to [Manual Watch review](/docs/manual-watch-review/); Fast Local-Network
    Sync is available only for trusted local networks). When Plex is connected, choose whether
-   to enable **Sync historical watched items to Plex**. **Sync Up Next to media apps** is
+   to enable **Sync historical watched items to Plex**. When a tracker is connected, choose what happens to
+   watches with no known date: **Ask me for each title** (the default), **Use the release date**, or **Use the
+   nearby episode date**. **Sync Up Next to media apps** is
    enabled by default and coalesces queue additions, removals, reorderings, and progress
    changes into a background push to Plex, Emby, and Jellyfin, including when the Dashboard is
    closed.
@@ -97,6 +100,22 @@ Users added from your servers see a shorter setup with a simpler Settings; see
 The **Media Servers** stage is part of Guided Setup. If you skip it, return later through
 [Settings → Media servers](/docs/settings/media-servers/) rather than repeating an
 onboarding step here.
+
+## Follow the initial sync
+
+The first transfer to your apps runs in the background after setup. Select **Initial sync** in the sidebar
+to see each app's progress. Until it finishes, scheduled sync waits and the sidebar reads **Sync - Hold**.
+
+Plekt holds a title when it is unsure about the match or the watch date. Fix it on the same page:
+
+- **Fix match** picks the right show or film. If Plekt holds two shows with the same name, choose **Never
+  watched this one** for the one you have not seen.
+- **Fix watch date** sets the date.
+- **Mark unwatched** removes watches that should not be there.
+- **Retry held** checks the remaining titles again.
+
+When your media apps are finished and only Trakt or Simkl has titles to fix, choose **Come back later**.
+Syncing resumes, and the held titles wait on the page until you are ready.
 
 ## Confirm the first sync
 

@@ -3,7 +3,7 @@ title: Sync Activity and tools
 description: Read grouped per-destination results, retry safely, run repairs, and understand match reports.
 category: Sync and maintain
 order: 8
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/sync-activity.js
@@ -153,6 +153,8 @@ When an outbound Trakt or Simkl watch update cannot be confirmed immediately, Sy
 - **Automatic 6-hour verification:** Plekt checks both Trakt and Simkl in the background every 6 hours (including
   a read-only Simkl history delta check for episodes Simkl filed into a secondary watch-through record) and clears
   confirmed watches automatically.
+- **Older Full Sync updates:** an update waiting on Simkl clears after 24 hours when Simkl already has the watch
+  under another date. If the watch really is missing, it moves to **Needs attention** with an explanation.
 - **Check on trackers now:** runs that verification check immediately.
 - **Cancel selected:** closes the selected holds in Plekt while keeping your local and tracker watch history untouched.
 
@@ -178,6 +180,8 @@ remain skipped by design.
 An authoritative watch-history restore can leave a grouped **Sync - Attention Needed** panel when a media-server
 projection still needs repair. Expand a show to review its episodes, retry or skip a batch, or choose a
 target-specific retry.
+
+Silo items offer **Retry on Silo** once Silo writeback is set up.
 
 If the saved identity is no longer enough for a direct retry, **Fix match** opens the normal title-matching flow.
 Rerunning the restore uses the corrected identity. The restore fence releases after every outstanding item is

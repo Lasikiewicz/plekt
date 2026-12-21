@@ -3,7 +3,7 @@ title: Dashboard
 description: Read live playback, the mixed Up Next queue, and durable watch history from one screen.
 category: Features
 order: 3
-sourceVersion: "2.6.0"
+sourceVersion: "2.7.0"
 sourcePaths:
   - public/index.html
   - public/modules/dashboard.js
@@ -91,7 +91,8 @@ The Dashboard content is arranged in this order:
 If there is no saved resume progress or next-up item, Up Next is omitted. The sidebar **Sync** indicator is a
 shortcut to [Sync Activity](/docs/sync-tools/).
 
-Dashboard history uses **Card View** by default. The Dashboard has no separate Appearance layout control. The cards
+The **Up Next**, **TV Shows**, and **Movies** rows open as posters. Use the button beside each row's heading to switch
+that row to full cards. Plekt remembers the choice for each row in this browser. Full cards
 are drawn over each title's backdrop artwork (see [Appearance](/docs/appearance/#look)), and the page takes the
 backdrop of the top item.
 
@@ -100,8 +101,8 @@ backdrop of the top item.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/global-search-dark.png"
   lightSrc="/assets/app-captures/global-search-light.png"
-  alt="Plekt Dashboard global search showing Ted Lasso matches from TMDB and TheTVDB"
-  caption="Global Search is opened from the Dashboard sidebar and groups local and provider matches by type."
+  alt="Plekt Dashboard global search results for Batman, grouped into movies, TV shows, and more"
+  caption="Type in the sidebar search box to open the results page, which groups local and provider matches by type."
 />
 
 Global Search belongs to the persistent Dashboard controls, not to the History archive.
@@ -109,8 +110,12 @@ Global Search belongs to the persistent Dashboard controls, not to the History a
 Open the search field in the left sidebar, enter a title, person, provider ID, or collection name. Then choose the
 result type when you need a narrower match.
 
+On a phone, tap the search icon at the top right of the Dashboard. The search box opens under the top bar and
+hides again when you scroll or tap elsewhere. Results show **Movies** and **TV Shows** side by side, with tabs for
+**Movies**, **TV Shows**, **People**, and **Collections**. Tap the open tab again to go back to the side-by-side view.
+
 Local titles are prioritised and marked when they already exist in the archive. A movie or show opens its normal
-detail page. A person opens the person page.
+detail page. A person opens the person page. Local and TheTVDB results still appear when TMDB rejects your API key.
 
 Search finds and explores titles, while watch-state corrections stay on the selected local title's actions.
 
@@ -220,9 +225,11 @@ episodes of a show are part-watched, the most recently updated one is kept.
 The episode or movie that is playing right now moves to the top of Up Next while it plays, and returns to its normal
 place when playback stops.
 
-The one exception is a rewatch from an older season. When your latest play is behind the furthest episode you have
-watched and the episode after it is released and unwatched, that episode gets its own card beside the show's ordinary
-next episode. The provider lists hold one episode per show and follow the rewatch.
+An episode with a future air date appears only when a connected media library already has it.
+
+During a [show rewatch](/docs/rewatch-tracking/#rewatch-a-show), the show's card follows the rewatch and carries a
+**Rewatching** banner. Newer unwatched episodes return when the rewatch ends. Each show appears once across Now
+Playing and Up Next.
 
 ### What each card shows
 
@@ -333,7 +340,7 @@ Resume progress lives in **Up Next**. A resume card appears while its progress h
 threshold. It keeps the actions needed to decide what happens next:
 
 - **Clear** (inline in the resume card footer) or **Clear progress** (in **More options**) removes the resume marker without
-  marking the title watched.
+  marking the title watched. On a TV show's page, the red **X** beside **N% watched** on an episode does the same.
 - **Mark watched** (in **More options**) records a completed watch and sends it through the normal sync path.
 
 The card's More options menu also exposes the personal rating, watchlist, and removal actions.
@@ -354,12 +361,15 @@ The bottom rows are the recent durable completed-watch archive. They are not a l
 
 A title appears after Plekt has recorded a watch event.
 
-- The **TV Shows** row shows one full card per episode. With **Posters only** on, consecutive watches of one show fold
-  into a single poster with an "N episodes" count badge, and the older episodes' posters peek out behind it. Select it to
-  expand the run into one card per episode, in place.
+- In poster view, the **TV Shows** row folds consecutive watches of one show into a single poster with an "N eps"
+  label. Select it to open one card per episode, in place. Full cards show one card per episode.
 - The **Movies** row lists recent movie watch activity.
 - A rewatch remains a separate event in History while the library card remains one title.
-- Selecting a poster opens the media detail page.
+- A show you are rewatching carries a **Rewatching** banner.
+- The poster three-dot menu can **Edit watch date** or **Fix match** without leaving the Dashboard.
+
+If an import saved many watches with the day they were imported, a card above the Dashboard offers **Use release
+dates** or **Use nearby episode dates**. Plekt makes a backup before it changes those dates.
 
 An item can appear in Up Next with resume progress and also in completed history when it has a previous watch.
 
@@ -367,20 +377,20 @@ An item can appear in Up Next with resume progress and also in completed history
   darkSrc="/assets/app-captures/dashboard-history-tv-dark.png"
   lightSrc="/assets/app-captures/dashboard-history-tv-light.png"
   alt="Plekt Dashboard TV Shows recently watched row showing completed episode cards"
-  caption="TV Shows history groups recently completed episode events by their show and episode identity."
+  caption="TV Shows history groups recently completed episode events by their show and episode identity. Shown with Posters only off."
 />
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/dashboard-history-movies-dark.png"
   lightSrc="/assets/app-captures/dashboard-history-movies-light.png"
   alt="Plekt Dashboard Movies recently watched row showing completed movie cards"
-  caption="Movies history keeps recent completed movie events in the same compact Card View rail."
+  caption="Movies history keeps recent completed movie events in the same row. Shown with Posters only off."
 />
 
 ## Dashboard history cards
 
-Dashboard TV and movie history rows always use Card View. Each card combines the poster, title, watch information, and
-state in a compact layout. The app badge on each card is icon-only, and its tooltip gives the app name.
+Dashboard TV and movie history rows open as posters and can switch to full cards. A full card combines the poster, title,
+watch information, and state in a compact layout. The app badge on each card is icon-only, and its tooltip gives the app name.
 
 Episode cards use the episode's own still as their backdrop, falling back to the show's backdrop. They show the season and
 episode code directly under the episode name, and **Last Played** directly above the app used. Across desktop widths the
@@ -388,12 +398,12 @@ details sit beside the episode artwork, with the poster filling the card height 
 
 A history card no longer repeats a **Watched Twice** or **Watched N Times** line. The [Library pages](/docs/libraries/) keep it.
 
-The **Posters only** button beside each "Recently watched" title folds every card in that row to its poster. Select a
-folded poster to open that card in place, closing whichever was open. The other cards stay where they are. A further click
+The button beside each "Recently watched" title switches that row between posters and full cards. Select a
+poster to open that card in place, closing whichever was open. The other cards stay where they are. A further click
 opens the title as normal. Selecting a folded run opens the whole run. The choice is remembered per row in the current
-browser, in both styles.
+browser.
 
-The Dashboard view is fixed. Use the [Movies media page](/docs/movies/media-page/) or
+Use the [Movies media page](/docs/movies/media-page/) or
 [TV Shows media page](/docs/tv-shows/media-page/) for library-specific poster, list, and overview controls. Appearance is
 available on those media detail pages for optional content sections.
 

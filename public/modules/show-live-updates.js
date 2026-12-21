@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.6.0.6.0";
-import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.6.0.6.0";
-import { hydratePosters } from "./images.js?v=2.6.0.6.0";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.6.0.6.0";
-import { seasonsFromShowRecord } from "./explorer.js?v=2.6.0.6.0";
-import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.6.0";
-import { mediaDetailRoot } from "./media-detail-context.js?v=2.6.0.6.0";
-import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.6.0.6.0";
-import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.6.0.6.0";
+import { state } from "./state.js?v=2.7.0.0.0";
+import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.7.0.0.0";
+import { hydratePosters } from "./images.js?v=2.7.0.0.0";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.7.0.0.0";
+import { seasonsFromShowRecord } from "./explorer.js?v=2.7.0.0.0";
+import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.7.0.0.0";
+import { mediaDetailRoot } from "./media-detail-context.js?v=2.7.0.0.0";
+import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.7.0.0.0";
+import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.7.0.0.0";
 
 function liveChangeField(change = {}, camelName, snakeName = camelName) {
   return change[camelName] ?? change[snakeName];
@@ -71,6 +71,7 @@ function liveWatchedRowShouldBeIgnored(row, snapshot, currentWatched) {
 }
 
 function updateLiveShowSummaryDom(root, current, changedSeasonNumber) {
+  if (!root?.querySelector) return;
   const show = current?.show || {};
   const tmdbData = current?.tmdbData || null;
   const seasonDetailsByNumber = current?.seasonDetailsByNumber || new Map();
@@ -460,7 +461,7 @@ export function patchShowModalEpisodeFromLive({ change = {}, row = null, progres
 
   const root = mediaDetailRoot();
   patchShowModalEpisodeNode(target);
-  updateLiveShowSummaryDom(root, current, target.seasonNumber);
+  if (root) updateLiveShowSummaryDom(root, current, target.seasonNumber);
   syncShowModalWatchActionControls();
   return true;
 }

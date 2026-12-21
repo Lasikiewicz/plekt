@@ -479,13 +479,13 @@ dialog.episode-order-dialog:not([open]) {
   top: 0;
   left: 0;
   z-index: 1;
-  padding: 0.25rem 1.1rem 0.25rem 0.9rem;
-  border-radius: 0 0 10px 0;
-  background: rgba(234, 179, 8, 0.14);
+  padding: 0.2rem 0.55rem 0.22rem 0.5rem;
+  border-radius: 0 0 9px 0;
+  background: rgba(30, 24, 8, 0.82);
   color: #fde68a;
-  font-size: 0.9rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--fs-badge);
+  font-weight: 700;
+  line-height: 1.3;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -526,7 +526,7 @@ html.light-mode .now-rewatch-banner {
   color: #92400e;
 }
 html.light-mode .up-next-rewatch-banner {
-  background: rgba(255, 251, 235, 0.88);
+  background: rgba(255, 251, 235, 0.92);
   color: #92400e;
 }
 /* Keep the rewatch banner at top left and mirror the episode tab on its poster. */
@@ -535,8 +535,14 @@ html.light-mode .up-next-rewatch-banner {
   border-width: 0 0 1px 1px;
   border-radius: 0 10px 0 9px;
 }
-@media (max-width: 760px) {
-  .up-next-rewatch-banner { padding: 0.2rem 0.6rem 0.2rem 0.5rem; font-size: 0.72rem; }
+/* On short desktop windows (such as 1440x683) and narrow screens, poster tiles are too
+   narrow to hold both Rewatching and N eps along the top edge without colliding. */
+@media (max-height: 760px), (max-width: 760px) {
+  .dashboard-collapsed-run-card:has(> .up-next-rewatch-banner) > .history-card-poster-wrapper > .dashboard-run-badge {
+    inset: auto -1px -1px auto;
+    border-width: 1px 0 0 1px;
+    border-radius: 9px 0 10px 0;
+  }
 }
 
 /* Up Next cues are plain text (no pill box); the words name the kind and the colour only reinforces it. */
