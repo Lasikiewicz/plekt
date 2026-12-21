@@ -309,7 +309,30 @@ html.light-mode .logs-category-filter {
   border-bottom-color: var(--line);
 }
 
+.logs-panel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: var(--space-2);
+}
+
+.logs-panel-body > .muted-copy {
+  margin: 0;
+}
+
+.logs-cat-divider {
+  width: 1px;
+  height: 1.25rem;
+  background: var(--line-strong);
+  flex: none;
+  margin: 0 0.1rem;
+}
+
 .logs-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
   background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--muted);
@@ -319,6 +342,12 @@ html.light-mode .logs-category-filter {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.logs-cat-btn > .settings-service-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-right: 0;
 }
 
 .logs-cat-btn:hover {

@@ -744,14 +744,14 @@ html.light-mode #restore-remote {
   flex-wrap: wrap;
   gap: var(--space-2) !important;
   margin: 0 !important;
-  padding: var(--space-3) !important;
+  padding: var(--space-2) !important;
   border: 1px solid var(--line) !important;
   border-radius: var(--radius) !important;
   background: var(--panel-2) !important;
 }
 
 .settings-pane #logsTerminal {
-  margin-top: var(--space-2) !important;
+  margin-top: 0 !important;
   padding: var(--space-3) !important;
   border-radius: var(--radius) !important;
 }
