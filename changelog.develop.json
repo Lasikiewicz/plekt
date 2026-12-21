@@ -1,14 +1,14 @@
 {
-  "version": "2.6.0.4.3",
-  "build": 3,
+  "version": "2.6.0.4.4",
+  "build": 4,
   "resetCommit": "cd68742b3eaa436ae541fa0c996d439e12084866",
-  "updatedAt": "2026-12-20T20:17:32.364Z",
+  "updatedAt": "2026-12-20T20:55:45.533Z",
   "entries": [
     {
-      "build": 3,
-      "date": "2026-12-20T20:17:32.364Z",
-      "commit": "72217fe2e97c018282f93827bc06c7866a5ba9ad",
-      "message": "This update includes keep review counts, poster actions, and startup loading in step and reuse outbound DNS lookups and Plex connections.",
+      "build": 4,
+      "date": "2026-12-20T20:55:45.533Z",
+      "commit": "b8f7965706a71ae44f78cbd4c192675ad69facfe",
+      "message": "This update includes keep review counts, poster actions, and startup loading in step, reuse outbound DNS lookups and Plex connections, and require library availability for unreleased up next episodes.",
       "author": "Lasikiewicz",
       "details": [
         "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
@@ -24,11 +24,13 @@
         "Repeated Plex and other outbound requests reuse a short-lived DNS answer and keep-alive connection instead of looking up and reconnecting every time",
         "Cloud-metadata and other blocked outbound targets stay refused after a cached lookup",
         "A failed Plex /accounts lookup waits briefly before retrying, and still does not treat the failure as a missing user",
-        "The Plex notification socket stays connected when failover only rewrites the same URL, and repeated identical connection-error log lines are rate-limited"
+        "The Plex notification socket stays connected when failover only rewrites the same URL, and repeated identical connection-error log lines are rate-limited",
+        "Hide future-dated episodes unless a connected media library confirms availability, even when the provider rail omits the air date."
       ],
       "messageFragments": [
         "Fix - Keep review counts, poster actions, and startup loading in step",
-        "Fix - Reuse outbound DNS lookups and Plex connections"
+        "Fix - Reuse outbound DNS lookups and Plex connections",
+        "Fix - Require library availability for unreleased up next episodes"
       ]
     }
   ]

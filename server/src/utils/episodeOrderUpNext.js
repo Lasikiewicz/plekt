@@ -6,6 +6,8 @@ import { fetchEmbySeriesEpisodes } from "./embyClient.js";
 import { fetchJellyfinSeriesEpisodes } from "./jellyfinClient.js";
 import { getCachedTmdbDetails as cachedDetails, getCachedTmdbSeason as cachedSeason } from "./tmdbGateway.js";
 
+import { airDayOf } from "./watchDates.js";
+
 const idOf = item => String(item.show_tvdb_id || item.tvdb_id || item.ids?.tvdb || "");
 function airedCatalogue(id) {
   return id && readEpisodeOrder(id).order !== "official" ? getCachedTvdbOrderCatalogue(id) : null;
@@ -109,4 +111,17 @@ export async function resolveOrderUpNextItem(provider, config, item) {
   const rows = await fetcher(config, media);
   const target = matchEpisodeOrderTarget(rows, { episodeId: String(aired.id), provider });
   return { providerItemId: target?.id || "", direct: false, runtimeMs: 0 };
+}
+
+// A native rail or a historical playback ID can outlive the library item.
+export async function availableUpNextEpisode(item, { metadataCache, today, lookup }) {
+  if (item.media_type !== "episode") return item;
+  const { show_tmdb_id: tmdbId, show_tvdb_id: tvdbId, season, episode } = item;
+  const metadata = (tmdbId || tvdbId) && metadataCache.orderSeason({ tmdbId, tvdbId, seasonNumber: season })
+    ?.episodes?.find((row) => Number(row.episode_number) === Number(episode));
+  const airDay = airDayOf(metadata?.air_date) || airDayOf(item.air_date);
+  if (!airDay || airDay <= today) return item;
+  const providerItems = await lookup?.({ ...item, provider_item_id: "", provider_items: {} }).catch(() => ({}));
+  if (!Object.values(providerItems || {}).some((ids) => Array.isArray(ids) && ids.length)) return null;
+  return { ...item, provider_items: providerItems };
 }

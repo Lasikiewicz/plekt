@@ -1208,6 +1208,7 @@ The **Server Logs** panel (`/settings/logs`) displays real-time and historical d
 - **ðŸ”„ Outbound Sync**: Real-time playstate dispatches, watch record insertions, and manual watch/unwatch propagation.
 - **â±ï¸ Scheduled Polls**: Periodic background catch-up library checks, session tracking, and scheduled sync cycles.
 - **ðŸ–¥ï¸ System Logs**: General administrative, startup, and system events.
+- **Media Servers & Trackers** (**Plex**, **Emby**, **Jellyfin**, **Trakt**, **Simkl**, **Silo**): Filter across every category for messages mentioning that service (with **Plex** also including `plex-notifications` entries).
 
 Log entries feature human-readable timestamps (`YYYY-MM-DD HH:MM:SS`), color-coded category badges (`[PLEX]`, `[SYNC]`, `[POLL]`, `[SYSTEM]`, `[ERROR]`), a live pulsing activity indicator, and glassmorphic styling compatible with both Dark and Light appearance modes. Routine keep-alive recycling and 0-item background sync ticks are filtered out before they are stored, to ensure a high-signal log stream.
 

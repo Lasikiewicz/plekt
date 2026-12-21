@@ -6,7 +6,12 @@ import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { createPerUserState } from "./perUserState.js";
 import { updateSyncHistoryTargetOutcome } from "./syncHistoryTargetUpdate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js";
-import { SIMKL_REVERIFY_REASON, trackerWriteReviewReason } from "./trackerWriteReasons.js";
+import {
+  SIMKL_LEGACY_ABSENT_REASON_PREFIX,
+  SIMKL_LEGACY_RECEIPT_REASON,
+  SIMKL_REVERIFY_REASON,
+  trackerWriteReviewReason,
+} from "./trackerWriteReasons.js";
 
 export const TRACKER_INTENT_RETENTION_MS = 30 * 86400_000;
 // Ordinary Simkl watched intents share one due time so the worker can send them
@@ -387,6 +392,8 @@ export function trackerWriteAttentionItems() {
     const reason = String(intent.last_error || "");
     const knownUnsent = reason.startsWith("Not sent:")
       || (intent.attempts === 0 && !reason.startsWith("Not watched on Simkl current progress after")
+        && reason !== SIMKL_LEGACY_RECEIPT_REASON
+        && !reason.startsWith(SIMKL_LEGACY_ABSENT_REASON_PREFIX)
         && !(intent.provider === "simkl" && /^wizard:/i.test(intent.logical_key) && SIMKL_REVERIFY_REASON.test(reason)));
     const others = intent.provider === "simkl" ? (peers.get(matchKey(intent)) || []).filter(row => row.id !== intent.id) : [];
     const duplicate = others.length > 0 && intent.action === "watched" && intent.attempts === 0 && Boolean(intent.fingerprint && intent.media_key && intent.watched_at)
@@ -427,12 +434,22 @@ export function trackerWriteAttentionItems() {
         ? "Plekt already completed a Simkl update for this title and watch time. This extra copy was never sent."
         : "Two copies of this watch are waiting for Simkl, so Plekt paused them to avoid a duplicate.";
     }
-    const explanation = others.length ? review.reason : review.mayQueueAfterCheck ? review.reason : knownUnsent
-      ? `Plekt stopped this update before contacting ${providerLabel}. It was not sent.`
-      : `Plekt cannot tell whether this update reached ${providerLabel}, so it will not send it again automatically.`;
-    const recommendations = duplicate ? ["Clear the extra copy. Your watch history stays unchanged."] : review.mayQueueAfterCheck ? ["Wait for the next check or check Simkl history now."] : knownUnsent
-      ? ["Fix this title’s match or watch date in Plekt, then retry if needed.", "Cancel this update to remove the warning. Your watch history won’t change."]
-      : [`Plekt checks ${providerLabel} automatically every 6 hours and clears this when confirmed.`, "If the play is already there, or you don’t want it sent, cancel this update. Your watch history won’t change."];
+    const explanation = others.length ? review.reason
+      : review.legacyAbsent
+        ? `Plekt checked ${providerLabel}’s full watch history and did not find this watch. It stopped automatic checks and will not send it again.`
+        : review.receiptOnly
+          ? review.reason
+          : review.mayQueueAfterCheck ? review.reason : knownUnsent
+            ? `Plekt stopped this update before contacting ${providerLabel}. It was not sent.`
+            : `Plekt cannot tell whether this update reached ${providerLabel}, so it will not send it again automatically.`;
+    const recommendations = duplicate ? ["Clear the extra copy. Your watch history stays unchanged."]
+      : review.legacyAbsent
+        ? [`Cancel this update to clear the notice. Your watch history in Plekt and on ${providerLabel} stays unchanged.`]
+        : review.receiptOnly
+          ? [`Plekt checks ${providerLabel} automatically every 6 hours without resending. Already-watched items clear after 24 hours; missing ones move to Needs attention.`, "Cancel this update if you want to clear it now. Your watch history won’t change."]
+          : review.mayQueueAfterCheck ? ["Wait for the next check or check Simkl history now."] : knownUnsent
+            ? ["Fix this title’s match or watch date in Plekt, then retry if needed.", "Cancel this update to remove the warning. Your watch history won’t change."]
+            : [`Plekt checks ${providerLabel} automatically every 6 hours and clears this when confirmed.`, "If the play is already there, or you don’t want it sent, cancel this update. Your watch history won’t change."];
     return {
       id: `tracker-intent-${intent.id}`, kind: "tracker_write_review", provider: intent.provider, severity: "warning",
       title: `${getTrackerAdapter(intent.provider).label}: ${title}`,
@@ -445,6 +462,7 @@ export function trackerWriteAttentionItems() {
       watchedAt: intent.watched_at,
       reason: intent.last_error || "Tracker write requires review", intentId: intent.id,
       notSent: knownUnsent, competing, duplicate, confirmedOnTracker, mayQueueAfterCheck: review.mayQueueAfterCheck,
+      receiptOnly: review.receiptOnly, legacyAbsent: review.legacyAbsent,
       reasonText: review.reason, automaticRecheck: review.automaticRecheck, nextCheckAt: review.nextCheckAt,
       source: "tracker_write", status: "review", createdAt: intent.created_at, canSkip: true, skipLabel: "Cancel update",
       skipTitle: "Cancel this watch update?", explanationHeading: "Why this update is on hold",

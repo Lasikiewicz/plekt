@@ -12,22 +12,33 @@ const AMBIGUOUS_REASON = /^Ambiguous provider event /;
 // These are the two zero-attempt holds eligible for the Simkl worker's
 // complete-history check before it can return a missing play to the queue.
 export const SIMKL_REVERIFY_REASON = /^(Full Sync wizard could not confirm this play|Simkl readback was unavailable)/;
+export const SIMKL_LEGACY_RECEIPT_REASON = "Full Sync wizard could not confirm this play; checking historical receipt only. It will not be sent again automatically.";
+export const SIMKL_LEGACY_ABSENT_REASON_PREFIX = "Legacy Full Sync hold stopped after full Simkl history check:";
+export const SIMKL_LEGACY_ABSENT_REASON = `${SIMKL_LEGACY_ABSENT_REASON_PREFIX} not found on Simkl. It will not be sent or rechecked automatically.`;
 
 export function trackerWriteReviewReason(intent = {}, { providerLabel = "the tracker", notSent = false } = {}) {
   const raw = String(intent.last_error || "");
-  const reverify = (intent.provider || providerLabel).toLowerCase() === "simkl"
-    && (!intent.action || intent.action === "watched") && Number(intent.attempts) === 0 && SIMKL_REVERIFY_REASON.test(raw);
-  const mayQueueAfterCheck = reverify && !/^wizard:/i.test(intent.logical_key);
-  const reason = mayQueueAfterCheck
-    ? "Waiting to check Simkl’s history. Plekt will only send this watch if it’s missing there."
-    : notSent ? notSentReason(raw, providerLabel) : pendingReason(raw, providerLabel);
-  // Same rule as the recheck queries: "Not sent:" is never rechecked; otherwise an attempt was made,
-  // or it is a Simkl audit / Trakt ambiguous hold (both rechecked even with no attempt recorded).
-  const automaticRecheck = !raw.startsWith("Not sent:") && (reverify || Number(intent.attempts) > 0 || AUDIT_REASON.test(raw) || AMBIGUOUS_REASON.test(raw));
+  const isLegacyAbsent = raw.startsWith(SIMKL_LEGACY_ABSENT_REASON_PREFIX);
+  const isLegacyReceipt = !isLegacyAbsent && raw === SIMKL_LEGACY_RECEIPT_REASON;
+  const reverify = !isLegacyAbsent && (intent.provider || providerLabel).toLowerCase() === "simkl"
+    && (!intent.action || intent.action === "watched") && (isLegacyReceipt || (Number(intent.attempts) === 0 && SIMKL_REVERIFY_REASON.test(raw)));
+  const mayQueueAfterCheck = reverify && !isLegacyReceipt && !/^wizard:/i.test(intent.logical_key);
+  const reason = isLegacyAbsent
+    ? `${providerLabel} doesn’t show this watch after a full history check. Plekt stopped checking and won’t send it automatically.`
+    : isLegacyReceipt
+      ? `Checking ${providerLabel}’s history without resending. Already-watched items clear after 24 hours; missing ones move to Needs attention.`
+      : mayQueueAfterCheck
+        ? "Waiting to check Simkl’s history. Plekt will only send this watch if it’s missing there."
+        : notSent ? notSentReason(raw, providerLabel) : pendingReason(raw, providerLabel);
+  // Same rule as the recheck queries: "Not sent:" and stopped legacy-absent holds are never
+  // rechecked; otherwise an attempt was made, or it is a Simkl audit / legacy receipt / Trakt ambiguous hold.
+  const automaticRecheck = !raw.startsWith("Not sent:") && !isLegacyAbsent && (reverify || Number(intent.attempts) > 0 || AUDIT_REASON.test(raw) || AMBIGUOUS_REASON.test(raw));
   const dueAt = Number(intent.due_at);
   return {
     reason,
     mayQueueAfterCheck,
+    receiptOnly: isLegacyReceipt,
+    legacyAbsent: isLegacyAbsent,
     automaticRecheck,
     nextCheckAt: automaticRecheck && Number.isSafeInteger(dueAt) && dueAt > 0 ? dueAt : null,
   };

@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./domStubs.js";
 
-const { trackerWriteReviewReason } = await import("../server/src/utils/trackerWriteReasons.js");
+const {
+  SIMKL_LEGACY_ABSENT_REASON,
+  SIMKL_LEGACY_RECEIPT_REASON,
+  trackerWriteReviewReason,
+} = await import("../server/src/utils/trackerWriteReasons.js");
 const { syncAttentionItemMarkup } = await import("../public/modules/sync-activity.js");
 const { renderBackgroundStrip, renderManualTrackerCard, renderTrackerWriteReview } = await import("../public/modules/sync-activity-issues.js");
 
@@ -96,4 +100,38 @@ test("a removed local watch explains the hold without promising a retry", () => 
   assert.match(hold.reason, /local watch is missing/);
   assert.equal(hold.nextCheckAt, null);
   assert.equal(hold.mayQueueAfterCheck, false);
+});
+
+test("legacy wizard receipt holds and stopped absent holds get accurate copy and recheck flags", () => {
+  const receipt = trackerWriteReviewReason({ provider: "simkl", action: "watched", logical_key: "wizard:abc:1", last_error: SIMKL_LEGACY_RECEIPT_REASON, attempts: 0, due_at: DUE }, { providerLabel: "Simkl" });
+  assert.equal(receipt.automaticRecheck, true);
+  assert.equal(receipt.receiptOnly, true);
+  assert.equal(receipt.legacyAbsent, false);
+  assert.equal(receipt.mayQueueAfterCheck, false);
+  assert.equal(receipt.nextCheckAt, DUE);
+  assert.match(receipt.reason, /without resending.*24 hours.*Needs attention/);
+
+  const absent = trackerWriteReviewReason({ provider: "simkl", action: "watched", logical_key: "wizard:abc:2", last_error: SIMKL_LEGACY_ABSENT_REASON, attempts: 2, due_at: DUE }, { providerLabel: "Simkl" });
+  assert.equal(absent.automaticRecheck, false);
+  assert.equal(absent.receiptOnly, false);
+  assert.equal(absent.legacyAbsent, true);
+  assert.equal(absent.mayQueueAfterCheck, false);
+  assert.equal(absent.nextCheckAt, null);
+  assert.match(absent.reason, /full history check.*stopped checking/i);
+
+  const receiptStrip = renderBackgroundStrip({ autoCheckTrackers: [{ id: "r1", provider: "simkl", automaticRecheck: true, receiptOnly: true, nextCheckAt: DUE }] });
+  assert.match(receiptStrip, /Checking existing history without resending/);
+  assert.doesNotMatch(receiptStrip, /No action needed/);
+
+  const mixedStrip = renderBackgroundStrip({
+    autoCheckTrackers: [
+      { id: "r1", provider: "simkl", automaticRecheck: true, receiptOnly: true, nextCheckAt: DUE },
+      { id: "r2", provider: "simkl", automaticRecheck: true, receiptOnly: false, nextCheckAt: DUE },
+    ],
+  });
+  assert.match(mixedStrip, /Some older holds are checked without resending/);
+  assert.doesNotMatch(mixedStrip, /No action needed/);
+
+  const normalStrip = renderBackgroundStrip({ autoCheckTrackers: [{ id: "r2", provider: "simkl", automaticRecheck: true, nextCheckAt: DUE }] });
+  assert.match(normalStrip, /No action needed — Plekt clears these automatically once confirmed\./);
 });

@@ -124,7 +124,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `episodeOrder.js`: annotateEpisodeOrder, assertNoDvdContainer, assertOrderInsert, changeEpisodeOrder, dvdToAired and 11 more
 - `episodeOrderConflict.js`: previewEpisodeOrderConflict, repairEpisodeOrderConflict
 - `episodeOrderTargets.js`: airedEpisodeForAlternateNumbers, describeEpisodeOrderTargetMismatch, matchEpisodeOrderTarget, resolveEpisodeOrderTargets, resolveSourceOrderEpisode and 1 more
-- `episodeOrderUpNext.js`: createUpNextMetadataCache, orderCoordinate, orderDetails, orderDisplayMap, orderRevision and 2 more
+- `episodeOrderUpNext.js`: availableUpNextEpisode, createUpNextMetadataCache, orderCoordinate, orderDetails, orderDisplayMap and 3 more
 - `episodeOrderWatch.js`: assertOrderInsert, episodeOrderSkipResult, hasEpisodeOrderIdentity, isAlternateOrderEpisodeRow, keepOrderProvenance and 6 more
 - `episodeTitleRepair.js`: episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolveStoredEpisodeName, resolvedEpisodeTitleForRecord
 - `eventLoop.js`: BACKGROUND_BURST_MS, BACKGROUND_REST_MS, createBackgroundPacer, yieldToEventLoop
@@ -374,7 +374,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `trackerIntentWorker.js`: syncPendingTrackerWriteIntents
 - `trackerSync.js`: TRACKER_EVENT_CHECK_THROTTLE_MS, TRAKT_UNWATCH_CONFIRMATION_MS, checkTrackersAfterMediaEvent, dedupeTrackerItemsByIdentity, partitionPendingTrackerUnwatches and 7 more
 - `trackerWriteIntents.js`: SIMKL_WATCHED_COALESCE_MS, TRACKER_INTENT_RETENTION_MS, cancelTrackerWriteIntent, captureTrackerDestinations, claimTrackerWriteIntent and 12 more
-- `trackerWriteReasons.js`: SIMKL_REVERIFY_REASON, trackerWriteReviewReason
+- `trackerWriteReasons.js`: SIMKL_LEGACY_ABSENT_REASON, SIMKL_LEGACY_ABSENT_REASON_PREFIX, SIMKL_LEGACY_RECEIPT_REASON, SIMKL_REVERIFY_REASON, trackerWriteReviewReason
 - `trackerWriteReviewActions.js`: cancelSelectedTrackerWrites, recheckAllTrackerWrites, recheckHeldTraktWrites
 - `traksProxy.js`: createTraksProxyHandler, getTraksUpstreamUrl, resolveTraksCollectorOrigin
 - `traktAppConfig.js`: getTraktAppConfig, hydrateTraktAppCredentials, resolveTraktAppCredentials

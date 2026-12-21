@@ -1822,6 +1822,47 @@ test("local fallback scans watched shows beyond the previous recency boundary", 
   assert.equal(projection.items[0].episode, 1);
 });
 
+test("future episodes from native rails require a verified library item", async () => {
+  seedShowMetadata({
+    tmdbId: "88009",
+    tvdbId: "88009",
+    title: "Early Release",
+    seasonNumber: 2,
+    episodes: [{ number: 9, name: "Nine", aired: "2026-12-27" }],
+  });
+  for (const [provider, feedKind] of [["plex", "resume"], ["jellyfin", "next_up"]]) {
+    const options = {
+      now: Date.parse("2026-12-20T12:00:00.000Z"),
+      shows: [{ title: "Early Release", tmdb_id: "88009", latest_watched_at: "2026-12-19" }],
+      localFallback: false,
+      progressRows: [],
+      playstateRows: [],
+      providerItems: [{
+        provider,
+        feed_kind: feedKind,
+        provider_item_id: "stale-rail-id",
+        media_type: "episode",
+        show_title: "Early Release",
+        title: "Early Release - S02E09",
+        season: 2,
+        episode: 9,
+        show_ids: { tmdb: "88009" },
+      }],
+    };
+    assert.deepEqual((await buildUpNextProjection(options)).items, []);
+    const { items } = await buildUpNextProjection({
+      ...options,
+      resolveProviderItems: async (candidate) => {
+        assert.equal(candidate.episode, 9);
+        assert.equal(candidate.provider_item_id, "");
+        assert.deepEqual(candidate.provider_items, {});
+        return { [provider]: ["verified-library-id"] };
+      },
+    });
+    assert.deepEqual(items.map((item) => item.provider_items), [{ [provider]: ["verified-library-id"] }]);
+  }
+});
+
 test("manual Up Next hides a future-dated or unavailable first episode", async () => {
   seedShowMetadata({
     tmdbId: "88002",

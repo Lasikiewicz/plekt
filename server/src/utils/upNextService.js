@@ -2,7 +2,7 @@ import { db } from "../db.js";
 import { episodeOrderDisplay } from "./episodeOrder.js";
 import { yieldToEventLoop } from "./eventLoop.js";
 import { getCachedShows, loadTrackedEpisodeRows, queryShowDetail, showTitleFrom } from "./dataRepo.js";
-import { createUpNextMetadataCache, orderDetails as getCachedTmdbDetails, orderDisplayMap, orderSeason as getCachedTmdbSeason } from "./episodeOrderUpNext.js";
+import { availableUpNextEpisode, createUpNextMetadataCache, orderDetails as getCachedTmdbDetails, orderDisplayMap, orderSeason as getCachedTmdbSeason } from "./episodeOrderUpNext.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
 import { minResumePositionMs, watchedThresholdPercent } from "./tuning.js";
 import {
@@ -1221,7 +1221,6 @@ async function localNextUpForShow(show, {
       .filter(isRegularUpNextEpisode)
       .filter((candidate) => missingMetadataSeason == null || number(candidate.season, 0) <= missingMetadataSeason)
       .filter((candidate) => targetSeason == null || displaySeasonOf(candidate.season, candidate.episode) >= targetSeason)
-      .filter((candidate) => released(candidate.air_date, today))
       .filter((candidate) => !watched.has(episodeCoordinateForCandidate(candidate)))
       .filter((candidate) => !stateIsWatched(candidate, playstateIndex))
       .filter((candidate) => !progressCandidates.some((resume) => aliasesIntersect(aliasesFor(candidate), aliasesFor(resume))))
@@ -1595,7 +1594,7 @@ export async function buildUpNextProjection({
     .filter((candidate) => rewatchNative(candidate) || !stateBlocksCandidate(candidate, playstateIndex, { progressUpdatedAt: candidate.updated_at }))
     .filter((candidate) => rewatchNative(candidate) || !stateIsWatched(candidate, playstateIndex));
   const eligibleProviderNextUp = providerCandidates
-    .filter((candidate) => candidate.queue_kind === "next_up" && released(candidate.air_date, todayLocalDate(now)))
+    .filter((candidate) => candidate.queue_kind === "next_up")
     .filter(isRegularUpNextEpisode)
     // Exempt for the same reason as providerResume: an item of the canonical
     // resume episode only feeds that card's native ids (resumeNativeNextUp).
@@ -1631,6 +1630,7 @@ export async function buildUpNextProjection({
     .filter((candidate) => rewatchNative(candidate) || !stateIsWatched(candidate, playstateIndex))
     .map((candidate) => ({ ...candidate, queue_kind: "next_up", position_ms: 0, duration_ms: null, progress: 0 }));
 
+  const lookup = resolveProviderItems || (mediaConfig ? createUpNextLibraryLookup(mediaConfig, { stats: lookupStats, deferred: deferredLookups, refreshMisses: refreshLibrary }) : null);
   let localNextUp = [];
   if (localFallback) {
     localNextUp = await localNextUpCandidates({
@@ -1651,7 +1651,7 @@ export async function buildUpNextProjection({
       providerCandidates: [...providerResume, ...providerNextUp],
       episodeRows: trackedEpisodeRows,
       today: todayLocalDate(now),
-      resolveProviderItems: resolveProviderItems || (mediaConfig ? createUpNextLibraryLookup(mediaConfig, { stats: lookupStats, deferred: deferredLookups, refreshMisses: refreshLibrary }) : null),
+      resolveProviderItems: lookup,
       resolveProviderEpisodes: resolveProviderEpisodes || (mediaConfig ? createUpNextLibraryEpisodeLookup(mediaConfig, { stats: lookupStats, refresh: refreshLibrary }) : null),
       manualShowKeys,
       manualShowTargets,
@@ -1664,14 +1664,18 @@ export async function buildUpNextProjection({
   // a second identity. A newer real position outranks a dismissal (as the old
   // browser-local map did); a drop holds whatever the progress until un-dropped.
   const dropped = createDroppedTitleFilter();
-  const merged = collapseUncertainEpisodeQueues(dropLonelyNewLanes(withUpNextLanes(mergeUpNextCandidates([
+  const today = todayLocalDate(now);
+  const candidates = mergeUpNextCandidates([
     ...canonicalResume,
     ...providerResume,
     ...providerNextUp,
     ...resumeNativeNextUp,
     ...resumeNativeSecondary,
     ...localNextUp,
-  ]), [...localNextUp, ...authoritativeNextEpisodes, ...laneMarkers], episodeCoordinateMatches)).filter(isRegularUpNextEpisode).filter((candidate) => !dropped.isDropped(candidate)).filter((candidate) => {
+  ]);
+  const available = await Promise.all(candidates.map((item) => availableUpNextEpisode(item, { metadataCache, today, lookup })));
+  const merged = collapseUncertainEpisodeQueues(dropLonelyNewLanes(withUpNextLanes(available.filter(Boolean),
+    [...localNextUp, ...authoritativeNextEpisodes, ...laneMarkers], episodeCoordinateMatches)).filter(isRegularUpNextEpisode).filter((candidate) => !dropped.isDropped(candidate)).filter((candidate) => {
     const updatedAt = number(candidate.updated_at) || 0;
     const hasRealProgress = number(candidate.position_ms) > 0 || number(candidate.progress) > 0;
     const evaluation = evaluatePlaybackAgainstDismissal(candidate, { sourceUpdatedAt: updatedAt, hasRealProgress });
@@ -1683,7 +1687,6 @@ export async function buildUpNextProjection({
     .map(({ cursor: _cursor, ...feed }) => feed);
   const { sort, partWatchedFirst, customOrder, customFallbackSort } = mediaConfig?.upNextSync || {};
   const countRemaining = sort === "closest_to_finishing" || (sort === "custom" && customFallbackSort === "closest_to_finishing");
-  const today = todayLocalDate(now);
   const items = publicUpNextItems(merged.map((item) => withLocalShowIdentity(item, showIdentities))
     .map((item) => item.media_type === "episode" ? { ...item, queue_placement: upNextShowOverride(item, showOverrides)?.placement } : item)
     .map((item) => countRemaining ? { ...item, season_remaining: seasonRemaining(item, playstateIndex, today, metadataCache) } : item),

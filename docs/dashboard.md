@@ -1,5 +1,7 @@
 # Dashboard
 
+Up Next shows episodes with a future air date only when a connected media library confirms availability.
+
 The home view (`/`): Now Playing, one mixed Up Next rail, and Watch History with separate
 TV-show and movie rows. Part Watched ("continue watching") belongs in Up Next; the recent
 history rows contain completed watches only.

@@ -1,20 +1,20 @@
-import { buildAuthHeaders, isUserRoleSession, onAuthChange, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.6.0.4.3";
-import { storageGet, storageSet, storageRemove, openConfirmDialog, escapeHtml, isDemoMode, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, formatNumber, versionDisplayLabel } from "./modules/utils.js?v=2.6.0.4.3";
-import { appendDebugLog, logsToText } from "./modules/logs.js?v=2.6.0.4.3";
-import { createLogsViewer } from "./modules/logs-viewer.js?v=2.6.0.4.3";
-import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.6.0.4.3";
-import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, PRIMARY_VIEWS } from "./modules/state.js?v=2.6.0.4.3";
-import { clearPersistentPosterLookupCache } from "./modules/images.js?v=2.6.0.4.3";
-import { initSync, renderSyncHistory, loadSyncJobs, loadSyncHistory, renderActiveSessions, loadActiveSessions, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.6.0.4.3";
-import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.6.0.4.3";
-import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.6.0.4.3";
-import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.6.0.4.3";
-import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.6.0.4.3";
-import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.6.0.4.3";
-import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.6.0.4.3";
-import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation, isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.6.0.4.3";
-import { bindElements } from "./modules/app-elements.js?v=2.6.0.4.3";
-import { isPersonalMediaView, renderPageTopbar } from "./modules/page-topbar.js?v=2.6.0.4.3";
+import { buildAuthHeaders, isUserRoleSession, onAuthChange, scrubTokenFromLocation, signInAdmin, signOutAdmin, updateAdminCredentials } from "./modules/auth.js?v=2.6.0.4.4";
+import { storageGet, storageSet, storageRemove, openConfirmDialog, escapeHtml, isDemoMode, slug, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, formatNumber, versionDisplayLabel } from "./modules/utils.js?v=2.6.0.4.4";
+import { appendDebugLog, logsToText } from "./modules/logs.js?v=2.6.0.4.4";
+import { createLogsViewer } from "./modules/logs-viewer.js?v=2.6.0.4.4";
+import { applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareSettingsShell, scrollToSettingsSection, settingsPathForLegacy } from "./modules/settings-shell.js?v=2.6.0.4.4";
+import { state, elements, ensureDashboardHistoryScope, ACTIVE_VIEW_KEY, ACTIVE_SETTINGS_TAB_KEY, PRIMARY_VIEWS } from "./modules/state.js?v=2.6.0.4.4";
+import { clearPersistentPosterLookupCache } from "./modules/images.js?v=2.6.0.4.4";
+import { initSync, renderSyncHistory, loadSyncJobs, loadSyncHistory, renderActiveSessions, loadActiveSessions, startHistoryPolling, stopHistoryPolling, syncNowPlayingPolling, triggerForceSync, isSyncProgressActive } from "./modules/sync.js?v=2.6.0.4.4";
+import { startLiveUpdates, stopLiveUpdates } from "./modules/live-updates.js?v=2.6.0.4.4";
+import { APPEARANCE_DEFAULTS, applyAppearanceToBody, loadAppearanceSettings } from "./modules/appearance.js?v=2.6.0.4.4";
+import { loadManualWatchReviewSummary, loadSyncAttentionSummary, renderManualWatchReviewSummary as renderCoreManualWatchReviewSummary, renderSyncActivityStatus as renderCoreSyncActivityStatus, setSyncActivityProgress as setCoreSyncActivityProgress, setSyncAttentionSummary as setCoreSyncAttentionSummary, startStatusSummaryPolling, stopStatusSummaryPolling } from "./modules/status-indicators.js?v=2.6.0.4.4";
+import { initSupervisorSwitch, refreshSwitchUsers } from "./modules/supervisor-switch.js?v=2.6.0.4.4";
+import { movieBySlugOrId, nowPlayingHref } from "./modules/media-routing.js?v=2.6.0.4.4";
+import { cachedExplorerPage, rememberExplorerPage, clearPersistentExplorerPageCache, historyVersionFromRows } from "./modules/explorer-page-cache.js?v=2.6.0.4.4";
+import { DETAIL_ROUTE_MODULES, SETTINGS_ROUTE_MODULES, SHELL_ROUTE_MODULES, ensureShellModules, ifLoaded, installEarlyActivationCapture, replayEarlyActivation, isRouteModuleLoaded, loadRouteModule, loadRouteModules, registerRouteModuleInitializer, routeModulesLoaded } from "./modules/route-modules.js?v=2.6.0.4.4";
+import { bindElements } from "./modules/app-elements.js?v=2.6.0.4.4";
+import { isPersonalMediaView, renderPageTopbar } from "./modules/page-topbar.js?v=2.6.0.4.4";
 
 // Route, dialog, media-detail, and maintenance modules load on demand through
 // modules/route-modules.js: a route downloads only the modules it renders.
@@ -379,7 +379,7 @@ const THEME_KEY = "plembfin:theme";
 
 function updateThemeIcon() {
   const isLightMode = document.documentElement.classList.contains("light-mode");
-  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.6.0.4.3" : "/plekt_header_logo_dark.png?v=2.6.0.4.3";
+  const src = isLightMode ? "/plekt_header_logo_light.png?v=2.6.0.4.4" : "/plekt_header_logo_dark.png?v=2.6.0.4.4";
   // Several logos can exist at once - the sidebar, setup wizard, and locked
   // login panel all need to track the selected theme.
   for (const logo of document.querySelectorAll(".brand-logo, [data-theme-logo]")) {

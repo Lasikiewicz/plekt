@@ -463,8 +463,9 @@ test('held Simkl checks only release an ordinary missing play once, keeping wiza
     simklTransport.resetForTests();
   }
   const state = () => rows.map(({ intent }) => db.prepare('SELECT status FROM tracker_write_intents WHERE id=?').get(intent.id).status);
-  assert.equal(reads.length, 2);
-  assert.equal(reads[1].searchParams.has('date_from'), false, 'a date-limited delta cannot prove absence');
+  assert.equal(reads.length, 3);
+  assert.equal(reads[1].searchParams.has('date_from'), false, 'first fallback reads unfiltered primary history');
+  assert.equal(reads[2].searchParams.has('date_from'), true, 'second fallback checks secondary watch-throughs after connectedAt');
   assert.deepEqual(state(), ['pending', 'review', 'cancelled', 'review']);
   const { trackerWriteAttentionItems } = await import('../server/src/utils/trackerWriteIntents.js');
   const attention = trackerWriteAttentionItems().find(row => row.intentId === wizard.intent.id);
@@ -530,20 +531,33 @@ test('orphaned wizard pending plays reconcile by receipt only after all owners s
     saveInitialSync({ ...job, status: 'interrupted' });
     await syncPendingTrackerWriteIntents(() => {});
     await syncPendingTrackerWriteIntents(() => {});
-    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items']);
+    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items', '/sync/all-items']);
     assert.equal(row(confirmed).status, 'settled');
+    // Explicit recheck ignores both: attempted[0] stopped after its full check and attempted[1] was auto-cancelled.
     await recheckHeldSimklWrites(() => {}, { ids: attempted.map(item => item.id) });
-    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items', '/sync/watched', '/sync/all-items']);
-    for (const item of attempted) {
-      assert.equal(row(item).status, 'review', 'no automatic cancellation or different-date settlement');
-      assert.equal(row(item).attempts, 1);
-    }
-    for (const intent of [missing, different]) {
-      assert.equal(row(intent).status, 'review');
-      assert.equal(row(intent).attempts, 0);
-      assert.ok(row(intent).due_at >= now + 6 * 3600_000);
-      assert.match(row(intent).last_error, /will not be sent again automatically/);
-    }
+    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items', '/sync/all-items']);
+    assert.equal(row(attempted[0]).status, 'review', 'absent legacy hold stops rechecking in review');
+    assert.match(row(attempted[0]).last_error, /stopped after full Simkl history check/);
+    assert.equal(row(attempted[0]).attempts, 1);
+    assert.equal(row(attempted[1]).status, 'cancelled', 'aged different-date legacy hold auto-cancels');
+    assert.match(row(attempted[1]).last_error, /already watched on Simkl under a different date/);
+    assert.equal(row(attempted[1]).attempts, 1);
+    assert.equal(row(missing).status, 'review');
+    assert.equal(row(missing).attempts, 0);
+    assert.match(row(missing).last_error, /stopped after full Simkl history check/);
+    assert.equal(row(different).status, 'review');
+    assert.equal(row(different).attempts, 0);
+    assert.ok(row(different).due_at >= now + 6 * 3600_000);
+    assert.match(row(different).last_error, /will not be sent again automatically/);
+    // Stopped legacy-absent holds stay out of automatic rechecks, even with attempts > 0.
+    db.prepare('UPDATE tracker_write_intents SET due_at=? WHERE id IN (?,?)').run(now - 1, missing.id, attempted[0].id);
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.deepEqual(calls, ['/sync/watched', '/sync/all-items', '/sync/all-items']);
+    // Once a different-date legacy hold passes 24h, the next check auto-cancels it without sending.
+    db.prepare('UPDATE tracker_write_intents SET created_at=?, due_at=? WHERE id=?').run(now - 25 * 3600_000, now - 1, different.id);
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.equal(row(different).status, 'cancelled');
+    assert.match(row(different).last_error, /already watched on Simkl under a different date/);
     assert.deepEqual(untouched.map(row), before);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM watch_history').get().n, 0);
   } finally {
@@ -636,10 +650,13 @@ test('244 stranded wizard plays drain into readback review in bounded passes wit
       await syncPendingTrackerWriteIntents(() => {});
       assert.equal(db.prepare("SELECT COUNT(*) n FROM tracker_write_intents WHERE status='pending'").get().n, remaining);
     }
-    assert.deepEqual(requests, Array(3).fill(['/sync/watched', '/sync/all-items']).flat());
-    const stats = db.prepare("SELECT COUNT(*) n,SUM(attempts) attempts FROM tracker_write_intents WHERE status='review' AND due_at>=?").get(now + 6 * 3600_000);
+    assert.deepEqual(requests, Array(3).fill(['/sync/watched', '/sync/all-items', '/sync/all-items']).flat());
+    const stats = db.prepare("SELECT COUNT(*) n,SUM(attempts) attempts FROM tracker_write_intents WHERE status='review' AND due_at>=? AND last_error LIKE 'Legacy Full Sync hold stopped%'").get(now + 6 * 3600_000);
     assert.equal(stats.n, 244);
     assert.equal(stats.attempts, 4);
+    db.prepare('UPDATE tracker_write_intents SET due_at=?').run(now - 1);
+    await syncPendingTrackerWriteIntents(() => {});
+    assert.equal(requests.length, 9, 'stopped legacy-absent holds are not rechecked again');
   } finally {
     globalThis.fetch = previous;
     simklTransport.resetForTests();

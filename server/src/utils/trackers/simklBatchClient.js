@@ -339,11 +339,24 @@ function negativeProgress(row, item) {
   return episodes.length === 1 && episodes[0].watched === false && !episodes[0].last_watched_at;
 }
 
-function historyObservations(data, type) {
+// Completed shows return every episode of each season with watched=true. When
+// an episode number is absent from that season altogether (e.g. a special
+// numbered as a regular episode), Simkl has no slot to record it.
+function episodeMissingFromCompletedShow(row, item) {
+  if (item.type !== "episode" || row?.result !== true || row?.list !== "completed") return false;
+  const seasons = Array.isArray(row.seasons) ? row.seasons.filter(s => s?.number === item.media.season) : [];
+  if (seasons.length !== 1 || !Array.isArray(seasons[0].episodes) || seasons[0].episodes.length === 0) return false;
+  if (!seasons[0].episodes.every(e => e?.watched === true)) return false;
+  return !seasons[0].episodes.some(e => e?.number === item.media.episode);
+}
+
+function historyObservations(data, type, { allowOmitted = false } = {}) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.error) return false;
   const partitions = { movies: [], shows: [], anime: [] };
   if (Object.keys(data).some(key => !Object.hasOwn(partitions, key))) return false;
   for (const key of type === "movie" ? ["movies"] : ["shows", "anime"]) {
+    // Simkl omits unchanged buckets (e.g. anime) on date_from delta responses.
+    if (allowOmitted && data[key] === undefined) continue;
     if (!Array.isArray(data[key]) || data[key].length >= 20_000) return false;
     partitions[key] = data[key];
   }
@@ -376,7 +389,7 @@ export async function verifySimklWatchedDates(connection, media, { earliestAt = 
     }
   });
   if (!entries.length) {
-    return { confirmed: [], watchedDifferentDate: [], absent: [], unsupported, deltaError: null };
+    return { confirmed: [], watchedDifferentDate: [], absent: [], missingFromCatalogue: [], unsupported, deltaError: null };
   }
   const call = request || ((scope, path, options) => simklRequest(scope, path, { ...options, allowUnknownQuota: true }));
   const watched = await readWatchedTitles(connection, watchedTitles(entries), call);
@@ -384,6 +397,7 @@ export async function verifySimklWatchedDates(connection, media, { earliestAt = 
   const differentDateFromWatched = [];
   const missingFromWatched = [];
   const negative = new Set();
+  const notInCompletedShow = new Set();
   const complete = new Map();
   let deltaError = null;
   for (const { item } of entries) {
@@ -398,36 +412,84 @@ export async function verifySimklWatchedDates(connection, media, { earliestAt = 
     } else {
       missingFromWatched.push(item);
       if (negativeProgress(title?.row, item)) negative.add(item);
+      else if (episodeMissingFromCompletedShow(title?.row, item)) notInCompletedShow.add(item);
     }
   }
   const watchedDifferentDate = [];
-  // When a show has multiple watch-through records on Simkl, POST /sync/history
-  // can file new episodes into the secondary record while /sync/watched keeps
-  // reporting the primary record as unwatched. A bounded delta can confirm
-  // presence. Only unfiltered history can rule out a pre-existing play.
+  const matchedMissing = new Set();
+  const deltaPayloads = [];
+  const fetchAllItems = (dateFromMs = null) => requestWithMetadata(call, connection, "/sync/all-items", {
+    query: {
+      extended: "full",
+      include_all_episodes: "original",
+      episode_watched_at: "yes",
+      ...(dateFromMs != null ? { date_from: new Date(dateFromMs).toISOString() } : {}),
+    },
+  });
+  const applyDeltaPayload = (data) => {
+    deltaPayloads.push(data);
+    for (const item of missingFromWatched) {
+      if (matchedMissing.has(item)) continue;
+      if (confirmedDeltaWatchedAt(data, item) != null) {
+        matchedMissing.add(item);
+        confirmed.push(item.media);
+      } else if (deltaHasAnyWatchedAt(data, item) != null) {
+        matchedMissing.add(item);
+        watchedDifferentDate.push(item.media);
+      }
+    }
+  };
+  // When a show has multiple watch-through records on Simkl, /sync/all-items
+  // deduplicates per show by last_watched_at. An unfiltered read exposes only
+  // the primary record, so a full check must also query after connectedAt (and
+  // after any newer primary last_watched_at) to catch secondary records.
   if (!missingFromWatched.length) {
     watchedDifferentDate.push(...differentDateFromWatched.map((item) => item.media));
   } else if (Number.isFinite(earliestAt) && earliestAt > 1000) {
     try {
-      const delta = await requestWithMetadata(call, connection, "/sync/all-items", {
-        query: {
-          extended: "full",
-          include_all_episodes: "original",
-          episode_watched_at: "yes",
-          ...(fullHistory ? {} : { date_from: new Date(earliestAt).toISOString() }),
-        },
-      });
-      for (const item of missingFromWatched) {
-        if (confirmedDeltaWatchedAt(delta.data, item) != null) confirmed.push(item.media);
-        else if (deltaHasAnyWatchedAt(delta.data, item) != null) watchedDifferentDate.push(item.media);
+      const primary = await fetchAllItems(fullHistory ? null : earliestAt);
+      applyDeltaPayload(primary.data);
+      let secondaryComplete = true;
+      if (fullHistory && missingFromWatched.some(item => !matchedMissing.has(item))) {
+        const secondaryDates = [];
+        const connectedMs = Number(connection?.connectedAt ?? connection?.createdAt);
+        if (Number.isFinite(connectedMs) && connectedMs > 1000) secondaryDates.push(connectedMs);
+        const newerPrimaryTimes = missingFromWatched
+          .filter(item => !matchedMissing.has(item))
+          .map(item => {
+            const title = watched.titles.find(row => row.type === (item.type === "movie" ? "movie" : "show") && sameIdentity(row, item));
+            return observedTime(title?.row?.last_watched_at);
+          })
+          .filter(time => time != null && (!secondaryDates.length || time >= secondaryDates[0]));
+        if (newerPrimaryTimes.length) {
+          const afterPrimary = Math.min(...newerPrimaryTimes) + 1000;
+          if (!secondaryDates.includes(afterPrimary)) secondaryDates.push(afterPrimary);
+        }
+        for (const dateFromMs of secondaryDates) {
+          if (!missingFromWatched.some(item => !matchedMissing.has(item))) break;
+          const secondary = await fetchAllItems(dateFromMs);
+          applyDeltaPayload(secondary.data);
+          for (const type of new Set(missingFromWatched.map(item => item.type))) {
+            if (!historyObservations(secondary.data, type, { allowOmitted: true })) secondaryComplete = false;
+          }
+        }
       }
       for (const item of differentDateFromWatched) {
-        if (confirmedDeltaWatchedAt(delta.data, item) != null) confirmed.push(item.media);
+        if (deltaPayloads.some(data => confirmedDeltaWatchedAt(data, item) != null)) confirmed.push(item.media);
         else watchedDifferentDate.push(item.media);
       }
-      for (const type of new Set(missingFromWatched.map(item => item.type))) {
-        const rows = fullHistory && historyObservations(delta.data, type);
-        if (rows) complete.set(type, rows);
+      if (fullHistory && secondaryComplete) {
+        const types = new Set(missingFromWatched.map(item => item.type));
+        for (const type of types) {
+          const combined = [];
+          let valid = true;
+          for (const [index, data] of deltaPayloads.entries()) {
+            const rows = historyObservations(data, type, { allowOmitted: index > 0 });
+            if (!rows) { valid = false; break; }
+            combined.push(...rows);
+          }
+          if (valid) complete.set(type, combined);
+        }
       }
     } catch (error) {
       deltaError = error?.message || String(error);
@@ -438,20 +500,25 @@ export async function verifySimklWatchedDates(connection, media, { earliestAt = 
     watchedDifferentDate.push(...differentDateFromWatched.map((item) => item.media));
   }
   const handledSet = new Set([...confirmed, ...watchedDifferentDate]);
+  const noObservationMatch = (item) => !complete.get(item.type).some(row => {
+    try {
+      return sameIdentity(item, row) && (item.type === "movie" || row.type !== "episode"
+        || (row.season === item.media.season && row.episode === item.media.episode));
+    } catch {
+      return true;
+    }
+  });
   const absent = missingFromWatched
     .filter(item => negative.has(item) && complete.has(item.type) && !handledSet.has(item.media))
     // Even an undated or ambiguous observation for this title precludes a
     // resend. Unrelated titles must not block the whole batch.
-    .filter(item => !complete.get(item.type).some(row => {
-      try {
-        return sameIdentity(item, row) && (item.type === "movie" || row.type !== "episode"
-          || (row.season === item.media.season && row.episode === item.media.episode));
-      } catch {
-        return true;
-      }
-    }))
+    .filter(noObservationMatch)
     .map(item => item.media);
-  return { confirmed, watchedDifferentDate, absent, unsupported, deltaError };
+  const missingFromCatalogue = missingFromWatched
+    .filter(item => notInCompletedShow.has(item) && complete.has(item.type) && !handledSet.has(item.media))
+    .filter(noObservationMatch)
+    .map(item => item.media);
+  return { confirmed, watchedDifferentDate, absent, missingFromCatalogue, unsupported, deltaError };
 }
 
 /**

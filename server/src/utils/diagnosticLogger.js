@@ -231,6 +231,20 @@ function clearTimestamp() {
   } catch { return 0; }
 }
 
+const SERVICE_LOG_FILTERS = Object.freeze({
+  plex: { needle: "plex", category: "plex-notifications" },
+  emby: { needle: "emby" },
+  jellyfin: { needle: "jellyfin" },
+  trakt: { needle: "trakt" },
+  simkl: { needle: "simkl" },
+  silo: { needle: "silo" },
+});
+
+function matchesServiceFilter(entry, filter) {
+  if (filter.category && entry.category === filter.category) return true;
+  return String(entry.message || "").toLowerCase().includes(filter.needle);
+}
+
 // Reads every process's rows straight from the shared table. This replaced a
 // full read + JSON.parse of every diagnostic-*.jsonl file in LOGS_DIR on each
 // request, which grew without bound as archive files accumulated.
@@ -241,7 +255,16 @@ function querySharedLogs({ level, category, clearedAt, limit }) {
     where.push("level = ?");
     params.push(level);
   }
-  if (category && category !== "all") {
+  const serviceFilter = SERVICE_LOG_FILTERS[category];
+  if (serviceFilter) {
+    if (serviceFilter.category) {
+      where.push("(LOWER(message) LIKE ? OR category = ?)");
+      params.push(`%${serviceFilter.needle}%`, serviceFilter.category);
+    } else {
+      where.push("LOWER(message) LIKE ?");
+      params.push(`%${serviceFilter.needle}%`);
+    }
+  } else if (category && category !== "all") {
     where.push("category = ?");
     params.push(category);
   }
@@ -305,7 +328,14 @@ export function getLogs({ level, category = "all", limit = 500, since = 0 } = {}
     ({ total, rows } = querySharedLogs({ level, category, clearedAt, limit: bounded }));
   } catch {
     // Fall back to this process's in-memory ring if the query fails.
-    rows = memoryLogs.filter((entry) => Number(entry.ts) > clearedAt).slice(-bounded);
+    const serviceFilter = SERVICE_LOG_FILTERS[category];
+    rows = memoryLogs.filter((entry) => {
+      if (Number(entry.ts) <= clearedAt) return false;
+      if (level && entry.level !== level) return false;
+      if (serviceFilter) return matchesServiceFilter(entry, serviceFilter);
+      if (category && category !== "all" && entry.category !== category) return false;
+      return true;
+    }).slice(-bounded);
     total = rows.length;
   }
 

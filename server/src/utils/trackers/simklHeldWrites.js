@@ -1,4 +1,9 @@
-import { SIMKL_REVERIFY_REASON as REVERIFY_REASON } from "../trackerWriteReasons.js";
+import {
+  SIMKL_LEGACY_ABSENT_REASON,
+  SIMKL_LEGACY_ABSENT_REASON_PREFIX,
+  SIMKL_LEGACY_RECEIPT_REASON as legacyReason,
+  SIMKL_REVERIFY_REASON as REVERIFY_REASON,
+} from "../trackerWriteReasons.js";
 import { db } from "../../db.js";
 import { isAuthoritativeRestoreActive } from "../configStore.js";
 import { readInitialSyncHeader } from "../initialSyncStore.js";
@@ -31,6 +36,7 @@ const listDue = db.prepare(`SELECT i.* FROM tracker_write_intents i
         AND instr(i.logical_key,'wizard:' || i.connection_id || ':')=1 AND COALESCE(i.last_error,'')=''))
     AND ((@selected IS NULL AND i.due_at<=@now) OR i.id IN (SELECT value FROM json_each(@selected)))
     AND COALESCE(i.last_error,'') NOT LIKE 'Not sent:%'
+    AND COALESCE(i.last_error,'') NOT LIKE @stoppedPrefix
     AND NOT EXISTS (SELECT 1 FROM tracker_write_intents other
       WHERE other.provider=i.provider AND other.connection_id=i.connection_id AND other.account_id=i.account_id
         AND other.fingerprint=i.fingerprint AND other.id<>i.id AND other.status NOT IN ('cancelled','rejected'))
@@ -38,7 +44,6 @@ const listDue = db.prepare(`SELECT i.* FROM tracker_write_intents i
 const defer = db.prepare("UPDATE tracker_write_intents SET due_at=? WHERE id=? AND status='review' AND due_at=?");
 // A legacy pending wizard intent may already have been accepted. Make it
 // visible for readback even if this check times out or the process exits.
-const legacyReason = "Full Sync wizard could not confirm this play; checking historical receipt only. It will not be sent again automatically.";
 const legacyCheck = intent => intent.status === "pending" || intent.last_error === legacyReason;
 const holdLegacy = db.prepare(`UPDATE tracker_write_intents SET status='review', due_at=?, updated_at=?, last_error=?
   WHERE id=? AND status='pending' AND due_at=?`);
@@ -46,6 +51,12 @@ const holdLegacy = db.prepare(`UPDATE tracker_write_intents SET status='review',
 
 const ABSENT_CANCEL_AFTER_MS = 7 * 86400_000;
 const WATCHED_DIFFERENT_DATE_SETTLE_AFTER_MS = 24 * 3600_000;
+const cancelLegacyDifferentDate = db.prepare(`UPDATE tracker_write_intents SET status='cancelled',last_error='Cancelled: already watched on Simkl under a different date. Local watch history is not changed.',settled_at=?,updated_at=?
+  WHERE id=? AND status='review' AND due_at=? AND watched_at=? AND media_json=? AND last_error IS ?`);
+const cancelMissingFromCatalogue = db.prepare(`UPDATE tracker_write_intents SET status='cancelled',last_error='Cancelled: Simkl does not have this episode in this completed show. Local watch history is not changed.',settled_at=?,updated_at=?
+  WHERE id=? AND status='review' AND due_at=? AND watched_at=? AND media_json=? AND last_error IS ?`);
+const stopLegacyAbsent = db.prepare(`UPDATE tracker_write_intents SET status='review',last_error=?,updated_at=?
+  WHERE id=? AND status='review' AND due_at=? AND watched_at=? AND media_json=? AND last_error IS ?`);
 const cancelAbsent = db.prepare(`UPDATE tracker_write_intents SET status='cancelled',last_error='Cancelled: Simkl does not show this play after 7 days of rechecks. Local watch history is not changed.',settled_at=?,updated_at=?
   WHERE id=? AND status='review' AND attempts>0 AND due_at=? AND watched_at=? AND media_json=? AND last_error IS ?`);
 const cancelUnsupported = db.prepare("UPDATE tracker_write_intents SET status='cancelled',last_error='Cancelled: Simkl does not support Season 0 specials in watched history. Local watch history is not changed.',settled_at=?,updated_at=? WHERE id=? AND status='review'");
@@ -76,9 +87,15 @@ export async function recheckHeldSimklWrites(logger = console.log, { ids = null 
   const selected = ids == null ? null : JSON.stringify(ids);
   const intents = db.transaction(() => listDue.all({
     connection: connection.id, account: connection.remoteUserId, selected, now, busy: Number(wizardBusy()),
-  }).filter(intent => intent.status === "pending"
-    ? holdLegacy.run(nextCheck, now, legacyReason, intent.id, intent.due_at).changes
-    : defer.run(nextCheck, intent.id, intent.due_at).changes)).immediate();
+    stoppedPrefix: `${SIMKL_LEGACY_ABSENT_REASON_PREFIX}%`,
+  }).flatMap(intent => {
+    if (intent.status === "pending") {
+      return holdLegacy.run(nextCheck, now, legacyReason, intent.id, intent.due_at).changes
+        ? [{ ...intent, status: "review", last_error: legacyReason }]
+        : [];
+    }
+    return defer.run(nextCheck, intent.id, intent.due_at).changes ? [intent] : [];
+  })).immediate();
   if (!intents.length) return { completed: 0, telemetryWritten: false };
 
   try {
@@ -97,9 +114,9 @@ export async function recheckHeldSimklWrites(logger = console.log, { ids = null 
       const stamp = Number(intent.created_at);
       return Number.isFinite(stamp) && stamp > 1000 ? Math.min(min, stamp) : min;
     }, Infinity);
-    // Switch the single fallback read to unfiltered history only when a
-    // negative result could change a disposition. Otherwise keep it bounded.
-    const fullHistory = intents.some(intent => !legacyCheck(intent) && (intent.attempts > 0
+    // Switch the single fallback read to unfiltered history whenever a
+    // negative result could change a disposition or stop a legacy hold.
+    const fullHistory = intents.some(intent => legacyCheck(intent) || (intent.attempts > 0
       ? now - Number(intent.created_at) >= ABSENT_CANCEL_AFTER_MS
       : !/^wizard:/i.test(intent.logical_key) && REVERIFY_REASON.test(intent.last_error || "")));
     const verified = await verifySimklWatchedDates(fresh, media, {
@@ -112,14 +129,41 @@ export async function recheckHeldSimklWrites(logger = console.log, { ids = null 
     const confirmed = new Set(verified.confirmed.map((item) => item.trackerWriteIntentId));
     const watchedDifferentDate = new Set((verified.watchedDifferentDate || []).map((item) => item.trackerWriteIntentId));
     const absent = new Set(verified.absent.map((item) => item.trackerWriteIntentId));
+    const missingFromCatalogue = new Set((verified.missingFromCatalogue || []).map((item) => item.trackerWriteIntentId));
     const unsupported = new Set((verified.unsupported || []).map((item) => item.trackerWriteIntentId));
     let completed = 0;
     let telemetryWritten = false;
     for (const intent of intents) {
-      // Historical wizard rows have no reliable send record. Neither an old
-      // creation date nor a different watch date permits closing one.
-      if (legacyCheck(intent) && !confirmed.has(intent.id)) continue;
       if (/^wizard:/i.test(intent.logical_key) && wizardBusy()) continue;
+      // Historical wizard rows have no reliable send record and are never
+      // resent automatically. Exact matches settle; already-watched plays
+      // under another date auto-cancel after 24h; episodes absent from a
+      // completed show's season auto-cancel; items absent from both primary
+      // and secondary history reads stop rechecking and move to Needs attention.
+      if (legacyCheck(intent)) {
+        if (confirmed.has(intent.id)) {
+          // Exact watch date matched; fall through to settle below.
+        } else if (watchedDifferentDate.has(intent.id) && Date.now() - Number(intent.created_at) >= WATCHED_DIFFERENT_DATE_SETTLE_AFTER_MS) {
+          if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) {
+            const cancelledAt = Date.now();
+            cancelLegacyDifferentDate.run(cancelledAt, cancelledAt, intent.id, nextCheck, intent.watched_at, intent.media_json, intent.last_error);
+          }
+          continue;
+        } else if (missingFromCatalogue.has(intent.id)) {
+          if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) {
+            const cancelledAt = Date.now();
+            cancelMissingFromCatalogue.run(cancelledAt, cancelledAt, intent.id, nextCheck, intent.watched_at, intent.media_json, intent.last_error);
+          }
+          continue;
+        } else if (absent.has(intent.id)) {
+          if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) {
+            stopLegacyAbsent.run(SIMKL_LEGACY_ABSENT_REASON, Date.now(), intent.id, nextCheck, intent.watched_at, intent.media_json, intent.last_error);
+          }
+          continue;
+        } else {
+          continue;
+        }
+      }
       if (unsupported.has(intent.id)) {
         if (!isAuthoritativeRestoreActive() && trackerIntentConnectionCurrent(intent)) {
           const cancelledAt = Date.now();

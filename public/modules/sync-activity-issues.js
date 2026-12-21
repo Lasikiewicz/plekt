@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.3";
-import { state } from "./state.js?v=2.6.0.4.3";
-import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, showTitleFrom, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.3";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.4";
+import { state } from "./state.js?v=2.6.0.4.4";
+import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, showTitleFrom, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.6.0.4.4";
 import {
   beginButtonBusy,
   describeDvdOrderWarning,
@@ -13,7 +13,7 @@ import {
   plainProviderLabel,
   plainTargetReason,
   plainTargetStatus,
-} from "./sync-activity-copy.js?v=2.6.0.4.3";
+} from "./sync-activity-copy.js?v=2.6.0.4.4";
 
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking"]);
 const SIMKL_FULL_SYNC_URL = "/api/tracker-connections/simkl/full-sync";
@@ -938,13 +938,20 @@ export function renderBackgroundStrip({ waitingGroups = [], autoCheckTrackers = 
     const nextLabel = earliest && earliest > Date.now()
       ? `Next check at ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(earliest))}`
       : "Automatic check due soon";
+    const hasReceiptOnly = autoCheckTrackers.some((item) => item.receiptOnly);
+    const allReceiptOnly = hasReceiptOnly && autoCheckTrackers.every((item) => item.receiptOnly);
+    const stripNote = allReceiptOnly
+      ? "Checking existing history without resending — already-watched items clear after 24 hours; missing ones move to Needs attention."
+      : hasReceiptOnly
+        ? "Some older holds are checked without resending — already-watched items clear after 24 hours; missing ones move to Needs attention."
+        : "No action needed — Plekt clears these automatically once confirmed.";
     blocks.push(`
       <div class="sync-bg-card">
         <div class="sync-bg-main">
           <span class="sync-status-dot sync-status-dot--pending" aria-hidden="true"></span>
           <div class="sync-bg-copy">
             <strong>Checking ${escapeHtml(formatCount(autoCheckTrackers.length, `${providers} watch`, `${providers} watches`))} in the background</strong>
-            <span>${escapeHtml(nextLabel)} · No action needed — Plekt clears these automatically once confirmed.</span>
+            <span>${escapeHtml(nextLabel)} · ${escapeHtml(stripNote)}</span>
           </div>
           <div class="sync-bg-actions">
             <button type="button" class="button-ghost button-small" data-tracker-recheck-all ${trackerReviewBusy ? "disabled" : ""}${trackerReviewBusy && trackerReviewAction === "recheck" ? ' aria-busy="true"' : ""}>${trackerReviewBusy ? "Checking…" : "Check now"}</button>

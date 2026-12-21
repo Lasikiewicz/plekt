@@ -81,3 +81,35 @@ test("diagnostic logs keep error messages without exposing stack traces", () => 
   assert.ok(line);
   assert.equal(line.includes("at diagnosticLogger.test.js"), false);
 });
+
+test("diagnostic logs filter by media server and tracker across categories", async () => {
+  logger.clearLogs();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  console.log("syncRecentlyWatchedFromPlex starting");
+  console.log("ActivityNotification received");
+  console.log("Emby item marked played");
+  console.log("Jellyfin search fallback failed");
+  console.log("Trakt provider reconciliation complete");
+  console.log("Simkl paced full sync started");
+  console.log("Silo realtime connected");
+
+  const plex = logger.getLogs({ category: "plex", limit: 20 }).logs;
+  assert.ok(plex.some((line) => line.includes("syncRecentlyWatchedFromPlex")));
+  assert.ok(plex.some((line) => line.includes("ActivityNotification")));
+  assert.ok(plex.every((line) => !line.includes("Emby item marked played")));
+
+  for (const [service, expected] of [
+    ["emby", "Emby item marked played"],
+    ["jellyfin", "Jellyfin search fallback failed"],
+    ["trakt", "Trakt provider reconciliation complete"],
+    ["simkl", "Simkl paced full sync started"],
+    ["silo", "Silo realtime connected"],
+  ]) {
+    const filtered = logger.getLogs({ category: service, limit: 20 }).logs;
+    assert.equal(filtered.length, 1, `expected 1 line for ${service}`);
+    assert.ok(filtered[0].includes(expected));
+  }
+
+  logger.clearLogs();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+});

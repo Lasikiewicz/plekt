@@ -254,3 +254,51 @@ test("incomplete Simkl history cannot authorize another send or a seven-day canc
     assert.deepEqual(result.absent, [], JSON.stringify({ primary, delta }));
   }
 });
+
+test("verifySimklWatchedDates checks secondary date_from history and detects episodes missing from completed shows", async () => {
+  const { verifySimklWatchedDates } = await import("../server/src/utils/trackers/simklBatchClient.js");
+  const connectedAt = Date.parse("2026-10-24T10:13:33.163Z");
+  const epMissingFromCompleted = { type: "episode", title: "Citizen Khan - S02E07", ids: { tmdb: 58552 }, season: 2, episode: 7, watched_at: "2013-12-20T20:30:00.000Z" };
+  const epInSecondary = { type: "episode", title: "Oak Island - S05E01", ids: { tmdb: 60603 }, season: 5, episode: 1, watched_at: "2017-11-08T02:00:00.000Z" };
+  const queries = [];
+  const res = await verifySimklWatchedDates({ ...connection, connectedAt }, [epInSecondary, epMissingFromCompleted], {
+    earliestAt: Date.parse("2026-12-10T00:00:00.000Z"),
+    fullHistory: true,
+    request: async (_, path, options) => {
+      if (path === "/sync/watched") {
+        return [
+          { ids: { tmdb: 60603 }, result: true, list: "watching", last_watched_at: "2026-05-30T22:58:11Z", seasons: [{ number: 5, episodes: [{ number: 1, watched: false, last_watched_at: null }] }] },
+          { ids: { tmdb: 58552 }, result: true, list: "completed", last_watched_at: "2019-08-20T17:44:11Z", seasons: [{ number: 2, episodes: [1, 2, 3, 4, 5, 6].map((number) => ({ number, watched: true, last_watched_at: "2019-08-20T17:44:11Z" })) }] },
+        ];
+      }
+      queries.push(options.query.date_from || null);
+      if (!options.query.date_from) {
+        return { shows: [{ status: "watching", watched_episodes_count: 1, show: { title: "Oak Island", ids: { tmdb: 60603 } }, seasons: [{ number: 12, episodes: [{ number: 1, watched_at: "2024-11-13T21:43:42Z" }] }] }], anime: [] };
+      }
+      return { shows: [{ status: "watching", watched_episodes_count: 1, show: { title: "Oak Island", ids: { tmdb: 60603 } }, seasons: [{ number: 5, episodes: [{ number: 1, watched_at: "2019-08-20T16:43:32Z" }] }] }] };
+    },
+  });
+  assert.deepEqual(queries, [null, "2026-10-24T10:13:33.163Z"]);
+  assert.deepEqual(res.watchedDifferentDate.map((m) => m.title), ["Oak Island - S05E01"]);
+  assert.deepEqual(res.absent, []);
+  assert.deepEqual(res.missingFromCatalogue.map((m) => m.title), ["Citizen Khan - S02E07"]);
+
+  // A failed secondary date_from read blocks both absent and missingFromCatalogue.
+  const failed = await verifySimklWatchedDates({ ...connection, connectedAt }, [epInSecondary, epMissingFromCompleted], {
+    earliestAt: Date.parse("2026-12-10T00:00:00.000Z"),
+    fullHistory: true,
+    request: async (_, path, options) => {
+      if (path === "/sync/watched") {
+        return [
+          { ids: { tmdb: 60603 }, result: true, list: "watching", last_watched_at: "2026-05-30T22:58:11Z", seasons: [{ number: 5, episodes: [{ number: 1, watched: false, last_watched_at: null }] }] },
+          { ids: { tmdb: 58552 }, result: true, list: "completed", last_watched_at: "2019-08-20T17:44:11Z", seasons: [{ number: 2, episodes: [1, 2, 3, 4, 5, 6].map((number) => ({ number, watched: true, last_watched_at: "2019-08-20T17:44:11Z" })) }] },
+        ];
+      }
+      if (!options.query.date_from) return { shows: [], anime: [] };
+      throw new Error("rate limited");
+    },
+  });
+  assert.deepEqual(failed.absent, []);
+  assert.deepEqual(failed.missingFromCatalogue, []);
+  assert.match(failed.deltaError, /rate limited/);
+});
