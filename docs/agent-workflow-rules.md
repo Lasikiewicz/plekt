@@ -7,7 +7,7 @@ Rules that hold regardless of which skill is running:
   `http://localhost:5056`; `npm run server:restart` forces a restart. It needs outbound network
   access for providers; see `docs/development.md` "Windows provider-backed server launches".
 - "Check requests" is local-only and read-only: inspect the registered Plex, Emby, and Jellyfin
-  request pages in connected Chrome, compare status/votes/comments with the ignored local
+  request pages in Chrome via BrowserSkill (`bsk`), compare status/votes/comments with the ignored local
   snapshot, and draft (never post) replies a maintainer needs. If a provider asks for login,
   stop at that provider and tell the user which session needs attention.
 - Before any remote push, inspect `plan/bugs.md`. A missing backlog blocks the push. Open

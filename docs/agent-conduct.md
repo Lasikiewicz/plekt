@@ -82,12 +82,13 @@ conversation. Keep both small without cutting any verification.
 - **Test setup comes from `.claude/local-environment.md`.** Read it before any test, including
   browser checks, and use only the local server and connected test instances it lists. Live
   services are in `.claude/live-environment.md` and are used only when the user explicitly asks.
-- **Browser checks: text first, screenshots last.** For nonvisual service checks, prefer
-  the local API. For requested browser work, follow the user's browser instructions and
-  the host's tool policy. The workspace default is BrowserSkill (`bsk browsers`, then
-  `--browser <id>`) with maximised windows. Use page text or the accessibility tree
-  where possible. Capture only the views needed for visual evidence. Filter logs and
-  return a short result with evidence when delegating.
+- **Browser checks: Chrome BrowserSkill (`bsk`) by default, text first, screenshots last.**
+  For nonvisual service checks, prefer the local API. When testing in a browser or asked to
+  check a URL, use Chrome BrowserSkill (`bsk browsers`, then target Chrome with
+  `--browser <id>`) with maximised windows by default instead of built-in preview/browser
+  tools, unless the user explicitly asks for another browser/tool or `bsk` is unavailable.
+  Use page text or the accessibility tree where possible. Capture only the views needed for
+  visual evidence. Filter logs and return a short result with evidence when delegating.
 - **Large files: search, never read whole.** A hook denies whole-file `Read` of text files over
   60 KB (large plan step files, big route modules); Grep, then Read with
   offset/limit. Shell reads (`sed -n`, `cat`, `head`) and inline Python get a warning.
