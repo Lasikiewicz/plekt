@@ -1,7 +1,7 @@
 // Automatic playlist summaries, status and actions. Editor fields load separately.
-import { state } from "./state.js?v=2.6.0.4.4";
-import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.6.0.4.4";
-import { formatServerLabel } from "./server-disambiguation.js?v=2.6.0.4.4";
+import { state } from "./state.js?v=2.6.0.4.5";
+import { escapeAttribute, escapeHtml, formatDate } from "./utils.js?v=2.6.0.4.5";
+import { formatServerLabel } from "./server-disambiguation.js?v=2.6.0.4.5";
 
 export const APP_LABELS = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
 export const SOURCE_LABELS ={ library: "From your libraries", catalogue: "From the whole TMDB catalogue" };
