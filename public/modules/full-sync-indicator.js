@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
-import { state } from "./state.js?v=2.6.0.4.6";
-import { effectiveRun, fullSyncIndicatorState, isStageRunning } from "./full-sync-model.js?v=2.6.0.4.6";
-import { createRunPoller } from "./full-sync-poller.js?v=2.6.0.4.6";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.7";
+import { state } from "./state.js?v=2.6.0.4.7";
+import { effectiveRun, fullSyncIndicatorState, isStageRunning } from "./full-sync-model.js?v=2.6.0.4.7";
+import { createRunPoller } from "./full-sync-poller.js?v=2.6.0.4.7";
 
 // Left-menu "Full Sync" resume indicator and the shared Full Sync run poll. The run list is
 // read on the existing 30 s status cadence (status-indicators.js); the Settings wizard

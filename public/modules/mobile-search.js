@@ -1,4 +1,4 @@
-import { state } from "./state.js?v=2.6.0.4.6";
+import { state } from "./state.js?v=2.6.0.4.7";
 
 // Phone (760px and under) search: the dashboard search icon opens the search box under
 // the top bar, and the four search tabs each show one type of result.

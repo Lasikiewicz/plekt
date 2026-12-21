@@ -1,5 +1,5 @@
-import { slug } from "./utils.js?v=2.6.0.4.6";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.6.0.4.6";
+import { slug } from "./utils.js?v=2.6.0.4.7";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.6.0.4.7";
 
 export function isPersonalMediaView(view) {
   return PERSONAL_MEDIA_VIEWS.includes(view);

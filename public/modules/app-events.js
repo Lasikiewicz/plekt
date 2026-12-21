@@ -1,11 +1,11 @@
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.6.0.4.6";
-import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.6.0.4.6";
-import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.6.0.4.6";
-import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.6.0.4.6";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.6.0.4.6";
-import { applyTextScale } from "./appearance.js?v=2.6.0.4.6";
-import { initMobileSearch } from "./mobile-search.js?v=2.6.0.4.6";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.6.0.4.6";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.6.0.4.7";
+import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.6.0.4.7";
+import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.6.0.4.7";
+import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.6.0.4.7";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.6.0.4.7";
+import { applyTextScale } from "./appearance.js?v=2.6.0.4.7";
+import { initMobileSearch } from "./mobile-search.js?v=2.6.0.4.7";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.6.0.4.7";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module

@@ -1,25 +1,25 @@
-import { initExplorerSearch } from "./explorer-search.js?v=2.6.0.4.6";
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
-import { renderDroppedView } from "./dropped-title-views.js?v=2.6.0.4.6";
-import { storageGet, storageSet } from "./utils.js?v=2.6.0.4.6";
-import { state, elements, explorerCardModeKey, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS } from "./state.js?v=2.6.0.4.6";
-import { escapeHtml, escapeAttribute, showTitleFrom, showName, tvShowBaseHrefFromEpisode, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, sourceBadgeHtml, formatDate, episodeCode, appendRestInChunks } from "./utils.js?v=2.6.0.4.6";
-import { posterMarkup, posterOverflowMenu, hydratePosters, tmdbPoster } from "./images.js?v=2.6.0.4.6";
-import { renderSyncStatusDot } from "./sync.js?v=2.6.0.4.6";
-import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.4.6";
-import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.6.0.4.6";
-import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.6.0.4.6";
-import { cardArtAttribute } from "./card-art.js?v=2.6.0.4.6";
-import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.6.0.4.6";
-import { renderHistoryDayGroups } from "./history-day-view.js?v=2.6.0.4.6";
-import { loadHistoryPage, resetHistoryPage, syncHistoryPageScope } from "./history-page.js?v=2.6.0.4.6";
-import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate } from "./stats.js?v=2.6.0.4.6";
-import { firstAlphaLetter, currentExplorerView, currentExplorerSort, resolvedTmdbCache, regularTmdbSeasonCount, rewatchBadge, renderShowRecord } from "./explorer-shows.js?v=2.6.0.4.6";
+import { initExplorerSearch } from "./explorer-search.js?v=2.6.0.4.7";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.7";
+import { renderDroppedView } from "./dropped-title-views.js?v=2.6.0.4.7";
+import { storageGet, storageSet } from "./utils.js?v=2.6.0.4.7";
+import { state, elements, explorerCardModeKey, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS } from "./state.js?v=2.6.0.4.7";
+import { escapeHtml, escapeAttribute, showTitleFrom, showName, tvShowBaseHrefFromEpisode, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, sourceBadgeHtml, formatDate, episodeCode, appendRestInChunks } from "./utils.js?v=2.6.0.4.7";
+import { posterMarkup, posterOverflowMenu, hydratePosters, tmdbPoster } from "./images.js?v=2.6.0.4.7";
+import { renderSyncStatusDot } from "./sync.js?v=2.6.0.4.7";
+import { dedupeMediaRecords } from "./media-records.js?v=2.6.0.4.7";
+import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.6.0.4.7";
+import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.6.0.4.7";
+import { cardArtAttribute } from "./card-art.js?v=2.6.0.4.7";
+import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.6.0.4.7";
+import { renderHistoryDayGroups } from "./history-day-view.js?v=2.6.0.4.7";
+import { loadHistoryPage, resetHistoryPage, syncHistoryPageScope } from "./history-page.js?v=2.6.0.4.7";
+import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate } from "./stats.js?v=2.6.0.4.7";
+import { firstAlphaLetter, currentExplorerView, currentExplorerSort, resolvedTmdbCache, regularTmdbSeasonCount, rewatchBadge, renderShowRecord } from "./explorer-shows.js?v=2.6.0.4.7";
 
-export { triggerSearchPage, loadMoreSearchPeople, loadSearchCollection, renderSearchPage } from "./explorer-search.js?v=2.6.0.4.6";
-export { currentExplorerView, currentExplorerSort, resolvedTmdbCache, mergeShowDetail, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss, loadShowDetail, matchesExplorerSearch, sortExplorerItems, representativeEpisode, seasonsFromShowRecord, tmdbLookupIdsFromShow, renderShowRecord, renderShowFolder, renderSeasonFolder } from "./explorer-shows.js?v=2.6.0.4.6";
+export { triggerSearchPage, loadMoreSearchPeople, loadSearchCollection, renderSearchPage } from "./explorer-search.js?v=2.6.0.4.7";
+export { currentExplorerView, currentExplorerSort, resolvedTmdbCache, mergeShowDetail, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss, loadShowDetail, matchesExplorerSearch, sortExplorerItems, representativeEpisode, seasonsFromShowRecord, tmdbLookupIdsFromShow, renderShowRecord, renderShowFolder, renderSeasonFolder } from "./explorer-shows.js?v=2.6.0.4.7";
 
-export { invalidateHistoryPageSnapshots } from "./history-page.js?v=2.6.0.4.6";
+export { invalidateHistoryPageSnapshots } from "./history-page.js?v=2.6.0.4.7";
 // ---------------------------------------------------------------------------
 // Callbacks shared by library navigation and search
 // ---------------------------------------------------------------------------

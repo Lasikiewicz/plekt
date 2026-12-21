@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.6.0.4.6";
-import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.6.0.4.6";
-import { hydratePosters } from "./images.js?v=2.6.0.4.6";
-import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.6.0.4.6";
-import { seasonsFromShowRecord } from "./explorer.js?v=2.6.0.4.6";
-import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.4.6";
-import { mediaDetailRoot } from "./media-detail-context.js?v=2.6.0.4.6";
-import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.6.0.4.6";
-import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.6.0.4.6";
+import { state } from "./state.js?v=2.6.0.4.7";
+import { sanitizeTitle, slug, showTitleFrom, seasonLabel, normalizePlatformSource } from "./utils.js?v=2.6.0.4.7";
+import { hydratePosters } from "./images.js?v=2.6.0.4.7";
+import { isWatchedHistoryAction, isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.6.0.4.7";
+import { seasonsFromShowRecord } from "./explorer.js?v=2.6.0.4.7";
+import { savingEpisodeKeysForShow, markSavingEpisodeComplete, hasSavingWatchActionForShow } from "./watch-action.js?v=2.6.0.4.7";
+import { mediaDetailRoot } from "./media-detail-context.js?v=2.6.0.4.7";
+import { replaceEpisodeCard } from "./rewatch-dialog.js?v=2.6.0.4.7";
+import { watchSummaryForRows, seasonEpisodeTotal, seasonCardSummary, updateSeasonCardSummary, showSeasonSummary, renderEpisodeRowHtml } from "./show-seasons.js?v=2.6.0.4.7";
 
 function liveChangeField(change = {}, camelName, snakeName = camelName) {
   return change[camelName] ?? change[snakeName];

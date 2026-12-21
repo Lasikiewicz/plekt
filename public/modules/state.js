@@ -1,6 +1,6 @@
-import { readStoredAdminToken } from "./auth.js?v=2.6.0.4.6";
-import { readStoredDebugLogs } from "./logs.js?v=2.6.0.4.6";
-import { isDemoMode, storageGet } from "./utils.js?v=2.6.0.4.6";
+import { readStoredAdminToken } from "./auth.js?v=2.6.0.4.7";
+import { readStoredDebugLogs } from "./logs.js?v=2.6.0.4.7";
+import { isDemoMode, storageGet } from "./utils.js?v=2.6.0.4.7";
 
 const TOKEN_KEY = "adminToken";
 const LEGACY_UPPER_TOKEN_KEY = "ADMIN_TOKEN";

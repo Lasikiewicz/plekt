@@ -1,14 +1,14 @@
 {
-  "version": "2.6.0.4.6",
-  "build": 6,
+  "version": "2.6.0.4.7",
+  "build": 7,
   "resetCommit": "cd68742b3eaa436ae541fa0c996d439e12084866",
-  "updatedAt": "2026-12-21T20:00:12.179Z",
+  "updatedAt": "2026-12-21T20:00:26.535Z",
   "entries": [
     {
-      "build": 6,
-      "date": "2026-12-21T20:00:12.179Z",
-      "commit": "f2b1389e7b8feebd0a9dce5c89e2bc1cc68e817e",
-      "message": "This update includes keep review counts, poster actions, and startup loading in step, reuse outbound DNS lookups and Plex connections, add Settings Logs service filters, fix Simkl holds and Up Next air checks, redesign about page and split changelog into three channel tabs, and add phone search and make poster view the default.",
+      "build": 7,
+      "date": "2026-12-21T20:00:26.535Z",
+      "commit": "70200b73b6d1f3e53205ba8bbee982dc97a31a50",
+      "message": "This update includes keep review counts, poster actions, and startup loading in step, reuse outbound DNS lookups and Plex connections, add Settings Logs service filters, fix Simkl holds and Up Next air checks, and add phone search, redesign About and default to poster view.",
       "author": "Lasikiewicz",
       "details": [
         "The preview summary and Confirm Tautulli import dialog now count review rows already marked as a separate play, and they warn only about rows that still have no decision.",
@@ -34,19 +34,18 @@
         "Auto-cancel legacy Full Sync wizard holds after 24 hours when already watched on Simkl under another date, and when an episode is absent from a completed show's fully watched season, without resending or changing local or Simkl history",
         "Stop automatic rechecks and move genuinely absent legacy wizard holds to Needs attention with plain-English copy, and update Background checks wording so legacy receipt checks do not promise automatic exact-match clearance",
         "Hide future-dated episodes unless a connected media library confirms availability, even when the provider rail omits the air date",
-        "Redesign the About page to use the standard glass panel styling, build pills, responsive link cards, and a Special mentions section below the artwork and metadata attribution crediting resolved GitHub bug reporters",
-        "Split Settings Changelog into Main, Alpha, and Develop tabs and remove the extra Alpha builds heading inside the Alpha tab",
-        "Add a retiring Plembfin Docker image warning card to the Changelog sidebar that displays only when running the legacy image, alongside a Release channels summary",
         "Add a search icon on phones for the Dashboard and search pages that opens the search box under the top bar and hides it again on scroll or an outside click",
         "Show phone search results as Movies and TV Shows side by side, with tabs for Movies, TV Shows, People and Collections",
-        "Make poster view the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists, and remember a switch back to full cards"
+        "Make poster view the default on the Dashboard rows, Movies, TV Shows, Discover, History, Watchlist, Ratings and Playlists, and remember a switch back to full cards",
+        "Redesign the About page with standard glass panels, build pills, responsive link cards and a Special mentions section crediting resolved GitHub bug reporters",
+        "Split Settings Changelog into Main, Alpha and Develop tabs and remove the extra Alpha builds heading inside the Alpha tab",
+        "Add a retiring Plembfin Docker image warning to the Changelog sidebar, shown only when running the legacy image, alongside a Release channels summary"
       ],
       "messageFragments": [
         "Fix - Keep review counts, poster actions, and startup loading in step",
         "Fix - Reuse outbound DNS lookups and Plex connections",
         "Feature - Add Settings Logs service filters, fix Simkl holds and Up Next air checks",
-        "Feature - Redesign about page and split changelog into three channel tabs",
-        "Feature - Add phone search and make poster view the default"
+        "Feature - Add phone search, redesign About and default to poster view"
       ]
     }
   ]

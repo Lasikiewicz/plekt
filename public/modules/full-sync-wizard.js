@@ -1,20 +1,20 @@
 // Full Sync wizard in Settings > Sync tools (route module, initializes itself on import).
 // Talks only to /api/sync-wizard/runs and the existing Plekt backup action. Markup lives in
 // full-sync-wizard-render.js; the run list poll and left-menu indicator in full-sync-indicator.js.
-import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.6";
-import { state } from "./state.js?v=2.6.0.4.6";
-import { listConfiguredConnections, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.6.0.4.6";
-import { monitoringStateForTarget } from "./library-monitoring.js?v=2.6.0.4.6";
-import { openConfirmDialog } from "./utils.js?v=2.6.0.4.6";
-import { switchEpisodeOrder } from "./full-sync-episode-order.js?v=2.6.0.4.6";
-import { isFullSyncChecking, loadFullSyncRuns, onFullSyncChecking, onFullSyncRuns, setFullSyncPollHold } from "./full-sync-indicator.js?v=2.6.0.4.6";
-import { buildScopeDraft, cancelledRunToDiscard, effectiveRun, isStageRunning, latestRunScope, pushDecisionBody, scopePayloadFrom, setScopeServerChecked, shouldKeepStagePolling } from "./full-sync-model.js?v=2.6.0.4.6";
+import { buildAuthHeaders } from "./auth.js?v=2.6.0.4.7";
+import { state } from "./state.js?v=2.6.0.4.7";
+import { listConfiguredConnections, formatServerLabel, providerDisplayName } from "./server-disambiguation.js?v=2.6.0.4.7";
+import { monitoringStateForTarget } from "./library-monitoring.js?v=2.6.0.4.7";
+import { openConfirmDialog } from "./utils.js?v=2.6.0.4.7";
+import { switchEpisodeOrder } from "./full-sync-episode-order.js?v=2.6.0.4.7";
+import { isFullSyncChecking, loadFullSyncRuns, onFullSyncChecking, onFullSyncRuns, setFullSyncPollHold } from "./full-sync-indicator.js?v=2.6.0.4.7";
+import { buildScopeDraft, cancelledRunToDiscard, effectiveRun, isStageRunning, latestRunScope, pushDecisionBody, scopePayloadFrom, setScopeServerChecked, shouldKeepStagePolling } from "./full-sync-model.js?v=2.6.0.4.7";
 import {
   APPROVAL_STAGES, PAGE_SIZE, fixMatchDialogHtml, fixMatchResultsHtml, messageHtml, previewPanelHtml, pullInReviewPanelHtml, resumeBannerHtml, reviewDecisionCopy, reviewStagePanelHtml, scanPanelHtml, scopeFormHtml, selectedReviewIds, stepIndicatorHtml, summaryPanelHtml,
-} from "./full-sync-wizard-render.js?v=2.6.0.4.6";
-import { pushWritesHtml, reviewSummaryHtml } from "./full-sync-review-view.js?v=2.6.0.4.6";
-import { summaryIssuesHtml } from "./full-sync-issues-view.js?v=2.6.0.4.6";
-import { pushProgressHtml } from "./full-sync-push-view.js?v=2.6.0.4.6";
+} from "./full-sync-wizard-render.js?v=2.6.0.4.7";
+import { pushWritesHtml, reviewSummaryHtml } from "./full-sync-review-view.js?v=2.6.0.4.7";
+import { summaryIssuesHtml } from "./full-sync-issues-view.js?v=2.6.0.4.7";
+import { pushProgressHtml } from "./full-sync-push-view.js?v=2.6.0.4.7";
 
 const WATCHED_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
 const ui = {
@@ -61,7 +61,7 @@ function serverIdentity(connectionId) {
   const conn = wizardConnections().find((entry) => entry.connectionId === connectionId);
   if (!conn) return null;
   return {
-    icon: `/icons/${conn.provider}.svg?v=2.6.0.4.6`,
+    icon: `/icons/${conn.provider}.svg?v=2.6.0.4.7`,
     app: providerDisplayName(conn.provider),
     server: conn.serverName || serverLabel(connectionId),
     address: conn.baseUrl || "",
