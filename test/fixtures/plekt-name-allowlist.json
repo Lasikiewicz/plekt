@@ -4092,6 +4092,10 @@
         [
           "\"Feature - Add per-show alternate episode orders, log download ranges, an opt-in install check and a Plembfin image notice\",",
           1
+        ],
+        [
+          "\"Add a retiring Plembfin Docker image warning to the Changelog sidebar, shown only when running the legacy image, alongside a Release channels summary\"",
+          1
         ]
       ]
     },
