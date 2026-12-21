@@ -1537,6 +1537,14 @@
         [
           "\"Feature - Add per-show alternate episode orders, log download ranges, an opt-in install check and a Plembfin image notice\",",
           1
+        ],
+        [
+          "\"Feature: The Changelog page warns you when you are running the retiring Plembfin Docker image.\",",
+          1
+        ],
+        [
+          "\"The Changelog page warns you when you are running the retiring Plembfin Docker image.\"",
+          2
         ]
       ]
     },
