@@ -4,6 +4,7 @@ import { handleLogin, handleLogout, handleAuthStatus, handleAuthApiKey, handleAu
 import { backfillUnknownShowTitles } from "./utils/dataRepo.js";
 import { runScheduledTick, startPlexNotificationListener, stopPlexNotificationListener } from "./scheduler.js";
 import { handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups } from "./routes/backups.js";
+import { handleFixMatchContext } from "./routes/fixMatchContext.js";
 import { handleAppearance, handleConfig, handleMediaAppLinks, handleSeerrMediaStatus, handleSeerrRequest, handleSeerrStatus, handleTestConnection, handleTestPlexNotifications } from "./routes/admin.js";
 import { handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate, handleDeleteWatchDates, handleDuplicateWatchCleanup, handleDuplicateWatchScan, handleFullSyncWatchstates, handleHistory, handleHistoryAudit, handleMergeShows, handleMovies, handleRematchShow, handleShow, handleShows, handleUpdateWatch, handleUpdateWatchDates, handleWatchDates } from "./routes/media.js";
 import { handleActiveSessions, handleCronSync, handleCronSyncStatus, handleNowPlaying } from "./routes/sessionSync.js";
@@ -86,7 +87,7 @@ const DEMO_DISABLED_ROUTE_PATTERNS = Object.freeze([
   /^(?:\/api\/)?silo\/history(?:\/|$)/i,
   /^(?:netflix)(?:\/|$)/i,
   /^anidb(?:\/|$)/i,
-  /^(?:tmdb-search|tvdb-search|fix-match-search|media-search|refresh-tmdb-metadata|refresh-tvdb-metadata)(?:\/|$)/i,
+  /^(?:tmdb-search|tvdb-search|fix-match-search|fix-match-context|media-search|refresh-tmdb-metadata|refresh-tvdb-metadata)(?:\/|$)/i,
   /^(?:remote-artwork|tmdb-poster|tmdb-profile|fanart-images|tvdb-images|tmdb-images|season-poster-options|youtube-meta|omdb-rating)(?:\/|$)/i,
   /^(?:admin-|phantom-watch-|episode-title-|stale-|split-identity-|split-episode-|movie-identity-|likely-false-)/i,
   /^(?:rematch-show|merge-shows|duplicate-watch-|playstate-aliases|show-season-source|episode-order)/i,
@@ -331,6 +332,7 @@ async function dispatch(req, res) {
     if (path === "tmdb-search") return handleTmdbSearch(req, res);
     if (path === "tvdb-search") return handleTvdbSearch(req, res);
     if (path === "fix-match-search") return handleFixMatchSearch(req, res);
+    if (path === "fix-match-context") return handleFixMatchContext(req, res);
     if (path === "media-search") return handleMediaSearch(req, res);
     if (path === "tmdb-collection") return handleTmdbCollection(req, res);
     if (path === "discover/dismiss") return handleDiscoverDismiss(req, res);

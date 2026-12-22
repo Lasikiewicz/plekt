@@ -1,3 +1,4 @@
+import { getDataVersion } from "../db.js";
 import { requireAdmin } from "../utils/auth.js";
 import { createPerUserState } from "../utils/perUserState.js";
 import { readJson } from "../utils/requestBody.js";
@@ -20,20 +21,22 @@ import { activityItemKeyFor } from "../utils/syncActivityIdentity.js";
 
 const SYNC_ACTIVITY_MATCH_REPORT_TTL_MS = 3000;
 const syncActivityMatchReportByUser = createPerUserState(() => ({
-  cache: { expiresAt: 0, value: null },
+  cache: { expiresAt: 0, dataVersion: -1, value: null },
   promise: null,
 }));
 
 async function currentSyncActivityMatchReport() {
   const slot = syncActivityMatchReportByUser();
   const now = Date.now();
-  if (slot.cache.value && slot.cache.expiresAt > now) {
+  const dataVersion = getDataVersion();
+  if (slot.cache.value && slot.cache.expiresAt > now && slot.cache.dataVersion === dataVersion) {
     return slot.cache.value;
   }
   if (slot.promise) return slot.promise;
   slot.promise = (async () => {
+    const versionAtStart = getDataVersion();
     const value = unresolvedSyncMatchReport(buildSyncMatchReport(await getCachedHistory()));
-    slot.cache = { expiresAt: Date.now() + SYNC_ACTIVITY_MATCH_REPORT_TTL_MS, value };
+    slot.cache = { expiresAt: Date.now() + SYNC_ACTIVITY_MATCH_REPORT_TTL_MS, dataVersion: versionAtStart, value };
     return value;
   })();
   try {

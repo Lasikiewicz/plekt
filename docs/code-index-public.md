@@ -31,7 +31,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `edit-artwork.js`: applyArtworkToLocalWatchRecords, extractYouTubeId, openEditImageDialog
 - `edit-dialog-context.js`: _clearDerivedUiCaches, _loadHistory, _loadPersonalMedia, _navigateTo, _openConfirmDialog and 8 more
 - `edit-dialogs.js`: apiUpdateWatch, applyArtworkToLocalWatchRecords, applyWatchedAtToLocalWatchRecord, editDateOptionsFromButton, episodeTimingFromButton and 11 more
-- `edit-matches.js`: fixMatchSearchTitle, hasProviderSplitConflict, isProviderSplitMatch, openFixMatchDialog, openMergeShowDialog and 1 more
+- `edit-matches.js`: fixMatchSearchTitle, hasProviderSplitConflict, isProviderSplitMatch, openFixMatchDialog, openMergeShowDialog and 2 more
 - `edit-watch-dates.js`: applyWatchedAtToLocalWatchRecord, editDateOptionsFromButton, episodeTimingFromButton, fullShowWatchedRows, openEditDateDialog and 2 more
 - `episode-order-conflict.js`: renderEpisodeOrderConflict, renderEpisodeOrderConflictGroup
 - `episode-order.js`: episodeOrderButtonHtml, episodeReviewNoticeHtml, initEpisodeOrder, preflightEpisodeOrderAction

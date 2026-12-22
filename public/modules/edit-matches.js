@@ -1,5 +1,5 @@
 import { state } from "./state.js?v=2.7.0.0.0";
-import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref } from "./utils.js?v=2.7.0.0.0";
+import { escapeHtml, escapeAttribute, slug, sanitizeTitle, isDemoMode, tvShowTvdbHref, formatDate, platformName } from "./utils.js?v=2.7.0.0.0";
 import { tmdbPoster, proxiedArtworkUrl } from "./images.js?v=2.7.0.0.0";
 import { mountShowSeasonSource } from "./show-season-source.js?v=2.7.0.0.0";
 import { _setMessage, _clearDerivedUiCaches, _navigateTo, _loadHistory, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.7.0.0.0";
@@ -97,6 +97,37 @@ function matchYear(item = {}) {
   return /^\d{4}$/.test(year) ? year : "";
 }
 
+export function renderFixMatchContextHtml(ctx = {}) {
+  if (!ctx || typeof ctx !== "object") return "";
+  const title = String(ctx.title || ctx.showTitle || "").trim();
+  const year = String(ctx.year || "").trim();
+  const library = String(ctx.library || "").trim();
+  const resolution = String(ctx.resolution || "").trim();
+  const filePath = String(ctx.filePath || "").trim();
+  const source = String(ctx.source || "").trim();
+  const watchedAt = String(ctx.watchedAt || "").trim();
+  const metaParts = [];
+  if (year) metaParts.push(`Year: ${year}`);
+  if (library) metaParts.push(`Library: ${library}${resolution ? ` (${resolution})` : ""}`);
+  else if (resolution) metaParts.push(`Quality: ${resolution}`);
+  if (watchedAt) {
+    const formatted = formatDate(watchedAt);
+    if (formatted) metaParts.push(`Watched: ${formatted}`);
+  }
+  if (source) metaParts.push(`Source: ${platformName(source)}`);
+  if (!metaParts.length && !filePath) return "";
+  const heading = title
+    ? `${title}${year && !title.includes(`(${year})`) ? ` (${year})` : ""}`
+    : "Source item details";
+  return `
+    <div class="fix-match-context-head">
+      <strong>${escapeHtml(heading)}</strong>
+    </div>
+    ${metaParts.length ? `<div class="fix-match-context-meta">${metaParts.map((part) => `<span>${escapeHtml(part)}</span>`).join("")}</div>` : ""}
+    ${filePath ? `<div class="fix-match-context-file"><span class="fix-match-context-file-label">File:</span> <code class="fix-match-context-path" title="${escapeAttribute(filePath)}">${escapeHtml(filePath)}</code></div>` : ""}
+  `;
+}
+
 export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSaved, options = {}) {
   document.querySelectorAll(".edit-dialog-overlay").forEach((el) => el.remove());
   const isTv = mediaType !== "movie";
@@ -116,6 +147,7 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
     <div class="edit-dialog edit-dialog--wide fix-match-dialog glass-panel">
       <h3>${escapeHtml(headerTitle)}</h3>
       <p class="muted-copy fix-match-intro">${options.introText ? escapeHtml(options.introText) : `Search all available sources to link the correct ${isTv ? "TV show" : "movie"}${isTv ? " - this rematches every episode of the show" : ""}, or match to a YouTube video.`}</p>
+      <div class="fix-match-context" hidden></div>
       ${isTv ? `<div class="fix-match-season-source"></div>` : ""}
       <div class="fix-match-search-row">
         <input type="search" class="field fix-match-input" placeholder="${escapeAttribute(initialSearchTitle || "Search title…")}" value="${escapeAttribute(initialSearchTitle)}" />
@@ -142,6 +174,19 @@ export function openFixMatchDialog(_container, id, currentTitle, mediaType, onSa
     </div>
   `;
   if (isTv) mountShowSeasonSource(overlay.querySelector(".fix-match-season-source"), currentTitle);
+  const contextEl = overlay.querySelector(".fix-match-context");
+  if (contextEl && id && !isDemoMode()) {
+    fetch(`/api/fix-match-context?id=${encodeURIComponent(id)}`, { headers: authHeaders(), cache: "no-store" })
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((body) => {
+        if (!overlay.isConnected || !body?.context) return;
+        const html = renderFixMatchContextHtml(body.context);
+        if (!html) return;
+        contextEl.innerHTML = html;
+        contextEl.hidden = false;
+      })
+      .catch(() => null);
+  }
   const resultsEl = overlay.querySelector(".fix-match-results");
   const status = overlay.querySelector(".edit-dialog-status");
   const input = overlay.querySelector(".fix-match-input");

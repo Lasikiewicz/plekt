@@ -254,15 +254,55 @@ function showIdsConflict(media = {}, ids = {}) {
   });
 }
 
+function dedupePlexItemsByRatingKey(items = []) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const key = String(item?.ratingKey || "").trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+function packPlexMatchItems(items = []) {
+  const unique = dedupePlexItemsByRatingKey(items);
+  if (!unique.length) return undefined;
+  return unique.length > 1 ? { ...unique[0], __compoundItems: unique } : unique[0];
+}
+
+function samePlexIdentityAcrossLibraries(primary = {}, candidate = {}) {
+  const primaryKey = String(primary?.ratingKey || "").trim();
+  const candidateKey = String(candidate?.ratingKey || "").trim();
+  if (!primaryKey || !candidateKey || primaryKey === candidateKey) return false;
+  const primaryGuid = String(primary?.guid || "").trim().toLowerCase();
+  const candidateGuid = String(candidate?.guid || "").trim().toLowerCase();
+  if (primaryGuid && candidateGuid && primaryGuid === candidateGuid) return true;
+  const primaryIds = plexGuidIds(primary);
+  const candidateIds = plexGuidIds(candidate);
+  const providers = ["imdb", "tmdb", "tvdb"];
+  const shared = providers.some((p) => primaryIds[p] && candidateIds[p] && primaryIds[p] === candidateIds[p]);
+  const conflict = providers.some((p) => primaryIds[p] && candidateIds[p] && primaryIds[p] !== candidateIds[p]);
+  return shared && !conflict;
+}
+
 async function pickShowSearchResultByIds(config, media, candidates, { requireSharedId = false } = {}) {
   const requested = Object.fromEntries(["imdb", "tmdb", "tvdb"]
     .map((provider) => [provider, String(media?.ids?.[provider] || "").trim().toLowerCase()])
     .filter(([, value]) => value));
   const hasShowIds = ["tmdb", "tvdb"].some((provider) => String(media?.[`show_${provider}_id`] || "").trim());
   if (requireSharedId && !Object.keys(requested).length) return undefined;
-  if (!candidates.length || !Object.keys(requested).length) return candidates[0];
+  if (!candidates.length) return undefined;
+  if (!Object.keys(requested).length) {
+    const primary = candidates[0];
+    const siblings = candidates.filter((c) => samePlexIdentityAcrossLibraries(primary, c));
+    return packPlexMatchItems([primary, ...siblings]);
+  }
   if (candidates.length < 2 && !hasShowIds && !requireSharedId) return candidates[0];
   let first;
+  const matched = [];
+  const hydrated = [];
   for (const candidate of candidates) {
     let item = candidate;
     if (!(item.Guid || []).length && item.ratingKey) {
@@ -274,10 +314,16 @@ async function pickShowSearchResultByIds(config, media, candidates, { requireSha
     }
     const ids = plexGuidIds(item);
     if (showIdsConflict(media, ids)) continue;
-    if (Object.keys(requested).some((provider) => ids[provider] === requested[provider])) return item;
+    hydrated.push(item);
+    if (Object.keys(requested).some((provider) => ids[provider] === requested[provider])) {
+      matched.push(item);
+    }
     first ||= item;
   }
-  return requireSharedId ? undefined : first;
+  if (matched.length) return packPlexMatchItems(matched);
+  if (requireSharedId || !first) return undefined;
+  const siblings = hydrated.filter((c) => samePlexIdentityAcrossLibraries(first, c));
+  return packPlexMatchItems([first, ...siblings]);
 }
 
 async function pickMovieSearchResultByIds(config, media, candidates) {
@@ -286,8 +332,12 @@ async function pickMovieSearchResultByIds(config, media, candidates) {
     .map((provider) => [provider, String(media?.ids?.[provider] || "").trim().toLowerCase()])
     .filter(([, value]) => value));
   if (!Object.keys(requested).length) {
-    return candidates.length === 1 ? candidates[0] : undefined;
+    if (candidates.length === 1) return candidates[0];
+    const primary = candidates[0];
+    const sameGuidAll = candidates.every((c) => c === primary || samePlexIdentityAcrossLibraries(primary, c));
+    return sameGuidAll ? packPlexMatchItems(candidates) : undefined;
   }
+  const matched = [];
   const nonConflicting = [];
   for (const candidate of candidates) {
     let item = candidate;
@@ -301,10 +351,20 @@ async function pickMovieSearchResultByIds(config, media, candidates) {
     const ids = plexGuidIds(item);
     const conflicts = Object.keys(requested).some((provider) => ids[provider] && ids[provider] !== requested[provider]);
     if (conflicts) continue;
-    if (Object.keys(requested).some((provider) => ids[provider] === requested[provider])) return item;
+    if (Object.keys(requested).some((provider) => ids[provider] === requested[provider])) {
+      matched.push(item);
+    }
     nonConflicting.push(item);
   }
-  return nonConflicting.length === 1 ? nonConflicting[0] : undefined;
+  if (matched.length) return packPlexMatchItems(matched);
+  if (nonConflicting.length === 1) return nonConflicting[0];
+  if (nonConflicting.length > 1) {
+    const primary = nonConflicting[0];
+    if (nonConflicting.every((c) => c === primary || samePlexIdentityAcrossLibraries(primary, c))) {
+      return packPlexMatchItems(nonConflicting);
+    }
+  }
+  return undefined;
 }
 
 // Plex names a show that shares its title with another country's version
@@ -430,11 +490,15 @@ function getRatingKeyCache(key) {
   const entry = plexRatingKeyCache.get(key);
   if (!entry) return null;
   if (entry.expiresAt <= plexCacheNow()) { plexRatingKeyCache.delete(key); return null; }
-  return entry.ratingKey;
+  return entry.ratingKeys || (entry.ratingKey ? [entry.ratingKey] : null);
 }
 
-function setRatingKeyCache(key, ratingKey) {
-  plexRatingKeyCache.set(key, { ratingKey, expiresAt: plexCacheNow() + PLEX_IDENTITY_TTL_MS });
+function setRatingKeyCache(key, ratingKeyOrKeys) {
+  const ratingKeys = [...new Set((Array.isArray(ratingKeyOrKeys) ? ratingKeyOrKeys : [ratingKeyOrKeys])
+    .map((value) => String(value || "").trim())
+    .filter(Boolean))];
+  if (!ratingKeys.length) return;
+  plexRatingKeyCache.set(key, { ratingKey: ratingKeys[0], ratingKeys, expiresAt: plexCacheNow() + PLEX_IDENTITY_TTL_MS });
   while (plexRatingKeyCache.size > PLEX_IDENTITY_MAX_ENTRIES * 4) {
     plexRatingKeyCache.delete(plexRatingKeyCache.keys().next().value);
   }
@@ -491,15 +555,17 @@ async function findPlexSeries(config, media) {
   // whose /allLeaves is empty, so the episode stops matching.
   const cacheKey = `series:${getCacheKey(media, config, { series: true })}`;
   {
-    const ratingKey = getRatingKeyCache(cacheKey);
-    if (ratingKey) {
+    const ratingKeys = getRatingKeyCache(cacheKey);
+    if (ratingKeys?.length) {
       try {
-        const item = await fetchPlexMetadataItem(config, ratingKey, { lane: media?.lane || "sync" });
-        if (item) {
-          return item;
+        const items = (await Promise.all(
+          ratingKeys.map((ratingKey) => fetchPlexMetadataItem(config, ratingKey, { lane: media?.lane || "sync" }).catch(() => null)),
+        )).filter((item) => item?.ratingKey);
+        if (items.length === ratingKeys.length) {
+          return packPlexMatchItems(items);
         }
       } catch (error) {
-        console.warn(`Direct Plex series lookup by cached ratingKey ${ratingKey} failed, falling back to search`, error.message);
+        console.warn(`Direct Plex series lookup by cached ratingKey ${ratingKeys[0]} failed, falling back to search`, error.message);
       }
       plexRatingKeyCache.delete(cacheKey);
     }
@@ -520,18 +586,21 @@ async function findPlexSeries(config, media) {
       const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
       if (!response.ok) {
         media.lookupIssues?.push("id lookup failed"); console.error("Plex series lookup failed", { status: response.status, guid });
-        return null;
+        return [];
       }
       const body = await response.json();
-      return body?.MediaContainer?.Metadata?.find(
-        (m) => m.type === "show" || m.type === "series"
-      ) || body?.MediaContainer?.Metadata?.[0] || null;
+      const metadata = body?.MediaContainer?.Metadata || [];
+      const shows = metadata.filter((m) => m.type === "show" || m.type === "series");
+      return shows.length ? shows : metadata;
     }));
 
-    const match = lookups.find((r) => r.status === "fulfilled" && r.value?.ratingKey); if (lookups.some((r) => r.status === "rejected")) media.lookupIssues?.push("id lookup failed");
-    if (match) {
-      traceLog("Plex series lookup matched item", { ratingKey: match.value.ratingKey });
-      series = match.value;
+    const matchedShows = dedupePlexItemsByRatingKey(
+      lookups.flatMap((r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [])),
+    );
+    if (lookups.some((r) => r.status === "rejected")) media.lookupIssues?.push("id lookup failed");
+    if (matchedShows.length) {
+      traceLog("Plex series lookup matched item", { ratingKey: matchedShows[0].ratingKey, ratingKeys: matchedShows.map((s) => s.ratingKey) });
+      series = packPlexMatchItems(matchedShows);
     }
   }
 
@@ -540,7 +609,8 @@ async function findPlexSeries(config, media) {
   }
 
   if (series?.ratingKey) {
-    setRatingKeyCache(cacheKey, series.ratingKey);
+    const seriesKeys = (series.__compoundItems || [series]).map((s) => s.ratingKey).filter(Boolean);
+    setRatingKeyCache(cacheKey, seriesKeys);
   }
 
   return series;
@@ -583,17 +653,20 @@ async function findPlexMovie(config, media) {
       const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
       if (!response.ok) {
         console.error("Plex movie lookup failed", { status: response.status, guid });
-        return null;
+        return [];
       }
       const body = await response.json();
-      return body?.MediaContainer?.Metadata?.find((m) => m.type === "movie")
-        || body?.MediaContainer?.Metadata?.[0] || null;
+      const metadata = body?.MediaContainer?.Metadata || [];
+      const movies = metadata.filter((m) => m.type === "movie");
+      return movies.length ? movies : metadata;
     }));
 
-    const match = lookups.find((r) => r.status === "fulfilled" && r.value?.ratingKey);
-    if (match) {
-      console.log("Plex movie lookup matched item", { ratingKey: match.value.ratingKey });
-      return match.value;
+    const matchedMovies = dedupePlexItemsByRatingKey(
+      lookups.flatMap((r) => (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : [])),
+    );
+    if (matchedMovies.length) {
+      console.log("Plex movie lookup matched item", { ratingKey: matchedMovies[0].ratingKey, ratingKeys: matchedMovies.map((m) => m.ratingKey) });
+      return packPlexMatchItems(matchedMovies);
     }
   }
 
@@ -652,7 +725,9 @@ export function syncPlexCachedEpisodeState(config = {}, update = {}) {
 
   if (seriesKeyToInvalidate) {
     for (const entry of entries) {
-      if (String(entry.series?.ratingKey || "") === seriesKeyToInvalidate) {
+      const entrySeriesKeys = (entry.seriesList || (entry.series ? [entry.series] : []))
+        .map((s) => String(s?.ratingKey || ""));
+      if (entrySeriesKeys.includes(seriesKeyToInvalidate)) {
         deletePlexSeriesEntry(entry);
       }
     }
@@ -715,32 +790,42 @@ async function resolvePlexSeriesIdentity(config, media) {
     const series = await findPlexSeries(config, media);
     const now = plexCacheNow();
     if (!series?.ratingKey) {
-      const empty = { series: null, providerIds: media.ids || {}, episodesByCoordinate: new Map(), expiresAt: now + 20_000, createdAt: now };
+      const empty = { series: null, seriesList: [], providerIds: media.ids || {}, episodesByCoordinate: new Map(), expiresAt: now + 20_000, createdAt: now };
       for (const alias of aliases) plexSeriesIdentityCache.set(alias, empty);
       return empty;
     }
-    // Pass the already-resolved series so this cold lookup performs exactly
-    // one series resolution and one allLeaves request.
-    const children = await fetchPlexSeriesEpisodes(config, media, series);
+    const seriesList = dedupePlexItemsByRatingKey(series.__compoundItems || [series]);
+    // Pass each already-resolved series so this cold lookup performs one
+    // series resolution and one allLeaves request per matching library copy.
+    const leafLists = await Promise.all(
+      seriesList.map((seriesItem) => fetchPlexSeriesEpisodes(config, media, seriesItem)),
+    );
+    const children = dedupePlexItemsByRatingKey(leafLists.flat());
     const episodesByCoordinate = new Map();
     for (const child of children) {
       const key = `${Number(child.parentIndex)}:${Number(child.index)}`;
       if (!episodesByCoordinate.has(key)) episodesByCoordinate.set(key, []);
       episodesByCoordinate.get(key).push(child);
     }
-    // Evict any earlier snapshot for the same series ratingKey in this connection
+    // Evict any earlier snapshot for any matched series ratingKey in this connection
     // scope so an older allLeaves entry (for example cached under the show's IMDb
     // ID before an episode-ID fallback search refreshed the show) cannot survive
     // alongside the newer snapshot with stale leaf viewCount values.
     const scopePrefix = `${plexConnectionScope(config)}|`;
+    const matchedSeriesKeySet = new Set(seriesList.map((s) => String(s.ratingKey)));
     for (const [existingAlias, existingEntry] of plexSeriesIdentityCache) {
       if (!existingAlias.startsWith(scopePrefix)) continue;
-      if (String(existingEntry?.series?.ratingKey || "") === String(series.ratingKey)) {
+      const existingKeys = (existingEntry?.seriesList || (existingEntry?.series ? [existingEntry.series] : []))
+        .map((s) => String(s?.ratingKey || ""));
+      if (existingKeys.some((k) => matchedSeriesKeySet.has(k))) {
         deletePlexSeriesEntry(existingEntry);
       }
     }
-    const providerIds = plexProviderIdsFromSeries(series, media.ids || {});
-    const entry = { series, providerIds, episodesByCoordinate, expiresAt: now + PLEX_IDENTITY_TTL_MS, createdAt: now };
+    const providerIds = seriesList.reduce(
+      (acc, seriesItem) => plexProviderIdsFromSeries(seriesItem, acc),
+      { ...(media.ids || {}) },
+    );
+    const entry = { series: seriesList[0], seriesList, providerIds, episodesByCoordinate, expiresAt: now + PLEX_IDENTITY_TTL_MS, createdAt: now };
     const discoveredAliases = [...aliases, ...plexSeriesAliases(config, { ...media, ids: providerIds })];
     for (const alias of new Set(discoveredAliases)) plexSeriesIdentityCache.set(alias, entry);
     const entries = [...new Set(plexSeriesIdentityCache.values())].sort((a, b) => a.createdAt - b.createdAt);
@@ -798,15 +883,17 @@ async function findPlexItemUncached(config, media) {
   // first local part. Resolve the series leaves so a split Plex catalogue can
   // receive both items instead of reusing only the cached first half.
   if (compoundEpisode?.sourceRepresentation !== "combined") {
-    const ratingKey = getRatingKeyCache(cacheKey);
-    if (ratingKey) {
+    const ratingKeys = getRatingKeyCache(cacheKey);
+    if (ratingKeys?.length) {
       try {
-        const item = await fetchPlexMetadataItem(config, ratingKey, { lane: media?.lane || "sync" });
-        if (item) {
-          return item;
+        const items = (await Promise.all(
+          ratingKeys.map((ratingKey) => fetchPlexMetadataItem(config, ratingKey, { lane: media?.lane || "sync" }).catch(() => null)),
+        )).filter((item) => item?.ratingKey);
+        if (items.length === ratingKeys.length) {
+          return packPlexMatchItems(items);
         }
       } catch (error) {
-        console.warn(`Direct Plex lookup by cached ratingKey ${ratingKey} failed, falling back to search`, error.message);
+        console.warn(`Direct Plex lookup by cached ratingKey ${ratingKeys[0]} failed, falling back to search`, error.message);
       }
       plexRatingKeyCache.delete(cacheKey);
     }
@@ -817,14 +904,14 @@ async function findPlexItemUncached(config, media) {
     item = await findPlexMovie(config, media);
   } else if (media.type === "episode") {
     const episodes = await findPlexEpisodeItems(config, media);
-    item = episodes[0];
-    if (item && episodes.length > 1) item = { ...item, __compoundItems: episodes };
+    item = packPlexMatchItems(episodes);
   } else if (media.type === "tv" || media.type === "series" || media.type === "show") {
     item = await findPlexSeries(config, media);
   }
 
   if (item?.ratingKey) {
-    setRatingKeyCache(cacheKey, item.ratingKey);
+    const itemKeys = (item.__compoundItems || [item]).map((x) => x.ratingKey).filter(Boolean);
+    setRatingKeyCache(cacheKey, itemKeys);
   }
 
   return item;
@@ -850,12 +937,20 @@ export async function findPlexItem(config, media) {
   return hintKey ? { ratingKey: hintKey } : resolved;
 }
 
-async function findPlexItemForMutation(config, media) {
+async function findPlexItemForMutation(config, media, { includeAllMatches = false } = {}) {
   if (plexLibraryEnforced(config) && !getProviderLibrarySelection(config, "plex").hasSelectedLibraries) {
     return null;
   }
-  const item = await findPlexItem(config, media);
-  let resolved = item;
+  const directKeys = media?.__skipDirectIds
+    ? []
+    : nativeProviderItemIds(media, "plex", { connectionId: config?.connectionId, serverId: config?.serverId });
+  const canSearchBeyondDirect = includeAllMatches
+    && directKeys.length > 0
+    && Boolean(media?.title || Object.values(media?.ids || {}).some(Boolean));
+
+  let resolved = canSearchBeyondDirect
+    ? await findPlexItem(config, { ...media, __skipDirectIds: true })
+    : await findPlexItem(config, media);
   if (!resolved?.ratingKey && media.type === "episode" && !media.__identityRetry) {
     // The cached allLeaves list can predate an item added or reindexed in Plex.
     // Refresh once on an exact episode miss before reporting not_found.
@@ -865,7 +960,15 @@ async function findPlexItemForMutation(config, media) {
       episode: media.episode,
     });
     invalidatePlexSeriesIdentity(config, media);
-    resolved = await findPlexItem(config, { ...media, __identityRetry: true });
+    resolved = await findPlexItem(config, { ...media, __identityRetry: true, ...(canSearchBeyondDirect ? { __skipDirectIds: true } : {}) });
+  }
+  if (canSearchBeyondDirect) {
+    const foundItems = resolved?.__compoundItems || (resolved?.ratingKey ? [resolved] : []);
+    const merged = dedupePlexItemsByRatingKey([
+      ...foundItems,
+      ...directKeys.map((ratingKey) => ({ ratingKey })),
+    ]);
+    resolved = packPlexMatchItems(merged);
   }
   if (!resolved?.ratingKey || !plexLibraryEnforced(config)) return resolved;
   const candidates = resolved.__compoundItems || [resolved];
@@ -877,9 +980,7 @@ async function findPlexItemForMutation(config, media) {
     else denied.push(decision);
   }
   if (!authorized.length) return { unmonitoredLibraryIds: unmonitoredLibraryIds(denied) };
-  return resolved.__compoundItems
-    ? { ...authorized[0], __compoundItems: authorized }
-    : authorized[0];
+  return packPlexMatchItems(authorized);
 }
 
 function noMatchingPlexItem(media = {}, lookup = null) {
@@ -902,7 +1003,7 @@ function noMatchingPlexItem(media = {}, lookup = null) {
 // spending on a projection of state Plembfin already holds - a historical
 // import, or a user's explicit mark-watched - but not on a live playback event,
 // which is a new state change we intend to write regardless.
-async function plexItemsAlreadyWatched(config, items, media) {
+async function filterUnwatchedPlexItems(config, items, media) {
   const lane = media?.lane || "sync";
   const intent = resolveWatchSyncIntent(media);
   const compareBeforeWriting = isHistoricalWatchIntent(intent) || intent === "manual";
@@ -915,7 +1016,7 @@ async function plexItemsAlreadyWatched(config, items, media) {
     if (!metadata) return null;
     return Number(metadata.viewCount || 0) > 0;
   }));
-  return states.length > 0 && states.every((state) => state === true);
+  return items.filter((_, index) => states[index] !== true);
 }
 
 export async function markPlexPlayed(config, media) {
@@ -938,7 +1039,8 @@ export async function markPlexPlayed(config, media) {
       return { platform: "plex", status: "skipped_by_policy", detail: PLEX_POLICY_SKIP_DETAIL };
     }
 
-    const item = await findPlexItemForMutation(config, media);
+    const includeAllMatches = media?.watchProvenance?.event !== "library.availability";
+    const item = await findPlexItemForMutation(config, media, { includeAllMatches });
     if (!item?.ratingKey) {
       console.log(`[NOT FOUND] No matching item in Plex library for: "${media.title}"`);
       return noMatchingPlexItem(media, item);
@@ -948,7 +1050,10 @@ export async function markPlexPlayed(config, media) {
     // Native Up Next refresh deliberately performs an unscrobble immediately
     // before this call. A stale Plex metadata response must not collapse the
     // second half of that transition into an idempotent no-op.
-    if (!media?.forcePlayedWrite && await plexItemsAlreadyWatched(config, items, media)) {
+    const itemsToWrite = media?.forcePlayedWrite
+      ? items
+      : await filterUnwatchedPlexItems(config, items, media);
+    if (!itemsToWrite.length) {
       console.log("Plex item already watched; no mark-played request sent", { ratingKey: items[0].ratingKey });
       return {
         platform: "plex",
@@ -959,7 +1064,7 @@ export async function markPlexPlayed(config, media) {
       };
     }
     let lastHttpStatus = 200;
-    await Promise.all(items.map(async (targetItem) => {
+    await Promise.all(itemsToWrite.map(async (targetItem) => {
       const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/scrobble`);
       url.searchParams.set("key", targetItem.ratingKey);
       url.searchParams.set("identifier", "com.plexapp.plugins.library");
@@ -1002,7 +1107,7 @@ export async function markPlexUnplayed(config, media) {
     const orderSkip = episodeOrderSkipResult(media,"plex",config);
     if (orderSkip) return orderSkip;
 
-    const item = await findPlexItemForMutation(config, media);
+    const item = await findPlexItemForMutation(config, media, { includeAllMatches: true });
     if (!item?.ratingKey) {
       console.log(`[NOT FOUND] No matching item in Plex library for: "${media.title}"`);
       return noMatchingPlexItem(media, item);
@@ -1056,7 +1161,7 @@ export async function setPlexProgress(config, media, { protectNewerView = false,
       const orderSkip = episodeOrderSkipResult(media,"plex",config);
       if (orderSkip) return orderSkip;
     }
-    const item = await findPlexItemForMutation(config, media);
+    const item = await findPlexItemForMutation(config, media, { includeAllMatches: true });
     if (!item?.ratingKey) {
       console.log(`[NOT FOUND] No matching item in Plex library for: "${media.title}"`);
       return noMatchingPlexItem(media, item);
@@ -1068,68 +1173,82 @@ export async function setPlexProgress(config, media, { protectNewerView = false,
       return { platform: "plex", status: "skipped", detail: "No resume position supplied" };
     }
 
+    const items = item.__compoundItems || [item];
+    const itemIds = items.map((targetItem) => targetItem.ratingKey);
+
     // The unscrobble below un-watches the item. A propagated resume position
     // must not erase a completed view Plex recorded after that position was
     // observed: a stale Emby resume echo did exactly that to a just-finished
     // episode, and the unwatched fallback poll then spread it to every server.
     if (protectNewerView) {
-      const current = await fetchPlexMetadataItem(config, item.ratingKey, { lane: media?.lane || "sync" }).catch(() => null) || item;
-      const viewedAtMs = Number(current.lastViewedAt || 0) * 1000;
-      if (Number(current.viewCount || 0) > 0 && viewedAtMs > 0 && viewedAtMs >= Number(media.updatedAt || 0)) {
-        console.log("Plex resume progress skipped: Plex has a newer completed view", {
-          ratingKey: item.ratingKey,
-          positionMs,
-          lastViewedAt: new Date(viewedAtMs).toISOString(),
-        });
-        return { platform: "plex", status: "skipped", itemId: item.ratingKey, detail: "Plex has a completed view newer than this resume position" };
+      for (const targetItem of items) {
+        const current = await fetchPlexMetadataItem(config, targetItem.ratingKey, { lane: media?.lane || "sync" }).catch(() => null) || targetItem;
+        const viewedAtMs = Number(current.lastViewedAt || 0) * 1000;
+        if (Number(current.viewCount || 0) > 0 && viewedAtMs > 0 && viewedAtMs >= Number(media.updatedAt || 0)) {
+          console.log("Plex resume progress skipped: Plex has a newer completed view", {
+            ratingKey: targetItem.ratingKey,
+            positionMs,
+            lastViewedAt: new Date(viewedAtMs).toISOString(),
+          });
+          return { platform: "plex", status: "skipped", itemId: targetItem.ratingKey, itemIds, detail: "Plex has a completed view newer than this resume position" };
+        }
       }
     }
 
-    const unscrobbleUrl = new URL(`${trimTrailingSlash(config.baseUrl)}/:/unscrobble`);
-    unscrobbleUrl.searchParams.set("key", item.ratingKey);
-    unscrobbleUrl.searchParams.set("identifier", "com.plexapp.plugins.library");
-    await addConfiguredPlexAccountId(unscrobbleUrl, config, { lane: media?.lane || "sync" });
+    let lastHttpStatus = 200;
+    await Promise.all(items.map(async (targetItem) => {
+      const unscrobbleUrl = new URL(`${trimTrailingSlash(config.baseUrl)}/:/unscrobble`);
+      unscrobbleUrl.searchParams.set("key", targetItem.ratingKey);
+      unscrobbleUrl.searchParams.set("identifier", "com.plexapp.plugins.library");
+      await addConfiguredPlexAccountId(unscrobbleUrl, config, { lane: media?.lane || "sync" });
 
-    const unscrobbleResponse = await fetchPlexWithRefresh(config, unscrobbleUrl, { lane: media?.lane || "sync" });
-    if (!unscrobbleResponse.ok) {
-      const error = new Error(`Plex progress unscrobble failed with status ${unscrobbleResponse.status}`);
-      error.status = unscrobbleResponse.status;
-      throw error;
-    }
+      const unscrobbleResponse = await fetchPlexWithRefresh(config, unscrobbleUrl, { lane: media?.lane || "sync" });
+      if (!unscrobbleResponse.ok) {
+        const error = new Error(`Plex progress unscrobble failed with status ${unscrobbleResponse.status}`);
+        error.status = unscrobbleResponse.status;
+        throw error;
+      }
+      lastHttpStatus = unscrobbleResponse.status;
+
+      if (positionMs <= 0) {
+        console.log("Plex item resume progress cleared", { ratingKey: targetItem.ratingKey, positionMs: 0 });
+        return;
+      }
+
+      const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/progress`);
+      url.searchParams.set("key", targetItem.ratingKey);
+      url.searchParams.set("identifier", "com.plexapp.plugins.library");
+      url.searchParams.set("time", String(positionMs));
+      url.searchParams.set("state", "stopped");
+      await addConfiguredPlexAccountId(url, config, { lane: media?.lane || "sync" });
+
+      const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
+      if (!response.ok) {
+        const error = new Error(`Plex progress update failed with status ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
+      lastHttpStatus = response.status;
+      console.log("Plex item resume progress updated", { ratingKey: targetItem.ratingKey, positionMs });
+    }));
 
     // On shared Plex connections /:/progress?time=0&state=stopped leaves viewOffset set,
     // whereas /:/unscrobble clears it cleanly without leaving stale resume state.
     if (positionMs <= 0) {
       syncPlexCachedEpisodeState(config, {
-        ratingKey: item.ratingKey,
+        ratingKeys: itemIds,
         viewCount: 0,
         viewOffset: 0,
       });
-      console.log("Plex item resume progress cleared", { ratingKey: item.ratingKey, positionMs: 0 });
-      return { platform: "plex", status: "fulfilled", itemId: item.ratingKey, positionMs: 0, httpStatus: unscrobbleResponse.status };
-    }
-
-    const url = new URL(`${trimTrailingSlash(config.baseUrl)}/:/progress`);
-    url.searchParams.set("key", item.ratingKey);
-    url.searchParams.set("identifier", "com.plexapp.plugins.library");
-    url.searchParams.set("time", String(positionMs));
-    url.searchParams.set("state", "stopped");
-    await addConfiguredPlexAccountId(url, config, { lane: media?.lane || "sync" });
-
-    const response = await fetchPlexWithRefresh(config, url, { lane: media?.lane || "sync" });
-    if (!response.ok) {
-      const error = new Error(`Plex progress update failed with status ${response.status}`);
-      error.status = response.status;
-      throw error;
+      return { platform: "plex", status: "fulfilled", itemId: items[0].ratingKey, itemIds, positionMs: 0, httpStatus: lastHttpStatus };
     }
 
     syncPlexCachedEpisodeState(config, {
-      ratingKey: item.ratingKey,
+      ratingKeys: itemIds,
       viewCount: 0,
       viewOffset: positionMs,
     });
-    console.log("Plex item resume progress updated", { ratingKey: item.ratingKey, positionMs });
-    return { platform: "plex", status: "fulfilled", itemId: item.ratingKey, positionMs, httpStatus: response.status };
+    return { platform: "plex", status: "fulfilled", itemId: items[0].ratingKey, itemIds, positionMs, httpStatus: lastHttpStatus };
   } catch (error) {
     if (error?.status === 404 && media.type === "episode" && !media.__identityRetry) {
       invalidatePlexSeriesIdentity(config, media);

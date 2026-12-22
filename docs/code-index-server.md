@@ -30,6 +30,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `calendarFeed.js`: handleCalendarFeed, handleCalendarFeedSettings
 - `droppedTitles.js`: handleDroppedTitles
 - `episodeOrder.js`: handleEpisodeOrder, handleEpisodeOrderPreflight
+- `fixMatchContext.js`: handleFixMatchContext
 - `forceSync.js`: handleForceSync, handleForceSyncCancellation, handleForceSyncPlan, handleLibraryForceSync, handleLibraryForceSyncStatus and 6 more
 - `identityRepair.js`: handleIdentityRepair
 - `importDateBursts.js`: handleImportDateBursts, isImportDateBurstPath
@@ -129,6 +130,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `episodeTitleRepair.js`: episodeNameFromSeason, isPlaceholderEpisodeTitleValue, resolveStoredEpisodeName, resolvedEpisodeTitleForRecord
 - `eventLoop.js`: BACKGROUND_BURST_MS, BACKGROUND_REST_MS, createBackgroundPacer, yieldToEventLoop
 - `fanartGateway.js`: fanartBuiltInAvailable, getAllFanartMovieImages, getAllFanartTvImages, getFanartMovieArt, getFanartTvArt and 1 more
+- `fixMatchContext.js`: buildFixMatchContext
 - `forceSyncControl.js`: forceSyncStopAction
 - `forceSyncDateReview.js`: routeImplausibleDatesToReview
 - `forceSyncExecutor.js`: executeForceSyncPlan, findStaleCanonicalAction

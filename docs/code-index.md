@@ -51,6 +51,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `episode-title-audit` | `handleEpisodeTitleAudit` | `routes/maintenance.js` |
 | `episode-title-backfill` | `handleEpisodeTitleBackfill` | `routes/maintenance.js` |
 | `fanart-images` | `handleFanartImages` | `routes/metadata.js` |
+| `fix-match-context` | `handleFixMatchContext` | `routes/fixMatchContext.js` |
 | `fix-match-search` | `handleFixMatchSearch` | `routes/metadata.js` |
 | `force-sync/library/cancel`, `force-sync/media/cancel` | `handleForceSyncCancellation` | `routes/forceSync.js` |
 | `force-sync/library/status` | `handleLibraryForceSyncStatus` | `routes/forceSync.js` |

@@ -9815,6 +9815,52 @@ html.light-mode .copy-button:hover {
   max-width: 82ch;
 }
 
+.fix-match-context {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 0.5rem);
+  background: color-mix(in srgb, var(--panel-3, var(--panel)) 75%, transparent);
+  font-size: 0.84rem;
+}
+
+.fix-match-context[hidden] {
+  display: none;
+}
+
+.fix-match-context-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.fix-match-context-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  color: var(--muted);
+}
+
+.fix-match-context-file {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.fix-match-context-file-label {
+  flex: 0 0 auto;
+}
+
+.fix-match-context-path {
+  font-size: 0.78rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .fix-match-dialog > .fix-match-yt-rule {
   width: 100%;
   border: 0;

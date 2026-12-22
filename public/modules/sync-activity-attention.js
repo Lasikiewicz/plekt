@@ -456,6 +456,8 @@ export async function openAttentionFixMatch(issue = {}) {
     : String(issue.sourceTitle || issue.title || anchor.title || "").trim();
   cb.openFixMatchDialog?.(null, anchor.id, currentTitle, type, async () => {
     cb.setMessage?.("Match updated. You can retry this update now.", "success");
+    await loadSyncAttention({ force: true }).catch(() => null);
+    await Promise.resolve(cb.refreshAll?.()).catch(() => null);
   }, { headerTitle: `Fix match · ${currentTitle}` });
 }
 
