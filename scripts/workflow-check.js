@@ -166,6 +166,20 @@ const KNOWN_SECURITY_ALERTS = {
     note: 'known: develop pins patched Astro 7.4.13; GitHub still reports the default-branch alert until the lockfile reaches main',
     remedy: () => lockPackagePatched('website/package-lock.json', 'astro', '7.4.5'),
   },
+  ...Object.fromEntries([
+    [42, 'package-lock.json'],
+    [43, 'website/package-lock.json'],
+  ].map(([number, manifest]) => [`dependabot:${number}`, {
+    matches: a => a.dependency?.package?.ecosystem === 'npm' &&
+      a.dependency?.package?.name === 'semver' &&
+      a.dependency?.manifest_path === manifest &&
+      a.security_advisory?.ghsa_id === 'GHSA-rfgr-cjwv-66j6' &&
+      a.security_advisory?.severity === 'medium' &&
+      a.security_vulnerability?.vulnerable_version_range === '>= 7.0.0, < 7.8.6' &&
+      a.security_vulnerability?.first_patched_version?.identifier === '7.8.6',
+    note: 'known: develop pins patched semver 7.8.6; GitHub still reports the default-branch alert until the lockfile reaches main',
+    remedy: () => lockPackagePatched(manifest, 'semver', '7.8.6'),
+  }])),
 };
 export function knownSecurityAlertNote(kind, alert) {
   const entry = KNOWN_SECURITY_ALERTS[`${kind}:${alert.number}`];
@@ -252,8 +266,81 @@ function websiteVitePatched() {
 function lockPackagePatched(lockFile, packageName, minimumVersion) {
   try {
     const lock = json(path.join(root, lockFile));
-    return versionAtLeast(lock.packages?.[`node_modules/${packageName}`]?.version, minimumVersion);
+    const suffix = `node_modules/${packageName}`;
+    const entries = Object.entries(lock.packages || {})
+      .filter(([key]) => key === suffix || key.endsWith(`/${suffix}`));
+    return entries.length > 0 && entries.every(([, pkg]) => versionAtLeast(pkg?.version, minimumVersion));
   } catch { return false; }
+}
+export function npmAuditFindings(report, manifestPath) {
+  if (!report || typeof report !== 'object') throw Error(`Local npm audit returned an empty report for ${manifestPath}.`);
+  if (report.error) {
+    const detail = report.error.summary || report.error.detail || report.error.code || 'unknown error';
+    throw Error(`Local npm audit failed for ${manifestPath}: ${detail}`);
+  }
+  if (!report.vulnerabilities || typeof report.vulnerabilities !== 'object') {
+    throw Error(`Local npm audit report for ${manifestPath} is missing vulnerabilities.`);
+  }
+  const all = Object.values(report.vulnerabilities).map(entry => {
+    const directVia = (Array.isArray(entry.via) ? entry.via : []).filter(v => v && typeof v === 'object');
+    const advisories = directVia.map(v => {
+      const ghsa = String(v.url || '').match(/GHSA-[a-z0-9-]+/i)?.[0];
+      return ghsa ? `${ghsa} (${v.title || v.name || entry.name})` : (v.title || v.url || v.name || entry.name);
+    });
+    return {
+      manifest: manifestPath,
+      name: entry.name,
+      severity: String(entry.severity || '').toLowerCase(),
+      range: entry.range || '',
+      fixAvailable: Boolean(entry.fixAvailable),
+      advisories,
+      hasDirectAdvisory: directVia.length > 0,
+    };
+  });
+  const direct = all.filter(item => item.hasDirectAdvisory);
+  return (direct.length ? direct : all).map(({ hasDirectAdvisory: _ignored, ...item }) => item);
+}
+export function isBlockingNpmAuditFinding(finding) {
+  const severity = String(finding?.severity || '').toLowerCase();
+  if (['moderate', 'medium', 'high', 'critical'].includes(severity)) return true;
+  if (severity === 'low' && Boolean(finding?.fixAvailable)) return true;
+  return false;
+}
+function runNpmAudit(cwd, manifestPath) {
+  const npmCli = process.env.npm_execpath && fs.existsSync(process.env.npm_execpath)
+    ? process.env.npm_execpath
+    : path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const r = fs.existsSync(npmCli)
+    ? spawnSync(process.execPath, [npmCli, 'audit', '--json'], { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+    : spawnSync('npm', ['audit', '--json'], { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (r.error) throw Error(`Local npm audit could not run for ${manifestPath}: ${r.error.message}`);
+  let report;
+  try {
+    report = JSON.parse(r.stdout || '');
+  } catch {
+    throw Error(`Local npm audit returned unreadable output for ${manifestPath}: ${(r.stderr || r.stdout || '').trim()}`);
+  }
+  return npmAuditFindings(report, manifestPath);
+}
+function assertLocalNpmAuditsClear(repoRoot = root) {
+  const targets = [
+    { dir: repoRoot, manifest: 'package-lock.json' },
+    { dir: path.join(repoRoot, 'website'), manifest: 'website/package-lock.json' },
+  ].filter(target => fs.existsSync(path.join(repoRoot, target.manifest)));
+  const blocking = [];
+  for (const target of targets) {
+    const findings = runNpmAudit(target.dir, target.manifest);
+    for (const f of findings) {
+      const detail = f.advisories.length ? f.advisories.join('; ') : f.range || 'advisory';
+      const fixText = f.fixAvailable ? 'fix available' : 'no fix available';
+      console.log(`Local npm audit (${f.manifest}): ${f.severity} ${f.name} — ${detail} [${fixText}]`);
+      if (isBlockingNpmAuditFinding(f)) blocking.push(f);
+    }
+  }
+  if (blocking.length) {
+    throw Error(`Local npm audit found ${blocking.length} blocking dependency vulnerabilit${blocking.length === 1 ? 'y' : 'ies'}. Fix on develop before pushing; never skip the audit to clear this check.`);
+  }
+  console.log(`Local npm audit passed (${targets.map(t => t.manifest).join(', ')}).`);
 }
 function restoreConflictMessageSafe() {
   try {
@@ -291,6 +378,8 @@ async function main() {
   const option = name => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   if (phase === 'bug-backlog') {
     assertBugBacklogClear();
+  } else if (phase === 'audit') {
+    assertLocalNpmAuditsClear();
   } else if (phase === 'precheck') {
     if (!['push', 'alpha', 'main'].includes(workflow)) throw Error('Choose push, alpha or main.');
     cleanup(); availableLock();
@@ -300,7 +389,7 @@ async function main() {
       // Print every relevant alert on every promotion path. Force promotions use
       // direct ref pushes, so their precheck must catch findings before publication.
       let blocked = false;
-      const alertKinds = workflow === 'push' ? ['code-scanning', 'dependabot'] : ['code-scanning'];
+      const alertKinds = ['code-scanning', 'dependabot'];
       for (const kind of alertKinds) {
         const alerts = JSON.parse(command('gh', ['api', `repos/Lasikiewicz/plekt/${kind}/alerts?state=open&per_page=100`]));
         const changed = [...git('diff', '--name-only', 'HEAD').split('\n'), ...git('diff', '--name-only', 'origin/develop...HEAD').split('\n')];
@@ -319,6 +408,10 @@ async function main() {
       }
       if (blocked) throw Error('Unreviewed security alert requires an explicit user decision before push. Never dismiss alerts to clear this check.');
     }
+    // GitHub Dependabot only scans the default branch (main), never develop or alpha, so an
+    // advisory affecting a new or bumped dependency would otherwise appear only after main is
+    // pushed. Audit both lockfiles locally before running the slower CodeQL scan.
+    assertLocalNpmAuditsClear();
     // GitHub only scans alpha, main and the schedule, never develop, so a finding in new code
     // would first appear after the alpha push. Run the same CodeQL scan and High/Critical gate
     // locally, with no skip option; it takes several minutes and writes only to the temp folder.
@@ -380,6 +473,6 @@ async function main() {
     console.log(git('log', '--oneline', 'origin/main..develop'));
     for (const file of files) assertRestampOnly(git('show', `develop:${file}`), git('show', `HEAD:${file}`), file);
     console.log('Develop content is carried or source/asset restamping only. Review listed commits before moving the branch.');
-  } else throw Error('Usage: workflow-check.js precheck push|alpha|main [--dry-run] | candidate <record.json> | staged | before-push push|alpha|main [--record=...] | reconcile');
+  } else throw Error('Usage: workflow-check.js precheck push|alpha|main [--dry-run] | audit | candidate <record.json> | staged | before-push push|alpha|main [--record=...] | reconcile');
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch(e => { console.error(`WORKFLOW CHECK FAILED: ${e.message}`); process.exitCode = 1; });

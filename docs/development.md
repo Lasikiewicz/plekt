@@ -21,10 +21,15 @@ They query GitHub cleanup/security state and local Git/lock facts; they do not f
 acquire locks, promote, push or treat successful checks as approval. API/auth failures
 fail loudly; existing user-decision exceptions remain in the skills.
 
-The push and release prechecks print GitHub's open CodeQL alerts; the push precheck also checks
-Dependabot. Exact documented fingerprints can be notes, while any other high/critical alert
-blocks the precheck. This applies to Force to alpha and Force to main as well as ordinary pushes,
-because promotions update branch refs directly without a pull request. The CodeQL workflow also
+The push, alpha and main prechecks print GitHub's open CodeQL and Dependabot alerts and run a
+local `npm audit` against both `package-lock.json` and `website/package-lock.json` (because
+GitHub Dependabot only scans the default branch, `main`). Moderate, high and critical local npm
+audit findings—and fixable low findings—block the precheck; audit failures fail closed. Exact
+documented GitHub alert fingerprints can be notes while their fix is verified in `develop`
+(including Dependabot #42 and #43 for `semver@7.8.6` until the next `main` push), while any
+other high/critical or changed-file alert blocks the precheck. This applies to Force to alpha and
+Force to main as well as ordinary pushes, because promotions update branch refs directly without
+a pull request. The CodeQL workflow also
 checks GitHub's processed alert inventory after SARIF upload, in addition to its local SARIF
 severity check; an API or processing failure fails closed. CodeQL #64
 (`website/scripts/recapture.mjs`) is the old `main` instance; its image-source allow-list

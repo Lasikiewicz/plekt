@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear } from '../scripts/workflow-check.js';
+import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear, npmAuditFindings, isBlockingNpmAuditFinding } from '../scripts/workflow-check.js';
 
 test('only explicitly documented outstanding live or user tests bypass the bug gate', () => {
   const content = '- [ ] Fix needed\n- [ ] Await test <!-- push-awaiting-test: reporter tests released fix -->\n- [ ] Empty <!-- push-awaiting-test: -->\n- [x] Done';
@@ -167,6 +167,53 @@ test('only the exact documented security alert fingerprints become notes', () =>
   assert.match(knownSecurityAlertNote('dependabot', ipAddressAlert), /patched ip-address/);
   assert.match(knownSecurityAlertNote('dependabot', astroAlert), /patched Astro/);
   assert.equal(knownSecurityAlertNote('dependabot', { ...astroAlert, security_vulnerability: { ...astroAlert.security_vulnerability, vulnerable_version_range: '<= 7.3.2' } }), null);
+
+  for (const [number, manifest] of [[42, 'package-lock.json'], [43, 'website/package-lock.json']]) {
+    const semverAlert = {
+      number,
+      dependency: { package: { ecosystem: 'npm', name: 'semver' }, manifest_path: manifest },
+      security_advisory: { ghsa_id: 'GHSA-rfgr-cjwv-66j6', severity: 'medium' },
+      security_vulnerability: { vulnerable_version_range: '>= 7.0.0, < 7.8.6', first_patched_version: { identifier: '7.8.6' } },
+    };
+    assert.match(knownSecurityAlertNote('dependabot', semverAlert), /patched semver 7\.8\.6/);
+    assert.equal(knownSecurityAlertNote('dependabot', { ...semverAlert, dependency: { ...semverAlert.dependency, manifest_path: 'other/package-lock.json' } }), null);
+    assert.equal(knownSecurityAlertNote('dependabot', { ...semverAlert, security_advisory: { ghsa_id: 'GHSA-other', severity: 'medium' } }), null);
+  }
+});
+test('local npm audit parsing flags blocking vulnerabilities and fails closed on errors', () => {
+  assert.deepEqual(npmAuditFindings({ vulnerabilities: {} }, 'package-lock.json'), []);
+  assert.throws(() => npmAuditFindings({ error: { code: 'ENOTFOUND', summary: 'registry unreachable' } }, 'package-lock.json'), /registry unreachable/);
+  assert.throws(() => npmAuditFindings({}, 'package-lock.json'), /missing vulnerabilities/);
+
+  const findings = npmAuditFindings({
+    vulnerabilities: {
+      sharp: { name: 'sharp', severity: 'moderate', via: ['semver'], range: '*', fixAvailable: true },
+      semver: {
+        name: 'semver',
+        severity: 'moderate',
+        via: [{
+          name: 'semver',
+          title: 'node-semver ReDoS',
+          url: 'https://github.com/advisories/GHSA-rfgr-cjwv-66j6',
+          severity: 'moderate',
+        }],
+        range: '7.0.0 - 7.8.5',
+        fixAvailable: true,
+      },
+    },
+  }, 'package-lock.json');
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].name, 'semver');
+  assert.equal(findings[0].severity, 'moderate');
+  assert.match(findings[0].advisories[0], /GHSA-rfgr-cjwv-66j6/);
+  assert.equal(isBlockingNpmAuditFinding(findings[0]), true);
+
+  assert.equal(isBlockingNpmAuditFinding({ severity: 'critical', fixAvailable: false }), true);
+  assert.equal(isBlockingNpmAuditFinding({ severity: 'high', fixAvailable: false }), true);
+  assert.equal(isBlockingNpmAuditFinding({ severity: 'moderate', fixAvailable: false }), true);
+  assert.equal(isBlockingNpmAuditFinding({ severity: 'low', fixAvailable: true }), true);
+  assert.equal(isBlockingNpmAuditFinding({ severity: 'low', fixAvailable: false }), false);
+  assert.equal(isBlockingNpmAuditFinding({ severity: 'info', fixAvailable: true }), false);
 });
 test('the vite remedy check accepts only patched versions', () => {
   assert.equal(vitePatched('8.3.2'), false);
