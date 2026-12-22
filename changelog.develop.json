@@ -1,7 +1,33 @@
 {
-  "version": "2.7.1.0.0",
-  "build": 0,
+  "version": "2.7.1.0.1",
+  "build": 1,
   "resetCommit": "9626df8fdb29afc2d6f61fdda09dee9102d203f6",
-  "updatedAt": "2026-12-22T15:49:13.750Z",
-  "entries": []
+  "updatedAt": "2026-12-22T22:52:26.075Z",
+  "entries": [
+    {
+      "build": 1,
+      "date": "2026-12-22T22:52:26.075Z",
+      "commit": "c0384b5f9c692c4966c9b1bc421e9ed53781867d",
+      "message": "Feature - Link Silo profiles with an automatic key and send a user's history to their servers",
+      "author": "Lasikiewicz",
+      "details": [
+        "Linking a Silo profile to a user only needs the person and a click: Plekt creates a key for their Silo account with your own Full access key and stores it encrypted",
+        "Every library the person can see is selected on a first Silo link, and linking again keeps the choice made since",
+        "Unlinking a Silo profile or removing the user deletes the key Plekt created from Silo, never one you pasted, and names the key if Silo could not delete it",
+        "If your own Silo key can't create keys, Plekt says so and opens a box to paste one instead",
+        "The administrator can check which watches from a user's Plekt history are missing on each of that user's servers and add them, from the user's card under Settings, Users, Options",
+        "Sending history only adds watches: nothing is removed or re-dated on the servers, and it keeps running when the window is closed",
+        "A Full access key sets up the Silo webhook by itself; a pasted webhook URL is checked and always uses the connected server's address",
+        "Fix linking a Silo profile or adding your own Silo server for users who are not Plekt admins, so watched, unwatched and resume sync both ways with the keys Silo can create",
+        "Fix every previously watched title going into Manual Watch review at once after connecting Silo with a Full access key",
+        "Fix titles watched in Silo before you connected filling Manual Watch review, while titles marked watched afterwards still reach it, also when Plekt was not running at the time",
+        "Fix connecting Silo with an automatic Sync Tuning option (now, release day or episode timing) adding titles watched before you connected to your history; Import Watch History still brings them in",
+        "Fix unwatching a title in Silo not being followed after you confirmed that title in Manual Watch review",
+        "Fix the Link Silo card naming the wrong Silo account after you pick another person, and make its messages say what to do next",
+        "Fix Silo linking problems such as an unreachable server showing a general server error instead of their cause",
+        "The Silo setup guides, Link Silo card and Add from server help name the exact Silo screens and keys, with separate steps for admins and other users",
+        "The Silo, multi-user and Users guides cover automatic keys, changing libraries, unlinking, adding the webhook by hand, sending history and why titles watched before connecting are left out, with updated Silo images"
+      ]
+    }
+  ]
 }
