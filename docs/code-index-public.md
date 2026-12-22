@@ -49,7 +49,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `full-sync-review-view.js`: pushToApprove, pushWriteTotals, pushWritesHtml, reviewSummaryHtml
 - `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 50 more
 - `full-sync-wizard.js`: initFullSyncWizard
-- `help-content.js`: adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyAccountGuide, embyCredentialGuide and 14 more
+- `help-content.js`: SILO_MAPPING_NOTICE, adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyAccountGuide and 17 more
 - `history-day-view.js`: renderHistoryDayGroups
 - `history-page.js`: invalidateHistoryPageSnapshots, loadHistoryPage, resetHistoryPage, syncHistoryPageScope
 - `history-poster-overlay.js`: historyPosterOverlay
@@ -155,8 +155,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upcoming.js`: initUpcoming, loadUpcoming, openUpcomingToToday, refreshUpcomingHistory, renderUpcoming
 - `user-backups-panel.js`: bindUserBackupsPanel, renderUserBackupsSection
 - `user-role-settings.js`: USER_ROLE_ONLY_SECTIONS, USER_ROLE_SECTIONS, linkedConnectionCardNote, linkedServiceNoteText, linkedServicePanelOptions and 4 more
-- `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot
-- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, addButtonLabel and 17 more
+- `user-send-history.js`: bindSendHistory, openSendHistoryDialog, renderSendHistoryOption
+- `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot, siloStepsFor
+- `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, SILO_PASTE_CODES and 21 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
 - `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 65 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more

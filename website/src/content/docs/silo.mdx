@@ -1,35 +1,130 @@
 ---
 title: Silo
-description: Connect a Silo profile, choose monitored libraries and verify that the profile can receive existing Plex watches.
+description: Connect your Silo account, link the people in your household, set up the webhook Plekt writes through, and choose what happens to past watches.
 category: Connect services
 order: 4.35
 sourceVersion: "2.7.1"
 sourcePaths:
   - docs/onboarding.md
+  - docs/settings.md
+  - public/modules/help-content.js
   - public/modules/silo-writeback-settings.js
   - server/src/utils/siloWriteback.js
 screenshots: []
 ---
 
-Use this guide to send existing watched movies and episodes to Silo or to bring a Silo profile’s history into Plekt. Choose the profile that belongs to the same person as your Plex account.
+Connect Silo to keep watched, unwatched and resume state the same in Silo and Plekt. Each connection
+belongs to one Silo server and one profile, so choose the profile of the person whose history this is.
 
-## Connect your profile
+- **Your own account:** follow [Connect your own Silo account](#connect-your-own-silo-account).
+- **Someone else in your household:** connect your own account first, then
+  [link their profile](#link-someone-else). Don't use your own key for them.
+- **You don't manage the Plekt server:** see [Connect without being the Plekt administrator](#connect-without-being-the-plekt-administrator).
 
-1. Open **Media Servers** during [setup](/docs/onboarding/) or go to [Settings → Media Servers](/docs/settings/media-servers/). Choose **Set up Silo**.
-2. Enter the server address and API key. Verify the key, choose your profile and select the movie and TV libraries that contain the matching files.
-3. Choose **Receive only** to send watches into Silo or **Two-way** to share new activity in both directions. **Send only** means activity leaves Silo. It prevents Plekt from adding watched flags there.
-4. Check **Outbound Writeback**. An **Auto-configured** connection already has a return path to Silo. If Silo asks for manual configuration, follow the steps below.
-5. Select **Connect Silo**. Expand the saved connection to check the profile, libraries and writeback status.
+## Connect your own Silo account
 
-## Set up manual writeback
+These steps are for a Silo admin who also manages Plekt.
 
-In Silo, open **Settings → Webhook Sync** and create a **Jellyfin** connection for the selected profile. This is the webhook format Silo accepts. You do not need to run a Jellyfin server. Copy the URL into **Outbound Writeback Webhook URL** in Plekt. Enter the same **External User ID** mapped to the profile in Silo. Keep the URL and API key private.
+1. In Silo, open **Admin → Sign-in & Security → API Keys** and click **Create Key**.
+2. Enter a label such as **Plekt**, choose your own account in **User**, leave **Access** on
+   **Full access** and click **Create**.
+3. Copy the key straight away. Silo shows it only once.
+4. In Plekt, open [Settings → Media servers](/docs/settings/media-servers/), click
+   **+ Add Media Server** and choose **Silo**. During [setup](/docs/onboarding/), use the **Media Servers** step.
+5. Enter the **Server URL** and **API key**, then click **Test & Load Libraries**. Choose your
+   profile if Plekt asks.
+6. Tick the movie and TV libraries to sync. Plekt ignores the ones you leave unticked.
+7. Click **Connect Silo**.
 
-An inbound plugin is optional. A successful connection test alone does not prove that Silo can receive a watched flag.
+With a Full access key, Plekt also creates the webhook that carries watched, unwatched and resume
+changes to Silo. Expand the saved server to check its profile, libraries and **Outbound writeback**,
+which should say **Auto-configured**.
+
+**Sync role** decides the direction. **Two-way** shares changes both ways, **Receive only** sends
+changes to Silo and takes nothing from it, and **Send only** takes changes from Silo without writing
+to it.
+
+## Choose an API key
+
+| Key | What works |
+| --- | --- |
+| **Full access**, made by a Silo admin for the person's own account (recommended) | Plekt reads the profile and sets up the webhook by itself. On a Silo admin's account it also covers play tracking and lets Plekt create keys for other people. |
+| **Selected scopes** `catalog:read`, `watch:read`, `watch:write` | Plekt reads the profile. It cannot create the webhook, so nothing is marked watched in Silo until you [add one by hand](#set-up-the-webhook-by-hand). |
+
+A Silo admin can add `admin:monitor:read` to a limited key for play tracking and
+[Now Playing](/docs/now-playing/), or enter a separate monitoring key. Changes made in Silo reach
+Plekt within a few seconds with a limited key, and in about a minute with a Full access key.
+
+After replacing or revoking a key, use **Reconnect / Update keys** on the Silo server.
+
+## Link someone else
+
+The install administrator links other people under [Settings → Users](/docs/settings/users/). Pick
+the person's Silo profile and click **Link Silo**. Plekt creates their key, sets up the webhook and
+selects every library they can see.
+
+[Link a Silo profile](/docs/multi-user-setup/#link-a-silo-profile) has the steps, and explains how to
+change the libraries, paste a key instead and what happens to the key when you unlink.
+
+## Connect without being the Plekt administrator
+
+If your Plekt administrator runs the Silo server, ask them to link you instead. Your plays are then
+recorded as they happen. When you connect Silo yourself, finished plays wait in
+[Manual Watch review](/docs/manual-watch-review/) for you to confirm.
+
+1. Get a key in one of two ways:
+   - **Ask your Silo admin (easiest):** they create a **Full access** key with your account chosen in
+     **User**, and send it to you privately.
+   - **Make your own:** your Silo admin first turns on **Let users create API keys** under
+     **Admin → Sign-in & Security → Sign-in**. In Silo, open **Settings → API Keys**, click
+     **Create Key**, tick `catalog:read`, `watch:read` and `watch:write`, then click **Create** and
+     copy the key.
+2. In Plekt, open **Settings → Media servers → + Add Media Server → Silo**. Enter the **Server URL**
+   and **API key**, then click **Test & Load Libraries**.
+3. If Plekt asks for a webhook URL, [add the webhook](#set-up-the-webhook-by-hand). A Full access key
+   does not need this.
+4. Tick your libraries and click **Connect Silo**.
+
+A profile that is already linked to one Plekt user cannot be added by another.
+
+## Set up the webhook by hand
+
+You need this when the key is limited, or when the Silo account's main profile has a PIN, because Silo
+then refuses the automatic setup. For a PIN, you can instead remove it while you connect.
+
+1. In Silo, open **Settings → Webhook Sync**. Set **Provider** to **Jellyfin**, enter **Plekt** as the
+   **Connection name**, choose the profile and click **Create connection**. Jellyfin is only the
+   message format. You do not need a Jellyfin server.
+2. Copy the **Webhook URL** into **Silo webhook URL** in Plekt's Add dialog. For a server that is
+   already connected, open **Outbound writeback → Configure** on it, paste the URL and click
+   **Save Manual Webhook**.
+3. Leave **External User ID** as it is.
+4. Back in Silo, open the same webhook. Under **Profile mapping**, choose the profile next to the
+   **Plekt** user and click **Save mappings**. Until you do this, Silo ignores what Plekt sends.
+
+Keep the URL private. Plekt stores it encrypted, and always sends to the address of the connected
+server, even if Silo shows the webhook with another one.
+
+## Past watches
+
+Titles that were already watched in Silo before you connected are left out of your Plekt history and
+out of [Manual Watch review](/docs/manual-watch-review/), whichever
+[Sync Tuning](/docs/settings/sync/#sync-tuning) option you use. A title you mark watched in Silo
+after connecting follows that option, even if Plekt was not running at the time.
+
+To add past plays with their original dates:
+
+1. Open the Silo server under **Settings → Media servers** and click **Import Watch History**.
+2. Check the preview. Possible rewatches and uncertain matches are held until you choose
+   **Import held** or **Leave out**.
+3. Click the import button, which shows how many watches are ready.
+
+To send Plekt history the other way, to a linked user's servers, see
+[Send a user's history to their servers](/docs/multi-user-setup/#send-a-users-history-to-their-servers).
 
 ## Check a transfer
 
-If [moving from Plex](/docs/run-plex-with-emby-or-jellyfin/), select Plex as the import source. During setup, **Import & sync** also brings in the Silo profile’s existing plays and asks you to review uncertain matches. After setup, use **Preview and import history** only if you want those plays. Check that Silo is included as a recipient on **Import & sync**.
+If [moving from Plex](/docs/run-plex-with-emby-or-jellyfin/), select Plex as the import source. During setup, **Import & sync** also brings in the Silo profile’s existing plays and asks you to review uncertain matches. After setup, use [Import Watch History](#past-watches) only if you want those plays. Check that Silo is included as a recipient on **Import & sync**.
 
 Choose a movie watched on Plex and unwatched on Silo. After the transfer, open the same profile in Silo and check that movie. Check another unwatched movie stayed unwatched.
 
@@ -45,4 +140,4 @@ Choose a movie watched on Plex and unwatched on Silo. After the transfer, open t
 
 ## If a transfer is blocked
 
-If the profile is blocked, check the role, webhook mapping and selected libraries. If a library read fails, check access and retry after correcting it. For a missing title, check that both servers identify the same edition and episode. Use [Sync tools](/docs/sync-tools/) to review counts and matches before sending again.
+If the profile is blocked, check the role, the [webhook's profile mapping](#set-up-the-webhook-by-hand) and the selected libraries. A successful connection test alone does not prove that Silo can receive a watched flag. If a library read fails, check access and retry after correcting it. For a missing title, check that both servers identify the same edition and episode. Use [Sync tools](/docs/sync-tools/) to review counts and matches before sending again.

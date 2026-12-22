@@ -8,6 +8,7 @@ import { createPlexAdaptivePollerPool } from "./utils/plexAdaptivePoller.js";
 import { createSiloRealtimeListenerPool } from "./utils/siloRealtimeListener.js";
 import { mintSiloWsTicket } from "./utils/siloSyncClient.js";
 import { syncSiloPlaybackHistoryForConnection } from "./utils/siloPlaybackSync.js";
+import { pollSiloChanges } from "./utils/siloChangePoller.js";
 import { handleSiloUserStateEvent, reconcileSiloStateForConnection } from "./utils/siloStateReconciler.js";
 import { listActiveTenants, resolveAdminUserName } from "./utils/tenancy.js";
 import { DATA_DIR } from "./paths.js";
@@ -1114,6 +1115,10 @@ export function startSiloRealtimeListener() {
         if (lane === "monitoring") await syncSiloPlaybackHistoryForConnection(conn, config, loopStore, { logger: console.log });
         else if (lane === "profile") await reconcileSiloStateForConnection(conn, config, loopStore, profileAuthOpts(conn));
       },
+      // Playback history is already read every minute, so only the profile lane needs a stand-in.
+      onFeedDeniedPoll: async (conn, lane, state) => (lane === "profile"
+        ? pollSiloChanges(conn, await loadMediaConfig().catch(() => ({})), createLoopStore(), state, profileAuthOpts(conn))
+        : null),
       onCredentialInvalid: (conn, lane, detail) => markSiloConnectionReauthRequired(conn, lane, detail),
       logger: console.log,
     });

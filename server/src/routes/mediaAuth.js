@@ -39,8 +39,10 @@ import {
   clearSiloWriteback,
   getSiloWritebackPublicStatus,
   saveManualSiloWriteback,
-  validateSiloWebhookUrl,
+  defaultSiloExternalUserId,
+  pastedSiloWebhookUrl,
 } from "../utils/siloWriteback.js";
+import { announceSiloWebhookUser } from "../utils/siloWebhookAnnounce.js";
 import { clearEmptyAppLinksCache } from "./admin.js";
 import { clearSeerrMediaStatusCache } from "../utils/mediaAppLinks.js";
 
@@ -55,7 +57,7 @@ function siloProvisionFailure(result) {
     fallbackToManual,
     code: fallbackToManual ? "SILO_WEBHOOK_PROVISION_FORBIDDEN"
       : unavailable ? "SILO_WEBHOOK_SYNC_UNAVAILABLE" : "SILO_WEBHOOK_PROVISION_FAILED",
-    message: fallbackToManual ? "This Silo key cannot configure writeback. Set up a manual webhook in Silo Settings → Webhook Sync."
+    message: fallbackToManual ? "This Silo key can't create the webhook. Use a Full access key, or add a webhook from Silo Settings → Webhook Sync."
       : unavailable ? "Silo Webhook Sync is unavailable on this server." : "Could not configure Silo writeback. Check your Silo key and Webhook Sync settings.",
   };
 }
@@ -292,13 +294,18 @@ function disconnectGuidance(provider, revoked = false) {
     : `${label} account disconnected locally. Remove the Plekt (or Plembfin) device in the media server if it remains listed.`;
 }
 
+const SILO_WEBHOOK_NOT_FOUND = Object.freeze({
+  error: "Silo does not recognise this webhook URL. Copy it again from Silo Settings → Webhook Sync.",
+  code: "SILO_WEBHOOK_NOT_FOUND",
+});
+
 function siloErrorStatus(error) {
   const code = String(error?.code || "");
   if (code === "SILO_UNAUTHORIZED") return 401;
-  if (code === "SILO_FORBIDDEN" || code === "SILO_MONITORING_SCOPE_REQUIRED" || code === "SILO_PROFILE_MISSING") return 403;
+  if (code === "SILO_FORBIDDEN" || code === "SILO_MONITORING_SCOPE_REQUIRED" || code === "SILO_WATCH_SCOPE_REQUIRED" || code === "SILO_PROFILE_MISSING") return 403;
   if (code === "SILO_PROFILE_MISMATCH") return 409;
   if (code === "SILO_SERVER_MISMATCH") return Number(error?.status) === 409 ? 409 : 400;
-  if (code === "SILO_KEY_NOT_PROFILE_SCOPED" || code === "SILO_PROFILE_REQUIRED" || code === "SILO_URL_REQUIRED" || code === "SILO_API_KEY_REQUIRED") return 400;
+  if (code === "SILO_PROFILE_REQUIRED" || code === "SILO_URL_REQUIRED" || code === "SILO_API_KEY_REQUIRED") return 400;
   if ([400, 409].includes(Number(error?.status))) return Number(error.status);
   return 502;
 }
@@ -657,7 +664,7 @@ export async function handleSiloConnect(req, res) {
     verified = await verifySiloProfileKey(effectiveUrl, effectiveApiKey, {
       profileId: effectiveProfileId,
       expectedServerId: existing?.serverId || "",
-      requireProfileScoped: Boolean(householdLink),
+      requireWatchRead: Boolean(householdLink),
     });
   } catch (error) {
     if (error?.code === "SILO_PROFILE_REQUIRED") {
@@ -692,7 +699,9 @@ export async function handleSiloConnect(req, res) {
   const activeLink = householdLink || findLinkByRemote("silo", verified.serverId, verified.profileId);
   if (activeLink && (!existing || activeLink.username !== getActiveUserName() || activeLink.remoteAccountId !== verified.accountId)) {
     return sendJson(res, {
-      error: "This Silo profile already has a household link. Update its existing connection.",
+      error: activeLink.username === getActiveUserName()
+        ? "This Silo profile is already linked to you. Use its card under Settings → Media servers instead of adding it again."
+        : "This Silo profile is already linked to another Plekt user. Choose a different profile, or ask your Plekt admin to unlink it under Settings → Users.",
       code: "SILO_HOUSEHOLD_LINK_EXISTS",
     }, 409);
   }
@@ -729,7 +738,11 @@ export async function handleSiloConnect(req, res) {
   const effectiveServerName = requestedServerName || verified.serverName || existing?.serverName || "Silo";
   if (submittedWebhookUrl) {
     try {
-      validateSiloWebhookUrl(submittedWebhookUrl, verified.baseUrl);
+      const webhookUrl = pastedSiloWebhookUrl(submittedWebhookUrl, verified.baseUrl);
+      if (submittedExternalUserId) {
+        const announced = await announceSiloWebhookUser({ webhookUrl, externalUserId: submittedExternalUserId, profileName: verified.profileName || verified.username });
+        if (announced.invalidUrl) return sendJson(res, SILO_WEBHOOK_NOT_FOUND, 400);
+      }
     } catch (error) {
       const status = Number(error?.status);
       return sendJson(res, {
@@ -842,6 +855,12 @@ export async function handleSiloConnect(req, res) {
       { ...connection, connectionId: connection.id, baseUrl: verified.baseUrl },
       { webhookUrl: submittedWebhookUrl, externalUserId: submittedExternalUserId || undefined },
     );
+    if (!submittedExternalUserId) {
+      await announceSiloWebhookUser({
+        webhookUrl: pastedSiloWebhookUrl(submittedWebhookUrl, verified.baseUrl),
+        externalUserId: defaultSiloExternalUserId(connection.id), profileName: verified.profileName || verified.username,
+      });
+    }
   } else if (!existing && !skipAutoWriteback) {
     try {
       writebackProvision = await autoProvisionSiloWriteback({
@@ -950,7 +969,16 @@ export async function handleSiloWritebackConfig(req, res) {
   }
 
   if (action === "save_manual") {
+    let announced;
     try {
+      announced = await announceSiloWebhookUser({
+        webhookUrl: pastedSiloWebhookUrl(body.webhookUrl, conn.baseUrl),
+        externalUserId: String(body.externalUserId ?? "").trim() || defaultSiloExternalUserId(conn.id),
+        profileName: conn.remoteUsername,
+      });
+      if (announced.invalidUrl) {
+        return sendJson(res, { ok: false, writeback: getSiloWritebackPublicStatus(conn.id), ...SILO_WEBHOOK_NOT_FOUND }, 400, NO_STORE);
+      }
       saveManualSiloWriteback(
         { ...conn, connectionId: conn.id },
         {
@@ -972,7 +1000,7 @@ export async function handleSiloWritebackConfig(req, res) {
       ip: req.ip || req.socket?.remoteAddress,
       detail: { connectionId: conn.id, serverId: conn.serverId },
     });
-    return sendJson(res, { ok: true, writeback: getSiloWritebackPublicStatus(conn.id) }, 200, NO_STORE);
+    return sendJson(res, { ok: true, announced: announced.ok, writeback: getSiloWritebackPublicStatus(conn.id) }, 200, NO_STORE);
   }
 
   let result;

@@ -132,8 +132,8 @@ Trakt and Simkl. Continue Watching removal and recovery were verified on Silo
 | | |
 | --- | --- |
 | Direction | Watched/unwatched and resume are routed by each connection's sync role; outbound writes require configured Silo Watch Sync webhook |
-| Sign-in | Silo server URL and API key; profile-scoped key or account key with profile selection. A read-only `admin:monitor:read` key enables finalized-playback recovery |
-| Changes arrive by | Monitoring-key real-time WebSocket session lifecycle (`session.started`, `session.paused`, `session.resumed`, `session.stopped`) with finalized-playback recovery and scheduled REST catch-up; profile reads reconcile watched and resume state. Outbound timestamped webhook plus profile readback |
+| Sign-in | Silo server URL and API key: a Full access key for the account (sets up the webhook automatically), or a key limited to `catalog:read`, `watch:read` and `watch:write` plus a webhook added by hand. A read-only `admin:monitor:read` key enables finalized-playback recovery |
+| Changes arrive by | Monitoring-key real-time WebSocket session lifecycle (`session.started`, `session.paused`, `session.resumed`, `session.stopped`) with finalized-playback recovery and scheduled REST catch-up; profile reads reconcile watched and resume state. Watched and resume changes use the live feed with a limited key and a check about once a minute with a Full access key. Outbound timestamped webhook plus profile readback |
 
 | What syncs | Plekt capability | Verification |
 | --- | --- | --- |

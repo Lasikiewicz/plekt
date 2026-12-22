@@ -1149,6 +1149,10 @@ html.light-mode .settings-modal-head {
   padding: var(--space-3) var(--space-4);
 }
 
+.settings-modal--silo-setup > .settings-modal-status {
+  flex-shrink: 0;
+}
+
 .settings-modal--silo-setup .settings-modal-help {
   padding: var(--space-3);
 }
@@ -1274,6 +1278,33 @@ html.light-mode .settings-modal-head {
 
 .silo-guide-steps li {
   margin-bottom: 0.2rem;
+}
+
+.silo-guide-steps > li > p {
+  margin: 0.35rem 0 0;
+}
+
+.silo-guide-more {
+  margin-top: var(--space-2);
+}
+
+.silo-guide-more > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.silo-guide-more > p,
+.silo-guide-household > p {
+  margin: 0.35rem 0 0;
+}
+
+.silo-guide-more > ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.silo-guide-household {
+  margin-top: var(--space-3);
 }
 
 .silo-guide-note {
@@ -1931,3 +1962,7 @@ html.light-mode .settings-help-body code {
     transition: none;
   }
 }
+
+.silo-writeback-modal .settings-field-help { text-align: left !important; }
+.silo-writeback-modal .settings-modal-field-label .settings-field-help { margin-left: 0 !important; }
+.silo-writeback-modal .settings-modal-field-label { flex-direction: column !important; align-items: flex-start !important; gap: 2px !important; }

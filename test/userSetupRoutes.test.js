@@ -21,14 +21,70 @@ const { handleLogin } = await import("../server/src/utils/auth.js");
 const { handleUserManage, handleUserPassword } = await import("../server/src/routes/users.js");
 const { handleConfig } = await import("../server/src/routes/admin.js");
 const { handleLibraryMonitoring } = await import("../server/src/routes/libraryMonitoring.js");
-const { loadMediaConfig, publicMediaConfig } = await import("../server/src/utils/configStore.js");
+const { loadMediaConfig, publicMediaConfig, saveConnectionLibraryMonitoring } = await import("../server/src/utils/configStore.js");
 const { db } = await import("../server/src/db.js");
+const { getSiloWritebackConfig } = await import("../server/src/utils/siloSyncRepo.js");
 
-const SECRETS = ["EMBY-SECRET-KEY", "DAVE-OWN-KEY", "JF-SECRET-TOKEN", "TAUTULLI-SECRET", "ADMIN-PLEX-TOKEN", "CARA-PLEX-TOKEN", "CARA-SERVER-TOKEN", "SILO-MONITOR-TEST-KEY", "SILO-PROFILE-TEST-KEY"];
+const SECRETS = ["EMBY-SECRET-KEY", "DAVE-OWN-KEY", "JF-SECRET-TOKEN", "TAUTULLI-SECRET", "ADMIN-PLEX-TOKEN", "CARA-PLEX-TOKEN", "CARA-SERVER-TOKEN", "SILO-MONITOR-TEST-KEY", "SILO-PROFILE-TEST-KEY", "SILO-SCREEN-FULL"];
 const HOST = "localhost:5055";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+// Keys as Silo's admin screen makes them: they act for the whole account, so
+// history needs a named profile, and only the primary profile manages webhooks.
+// siloKeys is Silo's own key list. Only the administrator's main key may change it, and only when `allowed`.
+const siloKeys = { allowed: false, list: new Map(), next: 1, noWatch: false, failDelete: false, loseReply: false };
+function siloAdminKeysReply(url, headers, options) {
+  if (!url.pathname.startsWith("/api/v2/admin/api-keys")) return null;
+  if (!siloKeys.allowed || headers.get("authorization") !== "Bearer SILO-ADMIN-PROFILE-TEST-KEY") return json({ title: "Forbidden" }, 403);
+  const id = url.pathname.split("/")[5] || "";
+  if (options.method === "POST") {
+    const body = JSON.parse(options.body);
+    const entry = { id: String(siloKeys.next), user_id: body.user_id, label: body.label, scopes: [] };
+    siloKeys.next += 1;
+    siloKeys.list.set(entry.id, entry);
+    if (siloKeys.loseReply) return json({ title: "Bad gateway" }, 502);
+    return json({ ...entry, key: `${siloKeys.noWatch ? "SILO-SCREEN-NO-WATCH" : "SILO-SCREEN-FULL"}-${entry.id}` }, 201);
+  }
+  if (!id) return json({ items: [...siloKeys.list.values()], page: { has_more: false } });
+  const entry = siloKeys.list.get(id);
+  if (!entry) return json({ title: "Not found" }, 404);
+  if (options.method !== "DELETE") return new Response(JSON.stringify(entry), { status: 200, headers: { etag: `"${id}"` } });
+  if (siloKeys.failDelete) return json({ title: "Server error" }, 500);
+  if (headers.get("if-match") !== `"${id}"`) return json({ title: "Precondition required" }, 428);
+  siloKeys.list.delete(id);
+  return new Response(null, { status: 204 });
+}
+const siloWebhook = { connections: [], mappings: [], created: 0 };
+function siloKeyReply(url, headers, options) {
+  const key = String(headers.get("authorization") || "").replace("Bearer ", "");
+  if (!key.startsWith("SILO-SCREEN-")) return null;
+  const profile = headers.get("x-profile-id") || "";
+  if (!url.pathname.startsWith("/api/v2/webhook-sync/") && key.startsWith("SILO-SCREEN-FULL-") && !siloKeys.list.has(key.split("-").pop())) return json({ title: "Unauthorized" }, 401);
+  if (key === "SILO-SCREEN-MISTYPED") return json({ title: "Unauthorized" }, 401);
+  if (url.pathname === "/api/v2/account/me") return json(key === "SILO-SCREEN-OTHER-ACCOUNT" ? { id: "neighbour" } : { id: "family", username: "Family" });
+  if (url.pathname === "/api/v2/profiles") {
+    return json({ items: key === "SILO-SCREEN-OTHER-ACCOUNT" ? [{ id: "next-door", name: "Next", is_primary: true }]
+      : [{ id: "parent", name: "Parent", is_primary: true }, { id: "tv-only", name: "TV", is_primary: false }] });
+  }
+  if (url.pathname === "/api/v2/progress") {
+    if (key.startsWith("SILO-SCREEN-NO-WATCH")) return json({ title: "Forbidden" }, 403);
+    return profile ? json({ items: [] }) : json({ title: "Validation failed" }, 422);
+  }
+  if (!url.pathname.startsWith("/api/v2/webhook-sync/")) return null;
+  if (url.pathname.endsWith("/capabilities")) return json({ enabled: true, available: true });
+  if (!key.startsWith("SILO-SCREEN-FULL") || profile !== "parent") return json({ title: "Forbidden" }, 403);
+  if (url.pathname.endsWith("/profile-mappings")) {
+    if (options.method === "PUT") siloWebhook.mappings = JSON.parse(options.body).mappings;
+    return json({ mappings: siloWebhook.mappings });
+  }
+  if (options.method === "POST") {
+    siloWebhook.created += 1;
+    return json({ connection: { id: "wh-1" }, webhook_url: "/api/v2/webhook-sync/webhooks/whs_fixture" }, 201);
+  }
+  return json({ items: [] });
 }
 
 const realFetch = globalThis.fetch;
@@ -38,6 +94,8 @@ globalThis.fetch = async (input, options = {}) => {
   if (url.hostname === "silo.example.test") {
     const headers = new Headers(options.headers);
     const monitoring = headers.get("authorization") === "Bearer SILO-MONITOR-TEST-KEY";
+    const special = siloAdminKeysReply(url, headers, options) || siloKeyReply(url, headers, options);
+    if (special) return special;
     if (url.pathname === "/api/v2/system/identity") return json({ server_id: "home-silo", server_name: "Home Silo" });
     if (url.pathname === "/api/v2/system/info") return json({ api_major: 2 });
     if (url.pathname === "/api/v2/admin/users") return monitoring ? json({ items: [{ id: "family", username: "Family" }] }) : json({}, 403);
@@ -166,6 +224,8 @@ const ROUTES = [
   ["POST", "users/dave/links", { action: "add", provider: "emby", serverId: "emby-server-1", remoteUserId: "emby-ben" }],
   ["POST", "users/dave/plex/link", {}],
   ["GET", "users/dave/plex/link/00000000-0000-0000-0000-000000000000", null],
+  ["GET", "users/dave/send-history", null],
+  ["POST", "users/dave/send-history", { action: "start", servers: [{ connectionId: "x", revision: "y" }] }],
 ];
 
 test("only the install administrator reaches the routes; users, promoted admins and cross-site calls get 403", async () => {
@@ -849,9 +909,164 @@ test("Silo household directory and links isolate a restricted profile and keep c
   assert.ok(setupStatus.body.admin.mediaServers.some((entry) => entry.provider === "silo" && entry.address === "silo.example.test"));
   const daveStatus = setupStatus.body.users.find((entry) => entry.username === "dave");
   assert.ok(daveStatus?.mediaServers.some((entry) => entry.provider === "silo" && entry.address === "silo.example.test"));
+  assert.deepEqual(daveStatus.connections.filter((entry) => entry.provider === "silo").map((entry) => entry.linkedViaAdmin), [true], "a linked Silo profile is not listed as the user's own server");
 
   const removed = await call("users/dave/links", { method: "POST", body: { action: "remove", ...selection } });
   assert.equal(removed.statusCode, 200, JSON.stringify(removed.body));
   assert.equal(findLinkByRemote("silo", "home-silo", "tv-only"), null);
   assert.equal(runWithUserContext(context, () => getMediaConnection("silo")), null);
+});
+
+const siloAdminScreenLink = (profileApiKey, action = "add") => call("users/dave/links", { method: "POST", body: {
+  action, provider: "silo", serverId: "home-silo", remoteUserId: "tv-only", remoteAccountId: "family", remoteUsername: "TV", profileApiKey,
+} });
+
+test("Silo keys made on the admin screen link, and a Full access key sets up writeback through the primary profile", async () => {
+  const context = { name: "dave", role: "user", dataDir: tenantDataDir("dave", dataDir) };
+  const scoped = await siloAdminScreenLink("SILO-SCREEN-SCOPED");
+  assert.equal(scoped.statusCode, 200, JSON.stringify(scoped.body));
+  assert.deepEqual(scoped.body.writeback, { configured: false, reason: "manual" });
+  assert.equal(siloWebhook.created, 0);
+
+  const full = await siloAdminScreenLink("SILO-SCREEN-FULL");
+  assert.equal(full.statusCode, 200, JSON.stringify(full.body));
+  assert.deepEqual(full.body.writeback, { configured: true });
+  assert.equal(siloWebhook.created, 1);
+  assert.deepEqual(siloWebhook.mappings.map((entry) => entry.silo_profile_id), ["tv-only"]);
+  const saved = runWithUserContext(context, () => getSiloWritebackConfig(full.body.connectionId, { includeSecret: true }));
+  assert.equal(saved.webhookUrl, "https://silo.example.test/api/v2/webhook-sync/webhooks/whs_fixture");
+  assert.ok(!JSON.stringify(full.body).includes("whs_fixture"));
+
+  const removed = await siloAdminScreenLink("", "remove");
+  assert.equal(removed.statusCode, 200, JSON.stringify(removed.body));
+  assert.equal(runWithUserContext(context, () => getSiloWritebackConfig(full.body.connectionId, { includeSecret: true })), null);
+});
+
+test("each rejected Silo key says what to fix and saves nothing", async () => {
+  for (const [key, status, code, text] of [
+    ["SILO-SCREEN-MISTYPED", 400, "SILO_UNAUTHORIZED", /did not accept this key/],
+    ["SILO-SCREEN-NO-WATCH", 400, "SILO_WATCH_SCOPE_REQUIRED", /Full access, or with catalog:read, watch:read and watch:write/],
+    ["SILO-SCREEN-OTHER-ACCOUNT", 409, "SILO_PROFILE_MISMATCH", /not TV\..*User field/],
+  ]) {
+    const reply = await siloAdminScreenLink(key);
+    assert.equal(reply.statusCode, status, key + JSON.stringify(reply.body));
+    assert.equal(reply.body.code, code);
+    assert.match(reply.body.error, text);
+    assert.ok(!JSON.stringify(reply.body).includes(key));
+    assert.equal(findLinkByRemote("silo", "home-silo", "tv-only"), null);
+  }
+});
+
+const manageUser = async (body) => {
+  const res = makeRes();
+  await handleUserManage(makeReq({ method: "POST", body, cookies: installCookies }), res);
+  return res;
+};
+const daveContext = () => ({ name: "dave", role: "user", dataDir: tenantDataDir("dave", dataDir) });
+const daveCredential = () => runWithUserContext(daveContext(), () => getMediaConnection("silo", { includeCredential: true })?.credential || "");
+const daveLibraries = async (connectionId) => (await runWithUserContext(daveContext(), () => loadMediaConfig())).connections[connectionId]?.libraryMonitoring;
+
+test("without a pasted key, an administrator key that can't create keys asks for pasting and saves nothing", async () => {
+  const refused = await siloAdminScreenLink("");
+  assert.equal(refused.statusCode, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, "SILO_KEY_CREATE_REFUSED");
+  assert.match(refused.body.error, /Paste a key/);
+  assert.equal(findLinkByRemote("silo", "home-silo", "tv-only"), null);
+  const added = await call("users/add-from-server", { method: "POST", body: { users: [{ username: "silokid", links: [{ provider: "silo", serverId: "home-silo", remoteUserId: "tv-only", remoteAccountId: "family" }] }] } });
+  assert.equal(added.body.code, "SILO_KEY_CREATE_REFUSED");
+  assert.equal(findUser("silokid", dataDir), null);
+});
+
+test("Plekt creates the Silo key, selects every library, rotates on relink and deletes the key on unlink", async () => {
+  siloKeys.allowed = true;
+  const linked = await siloAdminScreenLink("");
+  assert.equal(linked.statusCode, 200, JSON.stringify(linked.body));
+  assert.deepEqual([linked.body.keyCreated, linked.body.librariesSelected, linked.body.writeback.configured], [true, 1, true]);
+  assertNoSecrets(linked, { allowServerHosts: true });
+  const [first] = siloKeys.list.values();
+  assert.equal(first.user_id, "family");
+  assert.match(first.label, /^Plekt for dave \([0-9a-f]{6}\)$/);
+  assert.ok(!JSON.stringify(linked.body).includes(first.label), "the reply doesn't describe the key");
+  assert.equal(daveCredential(), `SILO-SCREEN-FULL-${first.id}`);
+  assert.deepEqual((await daveLibraries(linked.body.connectionId)).selectedIds, ["5"]);
+
+  // The user unticks everything; relinking keeps that and swaps the key.
+  await runWithUserContext(daveContext(), async () => saveConnectionLibraryMonitoring(linked.body.connectionId, { serverId: "home-silo", selectedIds: [], selectedLibraries: [] }, { provider: "silo" }));
+  const relinked = await siloAdminScreenLink("");
+  assert.equal(relinked.body.librariesSelected, null);
+  assert.deepEqual((await daveLibraries(relinked.body.connectionId)).selectedIds, []);
+  assert.deepEqual([...siloKeys.list.keys()], [String(Number(first.id) + 1)], "the replaced key is deleted");
+
+  const removed = await siloAdminScreenLink("", "remove");
+  assert.equal(removed.body.keyDeleted, true);
+  assert.equal(siloKeys.list.size, 0);
+  assert.equal(daveCredential(), "");
+});
+
+test("a pasted key is never deleted, and pasting over a created key deletes only the created one", async () => {
+  await siloAdminScreenLink("");
+  assert.equal(siloKeys.list.size, 1);
+  siloKeys.list.set("900", { id: "900", user_id: "family", label: "Plekt" });
+  const pasted = await siloAdminScreenLink("SILO-SCREEN-FULL-900");
+  assert.equal(pasted.body.keyCreated, false);
+  assert.deepEqual([...siloKeys.list.keys()], ["900"]);
+  const removed = await siloAdminScreenLink("", "remove");
+  assert.equal(removed.body.keyDeleted, undefined);
+  assert.deepEqual([...siloKeys.list.keys()], ["900"]);
+  siloKeys.list.clear();
+});
+
+test("a link that fails after the key was made, or whose creation reply was lost, leaves no key behind", async () => {
+  siloKeys.noWatch = true;
+  const failed = await siloAdminScreenLink("");
+  siloKeys.noWatch = false;
+  assert.equal(failed.body.code, "SILO_WATCH_SCOPE_REQUIRED");
+  assert.equal(siloKeys.list.size, 0);
+
+  siloKeys.loseReply = true;
+  const lost = await siloAdminScreenLink("");
+  siloKeys.loseReply = false;
+  assert.equal(lost.body.code, "SILO_KEY_CREATE_FAILED");
+  assert.equal(siloKeys.list.size, 0);
+
+  // One person fails, so the key already made for the other is removed as well.
+  const link = { provider: "silo", serverId: "home-silo", remoteUserId: "tv-only", remoteAccountId: "family" };
+  const both = await call("users/add-from-server", { method: "POST", body: { users: [
+    { username: "silokid", links: [link] }, { username: "siloother", links: [{ provider: "emby", serverId: "wrong-server", remoteUserId: "x" }] },
+  ] } });
+  assert.equal(both.body.code, "SERVER_MISMATCH");
+  assert.equal(siloKeys.next > 1 && siloKeys.list.size, 0);
+  assert.equal(findUser("silokid", dataDir), null);
+});
+
+test("when Silo can't delete the key the unlink still happens and names the key", async () => {
+  await siloAdminScreenLink("");
+  const [entry] = siloKeys.list.values();
+  siloKeys.failDelete = true;
+  const removed = await siloAdminScreenLink("", "remove");
+  siloKeys.failDelete = false;
+  assert.equal(removed.statusCode, 200);
+  assert.deepEqual([removed.body.removed, removed.body.keyDeleted], [true, false]);
+  assert.ok(removed.body.keyWarning.includes(entry.label));
+  assert.equal(findLinkByRemote("silo", "home-silo", "tv-only"), null);
+
+  // A key that was changed in Silo since is not the one Plekt made any more.
+  siloKeys.list.clear();
+  await siloAdminScreenLink("");
+  [...siloKeys.list.values()][0].label = "renamed by the admin";
+  assert.equal((await siloAdminScreenLink("", "remove")).body.keyDeleted, false);
+  assert.equal(siloKeys.list.size, 1);
+  siloKeys.list.clear();
+});
+
+test("adding someone from the server creates their key, and removing that user deletes it", async () => {
+  const added = await call("users/add-from-server", { method: "POST", body: { users: [{ username: "silokid", links: [{ provider: "silo", serverId: "home-silo", remoteUserId: "tv-only", remoteAccountId: "family", profileApiKey: "" }] }] } });
+  assert.equal(added.statusCode, 201, JSON.stringify(added.body));
+  assertNoSecrets(added, { allowServerHosts: true });
+  assert.deepEqual([added.body.users[0].links[0].keyCreated, added.body.users[0].links[0].librariesSelected], [true, 1]);
+  assert.equal(siloKeys.list.size, 1);
+  const removed = await manageUser({ action: "remove", name: "silokid", deleteData: true });
+  assert.equal(removed.body.warning, undefined, JSON.stringify(removed.body));
+  assert.equal(siloKeys.list.size, 0);
+  siloKeys.allowed = false;
 });

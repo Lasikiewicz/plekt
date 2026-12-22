@@ -8,9 +8,10 @@
 // Link Plex flow uses /api/users/:name/plex/link. settings-users.js renders an
 // empty [data-user-setup-card] slot in each card and calls refreshUserSetupCards().
 
+import { siloAdminKeySteps } from "./help-content.js?v=2.7.1.0.0";
 import { escapeAttribute, escapeHtml, platformIconMarkup, serviceIconMarkup } from "./utils.js?v=2.7.1.0.0";
 import { isInstallAdminView } from "./user-setup-panel.js?v=2.7.1.0.0";
-import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage } from "./user-setup-logic.js?v=2.7.1.0.0";
+import { PROVIDER_LABELS, captureSlotInputs, describeImport, linkServerLabel, SERVER_ICON_ORDER, serverIcons, linkablePeople, personKey, plexRowState, restoreSlotInputs, setupErrorMessage, SILO_PASTE_CODES, siloLinkResult } from "./user-setup-logic.js?v=2.7.1.0.0";
 
 const IMPORT_POLL_MS = 4000;
 const PLEX_POLL_MS = 2500;
@@ -65,7 +66,7 @@ function linkRow(name, provider, link, personal = "none") {
 
 // A connected Emby/Jellyfin server the user has no link for: "Not linked" with
 // Link <server>, or the open picker of that server's linkable people.
-function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
+function unlinkedRow(name, provider, personal = "none", serverInfo = null, emptyLabel = "Not linked") {
   const label = PROVIDER_LABELS[provider];
   const picker = _pickers.get(name);
   const serverId = String(serverInfo?.serverId || "");
@@ -76,7 +77,7 @@ function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
     : otherServer ? `<span class="message" data-tone="muted" role="status">${escapeHtml(name)} also has their own ${label} connection to another server; both stay active side-by-side.</span>` : "";
   const pickerMatches = picker?.provider === provider && (!serverId || !picker.serverId || picker.serverId === serverId);
   if (!pickerMatches) {
-    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup(provider)}${label}</span><span class="link-remote is-empty">Not linked</span><button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-link="${provider}">Link ${label}</button></div>`;
+    return `<div class="link-row"><span class="link-provider">${serviceIconMarkup(provider)}${label}</span><span class="link-remote is-empty">${emptyLabel}</span><button class="button-ghost button-small sync-action-btn" type="button"${serverIdAttr} data-setup-link="${provider}">Link ${label}</button></div>`;
   }
   let body;
   if (picker.status === "loading") body = `<span class="message" role="status">Looking for people on your ${label} server...</span>`;
@@ -88,21 +89,21 @@ function unlinkedRow(name, provider, personal = "none", serverInfo = null) {
       const account = person.accountName ? ` (${person.accountName})` : "";
       return `<option value="${escapeAttribute(value)}"${value === picker.selected ? " selected" : ""}>${escapeHtml(person.remoteUsername || person.remoteUserId)}${escapeHtml(account)}${person.disabled ? " (disabled on the server)" : ""}</option>`;
     }).join("");
-    const siloKey = provider === "silo" ? `<label class="link-profile-key">Profile API key<input class="field" type="password" data-setup-silo-profile-key autocomplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Silo profile API key for ${escapeAttribute(name)}" /></label>` : "";
+    const siloKey = provider === "silo" ? `<details class="silo-paste-key" data-setup-silo-paste${picker.pasteOpen ? " open" : ""}><summary>Paste a key instead</summary>${siloStepsFor(picker)}<label class="link-profile-key">Their Silo API key<input class="field" type="password" data-setup-silo-profile-key autocomplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Silo API key for ${escapeAttribute(name)}" /></label></details>` : "";
     body = `
-          <span class="message">Choose their ${label} account. Linking imports their past ${label} history once (after a backup) and sends their new ${label} plays to ${escapeHtml(name)}.</span>
+          <span class="message">${provider === "silo" ? `Choose their Silo profile. Plekt creates a key for their Silo account and selects every library they can see. Their new Silo plays then go to ${escapeHtml(name)}.` : `Choose their ${label} account. Linking imports their past ${label} history once (after a backup) and sends their new ${label} plays to ${escapeHtml(name)}.`}</span>
           ${warning}
           <div class="link-picker-controls">
             <select class="field" data-setup-link-person aria-label="${label} account for ${escapeAttribute(name)}" ${picker.status === "saving" ? "disabled" : ""}>${options}</select>
-            ${siloKey}
             <button class="button-primary is-ready button-small sync-action-btn" type="button" data-setup-link-confirm ${picker.status === "saving" ? "disabled" : ""}>${picker.status === "saving" ? "Linking..." : `Link ${label}`}</button>
           </div>
-          ${picker.status === "error" ? `<span class="message" data-tone="error" role="alert">${escapeHtml(picker.message)}</span>` : ""}`;
+          ${picker.status === "error" ? `<span class="message" data-tone="error" role="alert">${escapeHtml(picker.message)}</span>` : ""}
+          ${siloKey}`;
   }
   return `
       <div class="link-row">
         <span class="link-provider">${serviceIconMarkup(provider)}${label}</span>
-        <span class="link-remote is-empty">Not linked</span>
+        <span class="link-remote is-empty">${emptyLabel}</span>
         <button class="button-ghost button-small sync-action-btn" type="button" data-setup-link-cancel>Cancel</button>
         <div class="link-pending link-picker">${body}
         </div>
@@ -275,7 +276,7 @@ function renderSlot(slot, status) {
   ].filter(([, html]) => html);
   const siloLinks = links.filter((link) => link.provider === "silo");
   const siloRows = siloLinks.map((link) => ["silo", linkRow(name, "silo", link), link]);
-  if (_servers.silo) siloRows.push(["silo", unlinkedRow(name, "silo"), null]);
+  if (_servers.silo) siloRows.push(["silo", unlinkedRow(name, "silo", "none", null, siloLinks.length ? "Add another profile" : undefined), null]);
   rows.push(...siloRows);
   // A notice about one link goes under that row; anything else (or a row that
   // is no longer shown) goes at the end of the Links box.
@@ -292,7 +293,7 @@ function renderSlot(slot, status) {
       ${rows.map(([provider, html, targetLink]) => {
             if (!targetLink) {
               const row = withServerLine(html, linkServerLabel(provider, byProvider(provider), _serverAddresses));
-              return rowMessage?.provider === provider ? withRowNote(row, rowMessage) : row;
+              return rowMessage?.provider === provider && !rowMessagePlaced ? withRowNote(row, rowMessage) : row;
             }
             const row = withServerLine(html, linkServerLabel(provider, targetLink, _serverAddresses, _adminServerList));
             const matchesMsg = rowMessage?.provider === provider
@@ -440,7 +441,8 @@ async function unlink(name, provider, button, serverId = "") {
   if (!response.ok) return setMessage(name, setupErrorMessage(body, "Could not unlink."), "error", provider, link.serverId);
   updateLinks(name, body.links);
   const plexNote = provider === "plex" ? " Their Plex sign-in is disabled so another user can link that account." : "";
-  setMessage(name, `${PROVIDER_LABELS[provider]} unlinked.${plexNote} ${name}'s watch history is kept.`, "success", provider);
+  const keyNote = body.keyWarning ? ` ${body.keyWarning}` : body.keyDeleted ? " The key Plekt created in Silo is deleted." : "";
+  setMessage(name, `${PROVIDER_LABELS[provider]} unlinked.${plexNote}${keyNote} ${name}'s watch history is kept.`, body.keyWarning ? "warning" : "success", provider);
   if (link.serverId && _messages.has(name)) _messages.get(name).serverId = link.serverId;
   refreshUserSetupCards();
 }
@@ -471,11 +473,8 @@ async function confirmLink(name) {
   const picker = _pickers.get(name);
   const person = picker?.people?.find((entry) => (picker.provider === "silo" ? personKey(entry) : entry.remoteUserId) === picker.selected);
   if (!person || picker.status === "saving") return;
-  const profileApiKey = picker.provider === "silo" ? String(slotFor(name)?.querySelector("[data-setup-silo-profile-key]")?.value || "") : "";
-  if (picker.provider === "silo" && !profileApiKey.trim()) {
-    _pickers.set(name, { ...picker, status: "error", message: "Enter the selected Silo profile's API key." });
-    return setMessage(name, "");
-  }
+  // Without a pasted key, Plekt creates one in Silo.
+  const profileApiKey = picker.provider === "silo" ? String(slotFor(name)?.querySelector("details[open] [data-setup-silo-profile-key]")?.value || "").trim() : "";
   const label = PROVIDER_LABELS[picker.provider];
   _pickers.set(name, { ...picker, status: "saving" });
   setMessage(name, "");
@@ -487,11 +486,16 @@ async function confirmLink(name) {
   if (keyInput) keyInput.value = "";
   const redact = (message) => profileApiKey ? String(message || "").split(profileApiKey).join("[redacted]") : String(message || "");
   if (!response.ok) {
-    _pickers.set(name, { ...picker, status: "error", message: redact(setupErrorMessage(body, `Could not link ${label}.`)) });
+    _pickers.set(name, { ...picker, pasteOpen: picker.pasteOpen || SILO_PASTE_CODES.has(body?.code), status: "error", message: redact(setupErrorMessage(body, `Could not link ${label}.`)) });
     return setMessage(name, "");
   }
   _pickers.delete(name);
   linked(name, picker.provider, body, person.serverId);
+}
+
+// The steps name the Silo account the key must belong to, so they follow the picked person.
+export function siloStepsFor(picker) {
+  return siloAdminKeySteps(picker.people.find((person) => personKey(person) === picker.selected)?.accountName);
 }
 
 function linked(name, provider, body, serverId = "") {
@@ -499,7 +503,8 @@ function linked(name, provider, body, serverId = "") {
   updateLinks(name, body.links);
   const replaced = body.replacedPersonal ? ` Their own ${label} connection was disconnected.` : "";
   const imported = body.historyImport?.queued ? ` Their past ${label} history is being imported.` : "";
-  setMessage(name, `${label} linked.${replaced}${imported} New ${label} plays go to ${name}.`, "success", provider);
+  const silo = provider === "silo" ? siloLinkResult(name, body) : null;
+  setMessage(name, silo?.text || `${label} linked.${replaced}${imported} New ${label} plays go to ${name}.`, silo?.tone || "success", provider);
   if (serverId && _messages.has(name)) _messages.get(name).serverId = serverId;
   // "...is being imported" is cleared once the import finishes; the import line then has the result.
   if (body.historyImport?.queued && _messages.has(name)) _messages.get(name).untilImportDone = true;
@@ -639,6 +644,12 @@ export function bindUserSetupCards(list, { authHeaders } = {}) {
   if (typeof authHeaders === "function") _authHeaders = authHeaders;
   document.addEventListener("click", cancelUseConfirm, true);
   list.addEventListener("toggle", (event) => {
+    const paste = event.target instanceof Element && event.target.matches("[data-setup-silo-paste]") ? event.target : null;
+    if (paste) {
+      const pasteName = paste.closest("[data-user-setup-card]")?.getAttribute("data-user-setup-card") || "";
+      if (_pickers.has(pasteName)) _pickers.get(pasteName).pasteOpen = paste.open;
+      return;
+    }
     const details = event.target instanceof Element && event.target.matches("details.user-card-details") ? event.target : null;
     if (!details || details.open) return;
     const slot = details.querySelector("[data-user-setup-card]");
@@ -694,7 +705,10 @@ export function bindUserSetupCards(list, { authHeaders } = {}) {
         const keyInput = select.closest("[data-user-setup-card]")?.querySelector("[data-setup-silo-profile-key]");
         if (keyInput) keyInput.value = "";
       }
-      _pickers.set(name, { ...picker, selected: select.value });
+      const next = { ...picker, selected: select.value };
+      _pickers.set(name, next);
+      const steps = select.closest("[data-user-setup-card]")?.querySelector(".silo-key-steps");
+      if (steps) steps.outerHTML = siloStepsFor(next);
     }
   });
   list.addEventListener("submit", (event) => {

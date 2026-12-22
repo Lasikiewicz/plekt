@@ -1030,6 +1030,14 @@ html.light-mode .remote-restore-group {
   cursor: pointer;
 }
 
+.silo-key-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
 .setup-profile-key,
 .link-profile-key {
   display: flex;
@@ -1044,6 +1052,22 @@ html.light-mode .remote-restore-group {
 .link-profile-key .field {
   width: 100%;
   min-width: 0;
+}
+
+.silo-paste-key {
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.silo-paste-key > summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.silo-paste-key .silo-key-steps {
+  margin-bottom: var(--space-2);
 }
 
 .setup-account-label {
@@ -1283,6 +1307,11 @@ html.light-mode .setup-error p {
   flex: 1 1 12rem;
   min-width: 0;
   max-width: 100%;
+}
+
+/* The key field sits in a column, where the row's flex-basis would become its height. */
+.link-picker-controls .link-profile-key .field {
+  flex: none;
 }
 
 .copy-field {

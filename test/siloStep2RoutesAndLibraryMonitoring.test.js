@@ -1265,11 +1265,34 @@ test("POST /api/test-connection returns Silo libraries and POST /api/media-auth/
     body: {
       url: "http://192.168.80.10:8090",
       apiKey: "silo-key-sam-secret",
-      webhookUrl: "http://192.168.80.99:8090/api/v2/webhook-sync/webhooks/abc",
+      webhookUrl: "http://192.168.80.10:8090/not-a-webhook/abc",
     },
   });
   assert.equal(badWebhookConnect.statusCode, 400);
   assert.equal(badWebhookConnect.body.code, "SILO_INVALID_WEBHOOK_URL");
+
+  // Silo's Copy button uses the browser's address. Plekt only ever posts to the connected server.
+  const webhookPosts = [];
+  const beforeWebhooks = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = new URL(String(url));
+    if (!target.pathname.startsWith("/api/v2/webhook-sync/webhooks/")) return beforeWebhooks(url, init);
+    webhookPosts.push({ url: target.href, body: JSON.parse(init.body) });
+    return new Response("{}", { status: target.pathname.endsWith("/unknown") ? 404 : 200, headers: { "Content-Type": "application/json" } });
+  };
+  const connectionsBefore = listMediaConnections().length;
+  const unknownWebhook = await callDispatch({
+    method: "POST",
+    path: "media-auth/silo/connect",
+    cookie,
+    body: {
+      url: "http://192.168.80.10:8090", apiKey: "silo-key-sam-secret", externalUserId: "plekt:custom-sam",
+      webhookUrl: "https://silo.public.example/api/v2/webhook-sync/webhooks/unknown",
+    },
+  });
+  assert.equal(unknownWebhook.statusCode, 400);
+  assert.equal(unknownWebhook.body.code, "SILO_WEBHOOK_NOT_FOUND");
+  assert.equal(listMediaConnections().length, connectionsBefore);
 
   // Valid manual webhookUrl + externalUserId persists on connect in one step
   const webhookConnect = await callDispatch({
@@ -1288,4 +1311,20 @@ test("POST /api/test-connection returns Silo libraries and POST /api/media-auth/
   assert.equal(webhookConnect.body.writeback.configured, true);
   assert.equal(webhookConnect.body.writeback.mode, "manual");
   assert.equal(webhookConnect.body.writeback.externalUserId, "plekt:custom-sam");
+  assert.deepEqual(webhookPosts.map((post) => post.url), [
+    "http://192.168.80.10:8090/api/v2/webhook-sync/webhooks/unknown",
+    "http://192.168.80.10:8090/api/v2/webhook-sync/webhooks/manual-secret-123",
+  ]);
+
+  const saveManual = (webhookUrl) => callDispatch({
+    method: "POST", path: "media-auth/silo/writeback", cookie,
+    body: { connectionId: webhookConnect.body.connectionId, action: "save_manual", webhookUrl },
+  });
+  const refused = await saveManual("/api/v2/webhook-sync/webhooks/unknown");
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.body.code, "SILO_WEBHOOK_NOT_FOUND");
+  const pathOnly = await saveManual("/api/v2/webhook-sync/webhooks/path-only");
+  assert.equal(pathOnly.statusCode, 200);
+  assert.equal(pathOnly.body.announced, true);
+  assert.equal(webhookPosts.at(-1).url, "http://192.168.80.10:8090/api/v2/webhook-sync/webhooks/path-only");
 });

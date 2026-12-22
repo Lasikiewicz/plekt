@@ -31,8 +31,9 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | --- | --- |
 | `admin.js` | Settings/admin API handlers: config, appearance, Seerr/app links, connection tests, and Plex notification probe. |
 | `users.js` | Multi-user account management and switching routes (`/api/users`, `/api/users/password`, `/api/users/manage`): admin user listing, add user, self/admin password change, in-app user switch (`open`), start/stop/restart, sign-out, disable/enable, rename, and two-step remove. |
+| `userSendHistory.js` | Install-admin-only `GET`/`POST /api/users/:name/send-history`: check, start, follow and stop an add-only transfer of a user's Plekt history to their own servers. Reached through `userSetup.js`. |
 | `userSetup.js` | Install-admin-only "Add users from your server" routes: `GET /api/users/server-people`, `POST /api/users/add-from-server`, `POST /api/users/:name/links`, `GET /api/users/setup-status` (each added user's links, password state, watch count and import summary for their card), Link Plex (`/api/users/:name/plex/link[/:flowId]`), and the Tautulli history import (`POST /api/users/:name/import/tautulli`). |
-| `userSetupSilo.js` | Verifies the exact Silo account and household profile for a user link and sets up the resulting profile-scoped connection. |
+| `userSetupSilo.js` | Verifies the exact Silo account and household profile for a user link, creates and deletes the link's Silo key, and sets up the resulting profile-scoped connection with its libraries. |
 | `importSummary.js` | The signed-in user's one-time history import counts for the Dashboard card: `GET /api/dashboard/import-summary` and `POST /api/dashboard/import-summary/dismiss`. |
 | `backups.js` | Backup API handlers for portable import/export (`/api/import`, `/api/backup/export`, `/api/backup/import`), encrypted full backups (`/api/plekt-backups`), and watch-history backup actions (`/api/watch-backups`). |
 | `watchBackupAccess.js` | Who may do what on `/api/watch-backups` with shared destinations: the install administrator manages destinations, the schedule and backup files (download, upload, delete, per-user schedule opt-out); everyone else gets a status-only view of their own backups. |
@@ -181,9 +182,12 @@ Part of the file map (with [file-map-public.md](file-map-public.md) and [file-ma
 | `initialSyncServerPush.js` | Onboarding server push: scans the Force Sync library scope per server, plans with `planPushOut` and sends each write through the wizard's recheck, apply and readback; unresolved items and no-scope servers become review rows. |
 | `initialSyncTrackerPush.js` | Onboarding tracker push: builds the wizard tracker preview (`planTrackerDiff`, prefer-earliest dates) and sends batches through `createTrackerHandlers` recheck, write and readback; held items become review rows. |
 | `serverInitialSync.js` | Preflights and executes the initial watch-state operation selected for newly added connections. |
+| `siloAdminKeys.js` | Creates and deletes the per-profile Silo API keys Plekt makes when linking someone, with the administrator's own Full access key. |
 | `siloSyncClient.js` | Silo API v2 client for scoped catalog and progress reads, playback history, live sessions, event tickets, and Watch Sync receivers. |
 | `siloPlaybackSync.js` | Imports finalized Silo playback with source timestamps, profile and library filtering, and durable session deduplication. |
 | `siloRealtimeListener.js` | Maintains Silo event socket connections and schedules scoped playback and watch-state reconciliation. |
+| `siloChangePoller.js` | Checks a Silo profile for changes once a minute when its key (Full access) may not open the live feed. |
+| `siloWebhookAnnounce.js` | Sends one harmless event to a pasted Silo webhook so Silo lists the Plekt user for profile mapping and a wrong URL is caught before saving. |
 | `siloStateReconciler.js` | Reconciles Silo watched, unwatched, and resume state and observes scoped Continue Watching membership. |
 | `siloSyncRepo.js` | Persists Silo playback checkpoints, session receipts, state observations, and writeback credentials and delivery records. |
 | `siloWriteback.js` | Configures Silo Watch Sync receivers and sends timestamped watched, unwatched, and resume updates with scoped readback and retry recovery. |

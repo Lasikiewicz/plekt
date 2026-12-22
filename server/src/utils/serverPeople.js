@@ -121,6 +121,7 @@ export async function loadAdminServerConfig() {
       serverId: entry.serverId,
       serverName: entry.serverName,
       ownUserId: entry.profileId,
+      apiKey: entry.apiKey,
       monitoringApiKey: entry.monitoringApiKey,
     }));
   const tautulli = config?.tautulli || {};

@@ -612,4 +612,15 @@ export const migrationsFrom64 = [
       if (columns.has("imdb_id")) database.exec("CREATE INDEX IF NOT EXISTS idx_watch_history_imdb_id ON watch_history(imdb_id)");
     },
   },
+  {
+    // The ID and label (never the key) of a Silo key Plekt created for a link, so unlinking can delete it.
+    id: 82,
+    up(database) {
+      const columns = new Set(database.pragma("table_info(user_server_links)").map((column) => column.name));
+      if (!columns.size) return;
+      for (const column of ["created_key_id", "created_key_label"]) {
+        if (!columns.has(column)) database.exec(`ALTER TABLE user_server_links ADD COLUMN ${column} TEXT`);
+      }
+    },
+  },
 ];

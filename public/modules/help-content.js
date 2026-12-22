@@ -214,54 +214,124 @@ export function jellyfinCredentialGuide() {
   `;
 }
 
-export function siloCredentialGuide() {
+const SILO_ADMIN_KEYS_PATH = "<b>Admin &rarr; Sign-in &amp; Security &rarr; API Keys</b>";
+const SILO_WEBHOOK_STEPS = `
+            <li>In Silo, open <b>Settings &rarr; Webhook Sync</b>. Set <b>Provider</b> to <b>Jellyfin</b>, enter <b>Plekt</b> as the <b>Connection name</b>, choose your profile and click <b>Create connection</b>.</li>
+            <li>Copy its <b>Webhook URL</b> into <b>Silo webhook URL</b> here. Leave <b>External User ID</b> as it is.</li>`;
+const SILO_MAPPING_STEP = "Back in Silo, open the same webhook, choose your profile next to the <b>Plekt</b> user under <b>Profile mapping</b> and click <b>Save mappings</b>. Until then, Silo ignores what Plekt sends.";
+
+/** Shown after connecting with a pasted webhook, when the guide is no longer on screen. */
+export const SILO_MAPPING_NOTICE = "One step left: in Silo, open Settings → Webhook Sync and the webhook you made. Under Profile mapping, choose your profile next to the Plekt user and click Save mappings. Until then, Silo ignores what Plekt sends.";
+
+/** How the Silo admin makes a key for someone else. `person` is plain text and is escaped here. */
+export function siloAdminKeySteps(person = "") {
+  return `
+    <ol class="silo-key-steps">
+      <li>In Silo, open ${SILO_ADMIN_KEYS_PATH} and click <b>Create Key</b>.</li>
+      <li>Enter a label such as <b>Plekt</b>. Choose ${person ? `<b>${escapeHtml(person)}</b>` : "their account"} in <b>User</b>, leave <b>Access</b> on <b>Full access</b> and click <b>Create</b>.</li>
+      <li>Copy the key straight away. Silo shows it only once.</li>
+    </ol>`;
+}
+
+/** Field text for the Add and Reconnect Silo dialogs. */
+export function siloFieldCopy(userRole = false) {
+  return {
+    apiKeyPlaceholder: "Paste your Silo API key",
+    apiKeyHelp: userRole ? "From your Silo admin, or one you made yourself. See step 1." : "A Full access key for your own Silo account. See step 1.",
+    webhookHelp: "This key can't create the webhook for you. In Silo Settings → Webhook Sync, create a Jellyfin connection and paste its URL.",
+    externalIdHelp: "Leave this as it is. After connecting, choose your profile for it in Silo's Profile mapping.",
+  };
+}
+
+export function siloCredentialGuide({ userRole = false } = {}) {
+  if (userRole) return siloUserCredentialGuide();
   return `
     <div class="guide-callout credential-guide">
-      <b>Guided Setup — Main Silo Admin Account</b>
-      <p>Connect your <b>main Silo Admin account</b> here. Separate household users are added later under <b>Settings &rarr; Users</b>.</p>
+      <b>Connect your Silo admin account</b>
+      <p>Connect your own Silo account here. Add other people later under <b>Settings &rarr; Users</b>.</p>
       <ol class="silo-guide-steps">
         <li>
-          <b>Create one Admin API key in Silo</b>
+          <b>Create your API key in Silo</b>
           <ul>
-            <li>Sign in to Silo with your Admin account and open <b>Admin &rarr; Sign-in &amp; Security &rarr; API Keys</b></li>
-            <li>Create a single key with:
-              <ul>
-                <li><code>catalog:read</code></li>
-                <li><code>watch:read</code></li>
-                <li><code>admin:monitor:read</code></li>
-                <li><code>watch:write</code> <span>(for automatic outbound writeback)</span></li>
-              </ul>
-            </li>
+            <li>Open ${SILO_ADMIN_KEYS_PATH} and click <b>Create Key</b>.</li>
+            <li>Enter a label such as <b>Plekt</b>. Choose your own account in <b>User</b>, leave <b>Access</b> on <b>Full access</b> and click <b>Create</b>.</li>
+            <li>Copy the key straight away. Silo shows it only once.</li>
           </ul>
-          <p class="silo-guide-note">Plekt detects <code>admin:monitor:read</code> automatically on this key — no separate monitoring key is needed.</p>
+          <p class="silo-guide-note">This one key also covers play tracking and the webhook that marks titles watched in Silo.</p>
         </li>
         <li>
-          <b>Add URL &amp; API key</b>
+          <b>Test the key</b>
           <ul>
-            <li>Enter <b>Server URL</b> and <b>API key</b></li>
-            <li>Click <b>Test &amp; Load Libraries</b></li>
+            <li>Enter <b>Server URL</b> and <b>API key</b>, then click <b>Test &amp; Load Libraries</b>.</li>
+            <li>If Plekt asks, choose your profile.</li>
           </ul>
         </li>
         <li>
-          <b>Select user</b>
+          <b>Choose libraries and connect</b>
           <ul>
-            <li>If prompted, choose your Admin profile in <b>Select Silo user / profile</b></li>
+            <li>Tick the libraries to sync. Plekt ignores the ones you leave unticked.</li>
+            <li>Click <b>Connect Silo</b>.</li>
+          </ul>
+        </li>
+      </ol>
+      <details class="silo-guide-more">
+        <summary>Use a key with fewer permissions</summary>
+        <p>A Full access key can do anything your Silo account can. To limit it, choose <b>Selected scopes</b> and tick <code>catalog:read</code>, <code>watch:read</code>, <code>watch:write</code> and <code>admin:monitor:read</code>. That key can't create the webhook, so you add it yourself:</p>
+        <ul>${SILO_WEBHOOK_STEPS}
+            <li>Click <b>Connect Silo</b>. ${SILO_MAPPING_STEP}</li>
+        </ul>
+      </details>
+      <div class="silo-guide-household">
+        <b>Adding someone else?</b>
+        <p>Don't use your own key for them. Connect your account first, then open <b>Settings &rarr; Users</b> and choose <b>Link Silo</b> on their card. The steps for their key are shown there.</p>
+      </div>
+    </div>
+  `;
+}
+
+function siloUserCredentialGuide() {
+  return `
+    <div class="guide-callout credential-guide">
+      <b>Connect your Silo account</b>
+      <p>Does your Plekt admin run this Silo server? Ask them to link you under <b>Settings &rarr; Users</b> instead. Your plays are then tracked as they happen. If you connect it yourself, finished plays wait in <b>Manual Watch review</b> for you to confirm.</p>
+      <ol class="silo-guide-steps">
+        <li>
+          <b>Get an API key</b>
+          <p>Easiest: ask your Silo admin for a Full access key for your account.</p>
+          <ul>
+            <li>They open ${SILO_ADMIN_KEYS_PATH} and click <b>Create Key</b>.</li>
+            <li>They choose you in <b>User</b>, leave <b>Access</b> on <b>Full access</b>, click <b>Create</b> and send you the key.</li>
+          </ul>
+          <p>Or make your own key. You'll also need to add a webhook in step 3.</p>
+          <ul>
+            <li>Your Silo admin must first turn on <b>Let users create API keys</b> under <b>Admin &rarr; Sign-in &amp; Security &rarr; Sign-in</b>. Without it, Silo won't let you create a key.</li>
+            <li>In Silo, open <b>Settings &rarr; API Keys</b> and click <b>Create Key</b>.</li>
+            <li>Enter a label such as <b>Plekt</b>. Tick <code>catalog:read</code>, <code>watch:read</code> and <code>watch:write</code>, then click <b>Create</b>. Copy the key straight away. Silo shows it only once.</li>
           </ul>
         </li>
         <li>
-          <b>Outbound writeback setup</b>
+          <b>Test the key</b>
           <ul>
-            <li>Required for two-way sync: if Plekt shows your key supports auto-configure, nothing else is needed</li>
-            <li>If manual setup is shown: open Silo <b>Settings &rarr; Webhook Sync</b>, create a <b>Jellyfin</b> connection, paste its URL, and map the shown <b>External User ID</b> to your profile</li>
+            <li>Enter <b>Server URL</b> and <b>API key</b>, then click <b>Test &amp; Load Libraries</b>.</li>
+            <li>If Plekt asks, choose your profile.</li>
           </ul>
         </li>
         <li>
-          <b>Select libraries &amp; optional settings</b>
-          <ul>
-            <li>Tick the <b>Monitored libraries</b> for this profile</li>
-            <li>Open <b>Optional settings</b> only if you want to customize Display name, Sync role, or Fast Local-Network Sync</li>
-            <li>Click <b>Connect Silo</b></li>
+          <b>Add a webhook, if Plekt asks for one</b>
+          <p>With a Full access key, Plekt does this for you.</p>
+          <ul>${SILO_WEBHOOK_STEPS}
           </ul>
+        </li>
+        <li>
+          <b>Choose libraries and connect</b>
+          <ul>
+            <li>Tick the libraries to sync. Plekt ignores the ones you leave unticked.</li>
+            <li>Click <b>Connect Silo</b>.</li>
+          </ul>
+        </li>
+        <li>
+          <b>If you added a webhook, choose your profile in Silo</b>
+          <ul><li>${SILO_MAPPING_STEP}</li></ul>
         </li>
       </ol>
     </div>

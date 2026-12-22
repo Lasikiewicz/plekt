@@ -59,7 +59,7 @@ export function openSiloWritebackSettingsModal({
   overlay.innerHTML = `
     <div class="edit-dialog settings-modal silo-writeback-modal" role="dialog" aria-modal="true" aria-label="Outbound Writeback for ${escapeAttribute(resolvedLabel)}" style="width:min(680px,96vw);">
       <header class="settings-modal-head">
-        <h3>Outbound Writeback — ${escapeHtml(resolvedLabel)}</h3>
+        <h3>Outbound Writeback: ${escapeHtml(resolvedLabel)}</h3>
         <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
       </header>
       <div class="settings-modal-body" style="display:grid;gap:var(--space-3);overflow-y:auto;">
@@ -69,7 +69,7 @@ export function openSiloWritebackSettingsModal({
         </section>
         <section class="setup-group" data-silo-wb-auto-section>
           <div class="setup-group-head"><b>Automatic Configuration</b></div>
-          <p class="settings-field-help" style="margin:0 0 var(--space-2);">Uses your connected Silo key (primary profile or admin key) to create or reuse a Silo webhook-sync connection and map this profile automatically.</p>
+          <p class="settings-field-help" style="margin:0 0 var(--space-2);">Creates the Silo webhook and maps this profile for you. The connected key must have Full access.</p>
           <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center;">
             <button type="button" class="button-primary sync-action-btn sync-tool-button" data-silo-wb-auto>Auto-configure Writeback</button>
           </div>
@@ -80,7 +80,7 @@ export function openSiloWritebackSettingsModal({
         </section>
         <form class="setup-group" data-silo-wb-manual-form autocomplete="off">
           <div class="setup-group-head"><b>Manual webhook</b></div>
-          <p class="settings-field-help" style="margin:0 0 var(--space-2);">1. In Silo, open <b>Settings &rarr; Webhook Sync</b>, set Provider to <b>Jellyfin</b>, pick your profile, and click <b>Create connection</b>.<br />2. Paste the generated webhook URL below.<br />3. In Silo's profile mappings for that connection, map the <b>External User ID</b> below to your profile and click <b>Save Manual Webhook</b>.</p>
+          <p class="settings-field-help" style="margin:0 0 var(--space-2);">1. In Silo, open <b>Settings &rarr; Webhook Sync</b>, set <b>Provider</b> to <b>Jellyfin</b>, enter <b>Plekt</b> as the <b>Connection name</b>, choose the profile and click <b>Create connection</b>.<br />2. Paste its webhook URL below and click <b>Save Manual Webhook</b>.<br />3. Back in Silo, open the same webhook, choose the profile next to the <b>Plekt</b> user under <b>Profile mapping</b> and click <b>Save mappings</b>. Until then, Silo ignores what Plekt sends.</p>
           <label class="settings-modal-field">
             <span class="settings-modal-field-label">
               <span class="settings-modal-field-title">Silo Webhook URL</span>
@@ -93,7 +93,7 @@ export function openSiloWritebackSettingsModal({
           <label class="settings-modal-field">
             <span class="settings-modal-field-label">
               <span class="settings-modal-field-title">External User ID</span>
-              <span class="settings-field-help">Map this ID to your Silo profile under that connection's profile mappings in Silo Settings &rarr; Webhook Sync.</span>
+              <span class="settings-field-help">Leave this as it is. Silo lists it under Profile mapping after you save.</span>
             </span>
             <span class="settings-modal-field-control">
               <input class="field" type="text" data-silo-wb-external-id value="${escapeAttribute(currentWb.externalUserId || defaultExternalUserId)}" placeholder="${escapeAttribute(defaultExternalUserId)}" autocomplete="off" />
@@ -151,7 +151,7 @@ export function openSiloWritebackSettingsModal({
     const isManual = currentWb.configured && currentWb.mode === "manual";
     autoBtn.textContent = currentWb.configured && currentWb.mode === "auto" ? "Re-provision Auto Writeback" : "Auto-configure Writeback";
     clearBtn.hidden = !currentWb.configured;
-    urlInput.placeholder = isManual ? "Manual webhook saved — paste a new URL to replace it" : "https://<silo>/api/v2/webhook-sync/webhooks/...";
+    urlInput.placeholder = isManual ? "Webhook saved. Paste a new URL to replace it" : "https://<silo>/api/v2/webhook-sync/webhooks/...";
     urlHelp.textContent = isManual
       ? "A manual webhook URL is saved (never displayed). Paste a new URL to replace it."
       : "Paste the webhook URL from Silo Settings → Webhook Sync (stored secrets are never shown).";
@@ -191,7 +191,7 @@ export function openSiloWritebackSettingsModal({
         fallbackText.textContent = res.body.error
           || "This Silo key cannot create a webhook automatically. Create a Jellyfin connection in Silo Settings → Webhook Sync and paste its URL below.";
         fallbackNotice.hidden = false;
-        setFeedback("Automatic setup is unavailable for this key — use the Manual Webhook URL form below.", "error");
+        setFeedback("This key can't create the webhook. Use a Full access key, or add a webhook below.", "error");
         urlInput.focus();
         return;
       }
@@ -232,7 +232,7 @@ export function openSiloWritebackSettingsModal({
       action: "save_manual",
       extra: { webhookUrl, externalUserId: String(extIdInput.value || "").trim() || defaultExternalUserId },
       pendingText: "Saving manual Silo writeback webhook…",
-      successText: "Manual Silo outbound writeback saved.",
+      successText: "Webhook saved. Now choose the profile next to the Plekt user under Profile mapping in Silo, and click Save mappings.",
       failText: "Could not save manual Silo webhook.",
       clearUrl: true,
     });

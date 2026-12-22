@@ -9,6 +9,7 @@ sourcePaths:
   - public/modules/settings-users.js
   - public/modules/user-setup-panel.js
   - public/modules/user-setup-cards.js
+  - public/modules/user-send-history.js
   - public/modules/settings-shell.js
   - docs/auth.md
   - docs/frontend.md
@@ -61,22 +62,23 @@ All accounts share one Node process, so memory is the process total, not per-use
 ## Add from server (recommended)
 
 **Add from server** is the recommended way for the install administrator to add household
-members. It scans your connected Emby, Jellyfin, and Tautulli servers, creates isolated Plekt
-users in one step, links their Emby and Jellyfin accounts automatically, backs up each new user,
-and imports their existing watch history.
+members. It scans your connected Emby, Jellyfin, [Silo](/docs/silo/), and Tautulli servers, creates
+isolated Plekt users in one step, links their Emby, Jellyfin, and Silo accounts automatically, backs up
+each new user, and imports their existing watch history from Emby, Jellyfin, and Tautulli.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-users-add-from-server-dark.png"
   lightSrc="/assets/app-captures/settings-users-add-from-server-light.png"
-  alt="Plekt Settings Users Add from server panel showing Emby, Jellyfin, and Plex columns, a ticked person, and the Plekt users to create preview"
-  caption="Add from server lists people across your connected Emby, Jellyfin, and Tautulli servers, previews which Plekt users will be created, and links accounts automatically."
+  alt="Plekt Settings Users Add from server panel showing Emby, Jellyfin, Silo, and Plex columns, a ticked Silo profile, and the help panel"
+  caption="Add from server lists people across your connected Emby, Jellyfin, Silo, and Tautulli servers and links the ones you tick automatically."
 />
 
 1. Expand **Show people on your servers** under **Add from server**.
-2. Review the grid of accounts across **Emby**, **Jellyfin**, and **Plex** (Tautulli people):
+2. Review the grid of accounts across **Emby**, **Jellyfin**, **Silo**, and **Plex** (Tautulli people):
    - Accounts with the same name across servers share one row with a tick box for each server.
    - To combine rows that use different names on different servers into one Plekt user, tick
      each row and enter the same **Plekt username** on both rows.
+   - Silo profiles always have their own row and show their account label.
    - A `-` means the person is not on that server. Muted labels explain why a cell cannot be
      ticked (`Linked to <user>`, `Plekt signs in as this`, `Server owner`, or `Server ID unknown`).
    - `Managed profile` flags a Plex Managed Home profile (past Tautulli history can still be
@@ -92,6 +94,9 @@ What happens automatically after you add someone from a server:
 - **Emby and Jellyfin live plays:** The install administrator's webhook automatically receives
   plays for linked Emby and Jellyfin users and routes them to the right Plekt user. Leave linked
   people out of **Additional users** in the Emby or Jellyfin plugin.
+- **Silo:** Plekt creates a key for the person's Silo account, sets up the webhook and selects every
+  library they can see. Past Silo plays are not imported. See
+  [Link a Silo profile](/docs/multi-user-setup/#link-a-silo-profile).
 - **Plex live plays:** After the user card appears, expand it and select **Link Plex** under
   **Links**, then open or copy the sign-in link for them to authorize their own Plex account.
 - **Passwords:** Users added from a server start with **No password yet** and cannot sign in
@@ -113,14 +118,15 @@ tracker):
 3. Enter a **Starting password** of at least 8 characters and select **Add user**.
 4. Give the password to the user (they can change it in
    [Settings → General](/docs/settings/general/)), or open their card later and use **Link Emby**,
-   **Link Jellyfin**, or **Link Plex** under **Links**.
+   **Link Jellyfin**, **Link Silo**, or **Link Plex** under **Links**.
 
 Plekt creates the user's folder under `data/users` and their instance is ready immediately.
 
 ## What each user sets up
 
-- **Media servers:** Linked Emby and Jellyfin accounts are managed from the administrator's
-  **Links** section. If a user connects their own independent server instead, they configure it
+- **Media servers:** Linked Emby, Jellyfin, and Silo accounts are managed from the administrator's
+  **Links** section. The administrator changes a linked Silo profile's libraries with **Open**, then
+  **Settings → Media servers**. If a user connects their own independent server instead, they configure it
   in [Settings → Media servers](/docs/settings/media-servers/). See [Plex](/docs/plex/) for how
   playback on a server another user owns appears in Now Playing.
 - **Webhooks:** Linked Emby and Jellyfin users share the install administrator's webhook
@@ -137,17 +143,22 @@ Expand a user in the account list to see their linked server icons, history impo
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-users-card-links-dark.png"
   lightSrc="/assets/app-captures/settings-users-card-links-light.png"
-  alt="Expanded Plekt user card showing history import status, linked Emby, Jellyfin, and Plex accounts under Links, and Options controls"
-  caption="Each user card shows history import status, linked Emby, Jellyfin, and Plex accounts under Links, and quick controls for Open, Restart, Stop, Options, and Backups / Restore."
+  alt="Expanded Plekt user card showing history import status, linked Emby, Jellyfin, and Plex accounts and a Link Silo button under Links, and Options controls"
+  caption="Each user card shows history import status, linked accounts and Link Silo under Links, and quick controls for Open, Restart, Stop, Options, and Backups / Restore."
 />
 
-- **Links**: manage linked media-server accounts with **Link Emby**, **Link Jellyfin**, **Link
-  Plex**, **Unlink**, and **Use link**. Linking Emby or Jellyfin on an existing Plekt user also
-  runs a one-time history import after a backup. If the user was added without a password, an
+- **Links**: manage linked media-server accounts with **Link Emby**, **Link Jellyfin**,
+  **Link Silo**, **Link Plex**, **Unlink**, and **Use link**. Linking Emby or Jellyfin on an existing
+  Plekt user also runs a one-time history import after a backup. Linking Silo creates the person's key
+  and selects their libraries, and unlinking deletes that key. See
+  [Link a Silo profile](/docs/multi-user-setup/#link-a-silo-profile). If the user was added without a password, an
   inline **Set password** card appears here as well.
 - **Backups / Restore** (install administrator only; not available to promoted administrators):
   run **Back up now**, use **Upload and restore**, toggle the daily backup schedule, configure
   per-user **What to include**, and Download, Restore, or Delete individual backup files.
+- **Send history to their servers** (under **Options**, install administrator only): add watches that are
+  in the user's Plekt history but missing on their servers. Nothing is removed. See
+  [the steps](/docs/multi-user-setup/#send-a-users-history-to-their-servers).
 - **Open** switches your session into that user's instance while it is running. The account
   picker stays available so you can switch back.
 - **Restart**, **Stop**, and **Start** control the user's instance. A stopped instance stops
@@ -160,7 +171,7 @@ Expand a user in the account list to see their linked server icons, history impo
   Promoted administrators cannot use **Add from server** or per-user backup administration;
   those stay reserved for the install administrator. Changing this setting signs out that
   user's existing sessions.
-- **Remove user** asks for confirmation. Tick **Also delete** to remove their folder with all of
+- **Remove user** also deletes any Silo key Plekt created for them. It asks for confirmation. Tick **Also delete** to remove their folder with all of
   their watch history, connections, and backups; shared artwork and metadata are kept.
 
 The install administrator account opens any user's instance and manages users. Its card's

@@ -20,6 +20,7 @@ const DEFAULTS = Object.freeze({
   maxConcurrentHandlers: 2, accessChangedBaseMs: 500, accessChangedMaxMs: 30_000,
   accessReconnectGraceMs: 250, lifetimeRolloverDelayMs: 500,
   lifetimeRolloverLeadMs: 30_000, lifetimeRolloverMinMs: 30_000,
+  feedDeniedPollMs: 60_000,
 });
 
 const SESSION_HISTORY_EVENTS = new Set(["session.stopped", "sessions.replaced"]);
@@ -110,16 +111,17 @@ export function createSiloRealtimeLaneListener(options = {}) {
   const {
     getConfig, mintTicket, onSessionEvent, onSessionLifecycle, onUserStateEvent,
     onConnected, onReconnectCatchup, onChannelRejected, onCredentialInvalid, onAuthError,
-    onAccessChanged, onDisconnect, logger = console.log,
+    onAccessChanged, onDisconnect, onFeedDeniedPoll, logger = console.log,
     socketFactory = openOutboundWebSocket,
   } = cfgOpts;
   const { lane, channel } = resolveLaneAndChannel(options);
 
   let socket = null, activeConfig = null;
-  let stopped = true, connecting = false, subscribed = false, ready = false, credentialInvalid = false;
+  let stopped = true, connecting = false, subscribed = false, ready = false, credentialInvalid = false, feedDenied = false;
   let reconnectTimer = null, watchdogTimer = null, lifetimeTimer = null, accessGraceTimer = null;
   let attempt = 0, consecutiveAccessChanged = 0, lastActivityAt = 0, lastCloseCode = 0;
   let connectionGeneration = 0, activeHandlers = 0;
+  let feedPollTimer = null, feedPollGeneration = 0;
   const pending = new Map();
   const handlerQueue = [];
 
@@ -168,6 +170,25 @@ export function createSiloRealtimeLaneListener(options = {}) {
   const clearLifetimeTimer = () => { lifetimeTimer = clearTimer(lifetimeTimer); };
   const clearAccessGraceTimer = () => { accessGraceTimer = clearTimer(accessGraceTimer); };
   const clearWatchdog = () => { if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; } };
+
+  const stopFeedPoll = () => { feedPollGeneration += 1; feedPollTimer = clearTimer(feedPollTimer); };
+
+  // Silo gives realtime tickets only to scoped keys. A refused Full access key is still valid,
+  // so the lane checks for changes on a timer instead of reporting a broken credential.
+  function startFeedPoll() {
+    stopFeedPoll();
+    const generation = feedPollGeneration, pollState = {};
+    const run = async () => {
+      let result = null;
+      try { result = await onFeedDeniedPoll(activeConfig, lane, pollState); }
+      catch (error) { logger(`Silo realtime${labelTag()}: change check failed: ${error?.message || error}`); }
+      if (stopped || generation !== feedPollGeneration) return;
+      if (result?.authError) { credentialInvalid = true; return; }
+      feedPollTimer = setTimeout(run, cfgOpts.feedDeniedPollMs);
+      feedPollTimer.unref?.();
+    };
+    run();
+  }
 
   function nextAccessChangedDelay() {
     consecutiveAccessChanged += 1;
@@ -234,7 +255,7 @@ export function createSiloRealtimeLaneListener(options = {}) {
     : { baseUrl: cleanString(cfg.baseUrl), apiKey: cleanString(cfg.apiKey || cfg.profileApiKey), profileId: cleanString(cfg.profileId), includeProfileHeader: true });
 
   async function connect() {
-    if (stopped || credentialInvalid || socket || connecting) return;
+    if (stopped || credentialInvalid || feedDenied || socket || connecting) return;
     const generation = ++connectionGeneration;
     connecting = true;
     clearReconnect();
@@ -269,6 +290,13 @@ export function createSiloRealtimeLaneListener(options = {}) {
       ticketResult = await mintTicket(buildMintArgs(cfg));
     } catch (error) {
       if (generation !== connectionGeneration || stopped) return;
+      if (Number(error?.status) === 403 && typeof onFeedDeniedPoll === "function") {
+        connecting = false;
+        feedDenied = true;
+        logger(`Silo realtime${labelTag()}: this key may not open the live feed; checking for changes every ${Math.round(cfgOpts.feedDeniedPollMs / 1000)}s instead`);
+        startFeedPoll();
+        return;
+      }
       if (isCredentialAuthError(error)) {
         connecting = false;
         credentialInvalid = true;
@@ -439,6 +467,8 @@ export function createSiloRealtimeLaneListener(options = {}) {
 
   const resetAttemptState = () => {
     credentialInvalid = false;
+    feedDenied = false;
+    stopFeedPoll();
     attempt = 0;
     consecutiveAccessChanged = 0;
     lastActivityAt = Date.now();
@@ -453,7 +483,7 @@ export function createSiloRealtimeLaneListener(options = {}) {
       const connected = !stopped && socket?.readyState === OUTBOUND_SOCKET_OPEN;
       return {
         lane, channel, connected, subscribed: connected && subscribed, ready: connected && ready,
-        stopped, credentialInvalid, lastCloseCode, attempt, lastActivityAt,
+        stopped, credentialInvalid, feedDenied, lastCloseCode, attempt, lastActivityAt,
         connectionId: cleanString(activeConfig?.connectionId), serverId: cleanString(activeConfig?.serverId),
         profileId: cleanString(activeConfig?.profileId), baseUrl: cleanString(activeConfig?.baseUrl),
       };
@@ -471,6 +501,7 @@ export function createSiloRealtimeLaneListener(options = {}) {
       connecting = false;
       clearReconnect();
       clearWatchdog();
+      stopFeedPoll();
       flushPending();
       const wasActive = Boolean(socket);
       closeSocket();
@@ -507,7 +538,7 @@ function laneSignature(cfg = {}, lane = "profile") {
 export function createSiloRealtimeListenerPool({
   getSiloConfigs, mintTicket, onSessionEvent, onSessionLifecycle, onUserStateEvent,
   onReconnectCatchup, onCredentialInvalid, onAccessChanged, onChannelRejected, onConnected,
-  onDisconnect, runInContext = (_cfg, fn) => fn(), logger = console.log, socketFactory, listenerOptions = {},
+  onDisconnect, onFeedDeniedPoll, runInContext = (_cfg, fn) => fn(), logger = console.log, socketFactory, listenerOptions = {},
 } = {}) {
   const entries = new Map();
   let stopped = true;
@@ -523,6 +554,7 @@ export function createSiloRealtimeListenerPool({
   const callbacks = {
     onSessionEvent, onSessionLifecycle, onUserStateEvent, onReconnectCatchup,
     onCredentialInvalid, onAccessChanged, onChannelRejected, onConnected, onDisconnect,
+    onFeedDeniedPoll,
   };
 
   function makeLaneListener(connKey, lane, channel) {

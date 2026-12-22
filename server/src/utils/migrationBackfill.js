@@ -6,10 +6,10 @@ import { planInitialServerPush, runInitialServerPush } from "./initialSyncServer
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 
-function destination(config, connectionId) {
+function destination(config, connectionId, options) {
   const conn = getConnectionConfig(config, connectionId);
   if (!conn || conn.disabled || conn.connectionId !== connectionId) throw new Error("Reconnect the selected server.");
-  const target = reviewServer(config, conn);
+  const target = reviewServer(config, conn, options);
   if (target.reason) throw new Error(target.reason);
   return target;
 }
@@ -22,13 +22,13 @@ export function transferPreview(target, { plan, scope }) {
     held: plan.unresolved.length, already: plan.servers[0]?.converged || 0 };
 }
 
-export async function previewBackfill(config, connectionId, isCancelled) {
-  const target = destination(config, connectionId);
+export async function previewBackfill(config, connectionId, isCancelled, { allowLinked = false } = {}) {
+  const target = destination(config, connectionId, { allowLinked });
   return transferPreview(target, await planInitialServerPush({ config, provider: target.provider, connectionIds: [connectionId], isCancelled }));
 }
 
-export async function runBackfill({ connectionId, revision, config, logger, isCancelled }) {
-  const target = destination(config, connectionId);
+export async function runBackfill({ connectionId, revision, config, logger, isCancelled, allowLinked = false, onProgress = null }) {
+  const target = destination(config, connectionId, { allowLinked });
   const lease = () => {
     if (isAuthoritativeRestoreActive() || !watchedPlayedSyncEnabled()) throw new Error("Watched sync paused.");
   };
@@ -36,11 +36,14 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
     lease();
     if (await isCancelled()) throw new Error("History transfer cancelled.");
     const fresh = await loadMediaConfig();
-    if (destination(fresh, connectionId).revision !== target.revision) throw new Error("Destination changed. Preview again.");
+    if (destination(fresh, connectionId, { allowLinked }).revision !== target.revision) throw new Error("Destination changed. Preview again.");
     return fresh;
   };
   const rows = new Map();
   let already = 0;
+  let planned = 0;
+  let done = 0;
+  let confirmed = 0;
   await runInitialServerPush({
     config, provider: target.provider, connectionIds: [connectionId], current, lease, isCancelled,
     verifyPlan(result) {
@@ -48,9 +51,16 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
     },
     setItems(items, counts) {
       already = counts.already;
+      planned = counts.planned;
       items.forEach(row => rows.set(row.id, row));
     },
-    updateItems: outcomes => outcomes.forEach(row => Object.assign(rows.get(row.id), row)),
+    updateItems: outcomes => {
+      outcomes.forEach(row => Object.assign(rows.get(row.id), row));
+      if (!onProgress || outcomes.every(row => row.status === "sending")) return;
+      done += outcomes.length;
+      confirmed += outcomes.filter(row => row.status === "completed" && !row.detail).length;
+      onProgress({ done, total: planned, confirmed });
+    },
     backup: async () => {
       const snapshot = await createWatchHistoryBackup({ reason: "pre-initial-sync", mirrorRemote: false });
       verifyWatchBackup(snapshot.name);
@@ -58,7 +68,7 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
   });
   const all = [...rows.values()];
   const held = all.filter(row => row.status !== "completed");
-  const confirmed = all.filter(row => row.status === "completed" && !row.detail).length;
+  confirmed = all.filter(row => row.status === "completed" && !row.detail).length;
   already += rows.size - held.length - confirmed;
   for (const row of held.slice(0, 20)) logger(`${row.title} — ${row.detail}`);
   if (held.length > 20) logger("Showing the first 20 held items. Review all unmatched titles in Full Sync.");

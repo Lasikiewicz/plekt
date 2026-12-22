@@ -355,3 +355,59 @@ export function restoreSlotInputs(slot, captured) {
     }
   }
 }
+
+// "Send history to their servers" (user-send-history.js): what one server's row says,
+// from its check result or its place in a running transfer.
+export function sendHistoryServerText(server = {}) {
+  if (server.reason) return `Can't receive watches: ${server.reason}`;
+  if (server.checkError) return server.checkError;
+  const held = server.held ? `, ${server.held} left out because the match is uncertain` : "";
+  switch (server.status) {
+    case "checking": return "Checking. Large libraries can take several minutes.";
+    case "ready": return `${server.missing} missing, ${server.already} already watched${held}.`;
+    case "waiting": return "Waiting.";
+    case "running": return server.total ? `Adding: ${server.done} of ${server.total}.` : "Checking again before adding.";
+    case "completed": return `${server.confirmed} added, ${server.already} already watched${held}.`;
+    case "cancelled": return server.confirmed ? `Stopped after adding ${server.confirmed}.` : "Stopped. Nothing was added.";
+    case "error": return `${server.error || "The transfer failed."}${server.confirmed ? ` ${server.confirmed} added before it stopped.` : ""}`;
+    default: return "Not checked yet.";
+  }
+}
+
+export function sendHistorySummary({ phase = "", servers = [] } = {}) {
+  if (phase === "loading") return "Loading their servers...";
+  if (!servers.length) return "This user has no connected servers.";
+  if (phase === "checking") return "Checking what is missing. Nothing is sent yet.";
+  if (phase === "running") return "Adding missing watches. You can close this window; it keeps running.";
+  if (phase === "ready") {
+    const ready = servers.filter((server) => server.status === "ready" && server.missing > 0);
+    if (ready.length) return `${plural(ready.reduce((sum, server) => sum + server.missing, 0), "missing title")} on ${plural(ready.length, "server")}.`;
+    return servers.some((server) => server.reason || server.checkError) ? "Nothing can be sent. See the servers above." : "Nothing is missing.";
+  }
+  if (phase === "done") {
+    if (servers.some((server) => server.status === "error")) return "Finished with problems. Check again to add what is still missing.";
+    if (servers.some((server) => server.status === "cancelled")) return "Stopped. Watches already added stay.";
+    return "Finished.";
+  }
+  return "";
+}
+
+// Codes after which pasting a key is the way forward, so its box is opened.
+export const SILO_PASTE_CODES = new Set(["SILO_KEY_CREATE_REFUSED", "SILO_KEY_CREATE_FAILED"]);
+
+// A limited key can't mark titles watched in Silo, so the result says what is missing.
+export function siloLinkResult(name, { writeback, keyCreated = false, librariesSelected = null, keyWarning = "" } = {}) {
+  const where = `click Open under Options for ${name}, then go to Settings → Media servers`;
+  const libraries = librariesSelected === null ? "Their library choice was kept."
+    : librariesSelected ? `${librariesSelected === 1 ? "The 1 library" : `All ${librariesSelected} libraries`} they can see ${librariesSelected === 1 ? "is" : "are"} selected. To change that, ${where}.`
+      : `They can't see any Silo libraries yet, so nothing syncs. Give them access in Silo, then ${where} and tick their libraries.`;
+  const leftover = keyWarning ? ` ${keyWarning}` : "";
+  if (!writeback || writeback.configured) return { tone: leftover || librariesSelected === 0 ? "warning" : "success", text: `Silo linked. ${libraries}${leftover}` };
+  const problem = writeback.reason === "manual"
+    ? keyCreated ? "Silo did not let Plekt set up marking titles watched there, often because the account's main profile has a PIN. Set it up by hand under Outbound writeback → Configure on their Silo server."
+      : "This key can't let Plekt mark titles watched in Silo. To fix that, unlink and link again without pasting a key, or paste a Full access key."
+    : writeback.reason === "unavailable"
+      ? "Webhook Sync is off on this Silo server, so Plekt can't mark titles watched there."
+      : "Plekt could not set up marking titles watched in Silo. Try again under Outbound writeback → Configure on their Silo server.";
+  return { tone: "warning", text: `Silo linked. ${problem} ${libraries}${leftover}` };
+}

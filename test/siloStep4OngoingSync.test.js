@@ -367,6 +367,7 @@ test("Silo state reconciliation preserves a newer local watch and ignores omitte
   let localDate = "2026-12-06T12:01:00Z";
   let unwatchCount = 0;
   let concurrentDate = "";
+  let watchRow = null;
   const options = {
     now: Date.parse("2026-12-06T12:02:00Z"),
     selectedLibraryIds: ["selected"],
@@ -379,6 +380,7 @@ test("Silo state reconciliation preserves a newer local watch and ignores omitte
       }),
       getPlaystateForMedia: async () => ({ state: "watched", watched_at: localDate }),
       getPlaystateForMediaSync: () => ({ state: "watched", watched_at: localDate }),
+      findWatchedByAnyMediaKey: async () => watchRow,
       getSiloStateObservation: () => ({ played: true, confirmedPlayedAt: "2026-12-06T12:00:00Z", observedAt: "2026-12-06T12:00:00Z" }),
       applyUnwatchedTransition: async (_media, _config, _loop, { shouldDefer }) => {
         if (concurrentDate) {
@@ -402,6 +404,14 @@ test("Silo state reconciliation preserves a newer local watch and ignores omitte
   playedFlag = false;
   assert.equal((await reconcile()).outcome.action, "blocked_newer_local_watch");
   assert.equal(unwatchCount, 0);
+  // Confirming the Silo mark in Manual Watch review dates it just after the observation: still Silo's own mark.
+  watchRow = { source: "silo", source_connection_id: "another", watched_at: localDate, watch_provenance: JSON.stringify({ ingest_path: "manual_watch_review" }) };
+  assert.equal((await reconcile()).outcome.action, "blocked_newer_local_watch");
+  watchRow = { ...watchRow, source_connection_id: connection.connectionId };
+  assert.equal((await reconcile()).outcome.action, "unwatched_applied");
+  watchRow = { ...watchRow, watched_at: "2026-12-06T12:00:30Z" };
+  assert.equal((await reconcile()).outcome.action, "blocked_newer_local_watch");
+  watchRow = null; unwatchCount = 0;
   localDate = "2026-12-06T12:00:00Z";
   assert.equal((await reconcile()).outcome.action, "unwatched_applied");
   assert.equal(unwatchCount, 1);

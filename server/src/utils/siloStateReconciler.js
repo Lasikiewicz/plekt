@@ -8,6 +8,7 @@ import {
   isDeletedWatchSuppressed, mediaKeyFor, mediaToPlaybackProgressRecord, upsertPlaybackProgress,
 } from "./dataRepo.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
+import { getMediaConnectionById } from "./mediaConnectionRepo.js";
 import { enqueueManualWatchReview } from "./manualWatchReview.js";
 import { providerHeldStoredResume } from "./plexWatchstate.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
@@ -20,7 +21,7 @@ import {
 import { rewatchResumeBlockReason, rewatchResumeBlocksStored, rewatchResumeEpisode } from "./rewatchResume.js";
 import { fetchSiloPaged, fetchSiloUserLibraries, normalizeSiloBaseUrl } from "./siloClient.js";
 import {
-  fetchAllSiloProgress, fetchSiloCatalogItemDetail, fetchSiloCatalogItemMembership, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems,
+  fetchAllSiloProgress, fetchSiloCatalogItemDetail, fetchSiloCatalogItemMembership, fetchSiloCompletedSince, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems,
   fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons,
 } from "./siloSyncClient.js";
 import {
@@ -57,7 +58,7 @@ const ACTIVE_DELIVERY_STATUSES = Object.freeze(["pending", "uncertain", "confirm
 
 const DEFAULT_DEPS = Object.freeze({
   fetchSiloUserLibraries, fetchSiloPaged, fetchSiloCatalogItemDetail, fetchSiloCatalogItemMembership, fetchSiloSeriesSeasons,
-  fetchSiloSeasonEpisodes, fetchAllSiloProgress, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems, applyUnwatchedTransition, applyWatchedTransition,
+  fetchSiloSeasonEpisodes, fetchSiloCompletedSince, fetchAllSiloProgress, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems, applyUnwatchedTransition, applyWatchedTransition,
   syncMediaProgress, enqueueManualWatchReview, getPlaystateForMedia, getPlaystateForMediaSync, findWatchedByAnyMediaKey,
   getPlaybackProgressForMedia, upsertPlaybackProgress, deletePlaybackProgressSync, getCachedHistory,
   invalidateHistoryDerivedCaches, isDeletedWatchSuppressed, recordSyncHistory, isAuthoritativeRestoreActive,
@@ -67,6 +68,7 @@ const DEFAULT_DEPS = Object.freeze({
   lastOutboundPlayedMarkAt, clearOutboundPlayedMarks, wasConfirmedWatchedOnConnection,
   shouldSyncResumeProgress, canSourceSendState,
   corroborateRemovalCandidates, applyConfirmedContinueWatchingRemoval, resolveOrderMediaForPolling,
+  siloConnectedAt: (connectionId) => Number(getMediaConnectionById(connectionId, { includeDisabled: true })?.createdAt || 0),
 });
 
 const cleanString = (v = "") => String(v ?? "").trim();
@@ -379,6 +381,13 @@ function hasNativePlaybackMatch({ contentId, mediaKey, existingWatch, playstate,
   return false;
 }
 
+function isConfirmedReviewOfOwnMark(existingWatch, playstate, scope) {
+  const { src, ingest } = watchProvenanceMeta(existingWatch);
+  return src === "silo" && ingest === "manual_watch_review"
+    && cleanString(existingWatch.source_connection_id) === scope.connectionId
+    && parseTimestampMs(existingWatch.watched_at) === parseTimestampMs(playstate.watched_at);
+}
+
 function hasImportedHistoryMatch({ existingWatch, playstate }) {
   if (!existingWatch || playstate?.state === "unwatched") return false;
   const { src, kind, ingest } = watchProvenanceMeta(existingWatch);
@@ -410,7 +419,7 @@ const createReconcileStats = () => ({
   observed: 0, seriesExpanded: 0, watchedApplied: 0, reviewsQueued: 0,
   unwatchedApplied: 0, progressUpdated: 0, progressCleared: 0,
   suppressedEchoes: 0, suppressedPlayback: 0, suppressedImport: 0,
-  suppressedUnwatchGuard: 0, skippedOutOfScope: 0, historyChanged: false,
+  suppressedUnwatchGuard: 0, beforeConnect: 0, skippedOutOfScope: 0, historyChanged: false,
 });
 
 async function buildContext(connection, config, loopStore, options, deps) {
@@ -508,6 +517,28 @@ async function reconcileClearedProgress(ctx, parsed, priorObservation, playstate
   return { action: "progress_clear_ignored" };
 }
 
+/**
+ * True when this title was watched in Silo before the connection was made, so it stays out of history and
+ * Manual Watch review in every import mode (Import Watch History brings past plays in). Silo dates every watched title, so failed first scans and libraries added later need no saved
+ * baseline: a title Plekt has not seen yet is compared with the connection date, one already kept out with
+ * the last time Plekt looked. A failed read throws, so the title is judged next time instead of guessed.
+ */
+async function watchedBeforeConnecting(ctx, parsed, priorObservation) {
+  const keptOut = priorObservation?.lastSource === "before_connect";
+  if (priorObservation && !(priorObservation.played && keptOut)) return false;
+  const { deps, scope } = ctx;
+  const connectedAt = deps.siloConnectedAt(scope.connectionId);
+  if (!connectedAt) return false;
+  // Silo's dates have whole seconds.
+  const sinceMs = Math.floor((keptOut ? parseTimestampMs(priorObservation.observedAt) : connectedAt) / 1000) * 1000;
+  if (!ctx.completed || sinceMs < ctx.completed.sinceMs) {
+    ctx.completed = { sinceMs, rows: await deps.fetchSiloCompletedSince(siloApiOpts(ctx, { sinceMs })) };
+  }
+  const row = ctx.completed.rows.get(parsed.contentId);
+  // Replaying part of an old title renews its Silo date without a new watch.
+  return !row || row.at < sinceMs || (keptOut && row.positionSeconds > 0);
+}
+
 async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, existingWatch, isExplicitEvent) {
   const { scope, effectiveConfig, loopStore, deps, nowMs, nowIso, lane, stats, importMode, timingHistory } = ctx;
   const { contentId, mediaKey, userState } = parsed;
@@ -520,6 +551,9 @@ async function reconcilePlayedItem(ctx, parsed, priorObservation, playstate, exi
   }
   if (hasImportedHistoryMatch({ existingWatch, playstate })) {
     stats.suppressedImport += 1; savePlayedObs(ctx, parsed, priorObservation, "import"); return { action: "imported_history" };
+  }
+  if (await watchedBeforeConnecting(ctx, parsed, priorObservation)) {
+    stats.beforeConnect += 1; savePlayedObs(ctx, parsed, priorObservation, "before_connect"); return { action: "watched_before_connecting" };
   }
   // A show set to a non-Aired order: Silo's aired numbers get the verified episode-order identity the
   // insert guard and review approval need (no-op for Aired order). A refusal is logged and retried next scan.
@@ -605,7 +639,8 @@ async function reconcileUnplayedItem(ctx, parsed, priorObservation, playstate, e
 
   if (hasConfirmedPriorWatched && playstate?.state === "watched") {
     const confirmedAt = Math.max(parseTimestampMs(priorObservation?.confirmedPlayedAt), parseTimestampMs(priorObservation?.observedAt));
-    if (confirmedAt && parseTimestampMs(playstate.watched_at) > confirmedAt) {
+    // Confirming this profile's own mark in Manual Watch review dates it at or after the observation.
+    if (confirmedAt && parseTimestampMs(playstate.watched_at) > confirmedAt && !isConfirmedReviewOfOwnMark(existingWatch, playstate, scope)) {
       stats.suppressedUnwatchGuard += 1;
       saveUnplayedObs(ctx, parsed, "suppressed_unwatch");
       return { action: "blocked_newer_local_watch" };

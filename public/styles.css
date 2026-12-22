@@ -27950,6 +27950,10 @@ html.light-mode .settings-modal-head {
   padding: var(--space-3) var(--space-4);
 }
 
+.settings-modal--silo-setup > .settings-modal-status {
+  flex-shrink: 0;
+}
+
 .settings-modal--silo-setup .settings-modal-help {
   padding: var(--space-3);
 }
@@ -28075,6 +28079,33 @@ html.light-mode .settings-modal-head {
 
 .silo-guide-steps li {
   margin-bottom: 0.2rem;
+}
+
+.silo-guide-steps > li > p {
+  margin: 0.35rem 0 0;
+}
+
+.silo-guide-more {
+  margin-top: var(--space-2);
+}
+
+.silo-guide-more > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.silo-guide-more > p,
+.silo-guide-household > p {
+  margin: 0.35rem 0 0;
+}
+
+.silo-guide-more > ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.silo-guide-household {
+  margin-top: var(--space-3);
 }
 
 .silo-guide-note {
@@ -28732,6 +28763,10 @@ html.light-mode .settings-help-body code {
     transition: none;
   }
 }
+
+.silo-writeback-modal .settings-field-help { text-align: left !important; }
+.silo-writeback-modal .settings-modal-field-label .settings-field-help { margin-left: 0 !important; }
+.silo-writeback-modal .settings-modal-field-label { flex-direction: column !important; align-items: flex-start !important; gap: 2px !important; }
 
 /* Phone layout guardrails -------------------------------------------------
    Keep shared mobile control tabs readable at narrow widths. The previous
@@ -41904,6 +41939,14 @@ html.light-mode .remote-restore-group {
   cursor: pointer;
 }
 
+.silo-key-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
 .setup-profile-key,
 .link-profile-key {
   display: flex;
@@ -41918,6 +41961,22 @@ html.light-mode .remote-restore-group {
 .link-profile-key .field {
   width: 100%;
   min-width: 0;
+}
+
+.silo-paste-key {
+  width: 100%;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.silo-paste-key > summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.silo-paste-key .silo-key-steps {
+  margin-bottom: var(--space-2);
 }
 
 .setup-account-label {
@@ -42157,6 +42216,11 @@ html.light-mode .setup-error p {
   flex: 1 1 12rem;
   min-width: 0;
   max-width: 100%;
+}
+
+/* The key field sits in a column, where the row's flex-basis would become its height. */
+.link-picker-controls .link-profile-key .field {
+  flex: none;
 }
 
 .copy-field {

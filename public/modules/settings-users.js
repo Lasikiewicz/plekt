@@ -8,6 +8,7 @@ import { updateAdminCredentials } from "./auth.js?v=2.7.1.0.0";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.0.0";
 import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.7.1.0.0";
 import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.7.1.0.0";
+import { bindSendHistory, renderSendHistoryOption } from "./user-send-history.js?v=2.7.1.0.0";
 import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.7.1.0.0";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
@@ -211,6 +212,7 @@ function renderUserRow(user, supervised) {
                       <button class="button-ghost sync-action-btn sync-tool-button" type="button" data-user-action="${user.isAdmin ? "remove-admin" : "make-admin"}" data-user="${attr}">${user.isAdmin ? "Remove admin access" : "Make admin"}</button>
                     </div>
                   </div>
+                  ${renderSendHistoryOption(user)}
                 </div>
 
                 <div class="user-options-footer">
@@ -333,6 +335,7 @@ async function runManageAction(card, payload, progressText, doneText) {
     }
     await loadSettingsUsers();
     refreshSwitchUsers();
+    if (body.warning) document.querySelector("#usersList")?.insertAdjacentHTML("afterbegin", `<p class="message" data-tone="warning" role="alert">${escapeHtml(body.warning)}</p>`);
     const refreshedCard = document.querySelector(`[data-user-card="${CSS.escape(payload.newName || payload.name)}"]`);
     if (refreshedCard && doneText) {
       const cardDetails = refreshedCard.querySelector("details.user-card-details");
@@ -459,6 +462,7 @@ export function initSettingsUsers({ authHeaders } = {}) {
   const list = document.querySelector("#usersList");
   if (list) bindListEvents(list);
   if (list) bindUserBackupsPanel(list, { authHeaders: () => _authHeaders() });
+  if (list) bindSendHistory(list, { authHeaders: () => _authHeaders() });
   if (list) bindUserSetupCards(list, { authHeaders: () => _authHeaders() });
   initUserSetupPanel({ authHeaders: () => _authHeaders(), onUsersAdded: async () => { await loadSettingsUsers(); refreshSwitchUsers(); } });
 

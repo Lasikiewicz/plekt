@@ -454,6 +454,32 @@ export async function fetchAllSiloProgress({
   return { items: res.items, truncated: Boolean(res.nextCursor), serverDateMs: res.serverDateMs };
 }
 
+/**
+ * Watched titles whose Silo date is at or after `sinceMs`, as content id to `{ at, positionSeconds }`.
+ * Times are on Plekt's clock. `/progress` lists the newest change first, so reading stops at the first older row.
+ */
+export async function fetchSiloCompletedSince({ sinceMs, maxPages = 100, now = Date.now, ...options } = {}) {
+  const rows = new Map();
+  let cursor = "";
+  for (let page = 0; page < maxPages; page += 1) {
+    const res = await fetchSiloProgressList({ ...options, status: "completed", limit: 200, cursor });
+    // The Date header has whole seconds, so a smaller difference says nothing about Silo's clock.
+    const ahead = res.serverDateMs === null ? 0 : res.serverDateMs - now();
+    const skew = Math.abs(ahead) < 2000 ? 0 : ahead;
+    let older = false;
+    for (const row of res.items) {
+      const id = cleanString(row?.media_item_id ?? row?.content_id);
+      // A row without a readable date is kept as new: better one review too many than a lost watch.
+      const at = (Date.parse(row?.updated_at || "") || Infinity) - skew;
+      if (at < sinceMs) older = true;
+      else if (id) rows.set(id, { at, positionSeconds: Number(row?.position_seconds) || 0 });
+    }
+    cursor = res.nextCursor;
+    if (older || !cursor) break;
+  }
+  return rows;
+}
+
 function homeSectionRows(data) {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.sections)) return data.sections;
@@ -719,6 +745,21 @@ async function listWebhookConnectionsWithFallback({
   } catch (error) {
     if (error?.status !== 403) throw error;
     if (!effectiveProfileHeader) return { ok: false, error };
+    // Silo lets only the account's primary profile manage webhooks, also when the webhook maps another profile.
+    const primaryId = await siloSyncRequest({ baseUrl, path: "/api/v2/profiles", apiKey, fetchImpl, timeoutMs })
+      .then(({ data }) => cleanString((Array.isArray(data?.items) ? data.items : []).find((entry) => entry?.is_primary)?.id))
+      .catch(() => "");
+    if (primaryId && primaryId !== effectiveProfileHeader) {
+      try {
+        const res = await siloSyncRequest({
+          baseUrl, path: "/api/v2/webhook-sync/connections",
+          apiKey, profileId: primaryId, fetchImpl, timeoutMs,
+        });
+        return { ok: true, res, effectiveProfileHeader: primaryId };
+      } catch (primaryError) {
+        if (primaryError?.status !== 403) throw primaryError;
+      }
+    }
     effectiveProfileHeader = "";
     try {
       const res = await siloSyncRequest({

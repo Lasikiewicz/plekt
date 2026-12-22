@@ -74,7 +74,7 @@ Add the other services once the first connection is healthy.
 | Plex | Library state, playback, watch history, resume progress, artwork context, and playlists | Built-in WebSocket notification channel and scheduled checks, including for servers shared with you |
 | Emby | Library state, playback, watch history, resume progress, and playlists | Plekt Emby plugin (beta) or Webhooks, plus polling; shared servers use the owner's plugin feed or polling |
 | Jellyfin | Library state, playback, watch history, resume progress, and playlists | Plekt plugin or Webhooks plugin, plus polling; shared servers use the owner's plugin feed or polling |
-| Silo | Watch history, unwatch and resume progress for one chosen profile, and Now Playing sessions | Polling of the profile; an inbound plugin is optional. Watch writeback uses a webhook you copy from Silo. See [Silo](/docs/silo/). |
+| Silo | Watch history, unwatch and resume progress for one chosen profile, and Now Playing sessions | Polling of the profile; an inbound plugin is optional. Watch writeback uses a Silo webhook, which Plekt creates when the key has Full access. See [Silo](/docs/silo/). |
 
 ### Several servers
 

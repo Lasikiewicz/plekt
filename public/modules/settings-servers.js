@@ -14,7 +14,7 @@ import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, ser
 import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.7.1.0.0";
 import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.7.1.0.0";
 import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.7.1.0.0";
-import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, savedCredentialNote } from "./help-content.js?v=2.7.1.0.0";
+import { plexAccountGuide, plexCredentialGuide, plexLibraryPickerGuide, embyAccountGuide, embyCredentialGuide, embyLikeLibraryPickerGuide, jellyfinCredentialGuide, jellyfinQuickConnectGuide, siloCredentialGuide, siloFieldCopy, SILO_MAPPING_NOTICE, savedCredentialNote } from "./help-content.js?v=2.7.1.0.0";
 import { serverPluginLabel } from "./plugin-update-notice.js?v=2.7.1.0.0";
 import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.7.1.0.0";
 import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.7.1.0.0";
@@ -91,14 +91,14 @@ export function newTransferConnections(connections, known) {
     .filter(c => c?.connectionId && !known.has(c.connectionId) && !c.disabled);
 }
 
-async function promptInitialServerSyncForNewConnections(connections, known) {
+async function promptInitialServerSyncForNewConnections(connections, known, notice = "") {
   // Setup already picks libraries in the connect picker; Import & sync owns transfers.
   if (state.activeView === "setup") return;
   const list = newTransferConnections(connections, known);
   if (!list.length || typeof document === "undefined") return;
   const mod = await loadRouteModule("server-initial-sync");
   mod?.openInitialServerSyncModal?.(list, {
-    addOnly: true,
+    addOnly: true, notice,
     reloadConfig: () => reloadSettingsConfig?.(),
     onToast: (message, tone) => setMessage(message, tone),
   });
@@ -278,7 +278,7 @@ export function renderServerSummary(conn, config) {
   const tooltip = formatServerTooltip(config, conn);
   const status = serverStatusBadge(conn, config);
   const plugin = conn.provider === "plex" ? "Automatic notifications"
-    : conn.provider === "silo" ? (conn.monitoringViaPrimaryKey ? "Included via API key" : (conn.hasSeparateMonitoringKey || conn.hasMonitoringKey ? "Configured" : "Not configured"))
+    : conn.provider === "silo" ? (conn.monitoringViaPrimaryKey || conn.hasSeparateMonitoringKey || conn.hasMonitoringKey ? "Live tracking on" : "No live tracking")
     : conn.linkedViaAdmin ? "" : serverPluginLabel(conn.connectionId);
   const providerIcon = platformIconMarkup(conn.provider, "user-card-server-icon");
   return `
@@ -316,7 +316,7 @@ export function renderServerConnectionRows(conn, config) {
   const siloRows = conn.provider === "silo" ? `
     ${conn.profileName || conn.serverVersion ? `<div class="link-row"><span class="link-provider">Profile</span><span class="link-remote">${escapeHtml([conn.profileName, conn.serverVersion ? `Silo v${conn.serverVersion}` : ""].filter(Boolean).join(" · "))}</span></div>` : ""}
     <div class="link-row"><span class="link-provider">Monitoring key</span><span class="link-remote">${conn.monitoringViaPrimaryKey ? "Included via API key" : (conn.hasSeparateMonitoringKey || conn.hasMonitoringKey ? "Configured" : "Not configured")}</span></div>
-    <div class="link-row"><span class="link-provider">Outbound writeback</span><span class="link-remote">${escapeHtml(wbLabel)}${wb.lastError ? `<span class="link-server">${escapeHtml(wb.lastError)}</span>` : ""}</span>${conn.linkedViaAdmin ? "" : '<button type="button" class="link-button" data-silo-writeback-configure>Configure</button>'}</div>` : "";
+    <div class="link-row"><span class="link-provider">Outbound writeback</span><span class="link-remote">${escapeHtml(wbLabel)}${wb.lastError ? `<span class="link-server">${escapeHtml(wb.lastError)}</span>` : ""}</span><button type="button" class="link-button" data-silo-writeback-configure>Configure</button></div>` : "";
   return `
     <div class="link-row">
       <span class="link-provider">${serviceIconMarkup(conn.provider)}${escapeHtml(providerDisplayName(conn.provider))}</span>
@@ -438,7 +438,7 @@ async function testConnectionById(provider, connectionId, overrides = {}, { onPr
     if (provider === "silo") {
       if (body.needsProfileSelection && Array.isArray(body.profiles)) {
         onProfiles?.(body.profiles);
-        return `✔ ${body.detail || "API key verified — choose a Silo profile and click Connect Silo"}`;
+        return `✔ ${body.detail || "Key accepted. Choose your Silo profile, then click Connect Silo."}`;
       }
       onVerified?.(body);
       const parts = [
@@ -450,11 +450,11 @@ async function testConnectionById(provider, connectionId, overrides = {}, { onPr
           : "no monitoring key",
       ].filter(Boolean);
       const wbNote = body.writebackAutoAvailable === true
-        ? " · auto writeback ready"
+        ? " · webhook will be set up for you"
         : body.writebackAutoAvailable === false && body.writebackCheckReason === "forbidden"
-          ? " · manual webhook needed for writeback"
+          ? " · this key can't create the webhook for you"
           : "";
-      return `✔ ${body.detail || parts.join(" · ")}${wbNote}${body.elapsedMs ? ` in ${body.elapsedMs}ms` : ""}`;
+      return `✔ ${body.detail || parts.join(" · ")}${wbNote}`;
     }
     return `✔ ${body.detail || "Server identity verified"} in ${body.elapsedMs || 0}ms (HTTP ${body.status || response.status})`;
   }
@@ -829,7 +829,7 @@ export async function connectSiloServer(values = {}, { existingConn = null, ui =
   if (settingsSessionKey() !== sessionKey) return false;
   if (response.status === 400 && body.code === "SILO_PROFILE_REQUIRED" && Array.isArray(body.profiles)) {
     populateSiloProfilePicker(ui, body.profiles, values.profileId || "");
-    ui?.setStatus?.("API key verified — choose a Silo profile and click Connect Silo", "success");
+    ui?.setStatus?.("Key accepted. Choose your Silo profile, then click Connect Silo.", "success");
     return false;
   }
   if (!response.ok || !body.ok) throw new Error(body.error || "Could not connect Silo server.");
@@ -844,10 +844,10 @@ export async function connectSiloServer(values = {}, { existingConn = null, ui =
       ? " No libraries selected (monitoring paused)."
       : ` Monitoring ${libCount} ${libCount === 1 ? "library" : "libraries"}.`);
   const needsWriteback = !webhookUrl && Boolean(body.writeback?.fallbackToManual) && ["bidirectional", "destination_only", ""].includes(syncPreset);
-  const writebackNote = body.writeback?.configured
-    ? " Outbound writeback configured."
+  const writebackNote = webhookUrl ? ` ${SILO_MAPPING_NOTICE}` : body.writeback?.configured
+    ? " Watched marks go both ways."
     : needsWriteback
-      ? " Outbound writeback needs a manual Webhook Sync URL (open Outbound writeback → Configure on the server card)."
+      ? " Plekt can't mark titles watched in Silo yet. Add a webhook under Outbound writeback → Configure on the server card."
       : "";
   setMessage(
     isReconnect
@@ -858,7 +858,7 @@ export async function connectSiloServer(values = {}, { existingConn = null, ui =
   const connected = withConnectionId(body.connection);
   if (!isReconnect && connected) {
     setTimeout(() => {
-      if (settingsSessionKey() === sessionKey) void promptInitialServerSyncForNewConnections([connected], known);
+      if (settingsSessionKey() === sessionKey) void promptInitialServerSyncForNewConnections([connected], known, webhookUrl ? SILO_MAPPING_NOTICE : "");
     }, 0);
   }
   return body;
@@ -872,28 +872,27 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     const hasSeparateMonitoringKey = Boolean(existingConn?.hasSeparateMonitoringKey);
     const monitoringViaPrimaryKey = Boolean(existingConn?.monitoringViaPrimaryKey);
     // getRandomValues is available on local HTTP installs as well as on HTTPS.
-    const externalUserIdBytes = !isReconnect
-      ? globalThis.crypto?.getRandomValues?.(new Uint8Array(16))
-      : null;
+    const externalUserIdBytes = !isReconnect ? globalThis.crypto?.getRandomValues?.(new Uint8Array(16)) : null;
+    const userRole = isUserRoleSession() || isSupervisedView(), copy = siloFieldCopy(userRole);
     const defaultExternalUserId = externalUserIdBytes
       ? `plekt:${Array.from(externalUserIdBytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`
       : "";
     const fields = [
       { key: "url", label: "Server URL", type: "url", value: existingBaseUrl || existingConn?.baseUrl || "", placeholder: "http://192.168.1.50:8080", help: "Address of your Silo server." },
-      { key: "apiKey", label: "API key", type: "password", secret: true, configured: isReconnect && Boolean(existingConn?.raw?.hasApiKey ?? existingConn?.configured), placeholder: "catalog:read, watch:read, admin:monitor:read, watch:write", help: "Include admin:monitor:read (and watch:write for auto writeback)." },
+      { key: "apiKey", label: "API key", type: "password", secret: true, configured: isReconnect && Boolean(existingConn?.raw?.hasApiKey ?? existingConn?.configured), placeholder: copy.apiKeyPlaceholder, help: copy.apiKeyHelp },
       {
         key: "profileId",
-        label: "Select Silo user / profile",
+        label: "Silo profile",
         type: "select",
         value: existingConn?.profileId || "",
         options: existingConn?.profileId
           ? [{ value: existingConn.profileId, label: existingConn.profileName || existingConn.profileId }]
           : [],
-        help: "Target Silo profile for this connection.",
+        help: "Choose your own profile.",
       },
       ...(!isReconnect ? [
-        { key: "webhookUrl", label: "Outbound Writeback Webhook URL", type: "password", secret: true, placeholder: "Paste Jellyfin webhook URL from Silo", help: "Required for two-way sync: in Silo Settings → Webhook Sync, create a Jellyfin connection and paste its URL." },
-        { key: "externalUserId", label: "External User ID", type: "text", value: defaultExternalUserId, placeholder: defaultExternalUserId, help: "Required: map this ID to your profile under that Webhook Sync connection in Silo." },
+        { key: "webhookUrl", label: "Silo webhook URL", type: "password", secret: true, placeholder: "Paste the webhook URL from Silo", help: copy.webhookHelp },
+        { key: "externalUserId", label: "External User ID", type: "text", value: defaultExternalUserId, placeholder: defaultExternalUserId, help: copy.externalIdHelp },
         { key: "serverName", label: "Display name", type: "text", optionalGroup: true, value: "", placeholder: "Silo", help: "Name shown in Plekt." },
         { key: "syncPreset", label: "Sync role", type: "select", optionalGroup: true, value: "bidirectional", options: SYNC_ROLE_OPTIONS, help: "Sync direction for this server." },
         { key: "fastLocal", label: "Fast Local-Network Sync", type: "checkbox", optionalGroup: true, value: false, help: "Skip bulk-sync delays on LAN." },
@@ -978,7 +977,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       const showManualNow = needsManualWebhook && syncNeedsWriteback(modalUi?.collect?.().syncPreset);
       let writebackBannerHtml = "";
       if (body?.writebackAutoAvailable === true) {
-        writebackBannerHtml = `<span class="status-dot status-ready">Outbound writeback</span><span>This key supports automatic Webhook Sync — Plekt will configure it automatically when you connect.</span>`;
+        writebackBannerHtml = `<span class="status-dot status-ready">Outbound writeback</span><span>Plekt sets up the webhook for you when you connect.</span>`;
       } else if (body?.writebackAutoAvailable === false && body?.writebackCheckReason !== "forbidden") {
         writebackBannerHtml = `<span class="status-dot status-muted">Outbound writeback unavailable</span><span>Silo Webhook Sync is not enabled on this server (inbound sync only).</span>`;
       }
@@ -986,6 +985,8 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       setSetupOptionsVisible(true, { showManualWebhook: showManualNow, writebackBannerHtml });
     };
     const probeSiloSetup = async (values, ui) => {
+      if (!isReconnect && !values.url) throw new Error("Enter your Silo server URL.");
+      if (!isReconnect && !values.apiKey) throw new Error("Enter your Silo API key.");
       let sawProfiles = false;
       let verifiedBody = null;
       const msg = await testConnectionById("silo", isReconnect ? existingConn.connectionId : "", {
@@ -1043,8 +1044,6 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
       },
       onSave: async (values, ui) => {
         if (!isReconnect) {
-          if (!values.url) throw new Error("Enter your Silo server URL.");
-          if (!values.apiKey) throw new Error("Enter your Silo API key.");
           const currentSig = credentialSignature(values);
           if (!siloSetup.ready || siloSetup.signature !== currentSig) {
             setInlineTestBusy(true);
@@ -1052,8 +1051,8 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
               const { sawProfiles } = await probeSiloSetup(values, ui);
               ui?.setStatus?.(
                 sawProfiles
-                  ? "API key verified — choose your Silo profile, outbound writeback, and libraries below, then click Connect Silo."
-                  : "API key verified — complete outbound writeback (if shown) and select libraries below, then click Connect Silo.",
+                  ? "Key accepted. Choose your profile and libraries below, then click Connect Silo."
+                  : "Key accepted. Choose your libraries below, then click Connect Silo.",
                 "success",
               );
               return false;
@@ -1064,7 +1063,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
           if (siloSetup.needsManualWebhook && syncNeedsWriteback(values.syncPreset)) {
             if (!String(values.webhookUrl || "").trim()) {
               modalUi?.dialog?.querySelector('[data-modal-field="webhookUrl"]')?.focus();
-              throw new Error("Enter the Outbound Writeback Webhook URL from Silo Settings → Webhook Sync (or set Sync role to Send only / Monitor only under Optional settings).");
+              throw new Error("Paste the webhook URL from Silo Settings → Webhook Sync. To skip it, set Sync role to Send only or Monitor only under Optional settings.");
             }
             if (!String(values.externalUserId || "").trim()) {
               modalUi?.dialog?.querySelector('[data-modal-field="externalUserId"]')?.focus();
@@ -1076,7 +1075,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
         }
         return connectSiloServer(values, { existingConn, ui });
       },
-      helpHtml: isReconnect ? `${siloCredentialGuide()}${savedCredentialNote()}` : siloCredentialGuide(),
+      helpHtml: `${siloCredentialGuide({ userRole })}${isReconnect ? savedCredentialNote() : ""}`,
     });
     const profileRow = modalUi?.dialog?.querySelector('[data-field-key="profileId"]');
     const profileSelect = modalUi?.dialog?.querySelector('[data-modal-field="profileId"]');
@@ -1092,7 +1091,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
         inlineTestRow.className = "silo-inline-test-row settings-modal-field--full";
         inlineTestRow.innerHTML = `
           <button type="button" class="button-primary" data-silo-inline-test>${isReconnect ? "Test Connection" : "Test & Load Libraries"}</button>
-          <span class="settings-field-help">${isReconnect ? "Verify the server and API key before saving." : "Verifies your key and loads user selection, writeback status, and libraries below."}</span>
+          <span class="settings-field-help">${isReconnect ? "Verify the server and API key before saving." : "Checks your key, then shows your profiles and libraries."}</span>
         `;
         anchorField.insertAdjacentElement("afterend", inlineTestRow);
         inlineTestRow.querySelector("[data-silo-inline-test]")?.addEventListener("click", () => {
@@ -1166,7 +1165,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
         modalUi.setStatus("Loading profile libraries…", "muted");
         try {
           await probeSiloSetup(nextValues, modalUi);
-          modalUi.setStatus("Profile libraries loaded — choose your options and libraries below.", "success");
+          modalUi.setStatus("Libraries loaded. Choose the ones to sync below.", "success");
         } catch (error) {
           modalUi.setStatus(`✘ ${error?.message || "Could not load libraries for this profile."}`, "error");
         } finally {
@@ -1566,7 +1565,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
     }
   });
 
-  if (isSilo && !readOnly) {
+  if (isSilo) {
     overlay.addEventListener("click", async (event) => {
       const btn = event.target instanceof Element ? event.target.closest("[data-silo-writeback-configure]") : null;
       if (!btn) return;

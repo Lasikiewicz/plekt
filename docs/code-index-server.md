@@ -75,8 +75,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tautulli.js`: handleTautulli
 - `trackerAuth.js`: handleTrackerAuth, handleTrackerConnections
 - `upNextReport.js`: compareUpNextLocalRails, handleUpNextReport
+- `userSendHistory.js`: __setSendHistoryDepsForTest, handleUserSendHistory
 - `userSetup.js`: handleUserSetup, isUserSetupPath, serverAddress, userMediaServers
-- `userSetupSilo.js`: removeSiloHouseholdConnection, saveSiloHouseholdConnection, verifySiloHouseholdLink
+- `userSetupSilo.js`: connectSiloHouseholdLink, deleteCreatedSiloKeys, discardSiloLinkKeys, removeSiloHouseholdConnection, verifySiloHouseholdLink
 - `users.js`: handleUserManage, handleUserPassword, handleUsers, listUserAccounts, resolveLandingPathForUser
 - `watchBackupAccess.js`: handleSharedBackupAction, refuseInstallAdminAction, refuseUnlessInstallAdmin, sendRemoteBackupDownload, statusForAccess and 1 more
 - `watchlistSync.js`: handleWatchlistSync
@@ -298,7 +299,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `showSeasonTranslation.js`: annotateShowNumbering, inRowNumbering, previewShowSeasonSource, showNumberMap, translatedWatchedCount and 2 more
 - `showTraktHistorySafety.js`: normalizeImportedTraktRow, safeTraktReplaceItems, traktPlayKey
 - `showTraktReplace.js`: planShowTraktReplace, replaceShowOnTrakt
-- `siloClient.js`: DEFAULT_SILO_EXPORT_MAX_BYTES, SILO_CAPABILITIES, fetchSiloCatalogItems, fetchSiloPaged, fetchSiloProfileExport and 7 more
+- `siloAdminKeys.js`: createSiloMemberKey, deleteSiloMemberKey, keyLeftBehind, siloKeyLabel
+- `siloChangePoller.js`: changedSiloItems, pollSiloChanges
+- `siloClient.js`: DEFAULT_SILO_EXPORT_MAX_BYTES, SILO_CAPABILITIES, fetchSiloCatalogItems, fetchSiloPaged, fetchSiloProfileExport and 8 more
 - `siloHistoryImport.js`: SILO_IMPORT_SOURCE, SILO_REWATCH_REVIEW_WINDOW_DAYS, buildSiloImportTelemetry, buildSiloPreviewBinding, commitSiloHistoryImport and 3 more
 - `siloMediaMigration.js`: migrateMediaTablesForSilo
 - `siloPlaybackSync.js`: SILO_PLAYBACK_INITIAL_LOOKBACK_MS, SILO_PLAYBACK_MAX_PAGES, SILO_PLAYBACK_OVERLAP_MS, SILO_PLAYBACK_PAGE_LIMIT, SILO_REPLACED_CHAIN_WINDOW_MS and 4 more
@@ -307,10 +310,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `siloScanPacer.js`: createSiloScanPacer
 - `siloSetupImport.js`: cancelSiloSetupImport, clearSiloSetupImportsForTest, startSiloSetupImport
 - `siloStateReconciler.js`: buildSiloMediaFromItem, extractSiloUserState, handleSiloUserStateEvent, reconcileSiloState, reconcileSiloStateForConnection and 2 more
-- `siloSyncClient.js`: buildSiloWebhookPayload, clearSiloResumePosition, extractSiloItemLibraryMembership, fetchAllSiloProgress, fetchSiloAdminPlaybackHistory and 21 more
+- `siloSyncClient.js`: buildSiloWebhookPayload, clearSiloResumePosition, extractSiloItemLibraryMembership, fetchAllSiloProgress, fetchSiloAdminPlaybackHistory and 22 more
 - `siloSyncRepo.js`: clearSiloPlaybackCheckpointCursor, createSiloWritebackDelivery, deleteSiloSyncDataForConnection, deleteSiloWritebackConfig, findOpenUncertainSiloDelivery and 20 more
 - `siloSyncSchema.js`: migrateSiloSyncTables
-- `siloWriteback.js`: FUTURE_CLOCK_SKEW_TOLERANCE_MS, autoProvisionSiloWriteback, clearSiloProgressForConnection, clearSiloWriteback, defaultSiloExternalUserId and 8 more
+- `siloWebhookAnnounce.js`: announceSiloWebhookUser
+- `siloWriteback.js`: FUTURE_CLOCK_SKEW_TOLERANCE_MS, autoProvisionSiloWriteback, clearSiloProgressForConnection, clearSiloWriteback, defaultSiloExternalUserId and 9 more
 - `simklAppConfig.js`: BUNDLED_SIMKL_CLIENT_ID
 - `sourceMismatch.js`: checkIncomingEpisodeSourceMismatch, clearSourceMismatchRunCache
 - `splitEpisodeRepair.js`: applySplitEpisodeRepair, auditSplitEpisodeShows, deliveredTargets, listSplitEpisodeRepairRuns, undoSplitEpisodeRepair
@@ -422,7 +426,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `upgradeScreenHtml.js`: renderUpgradeScreenHtml
 - `userContext.js`: getActiveDataDir, getActiveUserName, getUserContext, isNonAdminTenantContext, ownsArtworkFiles and 3 more
 - `userHistoryImport.js`: TAUTULLI_USER_ID_PATTERN, __setHistoryImportHooks, __waitForHistoryImports, backupBeforeLinkReplace, dismissImportSummary and 3 more
-- `userLinks.js`: LINK_PROVIDERS, addLink, findLinkByRemote, listLinks, listLinksForUser and 5 more
+- `userLinks.js`: LINK_PROVIDERS, addLink, findLinkByRemote, getCreatedSiloKey, listCreatedSiloKeys and 8 more
 - `watchAudit.js`: AUDIT_PAYLOAD_RETENTION_MS, auditSourceEventPayload, countPrunableAuditPayloads, hasWatchAuditEventForRecord, listWatchAuditEvents and 5 more
 - `watchDatePlausibility.js`: IMPLAUSIBLE_DATE_REVIEW_NOTE, implausibleWatchDateReason, isImplausibleWatchDate
 - `watchDateRepository.js`: MEDIA_SERVER_HISTORY_SOURCES, createWatchDateRepository

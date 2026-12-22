@@ -70,7 +70,7 @@ settings.
 | Sync the account watchlist | ☑ One Watchlist per Plex account, shared across its servers | ☐ Available in Plekt | ☐ Available in Plekt |
 | Receive owner-configured webhooks | ☑ Owned server with Plex Pass | ☑ Server owner enables delivery | ☑ Server owner enables delivery |
 
-Silo supports personal profile-key connections and household profiles linked by
+Silo supports personal connections with a Silo API key and household profiles linked by
 the install administrator in **Settings → Users → Add from server**.
 The [Silo support matrix](support-matrix.md#silo) lists the features exposed
 in Plekt and the endpoint behavior verified on Silo build `build-3330`.

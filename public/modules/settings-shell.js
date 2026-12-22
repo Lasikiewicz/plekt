@@ -16,7 +16,7 @@ const SECTIONS = {
   },
   "media-servers": {
     label: "Media servers",
-    description: "Add one Plex account and as many Emby or Jellyfin servers as you use",
+    description: "Add one Plex account and as many Emby, Jellyfin or Silo servers as you use",
     panel: "apps",
     subPanels: ["media-servers-unified"],
   },
@@ -419,7 +419,7 @@ function visibleSettingsSections(group) {
 // One-line summaries for the group boxes on the settings landing page.
 const GROUP_DESCRIPTIONS = {
   general: "Account, diagnostics, and cache settings.",
-  "media-servers": "Connect Plex, Emby, and Jellyfin and configure webhooks.",
+  "media-servers": "Connect Plex, Emby, Jellyfin and Silo and configure webhooks.",
   connections: "Connect Trakt, Simkl, Seerr or Tautulli, or import watch history.",
   metadata: "Configure TMDB, TVDB, Fanart.tv, and OMDb, and refresh cached metadata.",
   sync: "Tune sync behavior, run sync tools, and inspect history.",

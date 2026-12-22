@@ -8,7 +8,7 @@ const { db } = await import("../server/src/db.js");
 
 test("a fresh database applies the complete migration sequence once in historical order", () => {
   const ids = migrations.map(({ id }) => id);
-  assert.deepEqual(ids.slice(0, 81), Array.from({ length: 81 }, (_, index) => index + 1));
+  assert.deepEqual(ids.slice(0, 82), Array.from({ length: 82 }, (_, index) => index + 1));
   assert.deepEqual(ids, [...new Set(ids)].sort((a, b) => a - b));
   assert.deepEqual(db.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map(row => row.id), ids);
   assert.deepEqual(db.pragma("foreign_key_check"), []);

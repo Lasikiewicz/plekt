@@ -100,7 +100,7 @@ test("hidden settings-modal-field rows override display flex/grid so Add Silo pr
   assert.doesNotMatch(connectFn, /openServerEditor\(/);
 
   const helpSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/help-content.js"), "utf8");
-  assert.match(helpSrc, /main Silo Admin account/);
+  assert.match(helpSrc, /Connect your Silo admin account/);
   assert.match(helpSrc, /silo-guide-steps/);
   assert.match(helpSrc, /Settings &rarr; Users/);
   assert.match(helpSrc, /Settings &rarr; Webhook Sync/);
@@ -460,7 +460,7 @@ test("refreshInitialServerSyncBanner renders running sync banner with cancel but
   const { refreshInitialServerSyncBanner } = await import("../public/modules/server-initial-sync.js");
   const banner = await refreshInitialServerSyncBanner({ reloadConfig: async () => {}, onToast: () => {} });
   assert.ok(banner);
-  assert.match(host.innerHTML, /Initial Watch-State Sync — Living Room Jellyfin/);
+  assert.match(host.innerHTML, /Initial Watch-State Sync: Living Room Jellyfin/);
   assert.match(host.innerHTML, /Combine Watched States/);
   assert.match(host.innerHTML, /data-initial-sync-banner-cancel/);
   assert.match(host.innerHTML, /Cancel operation/);

@@ -95,7 +95,7 @@ function extractErrorDetail(body) {
   return cleanString(candidate).slice(0, 200);
 }
 
-async function siloRequestJson(baseUrl, path, apiKey, opts = {}) {
+export async function siloRequestJson(baseUrl, path, apiKey, opts = {}) {
   const {
     method = "GET",
     query = null,
@@ -105,6 +105,8 @@ async function siloRequestJson(baseUrl, path, apiKey, opts = {}) {
     lane = "sync",
     fetchImpl = fetchWithTimeout,
     retryOnRateLimit = true,
+    headers: extraHeaders = {},
+    onResponse = null,
   } = opts;
 
   const url = buildSiloUrl(baseUrl, path, query);
@@ -114,6 +116,7 @@ async function siloRequestJson(baseUrl, path, apiKey, opts = {}) {
     Authorization: `Bearer ${apiKey}`,
     ...(cleanProfileId ? { "X-Profile-Id": cleanProfileId } : {}),
     ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+    ...extraHeaders,
   };
 
   const maxAttempts = retryOnRateLimit ? (SILO_RATE_LIMIT_MAX_RETRIES + 1) : 1;
@@ -162,6 +165,7 @@ async function siloRequestJson(baseUrl, path, apiKey, opts = {}) {
     throw error;
   }
 
+  onResponse?.(response);
   return parsed ?? {};
 }
 
@@ -378,16 +382,16 @@ export async function verifySiloProfileKey(url, profileApiKey, opts = {}) {
     }
   }
 
-  if (opts.requireProfileScoped) {
-    // Profile keys supply their binding without a header; account keys must name a profile.
+  if (opts.requireWatchRead) {
+    // Naming the profile works for both key kinds: Silo's admin screen only makes account keys.
     try {
-      await siloRequestJson(baseUrl, "/api/v2/progress", key, { ...baseOpts, query: { limit: 1 } });
+      await siloRequestJson(baseUrl, "/api/v2/progress", key, { ...opts, profileId: selectedProfile.id, query: { limit: 1 } });
     } catch (error) {
-      if (error?.status !== 422 && error?.status !== 403) throw error;
-      const scoped = new Error("Use an API key scoped to this Silo profile with watch:read access.");
-      scoped.status = 400;
-      scoped.code = "SILO_PROFILE_KEY_REQUIRED";
-      throw scoped;
+      if (error?.status !== 403) throw error;
+      const denied = new Error("This Silo key cannot read watch history. Create one with Full access, or with catalog:read, watch:read and watch:write.");
+      denied.status = 403;
+      denied.code = "SILO_WATCH_SCOPE_REQUIRED";
+      throw denied;
     }
   }
 

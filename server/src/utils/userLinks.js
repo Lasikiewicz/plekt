@@ -163,6 +163,29 @@ export function removeLink(username, { provider, serverId, remoteUserId } = {}) 
     .run(normalizeUserName(username), clean(provider).toLowerCase(), clean(serverId), clean(remoteUserId)).changes > 0;
 }
 
+function rowToCreatedKey(row) {
+  return row?.created_key_id ? { id: row.created_key_id, label: row.created_key_label || "", accountId: row.remote_account_id || "", serverId: row.server_id } : null;
+}
+
+// Silo keys Plekt created for a user's links: { id, label, accountId, serverId }, never the key itself.
+export function listCreatedSiloKeys(username) {
+  return adminDb.prepare("SELECT * FROM user_server_links WHERE plekt_user=? AND provider='silo' AND created_key_id IS NOT NULL")
+    .all(normalizeUserName(username)).map(rowToCreatedKey);
+}
+
+export function getCreatedSiloKey(username, { serverId, remoteUserId } = {}) {
+  return rowToCreatedKey(adminDb.prepare("SELECT * FROM user_server_links WHERE plekt_user=? AND provider='silo' AND server_id=? AND remote_user_id=?")
+    .get(normalizeUserName(username), clean(serverId), clean(remoteUserId)));
+}
+
+// Records the key a link now uses (null for a pasted one). Returns the replaced key, if Plekt had created it.
+export function setCreatedSiloKey(username, link, key = null) {
+  const previous = getCreatedSiloKey(username, link);
+  adminDb.prepare("UPDATE user_server_links SET created_key_id=?, created_key_label=? WHERE plekt_user=? AND provider='silo' AND server_id=? AND remote_user_id=?")
+    .run(key?.id || null, key?.label || null, normalizeUserName(username), clean(link.serverId), clean(link.remoteUserId));
+  return previous && previous.id !== key?.id ? previous : null;
+}
+
 // Keeps links with their user when the user is renamed.
 export function renameLinkedUser(oldName, newName) {
   return adminDb.prepare("UPDATE user_server_links SET plekt_user=? WHERE plekt_user=?")

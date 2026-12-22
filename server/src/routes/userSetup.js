@@ -41,7 +41,12 @@
 //   link that their connection overrides ("Use link"). A personal connection to
 //   another server is never replaced (409 PERSONAL_OTHER_SERVER).
 //   remove works for any provider and keeps history.
-//   -> { ok, added?, replacedPersonal?, removed?, links, historyImport? }
+//   Silo: without profileApiKey, Plekt creates a key for that Silo account
+//   (409 SILO_KEY_CREATE_REFUSED when the administrator's own key can't), and a
+//   first link selects every library the profile sees. remove deletes only a key
+//   Plekt created; keyWarning names one that Silo did not delete. No key is returned.
+//   -> { ok, added?, replacedPersonal?, removed?, links, historyImport?, keyCreated?,
+//        keyDeleted?, keyWarning?, librariesSelected? }
 // POST users/:name/plex/link            -> { flowId, authUrl, expiresAt }
 // GET  users/:name/plex/link/:flowId    -> { status: "pending"|"authorised"|"linked", account?, serverAccessible? }
 // POST users/:name/plex/link/:flowId    -> { ok, link } once the person has signed in
@@ -69,6 +74,7 @@
 //   -> 202 { ok, historyImport: { queued: true } }; 409 TAUTULLI_NOT_CONNECTED
 //   or IMPORT_RUNNING; 400 TAUTULLI_USER_NOT_FOUND. Imports that Tautulli
 //   user's plays from the administrator's Tautulli into the target user.
+// GET|POST users/:name/send-history     see routes/userSendHistory.js
 import { DATA_DIR } from "../paths.js";
 import { db, writeAuditLog } from "../db.js";
 import { isInstallAdminPrincipal, isSameOrigin, requireAdmin } from "../utils/auth.js";
@@ -84,23 +90,25 @@ import { plexAccountConflict, plexAccountConflictMessage } from "../utils/plexAc
 import { otherPlektUserOwningServerAccount } from "../utils/serverAccountClaims.js";
 import { ADMINISTRATOR_ROLE, USER_ROLE, addUserAccount, findUser, isAdminUserName, listNonAdminUsers, normalizeUserName, tenantDataDir, validateAccountUserName } from "../utils/tenancy.js";
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
-import { addLink, findLinkByRemote, listLinksForUser, normalizeLink, plexSetupState, removeLink } from "../utils/userLinks.js";
+import { addLink, findLinkByRemote, getCreatedSiloKey, listLinksForUser, normalizeLink, plexSetupState, removeLink } from "../utils/userLinks.js";
 import { listTautulliPeople, loadAdminServerConfig, loadServerPeople, resolveEmbyLikeServerId } from "../utils/serverPeople.js";
 import { backupBeforeLinkReplace, isHistoryImportRunning, loadImportSummary, startHistoryImport, TAUTULLI_USER_ID_PATTERN } from "../utils/userHistoryImport.js";
 import { existingPlexConnectionId, plexAccount, plexResources, refreshPlexAccountShares, requestFingerprint, requireMediaAuthAdmin, verifyPlexServer } from "./mediaAuth.js";
-import { removeSiloHouseholdConnection, saveSiloHouseholdConnection, verifySiloHouseholdLink } from "./userSetupSilo.js";
+import { handleUserSendHistory } from "./userSendHistory.js";
+import { connectSiloHouseholdLink, deleteCreatedSiloKeys, discardSiloLinkKeys, removeSiloHouseholdConnection, verifySiloHouseholdLink } from "./userSetupSilo.js";
 
 const NAME = "([a-z\\d_-]{1,32})";
 const LINKS_PATH = new RegExp(`^users/${NAME}/links$`, "i");
 const PLEX_START_PATH = new RegExp(`^users/${NAME}/plex/link$`, "i");
 const PLEX_FLOW_PATH = new RegExp(`^users/${NAME}/plex/link/([a-f\\d-]+)$`, "i");
 const TAUTULLI_IMPORT_PATH = new RegExp(`^users/${NAME}/import/tautulli$`, "i");
+const SEND_HISTORY_PATH = new RegExp(`^users/${NAME}/send-history$`, "i");
 const MAX_USERS_PER_REQUEST = 50;
 const PROVIDER_LABELS = { emby: "Emby", jellyfin: "Jellyfin", plex: "Plex", silo: "Silo" };
 
 export function isUserSetupPath(path) {
   return path === "users/server-people" || path === "users/add-from-server" || path === "users/setup-status"
-    || LINKS_PATH.test(path) || PLEX_START_PATH.test(path) || PLEX_FLOW_PATH.test(path) || TAUTULLI_IMPORT_PATH.test(path);
+    || LINKS_PATH.test(path) || PLEX_START_PATH.test(path) || PLEX_FLOW_PATH.test(path) || TAUTULLI_IMPORT_PATH.test(path) || SEND_HISTORY_PATH.test(path);
 }
 
 function fail(message, status, code, extra = {}) {
@@ -108,9 +116,12 @@ function fail(message, status, code, extra = {}) {
 }
 
 // Run after requireAdmin: refuses promoted administrators and cross-site calls.
-function refuseUnlessInstallAdmin(principal, req, res) {
+function refuseUnlessInstallAdmin(principal, req, res, path) {
   if (!isInstallAdminPrincipal(principal)) {
-    sendJson(res, { error: "Only the original administrator can add or link users from the server.", code: "INSTALL_ADMIN_ONLY" }, 403);
+    const error = SEND_HISTORY_PATH.test(path)
+      ? "Only the original administrator can send a user's history to their servers."
+      : "Only the original administrator can add or link users from the server.";
+    sendJson(res, { error, code: "INSTALL_ADMIN_ONLY" }, 403);
     return true;
   }
   if (!isSameOrigin(req)) {
@@ -130,7 +141,7 @@ function targetUser(rawName) {
   if (!name || isAdminUserName(name, DATA_DIR)) throw fail("Links are for added users, not the administrator.", 400, "ADMIN_TARGET");
   const user = findUser(name, DATA_DIR);
   if (!user || ![USER_ROLE, ADMINISTRATOR_ROLE].includes(user.role)) throw fail("No such user.", 404, "NO_SUCH_USER");
-  return { name, context: { name, role: "user", dataDir: tenantDataDir(name, DATA_DIR) } };
+  return { name, active: !user.stopped && !user.disabled, context: { name, role: "user", dataDir: tenantDataDir(name, DATA_DIR) } };
 }
 
 function adminServersOf(admin = {}, provider = "") {
@@ -261,6 +272,7 @@ function ownMediaServersForProvider(provider, storedSection = {}) {
       serverOwned: typeof connection.serverOwned === "boolean" ? connection.serverOwned : null,
       linkedViaAdmin: false,
       _baseUrl: String(connection.baseUrl || ""),
+      _remoteUserId: String(connection.remoteUserId || ""),
     });
   }
   if (provider !== "plex" && !storedSection?.disabled && !storedSection?.linkedViaAdmin && hasPersonalConnection(provider, storedSection)) {
@@ -285,7 +297,7 @@ function ownMediaServersForProvider(provider, storedSection = {}) {
   return results;
 }
 
-function stripInternalServerFields({ _baseUrl, ...publicEntry }) {
+function stripInternalServerFields({ _baseUrl, _remoteUserId, ...publicEntry }) {
   return publicEntry;
 }
 
@@ -376,9 +388,10 @@ export async function userMediaServers(links = [], plexSetup = {}, personal = {}
     }
   }
 
-  // 3. Silo: personal profile connections (never admin-linked).
+  // 3. Silo: a linked profile is stored as the user's own connection, so match it to its link.
   for (const own of ownMediaServersForProvider("silo", {})) {
-    servers.push(stripInternalServerFields(own));
+    const linked = links.some((link) => link.provider === "silo" && link.serverId === own.serverId && link.remoteUserId === own._remoteUserId);
+    servers.push(stripInternalServerFields({ ...own, linkedViaAdmin: linked }));
   }
 
   return servers;
@@ -524,42 +537,51 @@ async function handleAddFromServer(req, res, principal) {
   const names = new Set();
   const linkKeys = new Set();
   const plan = [];
-  for (const entry of entries) {
-    const validated = validateAccountUserName(entry?.username);
-    if (!validated.ok) throw fail(validated.error, 400, "INVALID_NAME", { username: String(entry?.username || "") });
-    const name = validated.name;
-    if (names.has(name)) throw fail(`The user name ${name} is used twice.`, 400, "DUPLICATE_NAME", { username: name });
-    names.add(name);
-    if (isAdminUserName(name, DATA_DIR) || findUser(name, DATA_DIR)) throw fail("That user name is already taken.", 409, "NAME_TAKEN", { username: name });
-    const tautulliUserId = String(entry?.tautulliUserId ?? "").trim();
-    if (tautulliUserId && !TAUTULLI_USER_ID_PATTERN.test(tautulliUserId)) throw fail("Choose a Tautulli user from the list.", 400, "INVALID_TAUTULLI_USER", { username: name });
-    if (tautulliUserId && !admin.tautulli.configured) throw fail("Tautulli is not connected for the administrator.", 409, "TAUTULLI_NOT_CONNECTED", { username: name });
-    const rawLinks = Array.isArray(entry?.links) ? entry.links : [];
-    // A Plex-only person has no Emby/Jellyfin link, only a Tautulli user for the history import.
-    if (!rawLinks.length && !tautulliUserId) throw fail("Each user needs a server link or a Tautulli user.", 400, "NO_LINKS", { username: name });
-    const links = [];
-    for (const raw of rawLinks) {
-      const link = normalizeLink(raw);
-      let siloConnection = null;
-      if (link.provider === "silo") {
-        siloConnection = await verifySiloHouseholdLink(raw, admin);
-        link.remoteUsername = siloConnection.verified.profileName || link.remoteUsername;
+  const siloConnections = [];
+  try {
+    for (const entry of entries) {
+      const validated = validateAccountUserName(entry?.username);
+      if (!validated.ok) throw fail(validated.error, 400, "INVALID_NAME", { username: String(entry?.username || "") });
+      const name = validated.name;
+      if (names.has(name)) throw fail(`The user name ${name} is used twice.`, 400, "DUPLICATE_NAME", { username: name });
+      names.add(name);
+      if (isAdminUserName(name, DATA_DIR) || findUser(name, DATA_DIR)) throw fail("That user name is already taken.", 409, "NAME_TAKEN", { username: name });
+      const tautulliUserId = String(entry?.tautulliUserId ?? "").trim();
+      if (tautulliUserId && !TAUTULLI_USER_ID_PATTERN.test(tautulliUserId)) throw fail("Choose a Tautulli user from the list.", 400, "INVALID_TAUTULLI_USER", { username: name });
+      if (tautulliUserId && !admin.tautulli.configured) throw fail("Tautulli is not connected for the administrator.", 409, "TAUTULLI_NOT_CONNECTED", { username: name });
+      const rawLinks = Array.isArray(entry?.links) ? entry.links : [];
+      // A Plex-only person has no Emby/Jellyfin link, only a Tautulli user for the history import.
+      if (!rawLinks.length && !tautulliUserId) throw fail("Each user needs a server link or a Tautulli user.", 400, "NO_LINKS", { username: name });
+      const links = [];
+      for (const raw of rawLinks) {
+        const link = normalizeLink(raw);
+        let siloConnection = null;
+        if (link.provider !== "silo") await checkEmbyLikeLink(link, admin, serverIds);
+        const key = `${link.provider}\0${link.serverId}\0${link.remoteUserId}`;
+        if (linkKeys.has(key)) throw fail(`The ${PROVIDER_LABELS[link.provider]} user ${link.remoteUsername || link.remoteUserId} is chosen twice.`, 400, "DUPLICATE_LINK", { username: name });
+        linkKeys.add(key);
+        assertLinkFree(link, name, admin);
+        // Last, because this can create a key in Silo.
+        if (link.provider === "silo") {
+          siloConnection = await verifySiloHouseholdLink(raw, admin, name);
+          siloConnections.push(siloConnection);
+          link.remoteUsername = siloConnection.verified.profileName || link.remoteUsername;
+        }
+        links.push({ link, siloConnection });
       }
-      else await checkEmbyLikeLink(link, admin, serverIds);
-      const key = `${link.provider}\0${link.serverId}\0${link.remoteUserId}`;
-      if (linkKeys.has(key)) throw fail(`The ${PROVIDER_LABELS[link.provider]} user ${link.remoteUsername || link.remoteUserId} is chosen twice.`, 400, "DUPLICATE_LINK", { username: name });
-      linkKeys.add(key);
-      assertLinkFree(link, name, admin);
-      links.push({ link, siloConnection });
+      plan.push({ name, links, tautulliUserId });
     }
-    plan.push({ name, links, tautulliUserId });
+  } catch (error) {
+    // Nobody was added, so keys already made for this request are not needed.
+    throw await discardSiloLinkKeys(siloConnections, admin, error);
   }
 
   const results = [];
   for (const item of plan) {
     const created = addUserAccount({ dataDir: DATA_DIR, name: item.name, withoutPassword: true });
     if (created.status !== 201) {
-      results.push({ username: item.name, created: false, error: created.body?.error || "The user could not be created.", code: created.body?.code || "CREATE_FAILED" });
+      const failure = await discardSiloLinkKeys(item.links.map((entry) => entry.siloConnection), admin, fail(created.body?.error || "The user could not be created.", 409, "CREATE_FAILED"));
+      results.push({ username: item.name, created: false, error: failure.message, code: created.body?.code || "CREATE_FAILED" });
       continue;
     }
     const saved = [];
@@ -571,11 +593,11 @@ async function handleAddFromServer(req, res, principal) {
         newLink = linkResult.added;
         const savedLink = linkResult.link;
         if (link.provider === "silo") {
-          const connection = await saveSiloHouseholdConnection(item.name, link, siloConnection);
-          saved.push({ ...savedLink, connectionId: connection.connectionId });
+          saved.push({ ...savedLink, ...await connectSiloHouseholdLink(item.name, link, siloConnection, admin) });
         } else saved.push(savedLink);
       } catch (error) {
         if (newLink) removeLink(item.name, link);
+        await discardSiloLinkKeys([siloConnection], admin, error);
         linkErrors.push({ provider: link.provider, remoteUserId: link.remoteUserId, error: error.message, code: error.code || "LINK_FAILED" });
       }
     }
@@ -637,6 +659,7 @@ async function handleLinks(req, res, rawName) {
   if (!["add", "remove"].includes(action)) throw fail("Unknown action.", 400, "UNKNOWN_ACTION");
   const link = normalizeLink(body);
   if (action === "remove") {
+    const createdKey = link.provider === "silo" ? getCreatedSiloKey(name, link) : null;
     if (link.provider === "silo") await removeSiloHouseholdConnection(name, link);
     const removed = removeLink(name, link);
     // Unlinking Plex disables only that server's Plex connection (credentials
@@ -644,31 +667,36 @@ async function handleLinks(req, res, rawName) {
     const connectionDisabled = link.provider === "plex"
       && runWithUserContext(targetUser(name).context, () => disableMediaConnection("plex", { serverId: link.serverId }));
     if (removed || connectionDisabled) audit(req, "users.link-removed", { name, provider: link.provider, serverId: link.serverId, ...(connectionDisabled ? { connectionDisabled: true } : {}) });
-    return sendJson(res, { ok: true, removed, links: listLinksForUser(name) });
+    // The unlink stands even when Silo can't delete the key; the reply then names the key.
+    const keyWarning = await deleteCreatedSiloKeys([createdKey]);
+    if (createdKey) audit(req, keyWarning ? "users.silo-key-delete-failed" : "users.silo-key-deleted", { name, serverId: link.serverId, keyId: createdKey.id });
+    return sendJson(res, { ok: true, removed, links: listLinksForUser(name), ...(createdKey ? { keyDeleted: !keyWarning } : {}), ...(keyWarning ? { keyWarning } : {}) });
   }
   const admin = await loadAdminServerConfig();
   if (link.provider === "silo") {
-    const verified = await verifySiloHouseholdLink(body, admin);
-    link.remoteUsername = verified.verified.profileName || link.remoteUsername;
     assertLinkFree(link, name, admin);
-    const result = addLink(name, link);
+    const verified = await verifySiloHouseholdLink(body, admin, name);
+    link.remoteUsername = verified.verified.profileName || link.remoteUsername;
+    let result = null;
+    let connection;
     try {
-      const connection = await saveSiloHouseholdConnection(name, link, verified);
-      audit(req, result.added ? "users.link-added" : "users.link-credential-rotated", {
-        name, provider: "silo", serverId: link.serverId, profileId: link.remoteUserId,
-      });
-      return sendJson(res, {
-        ok: true,
-        added: result.added,
-        links: listLinksForUser(name),
-        connectionId: connection.connectionId,
-        reusedIndependentConnection: connection.reusedIndependentConnection,
-        historyImport: { queued: false, code: "SILO_HISTORY_IMPORT_AVAILABLE_IN_SETTINGS" },
-      });
+      assertLinkFree(link, name, admin);
+      result = addLink(name, link);
+      connection = await connectSiloHouseholdLink(name, link, verified, admin);
     } catch (error) {
-      if (result.added) removeLink(name, link);
-      throw error;
+      if (result?.added) removeLink(name, link);
+      throw await discardSiloLinkKeys([verified], admin, error);
     }
+    audit(req, result.added ? "users.link-added" : "users.link-credential-rotated", {
+      name, provider: "silo", serverId: link.serverId, profileId: link.remoteUserId, keyCreated: connection.keyCreated,
+    });
+    return sendJson(res, {
+      ok: true,
+      added: result.added,
+      links: listLinksForUser(name),
+      ...connection,
+      historyImport: { queued: false, code: "SILO_HISTORY_IMPORT_AVAILABLE_IN_SETTINGS" },
+    });
   }
   await checkEmbyLikeLink(link, admin, {});
   assertLinkFree(link, name, admin);
@@ -823,7 +851,7 @@ async function handleTautulliImport(req, res, rawName) {
 
 export async function handleUserSetup(req, res, path) {
   const principal = await requireAdmin(req, res);
-  if (!principal || refuseUnlessInstallAdmin(principal, req, res)) return;
+  if (!principal || refuseUnlessInstallAdmin(principal, req, res, path)) return;
   try {
     if (path === "users/server-people") return await handleServerPeople(req, res);
     if (path === "users/add-from-server") return await handleAddFromServer(req, res, principal);
@@ -836,6 +864,8 @@ export async function handleUserSetup(req, res, path) {
     if (match) return await handlePlexFlow(req, res, principal, match[1], match[2]);
     match = path.match(TAUTULLI_IMPORT_PATH);
     if (match) return await handleTautulliImport(req, res, match[1]);
+    match = path.match(SEND_HISTORY_PATH);
+    if (match) return await handleUserSendHistory(req, res, { ...targetUser(match[1]), audit: (action, detail) => audit(req, action, detail) });
     return sendJson(res, { error: "Not found" }, 404);
   } catch (error) {
     if (!error?.expose || !error.status) throw error;

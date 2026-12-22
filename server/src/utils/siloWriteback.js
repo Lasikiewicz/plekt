@@ -78,6 +78,21 @@ export function validateSiloWebhookUrl(rawUrl, baseUrl) {
   return normalized;
 }
 
+/**
+ * Silo's Copy button uses the address open in the browser, which is often not the address Plekt
+ * connects to, and its API returns only a path. Only the webhook path is kept, so the secret is
+ * always sent to the connected server and never to the pasted address.
+ */
+export function pastedSiloWebhookUrl(rawUrl, baseUrl) {
+  const pasted = cleanText(rawUrl);
+  let path = pasted;
+  try {
+    const url = new URL(pasted);
+    if (!url.search && !url.hash) path = url.pathname;
+  } catch { /* Not a full URL: a path, or text the validator refuses. */ }
+  return validateSiloWebhookUrl(WEBHOOK_PATH_PATTERN.test(path) ? `${normalizeSiloBaseUrl(baseUrl)}${path}` : pasted, baseUrl);
+}
+
 function formatPublicStatus(connectionId, cfg) {
   return {
     configured: Boolean(cfg?.hasWebhookUrl),
@@ -105,7 +120,7 @@ export function clearSiloWriteback(connectionId, options = {}) {
 export function saveManualSiloWriteback(connection, { webhookUrl, externalUserId } = {}, options = {}) {
   const connectionId = resolveConnectionId(connection, options);
   if (!connectionId) throw makeError("connectionId is required to save Silo writeback configuration", 400, "SILO_CONNECTION_ID_REQUIRED");
-  const safeUrl = validateSiloWebhookUrl(webhookUrl, connection?.baseUrl || connection?.url);
+  const safeUrl = pastedSiloWebhookUrl(webhookUrl, connection?.baseUrl || connection?.url);
   const saved = saveSiloWritebackConfig({
     connectionId, mode: "manual", webhookConnectionId: null,
     externalUserId: cleanText(externalUserId) || defaultSiloExternalUserId(connectionId),

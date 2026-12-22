@@ -20,6 +20,7 @@ const {
   serverIcons,
   setupErrorMessage,
   suggestUsername,
+  siloLinkResult,
 } = await import("../public/modules/user-setup-logic.js");
 
 const emby = { provider: "emby", serverId: "emby-1", remoteUserId: "e-anna", remoteUsername: "Anna" };
@@ -328,6 +329,18 @@ test("Silo profiles with the same display name stay separate and carry their acc
   assert.match(cards, /remoteAccountId: person\.remoteAccountId, profileApiKey/);
 });
 
+test("the Silo link result says which libraries are selected, what is missing and which key is left in Silo", () => {
+  const ok = { writeback: { configured: true }, keyCreated: true, librariesSelected: 3 };
+  assert.deepEqual([siloLinkResult("anna", ok).tone, siloLinkResult("anna", ok).text], ["success", "Silo linked. All 3 libraries they can see are selected. To change that, click Open under Options for anna, then go to Settings → Media servers."]);
+  assert.match(siloLinkResult("anna", { ...ok, librariesSelected: null }).text, /Their library choice was kept\./);
+  assert.equal(siloLinkResult("anna", { ...ok, librariesSelected: 0 }).tone, "warning");
+  const manual = { ...ok, writeback: { configured: false, reason: "manual" } };
+  assert.match(siloLinkResult("anna", manual).text, /has a PIN/);
+  assert.match(siloLinkResult("anna", { ...manual, keyCreated: false }).text, /paste a Full access key/);
+  const leftover = siloLinkResult("anna", { ...ok, keyWarning: 'Plekt could not delete the key "K".' });
+  assert.deepEqual([leftover.tone, leftover.text.endsWith('Plekt could not delete the key "K".')], ["warning", true]);
+});
+
 test("a link overridden by the user's own connection is explained on the card and can be replaced", () => {
   const failed = describeImport({ status: "failed", providers: { emby: { status: "failed", code: "PERSONAL_CONNECTION" }, jellyfin: { status: "failed", code: "PERSONAL_CONNECTION" } } });
   assert.deepEqual(failed, { tone: "warning", running: false, text: "Emby and Jellyfin not imported: their own Emby and Jellyfin connection overrides the link. Choose Use link to replace it." });
@@ -350,10 +363,10 @@ test("an old NOT_LINKED failure on an overridden link reads as the override, and
   assert.equal(describeImport(old).text, "History import failed for Emby, Jellyfin.");
   const cards = fs.readFileSync(path.resolve(import.meta.dirname, "..", "public/modules/user-setup-cards.js"), "utf8");
   assert.match(cards, /class="message link-row-message"/);
-  assert.match(cards, /rowMessage\?\.provider === provider \? withRowNote\(row, rowMessage\)/);
+  assert.match(cards, /rowMessage\?\.provider === provider && !rowMessagePlaced \? withRowNote\(row, rowMessage\)/);
   assert.match(cards, /Click Replace their connection to confirm\.`, "warning", provider\)/);
-  assert.match(cards, /`\$\{label\} linked\.\$\{replaced\}\$\{imported\} New \$\{label\} plays go to \$\{name\}\.`, "success", provider\)/);
-  assert.match(cards, /unlinked\.\$\{plexNote\}[^`]*`, "success", provider\)/);
+  assert.match(cards, /`\$\{label\} linked\.\$\{replaced\}\$\{imported\} New \$\{label\} plays go to \$\{name\}\.`, silo\?\.tone \|\| "success", provider\)/);
+  assert.match(cards, /unlinked\.\$\{plexNote\}\$\{keyNote\}[^`]*`, body\.keyWarning \? "warning" : "success", provider\)/);
   assert.match(cards, /document\.addEventListener\("click", cancelUseConfirm, true\)/);
   // The card notice lives inside the Links box, not after it.
   assert.match(cards, /<\/div>\s*<p class="message" role="status" aria-live="polite" data-tone="\$\{cardMessage\?\.tone \|\| "muted"\}" data-setup-card-status>[^\n]*\n\s*<\/div>/);

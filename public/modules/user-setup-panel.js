@@ -5,8 +5,9 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
+import { siloAdminKeySteps } from "./help-content.js?v=2.7.1.0.0";
 import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.7.1.0.0";
-import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage } from "./user-setup-logic.js?v=2.7.1.0.0";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage, SILO_PASTE_CODES, siloLinkResult } from "./user-setup-logic.js?v=2.7.1.0.0";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
@@ -62,7 +63,7 @@ function renderCell(row, column) {
           <label class="setup-cell-tick" title="${escapeAttribute(column.title)}: ${account}">
           <input type="checkbox" data-setup-tick="${key}" aria-label="Add ${account} from ${escapeAttribute(column.title)}" />
           ${label}${accountLabel}${note ? `<small>${escapeHtml(note)}</small>` : ""}
-          </label>${person.provider === "silo" ? `<label class="setup-profile-key hidden" data-setup-key-wrap="${key}">Profile API key<input class="field" type="password" data-setup-profile-key="${key}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Silo profile API key for ${account}" /></label>` : ""}
+          </label>${person.provider === "silo" ? `<details class="silo-paste-key hidden" data-setup-key-wrap="${key}"><summary>Paste a key instead</summary><label class="setup-profile-key">Their Silo API key<input class="field" type="password" data-setup-profile-key="${key}" autocomplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Silo API key for ${account}" /></label></details>` : ""}
         </div>`;
 }
 
@@ -136,7 +137,8 @@ function currentSelection(root) {
   return selectionFromRows(_rows, (key) => ticked.has(key), usernameOf).map((entry) => {
     if (entry.person.provider !== "silo") return entry;
     const key = personKey(entry.person);
-    const profileApiKey = root.querySelector(`[data-setup-profile-key="${CSS.escape(key)}"]`)?.value || "";
+    // Empty means Plekt creates the key in Silo.
+    const profileApiKey = root.querySelector(`details[open] [data-setup-profile-key="${CSS.escape(key)}"]`)?.value.trim() || "";
     return { ...entry, person: { ...entry.person, profileApiKey } };
   });
 }
@@ -144,11 +146,6 @@ function currentSelection(root) {
 function updateSelection(root) {
   const selection = currentSelection(root);
   const plan = buildAddPayload(selection, { existingNames: existingUserNames() });
-  for (const entry of selection) {
-    if (entry.person.provider === "silo" && !entry.person.profileApiKey.trim()) {
-      plan.errors.push({ username: String(entry.username || "").trim().toLowerCase(), key: personKey(entry.person), message: `Enter a profile API key for ${entry.person.remoteUsername || "this Silo profile"}.` });
-    }
-  }
   root.querySelectorAll("[data-setup-row]").forEach((row) => {
     row.classList.toggle("is-ticked", Boolean(row.querySelector("[data-setup-tick]:checked")));
   });
@@ -218,7 +215,14 @@ function describeResult(body) {
   const problems = users.filter((user) => !user.created || user.linkErrors)
     .map((user) => `${user.username}: ${user.error || user.linkErrors?.map((entry) => entry.error).join(" ") || "not added"}`);
   const parts = [];
-  if (added.length) parts.push(`Added ${added.join(", ")}. Their past history is being imported.`);
+  if (added.length) parts.push(`Added ${added.join(", ")}.${users.some((user) => user.historyImport?.queued) ? " Their past history is being imported." : ""}`);
+  const siloLinks = users.flatMap((user) => (user.links || []).filter((link) => link.provider === "silo"));
+  if (siloLinks.length) parts.push("Every Silo library they can see is selected. To change that, click Open on the user, then go to Settings → Media servers.");
+  for (const user of users) {
+    for (const link of (user.links || []).filter((entry) => entry.provider === "silo" && (entry.writeback?.configured === false || entry.librariesSelected === 0 || entry.keyWarning))) {
+      parts.push(`${user.username}: ${siloLinkResult(user.username, link).text}`);
+    }
+  }
   if (problems.length) parts.push(problems.join(" "));
   return { text: parts.join(" ") || "Nothing was added.", tone: problems.length ? "error" : "success" };
 }
@@ -244,6 +248,7 @@ async function addUsers(root) {
           if (input.value.trim().toLowerCase() === body.username) input.setAttribute("aria-invalid", "true");
         });
       }
+      if (SILO_PASTE_CODES.has(body.code)) root.querySelectorAll("[data-setup-key-wrap]:not(.hidden)").forEach((wrapper) => { wrapper.open = true; });
       setStatus(root, redact(setupErrorMessage(body, "Could not add these users.")), "error");
       return;
     }
@@ -292,10 +297,11 @@ function renderShell(root) {
         <div class="settings-help-content"><div><ul>
           <li><b>Who is listed</b><span>The users on your connected Emby and Jellyfin servers, pre-created profiles on Silo, and the Plex users in your Tautulli. People already linked to a Plekt user can't be ticked again.</span></li>
           <li><b>One row per person</b><span>Accounts with the same name on Emby, Jellyfin and Plex share a row, with a tick for each server. Silo profiles stay separate and show their account label. Tick the accounts to bring in and check the Plekt username. A dash means they aren't on that server; a short note means that account can't be added. Rows with the same Plekt username still become one user with every link.</span></li>
-          <li><b>Silo profile keys</b><span>Enter the API key for each selected Silo profile. Plekt clears each key when you deselect it, close this panel or finish adding users.</span></li>
+          <li><b>Silo keys</b><span>Plekt creates a Full access key for each person's Silo account and stores it encrypted. Unlinking or removing the person deletes that key from Silo. This needs your own Silo server connected in Plekt with a Full access key from a Silo admin account. Otherwise, click Paste a key instead:</span>${siloAdminKeySteps()}<span>Plekt never deletes a key you pasted.</span></li>
+          <li><b>Silo libraries</b><span>Every library the person can see is selected when you link them. To change that, click Open on the user and go to Settings &rarr; Media servers. Libraries added to Silo later are not selected for them.</span></li>
           <li><b>Past history</b><span>Plekt backs up the new user, then imports their watched history from Emby or Jellyfin, and their Plex history from Tautulli. Nothing is sent on to Trakt, Simkl or other servers.</span></li>
           <li><b>New plays</b><span>Your webhook receives plays for linked Emby and Jellyfin users. Leave those people out of Additional users in the plugin. For Plex, choose Link Plex on their card and send them the sign-in link. Their Plex account needs access to your server.</span></li>
-          <li><b>Existing users</b><span>Open the user's card and choose Link Emby, Link Jellyfin or Link Silo. For Silo, enter the profile's API key and preview past plays from that user's Media servers settings.</span></li>
+          <li><b>Existing users</b><span>Open the user's card and choose Link Emby, Link Jellyfin or Link Silo. For Silo, you can import past plays from that user's Media servers settings.</span></li>
           <li><b>Passwords</b><span>Added users have no password and can't sign in until you set one on their card.</span></li>
         </ul></div></div>
       </article>

@@ -33,7 +33,7 @@ const ROUTE_MODULES = {
   "silo-writeback-settings": { deps: [], load: () => import("./silo-writeback-settings.js?v=2.7.1.0.0") },
   "server-initial-sync": { deps: [], load: () => import("./server-initial-sync.js?v=2.7.1.0.0") },
   // Settings-page handlers; initialized by app-events through onRouteModuleLoaded().
-  "settings-events": { deps: [], load: () => import("./settings-events.js?v=2.7.1.0.0") },
+  "settings-events": { deps: ["help-content"], load: () => import("./settings-events.js?v=2.7.1.0.0") },
   tmdb: { deps: [], load: () => import("./tmdb.js?v=2.7.1.0.0") },
   "media-detail-shared": { deps: ["tmdb"], load: () => import("./media-detail-shared.js?v=2.7.1.0.0") },
   "manual-watch-review": { deps: ["tmdb"], load: () => import("./manual-watch-review.js?v=2.7.1.0.0") },

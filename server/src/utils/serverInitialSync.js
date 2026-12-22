@@ -562,6 +562,8 @@ export async function executeServerInitialSync(input, {
   operationOwnerId = "",
   logger = () => {},
   isCancelled = async () => false,
+  allowLinked = false,
+  onProgress = null,
   deps = {},
 } = {}) {
   const resolvedConfig = config || await loadMediaConfig();
@@ -596,7 +598,7 @@ export async function executeServerInitialSync(input, {
   try {
     let result;
     if (preflight.mode === "add_missing") {
-      return await runBackfill({ connectionId: preflight.connectionId, revision: input.revision, config: resolvedConfig, logger, isCancelled });
+      return await runBackfill({ connectionId: preflight.connectionId, revision: input.revision, config: resolvedConfig, logger, isCancelled, allowLinked, onProgress });
     }
     if (preflight.mode === "plekt_source_of_truth") {
       result = await runPlektSourceOfTruth({ preflight, config: resolvedConfig, logger, isCancelled, deps });

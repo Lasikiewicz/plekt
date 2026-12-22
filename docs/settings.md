@@ -131,7 +131,7 @@ and mobile use the **Settings section** select control for the full settings cat
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Database Repairs, Library Rebuilds and Backfills, Wipe data (Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
-| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user. Each user card starts collapsed: its heading (name, then toward the right the media server icons, role, access, state and uptime or state) is a disclosure whose columns line up across cards. The icons (Plex, Emby, Jellyfin, in that order, in a fixed column) show the servers the user's plays come from now: an active link (Plex only once signed in) or their own active connection, and the administrator's own connections on their card; each has a tooltip such as "Emby: anna on emby.example.com" with the host only, and opening it shows the links box, password setup, Options and Backups / Restore | - |
+| Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user. Each user card starts collapsed: its heading (name, then toward the right the media server icons, role, access, state and uptime or state) is a disclosure whose columns line up across cards. The icons (Plex, Emby, Jellyfin, in that order, in a fixed column) show the servers the user's plays come from now: an active link (Plex only once signed in) or their own active connection, and the administrator's own connections on their card; each has a tooltip such as "Emby: anna on emby.example.com" with the host only, and opening it shows the links box, password setup, Options (including **Send history to their servers**, install administrator only, which adds missing watches to all of the user's servers) and Backups / Restore | - |
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
 
@@ -162,18 +162,43 @@ the host and any non-default port only (for example `emby.example.com`), never a
 path, query or key; Plex shows the server's name when its address is a `plex.direct` one, and a
 link whose server is no longer connected shows "Unknown server".
 
-Silo lists each household profile separately under its Silo account. Add an
-`admin:monitor:read` key to the administrator's Silo connection to enable this
-directory. In **Add from server**, select the profile and enter its pre-created
-profile API key with `catalog:read` and `watch:read`. For an existing Plekt user,
-use **Link Silo** on their user card. To create the profile key, use Silo's
-[personal API key management](https://github.com/Silo-Server/silo-server/blob/main/docs/api-keys-api.md#user-keys).
-On the tested Silo build, this requires PostgreSQL and `auth.user_api_keys`
-for regular accounts. Plekt verifies the key against the selected
-server, account and profile and stores it in that user's connection. In the
-user's **Media servers** settings, select libraries, configure outbound writeback
-if needed, and use **Import Watch History** to preview past plays. Unlinking
-stops the connection and keeps the user's Plekt watch history.
+Silo lists each household profile separately under its Silo account. This directory needs
+`admin:monitor:read` on the administrator's own Silo connection; a **Full access** key for the Silo
+admin's account includes it.
+
+Tick the profile in **Add from server**, or choose **Link Silo** on an existing user's card, pick the
+person and click **Link Silo**. Plekt then:
+
+- creates a **Full access** key for that person's Silo account, stores it encrypted in that user's connection and never shows it;
+- sets up the Silo webhook that carries watched, unwatched and resume changes to Silo;
+- selects every library that profile can see.
+
+To change the libraries, click **Open** on the user (click **Exit to Settings** if the setup wizard
+appears) and go to **Settings → Media servers**. Linking the same profile again replaces the key and
+keeps the library choice. Libraries added to Silo later are not selected.
+
+Silo lets Plekt create keys only when your own Silo connection in Plekt uses a **Full access** key from a Silo
+admin account. With a limited or monitoring-only key, Plekt says so and opens **Paste a key instead**. You can also
+open that box yourself:
+
+1. In Silo, open **Admin → Sign-in & Security → API Keys** and click **Create Key**.
+2. Enter a label such as **Plekt**, choose the person's account in **User**, leave **Access** on
+   **Full access** and click **Create**.
+3. Copy the key straight away. Silo shows it only once.
+
+Silo's **Let users create API keys** option is not needed. Plekt checks a pasted key against the chosen
+server, account and profile. A key limited to selected scopes can read, but Silo refuses to
+let it create the webhook, so watched changes are not sent until you add one by hand (see
+[Silo watch sync](#silo-watch-sync)). `watch:write` alone does not change that.
+
+Unlinking the profile, or removing the Plekt user, also deletes the key Plekt created from Silo. Each linked
+profile has its own key, so other people are not affected. Plekt never deletes a key you pasted. If Silo can't
+delete the key, the unlink still happens and Plekt shows the key's name, so you can delete it in Silo. If the user
+disconnects Silo in their own settings, the key stays in Silo until you unlink the profile.
+
+Linking does not import past plays: use **Import Watch History** on their Silo server under **Settings → Media servers**. One user can have more
+than one Silo profile: use the **Add another profile** row. Unlinking stops the connection and keeps
+the user's Plekt watch history.
 If the user has their own Emby or Jellyfin connection to the same server, the picker warns
 "<user> has their own Emby connection; linking replaces it." Linking then backs up their watch
 history, disconnects their own connection (its credentials are wiped) and uses the link instead
@@ -626,20 +651,30 @@ The scan matches timestamped in-progress positions to the same profile, library 
 Missing progress does not clear a resume. A position found during a scan alone cannot
 reverse a watched mark.
 
-Open **Settings → Media servers → + Add Media Server → Silo** and enter the
-Silo server's base URL (for example `http://192.168.1.50:8090`) and API key.
-Use a key that can read the catalog and watch state (`catalog:read` and
-`watch:read`). A profile-scoped key binds directly to that profile. If the key
-is account-scoped, choose the profile in the setup dialog; Plekt sends that
-profile on requests and filters the returned libraries to it. Each connection is
-bound to one Silo server and profile. Select only the movie and TV libraries
-that should take part in sync.
+Open **Settings → Media servers → + Add Media Server → Silo**, enter the Silo server's base URL (for
+example `http://192.168.1.50:8090`) and an API key, and click **Test & Load Libraries**. Choose a
+profile if asked, tick the movie and TV libraries to sync, and click **Connect Silo**. Each connection
+is bound to one Silo server and profile. The setup guide in the dialog shows the steps for an
+administrator or for a regular Plekt user.
 
-Install administrators can also create or link a user through **Settings → Users
-→ Add from server** with that member's profile key. The linked connection uses
-the administrator's monitoring credential on the server side for finalized
-playback recovery, filtered to the member's account, profile and selected
-libraries.
+| Key | Who makes it | What it does |
+| --- | --- | --- |
+| **Full access** for the person's own Silo account (recommended) | A Silo admin, under **Admin → Sign-in & Security → API Keys → Create Key** | Reads state and lets Plekt create and map the webhook by itself. On a Silo admin's account it also includes monitoring |
+| Own key with `catalog:read`, `watch:read` and `watch:write` | The Silo user, under **Settings → API Keys**, after a Silo admin turns on **Let users create API keys** under **Admin → Sign-in & Security → Sign-in** | Reads state. The webhook must be added by hand, as below |
+
+Silo changes reach Plekt within a few seconds with a limited key. Silo does not open its live feed to
+Full access keys, so with those Plekt checks for changes about once a minute.
+
+A regular Plekt user can connect their own Silo account this way. Their finished plays wait in
+**Manual Watch review**, because only the administrator's monitoring key can prove a play. If the
+Plekt administrator runs the Silo server, linking the user under **Settings → Users** is better:
+their plays are then recorded as they happen. A profile linked to one Plekt user can't be added by another.
+
+About every 15 minutes Plekt also compares the selected libraries with Silo. Titles that were already
+watched in Silo before you connected are left out of history and **Manual Watch review**, whichever Sync Tuning
+option is chosen for app-marked watched flags. A title marked watched after you connected follows that option
+(review by default), also when Plekt was not running at the time. To add past plays with their original dates,
+use **Import Watch History**.
 
 Finalized playback recovery requires the read-only `admin:monitor:read`
 permission. Plekt uses the main API key when it has that permission. Otherwise,
@@ -657,12 +692,19 @@ imports ready watches, plus any held rows you marked Import held. The preview
 flags overlaps and collapses indistinguishable same-second duplicate rows. The
 export is read on request; it is not the recurring sync feed.
 
-To write updates back, open **Outbound writeback → Configure** on the Silo card.
-Allow Plekt to configure Silo Webhook Sync when the key permits it. Otherwise,
-create a Jellyfin webhook connection under Silo **Settings → Webhook Sync**, map
-Plekt's **External User ID** to the connected profile, and paste the webhook URL
-into Plekt. Verify the mapping in Silo before saving. Plekt encrypts the URL at rest
-and masks it in Settings. Force Sync and Initial Outward Sync use writeback only
+Plekt sends changes to Silo through a Silo webhook. A Full access key sets it up when you connect. If
+the account's main Silo profile has a PIN, automatic setup is refused: remove the PIN while you
+connect, or add the webhook by hand. To add it by hand:
+
+1. In Silo, open **Settings → Webhook Sync**, set **Provider** to **Jellyfin**, enter **Plekt** as the
+   **Connection name**, choose the profile and click **Create connection**.
+2. Copy its **Webhook URL** into **Silo webhook URL** in the Add dialog, or into **Outbound writeback →
+   Configure** on the Silo card. Leave **External User ID** as it is. Plekt always sends to the
+   connected server's address, even if Silo shows the webhook with another one.
+3. Back in Silo, open the same webhook, choose the profile next to the Plekt user under **Profile
+   mapping** and click **Save mappings**. Until then, Silo ignores what Plekt sends.
+
+Plekt encrypts the URL at rest and masks it in Settings. Force Sync and Initial Outward Sync use writeback only
 when it is configured, the selected library contains the item, and the
 connection role permits receiving that state.
 

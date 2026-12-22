@@ -831,6 +831,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Remote backup destination forms, picker, and OAuth/device-code modals (shared by Settings and `/setup`) | `modules/backup-destinations.js` |
 | Per-user Backups section on the Users page | `modules/user-backups-panel.js` |
 | Settings → Users **Add from server** panel (install administrator only): one row per person with a tick column per server, ticked accounts combined by username, `POST /api/users/add-from-server` | `modules/user-setup-panel.js` |
+| "Send history to their servers" option and window on a user's card (`/api/users/:name/send-history`) | `modules/user-send-history.js` |
 | User card additions for users added from the server: links with Unlink, watch count, history import status (polled while running), "No password yet" with Set password, Link Plex sign-in (`GET /api/users/setup-status`, `/api/users/:name/plex/link`) | `modules/user-setup-cards.js` |
 | Pure helpers for the above (payload building, import status text, error messages); unit-tested in `test/userSetupLogic.test.js` | `modules/user-setup-logic.js` |
 | What backups include (shared checklist, per-user choice, read-only line) | `modules/backup-sections.js` |

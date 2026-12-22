@@ -3695,12 +3695,12 @@
       ],
       "sizes": {
         "dark": {
-          "width": 1151,
-          "height": 1026
+          "width": 1165,
+          "height": 1025
         },
         "light": {
-          "width": 1151,
-          "height": 1026
+          "width": 1165,
+          "height": 1025
         }
       },
       "viewport": {
@@ -3748,12 +3748,12 @@
       ],
       "sizes": {
         "dark": {
-          "width": 686,
-          "height": 437
+          "width": 666,
+          "height": 503
         },
         "light": {
-          "width": 686,
-          "height": 437
+          "width": 666,
+          "height": 503
         }
       },
       "viewport": {

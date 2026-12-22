@@ -1,6 +1,6 @@
 ---
 title: Set up multi-user household sync
-description: Add household members from your connected servers, link their Plex, Emby, and Jellyfin accounts, and route webhooks without exposing admin plugins.
+description: Add household members from your connected servers, link their Plex, Emby, Jellyfin, and Silo accounts, and route webhooks without exposing admin plugins.
 category: Guides
 order: 4.55
 sourceVersion: "2.7.1"
@@ -8,6 +8,7 @@ sourcePaths:
   - public/modules/settings-users.js
   - public/modules/user-setup-panel.js
   - public/modules/user-setup-cards.js
+  - public/modules/user-send-history.js
   - server/src/routes/userSetup.js
   - server/src/utils/webhookUserRouting.js
   - server/src/utils/liveSessionTenants.js
@@ -35,8 +36,8 @@ administrator account.
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-users-add-from-server-dark.png"
   lightSrc="/assets/app-captures/settings-users-add-from-server-light.png"
-  alt="Plekt Add from server panel expanded with Emby, Jellyfin, and Plex columns, one person ticked, and the Plekt users to create preview"
-  caption="Add from server reads accounts from Emby, Jellyfin, and Tautulli, previews the Plekt users that will be created, and flags managed Plex Home profiles before you commit."
+  alt="Plekt Add from server panel expanded with Emby, Jellyfin, Silo, and Plex columns, one Silo profile ticked, and Paste a key instead below it"
+  caption="Add from server lists accounts from Emby, Jellyfin, Silo, and Tautulli. Tick a person and check their Plekt username. Paste a key instead is only needed when Plekt can't create the Silo key."
 />
 
 1. Sign in as the install administrator and open [Settings → Users](/docs/settings/users/).
@@ -45,7 +46,8 @@ administrator account.
    **Silo**:
    - **Matching names share one row:** If a person uses the same username across Emby, Jellyfin,
      and Plex, Plekt groups them onto a single row with one tick box per server. Silo profiles
-     always have their own row and show their account label.
+     always have their own row and show their account label. Ticking one also
+     [creates their Silo key and selects their libraries](#link-a-silo-profile).
    - **Different names across servers:** If the same person has different usernames on two
      servers, tick both rows and type the exact same **Plekt username** in both text fields.
      Plekt combines them into one user with every selected link.
@@ -69,32 +71,112 @@ administrator account.
 ### What happens after you add users from a server
 
 - **Backup and one-time history import:** Plekt automatically backs up each new user and runs a
-  one-time import of their watched history from linked Emby, Jellyfin, or Silo accounts and from
+  one-time import of their watched history from linked Emby or Jellyfin accounts and from
   Tautulli for Plex. Nothing is pushed out to Trakt, Simkl, or other servers during this import.
+  Past Silo plays are not included; [import them separately](#import-past-silo-plays).
 - **No password yet:** Users added from a server start with a **No password yet** badge and
   cannot sign in until you use **Set password** on their card. You can leave them without a
   Plekt login and manage their instance yourself at any time using **Open**.
 - **Linking existing Plekt users:** If someone already has a Plekt user, expand their card and
   choose **Link Emby**, **Link Jellyfin**, **Link Silo**, or **Link Plex** under **Links**. Linking
-  Emby, Jellyfin, or Silo runs the same backup and one-time history import.
+  Emby or Jellyfin runs the same backup and one-time history import.
 
 <ScreenshotFigure
   darkSrc="/assets/app-captures/settings-users-card-links-dark.png"
   lightSrc="/assets/app-captures/settings-users-card-links-light.png"
-  alt="Expanded Plekt user card showing history import status and linked Emby, Jellyfin, and Plex accounts under Links"
-  caption="After adding a user, expand their card to check history import progress, manage Links (Emby, Jellyfin, and Link Plex), set a password, or open their instance."
+  alt="Expanded Plekt user card showing history import status and linked Emby, Jellyfin, and Plex accounts and a Link Silo button under Links"
+  caption="After adding a user, expand their card to check history import progress, manage Links (Emby, Jellyfin, Plex, and Silo), set a password, or open their instance."
 />
 
 ## Link a Silo profile
 
-Each Silo profile is a separate person's history, so link them one at a time:
+Each Silo profile is a separate person's history. Plekt creates the key for you, so linking takes a
+few clicks.
 
-1. Expand the user's card and choose **Link Silo** under **Links**.
-2. Choose the person's profile in the list. An account label shows which Silo account it belongs to.
-3. Enter that profile's **Profile API key** and select the link.
+### Before you start
 
-Each linked profile keeps its own credentials, watch history, and library selections. Keep the
-key private. For the connection itself, see [Silo](/docs/silo/).
+Connect your own Silo server in Plekt with a **Full access** key from a **Silo admin** account. Silo
+only lets Plekt create keys for other people with that kind of key. See
+[Connect your own Silo account](/docs/silo/#connect-your-own-silo-account).
+
+### Link the profile
+
+1. In [Settings → Users](/docs/settings/users/), expand the person's card and click **Link Silo**
+   under **Links**.
+2. Choose their profile. The account label shows which Silo account it belongs to.
+3. Click **Link Silo**.
+
+For someone who is not a Plekt user yet, tick their profile in
+[Add from server](#add-household-members-with-add-from-server-recommended) instead.
+
+Plekt then:
+
+- creates a **Full access** key for that person's Silo account, stores it encrypted and never shows it;
+- sets up the webhook that sends watched, unwatched and resume changes to Silo; and
+- selects every library the profile can see.
+
+The message on the card confirms the link and says if anything still needs doing. If Plekt could not
+set up the webhook, often because the account's main profile has a PIN,
+[set it up by hand](/docs/silo/#set-up-the-webhook-by-hand).
+
+One user can have more than one Silo profile. Use the **Add another profile** row on their card. Each
+linked profile has its own key.
+
+### Change which libraries sync
+
+1. Click **Open** on the user. If the setup wizard appears, click **Exit to Settings**.
+2. Go to **Settings → Media servers** and expand their Silo server.
+3. Under **Libraries**, tick or untick libraries, then click **Save**.
+
+Only the first link selects libraries. Linking the same profile again replaces the key and keeps the
+library choice. Libraries added to Silo later are not selected, so tick them here.
+
+### Paste a key instead
+
+If your own Silo key is limited or only for monitoring, Plekt says it can't create keys and opens
+**Paste a key instead**. You can also open that box yourself.
+
+1. In Silo, open **Admin → Sign-in & Security → API Keys** and click **Create Key**.
+2. Enter a label such as **Plekt**, choose the person's account in **User**, leave **Access** on
+   **Full access** and click **Create**.
+3. Copy the key straight away. Silo shows it only once.
+4. Paste it into **Their Silo API key** in Plekt and click **Link Silo**.
+
+A key limited to selected scopes can read the profile, but cannot create the webhook. Watched changes
+are then not sent to Silo until you [add a webhook by hand](/docs/silo/#set-up-the-webhook-by-hand).
+
+### Import past Silo plays
+
+Linking does not import what the person already watched in Silo. To add those plays, click **Open** on
+the user, go to **Settings → Media servers**, expand their Silo server and click
+**Import Watch History**. See [Past watches](/docs/silo/#past-watches).
+
+### Unlink a profile
+
+Click **Unlink** on the Silo row, then confirm. The connection stops and the person's Plekt watch
+history is kept.
+
+- **Key Plekt created:** unlinking the profile or removing the Plekt user also deletes it from Silo.
+  Other people's keys are not affected.
+- **Key you pasted:** Plekt never deletes it. Remove it in Silo if you no longer need it.
+- **Silo can't delete the key:** the unlink still happens, and Plekt shows the key's name so you can
+  delete it under **Admin → Sign-in & Security → API Keys**.
+- **The person disconnects Silo in their own settings:** the key stays in Silo until you unlink the
+  profile.
+
+## Send a user's history to their servers
+
+After an import, a user's Plekt history can hold watches that some of their servers don't have. The
+install administrator can add them to the user's Plex, Emby, Jellyfin and Silo servers:
+
+1. In [Settings → Users](/docs/settings/users/), expand the person's card and open **Options**.
+2. Under **Send history to their servers**, click **Check servers**. The user must be running with
+   sign-in enabled.
+3. Check how many titles are missing on each server, then click **Add missing watches**.
+
+Nothing is removed, and watches already on a server keep their dates. Plex and Silo may date the added
+watches today. Uncertain matches are left out. You can close the window while it runs, or click
+**Stop**. Watches already added stay.
 
 ## Plex account compatibility
 

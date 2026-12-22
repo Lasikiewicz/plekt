@@ -87,7 +87,7 @@ export function linkedServiceNoteText(serviceId, config = {}, { supervised = fal
 }
 
 export function linkedConnectionCardNote(conn = {}, { supervised = false } = {}) {
-  const name = conn.provider === "plex" ? "Plex" : conn.provider === "emby" ? "Emby" : "Jellyfin";
+  const name = conn.provider === "plex" ? "Plex" : conn.provider === "emby" ? "Emby" : conn.provider === "silo" ? "Silo" : "Jellyfin";
   const who = conn.remoteUsername ? ` as <b>${escapeText(conn.remoteUsername)}</b>` : "";
   if (supervised) {
     return `Linked by you${who} (Settings → Users). Their plays on this ${name} server are tracked automatically.`;

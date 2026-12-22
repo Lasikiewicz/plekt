@@ -11,16 +11,19 @@ import { trackerProviderIds } from "./trackers/registry.js";
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const names = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo", trakt: "Trakt", simkl: "Simkl" };
 
-export function reviewServer(config, conn) {
+// allowLinked: also accept a server reached through the administrator's account. It has no
+// media_connections row of its own, so nothing records a validation date for it.
+export function reviewServer(config, conn, { allowLinked = false } = {}) {
   const { provider, connectionId } = conn;
   const key = config.connections?.[connectionId] ? connectionId : provider;
   const selection = getProviderLibrarySelection(config, key);
   const account = conn.isLegacy ? null : getMediaConnectionById(connectionId);
+  const linked = allowLinked && conn.linkedViaAdmin === true && conn.status === "connected";
   const reason = !watchedPlayedSyncEnabled() ? "Enable watched sync."
     : conn.disabled || conn.forceSyncEnabled === false ? "Enable this server for sync."
     : !canReceiveState(config, key, "watched") ? "This role does not receive watches."
     : provider === "silo" && !conn.writebackConfigured ? "Configure Silo outbound writeback."
-    : !conn.isLegacy && (!account?.lastValidatedAt || account.status !== "connected") ? "Test or reconnect this account."
+    : !conn.isLegacy && !linked && (!account?.lastValidatedAt || account.status !== "connected") ? "Test or reconnect this account."
     : !selection.selectedIds.length ? "Select monitored libraries."
     : watchTargetPolicy({ target: provider, config, connectionId: key, intent: "historical", state: "watched" }).decision !== TARGET_DECISIONS.SEND
       ? "Historical writes are disabled for this server." : "";

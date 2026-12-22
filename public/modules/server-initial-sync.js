@@ -1,4 +1,4 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.0";
+import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.7.1.0.0";
 import { state } from "./state.js?v=2.7.1.0.0";
 import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, trapDialogKey } from "./utils.js?v=2.7.1.0.0";
 import { closeSettingsModals } from "./settings-ui.js?v=2.7.1.0.0";
@@ -83,7 +83,7 @@ function renderInitialServerSyncBanner() {
     <div class="initial-sync-active-banner" data-status="${escapeAttribute(status)}">
       <div class="initial-sync-active-banner-head">
         <div class="initial-sync-active-banner-copy">
-          <h4 class="initial-sync-active-banner-title">Initial Watch-State Sync — ${escapeHtml(serverLabel)}</h4>
+          <h4 class="initial-sync-active-banner-title">Initial Watch-State Sync: ${escapeHtml(serverLabel)}</h4>
           <p class="initial-sync-active-banner-meta">${escapeHtml(initialSyncModeLabel(bannerState.mode))}</p>
           <p class="initial-sync-active-banner-status" data-initial-sync-banner-status>${escapeHtml(bannerStatusText())}</p>
         </div>
@@ -383,6 +383,7 @@ export function openInitialServerSyncModal(connections = [], {
   addOnly = true,
   startMode = "",
   recheck = false,
+  notice = "",
   reloadConfig = null,
   onToast = () => {},
 } = {}) {
@@ -530,15 +531,16 @@ export function openInitialServerSyncModal(connections = [], {
 
     dialog.innerHTML = `
       <header class="settings-modal-head">
-        <h3>${recheck ? "Recheck missing watches" : addOnly ? "Add missing watches" : "Initial Watch-State Sync"} — ${escapeHtml(serverName)}</h3>
+        <h3>${recheck ? "Recheck missing watches" : addOnly ? "Add missing watches" : "Initial Watch-State Sync"}: ${escapeHtml(serverName)}</h3>
         <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
       </header>
       <div class="settings-modal-body initial-sync-modal-body">
         ${multiServerBar}
+        ${notice ? `<p class="initial-sync-warning" role="note">${escapeHtml(notice)}</p>` : ""}
         <p class="muted-copy initial-sync-intro">${recheck
           ? "Scan this server again for watches Plekt has that it is missing. Existing watches stay unchanged."
           : addOnly
-            ? "Preview what Plekt can add to this server. Existing watches stay unchanged. You can return later in Sync tools."
+            ? `Preview what Plekt can add to this server. Existing watches stay unchanged.${isUserRoleSession() ? "" : " You can return later in Sync tools."}`
             : "Choose how to merge or replace watch history. Review the direction and warning before confirming."}</p>
         ${librarySection}
         ${showModeChooser ? `<div class="initial-sync-options${needsLibSelection ? " hidden" : ""}" role="radiogroup" aria-label="Initial sync options">
