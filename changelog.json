@@ -1,7 +1,71 @@
 {
-  "version": "2.7.0",
-  "updatedAt": "2026-12-21T23:04:16.901Z",
+  "version": "2.7.1",
+  "updatedAt": "2026-12-22T15:49:13.750Z",
   "entries": [
+    {
+      "version": "2.7.1",
+      "version5Digit": "2.7.1.0.0",
+      "date": "2026-12-22T15:49:13.750Z",
+      "commit": "9626df8fdb29afc2d6f61fdda09dee9102d203f6",
+      "message": "Fixes unwatched items returning across duplicate Plex libraries, shows source details in Fix Match, and clears matched titles from Attention Needed.",
+      "releaseSummary": {
+        "features": [
+          {
+            "title": "Multi-library Plex sync",
+            "summary": "Marking items unwatched, watched, or clearing progress now updates every matching copy across monitored Plex libraries."
+          },
+          {
+            "title": "Fix Match source details",
+            "summary": "Fix Match now shows the year, library, quality, watched date, source, and file path above the search box."
+          }
+        ],
+        "alsoNew": [
+          "Matched titles now clear from Attention Needed right away."
+        ]
+      },
+      "websiteUrl": "https://plekt.net",
+      "author": "Lasikiewicz",
+      "details": [
+        "Fix: Update every matching copy across monitored Plex libraries when marking items unwatched, watched, or clearing progress, preventing duplicate 1080p and 4K copies from re-marking unwatched titles as watched.",
+        "Fix: Clear matched titles from the Attention Needed list immediately after saving a Fix Match instead of returning a stale cached match report.",
+        "Tweak: Show the source item's year, library, quality, watched date, source, and file path in the Fix Match dialog so remakes and separate quality libraries can be distinguished."
+      ],
+      "sections": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          "Update every matching copy across monitored Plex libraries when marking items unwatched, watched, or clearing progress, preventing duplicate 1080p and 4K copies from re-marking unwatched titles as watched.",
+          "Clear matched titles from the Attention Needed list immediately after saving a Fix Match instead of returning a stale cached match report."
+        ],
+        "tweaks": [
+          "Show the source item's year, library, quality, watched date, source, and file path in the Fix Match dialog so remakes and separate quality libraries can be distinguished."
+        ]
+      },
+      "sectionGroups": {
+        "newFeatures": [],
+        "majorBugFixes": [
+          {
+            "title": "Manual Watch & watch actions",
+            "details": [
+              "Clear matched titles from the Attention Needed list immediately after saving a Fix Match instead of returning a stale cached match report."
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Update every matching copy across monitored Plex libraries when marking items unwatched, watched, or clearing progress, preventing duplicate 1080p and 4K copies from re-marking unwatched titles as watched."
+            ]
+          }
+        ],
+        "tweaks": [
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Show the source item's year, library, quality, watched date, source, and file path in the Fix Match dialog so remakes and separate quality libraries can be distinguished."
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "2.7.0",
       "version5Digit": "2.7.0.0.0",

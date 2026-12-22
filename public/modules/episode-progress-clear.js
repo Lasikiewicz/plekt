@@ -1,10 +1,10 @@
 // The red X beside "N% watched" on a TV Show episode card. It runs the same
 // clear as the Up Next card: confirm, then POST /api/playback-progress/unwatch.
-import { state } from "./state.js?v=2.7.0.0.0";
-import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.7.0.0.0";
-import { authHeaders, setMessage } from "./media-detail-context.js?v=2.7.0.0.0";
-import { forgetPlaybackProgress } from "./show-seasons.js?v=2.7.0.0.0";
-import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.0.0.0";
+import { state } from "./state.js?v=2.7.1.0.0";
+import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.7.1.0.0";
+import { authHeaders, setMessage } from "./media-detail-context.js?v=2.7.1.0.0";
+import { forgetPlaybackProgress } from "./show-seasons.js?v=2.7.1.0.0";
+import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.1.0.0";
 
 const findEpisode = (key) => (state.showModalEpisodes || []).find((episode) => String(episode.key) === String(key)) || null;
 

@@ -4,6 +4,40 @@ Release history for Plekt. This file covers published releases on `main` only -
 for the current pre-release build on `alpha` or `develop`, open **Settings → About**
 in a running instance, which lists that channel's build history separately.
 
+## v2.7.1 - 22 December 2026
+
+Fixes unwatched items returning across duplicate Plex libraries, shows source details in Fix Match, and clears matched titles from Attention Needed.
+
+### Multi-library Plex sync
+
+Marking items unwatched, watched, or clearing progress now updates every matching copy across monitored Plex libraries.
+
+### Fix Match source details
+
+Fix Match now shows the year, library, quality, watched date, source, and file path above the search box.
+
+### Also new
+
+- Matched titles now clear from Attention Needed right away.
+
+### Full changelog
+
+#### Bug Fixes
+
+##### Manual Watch & watch actions
+
+- Clear matched titles from the Attention Needed list immediately after saving a Fix Match instead of returning a stale cached match report.
+
+##### Sync & provider recovery
+
+- Update every matching copy across monitored Plex libraries when marking items unwatched, watched, or clearing progress, preventing duplicate 1080p and 4K copies from re-marking unwatched titles as watched.
+
+#### Tweaks
+
+##### Sync & connection recovery
+
+- Show the source item's year, library, quality, watched date, source, and file path in the Fix Match dialog so remakes and separate quality libraries can be distinguished.
+
 ## v2.7.0 - 21 December 2026
 
 Rewatch any show without losing earlier plays, review your history before the first sync, and search from your phone. Posters are now the default view.
