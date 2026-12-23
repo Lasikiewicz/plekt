@@ -82,6 +82,8 @@ test("add-only transfer confirmation binds the selected account, libraries and n
   const data = { scope: [{ connectionId: "A", libraryIds: ["1"] }], plan: { writes: [{ key: "movie", payload: {} }], unresolved: [], servers: [] } };
   const preview = transferPreview(target, data);
   assert.equal(preview.missing, 1);
+  const unresolved = ["missing_item", "server_item_missing", "ambiguous_identity"].map((reason) => ({ reason }));
+  assert.equal(transferPreview(target, { ...data, plan: { ...data.plan, unresolved } }).held, 1, "a title the server lacks is not an uncertain match");
   assert.notEqual(transferPreview({ ...target, revision: "new" }, data).revision, preview.revision);
   data.plan.writes[0].key = "other";
   assert.notEqual(transferPreview(target, data).revision, preview.revision);

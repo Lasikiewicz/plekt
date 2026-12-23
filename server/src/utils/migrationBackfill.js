@@ -6,6 +6,9 @@ import { planInitialServerPush, runInitialServerPush } from "./initialSyncServer
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 
+// A title the server does not have is not an uncertain match: there is nothing to review.
+const isAbsent = (item) => ["missing_item", "server_item_missing"].includes(item?.reason);
+
 function destination(config, connectionId, options) {
   const conn = getConnectionConfig(config, connectionId);
   if (!conn || conn.disabled || conn.connectionId !== connectionId) throw new Error("Reconnect the selected server.");
@@ -19,7 +22,7 @@ export function transferPreview(target, { plan, scope }) {
   const writes = plan.writes.map(w => [w.key, w.payload.media, w.payload.watchedAt, w.payload.itemIds]);
   const revision = createHash("sha256").update(JSON.stringify([target.revision, scope, writes])).digest("hex");
   return { revision, label: target.label, libraries: target.libraries, missing: writes.length,
-    held: plan.unresolved.length, already: plan.servers[0]?.converged || 0 };
+    held: plan.unresolved.filter(item => !isAbsent(item)).length, already: plan.servers[0]?.converged || 0 };
 }
 
 export async function previewBackfill(config, connectionId, isCancelled, { allowLinked = false } = {}) {
@@ -67,9 +70,10 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
     },
   });
   const all = [...rows.values()];
-  const held = all.filter(row => row.status !== "completed");
+  const unsent = all.filter(row => row.status !== "completed");
+  const held = unsent.filter(row => !isAbsent(row));
   confirmed = all.filter(row => row.status === "completed" && !row.detail).length;
-  already += rows.size - held.length - confirmed;
+  already += rows.size - unsent.length - confirmed;
   for (const row of held.slice(0, 20)) logger(`${row.title} — ${row.detail}`);
   if (held.length > 20) logger("Showing the first 20 held items. Review all unmatched titles in Full Sync.");
   logger(`${confirmed} added, ${already} already watched, ${held.length} held.`);

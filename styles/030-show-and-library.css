@@ -421,6 +421,12 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
   gap: var(--space-3);
 }
 
+/* The button sits beside the text; phones stack them. */
+@media (min-width: 761px) {
+  .library-check-intro { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .library-check-intro > .library-check-summary { grid-column: 1 / -1; }
+}
+
 .library-check-intro p,
 .library-check-heading {
   margin: 0;

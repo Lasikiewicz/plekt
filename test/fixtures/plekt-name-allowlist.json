@@ -3540,6 +3540,15 @@
         ]
       ]
     },
+    "public/modules/add-missing-watches.js": {
+      "reason": "compatibility",
+      "lines": [
+        [
+          "document.addEventListener(\"plembfin:config-changed\", () => { if (section.open) void panel.load(); });",
+          1
+        ]
+      ]
+    },
     "public/modules/analytics.js": {
       "reason": "internal",
       "lines": [

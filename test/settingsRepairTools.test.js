@@ -4,7 +4,6 @@ import fs from "node:fs";
 import "./domStubs.js";
 
 const { elements } = await import("../public/modules/state.js");
-const { triggerCronSync, isSyncProgressActive } = await import("../public/modules/sync.js");
 const { initPosterFixTool, runPosterFix } = await import("../public/modules/tools-poster-fix.js");
 const { initWipeDataTools, loadWipeDataPreview, runWipeData } = await import("../public/modules/tools-wipe-data.js");
 const { state } = await import("../public/modules/state.js");
@@ -42,51 +41,12 @@ async function withStubs(stubs, fetchStub, run) {
   }
 }
 
-function repairStubs() {
-  return {
-    runCronSyncButton: Object.assign(fakeElement(), { textContent: "Run" }),
-    recentRepairActivity: fakeElement("hidden"),
-    recentRepairLog: fakeElement(),
-    syncProgress: fakeElement("hidden"),
-    syncProgressLabel: fakeElement(),
-    syncProgressMeta: fakeElement(),
-    syncProgressTrack: fakeElement(),
-    syncProgressFill: fakeElement(),
-  };
-}
-
-test("the recent-item repair shows its progress and log in its own box", () => {
+test("Get watched from servers has no progress box, and its output starts hidden", () => {
   const box = index.slice(index.indexOf('id="syncToolsRepairDetails"'));
-  const ownMarkup = box.slice(0, box.indexOf("</details>"));
-  for (const id of ["runCronSyncButton", "recentRepairActivity", "syncProgress", "recentRepairLog"]) {
-    assert.ok(ownMarkup.includes(`id="${id}"`), `${id} belongs in the recent-item repair box`);
-  }
-});
-
-test("a successful recent-item repair reveals its progress and result", async () => {
-  const stubs = repairStubs();
-  const body = 'Checking Plex recently watched\nRESULT: {"success":true,"sessions":1,"completions":2,"cached":3}\n';
-  await withStubs(stubs, async () => new Response(body), async () => {
-    await triggerCronSync();
-    assert.equal(stubs.recentRepairActivity.classList.contains("hidden"), false);
-    assert.equal(stubs.syncProgress.classList.contains("hidden"), false);
-    assert.equal(stubs.syncProgress.dataset.status, "complete");
-    assert.match(stubs.recentRepairLog.textContent, /Checking Plex recently watched/);
-    assert.match(stubs.recentRepairLog.textContent, /SUCCESS: .*completions: 2/);
-    assert.equal(stubs.runCronSyncButton.disabled, false);
-    assert.equal(isSyncProgressActive(), false);
-  });
-});
-
-test("a failed recent-item repair reveals the error in its own box", async () => {
-  const stubs = repairStubs();
-  await withStubs(stubs, async () => new Response("", { status: 500 }), async () => {
-    await triggerCronSync();
-    assert.equal(stubs.recentRepairActivity.classList.contains("hidden"), false);
-    assert.equal(stubs.syncProgress.dataset.status, "error");
-    assert.match(stubs.recentRepairLog.textContent, /ERROR: .*500/);
-    assert.equal(stubs.runCronSyncButton.disabled, false);
-  });
+  const ownMarkup = box.slice(0, box.indexOf('id="sync-tools-full-sync"'));
+  assert.match(ownMarkup, /id="sync-tools-repair" class="add-missing"/);
+  assert.match(ownMarkup, /<details id="getWatchedDetails" class="add-missing-log hidden">/);
+  assert.doesNotMatch(ownMarkup, /progressbar/);
 });
 
 async function runPosterTool(responses) {

@@ -5,7 +5,7 @@
 // authority, and 401/403 reauthentication.
 import { db } from "../db.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
-import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import {
   SAME_EVENT_WINDOW_MS, deletePlaybackProgress, deletePlaybackProgressSync, getPlaybackProgressForMedia,
   findWatchedByAnyMediaKeySync, getPlaystateForMedia, getPlaystateForMediaSync, insertWatchRecordSync,
@@ -821,7 +821,8 @@ function listCandidateSiloConnections(config = {}) {
 export async function syncSiloPlaybackHistory(config = {}, loopStore = null, options = {}) {
   const isRestoreActive = typeof options.isRestoreActive === "function" ? options.isRestoreActive : isAuthoritativeRestoreActive;
   if (isRestoreActive()) return { ok: true, skipped: true, reason: "restore_active", results: [] };
-  const connections = Array.isArray(options.connections) ? options.connections : listCandidateSiloConnections(config);
+  const connections = Array.isArray(options.connections) ? options.connections
+    : excludeConnections(listCandidateSiloConnections(config), options.excludedConnectionIds);
   const results = [];
   for (const connection of connections) {
     results.push(await syncSiloPlaybackHistoryForConnection(connection, config, loopStore, options));

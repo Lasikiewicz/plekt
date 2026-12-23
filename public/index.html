@@ -9,34 +9,34 @@
     <link rel="icon" href="/favicon.svg?v=2.6.0.0.0" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png?v=20261009a" />
     <meta name="apple-mobile-web-app-title" content="Plekt" />
-    <link rel="manifest" href="/manifest.webmanifest?v=2.7.1.0.2" />
+    <link rel="manifest" href="/manifest.webmanifest?v=2.7.1.0.3" />
     <meta name="theme-color" content="#05080c" />
-    <script src="/theme-boot.js?v=2.7.1.0.2"></script>
+    <script src="/theme-boot.js?v=2.7.1.0.3"></script>
     <link rel="preconnect" href="https://image.tmdb.org" />
-    <link rel="modulepreload" href="/modules/app-elements.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/page-topbar.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/app.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/auth.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/logs.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/logs-viewer.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/settings-shell.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/user-role-settings.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/state.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/appearance.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/status-indicators.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/dashboard-import-card.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/initial-sync.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/full-sync-indicator.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/media-routing.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/explorer-page-cache.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/utils.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/images.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/sync.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/route-modules.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/library-monitoring.js?v=2.7.1.0.2" />
-    <link rel="modulepreload" href="/modules/server-disambiguation.js?v=2.7.1.0.2" />
-    <link rel="stylesheet" href="/styles.css?v=2.7.1.0.2" />
+    <link rel="modulepreload" href="/modules/app-elements.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/page-topbar.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/app.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/auth.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/logs.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/logs-viewer.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/settings-shell.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/user-role-settings.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/state.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/appearance.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/status-indicators.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/dashboard-import-card.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/plugin-update-notice.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/initial-sync.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/full-sync-indicator.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/media-routing.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/explorer-page-cache.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/utils.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/images.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/sync.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/route-modules.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/library-monitoring.js?v=2.7.1.0.3" />
+    <link rel="modulepreload" href="/modules/server-disambiguation.js?v=2.7.1.0.3" />
+    <link rel="stylesheet" href="/styles.css?v=2.7.1.0.3" />
     <link rel="stylesheet" href="/tracker-full-sync.css?v=5" />
   </head>
   <body class="auth-locked">
@@ -350,6 +350,10 @@
           </div>
           <div id="pageTopbarActions" class="page-topbar-actions">
             <a id="pageTopbarOnboardingButton" class="button-primary sync-action-btn sync-tool-button hidden" href="/setup">Reopen Onboarding</a>
+            <!-- One switch for all of Settings (settings-advanced.js) -->
+            <div id="settingsAdvancedBar" class="settings-pane settings-advanced-bar hidden">
+              <label class="checkbox-label"><input id="settingsShowAdvanced" type="checkbox" role="switch" /> Show advanced settings</label>
+            </div>
             <div id="mediaDetailActions"></div>
           </div>
         </header>
@@ -947,14 +951,11 @@
               <section id="settingsOverview" class="settings-overview" aria-label="Settings">
                 <div id="settingsOverviewList" class="settings-link-list"></div>
               </section>
-              <!-- One switch for all of Settings (settings-advanced.js) -->
-              <div id="settingsAdvancedBar" class="settings-pane settings-advanced-bar hidden">
-                <label class="checkbox-label"><input id="settingsShowAdvanced" type="checkbox" role="switch" /> Show advanced settings</label>
-                <p id="settingsAdvancedNote" class="settings-advanced-note hidden" role="status">
-                  <span id="settingsAdvancedNoteText"></span>
-                  <button id="settingsAdvancedNoteShow" class="button-ghost button-small" type="button">Show</button>
-                </p>
-              </div>
+              <!-- Its switch is #settingsAdvancedBar in the top bar (settings-advanced.js) -->
+              <p id="settingsAdvancedNote" class="settings-pane settings-advanced-note hidden" role="status">
+                <span id="settingsAdvancedNoteText"></span>
+                <button id="settingsAdvancedNoteShow" class="button-ghost button-small" type="button">Show</button>
+              </p>
               <section class="settings-pane" data-settings-panel="general">
                 <!-- Account Tab -->
                 <div class="settings-row" data-sub-panel="general-login">
@@ -1296,6 +1297,7 @@
                       </div>
                       <div class="media-servers-body">
                         <div id="serverInitialSyncBannerHost" aria-live="polite"></div>
+                        <section id="addMissingNewServers" class="add-missing add-missing--card hidden" aria-label="Send watched to servers"></section>
                         <div id="mediaServersList" class="media-servers-grid" aria-live="polite"></div>
                       </div>
                     </article>
@@ -1381,23 +1383,23 @@
                         <div>
                           <ul>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/tmdb.svg?v=2.7.1.0.2" alt="" />TMDB</b>
+                              <b><img class="settings-service-icon" src="/icons/tmdb.svg?v=2.7.1.0.3" alt="" />TMDB</b>
                               <span>Provides core movie and TV metadata, posters, backdrops, cast bios, trailers, release dates, and recommendations. A personal key is used when configured; otherwise the built-in project access is used.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/youtube.svg?v=2.7.1.0.2" alt="" />YouTube</b>
+                              <b><img class="settings-service-icon" src="/icons/youtube.svg?v=2.7.1.0.3" alt="" />YouTube</b>
                               <span>Provides trailer descriptions and duration details for media pages when a YouTube Data API key is configured.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/fanart.svg?v=2.7.1.0.2" alt="" />Fanart.tv</b>
+                              <b><img class="settings-service-icon" src="/icons/fanart.svg?v=2.7.1.0.3" alt="" />Fanart.tv</b>
                               <span>Supplies fallback posters, backdrops, logos, clearart, and disc art when TMDB does not have the artwork. The built-in project key works without a personal key; your own key raises rate limits.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/tvdb.svg?v=2.7.1.0.2" alt="" />TheTVDB</b>
+                              <b><img class="settings-service-icon" src="/icons/tvdb.svg?v=2.7.1.0.3" alt="" />TheTVDB</b>
                               <span>Provides TV series names, season and episode ordering, air dates, and artwork. The built-in project key works without a personal key; your own key gives you your own quota.</span>
                             </li>
                             <li>
-                              <b><img class="settings-service-icon" src="/icons/imdb.svg?v=2.7.1.0.2" alt="" />OMDb</b>
+                              <b><img class="settings-service-icon" src="/icons/imdb.svg?v=2.7.1.0.3" alt="" />OMDb</b>
                               <span>Adds IMDb ratings and Rotten Tomatoes comparisons to movie pages when configured. Ratings are cached for seven days and the free tier allows 1,000 requests per day.</span>
                             </li>
                           </ul>
@@ -1424,7 +1426,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/tmdb.svg?v=2.7.1.0.2" alt="" /><b>Refresh All TMDB Metadata</b>
+                              <img class="settings-service-icon" src="/icons/tmdb.svg?v=2.7.1.0.3" alt="" /><b>Refresh All TMDB Metadata</b>
                             </div>
                             <span id="refreshMetadataStatus" class="status-pill status-muted">Idle</span>
                             <span>Pre-cache trailers, posters, cast, and summaries locally</span>
@@ -1442,7 +1444,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/tvdb.svg?v=2.7.1.0.2" alt="" /><b>Refresh All TVDB Metadata</b>
+                              <img class="settings-service-icon" src="/icons/tvdb.svg?v=2.7.1.0.3" alt="" /><b>Refresh All TVDB Metadata</b>
                             </div>
                             <span id="refreshTvdbStatus" class="status-pill status-muted">Idle</span>
                             <span>Fetch episode schedules, series details, and artwork from TVDB</span>
@@ -1500,7 +1502,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/simkl.svg?v=2.7.1.0.2" alt="" /><b>Simkl</b>
+                              <img class="settings-service-icon" src="/icons/simkl.svg?v=2.7.1.0.3" alt="" /><b>Simkl</b>
                             </div>
                             <span id="simklConnectionStatus" class="status-pill status-muted">Checking</span>
                             <span>Connect your account; sync is not enabled yet</span>
@@ -1533,7 +1535,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.2" alt="" /><b>Trakt</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.3" alt="" /><b>Trakt</b>
                             </div>
                             <span id="traktConnectionStatus" class="status-pill status-muted">Checking</span>
                             <span>Live connection, manual connection and history import</span>
@@ -1543,7 +1545,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.2" alt="" /><b>Live Trakt Connection</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.3" alt="" /><b>Live Trakt Connection</b>
                             </div>
                             <span>Keep watched and unwatched state synchronized in both directions</span>
                             <span id="traktConnectedSummary" class="trakt-connected-summary hidden"></span>
@@ -1617,7 +1619,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.2" alt="" /><b>Trakt History Importer</b>
+                              <img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.3" alt="" /><b>Trakt History Importer</b>
                             </div>
                             <span id="importProgress" class="status-pill status-muted">Idle</span>
                             <span>Bulk import records from a Trakt.tv export</span>
@@ -1689,7 +1691,7 @@
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
                           <p style="margin: 0;">One-time imports</p>
-                          <p class="user-role-imports-title" style="margin: 0;"><img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.0.2" alt="" />Netflix import</p>
+                          <p class="user-role-imports-title" style="margin: 0;"><img class="settings-service-icon" src="/icons/netflix.svg?v=2.7.1.0.3" alt="" />Netflix import</p>
                         </div>
                         <span class="admin-imports-note">Bring in past watch history from Tautulli or Netflix once</span>
                         <span class="user-role-imports-note">Import your Netflix viewing history from its CSV</span>
@@ -1700,7 +1702,7 @@
                         <summary class="accordion-header">
                           <div class="sync-tool-summary-title">
                             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.7.1.0.2" alt="" /><b>Tautulli</b>
+                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.7.1.0.3" alt="" /><b>Tautulli</b>
                           </div>
                           <span id="tautulliImportConnectionStatus" class="status-pill status-muted">Connect Tautulli first</span>
                           <span>Import past completed movies and episodes once, without changing Tautulli</span>
@@ -1819,7 +1821,7 @@
                       <summary class="accordion-header">
                         <div class="sync-tool-summary-title">
                           <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                          <img class="setup-borrowed-service-icon" src="/icons/netflix.svg?v=2.7.1.0.2" alt="" /><b>Netflix</b>
+                          <img class="setup-borrowed-service-icon" src="/icons/netflix.svg?v=2.7.1.0.3" alt="" /><b>Netflix</b>
                         </div>
                         <span id="netflixImportFileStatus" class="status-pill status-muted">Choose CSV</span>
                         <span>Import your Netflix Viewing Activity CSV into Plekt and connected services</span>
@@ -1904,7 +1906,7 @@
                     <article class="glass-panel p-section settings-card tool-section-card">
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
-                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/seerr.svg?v=2.7.1.0.2" alt="" />Seerr - Live connection</p>
+                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/seerr.svg?v=2.7.1.0.3" alt="" />Seerr - Live connection</p>
                         </div>
                         <span>Optional request integration for movie and TV detail pages</span>
                       </div>
@@ -1913,7 +1915,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/seerr.svg?v=2.7.1.0.2" alt="" /><b>Seerr</b>
+                              <img class="settings-service-icon" src="/icons/seerr.svg?v=2.7.1.0.3" alt="" /><b>Seerr</b>
                             </div>
                             <span id="seerrStatus" class="status-pill status-muted">Not configured</span>
                             <span>Optional request integration for movie and TV detail pages</span>
@@ -1949,7 +1951,7 @@
                     <article class="glass-panel p-section settings-card tool-section-card">
                       <div class="section-heading sync-heading sync-static-heading">
                         <div class="sync-heading-title">
-                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/tautulli.svg?v=2.7.1.0.2" alt="" />Tautulli - Live connection</p>
+                          <p style="margin: 0;"><img class="settings-service-icon" src="/icons/tautulli.svg?v=2.7.1.0.3" alt="" />Tautulli - Live connection</p>
                         </div>
                         <span>Plex play history for the people you add and for Plex watch reviews</span>
                       </div>
@@ -1959,7 +1961,7 @@
                         <summary class="accordion-header">
                           <div class="sync-tool-summary-title">
                             <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.7.1.0.2" alt="" /><b>Tautulli</b>
+                            <img class="setup-borrowed-service-icon" src="/icons/tautulli.svg?v=2.7.1.0.3" alt="" /><b>Tautulli</b>
                           </div>
                           <span id="tautulliStatus" class="status-pill status-muted">Not configured</span>
                           <span>Stays connected so Plekt can read Plex plays from Tautulli when it needs them</span>
@@ -2756,6 +2758,37 @@
 
                       <div id="syncToolsContent" class="media-force-sync-options sync-tools-content">
                         <!-- Full Sync wizard (full-sync-wizard.js) -->
+                        <details id="sync-tools-add-missing" class="sync-tool-details">
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title">
+                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                              <b>Send watched to servers</b>
+                            </div>
+                            <span>Mark what you have watched in Plekt as watched on servers that are missing it</span>
+                          </summary>
+                          <div class="tool-item-row">
+                            <div id="addMissingWatchesPanel" class="add-missing"></div>
+                          </div>
+                        </details>
+
+                        <!-- Sync Tool: Get watched from servers -->
+                        <details id="syncToolsRepairDetails" class="sync-tool-details">
+                          <summary class="accordion-header">
+                            <div class="sync-tool-summary-title">
+                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                              <b>Get watched from servers</b>
+                            </div>
+                            <span>Add recent plays on your servers that Plekt missed</span>
+                          </summary>
+                          <div class="tool-item-row">
+                            <div id="sync-tools-repair" class="add-missing"></div>
+                            <details id="getWatchedDetails" class="add-missing-log hidden">
+                              <summary>Details</summary>
+                              <pre id="getWatchedLog" class="import-terminal compact-terminal" role="log" aria-label="Check output"></pre>
+                            </details>
+                          </div>
+                        </details>
+
                         <details id="sync-tools-full-sync" class="sync-tool-details full-sync-details">
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
@@ -2771,57 +2804,6 @@
                           </div>
                         </details>
 
-                        <details id="sync-tools-add-missing" class="sync-tool-details">
-                          <summary class="accordion-header">
-                            <div class="sync-tool-summary-title">
-                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <b>Add missing watches</b>
-                            </div>
-                            <span>Mark items as watched on one server when Plekt already has the watch</span>
-                          </summary>
-                          <div class="tool-item-row">
-                            <div class="media-force-sync-choice">
-                              <span class="media-force-sync-choice-copy">
-                                <strong>Add missing watches</strong>
-                                <small>Previews the watches one server is missing, then adds the watched marks you approve.<br>It does not copy resume positions, replay history or mark anything unwatched.<br><span class="sync-tools-when-to-use"><strong>When to use:</strong> Run this after adding a server.</span></small>
-                              </span>
-                              <button type="button" class="button-primary sync-action-btn sync-tool-button" data-backfill-id="">Choose a server</button>
-                            </div>
-                          </div>
-                        </details>
-
-                        <!-- Sync Tool: Check for missed plays -->
-                        <details id="syncToolsRepairDetails" class="sync-tool-details">
-                          <summary class="accordion-header">
-                            <div class="sync-tool-summary-title">
-                              <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <b>Check for missed plays</b>
-                            </div>
-                            <span>Look for recent plays that Plekt did not record</span>
-                          </summary>
-                          <div class="tool-item-row">
-                            <div id="sync-tools-repair" class="media-force-sync-choice">
-                              <span class="media-force-sync-choice-copy">
-                                <strong>Check for missed plays</strong>
-                                <small>Checks recent watch activity and active sessions on Plex, Emby, and Jellyfin, and records anything Plekt missed.<br>It does not scan your full libraries.<br><span class="sync-tools-when-to-use"><strong>When to use:</strong> Run this when a recent watch was not picked up automatically.</span></small>
-                              </span>
-                              <button id="runCronSyncButton" class="button-primary sync-action-btn sync-tool-button" type="button" title="Look for recent plays that Plekt did not record">Check for missed plays</button>
-                            </div>
-                            <div id="recentRepairActivity" class="activity-log recent-repair-activity hidden">
-                              <div id="syncProgress" class="sync-progress hidden" role="group" aria-label="Check progress">
-                                <div class="sync-progress-summary">
-                                  <strong id="syncProgressLabel" aria-live="polite">Preparing check</strong>
-                                  <span id="syncProgressMeta">0%</span>
-                                </div>
-                                <div id="syncProgressTrack" class="sync-progress-track" role="progressbar" aria-label="Check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                                  <span id="syncProgressFill" class="sync-progress-fill"></span>
-                                </div>
-                              </div>
-                              <pre id="recentRepairLog" class="import-terminal compact-terminal" role="log" aria-label="Check output"></pre>
-                            </div>
-                          </div>
-                        </details>
-
                         <span id="transferNotice" role="status"></span>
 
                         <details class="sync-tool-details" id="advancedHistoryTransfer">
@@ -2831,13 +2813,14 @@
                           </summary>
                           <div class="tool-item-row">
                             <p class="muted-copy">Replacing watched states can mark existing watches as unwatched. Check your backup and the direction before confirming.</p>
-                            <button type="button" class="button-ghost" data-backfill-id="" data-advanced-transfer>Review advanced options</button>
+                            <button type="button" class="button-ghost" data-advanced-transfer>Review advanced options</button>
                           </div>
                         </details>
-                        <p class="sync-tools-links">
-                          <a href="/sync-activity">Open Sync Activity</a>
-                          <a id="sync-tools-initial-sync" href="/initial-sync">Open Initial sync</a>
-                        </p>
+                        <div class="sync-tools-links" role="group" aria-labelledby="syncQuickLinksTitle">
+                          <b id="syncQuickLinksTitle">Quick Links</b>
+                          <a class="button-ghost" href="/sync-activity">Open Sync Activity</a>
+                          <a id="sync-tools-initial-sync" class="button-ghost" href="/initial-sync">Open Initial sync</a>
+                        </div>
                       </div>
                     </article>
                   </div>
@@ -2851,8 +2834,8 @@
                       <div class="settings-help-content">
                         <div>
                           <ul>
-                            <li><b>Add missing watches</b><span>Previews the watches one server is missing, then adds the watched marks you approve. It never marks anything unwatched.</span></li>
-                            <li><b>Check for missed plays</b><span>Checks recent watch activity and active sessions on Plex, Emby, and Jellyfin, and records anything Plekt missed.</span></li>
+                            <li><b>Send watched to servers</b><span>Checks every connected server at once and shows how many watched titles each one is missing. Send them to one server or to all. It never marks anything unwatched, and it leaves out resume positions and uncertain matches.</span></li>
+                            <li><b>Get watched from servers</b><span>Checks recent activity on the servers you leave switched on and records anything Plekt missed. A server switched off is not read, but still receives plays found on the others.</span></li>
                             <li><b>Full Sync</b><span>Resumable wizard across six steps: <b>Scope</b> (choose servers, libraries, and an optional Plekt backup), <b>Scan</b> (full parallel scan per selected server, one library at a time per server), <b>Pull in</b> (import watched items Plekt lacks and lock in match fixes), <b>Review</b> (decide Manual Watch review items and approve, hold, or reject planned Server writes), <b>Push out</b> (applies only approved server writes), and <b>Summary</b> (outcomes and plain-English next steps; app-side fixes are done in that app and never retried). <b>Not on server</b> only counts titles absent from a server; <b>Couldn't match</b> lists titles that need an ID or repair. Active runs survive restarts and can be resumed from the left menu.</span></li>
                             <li data-advanced-help="advancedHistoryTransfer"><b>Advanced merge or overwrite</b><span>Combines histories, or replaces watched states in Plekt or on one server. Setting Plekt as the source also sends its resume positions to that server. Replacing can mark existing watches as unwatched.</span></li>
                             <li data-advanced-help="advancedHistoryTransfer"><b>Where Legacy Force Sync went</b><span>Use <b>Full Sync</b> to bring in or send missing watches, <b>Advanced merge or overwrite</b> to send resume positions or unwatches to one server, and <b>Compare with Plekt</b> on the Trakt card in Connections, then <b>Only send to Trakt</b>, to add missing Trakt plays. Overwriting every server at once is no longer offered.</span></li>
@@ -2911,7 +2894,7 @@
                           <summary class="accordion-header">
                             <div class="sync-tool-summary-title">
                               <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-                              <img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.2" alt="" /><b>Plex Watchlist Sync</b>
+                              <img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.3" alt="" /><b>Plex Watchlist Sync</b>
                             </div>
                             <span>Add or remove an item in Plekt or Plex and keep both watchlists aligned</span>
                           </summary>
@@ -2919,7 +2902,7 @@
                             <section id="watchlistSyncPanel" class="personal-watchlist-sync-panel" aria-labelledby="watchlistSyncHeading">
                               <div class="personal-watchlist-sync-heading">
                                 <div>
-                                  <strong id="watchlistSyncHeading"><img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.2" alt="" />Plex Watchlist Sync</strong>
+                                  <strong id="watchlistSyncHeading"><img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.3" alt="" />Plex Watchlist Sync</strong>
                                   <small>Add or remove an item in Plekt or the Plex app and Plekt keeps both watchlists aligned.</small>
                                 </div>
                                 <span id="watchlistSyncStatus" class="activity-log-state">Disabled</span>
@@ -3213,18 +3196,18 @@
                       <div class="logs-panel-body">
                         <div id="logsCategoryFilter" class="logs-category-filter">
                           <button type="button" class="logs-cat-btn active" data-category="all">All Logs</button>
-                          <button type="button" class="logs-cat-btn" data-category="plex-notifications"><img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.2" alt="" />Plex WebSockets</button>
+                          <button type="button" class="logs-cat-btn" data-category="plex-notifications"><img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.3" alt="" />Plex WebSockets</button>
                           <button type="button" class="logs-cat-btn" data-category="sync">Outbound Sync</button>
                           <button type="button" class="logs-cat-btn" data-category="scheduled-poll">Scheduled Polls</button>
                           <button type="button" class="logs-cat-btn" data-category="system">System Logs</button>
                           <span class="logs-cat-divider" aria-hidden="true"></span>
-                          <button type="button" class="logs-cat-btn" data-category="plex"><img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.2" alt="" />Plex</button>
-                          <button type="button" class="logs-cat-btn" data-category="emby"><img class="settings-service-icon" src="/icons/emby.svg?v=2.7.1.0.2" alt="" />Emby</button>
-                          <button type="button" class="logs-cat-btn" data-category="jellyfin"><img class="settings-service-icon" src="/icons/jellyfin.svg?v=2.7.1.0.2" alt="" />Jellyfin</button>
+                          <button type="button" class="logs-cat-btn" data-category="plex"><img class="settings-service-icon" src="/icons/plex.svg?v=2.7.1.0.3" alt="" />Plex</button>
+                          <button type="button" class="logs-cat-btn" data-category="emby"><img class="settings-service-icon" src="/icons/emby.svg?v=2.7.1.0.3" alt="" />Emby</button>
+                          <button type="button" class="logs-cat-btn" data-category="jellyfin"><img class="settings-service-icon" src="/icons/jellyfin.svg?v=2.7.1.0.3" alt="" />Jellyfin</button>
                           <span class="logs-cat-divider" aria-hidden="true"></span>
-                          <button type="button" class="logs-cat-btn" data-category="trakt"><img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.2" alt="" />Trakt</button>
-                          <button type="button" class="logs-cat-btn" data-category="simkl"><img class="settings-service-icon" src="/icons/simkl.svg?v=2.7.1.0.2" alt="" />Simkl</button>
-                          <button type="button" class="logs-cat-btn" data-category="silo"><img class="settings-service-icon" src="/icons/silo.svg?v=2.7.1.0.2" alt="" />Silo</button>
+                          <button type="button" class="logs-cat-btn" data-category="trakt"><img class="settings-service-icon" src="/icons/trakt.svg?v=2.7.1.0.3" alt="" />Trakt</button>
+                          <button type="button" class="logs-cat-btn" data-category="simkl"><img class="settings-service-icon" src="/icons/simkl.svg?v=2.7.1.0.3" alt="" />Simkl</button>
+                          <button type="button" class="logs-cat-btn" data-category="silo"><img class="settings-service-icon" src="/icons/silo.svg?v=2.7.1.0.3" alt="" />Silo</button>
                         </div>
 
                         <div class="settings-actions logs-viewer-controls">
@@ -3613,8 +3596,8 @@
       </article>
     </div>
 
-    <script type="module" src="/modules/analytics.js?v=2.7.1.0.2"></script>
-    <script type="module" src="/modules/legacy-image-banner.js?v=2.7.1.0.2"></script>
-    <script type="module" src="/app.js?v=2.7.1.0.2"></script>
+    <script type="module" src="/modules/analytics.js?v=2.7.1.0.3"></script>
+    <script type="module" src="/modules/legacy-image-banner.js?v=2.7.1.0.3"></script>
+    <script type="module" src="/app.js?v=2.7.1.0.3"></script>
   </body>
 </html>

@@ -604,6 +604,12 @@ function connectionHasCredentials(conn = {}) {
  * Return unified effective server connections combining hydrated active/linked
  * connections with synthetic legacy:${provider} entries for manual/env setups.
  */
+// Drops the connections a manual check was told not to read.
+export function excludeConnections(connections = [], excludedConnectionIds = []) {
+  if (!excludedConnectionIds?.length) return connections;
+  return connections.filter((conn) => !excludedConnectionIds.includes(cleanString(conn.connectionId)));
+}
+
 export function listEffectiveServerConnections(config = {}, { provider = null, includeDisabled = false } = {}) {
   const filterProvider = provider ? normalizeProvider(provider) : "";
   const connections = config?.connections && typeof config.connections === "object" ? config.connections : {};

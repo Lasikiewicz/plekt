@@ -21,14 +21,14 @@ test("never more than 2 requests in flight", async () => {
   assert.equal(peak, 2);
 });
 
-test("request starts are at least 150 ms apart", async () => {
+test("request starts are at least 75 ms apart", async () => {
   const clock = makeClock();
   const starts = [];
   const fetchImpl = async () => { starts.push(clock.now()); return res(200); };
   const fetch = createSiloScanPacer({ now: clock.now, sleep: clock.sleep }).wrap(fetchImpl);
   await Promise.all(Array.from({ length: 6 }, () => fetch("u")));
   assert.equal(starts.length, 6);
-  for (let i = 1; i < starts.length; i += 1) assert.ok(starts[i] - starts[i - 1] >= 150, `gap ${starts[i] - starts[i - 1]}`);
+  for (let i = 1; i < starts.length; i += 1) assert.ok(starts[i] - starts[i - 1] >= 75, `gap ${starts[i] - starts[i - 1]}`);
 });
 
 test("429 with Retry-After waits that long then retries the same request", async () => {

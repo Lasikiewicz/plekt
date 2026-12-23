@@ -789,6 +789,31 @@ test("Plex origin removal syncs across Emby, Jellyfin, and Silo with no bounce o
   assert.equal(calls.some((c) => c.url.pathname.endsWith("/HideFromResume")), false);
 });
 
+test("a server skipped in a manual check never looks like an emptied Continue Watching list", async (t) => {
+  resetTestState();
+  const { emby } = await configureFourProviders();
+  const recentMs = Date.now() - 300_000;
+  const state = fourProviderMovieState(recentMs);
+  const calls = installProviderMock(t, state);
+  const media = sampleMovieMedia({ updatedAt: recentMs });
+  await upsertPlaybackProgress(mediaToPlaybackProgressRecord(media, "emby"));
+  await runScheduledSync(() => {}, { forceCatchup: true });
+  const before = readNativeRemovalSnapshot("emby", emby.id);
+  assert.ok(before);
+
+  state.embyResume = [];
+  calls.length = 0;
+  const { servers } = await runScheduledSync(() => {}, { forceCatchup: true, excludedConnectionIds: [emby.id] });
+  assert.equal(servers.some((server) => server.connectionId === emby.id), false);
+  assert.equal(calls.some((c) => c.method === "GET" && c.url.hostname === "emby.test" && c.url.pathname.endsWith("/Items/Resume")), false);
+  assert.equal(listUpNextDismissals().length, 0);
+  assert.ok(await getPlaybackProgressForMedia(media));
+  assert.deepEqual(readNativeRemovalSnapshot("emby", emby.id), before);
+
+  await runScheduledSync(() => {}, { forceCatchup: true });
+  assert.equal(listUpNextDismissals().length, 1, "the next full check still sees the real removal");
+});
+
 test("Emby origin removal (last item hidden while IsResumable stays positive) hides Plex, Jellyfin, and Silo without unhiding Emby", async (t) => {
   resetTestState();
   await configureFourProviders();

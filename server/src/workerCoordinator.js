@@ -304,7 +304,7 @@ export function createWorkerCoordinator({ holderId, role }) {
       let result;
       if (job.type === "cron_sync") {
         log("Cron Sync started...");
-        result = await runScheduledSync(log, { forceCatchup: true });
+        result = await runScheduledSync(log, { forceCatchup: true, excludedConnectionIds: job.payload?.excludedConnectionIds || [] });
       } else if (job.type === UP_NEXT_AUTO_SYNC_JOB || job.type === UP_NEXT_PRIORITY_SYNC_JOB) {
         log("Automatic Up Next provider sync started...");
         result = await runAutomaticUpNextSync({

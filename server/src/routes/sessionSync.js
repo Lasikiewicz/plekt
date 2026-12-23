@@ -3,8 +3,10 @@ import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { listActiveSessions } from "../utils/activeSessions.js";
 import { loadLiveTrackingCache } from "../utils/liveSessions.js";
 import { mergeNowPlayingSessions } from "./nowPlayingSessions.js";
-import { isAuthoritativeRestoreActive, loadRuntimeState } from "../utils/configStore.js";
+import { isAuthoritativeRestoreActive, loadMediaConfig, loadRuntimeState } from "../utils/configStore.js";
 import { enqueueBackgroundJob, getBackgroundJob, getBackgroundJobLogs, workerAvailable } from "../utils/backgroundJobs.js";
+import { readJson } from "../utils/requestBody.js";
+import { listSyncSources, parseExcludedSources } from "../utils/syncSources.js";
 import { pokeLiveSessionPoller } from "../scheduler.js";
 import { noteNowPlayingViewer } from "../utils/liveSessionViewers.js";
 
@@ -36,6 +38,10 @@ export async function handleActiveSessions(req, res) {
   return sendJson(res, { sessions: await listActiveSessions() });
 }
 
+// Settings > Sync > Get watched from servers.
+// GET  cron-sync/servers -> { servers: [{ connectionId, provider, label, reason, note }] }
+// POST cron-sync { excludedConnectionIds: [] } -> text log, then "RESULT: {json}". Servers listed there
+//      are not read in this run; they still receive what the others report.
 export async function handleCronSync(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "POST") return methodNotAllowed(res);
@@ -44,11 +50,20 @@ export async function handleCronSync(req, res) {
     return sendJson(res, { ok: false, code: "RESTORE_ACTIVE", error: "An authoritative watch-history restore is active; scheduled sync is paused until it completes." }, 409);
   }
 
+  const requested = (await readJson(req))?.excludedConnectionIds;
+  let excludedConnectionIds = [];
+  if (requested !== undefined) {
+    const parsed = parseExcludedSources(requested, listSyncSources(await loadMediaConfig()));
+    if (parsed.error) return sendJson(res, { error: parsed.error }, 400);
+    excludedConnectionIds = parsed.excludedConnectionIds;
+  }
+
   if (!workerAvailable()) return sendJson(res, { error: "No background worker is available." }, 503);
-  const job = enqueueBackgroundJob("cron_sync", { forceCatchup: true });
+  const job = enqueueBackgroundJob("cron_sync", { forceCatchup: true, excludedConnectionIds });
 
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
-  res.setHeader("Cache-Control", "no-cache");
+  // no-transform keeps response compression off, which held every line back until the end.
+  res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
   res.setHeader("X-Accel-Buffering", "no");
   res.write("Cron Sync queued...\n");
@@ -71,6 +86,13 @@ export async function handleCronSync(req, res) {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   return;
+}
+
+export async function handleCronSyncServers(req, res) {
+  if (req.method === "OPTIONS") return sendOptions(res);
+  if (req.method !== "GET") return methodNotAllowed(res);
+  if (!(await requireAdmin(req, res))) return;
+  return sendJson(res, { servers: listSyncSources(await loadMediaConfig()) }, 200, { "Cache-Control": "no-store" });
 }
 
 export async function handleCronSyncStatus(req, res) {

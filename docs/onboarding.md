@@ -140,7 +140,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   until then. The Silo review popup stays compact (short summary line, review list grouped by
   reason) and matches the Manual Watch setup modal’s simple Confirm/Dismiss style.
   Silo can confirm a watched flag without returning the original date. When adding
-  missing watches later, you can cancel the library preview before confirming any writes.
+  missing watches later, the check shows the counts before anything is sent.
 - **Tracker baseline imports** - same idea, using each provider's first-sync path
   once a connection's baseline snapshot isn't complete yet. An import is only
   started by an explicit onboarding choice, an import request for a newly connected
@@ -225,7 +225,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   The match notes and any fix still waiting for its recheck are kept for the tab (session storage,
   15 minutes and one hour), so a browser refresh shows the notes at once and resumes the pending
   rechecks. Redraws keep the row you are working on where it was, so the list does not jump. Nothing on the page links away; tracker-numbering holds stay explained rows. In Settings →
-  Sync tools, open Initial sync or use Add missing watches to a server to recheck one
+  Sync tools, open Initial sync or use Send watched to servers to recheck one
   destination without replaying onboarding.
 - **Initial sync** - Continue on **Import & sync** arms one add-only outward pass
   once all selected tracker/server imports and active Silo, Tautulli and Netflix commits finish.
@@ -313,8 +313,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   at a time, so the other rows' buttons are disabled until it settles. A finished plan
   with only not-in-library titles reads Complete, even if an earlier run of that
   destination stopped early. **Settings → Sync tools → Initial sync** deep-links to the
-  same page after setup. Sync tools' own "Add missing watches to a server" still opens the
-  single add-missing preview.
+  same page after setup. Sync tools' own **Send watched to servers** checks any connected
+  server and adds to it in place.
   Unrelated local history arriving overnight (plugins, tracker
   checks) does not abort the pass; each write still rechecks its own Plekt state.
   Progress is stored in SQLite. A process restart keeps uncertain

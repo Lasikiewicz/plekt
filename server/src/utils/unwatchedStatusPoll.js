@@ -13,7 +13,7 @@ import { countPlaybackProgressRows, listPlaybackProgressRowsForReplay, getPlayba
 import { plexHeldStoredResume } from "./plexWatchstate.js";
 import { isAlternateOrderEpisodeRow, plexUnwatchCheckTarget } from "./episodeOrderWatch.js";
 import { filterAuthorizedTargetItems, getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
-import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 import { hasRecentPluginWebhook } from "./pluginUpdates.js";
 
@@ -684,13 +684,13 @@ export async function isJellyfinConnectionUnwatchedPollEnabled(conn = {}, { now 
 
 // Fallback polls for Plex, Emby and Jellyfin unwatched status. Each runs at most once per its
 // interval per user and per connection.
-export async function runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace, now = Date.now() }) {
+export async function runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace, now = Date.now(), excludedConnectionIds = [] }) {
   const ts = unwatchedPollTimestamps();
   const currentNow = Number(now) || Date.now();
 
   if (plexActive) {
     const plexConns = effectiveUnwatchConnections(config, "plex");
-    for (const conn of plexConns) {
+    for (const conn of excludeConnections(plexConns, excludedConnectionIds)) {
       const connKey = String(conn.connectionId || "legacy:plex");
       const lastAt = ts.plex.has(connKey) ? ts.plex.get(connKey) : ts.seedAt;
       if (currentNow - lastAt < PLEX_UNWATCHED_POLL_INTERVAL_MS) continue;
@@ -704,7 +704,7 @@ export async function runDueUnwatchedPolls({ config, loopStore, plexActive, emby
 
   if (EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED && embyActive) {
     const embyConns = effectiveUnwatchConnections(config, "emby");
-    for (const conn of embyConns) {
+    for (const conn of excludeConnections(embyConns, excludedConnectionIds)) {
       const connKey = String(conn.connectionId || "legacy:emby");
       const lastAt = ts.emby.has(connKey) ? ts.emby.get(connKey) : ts.seedAt;
       if (currentNow - lastAt < EMBY_UNWATCHED_POLL_INTERVAL_MS) continue;
@@ -718,7 +718,7 @@ export async function runDueUnwatchedPolls({ config, loopStore, plexActive, emby
 
   if (EMBY_JELLYFIN_UNWATCHED_POLL_ENABLED && !JELLYFIN_UNWATCHED_POLL_EXPLICIT_FALSE && jellyfinActive) {
     const jfConns = effectiveUnwatchConnections(config, "jellyfin");
-    for (const conn of jfConns) {
+    for (const conn of excludeConnections(jfConns, excludedConnectionIds)) {
       const connKey = String(conn.connectionId || "legacy:jellyfin");
       const lastAt = ts.jellyfin.has(connKey) ? ts.jellyfin.get(connKey) : ts.seedAt;
       if (currentNow - lastAt < JELLYFIN_UNWATCHED_POLL_INTERVAL_MS) continue;

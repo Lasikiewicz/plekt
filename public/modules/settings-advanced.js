@@ -3,11 +3,11 @@
 // what is shown. Hidden items stay in the page, so forms still read their values.
 //
 // To mark another item as advanced, add it to ADVANCED_ITEMS. The switch then
-// appears on every Settings page that shows its sub-panel.
+// appears in the top bar of every Settings page that shows its sub-panel.
 
-import { currentSettingsAnchor } from "./settings-anchors.js?v=2.7.1.0.2";
-import { settingsViewer } from "./user-role-settings.js?v=2.7.1.0.2";
-import { storageGet, storageSet } from "./utils.js?v=2.7.1.0.2";
+import { currentSettingsAnchor } from "./settings-anchors.js?v=2.7.1.0.3";
+import { settingsViewer } from "./user-role-settings.js?v=2.7.1.0.3";
+import { storageGet, storageSet } from "./utils.js?v=2.7.1.0.3";
 
 export const SHOW_ADVANCED_KEY = "plekt_show_advanced_settings";
 const HIDDEN_CLASS = "settings-advanced-hidden";
@@ -70,6 +70,13 @@ function switchAvailable() {
   return settingsViewer(typeof document !== "undefined" ? document.documentElement?.classList : null) === "admin";
 }
 
+const itemsHere = () => ADVANCED_ITEMS.filter((item) => visibleSubPanels.includes(item.subPanel)).map((item) => item.id);
+
+// Whether the open Settings page offers the switch. page-topbar.js places it.
+export function advancedSwitchShown() {
+  return switchAvailable() && itemsHere().length > 0;
+}
+
 function itemHidden(id) {
   return switchAvailable() && !showAdvancedSettings() && !revealed.has(id);
 }
@@ -121,14 +128,10 @@ export function applyAdvancedVisibility({ subPanels, tuning: savedTuning } = {})
 }
 
 function renderSwitch() {
-  const bar = document.querySelector("#settingsAdvancedBar");
-  if (!bar) return;
-  const here = ADVANCED_ITEMS.filter((item) => visibleSubPanels.includes(item.subPanel)).map((item) => item.id);
-  bar.classList.toggle("hidden", !here.length || !switchAvailable());
-
   const input = document.querySelector("#settingsShowAdvanced");
   if (input) input.checked = showAdvancedSettings();
 
+  const here = itemsHere();
   const changed = changedAdvancedItems(tuning).filter((id) => here.includes(id) && itemHidden(id));
   const note = document.querySelector("#settingsAdvancedNote");
   note?.classList.toggle("hidden", !changed.length);

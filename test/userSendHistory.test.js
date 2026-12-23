@@ -17,7 +17,7 @@ const { previewBackfill } = await import("../server/src/utils/migrationBackfill.
 const { getActiveMediaForceSyncActivity } = await import("../server/src/utils/mediaForceSyncActivity.js");
 const { addLink } = await import("../server/src/utils/userLinks.js");
 const { handleUserSetup } = await import("../server/src/routes/userSetup.js");
-const { __setSendHistoryDepsForTest } = await import("../server/src/routes/userSendHistory.js");
+const { __setSendHistoryDepsForTest, handleAddMissingWatches } = await import("../server/src/routes/userSendHistory.js");
 const { sendHistoryServerText, sendHistorySummary } = await import("../public/modules/user-setup-logic.js");
 
 const EMBY = "linked:emby:emby-server-1";
@@ -35,7 +35,7 @@ async function call(method, { path = PATH, body = null, query = {} } = {}) {
     send(payload) { this.body = typeof payload === "string" ? JSON.parse(payload) : payload; return this; },
   };
   const req = { method, headers, query, cookies, body: body && Buffer.from(JSON.stringify(body)), get: (name) => headers[String(name).toLowerCase()] };
-  await (path === "claim" ? handleAuthClaim(req, res) : handleUserSetup(req, res, path));
+  await (path === "claim" ? handleAuthClaim(req, res) : path === "add-missing-watches" ? handleAddMissingWatches(req, res) : handleUserSetup(req, res, path));
   return res;
 }
 const start = (servers, extra = {}) => call("POST", { body: { action: "start", servers, ...extra } });
@@ -156,9 +156,46 @@ test("one transfer runs at a time, reopening finds it, and Stop leaves later ser
 test("the window says what each server needs and never promises more than was done", () => {
   assert.equal(sendHistoryServerText({ reason: "Select monitored libraries." }), "Can't receive watches: Select monitored libraries.");
   assert.equal(sendHistoryServerText({ status: "ready", missing: 3, already: 9, held: 0 }), "3 missing, 9 already watched.");
-  assert.equal(sendHistoryServerText({ status: "completed", confirmed: 2, already: 9, held: 1 }), "2 added, 9 already watched, 1 left out because the match is uncertain.");
-  assert.equal(sendHistoryServerText({ status: "error", error: "Watched sync paused.", confirmed: 4 }), "Watched sync paused. 4 added before it stopped.");
+  assert.equal(sendHistoryServerText({ status: "completed", confirmed: 2, already: 9, held: 1 }), "2 sent, 9 already watched, 1 left out because the match is uncertain.");
+  assert.equal(sendHistoryServerText({ status: "error", error: "Watched sync paused.", confirmed: 4 }), "Watched sync paused. 4 sent before it stopped.");
   assert.equal(sendHistorySummary({ phase: "ready", servers: [{ status: "ready", missing: 1 }, { status: "ready", missing: 0 }] }), "1 missing title on 1 server.");
   assert.equal(sendHistorySummary({ phase: "ready", servers: [{ status: "ready", missing: 0 }] }), "Nothing is missing.");
-  assert.equal(sendHistorySummary({ phase: "done", servers: [{ status: "completed" }, { status: "error" }] }), "Finished with problems. Check again to add what is still missing.");
+  assert.equal(sendHistorySummary({ phase: "done", servers: [{ status: "completed" }, { status: "error" }] }), "Finished with problems. Check again to send what is still missing.");
+});
+
+test("the signed-in user's own servers use the same add-only transfer, kept apart from a user card's", async () => {
+  const path = "add-missing-watches";
+  const calls = [];
+  __setSendHistoryDepsForTest({
+    previewBackfill: async (_config, connectionId, _cancelled, options) => { calls.push(["preview", connectionId, options.allowLinked]); return { revision: "r1", missing: 2, already: 1, held: 0 }; },
+    executeServerInitialSync: async (input, options) => { calls.push([input.mode, input.connectionId, options.allowLinked]); return { confirmed: 2, already: 1, held: 0 }; },
+  });
+  const { body: listed } = await call("GET", { path });
+  const target = listed.servers[0].connectionId;
+  assert.ok(target && !target.startsWith("linked:"));
+  assert.ok(!/SECRET|example\.test/.test(JSON.stringify(listed)));
+  assert.equal((await call("POST", { path, body: { action: "preview", connectionId: target } })).body.missing, 2);
+  const started = await call("POST", { path, body: { action: "start", mode: "plekt_source_of_truth", servers: [{ connectionId: target, revision: "r1" }] } });
+  assert.equal(started.statusCode, 202);
+  let activity;
+  for (let i = 0; i < 200; i += 1) {
+    activity = (await call("GET", { path, query: { id: started.body.operationId } })).body;
+    if (activity.status !== "running") break;
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+  }
+  assert.deepEqual([activity.status, activity.meta.servers[0].confirmed], ["completed", 2]);
+  assert.deepEqual(calls, [["preview", target, false], ["add_missing", target, false]]);
+  assert.equal((await call("GET", { query: { id: started.body.operationId } })).statusCode, 404);
+  assert.equal((await call("POST", { path, body: { action: "start", servers: [] } })).statusCode, 400);
+});
+
+test("signed-out callers cannot list or send", async () => {
+  const saved = cookies;
+  cookies = {};
+  try {
+    assert.equal((await call("GET", { path: "add-missing-watches" })).statusCode, 401);
+    assert.equal((await call("POST", { path: "add-missing-watches", body: { action: "start", servers: both } })).statusCode, 401);
+  } finally {
+    cookies = saved;
+  }
 });

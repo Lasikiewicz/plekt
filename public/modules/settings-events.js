@@ -5,12 +5,12 @@
 // parsed when Settings is opened. app-events.js wires this module through
 // onRouteModuleLoaded() with the same callbacks object it received, so each
 // wrapper below reads the app.js implementation at call time.
-import { rotateWebhookSecret } from "./auth.js?v=2.7.1.0.2";
-import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.7.1.0.2";
-import { state, elements } from "./state.js?v=2.7.1.0.2";
-import { loadSyncHistory, loadSyncJobs, triggerCronSync } from "./sync.js?v=2.7.1.0.2";
-import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.7.1.0.2";
-import { ifLoaded, lazyExport } from "./route-modules.js?v=2.7.1.0.2";
+import { rotateWebhookSecret } from "./auth.js?v=2.7.1.0.3";
+import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.7.1.0.3";
+import { state, elements } from "./state.js?v=2.7.1.0.3";
+import { loadSyncHistory, loadSyncJobs } from "./sync.js?v=2.7.1.0.3";
+import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.7.1.0.3";
+import { ifLoaded, lazyExport } from "./route-modules.js?v=2.7.1.0.3";
 
 const lazyTools = (name) => lazyExport("tools", name);
 const lazyBackups = (name) => lazyExport("tools-backups", name);
@@ -402,12 +402,6 @@ export function initSettingsEvents(callbacks = {}) {
       runRematchTvShows().catch((error) => {
         if (elements.rematchTvStatus) elements.rematchTvStatus.textContent = `Error: ${error?.message || String(error)}`;
       });
-    });
-  }
-
-  if (elements.runCronSyncButton) {
-    elements.runCronSyncButton.addEventListener("click", () => {
-      triggerCronSync().catch(() => { });
     });
   }
 

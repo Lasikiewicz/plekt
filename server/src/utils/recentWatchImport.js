@@ -23,7 +23,7 @@ import { addTimingHistoryRow, recordSyncHistory } from "./syncHistoryTelemetry.j
 import { checkIncomingEpisodeSourceMismatch } from "./sourceMismatch.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
-import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
 
 // A library-history endpoint exposes the server's current played snapshot; it
@@ -94,7 +94,7 @@ function providerConnectionsForImport(config = {}, provider = "") {
   }];
 }
 
-function connectionLibraryEnforced(config = {}, conn = {}) {
+export function connectionLibraryEnforced(config = {}, conn = {}) {
   const provider = String(conn.provider || "").toLowerCase();
   const section = config?.[provider];
   return Boolean(
@@ -106,7 +106,7 @@ function connectionLibraryEnforced(config = {}, conn = {}) {
   );
 }
 
-function connectionLibrarySelection(config = {}, conn = {}) {
+export function connectionLibrarySelection(config = {}, conn = {}) {
   const connId = String(conn.connectionId || "").trim();
   const lookupKey = connId && config?.connections?.[connId] ? connId : conn.provider;
   return getProviderLibrarySelection(config, lookupKey);
@@ -242,14 +242,16 @@ export function plexHistoryItemMatchesConfiguredUser(item = {}, { username = "",
   return tokenScoped;
 }
 
-export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = console.log, trackerWatchedDateIndex = null) {
+// `excludedConnectionIds` are not read. `report` (utils/syncSources.js) collects what each
+// connection returned; totals per provider cannot tell two servers of one app apart.
+export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = console.log, trackerWatchedDateIndex = null, { excludedConnectionIds = [], report = null } = {}) {
   const sourceMismatchRunKey = `plex:${Date.now()}`;
   if (isAuthoritativeRestoreActive()) return 0;
   if (!watchedPlayedSyncEnabled()) {
     logger("Plex watched library sync is disabled.");
     return 0;
   }
-  const plexConnections = providerConnectionsForImport(config, "plex");
+  const plexConnections = excludeConnections(providerConnectionsForImport(config, "plex"), excludedConnectionIds);
   if (!plexConnections.length) return 0;
 
   const importMode = currentWatchImportMode();
@@ -301,6 +303,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
             items = historyData?.MediaContainer?.Metadata || [];
           } else if (historyRes.status !== 403) {
             logger(`${connLabel} history fetch failed: HTTP ${historyRes.status}`);
+            report?.error(connId, `HTTP ${historyRes.status}`);
           }
         }
 
@@ -363,9 +366,11 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
             }
           } else {
             logger(`${connLabel} sections fetch failed: HTTP ${sectionsRes.status}`);
+            report?.error(connId, `HTTP ${sectionsRes.status}`);
           }
         } catch (err) {
           logger(`${connLabel} sections check failed: ${err.message}`);
+          report?.error(connId, err);
         }
 
         // Combine and deduplicate
@@ -427,7 +432,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
           if (isAuthoritativeRestoreActive()) return syncedCount;
           try {
             if (isPlexLocalOnly(item)) {
-              if (await storePlexPersonalWatch(buildPlexMediaFromMetadata(item, { phase: "completed" }), watchedAt)) syncedCount++;
+              if (await storePlexPersonalWatch(buildPlexMediaFromMetadata(item, { phase: "completed" }), watchedAt)) { syncedCount++; report?.found(connId, 1); }
               continue;
             }
             let media = {
@@ -617,6 +622,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
               await recordSyncHistory(media, summary, "watched");
               addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
               syncedCount++;
+              report?.found(connId, 1);
             }
           } catch (error) {
             logger(`${connLabel}: failed to process watched item ${item?.title || "unknown"}: ${error.message || String(error)}`);
@@ -624,6 +630,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
         }
       } catch (error) {
         logger(`${connLabel} sync recently watched failed: ${error.message}`);
+        report?.error(connId, error);
       }
     }
   } finally {
@@ -641,14 +648,14 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
   return syncedCount;
 }
 
-export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = console.log, trackerWatchedDateIndex = null) {
+export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = console.log, trackerWatchedDateIndex = null, { excludedConnectionIds = [], report = null } = {}) {
   const sourceMismatchRunKey = `emby:${Date.now()}`;
   if (isAuthoritativeRestoreActive()) return 0;
   if (!watchedPlayedSyncEnabled()) {
     logger("Emby watched library sync is disabled.");
     return 0;
   }
-  const embyConnections = providerConnectionsForImport(config, "emby");
+  const embyConnections = excludeConnections(providerConnectionsForImport(config, "emby"), excludedConnectionIds);
   if (!embyConnections.length) return 0;
 
   let syncedCount = 0;
@@ -839,6 +846,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
               await recordSyncHistory(media, summary, "watched");
               addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
               syncedCount++;
+              report?.found(connId, 1);
             }
           } catch (error) {
             logger(`${connLabel}: failed to process watched item ${item?.Name || "unknown"}: ${error.message || String(error)}`);
@@ -846,6 +854,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
         }
       } catch (error) {
         logger(`${connLabel} sync recently watched failed: ${error.message}`);
+        report?.error(connId, error);
       }
     }
   } finally {
@@ -857,14 +866,14 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
   return syncedCount;
 }
 
-export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger = console.log, trackerWatchedDateIndex = null) {
+export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger = console.log, trackerWatchedDateIndex = null, { excludedConnectionIds = [], report = null } = {}) {
   const sourceMismatchRunKey = `jellyfin:${Date.now()}`;
   if (isAuthoritativeRestoreActive()) return 0;
   if (!watchedPlayedSyncEnabled()) {
     logger("Jellyfin watched library sync is disabled.");
     return 0;
   }
-  const jellyfinConnections = providerConnectionsForImport(config, "jellyfin");
+  const jellyfinConnections = excludeConnections(providerConnectionsForImport(config, "jellyfin"), excludedConnectionIds);
   if (!jellyfinConnections.length) return 0;
 
   let syncedCount = 0;
@@ -1059,6 +1068,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
               await recordSyncHistory(media, summary, "watched");
               addTimingHistoryRow(timingHistory, media, effectiveWatchedAt);
               syncedCount++;
+              report?.found(connId, 1);
             }
           } catch (error) {
             logger(`${connLabel}: failed to process watched item ${item?.Name || "unknown"}: ${error.message || String(error)}`);
@@ -1066,6 +1076,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
         }
       } catch (error) {
         logger(`${connLabel} sync recently watched failed: ${error.message}`);
+        report?.error(connId, error);
       }
     }
   } finally {

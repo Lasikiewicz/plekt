@@ -61,7 +61,9 @@ Part of the file map (with [file-map-server.md](file-map-server.md) and [file-ma
 | `full-sync-model.js` | Pure Full Sync wizard state helpers (no imports): the Scope draft pre-filled from the latest run's scope, the submitted scope (never libraries of unticked servers), and the run shown as paused once its stage job has ended. |
 | `initial-sync.js` | First outward transfer status from `/api/setup/initial-sync`: Setup Import & sync Sent lines, sidebar chip/hold summary, and shared page/card markup; inline Continue sending / Retry held / Recheck via `/api/setup/initial-sync/resend`. |
 | `initial-sync-page.js` | Dedicated `/initial-sync` page: destination cards, expandable title samples for ID/date holds with in-page Fix match and Fix watch date (existing dialogs, destination rechecked on save), and Refresh; resolves holds on the page without nesting inside Sync Activity. |
-| `server-initial-sync.js` | Initial Watch-State Sync modal for added media servers. Displays direction choices and preflight availability before starting the selected operation. |
+| `server-initial-sync.js` | Advanced merge or overwrite modal (Sync Tools) and the running-transfer banner on Media servers. Displays direction choices and preflight availability before starting the selected operation. |
+| `add-missing-watches.js` | Inline **Send watched to servers** rows: Sync Tools for every server, and Media servers for one just connected. Check, add, follow and stop. |
+| `get-watched.js` | **Get watched from servers** in Sync Tools: a switch and result per server, one status line and collapsed output. Shares its rows with `add-missing-watches.js`. |
 | `silo-writeback-settings.js` | Silo writeback status and configuration modal, including automatic setup, manual webhook mapping, and clearing the saved receiver. |
 | `setup-manual-watch-review.js` | Setup Import & sync modal for pending Manual Watch reviews on one media server (Confirm/Dismiss without leaving `/setup`). |
 | `media-routing.js` | Small core movie lookup and Now Playing route helpers used by the shell and live dashboard links. |

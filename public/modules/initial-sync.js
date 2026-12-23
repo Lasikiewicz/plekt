@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.2";
-import { state } from "./state.js?v=2.7.1.0.2";
-import { listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.0.2";
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
+import { state } from "./state.js?v=2.7.1.0.3";
+import { listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.0.3";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.0.3";
 
 // The first outward transfer is shown as one progress row per destination.
 // Setup's Continue on Import & sync starts it in the background; it is
@@ -114,7 +114,7 @@ function localDateTime(value) {
 const ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
 
 function destinationIcon(provider) {
-  const icon = ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.7.1.0.2" alt="" />` : "";
+  const icon = ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.7.1.0.3" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 
@@ -969,21 +969,18 @@ export async function loadInitialSyncSummary() {
   return requestPromise;
 }
 
-// Settings > Sync tools' own buttons open the add-missing preview for one
-// server: a single overlay, never stacked on another dialog.
-async function openTransfer(connectionId, { addOnly = true, recheck = false } = {}) {
-  const { loadRouteModule } = await import("./route-modules.js?v=2.7.1.0.2");
+// Settings > Sync tools > Advanced merge or overwrite: a single overlay, never
+// stacked on another dialog.
+async function openTransfer() {
+  const { loadRouteModule } = await import("./route-modules.js?v=2.7.1.0.3");
   const mod = await loadRouteModule("server-initial-sync");
-  const list = listConfiguredConnections(state.savedConfig).filter(c => !connectionId || c.connectionId === connectionId);
+  const list = listConfiguredConnections(state.savedConfig);
   const notice = node("#transferNotice");
   if (!list.length) {
     if (notice) notice.textContent = "Connect and test a server in Media Servers first.";
     return;
   }
   mod.openInitialServerSyncModal(list, {
-    addOnly,
-    startMode: recheck || addOnly ? "add_missing" : "skip",
-    recheck,
     async reloadConfig() {
       const response = await fetch("/api/config", { headers: buildAuthHeaders(state.token), cache: "no-store" });
       if (!response.ok) throw new Error("Could not refresh monitored libraries.");
@@ -1063,11 +1060,9 @@ function bindEvents() {
       resendTransferDestination(resend.dataset.initialSyncResend).catch(() => {});
       return;
     }
-    const transfer = event.target?.closest?.("[data-backfill-id]");
+    const transfer = event.target?.closest?.("[data-advanced-transfer]");
     if (!transfer) return;
-    const recheck = transfer.hasAttribute("data-recheck-missing");
-    const addOnly = recheck || !transfer.hasAttribute("data-advanced-transfer");
-    openTransfer(transfer.dataset.backfillId, { addOnly, recheck }).catch(error => {
+    openTransfer().catch(error => {
       const notice = node("#transferNotice");
       if (notice) notice.textContent = error.message;
     });

@@ -95,7 +95,7 @@ test("module groups only name registered modules", () => {
   // The watch-date prompt's close and preset buttons are handled there, and a
   // dashboard card menu opens the prompt without the detail route loaded.
   assert.ok(routeModuleDeps("watch-action").includes("media-detail-events"));
-  assert.deepEqual([...SETTINGS_ROUTE_MODULES], ["settings-services", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard"]);
+  assert.deepEqual([...SETTINGS_ROUTE_MODULES], ["settings-services", "tracker-settings", "rating-sync-settings", "watchlist-sync-settings", "tautulli-import", "netflix-import", "settings-events", "full-sync-wizard", "add-missing-watches", "get-watched"]);
   assert.ok(!SHELL_ROUTE_MODULES.includes("rating-sync-settings"), "settings status modules must not be global shell work");
 });
 
@@ -108,9 +108,9 @@ test("poster-card menus stay route-scoped instead of loading with global status"
 test("every registered module that app.js binds has an initializer", () => {
   const initializerBlock = appSource.slice(appSource.indexOf("const ROUTE_MODULE_INITIALIZERS = {"), appSource.indexOf("for (const [key, initializer] of Object.entries(ROUTE_MODULE_INITIALIZERS))"));
   // poster-menu, settings-events and install-check are wired by app-events; media-detail-movie only serves lazyExport;
-  // full-sync-wizard initializes itself on import.
+  // full-sync-wizard, add-missing-watches and get-watched initialize themselves on import.
   // Playlist dialogs take their helpers directly from playlists.js when opened.
-  const withoutInitializer = new Set(["playlist-rule-editor", "playlist-import", "playlist-episode-picker", "poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard"]);
+  const withoutInitializer = new Set(["playlist-rule-editor", "playlist-import", "playlist-episode-picker", "poster-menu", "settings-events", "install-check", "media-detail-movie", "onboarding-sections", "onboarding-backups", "onboarding-trackers", "setup-migration", "silo-history-import", "setup-manual-watch-review", "silo-writeback-settings", "server-initial-sync", "full-sync-wizard", "add-missing-watches", "get-watched"]);
   for (const key of keys) {
     if (withoutInitializer.has(key)) continue;
     const pattern = /^[a-z]+$/.test(key) ? new RegExp(`^  ${key}\\(module\\)`, "m") : new RegExp(`^  "${key}"\\(module\\)`, "m");

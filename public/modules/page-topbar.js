@@ -1,5 +1,6 @@
-import { slug } from "./utils.js?v=2.7.1.0.2";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.7.1.0.2";
+import { slug } from "./utils.js?v=2.7.1.0.3";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.7.1.0.3";
+import { advancedSwitchShown } from "./settings-advanced.js?v=2.7.1.0.3";
 
 export function isPersonalMediaView(view) {
   return PERSONAL_MEDIA_VIEWS.includes(view);
@@ -30,6 +31,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
     elements.upcomingTopbarControls,
     elements.discoverTopbarControls,
     elements.personalMediaTopbarControls,
+    elements.settingsAdvancedBar,
     elements.settingsSubMenu,
   ].filter(Boolean);
   let title = "Dashboard";
@@ -97,8 +99,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   } else if (state.activeView === "settings") {
     title = settingsTopbarTitle();
     subtitle = "";
-    activeControls = null;
-
+    activeControls = advancedSwitchShown() ? elements.settingsAdvancedBar : null;
   } else if (state.activeView === "about") {
     title = "About";
     subtitle = "Product details, integrations, and privacy";

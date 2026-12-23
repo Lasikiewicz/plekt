@@ -651,20 +651,18 @@ html.light-mode .sidebar-website-letter {
 .initial-sync-chip-dot { width: 0.42rem; height: 0.42rem; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
 
 html:root #settings-view .settings-advanced-hidden.settings-advanced-hidden { display: none !important; }
-.settings-pane.settings-advanced-bar:not(.hidden) {
-  display: flex;
-  flex-flow: row wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+.settings-pane.settings-advanced-bar:not(.hidden) { display: flex; flex: 0 0 auto; flex-direction: row; width: auto; align-items: center; }
+.settings-advanced-bar > .checkbox-label { white-space: nowrap; }
+#topbarControlsPanel > .settings-advanced-bar > .checkbox-label { min-height: 2.75rem; padding-inline: var(--space-2); }
+@media (min-width: 761px) {
+  /* Room for the switch beside Reopen Onboarding on the Tools page. */
+  #pageTopbarActions:has(> #settingsAdvancedBar:not(.hidden)) { max-width: calc(100% - 8rem); }
 }
-#settings-view #settingsAdvancedBar > .checkbox-label { width: auto !important; }
 .settings-advanced-bar .checkbox-label input[type="checkbox"] { flex: 0 0 auto; cursor: pointer !important; }
 #settings-view #upNextFields .settings-modal-field { padding: var(--space-3) !important; border-radius: 0.5rem !important; }
-.settings-advanced-note { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 0.85rem; }
-.settings-advanced-note.hidden { display: none; }
-.sync-tools-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; font-size: 0.85rem; }
-.sync-tools-links a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+.settings-pane.settings-advanced-note:not(.hidden) { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); margin: 0; font-size: 0.85rem; }
+.sync-tools-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sync-tools-links b { margin-right: var(--space-2); }
 .wipe-scope-options { display: grid; gap: var(--space-2); }
 .wipe-scope-option {
   display: flex;

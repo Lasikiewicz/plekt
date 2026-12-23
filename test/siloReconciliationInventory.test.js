@@ -151,6 +151,40 @@ test("Silo episode state comes from the per-item endpoint and must match season 
   await assert.rejects(detailAdapter({ seasonWatched: 1, seriesWatched: 2, detail }).adapter.fetchPlayed(connection, tvOptions), /series watched count/);
 });
 
+function seasonListAdapter({ counts, episodes }) {
+  const detailCalls = [];
+  const adapter = createSiloReconciliationAdapter({
+    fetchPaged: async (_u, _k, r) => {
+      if (r.path === "/api/v2/catalog") return { items: [{ id: "show", type: "series", title: "Show", imdb_id: "tt1" }], nextCursor: "" };
+      if (r.path.endsWith("/seasons")) return { items: [{ season_number: 1, user_data: counts }], nextCursor: "" };
+      return { items: episodes, nextCursor: "" };
+    },
+    fetchDetail: async ({ contentId }) => { detailCalls.push(contentId); return { item: { user_state: { played: false }, versions: [{ file_id: "detail" }] }, notFound: false }; },
+  });
+  return { adapter, detailCalls };
+}
+const listed = (n, extra = {}) => ({ content_id: `e${n}`, episode_number: n, files: [{ file_id: `f${n}` }], ...extra });
+const seen = { user_data: { played: true } };
+
+test("Silo reads no episode details when the season counts account for every listed episode", async () => {
+  const { adapter, detailCalls } = seasonListAdapter({ counts: { watched_count: 1, unplayed_count: 2 }, episodes: [listed(1, seen), listed(2), listed(3, { user_data: { played: false } })] });
+  const played = await adapter.fetchPlayed(connection, tvOptions);
+  const unplayed = await adapter.fetchUnplayed(connection);
+  assert.deepEqual(detailCalls, []);
+  assert.deepEqual(played.map((item) => [item.itemId, item.copies]), [["e1", ["f1"]]]);
+  assert.deepEqual(unplayed.map((item) => [item.itemId, item.copies]), [["e2", ["f2"]], ["e3", ["f3"]]]);
+});
+
+test("Silo reads unflagged episodes one by one when the season list is not proven", async () => {
+  const run = async (counts, episodes) => { const { adapter, detailCalls } = seasonListAdapter({ counts, episodes }); await adapter.fetchPlayed(connection, tvOptions).catch(() => {}); return detailCalls; };
+  const episodes = [listed(1, seen), listed(2)];
+  assert.deepEqual(await run({ watched_count: 1 }, episodes), ["e2"], "unplayed count missing");
+  assert.deepEqual(await run(undefined, episodes), ["e2"], "no counts");
+  assert.deepEqual(await run({ watched_count: 1, unplayed_count: 5 }, episodes), ["e2"], "episodes missing from the list");
+  assert.deepEqual(await run({ watched_count: 2, unplayed_count: 0 }, episodes), ["e2"], "a watched episode is unflagged");
+  assert.deepEqual(await run({ watched_count: 1, unplayed_count: 1 }, [listed(1, seen), listed(2, { files: undefined })]), ["e2"], "no file list");
+});
+
 test("Silo episode state fails closed when the per-item read is missing or has no played flag", async () => {
   await assert.rejects(detailAdapter({ detail: () => ({ item: null, notFound: true }) }).adapter.fetchPlayed(connection, tvOptions), /could not be read/);
   await assert.rejects(detailAdapter({ detail: () => ({ item: { user_state: {} }, notFound: false }) }).adapter.fetchPlayed(connection, tvOptions), /explicit watched state/);

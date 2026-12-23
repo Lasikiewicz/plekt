@@ -497,14 +497,6 @@ html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
   color: #e2e8f0 !important;
 }
 
-.recent-repair-activity {
-  margin-top: var(--space-3);
-}
-
-.settings-pane #recentRepairLog {
-  max-height: 18rem;
-}
-
 @media (max-width: 30rem) {
   .sync-progress-summary {
     align-items: flex-start;

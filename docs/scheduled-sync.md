@@ -81,7 +81,11 @@ The same logic runs on demand via:
 - `GET /api/cron-sync/status` - returns the last cron trigger/result as JSON for
   automation that needs a reliable success/failure signal after a streamed run.
 - `POST /api/cron-sync` - `handleCronSync` (streams a text log back, auth by API key
-  or session cookie).
+  or session cookie). An optional JSON body `{ "excludedConnectionIds": [] }` names servers this
+  run does not read. They stay destinations, their Continue Watching snapshots and the shared
+  provider feed are left alone, and the run does not postpone the next automatic catch-up. The
+  final `RESULT:` line has `servers` with each server's `found`, `resumed` and `error`.
+- `GET /api/cron-sync/servers` - the servers a manual run can read, with the reason when one can't be.
 - `POST /api/force-sync` - queues durable worker work for an API client to poll;
   `POST /api/stop-force-sync` cancels queued or running work.
 - `POST /api/force-sync/media` - an authenticated, title-scoped detail-page action.

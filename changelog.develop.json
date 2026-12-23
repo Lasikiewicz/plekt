@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1.0.2",
-  "build": 2,
+  "version": "2.7.1.0.3",
+  "build": 3,
   "resetCommit": "9626df8fdb29afc2d6f61fdda09dee9102d203f6",
-  "updatedAt": "2026-12-23T13:46:37.612Z",
+  "updatedAt": "2026-12-23T15:43:06.378Z",
   "entries": [
     {
-      "build": 2,
-      "date": "2026-12-23T13:46:37.612Z",
-      "commit": "41dbdcf134a9b3baba0c794904894e28e819b4ec",
-      "message": "This update includes link Silo profiles with an automatic key and send a user's history to their servers and simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync.",
+      "build": 3,
+      "date": "2026-12-23T15:43:06.378Z",
+      "commit": "01f11d6361003805b0b86ce744f33d6951f38f10",
+      "message": "This update includes link Silo profiles with an automatic key and send a user's history to their servers, simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync, and choose which servers send and get watches, from simpler Sync Tools.",
       "author": "Lasikiewicz",
       "details": [
         "Linking a Silo profile to a user only needs the person and a click: Plekt creates a key for their Silo account with your own Full access key and stores it encrypted",
@@ -60,11 +60,29 @@
         "Manual Watch review no longer lists items Plekt already has watched because of an old duplicate record or another film's ID",
         "Approving a review for an item that is already watched keeps its original watch date",
         "Full Sync's Summary stops counting a write as not approved once it has been approved and sent",
-        "Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved"
+        "Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved",
+        "Send watched to servers replaces Add missing watches. It opens in the Sync page instead of a pop-up and lists every connected server with its app icon.",
+        "One button checks all servers at once and shows how many watches each is missing. Send them to one server or to all; it only marks titles watched on servers that are missing them.",
+        "The transfer shows its progress in each server's row, can be stopped, and keeps going if you leave the page.",
+        "Send watched to servers has an on/off switch for each server, and Check servers and Send all leave out any you switch off.",
+        "After connecting a server, the same list for that server appears on the Media servers page instead of a pop-up.",
+        "Titles a server does not have are no longer counted as uncertain matches, here and in Send history to their servers.",
+        "Episodes you are rewatching are no longer counted as missing or reported as held.",
+        "Checks for missing watches and Full Sync read a Silo library much faster: a test library of about 2,240 films and episodes went from about 6 minutes to about 1 minute with the same result.",
+        "Check for missed plays is now called Get watched from servers, with less text and its Check servers button at the bottom.",
+        "Get watched from servers has an on/off switch for each server. A server switched off is not read, but it still receives plays found on the others.",
+        "Each server in Get watched from servers shows its own result: how many plays were found, Up to date, or what went wrong.",
+        "Get watched from servers shows a short status line beside the button in place of the large progress box. The full output is under Details and appears while the check runs.",
+        "A check that could not start, for example because another sync was running, now says so instead of reporting success.",
+        "Sync Tools now lists Send watched to servers, Get watched from servers and Full Sync in that order, with Sync Activity and Initial sync as buttons under Quick Links.",
+        "Advanced merge or overwrite shows app icons and no longer repeats the add missing option.",
+        "Show advanced settings now sits in the top bar on Settings pages that have advanced items, and in the options menu on phones. The note about changed advanced settings stays at the top of the page.",
+        "The Check my library button now sits beside its description instead of on a row of its own. Phones still stack them."
       ],
       "messageFragments": [
         "Feature - Link Silo profiles with an automatic key and send a user's history to their servers",
-        "Feature - Simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync"
+        "Feature - Simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync",
+        "Feature - Choose which servers send and get watches, from simpler Sync Tools"
       ]
     }
   ]

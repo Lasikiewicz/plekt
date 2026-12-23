@@ -560,7 +560,7 @@ and Netflix imports are on this step too; the Tautulli connection they use is se
 For Silo, open the profile's watch-history preview and commit the plays you want to import.
 Check each named recipient and fix or exclude blocked destinations. Continue starts server
 imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools.
-When connecting another server later, choose **Preview missing watches** to check counts
+When connecting another server later, use the **Send watched to servers** box to check counts
 before adding watches. This leaves existing plays, dates and progress alone. Signing
 back in does not repeat the offer. Merge and overwrite options are available separately
 under **Sync tools → Advanced merge or overwrite**.
@@ -683,8 +683,8 @@ playstate together or leaves both unchanged if it fails.
 **Settings → Connections → Trakt**. Only the history file (`watched-history.json` or
 `history.json`) is needed; per-show summaries and collection files from a full export are
 skipped because they are not individual watches. Imported watches propagate automatically; use
-**Settings → Sync → Sync Tools → Add missing watches** afterward to add the missing
-watched marks to a newly connected server.
+**Settings → Sync → Sync Tools → Send watched to servers** afterward to check your
+servers and add the watches they are missing.
 
 **Tautulli live connection:** save the Tautulli URL and API key once under
 **Settings → Connections → Tautulli - Live connection**. Plekt keeps using it and only

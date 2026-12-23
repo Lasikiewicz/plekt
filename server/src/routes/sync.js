@@ -1370,4 +1370,4 @@ export {
   handlePlaybackProgressUnwatch, hideUpNextAcrossProviders, handleUpNextRemove,
   handleUpNextDismissed, handleUpNextRestore, handleUpNextSync,
 } from "./progressSync.js";
-export { handleNowPlaying, handleActiveSessions, handleCronSync, handleCronSyncStatus } from "./sessionSync.js";
+export { handleNowPlaying, handleActiveSessions, handleCronSync, handleCronSyncServers, handleCronSyncStatus } from "./sessionSync.js";

@@ -3,9 +3,9 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
-import { currentSettingsAnchor, NESTED_ANCHOR_SECTIONS } from "./settings-anchors.js?v=2.7.1.0.2";
-import { advancedSectionHidden, applyAdvancedVisibility, initAdvancedSettings, revealAdvancedForRoute } from "./settings-advanced.js?v=2.7.1.0.2";
-import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.7.1.0.2";
+import { currentSettingsAnchor, NESTED_ANCHOR_SECTIONS } from "./settings-anchors.js?v=2.7.1.0.3";
+import { advancedSectionHidden, applyAdvancedVisibility, initAdvancedSettings, revealAdvancedForRoute } from "./settings-advanced.js?v=2.7.1.0.3";
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.7.1.0.3";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {
@@ -57,13 +57,13 @@ const SECTIONS = {
   },
   "sync-tools": {
     label: "Sync Tools",
-    description: "Full Sync, adding missing watches, and checking for missed plays",
+    description: "Send watched titles to servers, get them from servers, and Full Sync",
     panel: "sync",
     subPanels: ["sync-tools"],
     subSections: [
+      { id: "sync-tools-add-missing", label: "Send watched to servers", description: "Mark what you have watched in Plekt as watched on servers that are missing it" },
+      { id: "sync-tools-repair", label: "Get watched from servers", description: "Add recent plays on your servers that Plekt missed" },
       { id: "sync-tools-full-sync", label: "Full Sync", description: "Resumable wizard: scan servers, pull watched items into Plekt, review conflicts, push Plekt's state out and add what Trakt and Simkl are missing" },
-      { id: "sync-tools-add-missing", label: "Add missing watches", description: "Mark items as watched on one server when Plekt already has the watch" },
-      { id: "sync-tools-repair", label: "Check for missed plays", description: "Look for recent plays that Plekt did not record" },
       { id: "advancedHistoryTransfer", label: "Advanced merge or overwrite", description: "Combine histories or replace watched states in Plekt or on one server" },    ],
     isDisplayOnly: true,
   },

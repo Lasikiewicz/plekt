@@ -2,9 +2,9 @@
 // user's own connected servers. Add only; the server fixes the mode and refuses
 // everyone else (server/src/routes/userSendHistory.js). It lives on the user's card
 // because Open view hides Sync tools.
-import { escapeAttribute, escapeHtml, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.7.1.0.2";
-import { sendHistoryServerText, sendHistorySummary } from "./user-setup-logic.js?v=2.7.1.0.2";
-import { isInstallAdminView } from "./user-setup-panel.js?v=2.7.1.0.2";
+import { escapeAttribute, escapeHtml, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.7.1.0.3";
+import { sendHistoryServerText, sendHistorySummary } from "./user-setup-logic.js?v=2.7.1.0.3";
+import { isInstallAdminView } from "./user-setup-panel.js?v=2.7.1.0.3";
 
 const POLL_MS = 1200;
 let _authHeaders = () => ({});
@@ -95,7 +95,7 @@ export function openSendHistoryDialog(name) {
     stopButton.disabled = view.cancelling;
     stopButton.textContent = view.cancelling ? "Stopping..." : "Stop";
     const canSend = view.phase === "ready" && view.servers.some((server) => server.status === "ready" && server.missing > 0);
-    runButton.textContent = canSend || busy ? "Add missing watches" : "Check again";
+    runButton.textContent = canSend || busy ? "Send watched to servers" : "Check again";
     runButton.disabled = busy;
     runButton.dataset.does = canSend ? "send" : "check";
   }

@@ -455,7 +455,7 @@ h2 {
    the wizard fills the whole content column under the top bar. Menu and top bar are untouched; only the
    other Sync Tools rows, the help column and the card chrome step aside. The disclosure summary stays so it can be closed. */
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) { flex: 1 1 auto; }
-.settings-content:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) > .settings-advanced-bar,
+.settings-content:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) > .settings-advanced-note,
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) > .settings-row:not(:has(.full-sync-wizard)),
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .settings-row-help,
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .tool-section-card > .sync-heading,

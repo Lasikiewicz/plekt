@@ -5,7 +5,7 @@ import "./domStubs.js";
 
 const {
   ADVANCED_ITEMS, ADVANCED_SECTIONS, SHOW_ADVANCED_KEY, advancedChangedText, advancedItemsForAnchor,
-  advancedSectionHidden, applyAdvancedVisibility, changedAdvancedItems, initAdvancedSettings,
+  advancedSectionHidden, advancedSwitchShown, applyAdvancedVisibility, changedAdvancedItems, initAdvancedSettings,
   revealAdvancedForRoute, showAdvancedSettings,
 } = await import("../public/modules/settings-advanced.js");
 const { SETTINGS_SECTIONS } = await import("../public/modules/settings-shell.js");
@@ -72,7 +72,7 @@ test("advanced items are hidden by default, with their help text, card and sideb
   assert.ok(isHidden('[data-sub-panel="tools-sync"]'), "no empty Library Rebuilds card is left");
   for (const id of Object.keys(ADVANCED_SECTIONS)) assert.equal(advancedSectionHidden(id), true);
   assert.equal(advancedSectionHidden("sync-tools"), false);
-  assert.equal(node("#settingsAdvancedBar").classList.contains("hidden"), false);
+  assert.equal(advancedSwitchShown(), true);
 });
 
 test("the switch shows everything and is remembered in this browser", () => {
@@ -166,14 +166,24 @@ test("viewers who are not administrators keep every section they had, without th
     open();
     assert.equal(isHidden('[data-sub-panel="sync-history"]'), false);
     assert.equal(advancedSectionHidden("sync-history"), false);
-    assert.equal(node("#settingsAdvancedBar").classList.contains("hidden"), true);
+    assert.equal(advancedSwitchShown(), false);
   }
 });
 
 test("pages without advanced items have no switch", () => {
   revealAdvancedForRoute();
   applyAdvancedVisibility({ subPanels: ["general-login"] });
-  assert.equal(node("#settingsAdvancedBar").classList.contains("hidden"), true);
+  assert.equal(advancedSwitchShown(), false);
+});
+
+test("the switch is in the top bar and the changed note is on the page", () => {
+  const topbar = index.slice(index.indexOf('<header id="pageTopbar"'), index.indexOf("</header>", index.indexOf('<header id="pageTopbar"')));
+  const settings = index.slice(index.indexOf('<section id="settings-view"'));
+  assert.match(topbar, /id="settingsAdvancedBar"[^>]*hidden[\s\S]*id="settingsShowAdvanced"/);
+  assert.doesNotMatch(settings, /id="settingsShowAdvanced"/);
+  assert.match(settings, /id="settingsAdvancedNote"/);
+  const source = fs.readFileSync(new URL("../public/modules/page-topbar.js", import.meta.url), "utf8");
+  assert.match(source, /advancedSwitchShown\(\) \? elements\.settingsAdvancedBar : null/);
 });
 
 test("the registry matches the page", () => {

@@ -61,13 +61,13 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `repeatWatches.js`: handleDuplicateWatchCleanup, handleDuplicateWatchKeep, handleDuplicateWatchScan
 - `rewatch.js`: handleRewatchMarkWatched, handleRewatchRetry, handleRewatchShow, handleRewatchStart, handleRewatchStop and 2 more
 - `seasonArtwork.js`: handleSeasonPosterOptions, handleSeasonPosters
-- `sessionSync.js`: handleActiveSessions, handleCronSync, handleCronSyncStatus, handleNowPlaying
+- `sessionSync.js`: handleActiveSessions, handleCronSync, handleCronSyncServers, handleCronSyncStatus, handleNowPlaying
 - `showSeasonSource.js`: handleShowSeasonSource, handleShowSeasonSourcePreview, handleShowSeasonSourceTraktPreview, handleShowSeasonSourceTraktReplace
 - `siloHistory.js`: beginSiloSetupPreview, cancelSiloPreviewJob, clearSiloPreviewJobsForTest, commitSiloSetupPreview, handleSiloHistory
 - `simklAuth.js`: handleSimklAuth
 - `splitEpisodeRepair.js`: handleSplitEpisodeRepair
 - `storage.js`: handleStorageCompactDb, handleStorageOptimizeArtwork, handleStorageRecompressBackups, handleStorageStatus, handleUpgradeStatus
-- `sync.js`: applyManualUnwatch, applyWatchedStateToNewItem, dismissSyncActivityEntry, formatDispatchTelemetry, handleActiveSessions and 43 more
+- `sync.js`: applyManualUnwatch, applyWatchedStateToNewItem, dismissSyncActivityEntry, formatDispatchTelemetry, handleActiveSessions and 44 more
 - `syncActivity.js`: currentWatchRecordForSyncActivity, getMergedSyncActivityPage, handleDismissSyncMatch, handleSyncActivity, handleSyncActivityGroup and 4 more
 - `syncAttention.js`: handleSyncAttention
 - `syncRecording.js`: formatDispatchTelemetry, mediaFromWatchRecord, platformLabel, recordSyncHistory
@@ -76,7 +76,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `tautulli.js`: handleTautulli
 - `trackerAuth.js`: handleTrackerAuth, handleTrackerConnections
 - `upNextReport.js`: compareUpNextLocalRails, handleUpNextReport
-- `userSendHistory.js`: __setSendHistoryDepsForTest, handleUserSendHistory
+- `userSendHistory.js`: __setSendHistoryDepsForTest, handleAddMissingWatches, handleUserSendHistory
 - `userSetup.js`: handleUserSetup, isUserSetupPath, serverAddress, userMediaServers
 - `userSetupSilo.js`: connectSiloHouseholdLink, deleteCreatedSiloKeys, discardSiloLinkKeys, removeSiloHouseholdConnection, verifySiloHouseholdLink
 - `users.js`: handleUserManage, handleUserPassword, handleUsers, listUserAccounts, resolveLandingPathForUser
@@ -109,7 +109,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `concurrency.js`: runWithConcurrency
 - `configStore.js`: BACKGROUND_SYNC_PROGRESS_MAX_OWNER_MS, BACKGROUND_SYNC_PROGRESS_STALE_MS, DEFAULT_NOW_PLAYING, DEFAULT_RATING_SYNC, DEFAULT_TAUTULLI and 65 more
 - `conflictingOwnIds.js`: conflictingOwnIdsKey, conflictingOwnIdsUnresolved, listConflictingOwnIds, noteMovieIdsLookup
-- `connectionConfig.js`: MEDIA_PROVIDERS, PACING_PROFILES, PROVIDER_CAPABILITIES, RATING_SYNC_DIRECTIONS, getConnectionConfig and 21 more
+- `connectionConfig.js`: MEDIA_PROVIDERS, PACING_PROFILES, PROVIDER_CAPABILITIES, RATING_SYNC_DIRECTIONS, excludeConnections and 22 more
 - `credentialVault.js`: CREDENTIAL_VAULT_VERSION, decryptCredential, encryptCredential, loadCredentialKey, redactSecrets
 - `dataRepo.js`: SAME_EVENT_WINDOW_MS, TMDB_DETAILS_SCHEMA_VERSION, addWatchDate, auditEpisodeTitleGaps, auditLikelyFalseUnwatches and 131 more
 - `dbMaintenance.js`: DB_OPTIMIZE_INTERVAL_MS, runDatabaseMaintenance, runDbOptimizeIfDue
@@ -258,7 +258,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `rateLimit.js`: checkRateLimit, isRateLimited, rateLimitBucketCount, resetRateLimit
 - `ratingProviderMigration.js`: addHeldRatingStatus, rebuildRatingTablesWithoutProviderCheck
 - `ratingSnapshotSafety.js`: plexRatingSnapshotPage, ratingSnapshotArray, ratingSnapshotPage
-- `recentWatchImport.js`: libraryHistoryDecision, plexHistoryItemMatchesConfiguredUser, providerWatchFingerprint, recentUnwatchBlocksLibraryImport, shouldSkipLibraryHistoryImport and 3 more
+- `recentWatchImport.js`: connectionLibraryEnforced, connectionLibrarySelection, libraryHistoryDecision, plexHistoryItemMatchesConfiguredUser, providerWatchFingerprint and 5 more
 - `recentWatchImportInsert.js`: insertRecentWatchIfMissing
 - `recentWatchedRewatch.js`: isPartlyWatchedResume, markActiveRewatchRows, markActiveRewatchSessions, rewatchRecentExclusion, rewatchRunsHiddenFromRecent
 - `recommendationExclusions.js`: createRecommendationExclusion, filterExcludedRecommendations, listRecommendationExclusions, normalizeRecommendationExclusion, recommendationExclusionKey
@@ -339,6 +339,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `syncPreferences.js`: DEFAULT_NOW_PLAYING, DEFAULT_RATING_SYNC, DEFAULT_UP_NEXT_SYNC, DEFAULT_WATCHLIST_SYNC, NOW_PLAYING_ITEM_COUNT_MAX and 11 more
 - `syncRoles.js`: ROLE_PRESETS, STATE_MODES, SYNC_STATE_TYPES, canReceiveState, canSendState and 7 more
 - `syncRuntime.js`: BACKGROUND_SYNC_PROGRESS_MAX_OWNER_MS, BACKGROUND_SYNC_PROGRESS_STALE_MS, RESTORE_KIND_BACKUP, RESTORE_KIND_FULL_SYNC, SYNC_OPERATION_FORCE and 20 more
+- `syncSources.js`: createSourceReport, listSyncSources, parseExcludedSources
 - `syncWizardApply.js`: APPLY_BATCH_SIZE, IN_FLIGHT_GRACE_MS, applyPreviewActions, reconcileInFlightActions
 - `syncWizardEngine.js`: WIZARD_JOB_STAGES, approveWizardPreview, completeWizardRun, decideWizardPushOut, describeWizardRun and 3 more
 - `syncWizardEpisodeOrder.js`: EPISODE_ORDER_REASONS, classifyServerOrder, clearEpisodeOrderCache, detectEpisodeOrderPrompts, exampleFor and 1 more

@@ -1,16 +1,16 @@
-import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.7.1.0.2";
-import { state } from "./state.js?v=2.7.1.0.2";
-import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, trapDialogKey } from "./utils.js?v=2.7.1.0.2";
-import { closeSettingsModals } from "./settings-ui.js?v=2.7.1.0.2";
-import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.7.1.0.2";
-import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.7.1.0.2";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
+import { state } from "./state.js?v=2.7.1.0.3";
+import { dismissActiveConfirmDialog, escapeAttribute, escapeHtml, openConfirmDialog, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.7.1.0.3";
+import { closeSettingsModals } from "./settings-ui.js?v=2.7.1.0.3";
+import { formatLibraryDisambiguator } from "./library-monitoring.js?v=2.7.1.0.3";
+import { formatServerLabel, listConfiguredConnections, providerDisplayName } from "./server-disambiguation.js?v=2.7.1.0.3";
 
 function authHeaders() {
   return buildAuthHeaders(state.token);
 }
 
 const INITIAL_SYNC_MODE_LABELS = {
-  add_missing: "Add missing watches",
+  add_missing: "Send watched to servers",
   skip: "Skip initial backfill",
   plekt_source_of_truth: "Set Plekt as Source of Truth",
   combine: "Combine Watched States",
@@ -328,16 +328,6 @@ export function initialSyncOptionDefinitions(serverName = "this server", caps = 
       disabledReason: "",
     },
     {
-      id: "add_missing",
-      title: "Preview missing watches",
-      badge: "Add only",
-      summary: "Copy missing watches to " + serverName + " without importing, removing or re-dating existing plays.",
-      warning: "Only matched watches in the selected libraries will be sent. Uncertain matches stay unchanged." +
-        (caps.provider === "silo" ? " Silo may confirm a watch without preserving its original date." : ""),
-      confirmCheckboxLabel: "Scan these libraries and show the counts before I decide.",
-      danger: false, disabled: !canOutbound, disabledReason,
-    },
-    {
       id: "plekt_source_of_truth",
       title: "Set Plekt as Source of Truth",
       badge: "Overwrites server",
@@ -373,17 +363,7 @@ export function initialSyncOptionDefinitions(serverName = "this server", caps = 
   ];
 }
 
-export function transferOptions(serverName, caps, addOnly = true, { recheck = false } = {}) {
-  const options = initialSyncOptionDefinitions(serverName, caps).filter(o => !addOnly || ["skip", "add_missing"].includes(o.id));
-  // Recheck from Initial sync is already an explicit choice to preview missing watches.
-  return recheck ? options.filter((option) => option.id === "add_missing") : options;
-}
-
 export function openInitialServerSyncModal(connections = [], {
-  addOnly = true,
-  startMode = "",
-  recheck = false,
-  notice = "",
   reloadConfig = null,
   onToast = () => {},
 } = {}) {
@@ -396,14 +376,13 @@ export function openInitialServerSyncModal(connections = [], {
   overlay.className = "edit-dialog-overlay settings-modal-overlay";
 
   let activeConn = list[0];
-  let selectedMode = startMode === "add_missing" || recheck ? "add_missing" : "skip";
+  let selectedMode = "skip";
   let libraries = [];
   let selectedLibIds = new Set();
   let libsLoaded = false;
   let libsLoading = false;
   let activeOperationId = "";
   let confirmOpen = false;
-  let previewController = null;
   let cancelled = false;
   let closed = false;
 
@@ -415,14 +394,12 @@ export function openInitialServerSyncModal(connections = [], {
   overlay.appendChild(dialog);
 
   const onKeydown = (event) => trapDialogKey(event, overlay, () => {
-    if (previewController) previewController.abort();
-    else if (!activeOperationId && !confirmOpen) close();
+    if (!activeOperationId && !confirmOpen) close();
   });
 
   function close() {
     if (closed) return;
     closed = true;
-    previewController?.abort();
     if (confirmOpen) dismissActiveConfirmDialog();
     if (activeOperationId) {
       bannerState.ownedByModal = false;
@@ -488,19 +465,18 @@ export function openInitialServerSyncModal(connections = [], {
     activeConn = freshConn;
     const serverName = serverDisplayName(activeConn, config);
     const caps = connectionSyncCapabilities(activeConn, config);
-    const options = transferOptions(serverName, caps, addOnly, { recheck });
+    const options = initialSyncOptionDefinitions(serverName, caps);
     const activeOption = options.find((opt) => opt.id === selectedMode) || options[0];
-    if (activeOption?.disabled) selectedMode = options.find((opt) => !opt.disabled)?.id || (recheck ? "add_missing" : "skip");
+    if (activeOption?.disabled) selectedMode = options.find((opt) => !opt.disabled)?.id || "skip";
     const currentOption = options.find((opt) => opt.id === selectedMode) || options[0] || { id: "skip", title: "Skip", warning: "", confirmCheckboxLabel: "", danger: false };
     const needsLibSelection = !caps.hasMonitoredLibraries;
-    const showModeChooser = !recheck && options.length > 1;
 
     const multiServerBar = list.length > 1 ? `
       <div class="initial-sync-server-tabs" role="tablist" aria-label="Newly connected servers">
         ${list.map((c) => {
           const sName = serverDisplayName(c, config);
           const isActive = c.connectionId === activeConn.connectionId;
-          return `<button type="button" class="${isActive ? "button-primary button-small" : "button-ghost button-small"}" data-initial-sync-conn="${escapeAttribute(c.connectionId)}">${escapeHtml(sName)}</button>`;
+          return `<button type="button" class="${isActive ? "button-primary button-small" : "button-ghost button-small"}" data-initial-sync-conn="${escapeAttribute(c.connectionId)}">${serviceIconMarkup(c.provider)}${escapeHtml(sName)}</button>`;
         }).join("")}
       </div>
     ` : "";
@@ -531,19 +507,14 @@ export function openInitialServerSyncModal(connections = [], {
 
     dialog.innerHTML = `
       <header class="settings-modal-head">
-        <h3>${recheck ? "Recheck missing watches" : addOnly ? "Add missing watches" : "Initial Watch-State Sync"}: ${escapeHtml(serverName)}</h3>
+        <h3>Merge or overwrite: ${escapeHtml(serverName)}</h3>
         <button class="settings-modal-close" type="button" aria-label="Close">&times;</button>
       </header>
       <div class="settings-modal-body initial-sync-modal-body">
         ${multiServerBar}
-        ${notice ? `<p class="initial-sync-warning" role="note">${escapeHtml(notice)}</p>` : ""}
-        <p class="muted-copy initial-sync-intro">${recheck
-          ? "Scan this server again for watches Plekt has that it is missing. Existing watches stay unchanged."
-          : addOnly
-            ? `Preview what Plekt can add to this server. Existing watches stay unchanged.${isUserRoleSession() ? "" : " You can return later in Sync tools."}`
-            : "Choose how to merge or replace watch history. Review the direction and warning before confirming."}</p>
+        <p class="muted-copy initial-sync-intro">Choose how to merge or replace watch history. Review the direction and warning before confirming.</p>
         ${librarySection}
-        ${showModeChooser ? `<div class="initial-sync-options${needsLibSelection ? " hidden" : ""}" role="radiogroup" aria-label="Initial sync options">
+        <div class="initial-sync-options${needsLibSelection ? " hidden" : ""}" role="radiogroup" aria-label="Initial sync options">
           ${options.map((opt) => `
             <label class="settings-choice-option initial-sync-option${selectedMode === opt.id ? " is-selected" : ""}${opt.disabled ? " is-disabled" : ""}">
               <input type="radio" name="initialSyncMode" value="${escapeAttribute(opt.id)}" ${selectedMode === opt.id ? "checked" : ""} ${opt.disabled ? "disabled" : ""} />
@@ -557,7 +528,7 @@ export function openInitialServerSyncModal(connections = [], {
               </span>
             </label>
           `).join("")}
-        </div>` : `<input type="hidden" name="initialSyncMode" value="${escapeAttribute(selectedMode)}" />`}
+        </div>
         ${currentOption.warning ? `
           <div class="initial-sync-warning${currentOption.danger ? " is-danger" : ""}" role="alert" data-initial-sync-warning>
             <p class="initial-sync-warning-text">${escapeHtml(currentOption.warning)}</p>
@@ -576,8 +547,8 @@ export function openInitialServerSyncModal(connections = [], {
       <footer class="settings-modal-foot">
         <div class="settings-modal-actions">
           <button class="button-ghost hidden" type="button" data-initial-sync-cancel-op>Cancel operation</button>
-          <button class="button-ghost" type="button" data-initial-sync-skip>${recheck ? "Cancel" : selectedMode === "skip" ? "Finish" : "Skip for now"}</button>
-          <button class="${currentOption.danger ? "button-danger" : "button-primary"}${selectedMode === "skip" ? " hidden" : ""}" type="button" data-initial-sync-run disabled>${escapeHtml(recheck ? "Preview missing watches" : currentOption.title)}</button>
+          <button class="button-ghost" type="button" data-initial-sync-skip>${selectedMode === "skip" ? "Finish" : "Skip for now"}</button>
+          <button class="${currentOption.danger ? "button-danger" : "button-primary"}${selectedMode === "skip" ? " hidden" : ""}" type="button" data-initial-sync-run disabled>${escapeHtml(currentOption.title)}</button>
         </div>
       </footer>
     `;
@@ -600,7 +571,7 @@ export function openInitialServerSyncModal(connections = [], {
     };
 
     dialog.querySelector(".settings-modal-close")?.addEventListener("click", () => {
-      if (previewController || (!activeOperationId && !confirmOpen)) close();
+      if (!activeOperationId && !confirmOpen) close();
     });
     skipBtn?.addEventListener("click", async () => {
       if (activeOperationId || confirmOpen) return;
@@ -621,7 +592,7 @@ export function openInitialServerSyncModal(connections = [], {
         const next = list.find((c) => c.connectionId === btn.dataset.initialSyncConn);
         if (!next || activeOperationId || confirmOpen) return;
         activeConn = next;
-        selectedMode = recheck || startMode === "add_missing" ? "add_missing" : "skip";
+        selectedMode = "skip";
         loadServerLibrariesIfNeeded();
       });
     });
@@ -646,7 +617,6 @@ export function openInitialServerSyncModal(connections = [], {
     confirmBox?.addEventListener("change", syncRunEnabled);
 
     cancelOpBtn?.addEventListener("click", async () => {
-      if (previewController) { previewController.abort(); return; }
       if (!activeOperationId || cancelled) return;
       cancelled = true;
       cancelOpBtn.disabled = true;
@@ -663,48 +633,22 @@ export function openInitialServerSyncModal(connections = [], {
       const opt = options.find((o) => o.id === selectedMode);
       if (!opt || opt.id === "skip") return;
       let ok = false;
-      let preview;
       confirmOpen = true;
       const choices = dialog.querySelectorAll('input[name="initialSyncMode"], [data-initial-sync-confirm-box], [data-initial-sync-lib]');
       const enabled = [...choices].filter(el => !el.disabled);
       enabled.forEach(el => { el.disabled = true; });
       try {
-        if (opt.id === "add_missing") {
-          await persistSelectedLibrariesIfNeeded();
-          if (closed) return;
-          previewController = new AbortController();
-          cancelOpBtn.textContent = "Cancel preview";
-          cancelOpBtn.classList.remove("hidden");
-          if (statusEl) statusEl.textContent = "Checking watched items. Large libraries can take several minutes.";
-          const response = await fetch("/api/server-initial-sync", {
-            signal: previewController.signal,
-            method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
-            body: JSON.stringify({ connectionId: activeConn.connectionId, mode: opt.id, preview: true }),
-          });
-          preview = await response.json();
-          previewController.signal.throwIfAborted();
-          previewController = null;
-          cancelOpBtn.classList.add("hidden");
-          cancelOpBtn.textContent = "Cancel operation";
-          if (!response.ok || !preview.revision) throw new Error(preview.error || "Preview unavailable.");
-          if (statusEl) statusEl.textContent = "";
-        }
         ok = await openConfirmDialog({
           title: `Confirm: ${opt.title}`,
-          body: preview ? [preview.label, preview.libraries.join(", "), preview.missing + " missing · " + preview.already + " already watched · " + preview.held + " held", opt.warning].join("\n") : `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
-          confirmLabel: preview ? "Add missing watches" : `Yes, run ${opt.title}`,
+          body: `${opt.warning}\n\nRun "${opt.title}" for ${serverName} now?`,
+          confirmLabel: `Yes, run ${opt.title}`,
           cancelLabel: "Back",
           danger: opt.danger,
         });
       } catch (error) {
-        if (statusEl) statusEl.textContent = previewController?.signal.aborted ? "Preview cancelled. No watches sent." : error.message;
+        if (statusEl) statusEl.textContent = error.message;
         return;
       } finally {
-        if (previewController) {
-          previewController = null;
-          cancelOpBtn.classList.add("hidden");
-          cancelOpBtn.textContent = "Cancel operation";
-        }
         confirmOpen = false;
         enabled.forEach(el => { el.disabled = false; });
       }
@@ -719,14 +663,13 @@ export function openInitialServerSyncModal(connections = [], {
       }
 
       try {
-        if (!preview) await persistSelectedLibrariesIfNeeded();
+        await persistSelectedLibrariesIfNeeded();
         const startRes = await fetch("/api/server-initial-sync", {
           method: "POST",
           headers: { ...authHeaders(), "Content-Type": "application/json" },
           body: JSON.stringify({
             connectionId: activeConn.connectionId,
             mode: opt.id,
-            revision: preview?.revision,
             confirmed: true,
           }),
         });

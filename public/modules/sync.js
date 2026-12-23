@@ -1,8 +1,8 @@
-import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.7.1.0.2";
-import { state, elements } from "./state.js?v=2.7.1.0.2";
-import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.7.1.0.2";
-import { hydratePosters, posterMarkup } from "./images.js?v=2.7.1.0.2";
-import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.7.1.0.2";
+import { buildAuthHeaders, buildNowPlayingUrl } from "./auth.js?v=2.7.1.0.3";
+import { state, elements } from "./state.js?v=2.7.1.0.3";
+import { escapeHtml, escapeAttribute, platformBadge, serviceIconMarkup, sourceClass, sourceBadgeHtml, computeProgress, formatDate, formatPlaybackClock, showName } from "./utils.js?v=2.7.1.0.3";
+import { hydratePosters, posterMarkup } from "./images.js?v=2.7.1.0.3";
+import { listConfiguredConnections, normalizeTargetDispatchStates, formatServerLabel, formatServerTooltip } from "./server-disambiguation.js?v=2.7.1.0.3";
 
 const NOW_PLAYING_POLL_MS = 10000;
 
@@ -1247,162 +1247,53 @@ export async function triggerRetrySync(id, button) {
   }
 }
 
-let syncProgressTimer = null;
-let syncProgressState = null;
-
-function formatSyncDuration(milliseconds) {
-  const totalSeconds = Math.max(0, Math.round(milliseconds / 1000));
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
-}
-
-function renderSyncProgress() {
-  if (!syncProgressState || !elements.syncProgress) return;
-  const value = Math.max(0, Math.min(100, Math.round(syncProgressState.value)));
-  const elapsed = formatSyncDuration(Date.now() - syncProgressState.startedAt);
-  let meta = `${value}% · ${elapsed} elapsed`;
-  if (syncProgressState.status === "complete") meta = `100% · ${elapsed} total`;
-  if (syncProgressState.status === "error") meta = `${value}% · Failed after ${elapsed}`;
-
-  elements.syncProgress.classList.remove("hidden");
-  elements.syncProgress.dataset.status = syncProgressState.status;
-  if (elements.syncProgressLabel) elements.syncProgressLabel.textContent = syncProgressState.label;
-  if (elements.syncProgressMeta) elements.syncProgressMeta.textContent = meta;
-  if (elements.syncProgressTrack) elements.syncProgressTrack.setAttribute("aria-valuenow", String(value));
-  if (elements.syncProgressFill) elements.syncProgressFill.style.transform = `scaleX(${value / 100})`;
-}
-
-function beginSyncProgress(label) {
-  if (syncProgressTimer) clearInterval(syncProgressTimer);
-  syncProgressState = {
-    label,
-    value: 3,
-    status: "running",
-    startedAt: Date.now(),
-  };
-  renderSyncProgress();
-  syncProgressTimer = setInterval(renderSyncProgress, 1000);
-}
-
-function setSyncProgress(label, value) {
-  if (!syncProgressState) return;
-  syncProgressState.label = label;
-  syncProgressState.value = Math.max(syncProgressState.value, value);
-  renderSyncProgress();
-}
-
-function updateSyncProgressFromLine(line) {
-  if (!syncProgressState || !line) return;
-  const lower = String(line).toLowerCase();
-
-  const stages = [
-    ["starting background sync workflow", "Loading sync configuration", 8],
-    ["checking plex unwatched status", "Checking Plex watched state", 16],
-    ["running catch-up library checks", "Starting the check", 22],
-    ["running requested recent-item repair", "Starting the check", 22],
-    ["checking plex recently watched", "Scanning Plex history", 30],
-    ["checking emby recently watched", "Scanning Emby history", 38],
-    ["checking jellyfin recently watched", "Scanning Jellyfin history", 46],
-    ["checking plex continue watching", "Checking Plex progress", 54],
-    ["checking emby continue watching", "Checking Emby progress", 62],
-    ["checking jellyfin continue watching", "Checking Jellyfin progress", 70],
-    ["processing pending manual dispatches", "Sending pending changes", 80],
-    ["scanning active sessions", "Checking active sessions", 90],
-    ["scheduled sync complete", "Sync complete", 100],
-  ];
-  const stage = stages.find(([needle]) => lower.includes(needle));
-  if (stage) setSyncProgress(stage[1], stage[2]);
-}
+let recentCheckRunning = false;
 
 export function isSyncProgressActive() {
-  return Boolean(syncProgressState && syncProgressState.status === "running");
+  return recentCheckRunning;
 }
 
-function finishSyncProgress(status, label) {
-  if (!syncProgressState) return;
-  if (syncProgressTimer) clearInterval(syncProgressTimer);
-  syncProgressTimer = null;
-  syncProgressState.status = status;
-  syncProgressState.label = label;
-  if (status === "complete") syncProgressState.value = 100;
-  renderSyncProgress();
-  _cb.queueLiveHistoryRefresh?.({ immediate: true });
-}
-
-export async function triggerCronSync() {
-  const button = elements.runCronSyncButton;
-  const terminal = elements.recentRepairLog;
-  if (!button) return;
-
-  elements.recentRepairActivity?.classList.remove("hidden");
-  if (terminal) terminal.textContent = "";
-  beginSyncProgress("Preparing check");
-
-  const originalText = button.textContent;
-  button.disabled = true;
-  button.textContent = "Repairing...";
-
+// Runs the recent activity check (Settings > Sync > Get watched from servers) and hands over
+// each log line as it arrives. Returns the result, or throws with the reason it failed.
+export async function triggerCronSync({ excludedConnectionIds = [], onLine = () => {} } = {}) {
+  recentCheckRunning = true;
   try {
-    const response = await fetch("/api/cron-sync", { method: "POST", headers: authHeaders() });
-    if (!response.ok) throw new Error(`Cron sync failed with HTTP ${response.status}`);
+    const response = await fetch("/api/cron-sync", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ excludedConnectionIds }),
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || `The check failed with HTTP ${response.status}`);
+    }
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8");
     let buffer = "";
-    let finalResult = null;
-
+    let result = null;
+    const take = (line) => {
+      const text = line.trim();
+      if (text.startsWith("RESULT: ")) {
+        try { result = JSON.parse(text.slice(8)); } catch (error) { console.error("Failed to parse the check result", error); }
+      } else if (text) onLine(text);
+    };
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop();
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        if (trimmed.startsWith("RESULT: ")) {
-          try { finalResult = JSON.parse(trimmed.substring(8)); } catch (e) { console.error("Failed to parse final result JSON", e); }
-        } else if (terminal) {
-          terminal.textContent += `${trimmed}\n`;
-          terminal.scrollTop = terminal.scrollHeight;
-        }
-        updateSyncProgressFromLine(trimmed);
-      }
+      lines.forEach(take);
     }
+    take(buffer);
 
-    if (buffer.trim()) {
-      const trimmed = buffer.trim();
-      if (trimmed.startsWith("RESULT: ")) {
-        try { finalResult = JSON.parse(trimmed.substring(8)); } catch (e) { console.error("Failed to parse final result JSON", e); }
-      } else if (terminal) {
-        terminal.textContent += `${trimmed}\n`;
-        terminal.scrollTop = terminal.scrollHeight;
-      }
-      updateSyncProgressFromLine(trimmed);
-    }
-
-    if (finalResult?.success === false) {
-      throw new Error(finalResult.error || "Scheduled sync failed");
-    }
-
-    if (finalResult) {
-      const detail = `Cron run complete! Sessions: ${finalResult.sessions ?? 0}, completions: ${finalResult.completions ?? 0}, cached: ${finalResult.cached ?? 0}`;
-      _cb.setMessage?.(detail, "success");
-      if (terminal) { terminal.textContent += `\nSUCCESS: ${detail}\n`; terminal.scrollTop = terminal.scrollHeight; }
-      finishSyncProgress("complete", "Check complete");
-    } else {
-      throw new Error("No final result returned from server");
-    }
-
-    await Promise.all([_cb.loadSyncJobs?.({ force: true }), _cb.loadSyncHistory?.({ force: true })]);
-  } catch (error) {
-    _cb.setMessage?.(`Error: ${error.message}`, "error");
-    if (terminal) { terminal.textContent += `\nERROR: ${error.message}\n`; terminal.scrollTop = terminal.scrollHeight; }
-    finishSyncProgress("error", "Check failed");
+    if (!result) throw new Error("The connection closed before the check finished.");
+    if (result.success === false) throw new Error(result.error || "The check failed.");
+    return result;
   } finally {
-    button.disabled = false;
-    button.textContent = originalText;
+    recentCheckRunning = false;
+    _cb.queueLiveHistoryRefresh?.({ immediate: true });
+    void Promise.allSettled([_cb.loadSyncJobs?.({ force: true }), _cb.loadSyncHistory?.({ force: true })]);
   }
 }

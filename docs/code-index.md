@@ -10,6 +10,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | --- | --- | --- |
 | `/^tracker-auth\/[a-z0-9_-]+\/(?:start\|[a-f\d-]+\/status)$/i` | `handleTrackerAuth` | `routes/trackerAuth.js` |
 | `active-sessions` | `handleActiveSessions` | `routes/sessionSync.js` |
+| `add-missing-watches` | `handleAddMissingWatches` | `routes/userSendHistory.js` |
 | `add-watch-date` | `handleAddWatchDate` | `routes/media.js` |
 | `admin-backfill-status` | `handleBackfillStatus` | `routes/maintenance.js` |
 | `admin-backfill-trakt` | `handleBackfillTrakt` | `routes/maintenance.js` |
@@ -32,6 +33,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `clear-cache` | `handleClearCache` | `routes/maintenance.js` |
 | `clear-missing-telemetry` | `handleClearMissingTelemetry` | `routes/media.js` |
 | `config` | `handleConfig` | `routes/admin.js` |
+| `cron-sync/servers` | `handleCronSyncServers` | `routes/sessionSync.js` |
 | `cron-sync/status` | `handleCronSyncStatus` | `routes/sessionSync.js` |
 | `cron-sync` | `handleCronSync` | `routes/sessionSync.js` |
 | `dashboard/import-summary`, `dashboard/import-summary/dismiss` | `handleImportSummary` | `routes/importSummary.js` |

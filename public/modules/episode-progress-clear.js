@@ -1,12 +1,12 @@
 // The red X beside "N% watched" on a TV Show episode card. It runs the same
 // clear as the Up Next card: confirm, then POST /api/playback-progress/unwatch.
-import { state } from "./state.js?v=2.7.1.0.2";
-import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.7.1.0.2";
-import { authHeaders, setMessage } from "./media-detail-context.js?v=2.7.1.0.2";
-import { forgetPlaybackProgress } from "./show-seasons.js?v=2.7.1.0.2";
-import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.1.0.2";
-import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.0.2";
-import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.7.1.0.2";
+import { state } from "./state.js?v=2.7.1.0.3";
+import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.7.1.0.3";
+import { authHeaders, setMessage } from "./media-detail-context.js?v=2.7.1.0.3";
+import { forgetPlaybackProgress } from "./show-seasons.js?v=2.7.1.0.3";
+import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.1.0.3";
+import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.0.3";
+import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.7.1.0.3";
 
 const watchActionFromButton = lazyExport("watch-action", "watchActionFromButton", WATCH_ROUTE_MODULES);
 

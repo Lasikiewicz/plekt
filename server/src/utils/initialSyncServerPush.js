@@ -7,6 +7,7 @@ import { plexHistoricalSyncAllowed } from './watchSyncPolicy.js';
 import { collectReconciliationInventory } from './reconciliationInventory.js';
 import { createReconciliationProviderAdapters } from './reconciliationProviderAdapters.js';
 import { readReconciliationSnapshot } from './reconciliationSnapshot.js';
+import { isRewatchTargetShielded } from './rewatchShield.js';
 import { mergeConnectionRecords } from './syncWizardScan.js';
 import { createPushOutHandlers, planPushOut } from './syncWizardPushOut.js';
 import { fillPlexEpisodeIds, loadAlternateOrders } from './syncWizardOrderCoordinates.js';
@@ -95,7 +96,7 @@ export async function planInitialServerPush({ config, provider, connectionIds = 
   const orders = await d.loadOrders(inventories);
   const planned = orders?.size ? await d.fillEpisodeIds(inventories, orders).catch(() => inventories) : inventories;
   // No reject retries and no ID fixes: onboarding has no wizard decisions, so only add-only writes can be planned.
-  const plan = d.planner({ snapshot, inventories: planned, orders });
+  const plan = d.planner({ snapshot, inventories: planned, orders, rewatchProtected: isRewatchTargetShielded });
   return { plan, scope, notScanned };
 }
 

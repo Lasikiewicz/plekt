@@ -2,14 +2,14 @@
 // settings backed by /api/config. Multi-server cards, the add-server picker,
 // multi-select Plex OAuth picker, and per-server editor live in
 // settings-servers.js.
-import { state } from "./state.js?v=2.7.1.0.2";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.2";
-import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.7.1.0.2";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.0.2";
-import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.7.1.0.2";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.0.2";
-import { renderAnidbSettings } from "./anidb-settings.js?v=2.7.1.0.2";
-import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.7.1.0.2";
+import { state } from "./state.js?v=2.7.1.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
+import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.7.1.0.3";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.0.3";
+import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.7.1.0.3";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.0.3";
+import { renderAnidbSettings } from "./anidb-settings.js?v=2.7.1.0.3";
+import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.7.1.0.3";
 import {
   initSettingsServers,
   openAddServerModal,
@@ -17,13 +17,13 @@ import {
   openServerEditor,
   renderPlexServerPicker,
   renderUnifiedMediaServers,
-} from "./settings-servers.js?v=2.7.1.0.2";
+} from "./settings-servers.js?v=2.7.1.0.3";
 import {
   plexCredentialGuide,
   embyCredentialGuide,
   jellyfinCredentialGuide,
   savedCredentialNote,
-} from "./help-content.js?v=2.7.1.0.2";
+} from "./help-content.js?v=2.7.1.0.3";
 
 export { openAddServerPicker, openServerEditor, renderPlexServerPicker };
 

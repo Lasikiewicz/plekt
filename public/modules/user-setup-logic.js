@@ -366,10 +366,10 @@ export function sendHistoryServerText(server = {}) {
     case "checking": return "Checking. Large libraries can take several minutes.";
     case "ready": return `${server.missing} missing, ${server.already} already watched${held}.`;
     case "waiting": return "Waiting.";
-    case "running": return server.total ? `Adding: ${server.done} of ${server.total}.` : "Checking again before adding.";
-    case "completed": return `${server.confirmed} added, ${server.already} already watched${held}.`;
-    case "cancelled": return server.confirmed ? `Stopped after adding ${server.confirmed}.` : "Stopped. Nothing was added.";
-    case "error": return `${server.error || "The transfer failed."}${server.confirmed ? ` ${server.confirmed} added before it stopped.` : ""}`;
+    case "running": return server.total ? `Sending: ${server.done} of ${server.total}.` : "Checking again before sending.";
+    case "completed": return `${server.confirmed} sent, ${server.already} already watched${held}.`;
+    case "cancelled": return server.confirmed ? `Stopped after sending ${server.confirmed}.` : "Stopped. Nothing was sent.";
+    case "error": return `${server.error || "The transfer failed."}${server.confirmed ? ` ${server.confirmed} sent before it stopped.` : ""}`;
     default: return "Not checked yet.";
   }
 }
@@ -378,15 +378,15 @@ export function sendHistorySummary({ phase = "", servers = [] } = {}) {
   if (phase === "loading") return "Loading their servers...";
   if (!servers.length) return "This user has no connected servers.";
   if (phase === "checking") return "Checking what is missing. Nothing is sent yet.";
-  if (phase === "running") return "Adding missing watches. You can close this window; it keeps running.";
+  if (phase === "running") return "Sending watched titles. You can close this window; it keeps running.";
   if (phase === "ready") {
     const ready = servers.filter((server) => server.status === "ready" && server.missing > 0);
     if (ready.length) return `${plural(ready.reduce((sum, server) => sum + server.missing, 0), "missing title")} on ${plural(ready.length, "server")}.`;
     return servers.some((server) => server.reason || server.checkError) ? "Nothing can be sent. See the servers above." : "Nothing is missing.";
   }
   if (phase === "done") {
-    if (servers.some((server) => server.status === "error")) return "Finished with problems. Check again to add what is still missing.";
-    if (servers.some((server) => server.status === "cancelled")) return "Stopped. Watches already added stay.";
+    if (servers.some((server) => server.status === "error")) return "Finished with problems. Check again to send what is still missing.";
+    if (servers.some((server) => server.status === "cancelled")) return "Stopped. Watched titles already sent stay.";
     return "Finished.";
   }
   return "";

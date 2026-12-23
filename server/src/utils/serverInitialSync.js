@@ -67,7 +67,7 @@ function makeError(message, status = 400, code = "SERVER_INITIAL_SYNC_INVALID") 
 
 export function serverInitialSyncModeLabel(mode = "") {
   switch (mode) {
-    case "add_missing": return "Add missing watches";
+    case "add_missing": return "Send watched to servers";
     case "plekt_source_of_truth": return "Set Plekt as Source of Truth";
     case "combine": return "Combine Watched States";
     case "server_source_of_truth": return "Set Connected Server as Source of Truth";

@@ -292,3 +292,11 @@ test('createPushOutHandlers: the run comes from the wizard store by default and 
   const narrower = make({ loadRun: () => ({ scope: { servers: [{ connectionId: 'c1', libraryIds: ['other'] }] } }) });
   assert.deepEqual(await narrower.recheck(action, { runId: 'onboarding' }), { skip: true, reason: 'out_of_scope' });
 });
+
+test('episodes being rewatched on a server are left out of the plan, so they are never counted as missing', async () => {
+  const { isRewatchTargetShielded } = await import('../server/src/utils/rewatchShield.js');
+  let used = null;
+  const planner = (input) => { used = input.rewatchProtected; return planPushOut(input); };
+  await planInitialServerPush({ config, provider: 'emby', deps: baseDeps({ planner }) });
+  assert.equal(used, isRewatchTargetShielded);
+});

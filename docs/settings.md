@@ -1,14 +1,39 @@
 # Settings
 
-## Add missing watches to one server
+## Send watched to servers
 
-After connecting a server, save its monitored libraries and choose **Preview missing watches**.
-Review the profile and counts before confirming. If the library or proposed writes change,
-preview again. This option adds missing watches only. It does not pull history, replace dates,
-change IDs or remove plays. A Silo recipient needs outbound writeback. Return through
-**Sync tools → Add missing watches to a server** or open **Initial sync** and use
-**Recheck** on a destination to open the missing-watches preview directly. See
+**Settings → Sync → Sync Tools → Send watched to servers** lists every connected server with its app
+icon and an on/off switch. A server switched off is left out of the check and of **Send all**; the choice is remembered in
+this browser. **Check servers**, below the list, checks the rest side by side and sends nothing. Each row then shows how many
+watches that server is missing, with **Send N** for that server and **Send all N** when more than
+one has something to send. The transfer keeps running if you leave the page, shows its progress in
+each row, and **Stop** ends it. If the library or proposed writes change after the check, the row
+asks for another check. A failed server does not stop the next one.
+
+It sends missing watches only. It does not pull history, send resume positions, replace dates,
+change IDs or remove plays. Titles a server does not have, and episodes you are rewatching there, are skipped. Uncertain matches are left out and counted in
+the row, with a link to Full Sync. A server that can't receive watches says why instead: for example, it has no monitored
+libraries, its role does not receive watches, or Silo has no outbound writeback.
+Requests go to `/api/add-missing-watches` (`handleAddMissingWatches` in
+`server/src/routes/userSendHistory.js`), which fixes the mode to add only. See
 [Onboarding](onboarding.md) for setup goals and import selection.
+
+## Get watched from servers
+
+**Settings → Sync → Sync Tools → Get watched from servers** reads recent activity on your servers and
+records plays and resume positions Plekt missed. It does not scan full libraries. It uses the same rows and
+switches as Send watched to servers, with its own remembered choice. A server switched off is not read in
+that check, but it still receives plays found on the others, and the automatic check still reads it on
+schedule. **Check servers** is unavailable when every server is off.
+
+Each row shows **Checking...**, then **N found**, **Up to date** or the error for that server. **Details**,
+below the button, appears once there is output and holds the full log. A server Plekt can't read says why
+instead of showing a switch: watched sync is off, or it has no monitored libraries. A server whose role does
+not send watches keeps its switch, because it is still read; its plays stay in Plekt.
+
+The page uses `GET /api/cron-sync/servers` and `POST /api/cron-sync`; see [Scheduled sync](scheduled-sync.md).
+
+## Transfer and tracker checks
 
 Plekt checks the historical sync setting for each Plex server before a transfer.
 For full Emby inventory scans, a timed-out 500-item page is retried from the same
@@ -127,7 +152,7 @@ and mobile use the **Settings section** select control for the full settings cat
 | Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin, Silo). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
 | Connections | `/settings/connections` | External trackers (Trakt and Simkl), One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
-| Sync | `/settings/sync` | Sync Tools (Full Sync, Add missing watches, Check for missed plays, Advanced merge or overwrite, plus links to Sync Activity and Initial sync), What Syncs (Personal Rating Sync, Plex Watchlist Sync, Up Next), Sync Rules, Sync History | `/settings/sync#sync-tools`, `/settings/sync#what-syncs`, `/settings/sync#sync-tuning`, `/settings/sync#sync-history` |
+| Sync | `/settings/sync` | Sync Tools (Send watched to servers, Get watched from servers, Full Sync, Advanced merge or overwrite, plus links to Sync Activity and Initial sync), What Syncs (Personal Rating Sync, Plex Watchlist Sync, Up Next), Sync Rules, Sync History | `/settings/sync#sync-tools`, `/settings/sync#what-syncs`, `/settings/sync#sync-tuning`, `/settings/sync#sync-history` |
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
 | Tools | `/settings/tools` | Guided Setup, Check my library, Library Rebuilds and Backfills, Wipe data (one Wipe data box with tick boxes for watch history, watchlist, and sync history and logs, plus Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
@@ -624,17 +649,15 @@ send older backlog automatically; use its explicit compare/full-sync controls.
 ### Initial watch-state sync when adding a server
 
 Use the shortcuts in Sync tools to check a recent play in Sync Activity, open
-Initial sync, or add missing watches. A finished add-only transfer reports
-how many watches were added, already present and held. If any were held, retry them
-on the Initial sync page and expand title samples for ID or date holds before sending again.
-Open the separate Advanced merge or overwrite section only when you need those modes.
+Initial sync, or **Send watched to servers**. Open the separate Advanced merge or overwrite section only when you need those modes.
 
 After connecting a new Emby, Jellyfin, or Plex server, the connect dialog asks which libraries
-to monitor (Silo asks before Connect). Outside setup, Plekt then offers **Preview missing
-watches** or skip the transfer. Signing back into an existing connection does not repeat the
-offer. Return to **Sync tools → Add missing watches to a server** at any time.
+to monitor (Silo asks before Connect). Outside setup, a **Send watched to servers** box for the new
+server then appears on the Media servers page, with **Check server** and **Not now**. Signing back
+into an existing connection does not repeat the offer. **Sync Tools → Send watched to servers** does the
+same at any time.
 
-Only **Sync tools → Advanced merge or overwrite** offers the broader modes alongside the safe options:
+**Sync tools → Advanced merge or overwrite** offers the broader modes:
 
 - **Skip initial backfill (Ongoing sync only)**: keeps existing histories as-is on both sides and syncs new activity going forward.
 - **Set Plekt as Source of Truth**: warns that Plekt's current watched states, unwatched markers, and resume positions will overwrite conflicting states on the connected server, and requires confirmation before running.
@@ -644,6 +667,11 @@ Only **Sync tools → Advanced merge or overwrite** offers the broader modes alo
 While an initial watch-state sync is running, its live progress and **Cancel operation** control also appear at the top of **Settings → Media servers**, and **Sync Activity** links directly there.
 
 ### Silo watch sync
+
+Full Sync and **Send watched to servers** read a Silo library at up to about 13 requests a second, so
+large libraries take longer than on other servers. Every film needs its own request. Episodes come
+from Silo's season list when its watched and unwatched totals match the listed episodes exactly;
+otherwise each episode without a watched flag is read on its own.
 
 Full Sync allows 30 seconds per Silo item detail and retries a transient failure once
 before retrying the library. A persistent detail error identifies the library and item.
@@ -1039,8 +1067,8 @@ Old anchors for merged or renamed boxes still open the right item (`public/modul
 
 ## Show advanced settings
 
-One **Show advanced settings** switch (`public/modules/settings-advanced.js`) sits above every Settings
-page that has advanced items. It is off by default and remembered in this browser
+One **Show advanced settings** switch (`public/modules/settings-advanced.js`) sits in the top bar of every
+Settings page that has advanced items. At 760px and below it is in the top bar's options menu. It is off by default and remembered in this browser
 (`plekt_show_advanced_settings`). It changes what is shown, never how Plekt behaves.
 
 | Page | Advanced items |
@@ -1051,7 +1079,7 @@ page that has advanced items. It is off by default and remembered in this browse
 - Hidden items also leave the sidebar and the help cards. A section with nothing left in it is hidden whole.
 - A direct link to an advanced item shows and opens it without changing the saved choice.
 - Hidden fields stay in the page, so saving Sync Rules keeps their values.
-- When a hidden Sync Rules value differs from its default, the page says "1 advanced setting changed"
+- When a hidden Sync Rules value differs from its default, a line at the top of the page says "1 advanced setting changed"
   (or the count) with a **Show** button. A value set by an environment variable is that install's default, so it is not counted.
 - An operation that is running stays visible with its Cancel button.
 - Viewers who are not administrators have no switch, and their section list is unchanged.
@@ -1160,7 +1188,7 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
 
 - System Integrity Check runs the integrity, database, webhook, scheduler, media-server, and
   cross-platform library matching checks.
-- Sync combines history, Check for missed plays, force (with cancel), and refresh. Current
+- Sync combines history, Get watched from servers, force (with cancel), and refresh. Current
   watched-state failures and unresolved cross-platform media matches are reviewed
   in the standalone `/sync-activity` page with its **Issues only** filter. The
   activity page uses the admin-guarded `GET /api/sync-match-report` data to show

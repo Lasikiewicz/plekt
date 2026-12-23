@@ -8,6 +8,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 
 ### public/modules/
 
+- `add-missing-watches.js`: bindToolSection, canAdd, createAddMissingPanel, initAddMissingWatches, missingWatchesMarkup and 7 more
 - `analytics.js`: (no exports)
 - `anidb-metadata.js`: anidbAttributionHtml, anidbDisplayTitle, enrichAnidbDetails
 - `anidb-settings.js`: renderAnidbSettings
@@ -49,6 +50,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `full-sync-review-view.js`: pushToApprove, pushWriteTotals, pushWritesHtml, reviewSummaryHtml
 - `full-sync-wizard-render.js`: APPROVAL_STAGES, PAGE_SIZE, STEP_STAGES, TRACKERS_ENABLED, WIZARD_STEPS and 50 more
 - `full-sync-wizard.js`: initFullSyncWizard
+- `get-watched.js`: createGetWatchedPanel, getWatchedMarkup, getWatchedText, initGetWatched
 - `help-content.js`: SILO_MAPPING_NOTICE, adminTokenGuide, buildWebhookUrl, cronSyncGuide, embyAccountGuide and 17 more
 - `history-day-view.js`: renderHistoryDayGroups
 - `history-page.js`: invalidateHistoryPageSnapshots, loadHistoryPage, resetHistoryPage, syncHistoryPageScope
@@ -106,10 +108,10 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `season-card-sizes.js`: watchSeasonCardSizes
 - `season-posters-panel.js`: createSeasonPostersPanel
 - `server-disambiguation.js`: MEDIA_SERVER_PROVIDERS, PROVIDER_LABELS, connectionOwnershipTag, connectionSyncRoleLabel, countConnectionsByProvider and 8 more
-- `server-initial-sync.js`: connectionSyncCapabilities, initialSyncOptionDefinitions, openInitialServerSyncModal, refreshInitialServerSyncBanner, transferOptions and 1 more
+- `server-initial-sync.js`: connectionSyncCapabilities, initialSyncOptionDefinitions, openInitialServerSyncModal, refreshInitialServerSyncBanner, transferOutcome
 - `server-plugin-webhook.js`: mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible, serverWebhookUrl, webhookAckFor and 1 more
 - `server-source-badge.js`: serverSourceBadgeHtml, serverSourceLabel
-- `settings-advanced.js`: ADVANCED_ITEMS, ADVANCED_SECTIONS, SHOW_ADVANCED_KEY, advancedChangedText, advancedItemsForAnchor and 6 more
+- `settings-advanced.js`: ADVANCED_ITEMS, ADVANCED_SECTIONS, SHOW_ADVANCED_KEY, advancedChangedText, advancedItemsForAnchor and 7 more
 - `settings-anchors.js`: NESTED_ANCHOR_SECTIONS, currentSettingsAnchor
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
 - `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 13 more

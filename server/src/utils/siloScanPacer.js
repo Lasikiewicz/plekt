@@ -4,11 +4,13 @@ import { retryAfterMs } from "./retryAfter.js";
 // once, a minimum gap between request starts, and a 429 backs off (Retry-After when
 // present, otherwise a doubling wait) before the same request is retried. It wraps a
 // fetch function, so playback sync and normal sync keep their own unpaced behaviour.
+// Silo refuses above about 20 requests a second per key (measured 23 December 2026); 75 ms
+// (about 13 a second) leaves the rest for playback and normal sync.
 const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.trunc(ms))));
 
 export function createSiloScanPacer({
   maxInFlight = 2,
-  minGapMs = 150,
+  minGapMs = 75,
   baseBackoffMs = 2000,
   maxBackoffMs = 30_000,
   maxRateLimitRetries = 8,

@@ -1,7 +1,7 @@
 // Profile-scoped Silo state reconciliation (watched, unwatched, series-to-episode
 // expansion, and resume progress) backed by silo_state_observations.
 import { isAuthoritativeRestoreActive } from "./configStore.js";
-import { listEffectiveServerConnections } from "./connectionConfig.js";
+import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import {
   deletePlaybackProgressSync, findWatchedByAnyMediaKey, getCachedHistory,
   getPlaybackProgressForMedia, getPlaystateForMedia, getPlaystateForMediaSync, invalidateHistoryDerivedCaches,
@@ -1119,7 +1119,7 @@ export async function reconcileSiloState(config = {}, loopStore = null, options 
   const connections = Array.isArray(options.connections) ? options.connections : listEffectiveServerConnections(config, { provider: "silo", includeDisabled: false });
   if (!connections.length) return { ok: true, skipped: true, reason: "no_silo_connections", connections: [] };
   const results = [];
-  for (const conn of connections) {
+  for (const conn of excludeConnections(connections, options.excludedConnectionIds)) {
     try { results.push(await reconcileSiloStateForConnection(conn, config, loopStore, { ...options, totalSiloConnections: connections.length })); }
     catch (error) {
       const scope = extractConnectionScope(conn);

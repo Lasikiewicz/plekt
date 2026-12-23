@@ -23,10 +23,11 @@ import { syncSiloPlaybackHistory } from "./utils/siloPlaybackSync.js";
 import { reconcileSiloState } from "./utils/siloStateReconciler.js";
 import { flushDeferredSiloWritebacks } from "./utils/siloWriteback.js";
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./utils/librarySelection.js";
-import { listEffectiveServerConnections } from "./utils/connectionConfig.js";
+import { excludeConnections, listEffectiveServerConnections } from "./utils/connectionConfig.js";
 import { attachNativeProviderItemId } from "./utils/providerItemIds.js";
 import { syncPendingManualDispatches } from "./utils/syncDispatchQueue.js";
 import { createUpNextRemovalSnapshotRecorder, fetchWithUpNextRemovalSnapshot } from "./utils/upNextRemovalScan.js";
+import { createSourceReport } from "./utils/syncSources.js";
 import { resetAllUpNextRemovalSnapshotContinuity, resetUpNextRemovalSnapshotContinuity } from "./utils/upNextRemovalSnapshots.js";
 import { corroborateRemovalCandidates, extractSnapshotItemMeta } from "./utils/upNextRemovalCorroboration.js";
 import {
@@ -94,6 +95,18 @@ function effectiveScheduledConnections(config = {}, provider = "") {
     isPrimary: true,
     isLegacy: !isRealConnectionId(provider, connId),
   }];
+}
+
+// The connections this run may read. Skipped ones stay in the config, which is also the list
+// of servers that receive what the others report.
+function scheduledSources(config, provider, excludedConnectionIds = []) {
+  return excludeConnections(effectiveScheduledConnections(config, provider), excludedConnectionIds);
+}
+
+// Every connection of a provider shares one stored Up Next feed. Storing a feed read from
+// only some of them would drop the skipped server's items, so the stored feed is left alone.
+function readsWholeProvider(config, provider, excludedConnectionIds = []) {
+  return scheduledSources(config, provider, excludedConnectionIds).length === effectiveScheduledConnections(config, provider).length;
 }
 
 async function retryFailedUpNextProviderFeeds(config, logger = console.log) {
@@ -255,8 +268,9 @@ function clearResumeOutcome(media) {
   lastResumeOutcome.delete(`${media.source}|${media.title}|${media.season ?? ""}|${media.episode ?? ""}`);
 }
 
-async function fetchAndRecordUpNextFeed(provider, feedKind, fetchItems, logger = console.log, providerConfig = null) {
+async function fetchAndRecordUpNextFeed(provider, feedKind, fetchItems, logger = console.log, providerConfig = null, { store = true } = {}) {
   if (isAuthoritativeRestoreActive()) return [];
+  if (!store) return fetchItems();
   const generation = startUpNextProviderFeed(provider, feedKind);
   try {
     const items = await fetchItems();
@@ -411,7 +425,7 @@ async function filterMonitoredFeedItems(provider, config, items = [], conn = nul
   return allowed;
 }
 
-async function fetchCombinedProviderFeed(provider, feedKind, connections, config, fetchForConn, logger) {
+async function fetchCombinedProviderFeed(provider, feedKind, connections, config, fetchForConn, logger, report = null) {
   const entries = [];
   let anySucceeded = false;
   let lastError = null;
@@ -429,6 +443,7 @@ async function fetchCombinedProviderFeed(provider, feedKind, connections, config
       for (const item of monitored) entries.push({ item, conn });
     } catch (error) {
       lastError = error;
+      report?.error(conn.connectionId, error);
       logger(`${provider}${conn.serverName ? ` (${conn.serverName})` : ""} ${feedKind} sync failed: ${error.message}`);
     }
   }
@@ -485,12 +500,12 @@ async function withScheduledNativeResumeSnapshot(provider, conn, config, endpoin
   });
 }
 
-async function syncRecentlyResumableFromPlex(config, loopStore, logger = console.log, { waitForPropagationGate = null } = {}) {
+async function syncRecentlyResumableFromPlex(config, loopStore, logger = console.log, { waitForPropagationGate = null, excludedConnectionIds = [], report = null } = {}) {
   if (!watchedPlayedSyncEnabled()) {
     logger("Plex resume library sync is disabled.");
     return 0;
   }
-  const connections = effectiveScheduledConnections(config, "plex");
+  const connections = scheduledSources(config, "plex", excludedConnectionIds);
   if (!connections.length) return 0;
 
   let syncedCount = 0;
@@ -517,6 +532,7 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
           )
             .then((items) => items.filter((item) => !isPlexLocalOnly(item))),
           logger,
+          report,
         );
         combinedEntries = result.entries;
         await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
@@ -524,6 +540,7 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
       },
       logger,
       connections[0],
+      { store: readsWholeProvider(config, "plex", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
     if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
@@ -531,7 +548,10 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
     logger(`Plex: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
-      if (await syncResumableMedia(mediaFromPlexResumableItem(item, conn), config, loopStore, logger, conn)) syncedCount++;
+      if (await syncResumableMedia(mediaFromPlexResumableItem(item, conn), config, loopStore, logger, conn)) {
+        syncedCount++;
+        report?.resumed(conn.connectionId, 1);
+      }
     }
   } catch (error) {
     logger(`Plex resume sync failed: ${error.message}`);
@@ -539,12 +559,12 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
   return syncedCount;
 }
 
-async function syncRecentlyResumableFromEmby(config, loopStore, logger = console.log, { waitForPropagationGate = null } = {}) {
+async function syncRecentlyResumableFromEmby(config, loopStore, logger = console.log, { waitForPropagationGate = null, excludedConnectionIds = [], report = null } = {}) {
   if (!watchedPlayedSyncEnabled()) {
     logger("Emby resume library sync is disabled.");
     return 0;
   }
-  const connections = effectiveScheduledConnections(config, "emby");
+  const connections = scheduledSources(config, "emby", excludedConnectionIds);
   if (!connections.length) return 0;
 
   let syncedCount = 0;
@@ -571,6 +591,7 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
             { onCandidates: (candidates) => pendingCandidateBatches.push({ provider: "emby", conn, candidates }) },
           ),
           logger,
+          report,
         );
         combinedEntries = result.entries;
         await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
@@ -586,6 +607,7 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
       },
       logger,
       connections[0],
+      { store: readsWholeProvider(config, "emby", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
     if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
@@ -593,7 +615,10 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
     logger(`Emby: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
-      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds, conn), config, loopStore, logger, conn)) syncedCount++;
+      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds, conn), config, loopStore, logger, conn)) {
+        syncedCount++;
+        report?.resumed(conn.connectionId, 1);
+      }
     }
   } catch (error) {
     logger(`Emby resume sync failed: ${error.message}`);
@@ -601,12 +626,12 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
   return syncedCount;
 }
 
-async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = console.log, { waitForPropagationGate = null } = {}) {
+async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = console.log, { waitForPropagationGate = null, excludedConnectionIds = [], report = null } = {}) {
   if (!watchedPlayedSyncEnabled()) {
     logger("Jellyfin resume library sync is disabled.");
     return 0;
   }
-  const connections = effectiveScheduledConnections(config, "jellyfin");
+  const connections = scheduledSources(config, "jellyfin", excludedConnectionIds);
   if (!connections.length) return 0;
 
   let syncedCount = 0;
@@ -633,6 +658,7 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
             { onCandidates: (candidates) => pendingCandidateBatches.push({ provider: "jellyfin", conn, candidates }) },
           ),
           logger,
+          report,
         );
         combinedEntries = result.entries;
         await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
@@ -640,6 +666,7 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
       },
       logger,
       connections[0],
+      { store: readsWholeProvider(config, "jellyfin", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
     if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
@@ -647,7 +674,10 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
     logger(`Jellyfin: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
     for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
-      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "jellyfin", normalizeProviderIds, conn), config, loopStore, logger, conn)) syncedCount++;
+      if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "jellyfin", normalizeProviderIds, conn), config, loopStore, logger, conn)) {
+        syncedCount++;
+        report?.resumed(conn.connectionId, 1);
+      }
     }
   } catch (error) {
     logger(`Jellyfin resume sync failed: ${error.message}`);
@@ -655,9 +685,9 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
   return syncedCount;
 }
 
-async function syncRecentlyNextUpFromEmby(config, logger = console.log) {
-  if (!watchedPlayedSyncEnabled()) return 0;
-  const connections = effectiveScheduledConnections(config, "emby");
+async function syncRecentlyNextUpFromEmby(config, logger = console.log, { excludedConnectionIds = [], report = null } = {}) {
+  if (!watchedPlayedSyncEnabled() || !readsWholeProvider(config, "emby", excludedConnectionIds)) return 0;
+  const connections = scheduledSources(config, "emby", excludedConnectionIds);
   if (!connections.length) return 0;
   try {
     const { fetchEmbyNextUpItems } = await import("./utils/embyClient.js");
@@ -672,6 +702,7 @@ async function syncRecentlyNextUpFromEmby(config, logger = console.log) {
           config,
           (conn) => fetchEmbyNextUpItems(conn, { limit: 0 }),
           logger,
+          report,
         );
         return result.entries.map((entry) => entry.item);
       },
@@ -686,9 +717,9 @@ async function syncRecentlyNextUpFromEmby(config, logger = console.log) {
   }
 }
 
-async function syncRecentlyNextUpFromJellyfin(config, logger = console.log) {
-  if (!watchedPlayedSyncEnabled()) return 0;
-  const connections = effectiveScheduledConnections(config, "jellyfin");
+async function syncRecentlyNextUpFromJellyfin(config, logger = console.log, { excludedConnectionIds = [], report = null } = {}) {
+  if (!watchedPlayedSyncEnabled() || !readsWholeProvider(config, "jellyfin", excludedConnectionIds)) return 0;
+  const connections = scheduledSources(config, "jellyfin", excludedConnectionIds);
   if (!connections.length) return 0;
   try {
     const { fetchJellyfinNextUpItems } = await import("./utils/jellyfinClient.js");
@@ -703,6 +734,7 @@ async function syncRecentlyNextUpFromJellyfin(config, logger = console.log) {
           config,
           (conn) => fetchJellyfinNextUpItems(conn, { limit: 0 }),
           logger,
+          report,
         );
         return result.entries.map((entry) => entry.item);
       },
@@ -717,7 +749,7 @@ async function syncRecentlyNextUpFromJellyfin(config, logger = console.log) {
   }
 }
 
-async function runScheduledSyncCore(logger = console.log, { forceCatchup = false } = {}) {
+async function runScheduledSyncCore(logger = console.log, { forceCatchup = false, excludedConnectionIds = [] } = {}) {
   if (isAuthoritativeRestoreActive()) {
     logger("Scheduled Sync: skipped because an authoritative watch-history restore is active.");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
@@ -760,19 +792,22 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   }
   const loopStore = createLoopStore();
 
-  const plexActive = effectiveScheduledConnections(config, "plex").length > 0;
-  const embyActive = effectiveScheduledConnections(config, "emby").length > 0;
-  const jellyfinActive = effectiveScheduledConnections(config, "jellyfin").length > 0;
+  const plexActive = scheduledSources(config, "plex", excludedConnectionIds).length > 0;
+  const embyActive = scheduledSources(config, "emby", excludedConnectionIds).length > 0;
+  const jellyfinActive = scheduledSources(config, "jellyfin", excludedConnectionIds).length > 0;
+  // Silo also delivers held writes below, which a skipped server still receives.
   const siloActive = effectiveScheduledConnections(config, "silo").length > 0;
 
-  const hasConfiguredSources = plexActive || embyActive || jellyfinActive || siloActive;
+  const report = createSourceReport(["plex", "emby", "jellyfin", "silo"]
+    .flatMap((provider) => scheduledSources(config, provider, excludedConnectionIds)));
+  const hasConfiguredSources = plexActive || embyActive || jellyfinActive || siloActive || excludedConnectionIds.length > 0;
 
   if (!hasConfiguredSources) {
     logger("Scheduled Sync: skipped; no active configured media servers were found.");
     return { sessions: 0, completions: 0, removed: 0, cached: 0, skipped: true };
   }
 
-  await runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace });
+  await runDueUnwatchedPolls({ config, loopStore, plexActive, embyActive, jellyfinActive, logger, trace, excludedConnectionIds });
 
   let plexSynced = 0;
   let embySynced = 0;
@@ -800,7 +835,12 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     }
     try {
       trace("Scheduled Sync: checking Silo playback history...");
-      const playbackRes = await syncSiloPlaybackHistory(config, loopStore, { logger });
+      const playbackRes = await syncSiloPlaybackHistory(config, loopStore, { logger, excludedConnectionIds });
+      for (const entry of playbackRes?.results || []) {
+        report.found(entry.connectionId, entry.recorded);
+        report.resumed(entry.connectionId, entry.partialProgress);
+        if (entry.ok === false) report.error(entry.connectionId, entry.error);
+      }
       siloSynced += Number(playbackRes?.recorded || 0);
       siloResumeSynced += Number(playbackRes?.partialProgress || 0);
     } catch (error) {
@@ -821,7 +861,8 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     });
   }
   if (shouldRunCatchup) {
-    cadence.lastCatchupSyncAt = Date.now();
+    // A run that skipped servers must not postpone their next automatic check.
+    if (!excludedConnectionIds.length) cadence.lastCatchupSyncAt = Date.now();
     if (forceCatchup) logger("Scheduled Sync: running requested recent-item repair...");
     else trace(`Scheduled Sync: running catch-up library checks (interval: ${CATCHUP_SYNC_INTERVAL_MS / 60000}m)...`);
 
@@ -840,7 +881,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
       plexActive ? (async () => {
         try {
           trace("Scheduled Sync: checking Plex recently watched...");
-          plexSynced = await syncRecentlyWatchedFromPlex(config, loopStore, logger, trackerWatchedDateIndex);
+          plexSynced = await syncRecentlyWatchedFromPlex(config, loopStore, logger, trackerWatchedDateIndex, { excludedConnectionIds, report });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Plex sync failed: ${error.message}`);
         }
@@ -848,7 +889,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
       embyActive ? (async () => {
         try {
           trace("Scheduled Sync: checking Emby recently watched...");
-          embySynced = await syncRecentlyWatchedFromEmby(config, loopStore, logger, trackerWatchedDateIndex);
+          embySynced = await syncRecentlyWatchedFromEmby(config, loopStore, logger, trackerWatchedDateIndex, { excludedConnectionIds, report });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Emby sync failed: ${error.message}`);
         }
@@ -856,7 +897,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
       jellyfinActive ? (async () => {
         try {
           trace("Scheduled Sync: checking Jellyfin recently watched...");
-          jellyfinSynced = await syncRecentlyWatchedFromJellyfin(config, loopStore, logger, trackerWatchedDateIndex);
+          jellyfinSynced = await syncRecentlyWatchedFromJellyfin(config, loopStore, logger, trackerWatchedDateIndex, { excludedConnectionIds, report });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Jellyfin sync failed: ${error.message}`);
         }
@@ -866,6 +907,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           trace("Scheduled Sync: reconciling Silo profile watch state...");
           const reconcileRes = await reconcileSiloState(config, loopStore, {
             logger,
+            excludedConnectionIds,
             processRemovalCandidates: config?.upNextSync?.enabled !== false,
             ...(config?.upNextSync?.enabled === false ? {} : {
               onNativeResumeSnapshotStart: ({ connectionId, serverId, baseUrl, profileId, scopedLibraryIds, homeSectionId, onCandidates }) => {
@@ -899,6 +941,9 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
               try { resetUpNextRemovalSnapshotContinuity({ provider: "silo", connectionId: entry.connectionId }); }
               catch { /* removal snapshot bookkeeping must not interrupt scheduled reconciliation */ }
             }
+            report.found(entry.connectionId, entry?.stats?.watchedApplied);
+            report.resumed(entry.connectionId, entry?.stats?.progressUpdated);
+            if (entry?.ok === false) report.error(entry.connectionId, entry.error);
             siloReconciled += Number(entry?.stats?.watchedApplied || 0)
               + Number(entry?.stats?.unwatchedApplied || 0)
               + Number(entry?.stats?.reviewsQueued || 0);
@@ -956,6 +1001,8 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           trace("Scheduled Sync: checking Plex continue watching...");
           plexResumeSynced = await syncRecentlyResumableFromPlex(config, loopStore, logger, {
             waitForPropagationGate: () => waitForAllResumeRemovals("plex"),
+            excludedConnectionIds,
+            report,
           });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Plex resume sync failed: ${error.message}`);
@@ -968,6 +1015,8 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           trace("Scheduled Sync: checking Emby continue watching...");
           embyResumeSynced = await syncRecentlyResumableFromEmby(config, loopStore, logger, {
             waitForPropagationGate: () => waitForAllResumeRemovals("emby"),
+            excludedConnectionIds,
+            report,
           });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Emby resume sync failed: ${error.message}`);
@@ -976,7 +1025,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
         }
         try {
           trace("Scheduled Sync: checking Emby next up...");
-          embyNextUpFetched = await syncRecentlyNextUpFromEmby(config, logger);
+          embyNextUpFetched = await syncRecentlyNextUpFromEmby(config, logger, { excludedConnectionIds, report });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Emby next-up sync failed: ${error.message}`);
         }
@@ -986,6 +1035,8 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           trace("Scheduled Sync: checking Jellyfin continue watching...");
           jellyfinResumeSynced = await syncRecentlyResumableFromJellyfin(config, loopStore, logger, {
             waitForPropagationGate: () => waitForAllResumeRemovals("jellyfin"),
+            excludedConnectionIds,
+            report,
           });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Jellyfin resume sync failed: ${error.message}`);
@@ -994,7 +1045,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
         }
         try {
           trace("Scheduled Sync: checking Jellyfin Next Up...");
-          jellyfinNextUpFetched = await syncRecentlyNextUpFromJellyfin(config, logger);
+          jellyfinNextUpFetched = await syncRecentlyNextUpFromJellyfin(config, logger, { excludedConnectionIds, report });
         } catch (error) {
           logger(`Scheduled Sync ERROR: Jellyfin Next Up sync failed: ${error.message}`);
         }
@@ -1057,6 +1108,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     jellyfinNextUpFetched,
     upNextFailedFeedsRetried,
     manualDispatchesSynced: manualSynced,
+    ...(forceCatchup ? { servers: report.list() } : {}),
   };
 }
 

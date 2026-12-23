@@ -30,17 +30,31 @@ function normalizeItem(item, media) {
   const updatedAt = state.progress_updated_at ?? state.progressUpdatedAt;
   const timestamp = updatedAt ? Date.parse(updatedAt) : NaN;
   const lastPlayed = Date.parse(state.last_played_at ?? state.lastPlayedAt ?? "");
-  const copies = (Array.isArray(item?.versions) ? item.versions : []).map((v) => String(v?.file_id ?? v?.fileId ?? "")).filter(Boolean);
+  // Item details list the copies as `versions`, season episode lists as `files`.
+  const copies = (Array.isArray(item?.versions) ? item.versions : Array.isArray(item?.files) ? item.files : []).map((v) => String(v?.file_id ?? v?.fileId ?? "")).filter(Boolean);
   return { itemId, media, played, copies: copies.length ? copies : [itemId], lastPlayedAt: Number.isFinite(lastPlayed) ? lastPlayed : null, releaseDate: item.release_date || item.releaseDate || item.premiere_date || item.air_date || null, ...(positionMs !== null && Number.isFinite(timestamp) ? { progress: { positionMs, updatedAt: timestamp } } : {}) };
 }
 
 // Silo exposes per-library catalogs and per-series seasons/episodes rather
 // than separate watched and unwatched feeds. Scan each path to exhaustion once
 // and split that single result so the two halves describe the same snapshot.
-// The season episode list carries no per-episode played state, so each episode
-// is read from /api/v2/catalog/items/{content_id} (user_state.played), the same
-// per-item endpoint the sync client uses. Season and series counts are used
-// only as a consistency check, never as the source of an episode's state.
+// The season episode list carries a played flag only for episodes the profile has
+// played or started. An unflagged episode is unwatched only when the season's own
+// watched and unplayed counts account for every listed episode (seasonListIsProven);
+// otherwise it is read from /api/v2/catalog/items/{content_id} (user_state.played),
+// the per-item endpoint the sync client uses.
+const listedPlayed = (episode) => {
+  const played = (episode?.user_state || episode?.userState || episode?.user_data || episode?.userData || {}).played ?? episode?.played;
+  return typeof played === "boolean" ? played : null;
+};
+function seasonListIsProven(season, episodes) {
+  const counts = season?.user_data ?? season?.userData;
+  const watched = number(counts?.watched_count ?? counts?.watchedCount);
+  const unplayed = number(counts?.unplayed_count ?? counts?.unplayedCount);
+  return watched !== null && unplayed !== null && watched + unplayed === episodes.length
+    && episodes.filter((episode) => listedPlayed(episode) === true).length === watched;
+}
+
 export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, fetchDetail = fetchSiloCatalogItemDetail, fetchProgress, detailConcurrency = 2 } = {}) {
   const scans = new WeakMap();
   async function scan(connection, options) {
@@ -112,10 +126,12 @@ export function createSiloReconciliationAdapter({ fetchPaged = fetchSiloPaged, f
           if (seasonNumber === null) throw new Error("Silo season is missing its number");
           const episodes = await read(`/api/v2/catalog/series/${encodeURIComponent(seriesId)}/seasons/${seasonNumber}/episodes`, libraryId);
           const details = new Array(episodes.length);
+          const proven = seasonListIsProven(season, episodes);
           await runWithConcurrency(episodes, async (episode, index) => {
             if (await options.isCancelled()) throw new Error("Reconciliation inventory cancelled");
-            const hasState = (episode?.user_state || episode?.userState || episode?.user_data || episode?.userData || {}).played !== undefined || typeof episode?.played === "boolean";
-            if (hasState) { details[index] = episode; return; }
+            if (listedPlayed(episode) !== null) { details[index] = episode; return; }
+            // Without a file list the per-copy IDs still need the item detail.
+            if (proven && Array.isArray(episode?.files)) { details[index] = { ...episode, played: false }; return; }
             const detail = await detailOf(idOf(episode), libraryId);
             if (!detail?.item || detail.notFound) throw new Error("Silo episode state could not be read");
             details[index] = { ...episode, user_state: detail.item.user_state ?? detail.item.userState, versions: detail.item.versions };

@@ -1,4 +1,4 @@
-import { elements } from "./state.js?v=2.7.1.0.2";
+import { elements } from "./state.js?v=2.7.1.0.3";
 
 export function bindElements() {
   Object.assign(elements, {
@@ -86,6 +86,7 @@ export function bindElements() {
     pageTopbarOnboardingButton: document.querySelector("#pageTopbarOnboardingButton"),
     topbarControlsMenu: document.querySelector("#topbarControlsMenu"),
     topbarControlsPanel: document.querySelector("#topbarControlsPanel"),
+    settingsAdvancedBar: document.querySelector("#settingsAdvancedBar"),
     settingsSubMenu: document.querySelector("#sidebarSettingsMenu"),
     sidebarAppearanceWrap: document.querySelector("#sidebarAppearanceWrap"),
     sidebarAppearanceButton: document.querySelector("#sidebarAppearanceButton"),
@@ -210,14 +211,6 @@ export function bindElements() {
     personalMediaPanel: document.querySelector("#personalMediaPanel"),
     timelineView: document.querySelector("#timeline-view"),
     refreshSyncButton: document.querySelector("#refreshSyncButton"),
-    runCronSyncButton: document.querySelector("#runCronSyncButton"),
-    recentRepairActivity: document.querySelector("#recentRepairActivity"),
-    recentRepairLog: document.querySelector("#recentRepairLog"),
-    syncProgress: document.querySelector("#syncProgress"),
-    syncProgressLabel: document.querySelector("#syncProgressLabel"),
-    syncProgressMeta: document.querySelector("#syncProgressMeta"),
-    syncProgressTrack: document.querySelector("#syncProgressTrack"),
-    syncProgressFill: document.querySelector("#syncProgressFill"),
     syncIssuesToggle: document.querySelector("#syncIssuesToggle"),
     syncIssuesContent: document.querySelector("#syncIssuesContent"),
     syncIssuesToggleIcon: document.querySelector("#syncIssuesToggleIcon"),
