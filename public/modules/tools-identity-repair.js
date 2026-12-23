@@ -11,6 +11,7 @@ import { escapeHtml, formatDate } from "./utils.js?v=2.7.1.0.1";
 let _setMessage = () => {};
 let _showConfirmModal = () => {};
 let _clearDerivedUiCaches = () => {};
+let _recheck = async () => {};
 let current = null;
 
 const REASONS = {
@@ -23,13 +24,6 @@ function byId(id) { return document.getElementById(id); }
 
 function plural(count, one, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`;
-}
-
-function setStatus(text, tone = "muted") {
-  const pill = byId("identityRepairStatus");
-  if (!pill) return;
-  pill.textContent = text;
-  pill.className = `status-pill status-${tone}`;
 }
 
 function showResult(text, tone) {
@@ -74,34 +68,26 @@ function render() {
     : "";
   list.innerHTML = `<article class="playstate-alias-show">
       <h4>Can be merged: ${mergeable}</h4>
-      <p class="playstate-alias-note">${escapeHtml(rowsText(scan.counts.mergeable))}. Each has exactly one matching film with an id for the same title.</p>
-      ${samples ? `<details><summary>Examples</summary><ul class="playstate-alias-rows">${samples}</ul></details>` : ""}
+      <p class="playstate-alias-note">${escapeHtml(rowsText(scan.counts.mergeable))}. Each has exactly one matching film with an ID for the same title.</p>
+      ${samples ? `<details><summary>Examples</summary><ul class="playstate-alias-rows library-check-rows">${samples}</ul></details>` : ""}
     </article>
     <article class="playstate-alias-show">
       <h4>Needs your review: ${review}</h4>
       <p class="playstate-alias-note">${escapeHtml(rowsText(scan.counts.review))}. These are never changed by this repair.</p>
-      ${reviewRows ? `<details><summary>Show list</summary><ul class="playstate-alias-rows">${reviewRows}</ul></details>` : ""}
+      ${reviewRows ? `<details><summary>Show list</summary><ul class="playstate-alias-rows library-check-rows">${reviewRows}</ul></details>` : ""}
     </article>
     <p class="playstate-alias-note">Checked ${escapeHtml(formatDate(scan.scannedAt))}.</p>${last}`;
   if (applyButton) applyButton.classList.toggle("hidden", !mergeable);
-  setStatus(mergeable ? `${mergeable} to merge` : review ? `${review} to review` : "Nothing to repair", mergeable ? "warning" : "ready");
 }
 
-export async function loadIdentityRepair({ rescan = false } = {}) {
-  const button = byId("identityRepairScanButton");
-  if (button) button.disabled = true;
-  setStatus("Checking...", "warning");
-  try {
-    current = rescan
-      ? await request("/api/movie-identity-repair/scan", { method: "POST", body: "{}" })
-      : await request("/api/movie-identity-repair");
-    render();
-  } catch (error) {
-    setStatus(`Error: ${error.message}`, "error");
-    _setMessage(`Checking remake film identities failed: ${error.message}`, "error");
-  } finally {
-    if (button) button.disabled = false;
-  }
+// Scan for Check my library. A POST because it stores the counts it found; it
+// changes no watch or watch state.
+export async function scanFilmIdentities() {
+  current = await request("/api/movie-identity-repair/scan", { method: "POST", body: "{}" });
+  render();
+  const fix = Number(current.scan?.totals.mergeable || 0);
+  const look = Number(current.scan?.totals.review || 0);
+  return { fix, look, status: fix ? `${fix} to merge` : look ? `${look} to look at` : "" };
 }
 
 function confirmApply() {
@@ -121,17 +107,14 @@ function confirmApply() {
     } finally {
       if (button) button.disabled = false;
     }
-    await loadIdentityRepair();
-  }, { title: "Repair remake film identities", approveLabel: "Merge" });
+    await _recheck("identity-repair");
+  }, { title: "Merge films stored without an ID", approveLabel: "Merge" });
 }
 
 export function initIdentityRepairTools(callbacks = {}) {
   if (callbacks.setMessage) _setMessage = callbacks.setMessage;
   if (callbacks.showConfirmModal) _showConfirmModal = callbacks.showConfirmModal;
   if (callbacks.clearDerivedUiCaches) _clearDerivedUiCaches = callbacks.clearDerivedUiCaches;
-  byId("identityRepairScanButton")?.addEventListener("click", () => loadIdentityRepair({ rescan: true }));
+  if (callbacks.recheck) _recheck = callbacks.recheck;
   byId("identityRepairApplyButton")?.addEventListener("click", () => confirmApply());
-  byId("identity-repair")?.addEventListener("toggle", (event) => {
-    if (event.target.open && !current) loadIdentityRepair();
-  });
 }

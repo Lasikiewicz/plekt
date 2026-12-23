@@ -34,6 +34,7 @@ export function initWipeDataTools(callbacks = {}) {
   if (callbacks.loadHistory) _loadHistory = callbacks.loadHistory;
   if (callbacks.loadActiveSessions) _loadActiveSessions = callbacks.loadActiveSessions;
   if (callbacks.loadStats) _loadStats = callbacks.loadStats;
+  el("wipe-tracked-data")?.addEventListener?.("change", updateTrackedButton);
 }
 
 function authHeaders() { return buildAuthHeaders(state.token); }
@@ -46,11 +47,8 @@ function setStatusPill(element, text, tone = "muted") {
 
 const SCOPES = {
   history: {
-    label: "Watch History",
+    label: "Watch history",
     countsEl: () => el("wipeHistoryCounts"),
-    statusEl: () => el("wipeHistoryStatus"),
-    logEl: () => el("wipeHistoryLog"),
-    buttonEl: () => el("wipeHistoryButton"),
     tableLabels: {
       watch_history: "watch history rows",
       playstate: "playstate rows",
@@ -62,11 +60,8 @@ const SCOPES = {
     },
   },
   watchlist: {
-    label: "Personal Watchlist",
+    label: "Watchlist",
     countsEl: () => el("wipeWatchlistCounts"),
-    statusEl: () => el("wipeWatchlistStatus"),
-    logEl: () => el("wipeWatchlistLog"),
-    buttonEl: () => el("wipeWatchlistButton"),
     tableLabels: {
       personal_watchlist: "canonical watchlist rows",
       personal_watchlist_meta: "watchlist revision rows",
@@ -78,34 +73,46 @@ const SCOPES = {
     },
   },
   logs: {
-    label: "Sync History & Logs",
+    label: "Sync history and logs",
     countsEl: () => el("wipeLogsCounts"),
-    statusEl: () => el("wipeLogsStatus"),
-    logEl: () => el("wipeLogsLog"),
-    buttonEl: () => el("wipeLogsButton"),
     tableLabels: {
       sync_history: "sync history rows",
       watch_audit_events: "audit events",
       diagnostic_log: "diagnostic log lines",
     },
   },
-  all: {
-    label: "Everything Tracked",
-    countsEl: () => el("wipeAllCounts"),
-    statusEl: () => el("wipeAllStatus"),
-    logEl: () => el("wipeAllLog"),
-    buttonEl: () => el("wipeAllButton"),
-    tableLabels: null, // summarized as a total instead of per-table
-  },
   factory: {
     label: "Everything (Factory Reset)",
     countsEl: () => el("wipeFactoryCounts"),
-    statusEl: () => el("wipeFactoryStatus"),
-    logEl: () => el("wipeFactoryLog"),
-    buttonEl: () => el("wipeFactoryButton"),
     tableLabels: null, // summarized as a total instead of per-table
   },
 };
+
+// The two wipe buttons: one for whatever is ticked, one for Fresh Start.
+const ACTIONS = {
+  tracked: {
+    statusEl: () => el("wipeTrackedStatus"),
+    logEl: () => el("wipeTrackedLog"),
+    buttonEl: () => el("wipeTrackedButton"),
+  },
+  factory: {
+    statusEl: () => el("wipeFactoryStatus"),
+    logEl: () => el("wipeFactoryLog"),
+    buttonEl: () => el("wipeFactoryButton"),
+  },
+};
+// Tick boxes by scope, in the order they are listed and deleted.
+const TRACKED_SCOPES = ["history", "watchlist", "logs"];
+let previewReady = false;
+let wiping = false;
+
+const choiceEl = (scope) => document.querySelector(`[data-wipe-choice="${scope}"]`);
+const tickedScopes = () => TRACKED_SCOPES.filter((scope) => choiceEl(scope)?.checked);
+
+function updateTrackedButton() {
+  const button = ACTIONS.tracked.buttonEl();
+  if (button) button.disabled = wiping || !previewReady || !tickedScopes().length;
+}
 
 async function fetchPreview() {
   const response = await fetch("/api/wipe-data/preview", { headers: authHeaders(), cache: "no-store" });
@@ -117,11 +124,13 @@ async function fetchPreview() {
 function summarizeCounts(scope, tables, total) {
   const def = SCOPES[scope];
   if (!total) return "Nothing to delete - every table in this scope is already empty.";
-  if (scope === "factory") return `${formatNumber(total)} row${total === 1 ? "" : "s"} across the entire database, plus all settings, connections, and cached artwork.`;
-  if (!def.tableLabels) return `${formatNumber(total)} row${total === 1 ? "" : "s"} across watch history, personal watchlist, and sync history/logs.`;
+  if (!def.tableLabels) return `${formatNumber(total)} row${total === 1 ? "" : "s"} across the entire database, plus all settings, connections, and cached artwork.`;
   const parts = Object.entries(tables)
-    .filter(([, count]) => count > 0)
-    .map(([table, count]) => `${formatNumber(count)} ${def.tableLabels[table] || table}`);
+    .filter(([table, count]) => count > 0 && def.tableLabels[table])
+    .map(([table, count]) => `${formatNumber(count)} ${def.tableLabels[table]}`);
+  // Bookkeeping tables have no plain name, so count them together.
+  const other = Object.entries(tables).reduce((sum, [table, count]) => sum + (def.tableLabels[table] ? 0 : count), 0);
+  if (other) parts.push(`${formatNumber(other)} other records`);
   return parts.length ? `${parts.join(", ")}.` : "Nothing to delete - every table in this scope is already empty.";
 }
 
@@ -154,9 +163,11 @@ export async function loadWipeDataPreview() {
       const el = def?.countsEl();
       if (el) el.textContent = summarizeCounts(entry.scope, entry.tables, entry.total);
       if (el) setRewatchWarningNode(el, rewatchWarned[entry.scope]);
-      const button = def?.buttonEl();
-      if (button) button.disabled = false;
     }
+    previewReady = true;
+    const factoryButton = ACTIONS.factory.buttonEl();
+    if (factoryButton && !wiping) factoryButton.disabled = false;
+    updateTrackedButton();
   } catch (error) {
     for (const def of Object.values(SCOPES)) {
       const el = def.countsEl();
@@ -165,16 +176,26 @@ export async function loadWipeDataPreview() {
   }
 }
 
-export async function runWipeData(scope) {
-  const def = SCOPES[scope];
-  if (!def) return;
-  const button = def.buttonEl();
-  const status = def.statusEl();
-  const log = def.logEl();
+export async function runWipeData(action) {
+  const controls = ACTIONS[action];
+  if (!controls || wiping) return;
+  const button = controls.buttonEl();
+  const status = controls.statusEl();
+  const log = controls.logEl();
   if (!button || button.disabled) return;
 
-  const isFactory = scope === "factory";
-  const rewatchNote = rewatchWarned[scope] ? `\n\n${REWATCH_WIPE_WARNING}` : "";
+  const isFactory = action === "factory";
+  // Read the tick boxes once: the confirmations, request and result all
+  // describe this same selection even if a box changes meanwhile.
+  const scopes = isFactory ? ["factory"] : tickedScopes();
+  if (!scopes.length) return;
+  const revision = rewatchRevisions[scopes[0]] || "";
+  const def = isFactory ? SCOPES.factory : {
+    label: new Intl.ListFormat("en", { type: "conjunction" }).format(
+      scopes.map((scope, index) => (index ? SCOPES[scope].label.toLowerCase() : SCOPES[scope].label)),
+    ),
+  };
+  const rewatchNote = scopes.some((scope) => rewatchWarned[scope]) ? `\n\n${REWATCH_WIPE_WARNING}` : "";
   const firstBody = isFactory
     ? `⚠️ This resets Plekt to a brand-new install: every table, all settings, media server and Trakt connections, cached artwork, and the admin login.\n\nYou will be signed out and taken to first-run setup. Only a full Plekt backup can bring this back.${rewatchNote}\n\nContinue?`
     : `⚠️ This permanently deletes ${def.label.toLowerCase()} from the local database.\n\nBack it up first if you might want it back - this cannot be undone.${rewatchNote}\n\nContinue?`;
@@ -195,9 +216,10 @@ export async function runWipeData(scope) {
     confirmLabel: isFactory ? "Yes, reset everything" : "Yes, delete it",
     danger: true,
   });
-  if (!secondApproved) return;
+  if (!secondApproved || wiping) return;
 
   const originalText = button.textContent;
+  wiping = true;
   button.disabled = true;
   button.textContent = isFactory ? "Resetting..." : "Wiping...";
   setStatusPill(status, isFactory ? "Resetting..." : "Wiping...", "warning");
@@ -205,7 +227,7 @@ export async function runWipeData(scope) {
     const response = await fetch("/api/wipe-data", {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ scope, confirm: "DELETE", rewatchRevision: rewatchRevisions[scope] || "" }),
+      body: JSON.stringify({ ...(isFactory ? { scope: "factory" } : { scopes }), confirm: "DELETE", rewatchRevision: revision }),
     });
     const body = await response.json().catch(() => ({}));
     if (response.status === 409 && body.preview) {
@@ -234,6 +256,10 @@ export async function runWipeData(scope) {
       return;
     }
 
+    for (const scope of scopes) {
+      const choice = choiceEl(scope);
+      if (choice) choice.checked = false;
+    }
     _setMessage(`Wiped ${def.label}.`, "success");
     await _clearDerivedUiCaches();
     await Promise.all([
@@ -247,7 +273,9 @@ export async function runWipeData(scope) {
     if (log) { log.classList.remove("hidden"); log.textContent = error.message; }
     _setMessage(`Wiping ${def.label} failed: ${error.message}`, "error");
   } finally {
-    button.disabled = false;
+    wiping = false;
     button.textContent = originalText;
+    if (isFactory) button.disabled = false;
+    else updateTrackedButton();
   }
 }

@@ -375,7 +375,7 @@ test("Step 3 UX copy, scan pluralization, approved box, decided titles, and push
     list: { previewApproved: true, counts: { pending: 1 }, total: 1, items: [{ id: 10, kind: "import", title: "Gold Rush: Alaska", season: 15, episode: 9, connectionId: "e1", status: "pending", approved: true }], servers: [] },
     serverLabel: () => "Emby",
   });
-  assert.match(approvedImport, /Approved — ready to apply/);
+  assert.match(approvedImport, /Approved, ready to apply/);
   assert.match(approvedImport, /Approved \(pending apply\)/);
   assert.match(approvedImport, /Gold Rush: Alaska S15E09/);
 

@@ -45,14 +45,12 @@ function classListStub(initial = []) {
 function fakeNodes() {
   const chip = { classList: classListStub(["hidden"]), dataset: {}, setAttribute(name, value) { this[name] = value; } };
   const chipText = { textContent: "" };
-  const section = { classList: classListStub(["hidden"]) };
   const pageBody = { innerHTML: "", dataset: {} };
   return {
-    chip, chipText, section, pageBody,
+    chip, chipText, pageBody,
     map: {
       "#initialSyncChip": chip,
       "#initialSyncChipText": chipText,
-      "#sync-tools-initial-sync": section,
       "#initialSyncPageBody": pageBody,
     },
   };
@@ -218,7 +216,6 @@ test("the chip opens Initial sync and the settings card hides before any transfe
     assert.match(nodes.chipText.textContent, /Initial sync · 4 left/);
     assert.match(nodes.chip["aria-label"], /Open Initial sync/);
     assert.equal(nodes.chip.dataset.settingsPath, "/initial-sync");
-    assert.equal(nodes.section.classList.contains("hidden"), false);
     for (const [status, label] of [["interrupted", "Interrupted"], ["partial", "Partially completed"], ["failed", "Failed"]]) {
       renderInitialSync({ status, remaining: 2, total: 9 });
       assert.equal(nodes.chip.classList.contains("hidden"), false);
@@ -227,10 +224,7 @@ test("the chip opens Initial sync and the settings card hides before any transfe
     for (const status of ["skipped", "completed"]) {
       renderInitialSync({ status, remaining: 0, total: 9 });
       assert.equal(nodes.chip.classList.contains("hidden"), true);
-      assert.equal(nodes.section.classList.contains("hidden"), false);
-      }
-    renderInitialSync({ status: "not_started" });
-    assert.equal(nodes.section.classList.contains("hidden"), true);
+    }
   } finally {
     state.token = previousToken;
     state.activeView = previousView;

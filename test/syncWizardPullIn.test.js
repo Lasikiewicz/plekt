@@ -109,6 +109,25 @@ test("uncertain matches queue to review when a server has them watched and Plekt
   assert.deepEqual(scoped.reviews[0].payload.wizard.reasons, ["plekt_unwatch", "unclassified_id_scope"]);
 });
 
+test("the newest playstate row of one item decides: a stale unwatched row is not a conflict, a newer unwatch is", () => {
+  const row = (imdb, state, updated_at) => ({ media_type: "episode", title: "Futurama - S02E06", imdb_id: imdb, tvdb_id: "73871", season: 2, episode: 6, state, last_source: "manual", updated_at });
+  const silo = inv("s1", "silo", server("s1", "e6", "watched", { type: "episode", title: "Futurama", season: 2, episode: 6, idScope: "series", ids: { tvdb: "73871" } }));
+  const result = (watchedAt, unwatchedAt) => plan(snapshot({ playstate: [row("tt0149460", "watched", watchedAt), row("tt0149460", "unwatched", unwatchedAt)] }), [silo]);
+  assert.deepEqual([result(20, 10).reviews.length, result(20, 10).imports.length], [0, 0]);
+  assert.deepEqual(result(10, 20).reviews[0].payload.wizard.reasons, ["plekt_unwatch"], "a newer unwatch, also by hand, still asks");
+  assert.equal(result(10, 10).reviews.length, 1, "a tie asks");
+});
+
+test("a title in a mixed-ID set is judged on its own IMDb or TMDB: another film's unwatch is not its own", () => {
+  const ring = { ids: { imdb: "tt0298130", tmdb: "565", tvdb: "1599" }, title: "The Ring" };
+  const plex = inv("c1", "plex", server("c1", "1683", "watched", ring));
+  const fellowship = ps({ title: "The Fellowship of the Ring", imdb: "tt0120737", tmdb: "120" }, "unwatched", { tvdb_id: "1599", updated_at: 50 });
+  const own = (state) => ps({ title: "The Ring", imdb: "tt0298130", tmdb: "565" }, state);
+  assert.equal(plan(snapshot({ playstate: [own("watched"), fellowship] }), [plex]).reviews.length, 0);
+  assert.equal(plan(snapshot({ playstate: [own("unwatched"), fellowship] }), [plex]).reviews.length, 1, "its own unwatch still asks");
+  assert.equal(plan(snapshot({ playstate: [fellowship] }), [plex]).reviews.length, 1, "with no Plekt watch of its own it still asks");
+});
+
 test("items with no verified ID are never queued; they are reported unresolved", () => {
   const result = plan(snapshot(), [inv("c1", "plex", server("c1", "a", "watched", { ids: {}, title: "Local movie" }), server("c1", "b", "unwatched", { ids: {}, title: "Other" }))]);
   assert.equal(result.imports.length + result.reviews.length, 0);

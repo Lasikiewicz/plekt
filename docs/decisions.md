@@ -1930,6 +1930,12 @@ history read that is not provably complete excludes that tracker, never reads as
 `watched_at`, are sent in checkpointed batches per play (grouped into requests at run time) with per-play outcomes and readback, settle the matching tracker write intents and
 history telemetry, and skip any play normal sync has open or just settled. The play date honours the connection's prefer-earliest setting. Write intents are wizard-owned (`wizard:` key, never retried by the worker) and settled by readback, never blindly resent, and never left `settled` without a readback showing the play. Simkl presence uses `POST /sync/watched` because its list view can omit titles it still reports watched.
 
+Which Plekt row counts (23 December 2026): an item is unwatched when its newest `playstate` row is, so a stale second
+row of the same item is not a conflict; a tie, or a newer unwatch however it was made, still asks. In a set joined by
+conflicting IDs, a server title is judged on the Plekt rows that share its own IMDb or TMDB ID; a shared TVDB ID proves
+nothing there (Plex gave The Ring the TVDB ID of another, unwatched film). For writes, any unwatched row still stops
+the whole set from counting as watched. Approving an item Plekt already has watched keeps Plekt's own date.
+
 **Rejected:** Importing a newer server watch over a Plekt unwatch (Decision 64's phantom-watch
 risk); letting reject unwatch every server (the user chose per-server); queuing items with no
 verified ID (nothing to decide on).
@@ -2079,3 +2085,67 @@ come back from Plex on its own. Both were chosen over duplicate rows that surviv
 
 **Enforced by:** `server/src/utils/plexPersonalSuppression.js`, `server/src/utils/plexPersonalWatch.js`,
 `recordDeletedWatchSuppression` in `server/src/utils/dataRepo.js`; `test/plexPersonalWatchDedupe.test.js`.
+
+### 78. A repeat watch is a rewatch unless there is evidence against it
+**Date:** 2026-12-23  |  **Status:** Active (user-approved)
+
+**Context:** The Duplicate watches cleanup kept the oldest watch of each item and deleted the rest. Repeats within
+ten minutes are already folded into one viewing, so everything it offered was a separate date, and it deleted real
+rewatches, tracked rewatch runs included.
+
+**Decision:** The server judges each repeat (`repeatWatchPolicy.js`). Only a media app's played flag with no
+playback can be removed in bulk. A tracked rewatch, a watch added or approved by hand, and a real play are never
+offered. Anything else is listed for the user to keep or remove one at a time. A kept watch is protected from then
+on, and the choice can be undone. The oldest watch is always kept, even when
+it is only a flag, because it can stand for a play from before Plekt. The season window uses the same rule.
+
+**Rejected:**
+- *A time window.* False flags and real rewatches both land days or months after the first watch.
+- *A warning alone.* It asked the user to accept losing rewatches without showing which ones.
+
+**Enforced by:** `server/src/utils/repeatWatchPolicy.js`, `server/src/routes/repeatWatches.js`;
+`test/repeatWatchPolicy.test.js`.
+
+### 79. No library-wide push to every server
+**Date:** 2026-12-23  |  **Status:** Active (user-approved)
+
+**Context:** Legacy Force Sync could send Plekt's whole record to every server, or to Trakt, without checking either
+side first. One wrong Plekt record would have been written everywhere at once.
+
+**Decision:** The box, its `/api/force-sync/library` routes and the push half of `libraryForceSync.js` are gone.
+Missing watches go through Full Sync, where each write is approved. Resume positions and unwatches go to one chosen
+server through Advanced merge or overwrite, which plans and snapshots first. Missing Trakt plays go through the Trakt
+card's Compare with Plekt, then Only send to Trakt. Force Sync for one title stays, including its all-servers choice.
+
+**Tradeoff:** Making several servers match Plekt exactly now takes one run per server.
+
+**Rejected:**
+- *Keeping the push behind Show advanced settings.* Hiding it does not make it safer.
+- *Keeping only the Trakt push.* It had no preview or backup; the Trakt card has both and adds only what is missing.
+
+**Enforced by:** `server/src/index.js` (no library route), `normalizeLibraryForceSyncRequest` (pull only);
+`test/mediaForceSync.test.js`, `test/settingsShell.test.js`.
+
+### 80. Tracker changes found after a long gap change Plekt only
+**Date:** 2026-12-23  |  **Status:** Active (user-approved)
+
+**Context:** One episode Plekt could not safely match stopped every Trakt poll for six days, and every Simkl check too.
+The first working check would have treated six days of changes as new: watches missing from Trakt would have been
+unwatched on every server, and old Simkl watches sent to every server and to Trakt.
+
+**Decision:** One refused episode is left out and the rest of the check carries on; no match is guessed. A Trakt removal
+first seen more than a day after the last working check is kept as watched in Plekt and sent nowhere. The item leaves
+the stored snapshot, so it is not a candidate again. A Simkl watch that waited more than a day in Plekt's inbox is added
+to Plekt only, with settled telemetry. A Plekt unwatch newer than a Simkl watch's date wins at any age, and the old
+watch stops waiting; a show in a non-aired order is left waiting, because its numbers do not prove the episode.
+Removals and watches seen while checks work sync as before, including the 10 minute "Held back" wait.
+
+**Tradeoff:** A real Trakt removal made during a long gap must be repeated in Plekt. Full Sync sends the late Simkl
+watches to the servers.
+
+**Rejected:**
+- *Asking about each item.* The user chose to keep the watches.
+- *Measuring the gap from `last_polled_at`.* A failed poll updates it too; the snapshot rows' `last_seen_at` does not move.
+
+**Enforced by:** `partitionBacklogUnwatches` in `server/src/utils/trackerSync.js`, `server/src/utils/trackers/simklSync.js`,
+`TRACKER_BACKLOG_GAP_MS`; `test/trackerBacklog.test.js`.

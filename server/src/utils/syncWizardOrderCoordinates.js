@@ -136,6 +136,8 @@ export function wizardReviewAiredMedia(media = {}, meta = {}) {
   if (!isEpisode(media)) return media;
   const showId = showIdOf(media);
   if (!/^[1-9]\d*$/.test(showId)) return media;
+  // Silo names an episode by its aired numbers, whatever order Plekt shows.
+  if (meta?.provider === "silo" && Number(media.season) >= 0 && (meta.itemIds || []).includes(`episode-tvdb-${showId}-${media.season}-${media.episode}`)) return media;
   const saved = readEpisodeOrder(showId);
   if (!isAlternateOrder(saved.order)) return media;
   const catalogue = getCachedTvdbOrderCatalogue(showId);

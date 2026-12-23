@@ -10,6 +10,7 @@ import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.7.1.0.1"
 import { episodeStillUrl } from "./images.js?v=2.7.1.0.1";
 import { mergeProviderOutcomes, providerOutcomeNotice } from "./plex-history-policy.js?v=2.7.1.0.1";
 import { ifLoaded } from "./route-modules.js?v=2.7.1.0.1";
+import { loadMoviePartWatchedAt, partWatchedAt, partWatchedPickHtml } from "./part-watched-time.js?v=2.7.1.0.1";
 
 const resetPartWatchedView = ifLoaded("dashboard", "resetPartWatchedView");
 const renderPartWatched = ifLoaded("dashboard", "renderPartWatched");
@@ -133,7 +134,6 @@ const IMPORT_BATCH_SIZE = 100;
 function renderMovieWatchDatePrompt(action, customValue) {
   const movie = action.movie || {};
   const releaseLabel = movie.releaseDate ? formatTmdbDate(movie.releaseDate) : "Unknown release date";
-  const lastPlayedLabel = action.lastPlayedAt ? formatDate(action.lastPlayedAt) : "";
   return `
     <div class="watch-date-overlay" role="dialog" aria-modal="true" aria-label="Choose watched date">
       <div class="watch-date-dialog">
@@ -157,12 +157,7 @@ function renderMovieWatchDatePrompt(action, customValue) {
             <span class="watch-date-pick-title">Now</span>
             <span class="watch-date-pick-sub">Today, ${escapeHtml(formatTmdbDate(customValue))}</span>
           </button>
-          ${lastPlayedLabel ? `
-          <button class="watch-date-pick" type="button" data-watch-date-choice="last_played">
-            <span class="watch-date-pick-title">Last played</span>
-            <span class="watch-date-pick-sub">${escapeHtml(lastPlayedLabel)}</span>
-          </button>
-          ` : ""}
+          ${partWatchedPickHtml(action.lastPlayedAt)}
         </div>
 
         ${watchDateCustomCardHtml()}
@@ -221,7 +216,6 @@ export function renderWatchDatePrompt(action) {
   const hasAirDate = action.episodes.some((episode) => episode.airDate);
   const hasSelectableEpisodes = episodeCount > 0;
   const canUseReleaseChoice = hasSelectableEpisodes && hasAirDate && !action.includeUnreleased;
-  const lastPlayedLabel = action.lastPlayedAt ? formatDate(action.lastPlayedAt) : "";
   const episodesHtml = action.episodes
     .map((episode) => `
       <li class="watch-date-episode">
@@ -283,12 +277,7 @@ export function renderWatchDatePrompt(action) {
             <span class="watch-date-pick-title">Now</span>
             <span class="watch-date-pick-sub">Today, ${escapeHtml(formatTmdbDate(customValue))}</span>
           </button>
-          ${lastPlayedLabel ? `
-          <button class="watch-date-pick" type="button" data-watch-date-choice="last_played"${hasSelectableEpisodes ? "" : " disabled"}>
-            <span class="watch-date-pick-title">Last played</span>
-            <span class="watch-date-pick-sub">${escapeHtml(lastPlayedLabel)}</span>
-          </button>
-          ` : ""}
+          ${partWatchedPickHtml(action.lastPlayedAt, { disabled: !hasSelectableEpisodes })}
         </div>
 
         ${watchDateCustomCardHtml()}
@@ -597,6 +586,7 @@ export function watchActionFromButton(button) {
     referenceEpisodeLabel: reference?.label || "",
     referenceRuntime: reference?.runtime ?? null,
     referenceDirection: reference?.direction || "",
+    lastPlayedAt: scope === "episode" && episodes.length ? partWatchedAt(anchor.progress) : 0,
   };
 }
 
@@ -870,7 +860,8 @@ export function watchedAtForChoice(choice, episode, customDate, offsetMs = 0, re
   // pre-air watch. The explicit unreleased opt-in passes `allowBeforeRelease`
   // for only those episodes the user confirmed they watched early online.
   const releaseDate = String(episode?.airDate || "").slice(0, 10);
-  if (!allowBeforeRelease && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
+  // "last_played" is a play the media app reported, so its time is kept as is.
+  if (choice !== "last_played" && !allowBeforeRelease && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
     const releaseAt = Date.parse(`${releaseDate}T12:00:00`);
     const watchedAtMs = Date.parse(watchedAt);
     if (Number.isFinite(releaseAt) && Number.isFinite(watchedAtMs) && watchedAtMs < releaseAt) {
@@ -1107,12 +1098,12 @@ export function markMovieWatched(movie) {
     _setMessage("Cannot mark this movie watched - missing details.", "error");
     return;
   }
-  openWatchDatePrompt({
-    scope: "movie",
-    movie,
-    label: `Mark ${movie.title} watched`,
-    showTitle: movie.title,
-    countLabel: "1 movie",
+  const action = { scope: "movie", movie, label: `Mark ${movie.title} watched`, showTitle: movie.title, countLabel: "1 movie" };
+  openWatchDatePrompt(action);
+  void loadMoviePartWatchedAt(movie).then((at) => {
+    if (!at || state.pendingWatchAction !== action) return;
+    action.lastPlayedAt = at;
+    document.querySelector(".watch-date-overlay .watch-date-options")?.insertAdjacentHTML("beforeend", partWatchedPickHtml(at));
   });
 }
 
@@ -1357,7 +1348,7 @@ async function applyMovieWatchDateChoice(choice) {
 
   const root = mediaDetailRoot();
   const customDate = getCustomWatchDateValue();
-  const watchedAt = watchedAtForChoice(choice, { airDate: movie.releaseDate }, customDate);
+  const watchedAt = watchedAtForChoice(choice, { airDate: movie.releaseDate, lastPlayedAt: action.lastPlayedAt }, customDate);
   const record = watchRecordFromMovie(movie, watchedAt, syncIntentForWatchDateChoice(choice));
 
   document.querySelector(".watch-date-overlay")?.querySelectorAll("[data-watch-date-choice], [data-watch-date-cancel]").forEach((button) => {
@@ -1525,7 +1516,7 @@ export async function applyWatchDateChoice(choice) {
       episode,
       watchedAt: watchedAtForChoice(
         choice,
-        episode,
+        action.lastPlayedAt ? { ...episode, lastPlayedAt: action.lastPlayedAt } : episode,
         customDate,
         0,
         action.referenceWatchedAt,

@@ -247,6 +247,10 @@ function nextTrackerOutboundTimestamp(provider) {
   return Math.max(Date.now(), latest + 1);
 }
 
+// A tracker change that surfaces after this long without a working check is backlog, not something that just happened
+// (decision 80). Nothing about it is sent to a media server or another tracker.
+export const TRACKER_BACKLOG_GAP_MS = 24 * 60 * 60_000;
+
 export function listTrackerItemStates(provider) {
   return db.prepare("SELECT * FROM tracker_item_state WHERE provider=?").all(providerName(provider)).map(trackerItemStateFromRow);
 }

@@ -497,10 +497,12 @@ html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
   color: #e2e8f0 !important;
 }
 
-.settings-pane #forceSyncTerminal {
-  height: clamp(18rem, 48vh, 38rem);
-  min-height: 18rem;
-  max-height: 38rem;
+.recent-repair-activity {
+  margin-top: var(--space-3);
+}
+
+.settings-pane #recentRepairLog {
+  max-height: 18rem;
 }
 
 @media (max-width: 30rem) {
@@ -517,10 +519,6 @@ html.light-mode .settings-segmented-control .sidebar-segmented-btn:hover {
   .full-sync-progress-details {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .settings-pane #forceSyncTerminal {
-    height: 22rem;
   }
 }
 

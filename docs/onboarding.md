@@ -113,7 +113,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   **Import & sync** starts the selected Plex, Emby, Jellyfin and Silo imports (and restarts one
   a server restart interrupted). Each pull reads only that connection's monitored libraries. Pulls run concurrently
   across servers and continue in the background even after setup is closed - none of them
-  push anything outward, so they don't take the same lock a full Force Sync push does.
+  push anything outward, so they don't take the shared sync-operation lock.
   While setup is open, a temporary sync lock (scheduled sync, Up Next, and similar) keeps
   those pulls on Importing and retries until the lock clears, instead of marking Failed.
   Setup runs one tracker import at a time and replans when history changes mid-apply, so
@@ -160,10 +160,10 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   media services are on the same trusted local network. The **Sync Up Next to media
   apps** toggle is enabled by default. When enabled, Plekt keeps its Up Next queue in
   sync with Plex and Emby's Continue Watching and Jellyfin's Next Up. Turn it off to leave
-  those app lists unchanged; Plekt's own Up Next view remains available. You can change
-  this later in Settings →
-  Sync → Sync Tuning. These choices are saved together when continuing past the step
-  and remain editable in Settings → Sync → Sync Tuning.
+  those app lists unchanged; Plekt's own Up Next view remains available. These choices
+  are saved together when continuing past the step. Later, change Up Next under
+  Settings → Sync → What Syncs and watched flags under Settings → Sync → Sync Rules.
+  Fast Local-Network Sync is then set per server under Settings → Media servers.
 - **Optional first push to your apps** - On Import & sync this section stays collapsed by
   default as a compact checklist. Each ready destination is ticked by default. Continue
   can mark watches those apps are missing — a one-time push, not required for later
@@ -326,10 +326,10 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   nothing is missing, the pass is skipped.
   Reopening completed onboarding or adding a tracker in Settings does not arm another
   initial pass.
-- **Setting Plekt as the source of truth** (the broader Force Sync operation) is
+- **Setting Plekt as the source of truth** (overwriting a server) is
   intentionally *not* offered inline in the wizard. It's a destructive, confirm-gated
-  action, so the wizard links to Settings → Sync → Sync Tools, where the existing
-  preview/confirm/lock/cancel flow already lives. The wizard does surface whether it's
+  action, so the wizard links to Settings → Sync → Sync Tools, where Full Sync
+  and **Advanced merge or overwrite** have the preview, confirm and cancel steps. The wizard does surface whether it's
   even possible yet (disabled with an explanation when local watch history is empty).
 - **Review** - a summary of account security, connected/tested servers, metadata,
   Updates (Emby/Jellyfin plugin or webhook confirmation, matching the Plugins step),

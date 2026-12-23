@@ -406,13 +406,13 @@ at Start are not recovered.
   Real playback is needed (see [webhooks.md](webhooks.md#show-rewatch-inbound-shield-and-completion)).
 - **Hidden rewatch cards** come back when the hidden episode is genuinely played; otherwise they
   stay hidden for the run (see [dashboard.md](dashboard.md#up-next)).
-- **Wipe Data.** Watch History, Everything Tracked and Wipe All clear the rewatch tables locally and
-  send nothing to a server or tracker. With an active run or an unresolved restore, the wipe asks
+- **Wipe Data.** Wiping watch history (alone or with the other ticked boxes) and Wipe All clear the
+  rewatch tables locally and send nothing to a server or tracker. With an active run or an unresolved restore, the wipe asks
   for renewed confirmation. See [settings.md](settings.md) (Wipe data).
 
 ## Show identity maintenance
 
-The batch TV re-match tool is under **Settings → Tools → Library Rebuilds**
+The batch TV re-match tool is under **Settings → Tools → Library Rebuilds** (turn on **Show advanced settings**)
 (`/settings/tools#library-rebuilds`); the merge action is available from a show page:
 
 - **Merge shows** (`POST /api/merge-shows`, `mergeShows` in `dataRepo.js`,

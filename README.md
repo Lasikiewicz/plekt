@@ -96,15 +96,15 @@ None of these talk to each other - they all talk to Plekt.
 
 - **Multi-server sync** - Connect multiple owned and friend-shared Plex, Emby, and Jellyfin servers per user from **Settings → Media servers** (`+ Add Media Server`). Each row shows the platform icon, server name, address when available, and status. The main Plex server also shows how many shares are connected. Expand a server to see its connection details and settings. Each user connects one Plex account and can add its other owned and friend-shared servers by ticking their libraries under the main Plex server's **Shared Libraries**. Each server has its own sync role (**Two-way** by default, **Send only** from that server, **Receive only** to that server, or **Monitor only**), monitored libraries, local pacing, Plex historical-sync, Continue Watching / Next Up mirroring, and Seerr availability settings, with per-server targeting in Force Sync and Rating Sync
 - **Canonical sync** - Seamless two-way sync keeps watched state aligned across every connected app with intelligent auto-reconciliation
-- **Full Sync wizard** - A resumable, step-by-step wizard in **Settings → Sync → Sync Tools → Full Sync**: choose servers and libraries (with an optional Plekt backup), scan each selected server in parallel (one library at a time per server), pull watched items Plekt lacks into Plekt and lock in match fixes on **Pull in**, then advance to the separate **Review** step to decide conflicts and approve every write (the Review summary shows writes per server and warns that Push out writes to all media servers), then **Push out** applies only what you approved to every copy on the servers (it will not start if nothing is approved). The Summary lists what was written, what was skipped and each issue with a fix: Retry failed writes (safe repeats only), Fix in Plex/Emby/Jellyfin/Silo, or Decide on Review. Full Sync tracker delivery is off. A queued Simkl watch pauses if its local record disappears. Older pending wizard updates are checked for matching receipts without resending. Changing legacy Plex credentials requires a fresh transfer review. A Plex correction stops if the target IDs changed or the match lacks an approved ID. Full Sync and initial transfer recheck local watches after reading the destination. A new run starts from the previous scope, a stage with nothing to write needs one Continue, a run survives restarts and a left-menu indicator above Sync - Idle resumes it; items that couldn't match are listed once per title with the reason and a link to the Database repairs tool that fixes them.
-- **Legacy Force Sync** - Flexible on-demand sync per-title (with season scoping) or library-wide with per-server targeting checkboxes and comprehensive live progress logging; Plex watched scans page every section and report failures in the preview. Confirmed plans report partially applied results with missing titles instead of counting unmatched items as done. Library replay uses four workers while keeping each item's order; cancellation also stops preview scans between pages. Title pushes finish local media servers before draining a paced, retrying Trakt queue
+- **Full Sync wizard** - A resumable, step-by-step wizard in **Settings → Sync → Sync Tools → Full Sync**: choose servers and libraries (with an optional Plekt backup), scan each selected server in parallel (one library at a time per server), pull watched items Plekt lacks into Plekt and lock in match fixes on **Pull in**, then advance to the separate **Review** step to decide conflicts and approve every write (the Review summary shows writes per server and warns that Push out writes to all media servers), then **Push out** applies only what you approved to every copy on the servers (it will not start if nothing is approved). The Summary lists what was written, what was skipped and each issue with a fix: Retry failed writes (safe repeats only), Fix in Plex/Emby/Jellyfin/Silo, or Decide on Review. Full Sync tracker delivery is off. A queued Simkl watch pauses if its local record disappears. Older pending wizard updates are checked for matching receipts without resending. Changing legacy Plex credentials requires a fresh transfer review. A Plex correction stops if the target IDs changed or the match lacks an approved ID. Full Sync and initial transfer recheck local watches after reading the destination. A new run starts from the previous scope, a stage with nothing to write needs one Continue, a run survives restarts and a left-menu indicator above Sync - Idle resumes it; items that couldn't match are listed once per title with the reason and a link to the Check my library result that fixes them.
+- **Force Sync for one title** - From a movie or show page, send Plekt's watched state to one app or all of them, or import watched state from them, with season choice and live progress. Title pushes finish local media servers before draining a paced, retrying Trakt queue. The library-wide Legacy Force Sync box was removed: use **Full Sync** for missing watches, **Advanced merge or overwrite** for one server's resume positions or unwatches, and **Compare with Plekt**, then **Only send to Trakt**, on the Trakt card for missing Trakt plays
 - **Silo watch sync** - Connect Silo with a Full access key made by the Silo admin, or with your own limited key plus a webhook, then select movie and TV libraries. Finalized playback recovery uses `admin:monitor:read` on the main API key or a separate monitoring key. Full Sync retries slow Silo item reads and records timestamped resumes without treating missing progress as a clear. Silo writeback requires its timestamped webhook. A confirmed watched flag does not guarantee that Silo preserved the original watch date. Failed Silo writes are retried in the background, restore issues offer **Retry on Silo**, and a watch-history restore replays to Silo (its full wipe does not clear Silo). An unwatch made in Silo while Plekt sends an older watch is kept when Plekt can detect it ([support matrix](docs/support-matrix.md#silo)). Queued tracker writes are checked against the source profile's monitored libraries. Seerr availability checks cover Plex, Emby and Jellyfin. See the [Silo setup and capability limits](docs/settings.md#silo-watch-sync) for watched state, resume and history import.
 - **Instant state restoration** - Automatically synchronizes watch history to newly added media and rebuilt server libraries
 - **Cross-platform resume** - Pause playback on one server and pick up right where you left off on another
 - **Watch Now** - Open a title from the server icons on its detail page, including Silo. If an app has the title on several connected servers, choose which server to open.
 - **Rewatch** - Plekt rechecks missing episodes when a partial server library fills in during a rewatch, preserving newer plays and resume positions.
 - **Dashboard** - Open a Recently Watched poster menu to edit the watch date or fix a match directly from the dashboard. Each show appears once across Now Playing and Up Next, including during a rewatch. Recently Watched keeps the Rewatching banner on the left and the episode count on the right when both appear. Playing or paused shows take priority, followed by part-watched episodes and then queued rewatches.
-- **Up Next quick settings** - The dashboard cog includes **Sync Up Next to media apps**, five queue orders, and a separate **Part watched first** toggle. **Closest to finishing** counts released, unwatched episodes in the current season. **Custom** order is saved per account.
+- **Up Next quick settings** - The dashboard cog includes **Sync Up Next to media apps**, five queue orders, and a separate **Part watched first** toggle. **Closest to finishing** counts released, unwatched episodes in the current season. **Custom** order is saved per account. Mark watched and Clear progress on a part watched card can use the time it was part watched as the watched date.
 - **Up Next sync** - Episodes with a future air date appear only when a connected media library confirms availability. Manual pushes use the current server queue, verify post-write native rail readbacks, and report episode membership separately from display order. Rail checks classify each item into one outcome (**Matched**, **Corrected**, **Protected**, **Unavailable**, **Unsupported**, **Conflict**, **Failed**, or **Unverified**), preserving genuine playback progress, explaining intentional exclusions (user dismissals, dropped titles, and later watched seasons), earlier unwatched mid-season episodes, and new-season rules, and never treating a failed fetch as an unavailable episode. Rail refreshes check duplicate episode copies for conflicting IDs, watched state and resume progress. Plex, Emby and Jellyfin receive resume or rail updates only after a successful feed read, while Silo calculates its own Continue Watching rail. The dashboard sync tooltip and the **Synced …** status button's details dialog surface these outcomes and separate display-order notes from the latest push (`GET /api/up-next/report` also provides a read-only cross-app report). Jellyfin rail refresh updates the predecessor's play date while preserving watched state, play count and resume position. Continue Watching removals sync bidirectionally across Plex, Emby, Jellyfin, Silo, and Plekt with live corroboration, durable per-connection retries, and verified newer-play revival while keeping watch history intact.
 - **Up Next overrides and Mirror** - Choose **Latest released** or pin a show's queue placement. Preview and opt in to Mirror per app to align display order (without affecting episode membership) and hide dismissed, dropped, or finished items on Plex and Emby; Jellyfin Mirror is order only, and Silo calculates its own Continue Watching rail.
 - **Theme-aware interface** - Dark mode uses Plekt's logo green for navigation and settings accents.
@@ -570,7 +570,8 @@ sending, it holds the affected plays for review.
 **9. Options.** Choose how app-marked watched flags are dated or sent to Manual Watch
 Review, and whether to enable **Sync Up Next to media apps**. In Manual Watch Review,
 each pending movie or episode shows its metadata and proposed watch date alongside
-clickable date options, with **Dismiss (mark unwatched)** at the top right and **Confirm
+clickable date options, starting on **When detected** (the date and time Plekt first saw
+the flag), with **Dismiss (mark unwatched)** at the top right and **Confirm
 watched** at the bottom right. If a review's server or monitored library is unavailable,
 use **Remove review** to clear it without changing watch history or writing to a media
 server. Select multiple blocked reviews to remove them together. Confirm and ordinary
@@ -581,8 +582,8 @@ default; when enabled, Plekt keeps its Up Next queue in sync with Plex and Emby'
 Watching and Jellyfin's Next Up. Queue additions, removals, reorderings, and progress changes
 coalesce into a background provider push, including when the dashboard is closed. Turn it off to
 leave those app lists unchanged; Plekt's own
-Up Next view remains available. These choices can be changed later under Settings →
-Sync → **Sync Tuning**. Automatic pushes reuse the shared Up Next snapshot. Saved library
+Up Next view remains available. You can change these choices later: watched flags under
+Settings → Sync → **Sync Rules**, and Up Next under Settings → Sync → **What Syncs**. Automatic pushes reuse the shared Up Next snapshot. Saved library
 answers survive restarts and stay in use while expired answers are rechecked in the background.
 
 **10. Review.** Confirm the connection, metadata, webhook, backup, import, and option
@@ -590,7 +591,8 @@ statuses, then select **Open dashboard**. A media server is optional; without on
 can be marked manually from search. Any skipped item can be completed later from Settings
 or the dashboard setup checklist.
 
-After onboarding, tune thresholds and timeouts under Settings → Sync → **Sync Tuning**.
+After onboarding, set the watched threshold under Settings → Sync → **Sync Rules**. Timeouts and other
+rarely needed options appear there when you turn on **Show advanced settings**.
 Items Plekt could not identify appear in Sync Activity's **Issues only** view. New media that arrives
 already watched in Plekt can be marked watched on the server automatically; see
 [webhooks.md](docs/webhooks.md#catching-up-newly-added-media) for the library-add flow.
@@ -681,8 +683,8 @@ playstate together or leaves both unchanged if it fails.
 **Settings → Connections → Trakt**. Only the history file (`watched-history.json` or
 `history.json`) is needed; per-show summaries and collection files from a full export are
 skipped because they are not individual watches. Imported watches propagate automatically; use
-**Settings → Sync → Sync Tools → Full Sync Watchstates** afterward to replay everything
-to a newly connected server.
+**Settings → Sync → Sync Tools → Add missing watches** afterward to add the missing
+watched marks to a newly connected server.
 
 **Tautulli live connection:** save the Tautulli URL and API key once under
 **Settings → Connections → Tautulli - Live connection**. Plekt keeps using it and only
@@ -760,7 +762,10 @@ entries when you are already near the bottom.
 
 **Sync Activity → Issues only** reports current sync failures and unresolved
 cross-platform matches with a plain-language explanation and the relevant fix action.
-Duplicate watches and episode metadata repairs remain under **Settings → Tools**.
+For problems in Plekt's own history, use **Settings → Tools → Check my library**. One button
+looks for suspicious or duplicate watches, missing episode names, episodes and films stored
+under the wrong identity, and shows split into separate episodes. Checking changes no watches,
+and each problem found has its own fix that asks first.
 
 ---
 
@@ -815,7 +820,7 @@ is in [`.env.example`](.env.example).
 | `ACTIVE_SESSION_TTL_MIN` | `5` | Time before an active session goes stale (1-120 min). Settings takes precedence. |
 | `OUTBOUND_TIMEOUT_SEC` | `10` | Default outbound request timeout, including the response body (2-120s). |
 | `AUDIT_RETENTION_DAYS` | `90` | Days of diagnostic `watch_audit_events` history to keep (0-3650; `0` keeps them forever). Never deletes `watch_history`. Settings takes precedence. |
-| `OUTBOUND_PACING_PROFILE` | `standard` | Outbound request pacing: `gentle`, `standard`, or `fast`. Settings → Sync → Sync Tuning's **Fast Local-Network Sync** checkbox toggles between `standard` and `fast` and takes precedence; only enable `fast` when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local network as Plekt. |
+| `OUTBOUND_PACING_PROFILE` | `standard` | Outbound request pacing: `gentle`, `standard`, or `fast`. Each server's **Fast Local-Network Sync** checkbox under Settings → Media servers toggles between `standard` and `fast` and takes precedence; only enable `fast` when Plex, Emby, and Jellyfin are all self-hosted on the same trusted local network as Plekt. |
 | `PLEKT_DEBUG_OUTBOUND` | _off_ | Set `1` to log per-host outbound request counts once a minute. |
 | `PLEKT_DEBUG_CACHE_REBUILDS` | _off_ | Set `1` to log one line per derived-cache rebuild: which cache, how long it took, and which change caused it. |
 | `PLEKT_DEBUG_SCHEDULER` | _off_ | Set `1` to log per-step scheduler timing, plus a per-tick summary carrying the real interval between ticks. |

@@ -57,6 +57,7 @@
 #metadataProviderContent,
 #syncTuningContent,
 #syncToolsContent,
+#whatSyncsContent,
 #syncHistoryContent,
 #migrationContent,
 #oneTimeImportsContent,
@@ -227,12 +228,6 @@ details.sync-tool-details {
   overflow: hidden !important;
 }
 
-.settings-force-sync-panel {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 .settings-pane .sync-tools-content .settings-actions.hidden {
   display: none !important;
 }
@@ -261,15 +256,10 @@ details.sync-tool-details {
   gap: var(--space-2) !important;
 }
 
-/* Keep the outer Repair Recent Items row aligned with the standard spacing
-   already used between the individual Force Sync rows. */
-.settings-pane #syncToolsContent {
+/* Keep the outer rows aligned with the standard spacing already used between
+   the individual Force Sync rows. */
+.settings-pane :is(#syncToolsContent, #whatSyncsContent) {
   row-gap: var(--space-2) !important;
-}
-
-/* A hidden action row must not leave an empty grid track between boxes. */
-.settings-pane #settingsForceSyncPanel > .settings-actions.hidden {
-  display: none !important;
 }
 
 .settings-pane .sync-tools-content .sync-tool-button,
@@ -291,8 +281,7 @@ details.sync-tool-details {
   color: #fff1f2 !important;
 }
 
-.settings-pane .media-force-sync-choice-copy small,
-.settings-pane .media-force-sync-target-copy small {
+.settings-pane .media-force-sync-choice-copy small {
   max-width: none;
 }
 
@@ -301,7 +290,7 @@ details.sync-tool-details {
 }
 
 /* Sync Tuning uses the same static action-row treatment as Sync Tools. */
-#syncTuningFields {
+:is(#syncTuningFields, #upNextFields) {
   gap: var(--space-2) !important;
 }
 
@@ -314,7 +303,7 @@ details.sync-tool-details {
    single compact row per field: label + description on the left, a small
    fixed-width control on the right, instead of the taller stacked layout
    used for the diagnostics action rows above. */
-#syncTuningFields .settings-modal-field {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) max-content auto !important;
   grid-template-areas: "desc default control" !important;
@@ -327,25 +316,25 @@ details.sync-tool-details {
   transition: border-color 160ms ease, background 160ms ease !important;
 }
 
-#syncTuningFields .settings-modal-field:hover,
-#syncTuningFields .settings-modal-field:focus-within {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field:hover,
+:is(#syncTuningFields, #upNextFields) .settings-modal-field:focus-within {
   border-color: var(--blue) !important;
   background: color-mix(in srgb, #1a1a1a, white 16%) !important;
 }
 
-html.light-mode #syncTuningFields .settings-modal-field {
+html.light-mode :is(#syncTuningFields, #upNextFields) .settings-modal-field {
   background: var(--panel) !important;
 }
 
-html.light-mode #syncTuningFields .settings-modal-field:hover,
-html.light-mode #syncTuningFields .settings-modal-field:focus-within {
+html.light-mode :is(#syncTuningFields, #upNextFields) .settings-modal-field:hover,
+html.light-mode :is(#syncTuningFields, #upNextFields) .settings-modal-field:focus-within {
   background: var(--panel-2) !important;
 }
 
 /* `display: contents` drops the wrapper out of layout so its title/help
    children become direct grid items of .settings-modal-field, placeable by
    grid-area independently (title spanning the row, help beside the input). */
-#syncTuningFields .settings-modal-field .settings-modal-field-label {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field .settings-modal-field-label {
   display: contents !important;
 }
 
@@ -356,7 +345,20 @@ html.light-mode #syncTuningFields .settings-modal-field:focus-within {
   font-size: inherit !important;
 }
 
-#syncTuningFields .settings-modal-field .settings-field-help {
+/* Up Next keeps several fields in one box, so each one shows its own title
+   above its help. Sync Rules fields are titled by their disclosure instead. */
+#upNextFields .settings-modal-field .settings-modal-field-label {
+  display: grid !important;
+  grid-area: desc;
+  gap: 2px;
+  min-width: 0;
+}
+
+#upNextFields .settings-modal-field .settings-modal-field-label > :is(.settings-modal-field-title, .settings-field-help) {
+  grid-area: auto / 1;
+}
+
+:is(#syncTuningFields, #upNextFields) .settings-modal-field .settings-field-help {
   grid-area: desc;
   align-self: center;
   color: var(--muted) !important;
@@ -366,25 +368,25 @@ html.light-mode #syncTuningFields .settings-modal-field:focus-within {
   margin-left: 0 !important;
 }
 
-#syncTuningFields .settings-modal-field .settings-modal-field-control {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field .settings-modal-field-control {
   grid-area: control;
   width: auto !important;
   flex: 0 0 auto;
 }
 
-#syncTuningFields .settings-modal-field .settings-modal-field-control .field {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field .settings-modal-field-control .field {
   width: 7rem !important;
   text-align: center;
 }
 
-#syncTuningFields .settings-modal-field .settings-modal-field-control select.field {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field .settings-modal-field-control select.field {
   width: auto !important;
   min-width: 14rem;
   max-width: 100%;
   text-align: left;
 }
 
-#syncTuningFields .settings-field-default {
+:is(#syncTuningFields, #upNextFields) .settings-field-default {
   grid-area: default;
   align-self: center;
   color: var(--muted) !important;
@@ -398,7 +400,7 @@ html.light-mode #syncTuningFields .settings-modal-field:focus-within {
    instead of hiding them inside the browser's native select popup. The radio
    inputs preserve keyboard and screen-reader semantics while the option tiles
    make the active choice obvious before the form is saved. */
-#syncTuningFields .settings-modal-field--choice {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field--choice {
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
@@ -406,32 +408,32 @@ html.light-mode #syncTuningFields .settings-modal-field:focus-within {
   padding: var(--space-3) !important;
 }
 
-#syncTuningFields .settings-modal-field--choice .settings-modal-field-label {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field--choice .settings-modal-field-label {
   display: flex !important;
   align-items: flex-start !important;
   justify-content: space-between !important;
   gap: var(--space-3) !important;
 }
 
-#syncTuningFields .settings-modal-field--choice .settings-field-help {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field--choice .settings-field-help {
   max-width: 48rem;
 }
 
 /* The disclosure is the setting's box. Keep the generated field wrapper
    transparent so its controls use the full body width without a second card
    border or an empty label row above the choice tiles. */
-#syncTuningFields .settings-modal-field {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field {
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   padding: 0 !important;
 }
 
-#syncTuningFields .settings-modal-field--choice {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field--choice {
   gap: var(--space-2) !important;
 }
 
-#syncTuningFields .settings-modal-field--choice .settings-modal-field-label {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field--choice .settings-modal-field-label {
   display: none !important;
 }
 
@@ -528,9 +530,14 @@ html.light-mode .settings-choice-option:has(input:checked) {
     grid-template-columns: 1fr;
   }
 
-  #syncTuningFields .settings-modal-field:not(.settings-modal-field--choice) {
+  :is(#syncTuningFields, #upNextFields) .settings-modal-field:not(.settings-modal-field--choice) {
     grid-template-columns: minmax(0, 1fr) auto !important;
     grid-template-areas: "desc desc" "default control" !important;
+  }
+
+  #syncTuningFields .settings-field-default {
+    text-align: left;
+    white-space: normal;
   }
 
   #syncTuningFields > .settings-modal-field--choice .settings-modal-field-label {
@@ -1280,8 +1287,8 @@ details.sync-tool-details[open] > summary {
 .settings-modal-field[hidden],
 .sync-tuning-fields .settings-modal-field.hidden,
 .sync-tuning-fields .settings-modal-field[hidden],
-#syncTuningFields .settings-modal-field.hidden,
-#syncTuningFields .settings-modal-field[hidden] {
+:is(#syncTuningFields, #upNextFields) .settings-modal-field.hidden,
+:is(#syncTuningFields, #upNextFields) .settings-modal-field[hidden] {
   display: none !important;
 }
 

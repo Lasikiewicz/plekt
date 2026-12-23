@@ -326,6 +326,43 @@ for (const scope of ["history", "all", "factory"]) {
   });
 }
 
+test("each wipe tick-box combination clears only what was chosen, with the history revision check", async () => {
+  const wipeScopes = (body) => call(handleWipeData, { method: "POST", body: { confirm: "DELETE", ...body } });
+  const counts = () => Object.fromEntries(Object.entries({ history: "rewatch_runs", watchlist: "personal_watchlist_activity", logs: "diagnostic_log" })
+    .map(([scope, table]) => [scope, db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c]));
+  const seed = () => {
+    resetRewatch();
+    start();
+    for (const table of ["personal_watchlist_activity", "diagnostic_log"]) {
+      const columns = db.prepare(`PRAGMA table_info(${table})`).all().filter((column) => column.notnull && column.dflt_value === null && !(column.pk && /INT/i.test(column.type)));
+      db.prepare(`DELETE FROM ${table}`).run();
+      db.prepare(`INSERT INTO ${table} (${columns.map((column) => column.name).join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+        .run(...columns.map((column) => (/INT|REAL/i.test(column.type) ? 1 : "x")));
+    }
+  };
+  const scopes = ["history", "watchlist", "logs"];
+  for (let mask = 1; mask < 8; mask++) {
+    const chosen = scopes.filter((_, index) => mask & (1 << index));
+    seed();
+    assert.deepEqual(counts(), { history: 1, watchlist: 1, logs: 1 });
+    if (chosen.includes("history")) {
+      const stale = await wipeScopes({ scopes: chosen });
+      assert.equal(stale.status, 409);
+      assert.deepEqual(counts(), { history: 1, watchlist: 1, logs: 1 }, "a refused wipe deletes nothing, not even the other choices");
+    }
+    const revision = (await previewFor("history")).rewatch.revision;
+    const result = await wipeScopes({ scopes: [...chosen].reverse(), rewatchRevision: revision });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.deepEqual(counts(), Object.fromEntries(scopes.map((scope) => [scope, chosen.includes(scope) ? 0 : 1])), chosen.join("+"));
+  }
+
+  seed();
+  for (const body of [{ scopes: [] }, { scopes: ["factory"] }, { scopes: ["logs", "all"] }, { scopes: "logs" }, { scopes: ["logs"], scope: "logs" }, { scope: "toString" }, { scopes: ["logs"], confirm: "yes" }]) {
+    assert.equal((await wipeScopes(body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(counts(), { history: 1, watchlist: 1, logs: 1 });
+});
+
 test("watchlist and logs wipes leave rewatch state alone and need no revision", async () => {
   resetRewatch();
   start();

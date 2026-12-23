@@ -66,3 +66,24 @@ test("cancelling or a failed clear keeps the position", async () => {
   assert.equal(episode.progress.progress, 61);
   assert.equal(button.disabled, false);
 });
+
+test("Mark watched at that time instead sends a watch, not a clear", async () => {
+  const at = Date.parse("2026-12-20T21:04:00.000Z");
+  const episode = setup();
+  episode.progress.updated_at = at;
+  state.showModalEpisodeIndex = new Map([[episode.key, episode]]);
+  const previousFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, options = {}) => { sent.push({ url: String(url), body: options.body ? JSON.parse(options.body) : null }); return { ok: false, status: 500, json: async () => ({ error: "stop here" }) }; };
+  let options;
+  try {
+    await clearEpisodeProgress(makeButton(), {
+      confirm: async (value) => { options = value; return "alternate"; },
+      request: async () => assert.fail("must not clear"),
+    });
+  } finally { globalThis.fetch = previousFetch; }
+  assert.equal(options.alternateLabel, "Mark watched at that time instead");
+  const records = sent.flatMap((call) => call.body?.records || []);
+  assert.ok(records.length, "a watch record is submitted");
+  assert.ok(records.every((record) => record.watched_at === new Date(at).toISOString()));
+});

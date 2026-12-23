@@ -45,7 +45,7 @@ function importStatus(text = "", tone = "muted", loading = false) {
 // watches regardless - and they receive the original playback dates, so the
 // watches land correctly in their history either way. Asking would imply a
 // choice that does not exist. Plex is the one server where a setting genuinely
-// prevents the data arriving, and that lives in Sync Tuning.
+// prevents the data arriving, and that lives in each Plex server's editor.
 function renderPlexNotice() {
   const node = el("tautulliPlexNotice");
   if (!node) return;
@@ -57,7 +57,7 @@ function renderPlexNotice() {
     return;
   }
   node.innerHTML = `<b>These watches will not be sent to Plex.</b> `
-    + `You have turned <b>${escapeHtml(PLEX_HISTORICAL_SYNC_LABEL)}</b> off in Settings &rarr; Sync &rarr; Sync Tuning, `
+    + `You have turned <b>${escapeHtml(PLEX_HISTORICAL_SYNC_LABEL)}</b> off in your Plex server's own settings (Settings &rarr; Media Servers), `
     + `so imported history is not projected to Plex and those items may stay unwatched there. `
     + `Emby and Jellyfin still receive them with their original playback dates. `
     + `Turn that setting on before importing if you want Plex updated too.`;
@@ -353,7 +353,7 @@ function renderPolicyNote(targetPlan = []) {
     ? plexEntry.decision !== "skipped_by_policy"
     : plexHistoricalSyncEnabled(state.savedConfig || {});
   lines.push(
-    `<b>${escapeHtml(PLEX_HISTORICAL_SYNC_LABEL)}</b> is currently <b>${policyOn ? "on" : "off"}</b> (Settings &rarr; Sync &rarr; Sync Tuning). Emby, Jellyfin, and Trakt receive the original Tautulli playback date either way; Plex receives the watched state only, and its activity date may show as today.`,
+    `<b>${escapeHtml(PLEX_HISTORICAL_SYNC_LABEL)}</b> is currently <b>${policyOn ? "on" : "off"}</b> (Settings &rarr; Media Servers, in your Plex server's own settings). Emby, Jellyfin, and Trakt receive the original Tautulli playback date either way; Plex receives the watched state only, and its activity date may show as today.`,
   );
   node.innerHTML = lines.join("<br>");
   node.hidden = false;

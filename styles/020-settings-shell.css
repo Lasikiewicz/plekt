@@ -431,17 +431,6 @@ h2 {
   }
 }
 
-.sync-preview-panel { display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: color-mix(in srgb, var(--panel-bg) 88%, var(--accent) 12%); }
-.sync-preview-heading, .sync-preview-footer, .sync-preview-metrics { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.sync-preview-heading span { display: block; color: var(--text-muted); font-size: .82rem; margin-top: 2px; }
-.sync-preview-metrics { justify-content: flex-start; }
-.sync-preview-metrics span { padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: .82rem; }
-.sync-preview-actions { display: grid; gap: 6px; margin-top: var(--space-2); }
-.sync-preview-action { display: grid; grid-template-columns: 82px minmax(120px, 1fr) minmax(120px, 1.4fr) minmax(100px, .8fr); gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent); font-size: .82rem; }
-.sync-preview-action small { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sync-preview-risk { border-radius: 999px; padding: 3px 7px; text-align: center; text-transform: uppercase; letter-spacing: .04em; font-size: .68rem; }
-.sync-preview-risk.additive { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
-.sync-preview-risk.destructive { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .sync-preview-warning { color: var(--warning); margin: 0; }
 .sync-preview-state.error { color: var(--danger); }
 .sync-health-panel { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
@@ -452,7 +441,6 @@ h2 {
 .sync-health-metric span, .sync-health-metric small, .sync-health-destinations span { color: var(--text-muted); font-size: .78rem; }
 .sync-health-destinations { display: grid; gap: 6px; }
 .sync-health-destinations div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent); }
-@media (max-width: 760px) { .sync-preview-action { grid-template-columns: 76px 1fr; } .sync-preview-action small { grid-column: 2; } .sync-preview-panel { padding: var(--space-2); } }
 /* Card status text: plain coloured text where a card used to show a status pill. No box, border or fill;
    the words carry the meaning and the colour only reinforces it. */
 .card-status-text { display: inline; font-size: 0.8rem; font-weight: 600; line-height: 1.35; color: var(--soft); white-space: normal; overflow-wrap: anywhere; }
@@ -467,6 +455,7 @@ h2 {
    the wizard fills the whole content column under the top bar. Menu and top bar are untouched; only the
    other Sync Tools rows, the help column and the card chrome step aside. The disclosure summary stays so it can be closed. */
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) { flex: 1 1 auto; }
+.settings-content:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) > .settings-advanced-bar,
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) > .settings-row:not(:has(.full-sync-wizard)),
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .settings-row-help,
 .settings-pane:has(.full-sync-details[open] > .tool-item-row > .full-sync-wizard[data-fs-takeover]) .tool-section-card > .sync-heading,
@@ -608,7 +597,6 @@ legend.full-sync-tile-head + * { clear: both; }
 .settings-pane .full-sync-wizard .button-primary:not(:disabled) { border-color: color-mix(in srgb, var(--accent), transparent 35%) !important; color: var(--soft) !important; }
 .settings-pane .full-sync-wizard .button-primary:not(:disabled):hover { border-color: var(--accent) !important; color: var(--accent) !important; }
 .settings-pane .full-sync-wizard button:disabled { opacity: .65; color: var(--muted) !important; }
-.legacy-force-sync-note { margin: 0 0 var(--space-2); }
 @media (max-width: 760px) {
   .full-sync-wizard { gap: var(--space-3); }
   .full-sync-head { flex-direction: column; gap: var(--space-2); }

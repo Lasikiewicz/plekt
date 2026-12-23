@@ -12,7 +12,6 @@ import {
   requestBackgroundJobCancellation, workerAvailable, BACKGROUND_JOB_STALE_MS,
 } from "../utils/backgroundJobs.js";
 import { forceSyncMediaState, normalizeMediaForceSyncRequest } from "../utils/mediaForceSync.js";
-import { forceSyncLibraryState, normalizeLibraryForceSyncRequest } from "../utils/libraryForceSync.js";
 import {
   appendMediaForceSyncActivity, createMediaForceSyncActivity, finishMediaForceSyncActivity,
   getActiveMediaForceSyncActivity, getMediaForceSyncActivity,
@@ -67,61 +66,6 @@ export async function handleMediaForceSync(req, res) {
 }
 
 export async function handleMediaForceSyncStatus(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  const operationId = String(req.query.id || "").trim();
-  if (!operationId) return sendJson(res, { ok: false, error: "id is required" }, 400);
-  const activity = getMediaForceSyncActivity(operationId);
-  if (!activity) return sendJson(res, { ok: false, error: "Force Sync operation not found" }, 404);
-  return sendJson(res, { ok: true, ...activity }, 200, { "Cache-Control": "no-store" });
-}
-
-// Settings uses the same push/pull activity surface as the detail page, but
-// its operation is library-wide rather than title-scoped.
-export async function handleLibraryForceSync(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "POST") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  try {
-    const body = await readJson(req);
-    const requested = normalizeLibraryForceSyncRequest(body);
-    if (isAuthoritativeRestoreActive()) {
-      return sendJson(res, { ok: false, code: "RESTORE_ACTIVE", error: "An authoritative watch-history restore is active; Force Sync is paused until it completes." }, 409);
-    }
-    const operationId = createMediaForceSyncActivity({
-      title: requested.title,
-      type: requested.type,
-      mode: requested.mode,
-      target: requested.target || "all",
-      pullFrom: requested.source || "all",
-    });
-    void (async () => {
-      try {
-        const result = await forceSyncLibraryState(requested, {
-          config: await loadMediaConfig(),
-          isCancelled: () => isMediaForceSyncCancellationRequested(operationId),
-          logger: (message) => {
-            appendMediaForceSyncActivity(operationId, message, "info");
-            console.log(`[Library Force Sync ${operationId}] ${message}`);
-          },
-        });
-        finishMediaForceSyncActivity(operationId, result);
-      } catch (error) {
-        console.error("Library Force Sync failed", error);
-        finishMediaForceSyncActivity(operationId, null, error.message || "Library Force Sync failed");
-      }
-    })();
-    return sendJson(res, { ok: true, operationId, status: "running", ...requested }, 202, { "Cache-Control": "no-store" });
-  } catch (error) {
-    console.error("Library Force Sync failed", error);
-    return sendApiError(res, error, { ok: false, error: error.message || "Library Force Sync failed" }, 400);
-  }
-}
-
-export async function handleLibraryForceSyncStatus(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "GET") return methodNotAllowed(res);
   if (!(await requireAdmin(req, res))) return;

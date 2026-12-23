@@ -105,7 +105,7 @@ export async function auditSplitEpisodeShows({
   resolveSeries = resolveSeriesIds,
 } = {}) {
   const result = await scan(config, { scope: { servers: SOURCES } });
-  const serverErrors = (result?.scopeErrors || []).map((entry) => ({ server: entry.server, error: entry.error || "library scope could not be verified" }));
+  const serverErrors = (result?.scopeErrors || []).map((entry) => ({ server: entry.server, error: entry.error || "library scope could not be verified", ...(entry.noLibraries ? { noLibraries: true } : {}) }));
   const scannedServers = SOURCES.filter((source) => (result?.itemsByServer?.[source] || []).length);
 
   const exactIndex = new Map();
@@ -114,7 +114,8 @@ export async function auditSplitEpisodeShows({
   for (const source of SOURCES) {
     for (const item of result?.itemsByServer?.[source] || []) {
       if (item?.type !== "episode") continue;
-      const ids = idsOf(item);
+      // The scan reports the series' ids for an episode and its own ids beside them.
+      const ids = idsOf(item.episodeIds || item);
       const key = exactKey(item.season, item.episode, ids);
       if (!key || !hasAnyId(ids)) continue;
       const seriesItemId = clean(item.seriesItemId);

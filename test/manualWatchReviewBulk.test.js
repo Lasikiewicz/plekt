@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { formatDate } from "../public/modules/utils.js";
 import {
   BULK_REVIEW_BATCH_CAP,
   DEFAULT_BULK_REVIEW_MODE,
@@ -29,17 +30,20 @@ import {
   validateInlineDecision,
 } from "../public/modules/manual-watch-review-bulk.js";
 
+const DETECTED = Date.parse("2026-11-23T20:17:00.000Z");
+const DETECTED_ISO = new Date(DETECTED).toISOString();
+
 function sampleMovie(id, release_date = "2024-03-01") {
-  return { id, media_type: "movie", title: `Movie ${id}`, release_date, source: "emby" };
+  return { id, media_type: "movie", title: `Movie ${id}`, release_date, source: "emby", created_at: DETECTED, updated_at: DETECTED + 86_400_000 };
 }
 
 function sampleEpisode(id, { show = "Andor", season = 1, episode = 1, release_date = "2022-09-21", episode_title = "", watch_context = null } = {}) {
-  return { id, media_type: "episode", show_title: show, title: `${show} - S0${season}E0${episode}`, episode_title, season, episode, release_date, source: "emby", ...(watch_context ? { watch_context } : {}) };
+  return { id, media_type: "episode", show_title: show, title: `${show} - S0${season}E0${episode}`, episode_title, season, episode, release_date, source: "emby", created_at: DETECTED, updated_at: DETECTED + 86_400_000, ...(watch_context ? { watch_context } : {}) };
 }
 
 test("inline date pills render without dropdowns or duplicate unwatched options, and the bulk bar stays compact", () => {
   clearBulkReviewSelection({ clearDecisions: true });
-  assert.equal(DEFAULT_BULK_REVIEW_MODE, "episode_timing");
+  assert.equal(DEFAULT_BULK_REVIEW_MODE, "detected");
 
   const movie = sampleMovie("m1", "2024-03-01");
   const movieNoDate = sampleMovie("m2", "");
@@ -77,19 +81,19 @@ test("inline date pills render without dropdowns or duplicate unwatched options,
   assert.match(movieBarHtml, /manual-watch-review-inline-bar/);
   assert.match(movieBarHtml, /manual-watch-review-fact--will-save/);
   assert.match(movieBarHtml, /Will save/);
-  assert.match(movieBarHtml, /2024.*\(release date\)/);
+  assert.ok(movieBarHtml.includes(`${formatDate(DETECTED)} (when detected)`), "the first detection is proposed, not the latest repeat");
+  assert.ok(movieBarHtml.includes(`>When detected: ${formatDate(DETECTED)}</button>`));
   assert.doesNotMatch(movieBarHtml, /<select\b/, "date options must not be in a dropdown");
   assert.doesNotMatch(movieBarHtml, /Mark unwatched and clear review/, "must not duplicate Dismiss (mark unwatched)");
-  assert.match(movieBarHtml, /data-bulk-item-mode-choice="release_day"[^>]*aria-pressed="true"/);
-  assert.match(movieBarHtml, /data-bulk-item-mode-choice="detected"/);
+  assert.match(movieBarHtml, /data-bulk-item-mode-choice="detected"[^>]*aria-pressed="true"/);
+  assert.match(movieBarHtml, /data-bulk-item-mode-choice="release_day"/);
   assert.match(movieBarHtml, /data-bulk-item-mode-choice="now"/);
   assert.match(movieBarHtml, /data-bulk-item-mode-choice="custom"/);
   assert.match(movieBarHtml, />Confirm watched<\/button>/);
   assert.doesNotMatch(movieBarHtml, /Confirm watched…/);
 
   const epBarHtml = renderInlineReviewDecisionBarHtml([ep]);
-  assert.match(epBarHtml, /2022.*\(before S01E02\)/);
-  assert.match(epBarHtml, /data-bulk-item-mode-choice="episode_timing"[^>]*aria-pressed="true"/);
+  assert.match(epBarHtml, /data-bulk-item-mode-choice="detected"[^>]*aria-pressed="true"/);
   assert.match(epBarHtml, /Same as other episodes/);
 
   // Bulk bar before selection
@@ -107,7 +111,7 @@ test("inline date pills render without dropdowns or duplicate unwatched options,
   assert.match(mixedBarHtml, /Confirm selected \(2\)/);
   assert.doesNotMatch(mixedBarHtml, /Confirm selected \(2\)…/);
   assert.match(mixedBarHtml, /Dismiss selected \(2\)/);
-  assert.match(mixedBarHtml, /Selected: 1 same as other episodes · 1 release\/air date/);
+  assert.match(mixedBarHtml, /Selected: 2 when detected/);
 
   clearBulkReviewSelection({ clearDecisions: true });
   const moviesSummary = bulkSelectionSummary([movie, movieNoDate]);
@@ -186,7 +190,7 @@ test("clicking an item's date pill updates its Will save preview immediately and
   assert.equal(savedArgs[1], "approve");
   assert.deepEqual([...savedArgs[4].entries()], [
     ["m1", { mode: "custom", watchedAt: new Date(customInput.value).toISOString() }],
-    ["m2", { mode: "release_day", watchedAt: "2024-03-01T00:00:00.000Z" }],
+    ["m2", { mode: "detected", watchedAt: DETECTED_ISO }],
   ]);
   clearBulkReviewSelection({ clearDecisions: true });
 });
@@ -283,7 +287,7 @@ test("buildBulkConfirmItems computes episode timing dates and falls back to air 
   assert.match(describeItemWatchDatePreview(items[0]), /2000.*release date/);
   assert.match(describeItemWatchDatePreview(items[2]), /2026.*after S01E02/);
   assert.match(describeItemWatchDatePreview(items[3]), /2018.*air date/);
-  assert.equal(summarizeBulkConfirmItems(items), "1 same as other episodes · 2 release/air date · 1 detection time");
+  assert.equal(summarizeBulkConfirmItems(items), "1 same as other episodes · 2 release/air date · 1 when detected");
 });
 
 test("executeBulkSelectionAction submits the dates previewed for each item, including grouped provider reviews", async () => {

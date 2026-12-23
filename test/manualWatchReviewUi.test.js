@@ -30,7 +30,7 @@ const {
   manualWatchReviewShowLookupUrl,
 } = await import("../public/modules/manual-watch-review.js");
 const { posterUrlFor } = await import("../public/modules/images.js?v=1.1.2.0.0");
-const { formatDate, formatTmdbDate } = await import("../public/modules/utils.js");
+const { formatDate } = await import("../public/modules/utils.js");
 
 test("manual watch review groups preserve newest incoming order and sort episodes within a show", () => {
   const reviews = [
@@ -495,7 +495,8 @@ test("manual watch review renders inline date choices without show/season confir
     episode_title: "Silver Lining Playbook",
     release_date: "2026-11-10",
     observed_watched_at: "2026-11-10T00:00:00.000Z",
-    updated_at: Date.parse("2026-11-23T20:17:00.000Z"),
+    created_at: Date.parse("2026-11-23T20:17:00.000Z"),
+    updated_at: Date.parse("2026-11-25T09:00:00.000Z"),
     source: "plex",
     episode_timing: null,
   };
@@ -504,7 +505,8 @@ test("manual watch review renders inline date choices without show/season confir
     media_type: "movie",
     title: "The Mongoose",
     release_date: "2026-10-29",
-    updated_at: Date.parse("2026-11-23T20:17:00.000Z"),
+    created_at: Date.parse("2026-11-23T20:17:00.000Z"),
+    updated_at: Date.parse("2026-11-25T09:00:00.000Z"),
     source: "plex",
   };
   state.token = "test-token";
@@ -545,11 +547,7 @@ test("manual watch review renders inline date choices without show/season confir
   assert.match(rows.innerHTML, /manual-watch-review-fact-label">Detected<\/span>/);
   assert.match(rows.innerHTML, /manual-watch-review-fact-label">Released<\/span>/);
   assert.match(rows.innerHTML, /manual-watch-review-fact-label">Will save<\/span>/);
-  const airDate = `${formatTmdbDate(episodeReview.release_date)} (air date)`;
-  const releaseDate = `${formatTmdbDate(movieReview.release_date)} (release date)`;
-  const detectedDate = formatDate(new Date(episodeReview.updated_at).toISOString());
-  assert.ok(rows.innerHTML.includes(airDate), `Expected air date choice: ${airDate}`);
-  assert.ok(rows.innerHTML.includes(releaseDate), `Expected release date choice: ${releaseDate}`);
+  const detectedDate = `${formatDate(new Date(episodeReview.created_at).toISOString())} (when detected)`;
   assert.ok(rows.innerHTML.includes(detectedDate), `Expected detection date: ${detectedDate}`);
   assert.match(rows.innerHTML, /manual-watch-review-top-action[^>]*>[\s\S]*Dismiss \(mark unwatched\)/);
   assert.match(rows.innerHTML, /manual-watch-review-confirm-action[^>]*>[\s\S]*Confirm watched/);
@@ -557,7 +555,7 @@ test("manual watch review renders inline date choices without show/season confir
   assert.doesNotMatch(rows.innerHTML, /Mark unwatched and clear review/);
   assert.doesNotMatch(rows.innerHTML, /Confirm watched…/);
 
-  // Clicking inline Confirm watched on the episode saves directly with its inline air date and NO popup
+  // Clicking inline Confirm watched on the episode saves directly with its inline detected date and NO popup
   const card = makeElement();
   card.dataset.manualWatchReviewIds = episodeReview.id;
   const confirmBtn = makeElement();
@@ -578,7 +576,7 @@ test("manual watch review renders inline date choices without show/season confir
   assert.equal(confirmCalls, 0, "inline Confirm watched should save directly without opening a dialog");
   assert.deepEqual(posts, [{
     url: "/api/manual-watch-review/oak-s14e01/approve",
-    body: { mode: "release_day", watched_at: "2026-11-10T00:00:00.000Z", background_sync: true },
+    body: { mode: "detected", watched_at: "2026-11-23T20:17:00.000Z", background_sync: true },
   }]);
 });
 
@@ -633,8 +631,8 @@ test("manual watch review submits bulk confirm in one background server request 
   const { selectAllVisibleReviews, clearBulkReviewSelection } = await import(`../public/modules/${bulkSpecifier}`);
   clearBulkReviewSelection({ clearDecisions: true });
 
-  const movie1 = { id: "bulk-m1", media_type: "movie", title: "Bulk Movie One", release_date: "2026-10-01", source: "plex" };
-  const movie2 = { id: "bulk-m2", media_type: "movie", title: "Bulk Movie Two", release_date: "2026-10-02", source: "plex" };
+  const movie1 = { id: "bulk-m1", media_type: "movie", title: "Bulk Movie One", release_date: "2026-10-01", source: "plex", created_at: Date.parse("2026-10-05T10:00:00.000Z") };
+  const movie2 = { id: "bulk-m2", media_type: "movie", title: "Bulk Movie Two", release_date: "2026-10-02", source: "plex", created_at: Date.parse("2026-10-06T10:00:00.000Z") };
   state.token = "test-token";
   state.activeView = "manualWatchReview";
   state.manualWatchReviews = [movie1, movie2];
@@ -683,8 +681,8 @@ test("manual watch review submits bulk confirm in one background server request 
     body: {
       action: "approve",
       items: [
-        { id: "bulk-m1", action: "approve", mode: "release_day", watched_at: "2026-10-01T00:00:00.000Z" },
-        { id: "bulk-m2", action: "approve", mode: "release_day", watched_at: "2026-10-02T00:00:00.000Z" },
+        { id: "bulk-m1", action: "approve", mode: "detected", watched_at: "2026-10-05T10:00:00.000Z" },
+        { id: "bulk-m2", action: "approve", mode: "detected", watched_at: "2026-10-06T10:00:00.000Z" },
       ],
     },
   });

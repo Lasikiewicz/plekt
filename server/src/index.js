@@ -6,10 +6,11 @@ import { runScheduledTick, startPlexNotificationListener, stopPlexNotificationLi
 import { handleBackupExport, handleBackupImport, handleImport, handlePlektBackups, handleWatchBackups } from "./routes/backups.js";
 import { handleFixMatchContext } from "./routes/fixMatchContext.js";
 import { handleAppearance, handleConfig, handleMediaAppLinks, handleSeerrMediaStatus, handleSeerrRequest, handleSeerrStatus, handleTestConnection, handleTestPlexNotifications } from "./routes/admin.js";
-import { handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate, handleDeleteWatchDates, handleDuplicateWatchCleanup, handleDuplicateWatchScan, handleFullSyncWatchstates, handleHistory, handleHistoryAudit, handleMergeShows, handleMovies, handleRematchShow, handleShow, handleShows, handleUpdateWatch, handleUpdateWatchDates, handleWatchDates } from "./routes/media.js";
+import { handleAddWatchDate, handleClearMissingTelemetry, handleDeleteHistoryRecord, handleDeleteMedia, handleDeleteWatchDate, handleDeleteWatchDates, handleFullSyncWatchstates, handleHistory, handleHistoryAudit, handleMergeShows, handleMovies, handleRematchShow, handleShow, handleShows, handleUpdateWatch, handleUpdateWatchDates, handleWatchDates } from "./routes/media.js";
 import { handleActiveSessions, handleCronSync, handleCronSyncStatus, handleNowPlaying } from "./routes/sessionSync.js";
-import { handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleLibraryForceSync, handleLibraryForceSyncStatus, handleMediaForceSync, handleMediaForceSyncStatus, handleServerInitialSync, handleServerInitialSyncCancel, handleServerInitialSyncStatus, handleStopForceSync } from "./routes/forceSync.js";
+import { handleForceSync, handleForceSyncPlan, handleForceSyncCancellation, handleMediaForceSync, handleMediaForceSyncStatus, handleServerInitialSync, handleServerInitialSyncCancel, handleServerInitialSyncStatus, handleStopForceSync } from "./routes/forceSync.js";
 import { handleManualUnwatch, handleManualWatch } from "./routes/manualWatches.js";
+import { handleDuplicateWatchCleanup, handleDuplicateWatchKeep, handleDuplicateWatchScan } from "./routes/repeatWatches.js";
 import { handlePlaybackProgressList, handlePlaybackProgressUnwatch, handlePlaybackProgressWatch, handleUpNextRemove, handleUpNextSync, handleUpNextDismissed, handleUpNextRestore } from "./routes/progressSync.js";
 import { handleDismissSyncHistory, handleRetryAllSyncActivity, handleRetrySync, handleRetrySyncActivityGroup, handleRetrySyncHistory } from "./routes/syncRetries.js";
 import { handleDismissSyncMatch, handleSyncActivity, handleSyncActivityGroup, handleSyncHistory, handleSyncJobs, handleSyncLibraries } from "./routes/syncActivity.js";
@@ -279,6 +280,7 @@ async function dispatch(req, res) {
     if (path === "delete-watch-dates") return handleDeleteWatchDates(req, res);
     if (path === "duplicate-watch-scan") return handleDuplicateWatchScan(req, res);
     if (path === "duplicate-watch-cleanup") return handleDuplicateWatchCleanup(req, res);
+    if (path === "duplicate-watch-keep") return handleDuplicateWatchKeep(req, res);
     if (path === "update-watch-dates") return handleUpdateWatchDates(req, res);
     if (path === "rematch-show") return handleRematchShow(req, res);
     if (path === "merge-shows") return handleMergeShows(req, res);
@@ -298,9 +300,7 @@ async function dispatch(req, res) {
     if (path === "active-sessions") return handleActiveSessions(req, res);
     if (path === "cron-sync") return handleCronSync(req, res);
     if (path === "cron-sync/status") return handleCronSyncStatus(req, res);
-    if (path === "force-sync/library/cancel" || path === "force-sync/media/cancel") return handleForceSyncCancellation(req, res);
-    if (path === "force-sync/library/status") return handleLibraryForceSyncStatus(req, res);
-    if (path === "force-sync/library") return handleLibraryForceSync(req, res);
+    if (path === "force-sync/media/cancel") return handleForceSyncCancellation(req, res);
     if (path === "server-initial-sync/cancel") return handleServerInitialSyncCancel(req, res);
     if (path === "server-initial-sync/status") return handleServerInitialSyncStatus(req, res);
     if (path === "server-initial-sync") return handleServerInitialSync(req, res);

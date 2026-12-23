@@ -706,18 +706,18 @@ html:root.light-mode .settings-pane :is(.settings-row-main, .settings-row-help) 
 }
 
 /* The accordions and history cards inside a section. */
-html:root .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .sync-task-guide > div, .user-card) {
+html:root .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .wipe-scope-option, .user-card) {
   border-radius: 10px !important;
   transition: border-color 160ms ease, background 160ms ease, outline-color 160ms ease;
   outline: 1px solid transparent;
   outline-offset: -1px;
 }
 
-html:root:not(.light-mode) .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .sync-task-guide > div, .user-card) {
+html:root:not(.light-mode) .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .wipe-scope-option, .user-card) {
   border-color: rgba(255, 255, 255, 0.07) !important;
 }
 
-html:root.light-mode .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .sync-task-guide > div, .user-card) {
+html:root.light-mode .settings-pane .settings-row-main :is(details.sync-tool-details, details.sync-match-report, details.issue-category, .sync-history-card, .wipe-scope-option, .user-card) {
   border-color: rgba(15, 23, 42, 0.09) !important;
 }
 

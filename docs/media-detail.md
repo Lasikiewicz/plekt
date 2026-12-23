@@ -145,7 +145,10 @@ of a premature "no episodes" message.
 - **Part watched episodes** - an unwatched episode with a saved position shows one progress bar
   with "N% watched" and a red X. The X asks first, then runs the same clear as the Up Next card
   (`POST /api/playback-progress/unwatch`) and updates only that episode card
-  (`public/modules/episode-progress-clear.js`).
+  (`public/modules/episode-progress-clear.js`). Mark watched on a part watched episode or movie also
+  offers **When part watched** with its date and time, and Clear progress has **Mark watched at that
+  time instead** (`public/modules/part-watched-time.js`). The time is when the media app reported the
+  playback, so it is kept even when it falls before midday on the release day.
 - **Responsive episode cards** - expanded TV seasons use a five-column desktop grid,
   narrowing with the available width and settling into two cards per row on phone-sized
   screens so episode artwork and actions remain scannable without making each tile fill
@@ -367,9 +370,8 @@ of a premature "no episodes" message.
   `GET /api/force-sync/media/status?id=...`, and the dialog shows its detailed
   live terminal output until completion. Every action asks for confirmation before it
   starts, and the activity header exposes **Cancel operation** while it is running.
-  Settings → Sync → Sync Tools → Force Sync
-  keeps the same two operations and live terminal inline in the Force Sync box for
-  the complete library.
+  There is no library-wide version; see
+  [Where Legacy Force Sync went](settings.md#where-legacy-force-sync-went).
   Both operations process several episodes at once (bounded concurrency, see
   `runWithConcurrency` in `concurrency.js`) rather than one at a time, so a show with
   many seasons syncs significantly faster; outbound calls to each media server are still
@@ -552,13 +554,14 @@ of a premature "no episodes" message.
   short-lived detail cache and re-renders from the authoritative response after
   a single-date delete, so the removed watch disappears immediately while a
   surviving watch keeps the episode watched without requiring a page reload. The
-  per-season "Edit season date" dialog additionally offers **Remove duplicate
-  watches** when any episode in the season has more than one recorded watch: it
-  keeps only the oldest watch per episode and bulk-deletes the rest in a single
-  confirmed action (`POST /api/delete-watch-dates`, `deleteWatchDates` in
-  `dataRepo.js`), rolling each affected `playstate.watched_at` back to the
-  surviving (oldest) date the same way the single-row delete does. Unlike the
-  single-row delete, the bulk path deliberately does **not** expand into
+  per-season "Edit season date" dialog additionally offers **False watches** when
+  an app marked an episode in the season as watched, with no playback, after Plekt
+  already had a watch of it. It never offers the oldest watch or a possible rewatch
+  (see "Duplicate watches" in [history-search.md](history-search.md)), and removes
+  them in a single confirmed action (`POST /api/duplicate-watch-cleanup`), rolling
+  each affected `playstate.watched_at` back to the surviving date the same way the
+  single-row delete does. Unlike the single-row delete, `deleteWatchDates` in
+  `dataRepo.js` deliberately does **not** expand into
   `sameEventChainIdsFor`'s echo-chain window: the caller has already decided
   exactly which ids are duplicates to remove and which one to keep, and two
   genuinely separate watches for the same episode can land within that 10-

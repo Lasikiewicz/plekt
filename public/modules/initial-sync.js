@@ -915,8 +915,6 @@ export function renderInitialSync(data = summary, error = loadError) {
     }
   }
   followOnInitialSyncPage(status);
-  const section = node("#sync-tools-initial-sync");
-  if (section) section.classList.toggle("hidden", !signedIn || !status || status === "not_started");
   const pageBody = node("#initialSyncPageBody");
   if (pageBody && state.activeView === "initialSync") {
     const markup = initialSyncPageMarkup(data, error);

@@ -5,6 +5,10 @@ import { escapeHtml, episodeCode, openConfirmDialog } from "./utils.js?v=2.7.1.0
 import { authHeaders, setMessage } from "./media-detail-context.js?v=2.7.1.0.1";
 import { forgetPlaybackProgress } from "./show-seasons.js?v=2.7.1.0.1";
 import { patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.1.0.1";
+import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.0.1";
+import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.7.1.0.1";
+
+const watchActionFromButton = lazyExport("watch-action", "watchActionFromButton", WATCH_ROUTE_MODULES);
 
 const findEpisode = (key) => (state.showModalEpisodes || []).find((episode) => String(episode.key) === String(key)) || null;
 
@@ -20,8 +24,20 @@ export async function clearEpisodeProgress(button, { confirm = openConfirmDialog
     body: "Mark this episode unwatched and remove it from Resume across connected apps?",
     confirmLabel: "Clear progress",
     danger: true,
+    ...partWatchedClearOptions(partWatchedAt(progress)),
   });
   if (!confirmed) return false;
+  if (confirmed === PART_WATCHED_ALTERNATE) {
+    try {
+      const action = await watchActionFromButton({ dataset: { watchScope: "episode", episodeKey: episode.key } });
+      if (!action?.lastPlayedAt) throw new Error("The part watched time is no longer available.");
+      await markWatchedWhenPartWatched(action);
+      return true;
+    } catch (error) {
+      setMessage(`Failed to mark "${name}" watched: ${error.message}`, "error");
+      return false;
+    }
+  }
 
   button.disabled = true;
   button.setAttribute("aria-busy", "true");

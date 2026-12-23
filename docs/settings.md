@@ -127,10 +127,10 @@ and mobile use the **Settings section** select control for the full settings cat
 | Media servers | `/settings/media-servers` | Expandable server rows and `+ Add Media Server` (Plex, Emby, Jellyfin, Silo). Each Emby/Jellyfin row has its own **Plugin & webhook** section and the Plex row a **Notifications** section; there are no child sections | None (old `#setup-guides` and `#webhook-secret` links open the first Emby/Jellyfin row's Plugin & webhook section) |
 | Connections | `/settings/connections` | External trackers (Trakt and Simkl), One-time imports (Tautulli and Netflix), Seerr, Tautulli live (admin only) | `/settings/connections#trakt`, `/settings/connections#one-time-imports`, `/settings/connections#seerr`, `/settings/connections#tautulli-live` |
 | Metadata | `/settings/metadata` | Metadata Providers, Refresh Metadata (TMDB, TVDB) | `/settings/metadata#metadata-providers`, `/settings/metadata#refresh-metadata` |
-| Sync | `/settings/sync` | Sync Tools (Repair Recent Items, Personal Rating Sync, Plex Watchlist Sync, Full Sync, Legacy Force Sync), Sync Tuning, Sync History | `/settings/sync#sync-tools`, `/settings/sync#sync-tuning`, `/settings/sync#sync-history` |
+| Sync | `/settings/sync` | Sync Tools (Full Sync, Add missing watches, Check for missed plays, Advanced merge or overwrite, plus links to Sync Activity and Initial sync), What Syncs (Personal Rating Sync, Plex Watchlist Sync, Up Next), Sync Rules, Sync History | `/settings/sync#sync-tools`, `/settings/sync#what-syncs`, `/settings/sync#sync-tuning`, `/settings/sync#sync-history` |
 | Backup | `/settings/backup` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/backup#backup-local`, `/settings/backup#backup-remote` |
 | Restore | `/settings/restore` | Local (Watch History, Plekt), Remote (Watch History, Plekt) | `/settings/restore#restore-local`, `/settings/restore#restore-remote` |
-| Tools | `/settings/tools` | Guided Setup, Database Repairs, Library Rebuilds and Backfills, Wipe data (Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
+| Tools | `/settings/tools` | Guided Setup, Check my library, Library Rebuilds and Backfills, Wipe data (one Wipe data box with tick boxes for watch history, watchlist, and sync history and logs, plus Wipe All / Fresh Start) | `/settings/tools#guided-setup`, `/settings/tools#database-repairs`, `/settings/tools#library-rebuilds`, `/settings/tools#wipe-data` |
 | Users (admin only) | `/settings/users` | Multi-user stats, account list (with links, history import and Link Plex on cards of users added from the server; the import line reads like "821 imported, 843 skipped (partial plays or already recorded), 668 possible rewatches not imported", where possible rewatches or duplicates are counted apart from skipped and are not imported), Add from server (install administrator only), Add user. Each user card starts collapsed: its heading (name, then toward the right the media server icons, role, access, state and uptime or state) is a disclosure whose columns line up across cards. The icons (Plex, Emby, Jellyfin, in that order, in a fixed column) show the servers the user's plays come from now: an active link (Plex only once signed in) or their own active connection, and the administrator's own connections on their card; each has a tooltip such as "Emby: anna on emby.example.com" with the host only, and opening it shows the links box, password setup, Options (including **Send history to their servers**, install administrator only, which adds missing watches to all of the user's servers) and Backups / Restore | - |
 | Logs | `/settings/logs` | (none - single-page group) | - |
 | Changelog | `/settings/changelog` | (none - single-page group) | Main / Alpha channel toggle; see [`development.md`](development.md#changelog-and-update-check) |
@@ -288,7 +288,7 @@ of them are hand-written lists elsewhere. Adding, renaming, splitting, or reorde
 group or section only ever means editing `SECTION_GROUPS`/`SECTIONS`; every nav surface
 picks up the change automatically and does not need a matching edit of its own.
 
-Backup and Restore go one level deeper than most groups: their Local and Remote children each carry their own `subSections` (Watch History, Plekt), which the sidebar renders as a third-level "grandchild" row and which resolve via the same parent-and-hash pattern - for example, `/settings/backup#local-watch-history-backups` or `/settings/restore#remote-plembfin-restore`. This is the same three-level pattern already used by Database Repairs, System Integrity Check, and Wipe data.
+Backup and Restore go one level deeper than most groups: their Local and Remote children each carry their own `subSections` (Watch History, Plekt), which the sidebar renders as a third-level "grandchild" row and which resolve via the same parent-and-hash pattern - for example, `/settings/backup#local-watch-history-backups` or `/settings/restore#remote-plembfin-restore`. This is the same three-level pattern already used by System Integrity Check and Wipe data.
 
 ### Section ID naming rule
 
@@ -671,7 +671,7 @@ Plekt administrator runs the Silo server, linking the user under **Settings → 
 their plays are then recorded as they happen. A profile linked to one Plekt user can't be added by another.
 
 About every 15 minutes Plekt also compares the selected libraries with Silo. Titles that were already
-watched in Silo before you connected are left out of history and **Manual Watch review**, whichever Sync Tuning
+watched in Silo before you connected are left out of history and **Manual Watch review**, whichever Sync Rules
 option is chosen for app-marked watched flags. A title marked watched after you connected follows that option
 (review by default), also when Plekt was not running at the time. To add past plays with their original dates,
 use **Import Watch History**.
@@ -719,7 +719,7 @@ could overwrite a newer native unwatch. The scoped API returned the unplayed
 flag without the time of the unwatch. See [Silo in the provider support
 matrix](support-matrix.md#silo) for the tested capabilities.
 
-### Sync Tuning: app-marked watched flags
+### Sync Rules: app-marked watched flags
 
 The **When you manually mark an item as watched in Plex / Emby / Jellyfin** setting controls scheduled Plex, Emby, and
 Jellyfin library snapshots that report a watched flag without threshold-reaching playback
@@ -733,8 +733,10 @@ instead (decision 74).
 
 **Require review** leaves the item out of canonical watch history until an administrator
 chooses a policy on the **Manual Watch review** page. The page is linked in the sidebar
-above **Sync - Idle**, shows the provider evidence, and offers now, release-day, episode-
-timing, or dismiss actions. Leaving an item untouched defers it; repeated scans do not
+above **Sync - Idle**, shows the provider evidence, and offers when-detected, now, release-day,
+episode-timing, or dismiss actions. **When detected** is preselected and shows the date and time
+Plekt first saw the flag. That time stays the same when the app reports the item again; an item
+that was already decided and comes back gets a new one. Leaving an item untouched defers it; repeated scans do not
 create duplicate review rows or re-announce a flag that is already resolved by Plekt's
 canonical watched state.
 
@@ -795,7 +797,7 @@ you remove stays removed: later Plex plays of that item are not re-added automat
 ### Per-server setting: historical watched items and Plex
 
 The **Sync historical watched items to Plex** setting lives inside each Plex server's card editor
-under **Settings → Media servers** (it was moved out of global Sync Tuning so multi-server
+under **Settings → Media servers** (it was moved out of the global sync settings so multi-server
 Plex setups can control it per server). It controls whether an import, a restore, a backdated
 manual mark, or a library-wide push projects an already-known watch onto that Plex server. It
 is **on by default** and is the recommended setting.
@@ -843,29 +845,21 @@ options, because it changes what an import will do.
 
 Full Sync Watchstates replays Plekt's canonical watched and resume rows in two phases. It takes a fixed snapshot for each phase, temporarily suppresses inbound media-server callbacks and scheduled catch-up work, and shows rows processed, throughput, and an estimated remaining time. The shared sync-operation lock prevents it from overlapping Force Sync or a backup restore. The Stop Restore control cancels future batches; already completed batches remain applied. Reset Restore Lock is an administrator-confirmed recovery action for a run abandoned by a browser or server restart; it stops any in-flight restore before allowing another run to start.
 
-Force Sync contains the same two controls and live activity terminal used by media detail
-pages. When two or more servers are connected, Force Sync also renders per-server targeting
-checkboxes (`connectionIds[]`) so previews, **Set Plekt as Source of Truth**, and **Import
-Watched Status** can target a subset of servers rather than every connection. The controls stay inline in the Force Sync box. Each action asks for confirmation
-before it starts, and the activity header exposes **Cancel operation** while a run is in
-progress. A confirmed plan's actions run with bounded concurrency (independent library
-items in flight together, capped per destination server by the outbound pacing profile so
-it speeds up a large plan without sending more simultaneous requests to any one server).
-Cancellation stops any items that have not yet started; items already in flight finish and
-their writes remain applied.
-**Set Plekt as Source of Truth** replays Plekt's watched playstate (and saved resume
-positions) to one destination or all destinations, overwriting whatever they currently
-show - it does not check their current state first.
-**Import Watched Status** scans the configured Plex, Emby, Jellyfin, and Silo libraries for
-watched items and adds anything Plekt doesn't already have, without sending anything
-back out or removing anything. Silo can supply original play dates through its profile
-export when they are absent from the catalog.
-Both watched-state operations are library-wide, and status is polled through the shared
-Force Sync activity ledger until each completes. The detail-page modal also exposes a
-separate **Push Personal Rating** row for the open title. Its provider selector includes
-Trakt, and its request does not enter the watched-state Force Sync worker or lock.
-Trakt is a valid watched-state Push target as well; the watched-state Pull selector
-remains media-server-only.
+### Where Legacy Force Sync went
+
+The library-wide **Legacy Force Sync** box was removed ([decision 79](decisions.md)). Its jobs moved:
+
+| Old job | Use now |
+| --- | --- |
+| Bring in watches Plekt lacks, or send missing watches to servers | **Full Sync** |
+| Send resume positions or unwatches to one server | **Advanced merge or overwrite** (turn on **Show advanced settings**), with Plekt as the source |
+| Push watches to Trakt | **Compare with Plekt** on the Trakt card in Connections, then **Only send to Trakt**. It previews and backs up first, adds one play per missing item and overwrites nothing |
+| Overwrite every server at once | No longer offered. One wrong Plekt record could have overwritten every server |
+
+**Force Sync** on a movie or show page stays. It offers **Set Plekt as Source of Truth** and
+**Import Watched Status** for that title, plus a separate **Push Personal Rating** row whose
+request does not enter the watched-state Force Sync worker or lock. See
+[media-detail.md](media-detail.md).
 
 ## Multi-view aggregation
 
@@ -897,7 +891,7 @@ Clicking a child section calls `scrollToSettingsSection(sectionId)`
 `scrollIntoView({ behavior: "smooth", block: "start" })` on it:
 
 - If the section's first sub-panel is wrapped in a `<details class="settings-disclosure">`
-  accordion (Database Repairs / Library Rebuilds inside the Tools panel), the *disclosure
+  accordion (Check my library / Library Rebuilds inside the Tools panel), the *disclosure
   wrapper* is the scroll target, not the bare row - otherwise the scroll would land past
   the section's own heading (the heading lives in the synthetic `<summary>`, not the row).
 - Otherwise it falls back to the `[data-sub-panel]` row, the backup-tab-qualified panel,
@@ -924,13 +918,16 @@ other servers under **Shared Libraries**, with their libraries and settings per 
 Selecting **+ Add Media Server** opens the platform picker (Plex until a Plex account is
 connected, Emby, Jellyfin) and sign-in/manual setup dialog.
 
-**Sync Tuning is the exception**: its watched-flag policy, five numeric fields
-(watched threshold, minimum resume position, active-session TTL, outbound request timeout, watch
-audit retention), and the global **Sync Up Next to media apps** toggle (plus Up Next queue
-ordering) render directly inline on the Sync page in a plain form with its own Save button - not
-behind a card + edit modal. The redundant global toggles for **Fast Local-Network Sync**,
+**Sync Rules and Up Next are the exception**. Sync Rules (route and anchor `sync-tuning`) holds the
+watched-flag policy and five numeric fields (watched threshold, minimum resume position,
+active-session TTL, outbound request timeout, watch audit retention). The **Up Next** box in
+What Syncs (`#up-next-settings`) holds **Sync Up Next to media apps**, **Up Next order**,
+**Part watched first** and **Custom order for new cards**. The last one shows only when the order is
+Custom, and its saved value is kept while hidden. Each is a plain inline form with its own Save
+button (**Save Sync Rules** and **Save Up Next**), not a card and edit modal. Saving one form keeps
+unsaved edits in the other. The redundant global toggles for **Fast Local-Network Sync**,
 **Sync historical watched items to Plex**, and per-platform Continue Watching / Next Up
-mirroring were removed from Sync Tuning and now live inside each server's editor on
+mirroring are not in these forms. They live inside each server's editor on
 **Settings → Media servers**.
 
 Webhook and plugin setup is per server. Open an Emby or Jellyfin row on **Media servers** and
@@ -983,7 +980,9 @@ footer visible while the body scrolls, and collapse to stacked fields on mobile.
 | `public/modules/settings-servers.js` | Expandable Media servers rows with inline editors, `+ Add Media Server` picker, and multi-server Plex OAuth picker |
 | `public/modules/plex-shares.js` | Plex shares in the main server's connection summary and Shared Libraries section |
 | `public/modules/server-disambiguation.js` | Multi-server normalization, ownership tags, and platform/server-name label disambiguation |
-| `public/modules/settings-services.js` | Metadata provider definitions, config saves, connection tests, cards/dialogs, and the inline Sync Tuning form |
+| `public/modules/settings-services.js` | Metadata provider definitions, config saves, connection tests, cards/dialogs, and the inline Sync Rules and Up Next forms |
+| `public/modules/settings-advanced.js` | **Show advanced settings**: the list of advanced items, hiding, links, and the changed note |
+| `public/modules/settings-anchors.js` | Old Settings anchor aliases for merged or renamed boxes |
 | `public/modules/rating-sync-settings.js` | Personal Rating Sync on/off control, per-server/tracker rows, Sync now, and status polling |
 | `public/modules/watchlist-sync-settings.js` | Plex Watchlist Sync on/off control, Plex connection summary, Sync now, and status polling |
 | `public/modules/settings.js` | Shared connection-label formatting |
@@ -991,7 +990,8 @@ footer visible while the body scrolls, and collapse to stacked fields on mobile.
 | `public/modules/tools-backups.js` | Backup schedules, backup and restore actions, and appearance behavior |
 | `public/modules/backup-destinations.js` | Remote destination forms, setup guides, Dropbox sign-in, and grouped remote restore lists |
 | `public/modules/tools-maintenance.js` | Diagnostics, cross-platform match reporting, repairs, backfills, and cache behavior |
-| `public/modules/tools-wipe-data.js` | Wipe data: Watch History, Personal Watchlist, Sync History & Logs, Everything Tracked, and Wipe All / Fresh Start, each behind two confirm dialogs |
+| `public/modules/tools-poster-fix.js` | Fix missing posters: recent history, then imported Trakt watches, with a result for each part |
+| `public/modules/tools-wipe-data.js` | Wipe data: one box with tick boxes for watch history, watchlist, and sync history and logs, plus Wipe All / Fresh Start, each behind two confirm dialogs |
 | `public/modules/help-content.js` | Credential, webhook, migration, and account setup guides |
 | `public/modules/server-plugin-webhook.js` | Each server row's Plugin & webhook (Emby/Jellyfin) or Notifications (Plex) section |
 | `public/modules/logs.js` / `public/modules/sync.js` | Logs and sync rendering/loaders |
@@ -1026,6 +1026,37 @@ Old bookmarks are normalized with `history.replaceState`:
 | `/settings/about`, `/settings/system/about` | `/about` |
 
 The forced-password-change state always resolves to the Account section (`/settings/account`; the normal sidebar path is `/settings/general#account`).
+
+Old anchors for merged or renamed boxes still open the right item (`public/modules/settings-anchors.js`):
+
+| Old anchor | Opens |
+| --- | --- |
+| `#repair-history-rows`, `#backfill-trakt-imports` | Fix missing posters |
+| `#wipe-watch-history`, `#wipe-personal-watchlist`, `#wipe-sync-logs` | Their tick boxes in the Wipe data box |
+| `#wipe-everything-tracked` | The Wipe data box |
+| `#force-sync`, `#sync-tools-push`, `#sync-tools-pull` | The Sync Tools section |
+| `#sync-field-watched_threshold` and similar older field names | The matching field in Sync Rules |
+
+## Show advanced settings
+
+One **Show advanced settings** switch (`public/modules/settings-advanced.js`) sits above every Settings
+page that has advanced items. It is off by default and remembered in this browser
+(`plekt_show_advanced_settings`). It changes what is shown, never how Plekt behaves.
+
+| Page | Advanced items |
+| --- | --- |
+| Sync | Advanced merge or overwrite, Minimum Resume Position, Active Session TTL, Outbound Request Timeout, Watch Audit Retention, Sync History |
+| Tools | Rematch All TV Shows, Fix missing posters |
+
+- Hidden items also leave the sidebar and the help cards. A section with nothing left in it is hidden whole.
+- A direct link to an advanced item shows and opens it without changing the saved choice.
+- Hidden fields stay in the page, so saving Sync Rules keeps their values.
+- When a hidden Sync Rules value differs from its default, the page says "1 advanced setting changed"
+  (or the count) with a **Show** button. A value set by an environment variable is that install's default, so it is not counted.
+- An operation that is running stays visible with its Cancel button.
+- Viewers who are not administrators have no switch, and their section list is unchanged.
+
+To make another item advanced, add it to `ADVANCED_ITEMS`. Mark its help text with `data-advanced-help`.
 
 ## Anonymous daily check (opt-in)
 
@@ -1076,14 +1107,16 @@ form, and the AWS ECS, Alibaba, Oracle and Azure metadata addresses are blocked 
 loopback and LAN addresses stay allowed), and saved values take precedence over environment defaults. Connection tests
 fall back to stored credentials when the modal secret field is blank.
 
-The **Sync Tuning** form (on the Sync page) exposes the watched-flag policy and five optional
+The **Sync Rules** form (on the Sync page) exposes the watched-flag policy and five optional
 numeric settings: watched threshold, minimum resume position, active-session TTL,
 outbound request timeout, and watch audit retention (`tuning.auditRetentionDays` /
 `AUDIT_RETENTION_DAYS`, where `0` retains diagnostic audit rows indefinitely without affecting
 watch history). Blank fields inherit the matching environment variable or built-in default;
 saved values take precedence. The defaults are 90%, 60 seconds, 5 minutes, 10 seconds, and
-90 days respectively. It also includes the global **Sync Up Next to media apps** toggle, enabled
-by default, plus Up Next queue ordering. When enabled, Plekt keeps its Up Next queue in sync with
+90 days respectively.
+
+The **Up Next** box under **What Syncs** has its own **Save Up Next** button. It holds the global
+**Sync Up Next to media apps** toggle, enabled by default, plus Up Next queue ordering. When enabled, Plekt keeps its Up Next queue in sync with
 Plex and Emby's Continue Watching and Jellyfin's Next Up (respecting each server's **Mirror
 Continue Watching / Next Up** toggle). Mirror aligns display order separately from episode
 membership (Jellyfin is order only; Plex and Emby can also hide dismissed, dropped, or finished
@@ -1127,7 +1160,7 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
 
 - System Integrity Check runs the integrity, database, webhook, scheduler, media-server, and
   cross-platform library matching checks.
-- Sync combines history, repair-recent, force, stop/reset, and refresh. Current
+- Sync combines history, Check for missed plays, force (with cancel), and refresh. Current
   watched-state failures and unresolved cross-platform media matches are reviewed
   in the standalone `/sync-activity` page with its **Issues only** filter. The
   activity page uses the admin-guarded `GET /api/sync-match-report` data to show
@@ -1137,29 +1170,52 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
 - Storage & Cache displays and clears image cache categories and provides Storage Optimization
   (disk usage breakdown across databases, shared metadata, artwork, logs, and backups, plus actions
   to compact databases, optimize cached WebP artwork, and recompress legacy v1 encrypted backups).
-- Tools retains history repair, deduplication, full watch-state sync, metadata refresh,
-  TV rematching, and Trakt poster backfill with their confirmations and logs, split
-  across the Database Repairs and Library Rebuilds and Backfills accordions. Database
-  Repairs also includes **Restore Missing Episode Names**, which scans the full watch history
-  in one operation, backfills real names onto rows that only stored a coordinate ("8" /
+- Tools retains deduplication, full watch-state sync, metadata refresh, TV rematching, and
+  **Fix missing posters** with their confirmations and logs, split across Check my library
+  and Library Rebuilds and Backfills. **Fix missing posters** (Library Rebuilds,
+  `#fix-missing-posters`) runs two jobs in order with one button. The first checks the 300 most
+  recent history rows and also fills in missing media types (`POST /api/admin-fix-history`). The
+  second finds posters for imported Trakt watches (`POST /api/admin-backfill-trakt`). Each part
+  reports its own result. If one fails, the other still runs and the page names the failed part.
+- **Check my library** (`tools-library-check.js`, `/settings/tools#database-repairs`) runs six scans one
+  at a time with one button and lists only what they find. The scans change no watch or watch state
+  (the film scan stores its own counts). Each result opens to a review list and its own confirmed fix;
+  there is no "fix everything" button. A failed scan does not stop the others: the summary names it
+  and never says "No problems found". An Emby or Jellyfin server that cannot be read counts as not
+  checked, unless no libraries are selected on it. Results Plekt cannot fix are listed "to look at".
+  The old anchors (`#phantom-watch-audit`, `#remove-duplicate-watches`, `#episode-title-gap-fix`,
+  `#playstate-aliases`, `#split-episode-repair`, `#identity-repair`) open that result and run only its
+  scan. **Earlier repairs and dismissed items** is always shown, so a split-show repair can be undone
+  (`GET /api/split-episode-audit?runs=1` needs no media server) and dismissed episodes and kept watches restored even
+  when nothing is found.
+  **Suspicious watches** (`tools-watch-repairs.js`) lists the rows its fix would delete
+  (`removable_count` and `removable_rows` from `GET /api/phantom-watch-audit`) apart from less certain
+  ones (`review_only`), which it never removes. The fix counts again and asks first; nothing is sent to
+  connected apps.
+  **Duplicate watches** (`tools-duplicates.js`) removes together only repeats an app marked as watched
+  with no playback. Possible rewatches are listed with their own **Keep this** and **Remove** buttons. A
+  kept watch is not listed again until restored under **Earlier repairs and dismissed items**. Tracked
+  rewatches, watches added by hand and real plays are left out; see [history-search.md](history-search.md).
+  **Missing episode names** scans the full watch history in one operation, backfills real names onto rows that only stored a coordinate ("8" /
   "Episode 08"), and reports verified **No title provided** rows separately. Exact audit
   counts cover the full library; temporary metadata failures remain retryable rather than
-  being presented as verified title-less records. The **Watch-State Aliases** card lists
+  being presented as verified title-less records. **Episodes not linked to a show** lists
   episode watch states the automatic repair could not tie to their show, with the reason for
   each. It includes unmatched title-keyed rows as well as episode-id aliases. **Belongs to this
   show** moves them into the show (the newest watch state wins); **Different show** leaves them
-  alone and stops them being listed or repaired again. The **Dismissed** section can restore a
-  dismissed entry to review. These actions change only Plekt's watch state; nothing is sent to
-  connected platforms. **Repair Split Episode Shows** (`routes/splitEpisodeRepair.js`,
+  alone and stops them being listed or repaired again until restored. These actions change only
+  Plekt's watch state; nothing is sent to connected platforms. **Shows split into separate
+  episodes** (`routes/splitEpisodeRepair.js`,
   `utils/splitEpisodeRepair.js`) finds watches an Emby or Jellyfin Force Sync stored under an
-  episode's own ids. A row qualifies only when its ids exactly match a watched server episode
+  episode's own ids. A row qualifies only when its ids exactly match a watched server episode's own
+  ids (`episodeIds` in the scan, kept apart from the series ids it reports)
   at the same season and episode and that episode's series resolves; other rows are listed as
   skipped with a reason. The administrator ticks shows, Plekt re-checks them, takes a full
   backup (stopping if it fails), and rekeys watch history and resume positions only, never
   merging into an existing watch: an episode the show already has a watch for, under any key
   sharing a series id, is skipped for Fix Match. Nothing is dispatched; watches already sent elsewhere under
   the wrong ids are flagged for a manual check. Each run is listed with **Undo this repair**.
-  **Repair Remake Film Identities** (`routes/identityRepair.js`, `utils/identityRepairScan.js`,
+  **Films stored without an ID** (`routes/identityRepair.js`, `utils/identityRepairScan.js`,
   `utils/identityRepair.js`): upgrade migration 78 runs a read-only scan of movie rows keyed
   `title:<slug>` (no IMDb, TMDB or TVDB id) in `playstate` and `watch_history` and stores the
   counts in `runtime_state` (`identity_repair_scan`); it changes no watch or playstate row. Per
@@ -1175,17 +1231,20 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
   Simkl or media-server call. Review rows are listed in the card, not queued in Manual Review,
   because approving a Manual Review row imports a watch.
 - Trakt owns the Trakt/CSV importer; Backup and Restore own their respective workflows.
-- Wipe data (`server/src/routes/wipeData.js`, `GET/POST /api/wipe-data(/preview)`) offers four
-  destructive scopes: Watch History, Sync History & Logs, Everything Tracked (both together),
-  and Wipe All / Fresh Start. The first three only ever touch tracked watch/sync tables -
-  settings, connections, credentials, and the admin login are untouched. Wipe All / Fresh Start
+- Wipe data (`server/src/routes/wipeData.js`, `GET/POST /api/wipe-data(/preview)`) has one
+  **Wipe data** box (`#wipe-tracked-data`) with tick boxes for watch history, watchlist, and sync
+  history and logs, plus a separate **Wipe All / Fresh Start**. Everything ticked is deleted in one
+  database transaction, so either all of it is wiped or none is. The API accepts
+  `scopes: ["history","watchlist","logs"]` (one or more), and the older single `scope` still works.
+  The tick boxes only ever touch tracked watch, watchlist and sync tables - settings, connections,
+  credentials, and the admin login are untouched. Wipe All / Fresh Start
   is the one exception: it also clears every remaining table, deletes cached artwork on disk,
   and calls `resetAdminAccount()` in `server/src/appConfig.js` to reset `data/config.json` back
   to a pristine, unclaimed install - which signs out every session, including the one that ran
   it. Every action requires two sequential confirm dialogs in the browser, plus the request body
   must include `confirm: "DELETE"` as a server-side backstop against a stray or replayed request.
 
-Watch History, Everything Tracked and Wipe All / Fresh Start also clear the show rewatch tables
+Wiping watch history (alone or with the other ticked boxes) and Wipe All / Fresh Start also clear the show rewatch tables
 (`rewatch_runs`, `rewatch_episodes`, `rewatch_targets`). The wipe stays local: it sends nothing to
 media servers or trackers. When a rewatch is active or a restore is unresolved, the preview and both
 confirmation dialogs say so and advise stopping the rewatch first if the media apps should be

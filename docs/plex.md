@@ -196,7 +196,7 @@ headers - there the token stays in the URL.
 
 ## Plex Watchlist Sync
 
-Settings → Sync → Sync Tools can enable the separate Plex Watchlist Sync projection.
+Settings → Sync → What Syncs can enable the separate Plex Watchlist Sync projection.
 The Plex adapter (`plexWatchlistClient.js`) uses the account-level Universal Watchlist,
 not a selected server library, so it authenticates with the connected Plex account JWT.
 It deliberately does not reuse a server token for account operations. Enabling Plex

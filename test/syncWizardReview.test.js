@@ -304,7 +304,57 @@ test("approve updates the one exact match instead of duplicating it", async () =
   assert.equal(result.existing, true);
   const rows = db.prepare("SELECT watched_at FROM watch_history WHERE tmdb_id = '22'").all();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].watched_at.slice(0, 10), "2026-03-03");
+  assert.equal(rows[0].watched_at.slice(0, 10), "2001-01-01", "Plekt already had the watch, so its own date stays");
+  assert.equal(reviews.getManualWatchReview(review.id).status, "approved");
+});
+
+test("approve after a newer Plekt unwatch takes the server's date, because the item is not watched any more", async () => {
+  reset();
+  saveProviderLibraryMonitoring("plex", { serverId: "plex-srv", selectedIds: ["1"] });
+  await insertWatchRecord(mediaToWatchRecord({ ...movie("23"), watched_at: "2001-01-01T00:00:00Z" }, "trakt"), { skipInvalidate: true });
+  await upsertPlaystateForMedia(movie("23"), "unwatched", "2026-01-01T00:00:00.000Z", { skipInvalidate: true });
+  await approve(queue(movie("23", { librarySectionId: "1" })).id);
+  assert.equal(db.prepare("SELECT watched_at FROM watch_history WHERE tmdb_id='23' AND sync_action='watched'").get().watched_at.slice(0, 10), "2026-03-03");
+});
+
+test("a review closes itself when Plekt has the title watched, whatever a film sharing only its TVDB ID says", async () => {
+  reset();
+  const ring = movie("565", { title: "The Ring", ids: { tmdb: "565", imdb: "tt0298130", tvdb: "1599" } });
+  await upsertPlaystateForMedia(movie("565", { title: "The Ring", ids: { tmdb: "565", imdb: "tt0298130" } }), "watched", "2002-10-18T00:00:00.000Z", { skipInvalidate: true });
+  await upsertPlaystateForMedia(movie("120", { title: "The Fellowship of the Ring", ids: { tmdb: "120", imdb: "tt0120737", tvdb: "1599" } }), "unwatched", "2026-12-18T00:00:00.000Z", { skipInvalidate: true });
+  const review = queue(ring);
+  const newerUnwatch = queue(movie("120", { title: "The Fellowship of the Ring", ids: { tmdb: "120", imdb: "tt0120737", tvdb: "1599" } }), "p2");
+  reviews.listPendingManualWatchReviews();
+  assert.equal(reviews.getManualWatchReview(review.id).status, "dismissed");
+  assert.equal(reviews.getManualWatchReview(newerUnwatch.id).status, "pending");
+});
+
+test("a Silo review of a DVD-order show closes on Plekt's aired episode, because Silo numbers by aired order", async () => {
+  reset();
+  await seedDvdShow();
+  const episode5 = { type: "episode", title: "Futurama - S02E05", showTitle: "Futurama", season: 2, episode: 5, ids: { tvdb: "73871" }, isValid: true };
+  await upsertPlaystateForMedia({ ...episode5, watchProvenance: { episode_order: { tvdbId: "73871", dvdId: 131187, airedId: 131187, order: "dvd" } } }, "watched", "2026-11-23T20:46:00.000Z", { skipInvalidate: true });
+  const silo = queue(episode5, "s1", ["episode-tvdb-73871-2-5"]);
+  const otherItem = queue(episode5, "s1", ["episode-tvdb-73871-2-1"]);
+  reviews.listPendingManualWatchReviews();
+  assert.equal(reviews.getManualWatchReview(silo.id).status, "dismissed");
+  if (otherItem && otherItem.id !== silo.id) assert.equal(reviews.getManualWatchReview(otherItem.id).status, "pending");
+});
+
+test("a new state brings a stale second row of the same episode along, and leaves another title's row alone", async () => {
+  reset();
+  const base = { type: "episode", title: "Some Show - S02E06", showTitle: "Some Show", season: 2, episode: 6, isValid: true };
+  await upsertPlaystateForMedia({ ...base, ids: { imdb: "tt0149460", tvdb: "123456" } }, "unwatched", "2026-11-09T00:00:00.000Z", { skipInvalidate: true });
+  // The same episode stored long ago under a key made from its own IMDb ID, with the same id columns.
+  const columns = db.prepare("SELECT * FROM playstate").get();
+  const insert = (over) => { const row = { ...columns, ...over }; db.prepare(`INSERT INTO playstate (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((k) => "@" + k).join(",")})`).run(row); };
+  insert({ media_key: "episode:2:6:imdb:tt0766796" });
+  insert({ media_key: "episode:2:6:imdb:tt9999999", imdb_id: "tt9999999" });
+  await upsertPlaystateForMedia({ ...base, ids: { imdb: "tt0149460", tvdb: "123456" } }, "watched", "2026-11-23T20:46:00.000Z", { skipInvalidate: true });
+  const states = Object.fromEntries(db.prepare("SELECT media_key,state FROM playstate").all().map((row) => [row.media_key, row.state]));
+  assert.equal(states["episode:2:6:imdb:tt0766796"], "watched");
+  assert.equal(states["episode:2:6:imdb:tt9999999"], "unwatched");
+  assert.equal(states[columns.media_key], "watched");
 });
 
 test("approve fails clearly, and leaves the review pending, when IDs cannot name a single Plekt item", async () => {

@@ -10,9 +10,9 @@ import {
   undoSplitEpisodeRepair,
 } from "../utils/splitEpisodeRepair.js";
 
-// Settings -> Tools -> Database repairs -> Repair Split Episode Shows
+// Settings -> Tools -> Check my library -> Shows split into separate episodes
 // (plan/active/emby-reporter-feedback/step6-split-episode-repair.md).
-//   GET  /api/split-episode-audit    read-only report, plus earlier runs
+//   GET  /api/split-episode-audit    read-only report, plus earlier runs (?runs=1: earlier runs only)
 //   POST /api/split-episode-repair   { showKeys } re-prove, back up, rekey
 //   POST /api/split-episode-undo     { runId } restore exactly that run's rows
 export async function handleSplitEpisodeRepair(req, res, path) {
@@ -22,6 +22,8 @@ export async function handleSplitEpisodeRepair(req, res, path) {
   try {
     if (path === "split-episode-audit") {
       if (req.method !== "GET") return methodNotAllowed(res);
+      // Undo must stay reachable when a media server is offline.
+      if (req.query?.runs === "1") return sendJson(res, { ok: true, runs: listSplitEpisodeRepairRuns() }, 200, { "Cache-Control": "no-store" });
       const config = await loadMediaConfig().catch(() => ({}));
       const audit = await auditSplitEpisodeShows({ config });
       return sendJson(res, { ok: true, ...audit, runs: listSplitEpisodeRepairRuns() }, 200, { "Cache-Control": "no-store" });

@@ -61,23 +61,16 @@ test("public UI does not reference undefined button-secondary class", () => {
   assert.deepEqual(offenders, [], "Use button-ghost or button-primary instead of undefined button-secondary");
 });
 
-test("Up Next Sync Tuning fields include summaries, help descriptions, and full-width select styling", () => {
+test("Up Next settings fields include help descriptions and full-width select styling", () => {
   const servicesSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/settings-services.js"), "utf8");
   const serversSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/settings-servers.js"), "utf8");
-  for (const key of [
-    "upNextSort",
-    "upNextPartWatched",
-    "upNextCustomFallback",
-  ]) {
-    assert.match(servicesSrc, new RegExp(`${key}:\\s*"[^"]+"`), `missing SYNC_TUNING_SUMMARIES entry for ${key}`);
-  }
   assert.match(servicesSrc, /key:\s*"upNextSort"[\s\S]*?help:\s*"[^"]+"/);
   assert.match(servicesSrc, /key:\s*"upNextPartWatched"[\s\S]*?help:\s*"[^"]+"/);
   assert.match(servicesSrc, /key:\s*"upNextCustomFallback"[\s\S]*?help:\s*"[^"]+"/);
   assert.match(serversSrc, /data-editor-field="upNextMirror"/);
 
   const css = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
-  assert.match(css, /#syncTuningFields\s+\.settings-modal-field\s+\.settings-modal-field-control\s+select\.field\s*\{[\s\S]*?width:\s*auto\s*!important;/);
+  assert.match(css, /:is\(#syncTuningFields, #upNextFields\)\s+\.settings-modal-field\s+\.settings-modal-field-control\s+select\.field\s*\{[\s\S]*?width:\s*auto\s*!important;/);
 });
 
 test("hidden settings-modal-field rows override display flex/grid so Add Silo profile picker stays hidden until needed", () => {

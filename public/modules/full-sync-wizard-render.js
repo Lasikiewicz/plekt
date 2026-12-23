@@ -365,7 +365,7 @@ function disclosure(label, count, body, { open = false, attrs = "", tone = "mute
 export const actionsRow = (buttons) => { const html = buttons.filter(Boolean).join(""); return html ? `<div class="full-sync-actions">${html}</div>` : ""; };
 
 export function progressBar(label, title, meta, percent, live = false, status = "") {
-  // The shared fill is sized with scaleX, like the Legacy Force Sync bar. A live bar also sweeps a band
+  // The shared fill is sized with scaleX, like the title Force Sync bar. A live bar also sweeps a band
   // across the track, so a bar that has not moved yet still shows the run is working.
   const barStatus = status || (percent >= 100 ? "complete" : "");
   const sweep = live && percent < 100 ? '<span class="sync-progress-sweep" aria-hidden="true"></span>' : "";
@@ -692,7 +692,7 @@ export function previewPanelHtml(stage, ctx) {
   const readyToApply = awaiting && approved && waiting > 0 ? (list?.items || []).filter((item) => item.status === "pending" && item.approved === true) : [];
   const approvedBoxHtml = readyToApply.length
     ? `<section class="full-sync-tile full-sync-approval-box" aria-label="Approved and ready to apply">
-        <div class="full-sync-tile-head"><strong>Approved — ready to apply</strong>${pill("Approved (pending apply)", "ready")}</div>
+        <div class="full-sync-tile-head"><strong>Approved, ready to apply</strong>${pill("Approved (pending apply)", "ready")}</div>
         <p class="muted-copy full-sync-note">Click Apply approved items below to import these into Plekt, or Finish stage to skip unapplied items.</p>
         <ul class="full-sync-lines">${readyToApply.map((item) => `<li class="full-sync-approval-item"><div class="full-sync-approval-line">${serverIconHtml(item.connectionId, serverIdentity)}<span class="full-sync-approval-title">${esc(itemTitle(item))}</span><small class="muted-copy">${esc(item.connectionId ? serverLabel(item.connectionId) : item.provider)}</small></div></li>`).join("")}</ul>
       </section>`
@@ -788,7 +788,7 @@ export function decidedSummaryHtml(items = [], review = null, serverLabel = null
 }
 
 // ---- couldn't match (API: unresolved): one row per title, with its servers, a plain reason and the Tools repair ----
-// The repairs live in Settings > Tools > Database repairs; data-settings-path is the app-wide deep link.
+// The repairs live in Settings > Tools > Check my library; data-settings-path is the app-wide deep link.
 const repairLink = (fix) => (fix?.id ? `<button type="button" class="button-ghost button-small" data-settings-path="/settings/database-repairs#${esc(fix.id)}">Open ${esc(fix.label || "the repair")}</button>` : "");
 
 export function titleRowsHtml(list, { serverLabel } = {}) {
@@ -1101,7 +1101,7 @@ export function summaryPanelHtml(run, { lists, pendingReviews, serverLabel, unre
       listBlock(`not_applied:${stage}`, "Not approved", "muted", NOT_APPROVED_NOTE),
       preview ? unresolvedBreakdownHtml(stage, preview.summary, { serverLabel, view: unresolvedView, list: lists.unresolved, titles: lists.titles, titleView, inSummary: true, wrongIdsOpen: wrongIdsOpen === stage }) : "",
     ].join("");
-    const notOnServerNote = notOnServerCount ? `<small class="muted-copy full-sync-note">Not on server counts items Plekt tracks that are simply absent from a server — normal and not an error.</small>` : "";
+    const notOnServerNote = notOnServerCount ? `<small class="muted-copy full-sync-note">Not on server counts items Plekt tracks that are simply absent from a server. This is normal and not an error.</small>` : "";
     return `<div class="full-sync-tile full-sync-stage-card">
       <div class="full-sync-tile-head"><strong>${esc(stageLabel(stage))}</strong>${chips(parts)}</div>
       ${notOnServerNote}

@@ -264,14 +264,14 @@ test("E: push out keeps Sketch and LOTR out of Couldn't match and names the serv
   const html = render.unresolvedBreakdownHtml("push_out", { unresolvedCount: plan.unresolved.length, unresolvedByReason: {}, unresolvedTitleCount: 0, wrongIdTitles: titles.wrongIds }, { serverLabel: (id) => (id === EMBY ? "Emby" : id) });
   // Wrong IDs are decided in Pull in and Review, so Push out no longer lists them.
   assert.doesNotMatch(html, /Wrong ID on Emby|Wrong ID on a server/);
-  assert.doesNotMatch(html, /Remove Duplicate Watches|Repair Split Episode Shows/);
+  assert.doesNotMatch(html, /Duplicate watches|Shows split into separate episodes/);
 });
 
 test("D: Conflicting IDs and an episode ID in the show's place no longer link to a Tools repair", () => {
   const html = render.titleRowsHtml({ items: [
     { title: "Sketch", reason: "Conflicting IDs", servers: [SILO], fix: null, hint: "a server copy of this title carries an ID that belongs to another title; fix the match on that server" },
   ] }, { serverLabel: (id) => id });
-  assert.doesNotMatch(html, /Open Remove Duplicate Watches/);
+  assert.doesNotMatch(html, /Open Duplicate watches/);
   assert.match(html, /fix the match on that server/);
 });
 

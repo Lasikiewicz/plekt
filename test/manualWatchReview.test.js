@@ -157,6 +157,13 @@ test("manual watch reviews are durable, deduplicated, and re-open on a changed p
   assert.equal(duplicate.review.id, first.review.id);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM manual_watch_reviews").get().count, 1);
 
+  // A repeat report keeps the first detection time.
+  db.prepare("UPDATE manual_watch_reviews SET created_at = 1000 WHERE id = ?").run(first.review.id);
+  const repeat = enqueueManualWatchReview(media, { sourceFingerprint: "plex|episode|plex-episode-201|1b" });
+  assert.equal(repeat.review.created_at, 1000);
+  assert.ok(repeat.review.updated_at > 1000);
+  enqueueManualWatchReview(media, { sourceFingerprint: "plex|episode|plex-episode-201|1" });
+
   setManualWatchReviewStatus(first.review.id, "dismissed");
   assert.equal(countPendingManualWatchReviews(), 0);
   const sameSnapshot = enqueueManualWatchReview(media, {
@@ -172,6 +179,7 @@ test("manual watch reviews are durable, deduplicated, and re-open on a changed p
   assert.equal(changedSnapshot.status, "pending");
   assert.equal(countPendingManualWatchReviews(), 1);
   assert.equal(getManualWatchReview(first.review.id).status, "pending");
+  assert.equal(changedSnapshot.review.created_at, changedSnapshot.review.updated_at, "a decided review that comes back is a new detection");
 });
 
 test("a pending review is hidden when an older watched record already exists", async () => {

@@ -321,6 +321,8 @@ async function pushResumeProgressToConnection({ config, connectionId, loopStore,
   const items = await (deps.listAllCanonicalProgressMedia || listAllCanonicalProgressMedia)(isCancelled);
   let sent = 0;
   let errors = 0;
+  // Shared across the run, so Silo's catalog is not looked up again for every title.
+  const catalogCache = new Map();
   await runWithConcurrency(items, async (media) => {
     if (await isCancelled() || isAuthoritativeRestoreActive()) return;
     try {
@@ -328,6 +330,7 @@ async function pushResumeProgressToConnection({ config, connectionId, loopStore,
         { ...media, syncTargets: [connectionId] },
         config,
         loopStore,
+        { catalogCache },
       );
       if (summary?.status === "success" || summary?.status === "partial") sent += 1;
     } catch (error) {

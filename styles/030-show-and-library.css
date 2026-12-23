@@ -410,7 +410,56 @@
   max-height: 9rem;
 }
 
-/* Settings -> Tools -> Database Repairs -> Watch-State Aliases */
+/* Settings -> Tools -> Check my library: a result shows once it has something to
+   say, or while it is open (a link opens it). */
+html #settings-view .settings-pane details.library-check-result:not([open]):is(:not([data-check-state]), [data-check-state="clear"]) {
+  display: none !important;
+}
+
+.library-check-intro {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.library-check-intro p,
+.library-check-heading {
+  margin: 0;
+}
+
+.library-check-heading {
+  margin-top: var(--space-3);
+  font-size: 0.95rem;
+}
+
+.library-check-summary {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.library-check-summary[data-tone="ready"] { color: var(--green); }
+.library-check-summary[data-tone="warning"] { color: var(--yellow); }
+.library-check-summary[data-tone="error"] { color: var(--red); }
+
+.playstate-alias-rows.library-check-rows li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.playstate-alias-rows.library-check-rows--action li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.library-check-row-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.library-check-more > summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+
+/* Lists used by the Check my library results */
 .playstate-alias-list {
   display: grid;
   gap: var(--space-3);
@@ -473,6 +522,16 @@
 
   .playstate-alias-rows li > span:nth-child(3) {
     grid-column: 2;
+  }
+
+  .playstate-alias-rows.library-check-rows--action li {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+    padding-bottom: var(--space-2);
+  }
+
+  .library-check-row-actions {
+    margin-top: var(--space-1);
   }
 }
 

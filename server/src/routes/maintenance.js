@@ -64,7 +64,7 @@ import {
   backfillEpisodeTitleGaps,
 } from "../utils/dataRepo.js";
 import { auditPhantomWatchHistory } from "../utils/phantomWatchAudit.js";
-import { findMalformedScheduledEpisodeRows, repairMalformedScheduledEpisodeRows, repairPhantomWatchBursts } from "../utils/phantomWatchRepair.js";
+import { findMalformedScheduledEpisodeRows, previewPhantomWatchRepair, repairMalformedScheduledEpisodeRows, repairPhantomWatchBursts } from "../utils/phantomWatchRepair.js";
 import { enqueueBackgroundJob, getLatestBackgroundJob, getBackgroundJobLogs, workerAvailable } from "../utils/backgroundJobs.js";
 
 function imagePath(path, params = {}) {
@@ -351,9 +351,12 @@ export async function handlePhantomWatchAudit(req, res) {
   if (!(await requireInstallAdmin(req, res))) return;
   const result = auditPhantomWatchHistory(db);
   const malformed = findMalformedScheduledEpisodeRows(db);
+  const config = await loadMediaConfig().catch(() => ({}));
+  const preview = previewPhantomWatchRepair(db, { candidates: result.candidates, malformed, activeTargets: getActiveTargetsForConfig(config) });
   return sendJson(res, {
     ok: true,
     ...result,
+    ...preview,
     malformed_episode_count: malformed.count,
     malformed_episode_rows: malformed.rows,
   }, 200, { "Cache-Control": "no-store" });

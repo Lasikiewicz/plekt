@@ -332,17 +332,13 @@ function mediaForceSyncPayload(button) {
 
 let mediaForceSyncSession = null;
 
-function forceSyncElements(scope = "media") {
-  const library = scope === "library";
-  const prefix = library ? "settingsForceSync" : "mediaForceSync";
-  const id = (suffix) => `#${prefix}${suffix}`;
+function mediaForceSyncElements() {
+  const id = (suffix) => `#mediaForceSync${suffix}`;
   return {
-    scope,
-    container: document.querySelector(library ? "#settingsForceSyncPanel" : "#mediaForceSyncModal"),
-    modal: library ? null : document.querySelector("#mediaForceSyncModal"),
-    title: library ? null : document.querySelector("#mediaForceSyncModalTitle"),
-    description: library ? null : document.querySelector("#mediaForceSyncModalDescription"),
-    close: library ? null : document.querySelector("#closeMediaForceSyncModalButton"),
+    modal: document.querySelector("#mediaForceSyncModal"),
+    title: document.querySelector("#mediaForceSyncModalTitle"),
+    description: document.querySelector("#mediaForceSyncModalDescription"),
+    close: document.querySelector("#closeMediaForceSyncModalButton"),
     activity: document.querySelector(id("Activity")),
     activityState: document.querySelector(id("ActivityState")),
     terminal: document.querySelector(id("Terminal")),
@@ -353,21 +349,12 @@ function forceSyncElements(scope = "media") {
     progressFill: document.querySelector(id("ProgressFill")),
     pushTarget: document.querySelector(id("PushTarget")),
     pullSource: document.querySelector(id("PullSource")),
-    ratingTarget: library ? null : document.querySelector("#mediaForceSyncRatingTarget"),
-    ratingButton: library ? null : document.querySelector("[data-media-rating-sync-run]"),
+    ratingTarget: document.querySelector("#mediaForceSyncRatingTarget"),
+    ratingButton: document.querySelector("[data-media-rating-sync-run]"),
     seasons: document.querySelector(id("Seasons")),
     seasonsList: document.querySelector(id("SeasonsList")),
     cancel: document.querySelector(id("CancelButton")),
-    runSelector: library ? "[data-library-force-sync-run]" : "[data-media-force-sync-run]",
   };
-}
-
-function mediaForceSyncElements() {
-  return forceSyncElements("media");
-}
-
-function libraryForceSyncElements() {
-  return forceSyncElements("library");
 }
 
 function mediaForceSyncModeLabel(mode = "push") {
@@ -377,11 +364,6 @@ function mediaForceSyncModeLabel(mode = "push") {
 function mediaForceSyncServerLabel(server = "all") {
   if (server === "all" || !server) return "all connected servers";
   return server.charAt(0).toUpperCase() + server.slice(1);
-}
-
-function mediaForceSyncEndpoint(payload = {}, status = false) {
-  const scope = payload.type === "library" ? "library" : "media";
-  return status ? `/api/force-sync/${scope}/status` : `/api/force-sync/${scope}`;
 }
 
 function resetMediaForceSyncActivity(elements) {
@@ -402,9 +384,7 @@ function resetMediaForceSyncActivity(elements) {
 }
 
 function setMediaForceSyncControlsBusy(elements, busy) {
-  const root = elements.container || elements.modal;
-  const runSelector = elements.runSelector || "[data-media-force-sync-run]";
-  root?.querySelectorAll(`${runSelector}, select`).forEach((control) => {
+  elements.modal?.querySelectorAll("[data-media-force-sync-run], select").forEach((control) => {
     control.disabled = busy;
   });
   if (elements.close) {
@@ -500,50 +480,14 @@ function openMediaForceSyncDialog(button) {
   elements.modal.querySelector("[data-media-force-sync-run=push]")?.focus();
 }
 
-function prepareLibraryForceSyncSession({ resetTargets = false } = {}) {
-  if (mediaForceSyncSession?.running) return mediaForceSyncSession;
-  const elements = libraryForceSyncElements();
-  if (!elements.container) {
-    setMessage("Force Sync options are unavailable until the page finishes loading.", "error");
-    return null;
-  }
-  if (mediaForceSyncSession?.payload?.type === "library" && mediaForceSyncSession.elements?.container === elements.container) {
-    return mediaForceSyncSession;
-  }
-  const payload = { type: "library", title: "All media" };
-  mediaForceSyncSession = { button: null, payload, elements, running: false, operationId: "", cancelRequested: false, cancelling: false };
-  if (resetTargets) {
-    if (elements.pushTarget) elements.pushTarget.value = "all";
-    if (elements.pullSource) elements.pullSource.value = "all";
-    resetMediaForceSyncActivity(elements);
-  }
-  setMediaForceSyncControlsBusy(elements, false);
-  return mediaForceSyncSession;
-}
-
-export function initLibraryForceSyncPanel() {
-  const elements = libraryForceSyncElements();
-  if (!elements.container || elements.container.dataset.bound === "1") return;
-  elements.container.dataset.bound = "1";
-  prepareLibraryForceSyncSession({ resetTargets: true });
-  elements.container.addEventListener("click", (event) => {
-    const button = event.target.closest(elements.runSelector);
-    if (!button || mediaForceSyncSession?.running) return;
-    event.preventDefault();
-    prepareLibraryForceSyncSession({ resetTargets: false });
-    confirmAndRunMediaForceSync(button.dataset.libraryForceSyncRun).catch((error) => setMessage(error.message, "error"));
-  });
-}
-
 function forceSyncConfirmation(mode, session, elements) {
-  const title = session.payload.type === "library" ? "the full library" : `"${session.payload.title}"`;
+  const title = `"${session.payload.title}"`;
   const selectedSeasons = selectedMediaForceSyncSeasons(elements);
   const seasonScope = selectedSeasons.length
     ? ` (season${selectedSeasons.length === 1 ? "" : "s"} ${selectedSeasons.join(", ")} only)`
     : "";
   if (mode === "push") {
-    const progress = session.payload.type === "library" ? " and saved resume positions" : "";
-    return `This will send Plekt's currently recorded watched state${progress} for ${title}${seasonScope} to ${mediaForceSyncServerLabel(elements.pushTarget?.value || "all")}, overwriting whatever it currently shows. Nothing is checked or pulled in first. If Plekt's own record is wrong, this sends that wrong state out too. Continue?`;
+    return `This will send Plekt's currently recorded watched state for ${title}${seasonScope} to ${mediaForceSyncServerLabel(elements.pushTarget?.value || "all")}, overwriting whatever it currently shows. Nothing is checked or pulled in first. If Plekt's own record is wrong, this sends that wrong state out too. Continue?`;
   }
   return `This will read watched status for ${title}${seasonScope} from ${mediaForceSyncServerLabel(elements.pullSource?.value || "all")} and add anything Plekt doesn't already have. Nothing is sent back out, and nothing is marked unwatched or removed. Continue?`;
 }
@@ -610,7 +554,7 @@ async function runMediaRatingSync() {
     const body = await response.json().catch(() => ({}));
     if (!response.ok || body.ok === false) throw new Error(body.error || `Personal rating push failed with ${response.status}`);
     if (body.status === "disabled") {
-      setMessage("Personal Rating Sync is disabled. Enable it in Settings → Sync Tools first.", "muted");
+      setMessage("Personal Rating Sync is disabled. Enable it in Settings → Sync → What Syncs first.", "muted");
     } else if (Number(body.items || 0) === 0) {
       setMessage("No local Plekt personal rating exists for this title, so nothing was pushed.", "muted");
     } else if (Number(body.queued || 0) === 0) {
@@ -651,7 +595,7 @@ async function confirmAndRunMediaForceSync(mode) {
 }
 
 async function sendMediaForceSyncCancellation(session) {
-  const response = await fetch(`${mediaForceSyncEndpoint(session.payload)}/cancel`, {
+  const response = await fetch("/api/force-sync/media/cancel", {
     method: "POST",
     headers: { ...authHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({ id: session.operationId }),
@@ -723,17 +667,14 @@ async function finishMediaForceSyncOperation(payload, activity, error = "") {
   if (payload.mode === "pull") {
     setMessage(`Import completed: found ${Number(result.found || 0)} watched item${Number(result.found || 0) === 1 ? "" : "s"}; added ${Number(result.imported || 0)} to Plekt.`, "success");
   } else {
-    const progressMessage = payload.type === "library" && Number(result.progressSynced || 0) > 0
-      ? ` ${Number(result.progressSynced)} resume position${Number(result.progressSynced) === 1 ? "" : "s"} also sent.`
-      : "";
-    setMessage(`Push completed to ${mediaForceSyncServerLabel(payload.push_to || "all")}: ${Number(result.synced || 0)} item${Number(result.synced || 0) === 1 ? "" : "s"} processed.${progressMessage}`, "success");
+    setMessage(`Push completed to ${mediaForceSyncServerLabel(payload.push_to || "all")}: ${Number(result.synced || 0)} item${Number(result.synced || 0) === 1 ? "" : "s"} processed.`, "success");
   }
 }
 
 async function pollMediaForceSync(operationId, payload) {
   let missingAttempts = 0;
   while (mediaForceSyncSession?.operationId === operationId) {
-    const response = await fetch(`${mediaForceSyncEndpoint(payload, true)}?id=${encodeURIComponent(operationId)}`, { headers: authHeaders(), cache: "no-store" });
+    const response = await fetch(`/api/force-sync/media/status?id=${encodeURIComponent(operationId)}`, { headers: authHeaders(), cache: "no-store" });
     const body = await response.json().catch(() => ({}));
     if (response.status === 404 && missingAttempts < 5) {
       missingAttempts += 1;
@@ -775,7 +716,7 @@ async function runMediaForceSync(mode) {
   setMessage(`${mediaForceSyncModeLabel(mode)} ${payload.title}…`, "muted");
 
   try {
-    const response = await fetch(mediaForceSyncEndpoint(payload), {
+    const response = await fetch("/api/force-sync/media", {
       method: "POST",
       headers: { ...authHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -818,8 +759,7 @@ function mergeForceSyncRecords(records = []) {
 }
 
 async function refreshMediaAfterForceSync(payload, body) {
-  if (payload.type === "library") return;
-  const records = Array.isArray(body.records) ? body.records : [];
+  const records =Array.isArray(body.records) ? body.records : [];
   if (payload.type === "show") {
     if (state.activeShowModalKey) {
       await renderImmersiveShowModal(state.activeShowModalKey, state.activeShowModalSeason, state.activeShowModalEpisode);

@@ -82,7 +82,7 @@ The same logic runs on demand via:
   automation that needs a reliable success/failure signal after a streamed run.
 - `POST /api/cron-sync` - `handleCronSync` (streams a text log back, auth by API key
   or session cookie).
-- `POST /api/force-sync` - queues durable worker work for the dashboard to poll;
+- `POST /api/force-sync` - queues durable worker work for an API client to poll;
   `POST /api/stop-force-sync` cancels queued or running work.
 - `POST /api/force-sync/media` - an authenticated, title-scoped detail-page action.
   Its `mode` is `full`, `push`, or `pull`; `push_to` and `pull_from` optionally
@@ -220,9 +220,8 @@ of its latest `sync_wizard_stage` job). The trackers stage is described under "T
 
 #### Settings UI and item list
 
-The wizard lives in **Settings > Sync > Sync Tools > Full Sync**, an accordion directly above
-**Legacy Force Sync** (the old tools, kept unchanged until the wizard is verified live, then
-removed). While a run is open and the accordion is open, the wizard takes over the whole content
+The wizard lives in **Settings > Sync > Sync Tools > Full Sync**, the first accordion in
+that section. It replaced the library-wide Legacy Force Sync box ([decision 79](decisions.md)). While a run is open and the accordion is open, the wizard takes over the whole content
 column under the top bar (the other Sync Tools rows, the help column and the card chrome are
 hidden; the left menu and top bar are unchanged; closing the accordion restores the page). It shows one stage at a time with a stepper (numbered dots, a check on done steps, the
 accent on the current one): Scope, Scan, Pull in, Review, Push out, Summary (Trackers stays switched off). At 760px and
@@ -285,9 +284,9 @@ with a count.
   "Episode stored under the show's ID and an episode ID", "Alternate episode order", "Conflicting
   IDs", "No verified ID on the server", "No usable ID in Plekt") with a short hint beside the title saying
   which side holds the fix, and, where one fixes it, a button that opens the matching repair in
-  **Settings > Tools > Database repairs**: **Remove Duplicate Watches** (same-title records,
-  more than one Plekt record), **Watch-State Aliases** (alternate episode order) or **Repair Split Episode
-  Shows** (episode stored under the show's ID and an episode ID). "Conflicting IDs" and "Episode ID where the
+  **Settings > Tools > Check my library** and runs its check: **Duplicate watches** (same-title records,
+  more than one Plekt record), **Episodes not linked to a show** (alternate episode order) or **Shows split
+  into separate episodes** (episode stored under the show's ID and an episode ID). "Conflicting IDs" and "Episode ID where the
   show's ID is expected" name no repair (those Tools repairs do not fix them); their hints say to fix the
   match on the server, or that Pull in offers to merge the episode's Plekt IDs. A title whose conflict comes
   from a server copy carrying an ID that belongs to another title (Sketch on Emby carries Lilo & Stitch's
@@ -409,8 +408,8 @@ tracker provider. Each pull-in, push-out and tracker preview also stores `unreso
 (complete) and `unresolvedTitles` (up to 1,000): one entry per couldn't-match title with `key`,
 `title`, `season`, `episode`, `servers` (connection ids, or tracker providers), `causes` (reason
 codes), `rows` (per-row entries it stands for), `plektRecords` (distinct Plekt media keys for that
-title and position), `reason` (plain words) and `fix` (`{ id, label }` of the Database repairs
-entry, or null). `status=couldnt_match` pages that list (`connectionId` keeps titles affecting
+title and position), `reason` (plain words) and `fix` (`{ id, label }` of the Check my library
+result, or null). `status=couldnt_match` pages that list (`connectionId` keeps titles affecting
 that server, `reason` filters by cause) and adds `titleCount`. Tracker ID mismatches are not in
 it: trackers add `idMismatch` (per tracker) to the summary and `trackers[].idMismatch`, and the rows
 stay in the per-row sample under `tracker_ambiguous`. Run descriptions give `unresolvedTitlesStored`
@@ -446,7 +445,7 @@ verified identity group a server has watched:
   A release-date-only date, or a server date that is the release day, January 1 of the release year,
   before release or a placeholder, is queued the same way with reason `implausible_date` and never
   imported (decision 74).
-- Plekt has any current unwatch (a `playstate` unwatched row whatever its `last_source`, or a
+- Plekt has the item unwatched (its newest `playstate` row, whatever the `last_source`, or a
   history-only unwatch), including a server watch newer than the unwatch: **Manual Review**,
   one review per server, never an import.
 - Plekt already has it watched: nothing.
@@ -748,7 +747,7 @@ items from starting but lets the current canonical remove/add pair finish atomic
 ## Personal rating scheduler
 
 Personal Rating Sync is disabled by default and is not part of the watched-state
-dispatch queue. When enabled in Settings → Sync → Sync Tools, the elected worker
+dispatch queue. When enabled in Settings → Sync → What Syncs, the elected worker
 checks its configured interval after the normal watched-state work completes. Each
 provider has its own snapshot run and durable outbound queue, so a slow or unavailable
 rating provider cannot block or rewrite watched history, playstate, resume progress,
@@ -763,7 +762,7 @@ snapshot.
 
 ## Plex watchlist scheduler
 
-Plex Watchlist Sync is disabled globally until enabled from Settings → Sync → Sync Tools,
+Plex Watchlist Sync is disabled globally until enabled from Settings → Sync → What Syncs,
 the Plex media-server card, or guided setup. The elected worker runs it after watched-state
 work and personal ratings, within its own bounded budget. Local add/remove mutations are
 already durable before this pass starts; the worker repairs Plex queue rows, reads the
@@ -810,6 +809,10 @@ eligible destination. Trakt is read as a complete snapshot each minute: addition
 watches, removals become unwatches, and a changed watched timestamp updates the canonical
 playstate. Persisted tracker state and echo markers prevent Plekt's own outbound write
 from being read back as a second user action.
+
+An episode Plekt cannot safely match in its show's episode order is skipped, logged and tried again on the next check;
+the rest of the check carries on. If checks have not worked for over a day, watches that went missing from Trakt in that
+time stay watched in Plekt and nothing is sent (decision 80).
 
 Trakt records every individual play of an item, not just its most recent one. Alongside
 the snapshot diff above, Plekt separately reads Trakt's play-by-play history
@@ -1203,6 +1206,8 @@ shows and anime; `max_items` retries split the affected type by every valid stat
 A failed or malformed partition aborts the whole read. Deltas and API omissions never
 authorize automatic removals, including rating clears. Episode coverage gaps remain
 review observations; unknown/sentinel dates never become current-time anchors.
+A new Simkl watch that waited in Plekt for over a day is added to Plekt only, and a Plekt unwatch newer than the
+watch's Simkl date wins (decision 80). An episode that cannot be safely matched waits without holding up the others.
 The provider's watched-episode count excludes season-zero specials. Recorded specials
 remain mapping-review observations and do not inflate the regular-episode coverage count.
 Review observations from the initial baseline remain in the ledger for explicit
@@ -1389,6 +1394,5 @@ addresses.
 - Repeated per-item outcomes are condensed: skipped watched items are reported once
   per run with a count, and a resume-progress item that keeps producing the same
   outcome is logged only when that outcome changes.
-- Force sync from the dashboard: **Settings → Sync → Sync Tools → Legacy Force Sync** (or the **Full Sync** wizard above it)
-  (`/settings/sync#sync-tools`) streams the same log in-browser and shows
-  per-platform status.
+- To compare and repair whole libraries from the dashboard, use the **Full Sync** wizard
+  (`/settings/sync#sync-tools-full-sync`). It shows progress and the result per server.

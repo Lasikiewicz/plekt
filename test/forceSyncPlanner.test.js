@@ -263,6 +263,7 @@ test("Emby episode mapping keeps the series item id for series-id resolution", (
   const media = mapEmbyLikeWatchedItem({ Type: "Episode", SeriesName: "Alert", SeriesId: "77", ParentIndexNumber: 1, IndexNumber: 2, ProviderIds: { Tmdb: "4044535" } });
   assert.equal(media.seriesItemId, "77");
   assert.equal(media.tmdb, null, "episode IDs must not be mistaken for series IDs");
+  assert.equal(media.episodeIds.tmdb, "4044535", "the split-show repair still sees them");
   assert.equal(mapEmbyLikeWatchedItem({ Type: "Movie", Name: "Heat", SeriesId: "77" }).seriesItemId, null);
 });
 

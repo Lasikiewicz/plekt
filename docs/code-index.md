@@ -44,8 +44,9 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `discover/dismiss` | `handleDiscoverDismiss` | `routes/metadata.js` |
 | `discover` | `handleDiscover` | `routes/metadata.js` |
 | `dropped-titles` | `handleDroppedTitles` | `routes/droppedTitles.js` |
-| `duplicate-watch-cleanup` | `handleDuplicateWatchCleanup` | `routes/media.js` |
-| `duplicate-watch-scan` | `handleDuplicateWatchScan` | `routes/media.js` |
+| `duplicate-watch-cleanup` | `handleDuplicateWatchCleanup` | `routes/repeatWatches.js` |
+| `duplicate-watch-keep` | `handleDuplicateWatchKeep` | `routes/repeatWatches.js` |
+| `duplicate-watch-scan` | `handleDuplicateWatchScan` | `routes/repeatWatches.js` |
 | `episode-order/preflight` | `handleEpisodeOrderPreflight` | `routes/episodeOrder.js` |
 | `episode-order` | `handleEpisodeOrder` | `routes/episodeOrder.js` |
 | `episode-title-audit` | `handleEpisodeTitleAudit` | `routes/maintenance.js` |
@@ -53,9 +54,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `fanart-images` | `handleFanartImages` | `routes/metadata.js` |
 | `fix-match-context` | `handleFixMatchContext` | `routes/fixMatchContext.js` |
 | `fix-match-search` | `handleFixMatchSearch` | `routes/metadata.js` |
-| `force-sync/library/cancel`, `force-sync/media/cancel` | `handleForceSyncCancellation` | `routes/forceSync.js` |
-| `force-sync/library/status` | `handleLibraryForceSyncStatus` | `routes/forceSync.js` |
-| `force-sync/library` | `handleLibraryForceSync` | `routes/forceSync.js` |
+| `force-sync/media/cancel` | `handleForceSyncCancellation` | `routes/forceSync.js` |
 | `force-sync/media/status` | `handleMediaForceSyncStatus` | `routes/forceSync.js` |
 | `force-sync/media` | `handleMediaForceSync` | `routes/forceSync.js` |
 | `force-sync/plan`, `startsWith("force-sync/plan/")` | `handleForceSyncPlan` | `routes/forceSync.js` |

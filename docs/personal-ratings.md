@@ -7,7 +7,7 @@ its own durable queue and scheduler cadence.
 
 ## Settings
 
-Open **Settings → Sync → Sync Tools → Personal Rating Sync**. It is disabled by
+Open **Settings → Sync → What Syncs → Personal Rating Sync**. It is disabled by
 default and has one control: on or off. When enabled, every connected Plex, Emby,
 Jellyfin, and Trakt account participates in two-way sync on a five-minute cadence.
 The first complete snapshot imports provider ratings; later snapshots reconcile

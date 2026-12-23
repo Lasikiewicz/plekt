@@ -12,6 +12,7 @@ import { escapeAttribute, escapeHtml, episodeCode, formatDate } from "./utils.js
 let _setMessage = () => {};
 let _showConfirmModal = () => {};
 let _clearDerivedUiCaches = () => {};
+let _recheck = async () => {};
 let audit = null;
 
 const REASONS = {
@@ -24,15 +25,8 @@ const REASONS = {
 function byId(id) { return document.getElementById(id); }
 function authHeaders() { return buildAuthHeaders(state.token); }
 
-function setStatus(text, tone = "muted") {
-  const pill = byId("splitEpisodeStatus");
-  if (!pill) return;
-  pill.textContent = text;
-  pill.className = `status-pill status-${tone}`;
-}
-
-function showResult(text, tone) {
-  const log = byId("splitEpisodeLog");
+function showResult(text, tone, logId = "splitEpisodeLog") {
+  const log = byId(logId);
   if (log) {
     log.textContent = text;
     log.classList.remove("hidden");
@@ -85,14 +79,17 @@ function renderSkipped(skipped = []) {
   return `<details><summary>Skipped (${skipped.length})</summary><ul class="playstate-alias-rows">${items}</ul></details>`;
 }
 
+// Listed under Earlier repairs and dismissed items, so a repair can be undone
+// even when the check finds nothing.
 function renderRuns(runs = []) {
-  if (!runs.length) return "";
+  const list = byId("splitEpisodeRuns");
+  if (!list) return;
   const items = runs.map((run) => `<article class="playstate-alias-show">
       <h4>${escapeHtml(formatDate(run.createdAt))}: ${escapeHtml(run.shows.join(", "))}</h4>
       <p>${plural(run.rows, "watch", "watches")}, ${plural(run.progress, "resume position")}${run.backup ? `. Backup ${escapeHtml(run.backup)}` : ""}</p>
       ${run.reverted ? "<p>Undone</p>" : `<button class="button-ghost sync-action-btn sync-tool-button" type="button" data-split-undo="${escapeAttribute(run.runId)}">Undo this repair</button>`}
     </article>`).join("");
-  return `<details><summary>Earlier repairs (${runs.length})</summary>${items}</details>`;
+  list.innerHTML = items || '<p class="playstate-alias-note">No earlier repairs.</p>';
 }
 
 function render() {
@@ -105,9 +102,8 @@ function render() {
   const body = shows.length
     ? shows.map(renderShow).join("")
     : '<p class="playstate-alias-note">No split shows found. Every episode watch that matches a watched Emby or Jellyfin episode is stored under its show.</p>';
-  list.innerHTML = errors + body + renderSkipped(audit.skipped) + renderRuns(audit.runs);
+  list.innerHTML = errors + body + renderSkipped(audit.skipped);
   if (repairButton) repairButton.classList.toggle("hidden", !shows.length);
-  setStatus(shows.length ? `${plural(shows.length, "show")}, ${plural(audit.totals.rows, "watch", "watches")}` : "Nothing to repair", shows.length ? "warning" : "ready");
 }
 
 async function request(path, options = {}) {
@@ -121,19 +117,25 @@ async function request(path, options = {}) {
   return body;
 }
 
-export async function loadSplitEpisodeAudit() {
-  const button = byId("splitEpisodeAuditButton");
-  if (button) button.disabled = true;
-  setStatus("Checking servers...", "warning");
-  try {
-    audit = await request("/api/split-episode-audit");
-    render();
-  } catch (error) {
-    setStatus(`Error: ${error.message}`, "error");
-    _setMessage(`Checking split episode shows failed: ${error.message}`, "error");
-  } finally {
-    if (button) button.disabled = false;
-  }
+// Read-only scan for Check my library. A server that could not be read is an
+// unfinished check, unless the user has chosen no libraries on it.
+export async function scanSplitEpisodes() {
+  audit = await request("/api/split-episode-audit");
+  render();
+  renderRuns(audit.runs);
+  const shows = audit.shows || [];
+  const fix = Number(audit.totals?.rows || 0);
+  const look = (audit.skipped || []).length;
+  return {
+    fix,
+    look,
+    status: fix ? `${plural(fix, "watch", "watches")} in ${plural(shows.length, "show")}` : look ? `${look} to look at` : "",
+    error: (audit.serverErrors || []).filter((entry) => !entry.noLibraries).map((entry) => `${entry.server}: ${entry.error}`).join("; "),
+  };
+}
+
+export async function loadSplitEpisodeRuns() {
+  renderRuns((await request("/api/split-episode-audit?runs=1")).runs);
 }
 
 function confirmRepair() {
@@ -162,20 +164,21 @@ function confirmRepair() {
     } finally {
       if (button) button.disabled = false;
     }
-    await loadSplitEpisodeAudit();
-  }, { title: "Repair split episode shows", approveLabel: "Repair" });
+    await _recheck("split-episode-repair");
+  }, { title: "Repair split shows", approveLabel: "Repair" });
 }
 
 function confirmUndo(runId) {
   _showConfirmModal("Undo this repair?\n\nEach watch and resume position it moved goes back to its old ids, unless it has changed since.", async () => {
     try {
       const result = await request("/api/split-episode-undo", { method: "POST", body: JSON.stringify({ runId }) });
-      showResult(`${plural(result.restored, "watch", "watches")} and ${plural(result.progressRestored, "resume position")} restored${result.changed ? `; ${result.changed} changed since and left alone` : ""}.`, "success");
+      showResult(`${plural(result.restored, "watch", "watches")} and ${plural(result.progressRestored, "resume position")} restored${result.changed ? `; ${result.changed} changed since and left alone` : ""}.`, "success", "libraryCheckHistoryLog");
       await _clearDerivedUiCaches();
+      await loadSplitEpisodeRuns();
     } catch (error) {
-      showResult(error.message, "error");
+      showResult(error.message, "error", "libraryCheckHistoryLog");
     }
-    await loadSplitEpisodeAudit();
+    await _recheck("split-episode-repair");
   }, { title: "Undo repair", approveLabel: "Undo" });
 }
 
@@ -183,9 +186,9 @@ export function initSplitEpisodeRepairTools(callbacks = {}) {
   if (callbacks.setMessage) _setMessage = callbacks.setMessage;
   if (callbacks.showConfirmModal) _showConfirmModal = callbacks.showConfirmModal;
   if (callbacks.clearDerivedUiCaches) _clearDerivedUiCaches = callbacks.clearDerivedUiCaches;
-  byId("splitEpisodeAuditButton")?.addEventListener("click", () => loadSplitEpisodeAudit());
+  if (callbacks.recheck) _recheck = callbacks.recheck;
   byId("splitEpisodeRepairButton")?.addEventListener("click", () => confirmRepair());
-  byId("splitEpisodeList")?.addEventListener("click", (event) => {
+  byId("splitEpisodeRuns")?.addEventListener("click", (event) => {
     const undo = event.target.closest("[data-split-undo]");
     if (undo) confirmUndo(undo.dataset.splitUndo);
   });

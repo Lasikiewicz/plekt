@@ -4,7 +4,7 @@ import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavail
 import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.7.1.0.1";
 import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.7.1.0.1";
 import { applyTextScale } from "./appearance.js?v=2.7.1.0.1";
-import { initMobileSearch } from "./mobile-search.js?v=2.7.1.0.1";
+import { initMobileSearch } from "./mobile-search.js?v=2.7.1.0.1"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.0.1";
 import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.7.1.0.1";
 
 // Route modules are not imported statically: that pulled the whole route graph
@@ -96,7 +96,6 @@ export function initAppEvents(callbacks = {}) {
   onRouteModuleLoaded((key, module) => {
     if (key === "media-detail-events") {
       module.initMediaDetailEvents(callbacks);
-      module.initLibraryForceSyncPanel();
       module.attachMediaDetailEvents();
     } else if (key === "sync-activity") {
       module.initSyncActivityEvents?.(callbacks);
@@ -436,25 +435,24 @@ function attachEvents() {
 
   const upNextPayloadFromButton = (button) => {
     const d = button?.dataset || {};
-    const mediaType = d.upNextMediaType === "episode" ? "episode" : "movie";
+    const id = d.upNextWatch || d.upNextMenuWatch || d.upNextClear || d.upNextRemove || "";
+    const row = (state.upNextItems || []).find((candidate) => id && String(candidate?.id || "") === id) || {}; // a card's Clear button carries only the id
+    const mediaType = (d.upNextMediaType || row.media_type) === "episode" ? "episode" : "movie";
     const isEpisode = mediaType === "episode";
-    const title = d.upNextTitle || d.upNextMenuTitle || d.title || "Untitled";
-    const showTitle = d.showTitle || d.upNextShowTitle || (isEpisode ? title : "");
+    const title = d.upNextTitle || d.upNextMenuTitle || d.title || row.title || "Untitled";
+    const showTitle = d.showTitle || d.upNextShowTitle || row.show_title || (isEpisode ? title : "");
+    const rowId = (provider) => (isEpisode ? row[`show_${provider}_id`] : row[`${provider}_id`]) || "";
     return {
-      id: d.upNextWatch || d.upNextMenuWatch || d.upNextClear || d.upNextRemove || "",
-      mediaType,
+      id, lastPlayedAt: partWatchedAt(row), mediaType,
       isEpisode,
       title,
       showTitle,
-      episodeTitle: d.episodeTitle || d.upNextEpisodeTitle || "",
-      season: d.season || d.upNextSeason || "",
-      episode: d.episode || d.upNextEpisode || "",
-      tmdbId: d.tmdbId || d.upNextTmdbId || "",
-      tvdbId: d.tvdbId || d.upNextTvdbId || "",
-      imdbId: d.imdbId || d.upNextImdbId || "",
-      posterUrl: d.posterUrl || d.upNextPosterUrl || "",
-      airDate: d.airDate || d.upNextAirDate || "",
-      providerItems: parseDatasetObject(d.providerItems || d.upNextProviderItems, {}), watchProvenance: (state.upNextItems || []).find(row => row.id === (d.upNextWatch || d.upNextMenuWatch || d.upNextClear || d.upNextRemove))?.watch_provenance,
+      episodeTitle: d.episodeTitle || d.upNextEpisodeTitle || row.episode_title || "",
+      season: d.season || d.upNextSeason || String(row.season ?? ""), episode: d.episode || d.upNextEpisode || String(row.episode ?? ""),
+      tmdbId: d.tmdbId || d.upNextTmdbId || rowId("tmdb"), tvdbId: d.tvdbId || d.upNextTvdbId || rowId("tvdb"), imdbId: d.imdbId || d.upNextImdbId || rowId("imdb"),
+      posterUrl: d.posterUrl || d.upNextPosterUrl || row.poster_url || "",
+      airDate: d.airDate || d.upNextAirDate || row.air_date || "",
+      providerItems: parseDatasetObject(d.providerItems || d.upNextProviderItems, row.provider_items || {}), watchProvenance: row.watch_provenance,
     };
   };
 
@@ -505,7 +503,7 @@ function attachEvents() {
       episodeNumber: Number(item?.episode),
     });
   };
-  const openUpNextWatchPrompt = async (watchBtn, event = null) => {
+  const openUpNextWatchPrompt = async (watchBtn, event = null, openAction = openWatchDatePrompt) => {
     event?.preventDefault();
     event?.stopPropagation();
     const item = upNextPayloadFromButton(watchBtn);
@@ -529,12 +527,11 @@ function attachEvents() {
           releaseDate: item.airDate || null,
           providerItems: item.providerItems,
         },
-        providerItems: item.providerItems,
+        providerItems: item.providerItems, lastPlayedAt: item.lastPlayedAt,
         label: `Mark ${item.title} watched`,
         countLabel: "1 movie",
       };
-      openWatchDatePrompt(state.pendingWatchAction);
-      return;
+      return openAction(state.pendingWatchAction);
     }
     const season = Number(item.season);
     const episode = Number(item.episode);
@@ -592,9 +589,9 @@ function attachEvents() {
       referenceRuntime: reference?.runtime ?? null,
       referenceDirection: reference?.direction || "",
       label: `Mark ${episodeCode(season, episode)} watched`,
-      countLabel: `${episodeCode(season, episode)} · ${resolvedShowTitle}`,
+      countLabel: `${episodeCode(season, episode)} · ${resolvedShowTitle}`, lastPlayedAt: item.lastPlayedAt,
     };
-    openWatchDatePrompt(state.pendingWatchAction);
+    return openAction(state.pendingWatchAction);
   };
 
   const clearUpNextProgress = async (clearBtn, event = null) => {
@@ -624,9 +621,10 @@ function attachEvents() {
         ? `Mark this ${isEpisode ? "episode" : "movie"} unwatched and remove it from Resume across connected apps?`
         : `Clear saved progress for “${title}” and mark it unwatched across connected apps?`,
       confirmLabel: "Clear progress",
-      danger: true,
+      danger: true, ...partWatchedClearOptions(partWatchedAt(item)),
     });
     if (!confirmed) return;
+    if (confirmed === PART_WATCHED_ALTERNATE) return openUpNextWatchPrompt(clearBtn, null, markWatchedWhenPartWatched).catch((error) => showErrorExplainModal(`Failed to mark "${title}" watched`, error.message));
 
     const clearingCard = clearBtn.closest("[data-up-next-card-id]");
     const originalText = clearBtn.textContent;

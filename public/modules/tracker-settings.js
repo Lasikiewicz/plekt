@@ -89,7 +89,7 @@ function renderConnection(connection) {
  *
  * Exported and free of network calls because the saved config loads
  * asynchronously and often lands after the first render - the settings route
- * calls this once the config is available, and a Sync Tuning save re-fires it
+ * calls this once the config is available, and a settings save re-fires it
  * so the notes track the setting without a reload.
  */
 export function refreshTrackerPolicyNotes() {
@@ -107,8 +107,8 @@ export function refreshTrackerPolicyNotes() {
   node.hidden = false;
   node.classList.toggle("is-warning", plexHistoricalOff);
   node.innerHTML = plexHistoricalOff
-    ? `<b>Plex will not receive an import.</b> <b>Sync historical watched items to Plex</b> is off in Sync Tuning, so choosing <b>Import all existing Trakt watched state</b> will not mark those items watched in Plex.`
-    : `Plex receives the watched state only; its activity date may read as today, because the Plex server sets it. Turn off <b>Sync historical watched items to Plex</b> in Sync Tuning if you would rather Plex was left alone.`;
+    ? `<b>Plex will not receive an import.</b> <b>Sync historical watched items to Plex</b> is off in your Plex server's own settings (Settings &rarr; Media Servers), so choosing <b>Import all existing Trakt watched state</b> will not mark those items watched in Plex.`
+    : `Plex receives the watched state only; its activity date may read as today, because the Plex server sets it. Turn off <b>Sync historical watched items to Plex</b> in your Plex server's own settings (Settings &rarr; Media Servers) if you would rather Plex was left alone.`;
 }
 
 function renderProvider() {

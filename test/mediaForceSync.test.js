@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   canonicalStateForShowHistoryRow,
   normalizeMediaForceSyncRequest,
@@ -116,20 +117,21 @@ test("show source-of-truth push preserves each episode's canonical watched state
   assert.equal(canonicalStateForShowHistoryRow({}), "watched");
 });
 
-test("normalizes the Settings library Force Sync options", () => {
-  assert.equal(
-    normalizeLibraryForceSyncRequest({ mode: "pull_from", pull_from: "jellyfin" }).source,
-    "jellyfin",
-  );
-  assert.equal(
-    normalizeLibraryForceSyncRequest({ mode: "push_to", push_to: "emby" }).target,
-    "emby",
-  );
-  assert.equal(normalizeLibraryForceSyncRequest({ mode: "push_to", push_to: "trakt" }).target, "trakt");
-  assert.equal(normalizeLibraryForceSyncRequest({ mode: "push_to", push_to: "silo" }).target, "silo");
-  assert.equal(normalizeLibraryForceSyncRequest({ mode: "pull_from", pull_from: "silo" }).source, "silo");
-  assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "pull_from", pull_from: "trakt" }), /source must be plex, emby, jellyfin, or silo/);
-  assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "full_sync" }), /mode must be push or pull/);
+test("a library import only pulls, from one media server or all of them", () => {
+  assert.equal(normalizeLibraryForceSyncRequest({ mode: "pull", source: "jellyfin" }).source, "jellyfin");
+  assert.equal(normalizeLibraryForceSyncRequest({ mode: "pull", source: "silo" }).source, "silo");
+  assert.equal(normalizeLibraryForceSyncRequest({ mode: "pull", source: "all" }).source, "");
+  assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "pull", source: "trakt" }), /source must be plex, emby, jellyfin, or silo/);
+  assert.throws(() => normalizeLibraryForceSyncRequest({ mode: "push" }), /mode must be pull/);
+});
+
+test("the removed library Force Sync panel and its routes stay gone", async () => {
+  const read = (file) => readFile(new URL(`../${file}`, import.meta.url), "utf8");
+  const [html, server] = await Promise.all([read("public/index.html"), read("server/src/index.js")]);
+  assert.doesNotMatch(html, /settingsForceSync|data-library-force-sync-run/);
+  assert.doesNotMatch(server, /force-sync\/library/);
+  assert.match(html, /id="mediaForceSyncModal"/, "title Force Sync stays");
+  for (const route of ["force-sync/media", "force-sync/media/status", "force-sync/media/cancel"]) assert.ok(server.includes(`path === "${route}"`), route);
 });
 
 test("Force Sync activity records a user cancellation", () => {

@@ -4,7 +4,7 @@ import { posterMarkup, hydratePosters, tmdbPoster } from "./images.js?v=2.7.1.0.
 import { fetchTmdbDetails, fetchTmdbSeasonDetails } from "./tmdb.js?v=2.7.1.0.1";
 import { animateReviewCardOut, cancelReviewCardExit } from "./review-card-exit.js?v=2.7.1.0.1"; import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, movieHref, movieTmdbHref, platformSourceValues, slug, sourceBadgeHtml, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.0.1";
 import {
-  clearBulkReviewSelection, executeBulkSelectionAction,
+  clearBulkReviewSelection, executeBulkSelectionAction, firstDetectedIso,
   getInlineReviewDecisionItem, handleBulkSelectionChange, handleBulkSelectionClick,
   pruneBulkReviewSelection, renderBulkReviewBar, renderInlineReviewDecisionBarHtml,
   reviewSelectCheckboxHtml, runSequentialReviewBatch, syncIndeterminateCheckboxes,
@@ -663,7 +663,7 @@ export function manualWatchReviewEpisodeStatusLabel(episode = {}) {
   if (pendingReviews.length) {
     const sources = [...new Set(pendingReviews.map(reviewSource))];
     const observedAt = pendingReviews
-      .map((review) => review.observed_watched_at || review.media?.watched_at || review.updated_at)
+      .map((review) => review.observed_watched_at || review.media?.watched_at || review.created_at || review.updated_at)
       .filter(Boolean)
       .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())
       .at(-1);
@@ -700,15 +700,7 @@ function manualWatchReviewEventHtml(episode = {}) {
 
   if (isPending) {
     const sources = manualWatchReviewPendingSources(episode);
-    const detectedAt = pendingReviews
-      .map((review) => {
-        const numeric = Number(review.updated_at || review.created_at || 0);
-        if (Number.isFinite(numeric) && numeric > 0) return new Date(numeric).toISOString();
-        return review.observed_watched_at || review.media?.watched_at || "";
-      })
-      .filter(Boolean)
-      .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())
-      .at(-1);
+    const detectedAt = firstDetectedIso(pendingReviews);
     const detectedLabel = detectedAt ? ` · Detected ${dateLabel(detectedAt)}` : "";
     return `
       <span class="manual-watch-review-episode-event manual-watch-review-episode-event--pending">
@@ -756,15 +748,7 @@ function reviewFactHtml(label, valueHtml, { rawValue = false } = {}) {
 }
 
 function pendingDetectedLabel(reviews = []) {
-  const timestamp = (Array.isArray(reviews) ? reviews : [])
-    .map((review) => {
-      const numeric = Number(review.updated_at || review.created_at || 0);
-      if (Number.isFinite(numeric) && numeric > 0) return new Date(numeric).toISOString();
-      return review.observed_watched_at || review.media?.watched_at || "";
-    })
-    .filter(Boolean)
-    .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())
-    .at(-1);
+  const timestamp = firstDetectedIso(reviews);
   return timestamp ? dateLabel(timestamp) : "Not supplied";
 }
 
@@ -773,7 +757,7 @@ function renderReviewCard(review, { eagerPoster = true } = {}) {
   const episodeTitle = reviewEpisodeTitle(review);
   const href = reviewMovieHref(review);
   const releaseDay = review.release_date ? formatTmdbDate(String(review.release_date).slice(0, 10)) : "Unknown";
-  const detected = review.updated_at ? dateLabel(new Date(review.updated_at).toISOString()) : "Not supplied";
+  const detected = pendingDetectedLabel([review]);
   return `
     <article class="manual-watch-review-card" data-manual-watch-review-id="${escapeAttribute(review.id)}">
       <div class="manual-watch-review-poster-wrap">
@@ -1695,7 +1679,7 @@ function restoreOptimisticReviews(reviews = []) {
 }
 
 function policyLabel(mode) {
-  if (mode === "detected") return "detection time";
+  if (mode === "detected") return "when detected";
   if (mode === "release_day") return "release day";
   if (mode === "episode_timing") return "episode timing";
   if (mode === "custom") return "manual date & time";

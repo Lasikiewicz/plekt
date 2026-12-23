@@ -72,11 +72,11 @@ export function plektRecordIndex(records = []) {
   return index;
 }
 
-// The Tools > Database repairs entry (its settings anchor) that fixes a cause.
+// The Tools > Check my library result (its settings anchor) that fixes a cause.
 export const TITLE_FIXES = Object.freeze({
-  duplicates: { id: "remove-duplicate-watches", label: "Remove Duplicate Watches" },
-  aliases: { id: "playstate-aliases", label: "Watch-State Aliases" },
-  split: { id: "split-episode-repair", label: "Repair Split Episode Shows" },
+  duplicates: { id: "remove-duplicate-watches", label: "Duplicate watches" },
+  aliases: { id: "playstate-aliases", label: "Episodes not linked to a show" },
+  split: { id: "split-episode-repair", label: "Shows split into separate episodes" },
 });
 
 // Cause codes, as reported by the stages (a reason, or the flag kept in `detail`).
@@ -105,8 +105,8 @@ export function describeTitleCauses(causes = [], { title = "", plektRecords = 0 
   const words = [];
   let fix = null;
   let hint = "";
-  // Conflicting IDs and an episode ID in the show's place name no Tools repair: Remove Duplicate Watches and Repair
-  // Split Episode Shows do not fix them (user decision, 10 December 2026).
+  // Conflicting IDs and an episode ID in the show's place name no Tools repair: Duplicate watches and Shows split
+  // into separate episodes do not fix them (user decision, 10 December 2026).
   const add = (text, repair = null, note = "") => { if (!words.includes(text)) words.push(text); if (repair && !fix) fix = repair; if (note && !hint) hint = note; };
   for (const cause of sorted) {
     if (cause === "conflicting_own_ids") add("This title's IMDb and TMDB ids point to different films on this server");

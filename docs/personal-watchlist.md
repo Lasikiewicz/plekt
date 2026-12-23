@@ -34,7 +34,7 @@ the same `watchlistSync.enabled` flag:
   servers step, checked by default and applied when that step is completed.
 - **Settings → Media Servers → Plex** - the same checkbox, which saves on change rather than
   waiting for the card's Save button (that button only submits connection fields).
-- **Settings → Sync → Sync Tools → Plex Watchlist Sync** - the on/off control, plus
+- **Settings → Sync → What Syncs → Plex Watchlist Sync** - the on/off control, plus
   **Sync now** for an immediate reconcile.
 
 The first sync takes a safe union of the Plekt and Plex lists. Plex-only entries are

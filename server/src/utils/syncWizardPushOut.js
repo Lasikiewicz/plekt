@@ -9,7 +9,7 @@ import { missingPlexIds, missingPlexMovieIds, sameServerIds } from "./plexIdWrit
 import { createLoopStore } from "./loopStore.js";
 import { getManualWatchReview, listPendingWizardReviews, manualWatchReviewMedia, wizardItemStateToken } from "./manualWatchReview.js";
 import { recordOutboundWizardPlayedMarks } from "./wizardEchoMarks.js";
-import { plektStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
+import { plektStateOf, setStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
 import { baseTitle, identityLabel, notOnServerSample, plektRecordIndex, summarizeCouldntMatch, unresolvedSample } from "./syncWizardUnresolved.js";
 import { recordIds, wrongIdServersByTitle } from "./syncWizardIdentityFixes.js";
 import { rejectWizardReview } from "./syncWizardReview.js";
@@ -215,7 +215,7 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   }
   // Conflicting-ID sets that include Plekt rows: a server item in one is never written.
   for (const entry of grouped.ambiguous) {
-    if (plektStateOf(entry.records) !== "watched") continue;
+    if (setStateOf(entry.records) !== "watched") continue;
     // Titles that only joined the set through a wrong ID on a server (Sketch, via Emby's copy).
     const wrongIds = entry.reason === "conflicting_verified_ids" ? wrongIdServersByTitle(entry.records) : new Map();
     for (const record of entry.records.filter((row) => isProviderPlaystate(row) && row.state === "unwatched")) {

@@ -1223,7 +1223,7 @@ function upNextSyncPayloadItem(item = {}) {
 function upNextSyncMessage(body = {}) {
   if (body.disabled) {
     return {
-      text: "Up Next sync is disabled in Settings → Sync → Sync Tuning.",
+      text: "Up Next sync is disabled in Settings → Sync → What Syncs.",
       tone: "muted",
     };
   }
@@ -1286,7 +1286,7 @@ function upNextSyncMessage(body = {}) {
 export async function syncUpNextToProviders() {
   if (!state.token || state.upNextSyncing) return null;
   if (state.savedConfig?.upNextSync?.enabled === false) {
-    _cb.setMessage?.("Up Next sync is disabled in Settings → Sync → Sync Tuning.", "muted");
+    _cb.setMessage?.("Up Next sync is disabled in Settings → Sync → What Syncs.", "muted");
     return null;
   }
   // The rendered rail is intentionally capped at 30 cards, but the loaded

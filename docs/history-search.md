@@ -74,39 +74,49 @@ same title are not accidentally merged.
 The dashboard's recent-history rail is a separate, smaller consumer of the same
 endpoint - see [dashboard.md](dashboard.md).
 
-## Remove Duplicate Watches (library-wide)
+## Duplicate watches (library-wide)
 
-Settings → Tools → Database Repairs → **Remove Duplicate Watches** runs the same
-keep-the-oldest-date cleanup used by the per-season "Remove duplicate watches" control
-(`public/modules/edit-dialogs.js`), but across the whole library instead of one season at
-a time. Separate buttons run it for TV episodes and for movies.
+The **Duplicate watches** result of Settings → Tools → **Check my library** looks at every movie
+and episode with more than one recorded watch. The oldest watch is always kept. Each later one is
+judged on its evidence (`repeatWatchPolicy.js`, [decision 78](decisions.md)):
+
+| Verdict | When | What the page offers |
+| --- | --- | --- |
+| Removable | A media app only reported a "watched" flag, with no playback | One button for TV and one for films removes them together, after a fresh count and a confirmation |
+| Review | No evidence either way (imports, older records without details), or a flag whose record was edited later | Listed with date and source, each with its own **Keep this** and **Remove** buttons (`POST /api/duplicate-watch-keep`, `POST /api/delete-watch-date`) |
+| Protected | Completes an episode of a tracked rewatch, was added or approved by hand, has real playback behind it, or was marked **Keep this** | Not listed |
+
+**Keep this** changes no watch and sends nothing. It stores the watch's id in the settings row
+`keptRepeatWatches`, so every browser agrees and full backups carry it (a watch-history backup does not).
+Kept watches are listed under **Earlier repairs and dismissed items** (`keptRows` in the scan), where
+**Restore for review** lists them again.
+
+The server judges again before a bulk delete and ignores ids that are not removable, so the page cannot
+delete a possible rewatch. **False watches** in the season date window uses the same scan and cleanup,
+limited to that season.
 
 | File | Role |
 | --- | --- |
-| `public/modules/tools-duplicates.js` | `runDuplicateWatchCleanup(mediaType)` - scans, confirms, then cleans up |
-| `server/src/routes/media.js` | `handleDuplicateWatchScan` (`GET /api/duplicate-watch-scan?mediaType=`), `handleDuplicateWatchCleanup` (`POST /api/duplicate-watch-cleanup`) |
-| `server/src/utils/dataRepo.js` | `dedupeHistory` (with `playHistory`), `deleteWatchDates` |
+| `public/modules/tools-duplicates.js` | `scanDuplicateWatches()` - read-only lists for the check; `runDuplicateWatchCleanup(mediaType)` - counts again, confirms, then cleans up; one-by-one keep, restore and removal; `loadKeptWatches()` |
+| `server/src/routes/repeatWatches.js` | `handleDuplicateWatchScan` (`GET /api/duplicate-watch-scan?mediaType=`), `handleDuplicateWatchCleanup` (`POST /api/duplicate-watch-cleanup`, optional `ids` to narrow it), `handleDuplicateWatchKeep` (`POST /api/duplicate-watch-keep` with `mediaType`, `id`, `keep`) |
+| `server/src/utils/repeatWatchPolicy.js` | `classifyRepeatWatch` - removable, review or protected |
+| `server/src/utils/dataRepo.js` | `dedupeHistory` (with `playHistory`), `sameEventChains`, `deleteWatchDates` |
 
 Watch-date and record deletion commit history removal, suppression, audit and playstate
 changes in one transaction. A failure rolls back those related database changes together.
 
-Unlike the same-event collapse above, this does not use a time window - it groups by
-`media_key` (or show title/season/episode for episodes) via `queryWatchHistory`'s existing
-dedupe path, and for every movie or episode with more than one recorded watch
-(`playHistory.length > 1`), every watch after the oldest is treated as removable. That covers
-duplicates a time window would miss: rewatch-import floods, or the kind of wrong-provider-id
-Trakt overwrite described in [media-detail.md](media-detail.md). A "recorded watch" here means
+Unlike the same-event collapse above, this does not use a time window. Repeats within ten minutes
+are already one viewing here, so every repeat it looks at is a separate date. Rows hidden inside
+that viewing are judged and removed together with the visible one. A "recorded watch" here means
 a row whose current state actually reads as watched - a row that was itself later explicitly
 unwatched is never counted as one of the duplicates to compare or remove, even though it still
 appears in the show detail page's play-history list. Conflating the two let a stale unwatched
 row sort ahead of a genuine watch and get "kept" while the real watch was deleted as the
 supposed duplicate, wrongly unwatching an item that never had a duplicate to begin with.
 
-The button always scans first and shows the real count of duplicate watches and affected
-items before asking for confirmation - nothing is deleted until that confirmation is
-approved. On confirm, the cleanup runs `deleteWatchDates` in batches of 300 ids, and for each
+On confirm, the cleanup runs `deleteWatchDates` in batches of 300 watches, and for each
 affected item propagates the corrected canonical state to every connected platform the same
-way the per-season cleanup and a manual watch-date deletion already do (see the "Removing a
+way a manual watch-date deletion already does (see the "Removing a
 watch date propagates the correction" behavior in [media-detail.md](media-detail.md)).
 
 ## Search page (`/search`)

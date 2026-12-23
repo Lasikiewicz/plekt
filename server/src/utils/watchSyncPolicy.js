@@ -51,7 +51,7 @@ const NON_RETRYABLE_DECISIONS = new Set([
 ]);
 
 export const PLEX_POLICY_SKIP_DETAIL =
-  "Skipped by policy: historical watched items are not sent to Plex (Settings - Sync - Sync Tuning)";
+  "Skipped by policy: historical watched items are not sent to Plex (Settings - Media Servers)";
 
 export const PLEX_ALREADY_MATCHING_DETAIL = "Already watched in Plex; no update sent";
 

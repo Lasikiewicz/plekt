@@ -11,6 +11,8 @@ export const simklConnected = () => listTrackerConnections().some(c => c.provide
 const keyFor = id => `episode-order:v1:${id}`;
 export function episodeOrderError(message = "This episode cannot be safely matched in the selected order. No watched state was changed.") {  return Object.assign(new Error(message), { status: 409, code: "EPISODE_MAPPING_REQUIRED" });
 }
+// The insert guard's refusal of one item: its aired episode is not proven. A tracker pass leaves that item out and carries on.
+export const isEpisodeOrderRefusal = (error) => error?.code === "EPISODE_MAPPING_REQUIRED";
 // Links saved before alternate orders existed have no order and were DVD links.
 export function readEpisodeOrder(tvdbId) {
   const saved = parseJson(db.prepare("SELECT data FROM settings WHERE id=?").get(keyFor(tvdbId))?.data) || {};

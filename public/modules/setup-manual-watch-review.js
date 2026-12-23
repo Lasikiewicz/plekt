@@ -2,14 +2,15 @@
 // Stays on /setup (unlike navigating to the full Manual Watch review page).
 import { state } from "./state.js?v=2.7.1.0.1";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.1";
-import { escapeAttribute, escapeHtml, trapDialogKey } from "./utils.js?v=2.7.1.0.1";
+import { escapeAttribute, escapeHtml, formatDate, trapDialogKey } from "./utils.js?v=2.7.1.0.1";
 
 const CONFIRM_MODES = Object.freeze([
+  { value: "detected", label: "When detected" },
   { value: "now", label: "Mark watched now" },
   { value: "release_day", label: "Release day" },
   { value: "episode_timing", label: "Episode timing" },
-  { value: "detected", label: "Detection time" },
 ]);
+const DEFAULT_CONFIRM_MODE = "detected";
 
 function authHeaders(json = false) {
   return {
@@ -85,7 +86,7 @@ export function openSetupManualWatchReviewModal({
   const label = String(connectionLabel || providerKey || "media server").trim();
   let closed = false;
   let busy = false;
-  let confirmMode = "now";
+  let confirmMode = DEFAULT_CONFIRM_MODE;
   let reviews = [];
 
   const overlay = document.createElement("div");
@@ -166,7 +167,7 @@ export function openSetupManualWatchReviewModal({
         <article class="silo-history-review-row" data-setup-mwr-row="${id}">
           <div class="silo-history-review-item">
             <b>${escapeHtml(reviewTitle(review))}</b>
-            <p class="muted-copy silo-history-review-meta">${escapeHtml(reviewWhy(review))}</p>
+            <p class="muted-copy silo-history-review-meta">${escapeHtml(reviewWhy(review))}${review.created_at ? ` Detected ${escapeHtml(formatDate(review.created_at))}.` : ""}</p>
           </div>
           <div class="silo-history-review-choices">
             <button type="button" class="button-ghost sync-action-btn sync-tool-button" data-setup-mwr-confirm="${id}">Confirm</button>
@@ -254,7 +255,7 @@ export function openSetupManualWatchReviewModal({
   q(".settings-modal-cancel")?.addEventListener("click", close);
   modeSelect?.addEventListener("change", () => {
     if (busy) return;
-    confirmMode = modeSelect.value || "now";
+    confirmMode = modeSelect.value || DEFAULT_CONFIRM_MODE;
   });
   q("[data-setup-mwr-confirm-all]")?.addEventListener("click", () => {
     void runAction(reviews.map((review) => String(review.id)), "approve");

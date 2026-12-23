@@ -17,6 +17,13 @@ const pickIds = (ids = {}) => Object.fromEntries(NAMESPACES.map((name) => [name,
 const typeOf = (record) => clean(record.media?.media_type || record.media?.type);
 const isProvider = (record) => record.source === "provider" && record.kind === "playstate";
 const isPlektState = (record) => record.source === "plekt" && (record.kind === "playstate" || record.kind === "history");
+/** State of the newest Plekt playstate row among `records` of one item, or null. A tie counts as unwatched. */
+export function newestPlaystate(records = []) {
+  const rows = records.filter((record) => record.source === "plekt" && record.kind === "playstate" && ["watched", "unwatched"].includes(record.state));
+  if (!rows.length) return null;
+  const newest = Math.max(...rows.map((record) => Number(record.updatedAt) || 0));
+  return rows.some((record) => (Number(record.updatedAt) || 0) === newest && record.state === "unwatched") ? "unwatched" : "watched";
+}
 const yearOf = (record) => Number.parseInt(String(record.releaseDate || record.media?.year || "").slice(0, 4), 10) || null;
 
 /** A record's own IMDb/TMDB/TVDB, lower case (Plekt rows keep them as *_id columns). */
@@ -97,6 +104,16 @@ function agreedIdentity(records) {
 
 const conflicts = (a, b) => ["imdb", "tmdb"].some((name) => a[name] && b[name] && a[name] !== b[name]);
 /**
+ * The Plekt rows of a set that are the same title as one server copy: the same IMDb or TMDB ID with neither disagreeing,
+ * and for an episode the same numbers. A shared TVDB ID alone proves nothing here, and a title never does.
+ */
+export function ownPlektRecords(record, records = []) {
+  const ids = recordIds(record);
+  const position = (entry) => (typeOf(entry) === "movie" ? "movie" : `${Number(entry.media?.season)}:${Number(entry.media?.episode)}`);
+  return records.filter((entry) => isPlektState(entry) && position(entry) === position(record)
+    && ["imdb", "tmdb"].some((name) => ids[name] && recordIds(entry)[name] === ids[name]) && !conflicts(recordIds(entry), ids));
+}
+/**
  * Shared key of one title's match fix and its "Is this watched?" review: the title plus the agreed identity (IMDb,
  * else TMDB, else TVDB). Both sides build it the same way, so the render can put the two in one card.
  */
@@ -170,7 +187,7 @@ export function ownTitleWatches(setRecords = [], allRecords = [], { wrongMatches
     if (!titleIds) continue;
     const sameTitle = allRecords.filter((record) => titleKey(record) === key && typeOf(record) === "movie");
     const plekt = sameTitle.filter((record) => isPlektState(record) && !conflicts(recordIds(record), titleIds.ids));
-    const plektState = plekt.some((record) => record.kind === "playstate" && record.state === "unwatched") ? "unwatched" : plekt.some((record) => record.state === "watched") ? "watched" : "none";
+    const plektState = newestPlaystate(plekt) === "unwatched" ? "unwatched" : plekt.some((record) => record.state === "watched") ? "watched" : "none";
     if (plektState === "watched") continue;
     const year = yearOf(sides[0]);
     const servers = sameTitle.filter((record) => isProvider(record) && (!year || !yearOf(record) || yearOf(record) === year))

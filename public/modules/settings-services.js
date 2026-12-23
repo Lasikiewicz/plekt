@@ -6,6 +6,7 @@ import { state } from "./state.js?v=2.7.1.0.1";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.1";
 import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.7.1.0.1";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.0.1";
+import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.7.1.0.1";
 import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.0.1";
 import { renderAnidbSettings } from "./anidb-settings.js?v=2.7.1.0.1";
 import { renderLibrarySelectionBanner } from "./library-monitoring.js?v=2.7.1.0.1";
@@ -46,9 +47,11 @@ export function initSettingsServices(callbacks = {}) {
   });
   document.addEventListener("plembfin:config-changed", (event) => {
     renderUnifiedMediaServers();
-    // Only refresh the Sync Tuning form when onboarding explicitly asks for it.
+    // Only refresh the Sync Rules form when onboarding explicitly asks for it.
     // Other config changes must preserve fields the user is editing.
     if (event.detail?.refreshSyncTuning) renderSyncTuningCard();
+    // The dashboard menu also changes Up Next, so show its latest saved values.
+    renderUpNextSettings({ keepUnsaved: true });
   });
 }
 
@@ -268,7 +271,7 @@ const UP_NEXT_SYNC_FIELD = {
   helpIsHtml: true,
 };
 
-const EXTRA_SERVICE_NAMES = { tuning: "Sync Tuning", upNextSync: "Up Next Sync" };
+const EXTRA_SERVICE_NAMES = { tuning: "Sync Rules", upNextSync: "Up Next" };
 
 const SYNC_TUNING_SUMMARIES = Object.freeze({
   watchImportMode: "Choose how app-marked watches are dated or reviewed",
@@ -277,10 +280,6 @@ const SYNC_TUNING_SUMMARIES = Object.freeze({
   activeSessionTtlMin: "Set how long inactive now-playing sessions remain valid",
   outboundTimeoutSec: "Set how long requests wait for a media server response",
   auditRetentionDays: "Set how many days of diagnostic watch-audit history to retain",
-  upNextSyncEnabled: "Keep Plekt's Up Next queue synced with media apps",
-  upNextSort: "Choose how shows are ordered in your Up Next queue",
-  upNextPartWatched: "Keep partially watched items at the front of Up Next",
-  upNextCustomFallback: "Choose where newly added shows land when using Custom order",
 });
 
 function syncTuningFieldSpecs(tuning = {}) {
@@ -340,20 +339,14 @@ function renderSyncTuningFieldDisclosure(field) {
   `;
 }
 
-export function renderSyncTuningCard() {
-  const fieldsContainer = document.querySelector("#syncTuningFields");
-  const form = document.querySelector("#syncTuningForm");
-  if (!fieldsContainer || !form) return;
-  const tuning = state.savedConfig?.tuning || {};
-  const upNextSyncEnabled = state.savedConfig?.upNextSync?.enabled !== false;
-  fieldsContainer.innerHTML = [
-    ...syncTuningFieldSpecs(tuning),
-    { ...UP_NEXT_SYNC_FIELD, value: upNextSyncEnabled },
+function upNextFieldSpecs(upNext = {}) {
+  return [
+    { ...UP_NEXT_SYNC_FIELD, value: upNext.enabled !== false },
     {
       key: "upNextSort",
       label: "Up Next order",
       type: "select",
-      value: state.savedConfig?.upNextSync?.sort || "recently_watched",
+      value: upNext.sort || "recently_watched",
       help: "Sets the sort order for your Up Next queue on the Dashboard and synced media apps.",
       options: [
         { value: "recently_watched", label: "Recently watched" },
@@ -368,14 +361,14 @@ export function renderSyncTuningCard() {
       label: "Part watched first",
       type: "checkbox",
       help: "When enabled, movies and episodes with active resume progress stay ahead of unwatched Up Next cards.",
-      value: state.savedConfig?.upNextSync?.partWatchedFirst !== false,
+      value: upNext.partWatchedFirst !== false,
     },
     {
       key: "upNextCustomFallback",
       label: "Custom order for new cards",
       type: "select",
       help: "Determines how newly added shows are sorted relative to each other when Up Next order is set to Custom.",
-      value: state.savedConfig?.upNextSync?.customFallbackSort || "recently_watched",
+      value: upNext.customFallbackSort || "recently_watched",
       options: [
         { value: "recently_watched", label: "Recently watched" },
         { value: "newly_aired", label: "Newly aired first" },
@@ -383,11 +376,59 @@ export function renderSyncTuningCard() {
         { value: "closest_to_finishing", label: "Closest to finishing" },
       ],
     },
-  ].map(renderSyncTuningFieldDisclosure).join("");
+  ];
+}
 
+// Hidden, not removed, so its saved value is still sent with the next save.
+function syncCustomOrderVisibility(container) {
+  const order = container.querySelector('[data-modal-field="upNextSort"]');
+  const fallback = container.querySelector('[data-field-key="upNextCustomFallback"]');
+  if (order && fallback) fallback.classList.toggle("hidden", order.value !== "custom");
+}
+
+// `keepUnsaved` leaves a form the user is editing alone, for a re-render caused
+// by saving something else.
+export function renderUpNextSettings({ keepUnsaved = false } = {}) {
+  const fieldsContainer = document.querySelector("#upNextFields");
+  const form = document.querySelector("#upNextSettingsForm");
+  if (!fieldsContainer || !form || (keepUnsaved && hasUnsavedFields(form))) return;
+  fieldsContainer.innerHTML = upNextFieldSpecs(state.savedConfig?.upNextSync).map((field) => renderFieldRow(field)).join("");
+  syncCustomOrderVisibility(fieldsContainer);
+  if (!form.dataset.bound) fieldsContainer.addEventListener("change", () => syncCustomOrderVisibility(fieldsContainer));
+  bindSettingsForm(form, fieldsContainer, {
+    statusEl: document.querySelector("#upNextSettingsStatus"),
+    saveButton: document.querySelector("#saveUpNextButton"),
+    save: (values) => saveServiceConfig("upNextSync", {
+      enabled: Boolean(values.upNextSyncEnabled),
+      sort: values.upNextSort,
+      partWatchedFirst: values.upNextPartWatched,
+      customFallbackSort: values.upNextCustomFallback,
+    }),
+  });
+}
+
+export function renderSyncTuningCard({ keepUnsaved = false } = {}) {
+  const fieldsContainer = document.querySelector("#syncTuningFields");
+  const form = document.querySelector("#syncTuningForm");
+  if (!fieldsContainer || !form) return;
+  const tuning = state.savedConfig?.tuning || {};
+  if (keepUnsaved && hasUnsavedFields(form)) return applyAdvancedVisibility({ tuning });
+  fieldsContainer.innerHTML = syncTuningFieldSpecs(tuning).map(renderSyncTuningFieldDisclosure).join("");
+  applyAdvancedVisibility({ tuning });
+  bindSettingsForm(form, fieldsContainer, {
+    statusEl: document.querySelector("#syncTuningStatus"),
+    saveButton: document.querySelector("#saveSyncTuningButton"),
+    save: (values) => saveServiceConfig("tuning", syncTuningPayload(values)),
+  });
+}
+
+function hasUnsavedFields(form) {
+  return form.dataset.dirty === "true" && form.dataset.saving !== "true";
+}
+
+function bindSettingsForm(form, fieldsContainer, { statusEl, saveButton, save }) {
   if (form.dataset.bound) return;
   form.dataset.bound = "true";
-  const statusEl = document.querySelector("#syncTuningStatus");
   const setStatus = (text, tone = "muted") => {
     if (!statusEl) return;
     statusEl.textContent = text || "";
@@ -403,20 +444,11 @@ export function renderSyncTuningCard() {
   fieldsContainer.addEventListener("change", markDirty);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const saveButton = document.querySelector("#saveSyncTuningButton");
     form.dataset.saving = "true";
     if (saveButton) saveButton.disabled = true;
     setStatus("Saving...", "muted");
     try {
-      const values = collectFieldValues(fieldsContainer);
-      await saveServiceConfig("upNextSync", {
-        enabled: Boolean(values.upNextSyncEnabled),
-        sort: values.upNextSort,
-        partWatchedFirst: values.upNextPartWatched,
-        customFallbackSort: values.upNextCustomFallback,
-      }, {
-        tuning: syncTuningPayload(values),
-      });
+      await save(collectFieldValues(fieldsContainer));
       form.dataset.dirty = "false";
       setStatus("Saved.", "success");
     } catch (error) {
@@ -534,7 +566,8 @@ async function saveServiceConfig(section, sectionPayload, extra = {}) {
   renderActiveSessions();
   renderMediaServerCards();
   renderMetadataCards();
-  renderSyncTuningCard();
+  renderSyncTuningCard({ keepUnsaved: true });
+  renderUpNextSettings({ keepUnsaved: true });
   document.dispatchEvent(new CustomEvent("plembfin:config-changed"));
   setMessage(`Saved ${SERVICE_DEFS[section]?.name || EXTRA_SERVICE_NAMES[section] || section} settings successfully.`, "success");
   return body;
@@ -739,5 +772,6 @@ export function applyConfigToSettingsUi(config = {}) {
   renderMetadataCards();
   renderSeasonSourceCard();
   renderSyncTuningCard();
+  renderUpNextSettings();
   prepareHelpReadMore();
 }

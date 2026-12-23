@@ -650,26 +650,35 @@ html.light-mode .sidebar-website-letter {
 }
 .initial-sync-chip-dot { width: 0.42rem; height: 0.42rem; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
 
-.sync-task-guide {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: var(--space-3);
-  width: 100%;
-}
-.sync-task-guide > div {
+html:root #settings-view .settings-advanced-hidden.settings-advanced-hidden { display: none !important; }
+.settings-pane.settings-advanced-bar:not(.hidden) {
   display: flex;
-  flex-direction: column;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+#settings-view #settingsAdvancedBar > .checkbox-label { width: auto !important; }
+.settings-advanced-bar .checkbox-label input[type="checkbox"] { flex: 0 0 auto; cursor: pointer !important; }
+#settings-view #upNextFields .settings-modal-field { padding: var(--space-3) !important; border-radius: 0.5rem !important; }
+.settings-advanced-note { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 0.85rem; }
+.settings-advanced-note.hidden { display: none; }
+.sync-tools-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; font-size: 0.85rem; }
+.sync-tools-links a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+.wipe-scope-options { display: grid; gap: var(--space-2); }
+.wipe-scope-option {
+  display: flex;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: 0.65rem;
   min-width: 0;
+  cursor: pointer;
 }
-.sync-task-guide p { flex: 1; margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
-.sync-task-guide button,
-.sync-task-guide a.button-ghost { max-width: 100%; white-space: normal; display: inline-flex; align-items: center; text-decoration: none; }
-.sync-task-guide a:not(.button-ghost) { color: var(--accent); text-decoration: underline; text-underline-offset: 0.2em; }
+.wipe-scope-option > input { flex: 0 0 auto; margin-top: 0.2rem; }
+.wipe-scope-option > span { display: grid; gap: 2px; min-width: 0; }
+.wipe-scope-option small { color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
 
 .sidebar-sync-attention-button[data-attention-tone="error"] {
   color: var(--red);

@@ -368,7 +368,7 @@ async function runSync() {
     const issues = queueIssueCount(body.queue);
     const partial = body.status === "partial" || issues > 0;
     callbacks.setMessage?.(partial
-      ? `Personal rating sync completed with ${issues || "some"} sync issue${issues === 1 ? "" : "s"}. Review Settings → Sync Tools.`
+      ? `Personal rating sync completed with ${issues || "some"} sync issue${issues === 1 ? "" : "s"}. Review Settings → Sync → What Syncs.`
       : "Personal rating sync completed.", partial ? "muted" : "success");
     await refreshRatingSyncStatus().catch(() => null);
   } catch (error) {

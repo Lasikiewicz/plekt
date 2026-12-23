@@ -2,6 +2,7 @@ import { state } from "./state.js?v=2.7.1.0.1";
 import { escapeHtml, escapeAttribute, slug, showTitleFrom, formatDate, actualWatchHistory, sourceBadgeHtml } from "./utils.js?v=2.7.1.0.1";
 import { isWatchedHistoryAction } from "./sync.js?v=2.7.1.0.1";
 import { dateAtMiddayIso, refreshShowAfterManualWatch, watchedAtForChoice, watchedReferenceFor } from "./watch-action.js?v=2.7.1.0.1";
+import { removeRepeatWatches, scanRepeatWatches } from "./tools-duplicates.js?v=2.7.1.0.1";
 import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.7.1.0.1";
 import { _setMessage, _clearDerivedUiCaches, _renderImmersiveShowModal, _openShowImmersiveModalByTmdbId, _openShowImmersiveModalByTvdbId, _openConfirmDialog, _loadHistory, _renderExplorer, authHeaders, apiUpdateWatch } from "./edit-dialog-context.js?v=2.7.1.0.1";
 
@@ -44,17 +45,6 @@ async function apiDeleteWatchDate(id) {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify({ id }),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-  return body;
-}
-
-async function apiDeleteWatchDates(ids) {
-  const res = await fetch("/api/delete-watch-dates", {
-    method: "POST",
-    headers: { ...authHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
@@ -648,24 +638,7 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
     return;
   }
 
-  // Duplicate watches (rewatch imports, sync echoes, etc.): for each episode,
-  // every recorded watch after the earliest is removable. Entries with no id
-  // (older cached rows with only a bare watched_at) can't be targeted by the
-  // bulk-delete endpoint, so they're left out of the plan entirely. A play
-  // history entry whose own row was later explicitly unwatched is excluded
-  // entirely (not just protected from removal) - it's not a countable watch
-  // to consolidate, and treating it as one can make it sort ahead of a real
-  // watched entry and get "kept" while the actual watch is deleted as the
-  // supposed duplicate.
-  const dedupePlan = rows.map((row) => {
-    const history = [...actualWatchHistory(row)]
-      .filter((entry) => entry.syncAction !== "unwatched" && entry.syncAction !== "unplayed")
-      .sort((a, b) => String(a.watched_at || "").localeCompare(String(b.watched_at || "")));
-    const removableIds = history.slice(1).map((entry) => entry.id).filter(Boolean);
-    return { row, removableIds };
-  }).filter((plan) => plan.removableIds.length > 0);
-  const removableIds = dedupePlan.flatMap((plan) => plan.removableIds);
-  const totalRemovable = removableIds.length;
+  const watchIds = new Set(rows.flatMap((row) => actualWatchHistory(row).map((entry) => entry.id)).filter(Boolean));
 
   const releaseDateFor = (row) => {
     const value = String(row?.release_date || row?.air_date || row?.airDate || "").slice(0, 10);
@@ -683,13 +656,7 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
     <div class="edit-dialog glass-panel edit-dialog--watch-date">
       <h3>Edit Season Watch Date</h3>
       <p class="muted-copy">Updates ${rows.length} existing watched episode record${rows.length === 1 ? "" : "s"} for Season ${seasonNum} of ${escapeHtml(showTitle || "this show")}. This never adds another watch.</p>
-      ${totalRemovable ? `
-      <div class="watch-date-section-label">Duplicate watches</div>
-      <div class="season-dedupe-panel">
-        <p class="muted-copy">${totalRemovable} extra watch${totalRemovable === 1 ? "" : "es"} across ${dedupePlan.length} episode${dedupePlan.length === 1 ? "" : "s"} in this season. Keep only the oldest date for each episode and remove the rest. This cannot be undone.</p>
-        <button class="button-danger season-dedupe-btn" type="button">Remove ${totalRemovable} duplicate watch${totalRemovable === 1 ? "" : "es"}</button>
-      </div>
-      ` : ""}
+      <div class="season-dedupe-slot"></div>
       <div class="watch-date-section-label">Quick choices</div>
       <div class="watch-date-options season-watch-date-options">
         <button class="watch-date-pick season-date-choice" type="button" data-season-date-choice="release" aria-pressed="false"${missingReleaseDates ? " disabled" : ""}>
@@ -734,7 +701,7 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
   });
   mountCalendarPicker(calendarSlot, pickerState, { showConfirm: false });
 
-  // Shared post-write refresh for both Save and the duplicate-watch cleanup below.
+  // Shared post-write refresh for both Save and the false-watch cleanup below.
   const refreshAfterSeasonChange = async () => {
     _clearDerivedUiCaches({ resetExplorer: false });
     await Promise.all([
@@ -751,31 +718,45 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
     }
   };
 
-  const dedupeBtn = overlay.querySelector(".season-dedupe-btn");
-  dedupeBtn?.addEventListener("click", async () => {
-    const status = overlay.querySelector(".edit-dialog-status");
-    const confirmed = await _openConfirmDialog({
-      title: "Remove duplicate watches",
-      body: `Permanently remove ${totalRemovable} duplicate watch${totalRemovable === 1 ? "" : "es"} across ${dedupePlan.length} episode${dedupePlan.length === 1 ? "" : "s"} in Season ${seasonNum}, keeping only the oldest date for each. This cannot be undone.`,
-      confirmLabel: "Remove duplicates",
-      danger: true,
-    });
-    if (!confirmed) return;
+  // Offers only the repeats the server judges to be false: a "watched" flag from
+  // an app, with no playback. It never offers a possible rewatch, and it judges
+  // them again before deleting.
+  const showFalseWatches = async () => {
+    const removableIds = ((await scanRepeatWatches("episode")).removableIds || []).filter((id) => watchIds.has(id));
+    if (!removableIds.length || !overlay.isConnected) return;
+    const amount = `${removableIds.length} false watch${removableIds.length === 1 ? "" : "es"}`;
+    const slot = overlay.querySelector(".season-dedupe-slot");
+    slot.innerHTML = `
+      <div class="watch-date-section-label">False watches</div>
+      <div class="season-dedupe-panel">
+        <p class="muted-copy">An app marked episodes in this season as watched, with no playback, after Plekt already had a watch of them. Removing these keeps the earliest watch and every possible rewatch. This cannot be undone.</p>
+        <button class="button-danger season-dedupe-btn" type="button">Remove ${amount}</button>
+      </div>`;
+    const button = slot.querySelector(".season-dedupe-btn");
+    button.addEventListener("click", async () => {
+      const status = overlay.querySelector(".edit-dialog-status");
+      const confirmed = await _openConfirmDialog({
+        title: "Remove false watches",
+        body: `Permanently remove ${amount} from Season ${seasonNum}? The earliest watch of each episode and every possible rewatch are kept. The corrected watch state is sent to every connected app. This cannot be undone.`,
+        confirmLabel: "Remove",
+        danger: true,
+      });
+      if (!confirmed) return;
 
-    dedupeBtn.disabled = true;
-    status.textContent = `Removing 0/${totalRemovable}...`;
-    try {
-      await apiDeleteWatchDates(removableIds);
-      status.textContent = `Removed ${totalRemovable}/${totalRemovable}.`;
-      await refreshAfterSeasonChange();
-      overlay.remove();
-      _setMessage(`Removed ${totalRemovable} duplicate watch${totalRemovable === 1 ? "" : "es"} from Season ${seasonNum}.`, "success");
-    } catch (error) {
-      dedupeBtn.disabled = false;
-      _setMessage(`Removing duplicate watches failed: ${error.message}`, "error");
-      status.textContent = `Error: ${error.message}`;
-    }
-  });
+      button.disabled = true;
+      status.textContent = "Removing...";
+      try {
+        const removed = Number((await removeRepeatWatches("episode", removableIds)).removed || 0);
+        await refreshAfterSeasonChange();
+        overlay.remove();
+        _setMessage(`Removed ${removed} false watch${removed === 1 ? "" : "es"} from Season ${seasonNum}.`, "success");
+      } catch (error) {
+        button.disabled = false;
+        _setMessage(`Removing false watches failed: ${error.message}`, "error");
+        status.textContent = `Error: ${error.message}`;
+      }
+    });
+  };
 
   overlay.querySelector(".edit-dialog-cancel").addEventListener("click", () => overlay.remove());
   overlay.querySelector(".edit-dialog-save").addEventListener("click", async () => {
@@ -828,4 +809,6 @@ export function openEditSeasonDateDialog(showTitle, seasonNum, watchedEpisodes =
   });
 
   document.body.appendChild(overlay);
+  // Optional extra: the date editor works without it.
+  showFalseWatches().catch((error) => console.warn("Could not check this season for false watches:", error.message));
 }

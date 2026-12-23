@@ -35,7 +35,6 @@ import {
   countPlaybackProgressRows,
   countWatchedPlaystateRows,
   coalesceWatchDateRemovals,
-  dedupeHistory,
   deletePlaybackProgress,
   deleteWatchRecord,
   deleteWatchRecordById,
@@ -85,9 +84,6 @@ import {
   watchRowsToMedia,
   getCachedShows,
   getCachedMovies,
-  getCachedHistory,
-  isPlektTrackedWatchRow,
-  normalizeMediaType,
   findExistingWatch,
   findWatchedByAnyMediaKey,
   getPlaystateForMedia,
@@ -1001,98 +997,6 @@ export async function handleDeleteWatchDates(req, res) {
     detail: { requested: ids.length, deleted: result.deleted.length, notFound: result.notFound.length },
   });
   return sendJson(res, result);
-}
-
-// Library-wide version of the season "remove duplicate watches" cleanup - for
-// every movie or episode with more than one recorded watch, everything after
-// the oldest is a removable duplicate (a rewatch import, a sync echo, or the
-// kind of wrong-id Trakt overwrite fixed in trackerDispatcher.js). Read-only:
-// used to size the confirmation dialog before handleDuplicateWatchCleanup runs.
-const DUPLICATE_WATCH_MEDIA_TYPES = new Set(["movie", "movies", "film", "episode", "episodes", "show", "shows", "tv", "series"]);
-
-async function findDuplicateWatchGroups(mediaType) {
-  const normalized = normalizeMediaType(mediaType);
-  const allHistory = await getCachedHistory();
-  if (normalized === "episode") {
-    // isPlembfinTrackedWatchRow, not isPlembfinTrackedEpisodeRow: this feeds
-    // "keep the oldest, delete the rest" duplicate-watch cleanup, which must
-    // only ever compare rows that currently read as watched. The looser
-    // episode-row filter (used elsewhere so a later explicit unwatch still
-    // shows in play-history counts) let a stale sync_action='unwatched' row
-    // count as a "duplicate" alongside a real watched row - and since it can
-    // sort first (same or earlier timestamp), the cleanup deleted the actual
-    // watched row and kept the unwatched marker, wrongly unwatching the item.
-    const episodeRows = allHistory.filter((row) => row.media_type === "episode" && isPlektTrackedWatchRow(row));
-    return dedupeHistory(episodeRows).filter((row) => Array.isArray(row.playHistory) && row.playHistory.length > 1);
-  }
-  if (normalized === "movie") {
-    const movieRows = allHistory.filter((row) => row.media_type === "movie" && isPlektTrackedWatchRow(row));
-    return dedupeHistory(movieRows).filter((row) => Array.isArray(row.playHistory) && row.playHistory.length > 1);
-  }
-  return [];
-}
-
-export async function handleDuplicateWatchScan(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "GET") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  const rawMediaType = String(req.query.mediaType || req.query.type || "").toLowerCase();
-  const mediaType = normalizeMediaType(rawMediaType);
-  if (!["movie", "episode"].includes(mediaType)) return sendJson(res, { error: "mediaType must be 'movie' or 'episode'" }, 400);
-
-  const groups = await findDuplicateWatchGroups(mediaType);
-  const removable = groups.reduce((sum, row) => sum + row.playHistory.length - 1, 0);
-  return sendJson(res, {
-    ok: true,
-    mediaType,
-    itemsWithDuplicates: groups.length,
-    removable,
-    samples: groups.slice(0, 20).map((row) => ({
-      title: row.title,
-      showTitle: row.show_title,
-      season: row.season,
-      episode: row.episode,
-      watchCount: row.playHistory.length,
-    })),
-  }, 200, { "Cache-Control": "no-store" });
-}
-
-// Deletes every removable duplicate found by handleDuplicateWatchScan, in
-// batches (deleteWatchDates itself is capped at 500 ids per call by
-// handleDeleteWatchDates, but this calls the dataRepo function directly so
-// the batch size here is just a self-imposed chunk size). Reuses the same
-// keep-oldest, propagate-canonical-state path as the per-season cleanup.
-const DUPLICATE_WATCH_BATCH_SIZE = 300;
-
-export async function handleDuplicateWatchCleanup(req, res) {
-  if (req.method === "OPTIONS") return sendOptions(res);
-  if (req.method !== "POST") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
-
-  const body = await readJson(req);
-  const rawMediaType = String(body.mediaType || body.type || "").toLowerCase();
-  const mediaType = normalizeMediaType(rawMediaType);
-  if (!["movie", "episode"].includes(mediaType)) return sendJson(res, { error: "mediaType must be 'movie' or 'episode'" }, 400);
-
-  const groups = await findDuplicateWatchGroups(mediaType);
-  const removableIds = groups.flatMap((row) => row.playHistory.slice(1).map((entry) => entry.id).filter(Boolean));
-
-  let removed = 0;
-  for (let i = 0; i < removableIds.length; i += DUPLICATE_WATCH_BATCH_SIZE) {
-    const batch = removableIds.slice(i, i + DUPLICATE_WATCH_BATCH_SIZE);
-    const { affectedMedia, deleted } = await deleteWatchDates(batch);
-    removed += deleted.length;
-    for (const media of coalesceWatchDateRemovals(affectedMedia || [])) {
-      propagateWatchDateRemoval(media.remainingRow, media.deletedRow, { lane: "sync", deletedRows: media.deletedRows });
-    }
-  }
-
-  writeAuditLog("media.duplicate_watches_bulk_removed", {
-    ip: req.ip || req.socket?.remoteAddress,
-    detail: { mediaType, itemsAffected: groups.length, removed },
-  });
-  return sendJson(res, { ok: true, mediaType, itemsAffected: groups.length, removed }, 200, { "Cache-Control": "no-store" });
 }
 
 // Updates existing watch rows only. Season/show date edits use this bulk path

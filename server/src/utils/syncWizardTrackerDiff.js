@@ -1,6 +1,6 @@
 import { groupReconciliationRecords } from "./reconciliationIdentity.js";
 import { reconciliationRecordsFromSnapshot } from "./reconciliationSnapshot.js";
-import { plektStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
+import { plektStateOf, setStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
 import { plektWatchedAt } from "./syncWizardPushOut.js";
 import { cleanTrackerIds } from "./syncWizardTrackerRead.js";
 import { identityLabel } from "./syncWizardUnresolved.js";
@@ -232,7 +232,7 @@ export function plektWatchedItems(snapshot, { releaseDateOf = () => "", unknownD
   }
   for (const entry of grouped.ambiguous) {
     const reason = AMBIGUOUS_REASON_MAP[entry.reason];
-    if (!reason || plektStateOf(entry.records) !== "watched") continue;
+    if (!reason || setStateOf(entry.records) !== "watched") continue;
     const media = entry.records[0]?.media || entry.records[0] || {};
     // Same rule as above: an id-less copy of a movie held once with ids is a duplicate, not a hold.
     if (reason === "no_verified_id" && String(media.media_type || media.type || "") === "movie"

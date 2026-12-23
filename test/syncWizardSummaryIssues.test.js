@@ -80,6 +80,22 @@ test("every Summary issue carries a fix kind; Silo newer state is an issue, neve
   store.cancelWizardRun(run.id);
 });
 
+test("a later approved write clears 'not approved' for the same item, in the count and in the list; one left unsent again stays", () => {
+  const run = store.createWizardRun({ scope: scopeOf([["p1", "lib"], ["s1", "lib"]]) });
+  const preview = () => store.createPreview(run.id, "push_out", { plektRevision: 1, actions: [write("plex", "a"), write("plex", "b")] });
+  const byKey = (p) => Object.fromEntries(store.listActionsByStatus(p.id, "pending").map((action) => [action.idempotencyKey ?? action.idempotency_key ?? action.key, action.id]));
+  const [firstA, firstB] = Object.values(byKey(preview()));
+  for (const id of [firstA, firstB]) store.setActionStatus(id, "skipped", { error: "not_applied" });
+  assert.equal(store.notAppliedCounts(run.id).push_out, 2);
+  const [secondA, secondB] = Object.values(byKey(preview()));
+  store.setActionStatus(secondA, "succeeded", { outcome: { readPlayed: true } });
+  store.setActionStatus(secondB, "skipped", { error: "not_applied" });
+  assert.equal(store.notAppliedCounts(run.id).push_out, 1);
+  const listed = store.listWizardActionItems(run.id, { stage: "push_out", status: "not_applied" });
+  assert.equal(listed.total, 1);
+  store.cancelWizardRun(run.id);
+});
+
 test("issues route lists the issues with counts and hides the internal retry list", async () => {
   const { run } = seededRun();
   store.setWizardStage(run.id, "push_out", "done");

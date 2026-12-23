@@ -3200,7 +3200,7 @@
       "reason": "compatibility",
       "lines": [
         [
-          "Backup and Restore go one level deeper than most groups: their Local and Remote children each carry their own `subSections` (Watch History, Plekt), which the sidebar renders as a third-level \"grandchild\" row and which resolve via the same parent-and-hash pattern - for example, `/settings/backup#local-watch-history-backups` or `/settings/restore#remote-plembfin-restore`. This is the same three-level pattern already used by Database Repairs, System Integrity Check, and Wipe data.",
+          "Backup and Restore go one level deeper than most groups: their Local and Remote children each carry their own `subSections` (Watch History, Plekt), which the sidebar renders as a third-level \"grandchild\" row and which resolve via the same parent-and-hash pattern - for example, `/settings/backup#local-watch-history-backups` or `/settings/restore#remote-plembfin-restore`. This is the same three-level pattern already used by System Integrity Check and Wipe data.",
           1
         ]
       ]

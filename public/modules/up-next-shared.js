@@ -618,7 +618,7 @@ export function upNextSyncButtonState({
       busy: false,
       status: "disabled",
       label: "",
-      title: "Up Next sync is disabled in Now Playing options or Settings → Sync → Sync Tuning",
+      title: "Up Next sync is disabled in Now Playing options or Settings → Sync → What Syncs",
       ariaLabel: "Up Next sync is disabled in settings",
     };
   }

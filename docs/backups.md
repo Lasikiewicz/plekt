@@ -275,7 +275,7 @@ The portable-format engine the other subsystems build on, also exposed directly:
   Watchlist collections are restored as local desired state: provider observations are
   downgraded, queue success/lease state is reset, a restore revision is recorded, and
   delivery pauses until the user explicitly selects **Publish restored watchlist** in
-  Settings → Sync → Sync Tools.
+  Settings → Sync → What Syncs.
 
 Full backups include `personal_watchlist`, its append-only mutation/tombstone history,
 provider ownership observations (including Plekt-owned playlist/container IDs),
@@ -392,7 +392,7 @@ playback date, so the watches land in the right place in their history either wa
 per-server opt-out would imply a choice that does not exist.
 
 Plex is the one server where a setting genuinely prevents the data arriving:
-**Sync historical watched items to Plex** in Sync Tuning. When it is off, the importer says
+**Sync historical watched items to Plex** in each Plex server's own settings. When it is off, the importer says
 so before the import runs rather than reporting it afterwards, because imported items may
 then stay unwatched in Plex. When it is on, there is nothing to ask and no notice is shown.
 

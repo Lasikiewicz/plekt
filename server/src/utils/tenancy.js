@@ -163,6 +163,18 @@ function parseConfigAdminName(text) {
   return normalizeUserName(config?.username || config?.ADMIN_USERNAME || config?.adminUsername) || "";
 }
 
+// Windows refuses a rename while a virus scanner or the search indexer holds a file for a moment. Try again briefly
+// (at most about half a second in all) before reporting it; any other error is thrown at once.
+const RENAME_WAITS_MS = [20, 40, 80, 160, 200];
+export function renameWithRetry(from, to, { rename = fs.renameSync } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return rename(from, to); } catch (error) {
+      if (!["EPERM", "EACCES", "EBUSY"].includes(error?.code) || attempt >= RENAME_WAITS_MS.length) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_WAITS_MS[attempt]);
+    }
+  }
+}
+
 export function saveUsersRegistry(registry, rootDataDir = DATA_DIR) {
   const filePath = usersRegistryPath(rootDataDir);
   const payload = {
@@ -172,7 +184,7 @@ export function saveUsersRegistry(registry, rootDataDir = DATA_DIR) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  fs.renameSync(tmp, filePath);
+  renameWithRetry(tmp, filePath);
   forgetParsedFile(filePath);
   try { fs.chmodSync(filePath, 0o600); } catch { /* non-POSIX */ }
   return payload;
@@ -410,7 +422,7 @@ export function checkRename({ dataDir = DATA_DIR, name: rawName, newName: rawNew
   return null;
 }
 
-export function renameUserAccount({ dataDir = DATA_DIR, name: rawName, newName: rawNewName, beforeFolderMove = null }) {
+export function renameUserAccount({ dataDir = DATA_DIR, name: rawName, newName: rawNewName, beforeFolderMove = null, saveRegistry = saveUsersRegistry }) {
   const refused = checkRename({ dataDir, name: rawName, newName: rawNewName });
   if (refused) return refused;
   const name = normalizeUserName(rawName);
@@ -420,8 +432,9 @@ export function renameUserAccount({ dataDir = DATA_DIR, name: rawName, newName: 
   if (typeof beforeFolderMove === "function" && source) {
     try { beforeFolderMove(source); } catch { /* ignore */ }
   }
+  const moved = Boolean(source && fs.existsSync(source));
   try {
-    if (source && fs.existsSync(source)) fs.renameSync(source, target);
+    if (moved) renameWithRetry(source, target);
     else ensureTenantDataDir(newName, dataDir);
   } catch (error) {
     return {
@@ -429,11 +442,26 @@ export function renameUserAccount({ dataDir = DATA_DIR, name: rawName, newName: 
       body: { error: `The user's folder could not be moved (${error.code || error.message}). Nothing was changed.`, code: "FOLDER_MOVE_FAILED" },
     };
   }
-  const registry = loadUsersRegistry(dataDir);
-  const user = registry.users.find((entry) => entry.name === name && entry.role !== ADMIN_ROLE);
-  user.name = newName;
-  user.sessionsValidAfter = Date.now();
-  saveUsersRegistry(registry, dataDir);
+  try {
+    const registry = loadUsersRegistry(dataDir);
+    const user = registry.users.find((entry) => entry.name === name && entry.role !== ADMIN_ROLE);
+    user.name = newName;
+    user.sessionsValidAfter = Date.now();
+    saveRegistry(registry, dataDir);
+  } catch (error) {
+    // The folder has already moved: put it back, or the old name would point at nothing.
+    const reason = error.code || error.message;
+    try {
+      if (moved) renameWithRetry(target, source);
+      else fs.rmSync(target, { recursive: true, force: true });
+    } catch (undoError) {
+      return {
+        status: 500,
+        body: { error: `The new name could not be saved (${reason}), and the user's folder could not be moved back (${undoError.code || undoError.message}). Rename data/users/${newName} back to ${name}.`, code: "RENAME_INCOMPLETE" },
+      };
+    }
+    return { status: 500, body: { error: `The new name could not be saved (${reason}). Nothing was changed.`, code: "RENAME_NOT_SAVED" } };
+  }
   return { status: 200, body: { ok: true, user: { name: newName }, previousName: name } };
 }
 

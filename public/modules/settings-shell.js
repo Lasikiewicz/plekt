@@ -3,6 +3,8 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
+import { currentSettingsAnchor, NESTED_ANCHOR_SECTIONS } from "./settings-anchors.js?v=2.7.1.0.1";
+import { advancedSectionHidden, applyAdvancedVisibility, initAdvancedSettings, revealAdvancedForRoute } from "./settings-advanced.js?v=2.7.1.0.1";
 import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.7.1.0.1";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
@@ -22,9 +24,9 @@ const SECTIONS = {
   },
   sync: {
     label: "Sync",
-    description: "Sync tools, sync tuning, and history",
+    description: "Sync tools, what syncs, sync rules, and history",
     panel: "sync",
-    subPanels: ["sync-tools", "sync-tuning", "sync-history"],
+    subPanels: ["sync-tools", "what-syncs", "sync-tuning", "sync-history"],
   },
   backup: {
     label: "Backup",
@@ -34,7 +36,7 @@ const SECTIONS = {
   },
   tools: {
     label: "Tools",
-    description: "Database repairs, library rebuilds, and wiping data",
+    description: "Check your library for problems, rebuild it, or wipe data",
     panel: "tools",
     subPanels: ["tools-repairs", "tools-sync", "tools-wipe-data"],
   },
@@ -55,30 +57,41 @@ const SECTIONS = {
   },
   "sync-tools": {
     label: "Sync Tools",
-    description: "Repair recent items, Full Sync wizard and legacy force sync",
+    description: "Full Sync, adding missing watches, and checking for missed plays",
     panel: "sync",
     subPanels: ["sync-tools"],
     subSections: [
-      { id: "sync-tools-repair", label: "Repair Recent Items", description: "Check recent watched items for missing records" },
-      { id: "sync-tools-initial-sync", label: "Initial sync", description: "Open the Initial sync page to review the first setup transfer and retry held watches" },
       { id: "sync-tools-full-sync", label: "Full Sync", description: "Resumable wizard: scan servers, pull watched items into Plekt, review conflicts, push Plekt's state out and add what Trakt and Simkl are missing" },
-      { id: "sync-tools-push", label: "Set Plekt as Source of Truth", description: "Send Plekt's currently recorded watched status and resume positions to one server or all connected servers, overwriting what they show" },
-      { id: "sync-tools-pull", label: "Import Watched Status", description: "Add watched status Plekt doesn't already have from one server or all connected servers; never sends anything out or removes anything" },
+      { id: "sync-tools-add-missing", label: "Add missing watches", description: "Mark items as watched on one server when Plekt already has the watch" },
+      { id: "sync-tools-repair", label: "Check for missed plays", description: "Look for recent plays that Plekt did not record" },
+      { id: "advancedHistoryTransfer", label: "Advanced merge or overwrite", description: "Combine histories or replace watched states in Plekt or on one server" },    ],
+    isDisplayOnly: true,
+  },
+  "what-syncs": {
+    label: "What syncs",
+    description: "Personal ratings, the Plex watchlist, and Up Next",
+    panel: "sync",
+    subPanels: ["what-syncs"],
+    subSections: [
+      { id: "ratingSyncDetails", label: "Personal Rating Sync", description: "Two-way sync for personal movie, show, and episode ratings" },
+      { id: "watchlistSyncDetails", label: "Plex Watchlist Sync", description: "Keep the Plekt and Plex watchlists the same" },
+      { id: "up-next-settings", label: "Up Next", description: "Choose the queue order and whether media apps follow it" },
     ],
     isDisplayOnly: true,
   },
+  // Shown as "Sync rules"; the route and anchor keep their published name.
   "sync-tuning": {
-    label: "Sync tuning",
-    description: "Control watched flags, sync thresholds, and whether Up Next updates connected apps",
+    label: "Sync rules",
+    description: "Control watched flags, sync thresholds, and timeouts",
     panel: "sync",
     subPanels: ["sync-tuning"],
     subSections: [
       { id: "sync-field-watch_import_mode", label: "Watched Flag Policy", description: "Choose now, release day, episode timing, or manual review for app-marked watches" },
-      { id: "sync-field-watched_threshold", label: "Watched Threshold (%)", description: "Playback progress percentage at which a play counts as watched" },
-      { id: "sync-field-min_resume_position", label: "Minimum Resume Position (sec)", description: "Minimum playback position before a stopped play is saved as a resume point" },
-      { id: "sync-field-active_session_ttl", label: "Active Session TTL (min)", description: "How long a now playing session is kept without an update before it's considered stale" },
-      { id: "sync-field-request_timeout", label: "Outbound Request Timeout (sec)", description: "How long Plekt waits for a response from Plex, Emby, or Jellyfin before giving up" },
-      { id: "sync-field-up_next_sync", label: "Up Next Sync", description: "Allow Up Next sync to push Plekt's queue to connected media apps without removing anything already there" },
+      { id: "sync-field-watchedThresholdPercent", label: "Watched Threshold (%)", description: "Playback progress percentage at which a play counts as watched" },
+      { id: "sync-field-minResumePositionSec", label: "Minimum Resume Position (sec)", description: "Minimum playback position before a stopped play is saved as a resume point" },
+      { id: "sync-field-activeSessionTtlMin", label: "Active Session TTL (min)", description: "How long a now playing session is kept without an update before it's considered stale" },
+      { id: "sync-field-outboundTimeoutSec", label: "Outbound Request Timeout (sec)", description: "How long Plekt waits for a response from Plex, Emby, or Jellyfin before giving up" },
+      { id: "sync-field-auditRetentionDays", label: "Watch Audit Retention (days)", description: "How many days of diagnostic watch-audit events to keep" },
     ],
     isDisplayOnly: true, // Not a navigable route
   },
@@ -264,19 +277,10 @@ const SECTIONS = {
     isDisplayOnly: true,
   },
   "database-repairs": {
-    label: "Database repairs",
-    description: "Correct damaged or duplicated local history records",
+    label: "Check my library",
+    description: "Find and fix duplicate, damaged or misplaced watches",
     panel: "tools",
     subPanels: ["tools-repairs"],
-    subSections: [
-      { id: "repair-history-rows", label: "Repair History Rows", description: "Fill in missing media types and backfill missing posters" },
-      { id: "phantom-watch-audit", label: "Audit Phantom Watches", description: "Finds suspicious duplicates and malformed imported episode rows" },
-      { id: "remove-duplicate-watches", label: "Remove Duplicate Watches", description: "Keeps the oldest watch date for each TV episode or movie library-wide" },
-      { id: "episode-title-gap-fix", label: "Restore Missing Episode Names", description: "Backfill real episode names onto watch rows that only stored a coordinate" },
-      { id: "playstate-aliases", label: "Watch-State Aliases", description: "Decide which show unplaced episode watch states belong to" },
-      { id: "split-episode-repair", label: "Repair Split Episode Shows", description: "Move Emby or Jellyfin watches stored under an episode's own ids back onto their show" },
-      { id: "identity-repair", label: "Repair Remake Film Identities", description: "Merge films stored by title only into the matching film that has an id" },
-    ],
     isDisplayOnly: true,
   },
   "library-rebuilds": {
@@ -286,7 +290,7 @@ const SECTIONS = {
     subPanels: ["tools-sync"],
     subSections: [
       { id: "rematch-tv-shows", label: "Rematch All TV Shows", description: "Resolve show titles against TVDB and update episode IDs" },
-      { id: "backfill-trakt-imports", label: "Backfill Trakt Imports", description: "Fetch missing posters for imported Trakt events" },
+      { id: "fix-missing-posters", label: "Fix missing posters", description: "Find posters for recent history and imported Trakt watches" },
     ],
     isDisplayOnly: true,
   },
@@ -296,18 +300,9 @@ const SECTIONS = {
     panel: "tools",
     subPanels: ["tools-wipe-data"],
     subSections: [
-      { id: "wipe-watch-history", label: "Watch History", description: "Deletes local watch history, playstate, resume progress, and live sessions" },
-      { id: "wipe-sync-logs", label: "Sync History & Logs", description: "Deletes sync history, watch audit events, and diagnostic logs" },
-      { id: "wipe-everything-tracked", label: "Everything Tracked", description: "Deletes all of the above in one action" },
+      { id: "wipe-tracked-data", label: "Wipe data", description: "Delete watch history, the watchlist, or sync history and logs" },
       { id: "wipe-fresh-start", label: "Wipe All / Fresh Start", description: "Full factory reset - also clears settings, connections, cached artwork, and the admin login" },
     ],
-    isDisplayOnly: true,
-  },
-  "force-sync": {
-    label: "Legacy Force Sync",
-    description: "Preview, confirm, and run a safe synchronization plan",
-    panel: "sync",
-    subPanels: ["sync-tools"],
     isDisplayOnly: true,
   },
 };
@@ -343,8 +338,8 @@ const SECTION_GROUPS = [
   {
     id: "sync",
     label: "Sync",
-    sections: ["sync-tools", "sync-tuning", "sync-history"],
-    displayOnly: ["sync-tools", "sync-tuning", "sync-history"],
+    sections: ["sync-tools", "what-syncs", "sync-tuning", "sync-history"],
+    displayOnly: ["sync-tools", "what-syncs", "sync-tuning", "sync-history"],
   },
   {
     id: "backup",
@@ -422,7 +417,7 @@ const GROUP_DESCRIPTIONS = {
   "media-servers": "Connect Plex, Emby, Jellyfin and Silo and configure webhooks.",
   connections: "Connect Trakt, Simkl, Seerr or Tautulli, or import watch history.",
   metadata: "Configure TMDB, TVDB, Fanart.tv, and OMDb, and refresh cached metadata.",
-  sync: "Tune sync behavior, run sync tools, and inspect history.",
+  sync: "Run sync tools, choose what syncs, set sync rules, and see history.",
   backup: "Schedule local and remote backups of watch history and full Plekt data.",
   restore: "Restore watch history or a full backup from local files or a remote destination.",
   tools: "Reopen guided setup, repair the database, rebuild the library, and wipe data.",
@@ -434,6 +429,7 @@ const GROUP_DESCRIPTIONS = {
 const LEGACY_PATHS = {
   "/settings/media-servers-group": "/settings/media-servers",
   "/settings/sync-group": "/settings/sync",
+  "/settings/force-sync": "/settings/sync-tools",
   "/settings/sync-issues": "/sync-activity",
   "/settings/sync-match-report": "/sync-activity",
   "/settings/backup-restore-group": "/settings/backup",
@@ -502,6 +498,7 @@ const WEBHOOK_SETTINGS_ANCHORS = new Map([
 ]);
 
 const LEGACY_TABS = {
+  "force-sync": "/settings/sync-tools",
   apps: "/settings/media-servers",
   plex: "/settings/media-servers",
   emby: "/settings/media-servers",
@@ -622,8 +619,16 @@ export function parseSettingsRoute(value = "/settings", { mustChangePassword = f
       // The hash names a subsection anchor within the primary section (used
       // to scroll to a specific field/tool, not to switch pages) - keep the
       // primary route's panel/views, just reflect the subsection in the title.
+      const anchor = currentSettingsAnchor(hash);
+      const sectionId = NESTED_ANCHOR_SECTIONS[anchor];
       for (const [secId, secDef] of Object.entries(SECTIONS)) {
-        if (secDef.subSections?.some((sub) => sub.id === hash) && matchedGroup?.sections.includes(secId)) {
+        if ((secId === sectionId || secDef.subSections?.some((sub) => sub.id === anchor)) && matchedGroup?.sections.includes(secId)) {
+          // The item may have moved to a sibling section since the link was
+          // made, so show that section as well as the one in the link.
+          if (sectionAllowed(secId)) {
+            route.subPanels = [...new Set([...(route.subPanels || []), ...(secDef.subPanels || [])])];
+            route.views = route.views.map((view, index) => (index ? view : { ...view, subPanels: route.subPanels }));
+          }
           route.section = secId;
           route.title = secDef.label || route.title;
           route.groupLabel = secId !== route.group ? matchedGroup.label : undefined;
@@ -655,6 +660,7 @@ function renderSettingsSidebar() {
     fragment.append(parentButton);
 
     for (const sectionId of sections) {
+      if (advancedSectionHidden(sectionId)) continue;
       const definition = SECTIONS[sectionId];
       const childButton = document.createElement("button");
       childButton.type = "button";
@@ -909,7 +915,14 @@ export function prepareSettingsShell() {
   prepareToolsDisclosures();
 }
 
-export function applySettingsRoute(route) {
+let _appliedRoute = null;
+export function applySettingsRoute(route, { keepAnchor = true } = {}) {
+  _appliedRoute = route;
+  if (keepAnchor) revealAdvancedForRoute([window.location.hash.slice(1), route.path?.split("/")[2]]);
+  initAdvancedSettings({
+    toggled: () => _appliedRoute && applySettingsRoute(_appliedRoute, { keepAnchor: false }),
+    showItem: scrollToSettingsSection,
+  });
   // Auth status is resolved after the initial shell render. Rebuild these
   // navigation surfaces on each route so a user's role is reflected as soon
   // as the authenticated route is applied.
@@ -1014,8 +1027,11 @@ export function applySettingsRoute(route) {
     select.value = route.anchor ? `${route.path}#${route.anchor}` : route.path;
     if (route.anchor && !select.value) select.value = route.path;
   }
+  applyAdvancedVisibility({
+    subPanels: route.kind === "task" ? (route.views || [route]).flatMap((view) => view.subPanels || []) : [],
+  });
   prepareHelpReadMore();
-  if (route.anchor) requestAnimationFrame(() => scrollToSettingsSection(route.anchor));
+  if (route.anchor && keepAnchor) requestAnimationFrame(() => scrollToSettingsSection(route.anchor));
   return route;
 }
 
@@ -1089,7 +1105,22 @@ function retryWebhookAnchor(sectionId, attempt) {
   }, 150);
 }
 
-export function scrollToSettingsSection(sectionId, attempt = 0) {
+// Opens the item named in the address when the app starts on a Settings link.
+// In-app links scroll through navigateTo(), so this runs once per page load.
+let _linkedItemHandled = false;
+export function openLinkedSettingsItem(route, attempt = 0) {
+  if (_linkedItemHandled) return;
+  const hash = window.location.hash.slice(1);
+  if (!hash || route?.anchor) { _linkedItemHandled = true; return; }
+  const target = settingsSectionElement(currentSettingsAnchor(hash));
+  if (target && !target.closest(".hidden, [hidden]")) {
+    _linkedItemHandled = true;
+    scrollToSettingsSection(hash);
+  } else if (attempt < 20) setTimeout(() => openLinkedSettingsItem(route, attempt + 1), 150);
+}
+
+export function scrollToSettingsSection(requestedId, attempt = 0) {
+  const sectionId = currentSettingsAnchor(requestedId);
   const target = settingsSectionElement(sectionId);
   if (!target && WEBHOOK_ANCHOR_TARGETS.has(sectionId)) {
     retryWebhookAnchor(sectionId, attempt);
@@ -1123,7 +1154,8 @@ export function scrollToSettingsSection(sectionId, attempt = 0) {
   const targetTop = targetRect.top - containerRect.top + (scrollContainer.scrollTop || 0) - topbarHeight - 16;
 
   if (typeof scrollContainer.scrollTo === "function") {
-    scrollContainer.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+    // A background tab does not run smooth scrolling, so it would stay at the top.
+    scrollContainer.scrollTo({ top: Math.max(0, targetTop), behavior: document.hidden ? "instant" : "smooth" });
   } else {
     target.scrollIntoView({ behavior: "smooth", block: "start" });
   }

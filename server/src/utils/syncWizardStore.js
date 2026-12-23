@@ -505,11 +505,15 @@ export function finishStageUnapplied(runId, stage) {
   }).immediate();
 }
 
+// An unsent write that a later preview of the same stage planned again is judged by that newer action (sent, failed or
+// left unsent once more), so approving it afterwards clears "not approved". Actions a retry dropped do not count.
+const NOT_REPLANNED = (alias) => `NOT EXISTS (SELECT 1 FROM sync_wizard_actions n WHERE n.run_id=${alias}.run_id AND n.stage=${alias}.stage AND n.idempotency_key=${alias}.idempotency_key AND n.id>${alias}.id AND n.error<>'not_in_retry')`;
+
 // Per stage, how many actions were left unsent when the stage was finished. Automatic (queue_review) actions
 // are never "not approved": runs from before they were auto-queued report them in legacyReviewNotAppliedCounts.
 export function notAppliedCounts(runId) {
   const counts = {};
-  for (const row of db.prepare(`SELECT stage, COUNT(*) AS n FROM sync_wizard_actions WHERE run_id=? AND status='skipped' AND error='not_applied' AND kind NOT IN (${AUTO_KINDS_SQL}) GROUP BY stage`).all(runId)) counts[row.stage] = row.n;
+  for (const row of db.prepare(`SELECT stage, COUNT(*) AS n FROM sync_wizard_actions a WHERE run_id=? AND status='skipped' AND error='not_applied' AND kind NOT IN (${AUTO_KINDS_SQL}) AND ${NOT_REPLANNED("a")} GROUP BY stage`).all(runId)) counts[row.stage] = row.n;
   return counts;
 }
 
@@ -666,7 +670,7 @@ export function listWizardActionItems(runId, { stage, status = "", connectionId 
   if (connectionId) { where.push("a.connection_id = @connectionId"); args.connectionId = connectionId; }
   if (status === "held") where.push("a.status = 'pending' AND a.held = 1");
   else if (status === "rejected") where.push(`a.status = 'skipped' AND a.error = '${REJECTED_ERROR}'`);
-  else if (status === "not_applied") where.push("a.status = 'skipped' AND a.error = 'not_applied'");
+  else if (status === "not_applied") where.push(`a.status = 'skipped' AND a.error = 'not_applied'${preview ? "" : ` AND ${NOT_REPLANNED("a")}`}`);
   else if (status === "tracker_writes") where.push("a.kind = 'push_tracker_watched'");
   else if (status) { where.push("a.status = @status"); args.status = status; }
   const clause = where.join(" AND ");

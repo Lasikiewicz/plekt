@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import { currentSettingsAnchor } from "../public/modules/settings-anchors.js";
 import { parseSettingsRoute, prepareHelpReadMore, settingsHelpLayout, settingsPathForLegacy, SETTINGS_SECTIONS } from "../public/modules/settings-shell.js";
 
 
@@ -31,6 +32,13 @@ test("settings routes resolve flat sections and panels", () => {
   assert.equal(settingsPathForLegacy("/settings/sync-issues"), "/sync-activity");
   assert.equal(parseSettingsRoute("/settings/force-sync").panel, "sync");
   assert.deepEqual(parseSettingsRoute("/settings/force-sync").subPanels, ["sync-tools"]);
+  assert.equal(settingsPathForLegacy("force-sync"), "/settings/sync-tools");
+  for (const anchor of ["force-sync", "forceSyncDetails", "sync-tools-push", "sync-tools-pull"]) {
+    assert.equal(currentSettingsAnchor(anchor), "sync-tools", `#${anchor} opens the Sync tools`);
+    const route = parseSettingsRoute(`/settings/sync#${anchor}`);
+    assert.equal(route.section, "sync-tools");
+    assert.ok(route.subPanels.includes("sync-tools"));
+  }
   const oneTimeImportsRoute = parseSettingsRoute("/settings/connections#one-time-imports");
   assert.equal(oneTimeImportsRoute.title, "One-time imports");
   assert.ok(oneTimeImportsRoute.subPanels.includes("tools-one-time-imports"));
@@ -213,7 +221,32 @@ test("parent group routes aggregate every child's panel into one view list", () 
     ["tools"],
   );
   const sync = parseSettingsRoute("/settings/sync");
-  assert.deepEqual(sync.subPanels, ["sync-tools", "sync-tuning", "sync-history"]);
+  assert.deepEqual(sync.subPanels, ["sync-tools", "what-syncs", "sync-tuning", "sync-history"]);
+});
+
+test("old Sync and Tools links still open the item they named after the boxes were merged", () => {
+  const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
+  const services = fs.readFileSync(path.resolve(import.meta.dirname, "../public/modules/settings-services.js"), "utf8");
+  // Every anchor the Settings section list published before the merge.
+  const links = {
+    "/settings/sync-tools": { "sync-tools-repair": "sync-tools", "sync-tools-initial-sync": "sync-tools", "sync-tools-full-sync": "sync-tools" },
+    "/settings/sync-tuning": { "sync-field-watch_import_mode": "sync-tuning", "sync-field-watched_threshold": "sync-tuning", "sync-field-min_resume_position": "sync-tuning", "sync-field-active_session_ttl": "sync-tuning", "sync-field-request_timeout": "sync-tuning", "sync-field-up_next_sync": "what-syncs" },
+    "/settings/database-repairs": { "repair-history-rows": "tools-sync", "phantom-watch-audit": "tools-repairs", "remove-duplicate-watches": "tools-repairs", "episode-title-gap-fix": "tools-repairs", "playstate-aliases": "tools-repairs", "split-episode-repair": "tools-repairs", "identity-repair": "tools-repairs" },
+    "/settings/library-rebuilds": { "rematch-tv-shows": "tools-sync", "backfill-trakt-imports": "tools-sync" },
+    "/settings/wipe-data": { "wipe-watch-history": "tools-wipe-data", "wipe-personal-watchlist": "tools-wipe-data", "wipe-sync-logs": "tools-wipe-data", "wipe-everything-tracked": "tools-wipe-data", "wipe-fresh-start": "tools-wipe-data" },
+  };
+  for (const [page, anchors] of Object.entries(links)) {
+    const parent = page.startsWith("/settings/sync") ? "/settings/sync" : "/settings/tools";
+    for (const [anchor, subPanel] of Object.entries(anchors)) {
+      for (const base of [page, parent]) {
+        const shown = parseSettingsRoute(`${base}#${anchor}`).views.flatMap((view) => view.subPanels || []);
+        assert.ok(shown.includes(subPanel), `${base}#${anchor} shows ${subPanel}`);
+      }
+      const id = currentSettingsAnchor(anchor);
+      const field = id.replace(/^sync-field-/, "");
+      assert.ok(html.includes(`id="${id}"`) || services.includes(`"${id}"`) || services.includes(`key: "${field}"`), `${anchor} resolves to a real item`);
+    }
+  }
 });
 
 test("Users page refreshes its account list each time the route opens", () => {
@@ -435,22 +468,19 @@ test("every Settings page uses the landing card title, subtitle and nested summa
   assert.match(docs, /Every Settings page uses the landing card treatment/);
 });
 
-test("Sync Tools task guide cards follow all Settings nested depth surface rules", () => {
+test("Wipe data tick boxes follow all Settings nested depth surface rules", () => {
   const styles = fs.readFileSync(path.resolve(import.meta.dirname, "../public/styles.css"), "utf8");
   const depthRule = settingsDepthRule(styles);
-  assert.ok(depthRule && depthRule[0].includes(".sync-task-guide > div,"), ".sync-task-guide > div is in the shared depth rule");
+  assert.ok(depthRule && depthRule[0].includes(".wipe-scope-option,"), ".wipe-scope-option is in the shared depth rule");
   const depthBlockStart = styles.indexOf("html #settings-view :is(");
   const depthBlockEnd = styles.indexOf("/* ==========================================================================", depthBlockStart);
   assert.ok(depthBlockStart >= 0 && depthBlockEnd > depthBlockStart);
   const depthBlock = styles.slice(depthBlockStart, depthBlockEnd);
-  assert.equal((depthBlock.match(/\.sync-task-guide > div,/g) || []).length, 36, "all 8 Settings depth rules include .sync-task-guide > div");
-  const baseCard = styles.match(/\n\.sync-task-guide > div \{[^}]*\}/)?.[0] || "";
-  assert.ok(baseCard, ".sync-task-guide > div base rule exists");
+  assert.equal((depthBlock.match(/\.wipe-scope-option,/g) || []).length, 36, "all 8 Settings depth rules include .wipe-scope-option");
+  const baseCard = styles.match(/\n\.wipe-scope-option \{[^}]*\}/)?.[0] || "";
+  assert.ok(baseCard, ".wipe-scope-option base rule exists");
   assert.doesNotMatch(baseCard, /background/, "the surface tone comes from the shared depth rules");
-  const html = fs.readFileSync(path.resolve(import.meta.dirname, "../public/index.html"), "utf8");
-  assert.match(html, /<a class="button-ghost" href="\/sync-activity">Open Sync Activity<\/a>/, "Open Sync Activity uses button styling like the other task actions");
-  assert.match(styles, /\.sync-task-guide a\.button-ghost\s*\{[^}]*text-decoration:\s*none/);
-  assert.match(styles, /#syncToolsContent > :not\(\.full-sync-details\)\s*\{\s*display:\s*none !important;\s*\}/, "Full Sync takeover hides the task chooser cards and notices too");
+  assert.match(styles, /#syncToolsContent > :not\(\.full-sync-details\)\s*\{\s*display:\s*none !important;\s*\}/, "Full Sync takeover hides the other tools, links and notices too");
 });
 
 test("Users list wraps user cards inside one shared section box and follows nested depth surface rules", () => {

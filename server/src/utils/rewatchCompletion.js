@@ -175,7 +175,7 @@ export function enqueueRewatchReview(decision, media, { reason = "", now = Date.
     const id = existing?.id || crypto.randomUUID();
     if (existing) {
       db.prepare(`UPDATE manual_watch_reviews SET status = 'pending', decision_mode = NULL, reviewed_at = NULL, source_fingerprint = @source_fingerprint,
-        media_json = @media_json, updated_at = @now WHERE id = @id`).run({ ...values, id });
+        media_json = @media_json, created_at = @now, updated_at = @now WHERE id = @id`).run({ ...values, id });
     } else {
       db.prepare(`INSERT INTO manual_watch_reviews (id, media_key, source, connection_id, server_id, source_item_id, title, media_type, show_title,
           episode_title, season, episode, release_date, observed_watched_at, source_fingerprint, media_json, status, decision_mode, created_at,

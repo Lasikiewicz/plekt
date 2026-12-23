@@ -77,6 +77,9 @@ const updateReviewStmt = db.prepare(`
       observed_watched_at = @observed_watched_at,
       source_fingerprint = @source_fingerprint,
       media_json = @media_json,
+      -- created_at is the detection time: a repeat report of a waiting review
+      -- keeps it, a decided review that comes back is a new detection.
+      created_at = CASE WHEN status = 'pending' THEN created_at ELSE @updated_at END,
       status = 'pending',
       decision_mode = NULL,
       updated_at = @updated_at,
@@ -1021,13 +1024,15 @@ export function enqueueWizardManualWatchReview(media = {}, { connectionId = "", 
   return { queued: true, status: "pending", review: getManualWatchReview(values.id) };
 }
 
-// Exact, ID-and-coordinate lookup of Plekt's current playstate for an item (newest row wins).
+// Exact, ID-and-coordinate lookup of Plekt's current playstate for an item (newest row wins). A row that shares one ID
+// but has another IMDb or TMDB ID is a different title (a wrong TVDB ID on a server), so it is left out.
 // Never a title match, and history is not consulted.
 export function wizardPlaystateWatched(media = {}) {
   const namespaces = ["imdb", "tmdb", "tvdb"].filter((namespace) => media.ids?.[namespace]);
   if (!namespaces.length || !["movie", "episode"].includes(media.type)) return false;
-  const rows = db.prepare(`SELECT state, season, episode, updated_at FROM playstate WHERE media_type = ? AND (${namespaces.map((n) => `${n}_id = ?`).join(" OR ")})`)
-    .all(media.type, ...namespaces.map((namespace) => String(media.ids[namespace])))
+  const differs = (row) => ["imdb", "tmdb"].some((n) => media.ids[n] && row[`${n}_id`] && String(row[`${n}_id`]).toLowerCase() !== String(media.ids[n]).toLowerCase());
+  const rows = db.prepare(`SELECT state, season, episode, updated_at, imdb_id, tmdb_id, tvdb_id FROM playstate WHERE media_type = ? AND (${namespaces.map((n) => `${n}_id = ?`).join(" OR ")})`)
+    .all(media.type, ...namespaces.map((namespace) => String(media.ids[namespace]))).filter((row) => !differs(row))
     .filter((row) => media.type !== "episode" || (Number(row.season) === Number(media.season) && Number(row.episode) === Number(media.episode)));
   const newest = rows.sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))[0];
   return newest?.state === "watched";

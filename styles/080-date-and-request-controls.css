@@ -524,6 +524,16 @@
   min-width: 4.5rem;
 }
 
+/* Three buttons do not fit one row, so the second action gets its own above Cancel and Confirm. */
+.confirm-dialog-actions--wrap {
+  flex-wrap: wrap;
+}
+
+.confirm-dialog-actions--wrap .confirm-dialog-alternate {
+  order: -1;
+  flex: 1 1 100%;
+}
+
 /* The app-wide .button-primary is a muted outline, which reads as disabled
    next to Cancel. In a dialog the enabled primary action uses the accent. */
 .confirm-dialog-actions .button-primary:not(:disabled) {

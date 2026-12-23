@@ -22,7 +22,7 @@ import { createMatchHandlers as createPlexMatch } from "./syncWizardMatchPlex.js
 import { createJellyfinMatchHandlers } from "./syncWizardMatchJellyfin.js";
 import { createEmbyMatchHandlers } from "./syncWizardMatchEmby.js";
 import { fillPlexEpisodeIds, loadAlternateOrders, placeOnAired } from "./syncWizardOrderCoordinates.js";
-import { coordKey, identityMergePlans, mergeExplain, ownTitleWatches, wrongMatchActions, wrongMatchExplain } from "./syncWizardIdentityFixes.js";
+import { coordKey, identityMergePlans, mergeExplain, newestPlaystate, ownPlektRecords, ownTitleWatches, wrongMatchActions, wrongMatchExplain } from "./syncWizardIdentityFixes.js";
 import { createMergeHandlers, MERGE_ACTION_KIND } from "./syncWizardIdentityMerge.js";
 
 // Pull in: Plekt is the source of truth, so a server's watched items flow into Plekt and
@@ -47,15 +47,17 @@ const unresolvedByServer = (list) => { const servers = {}; for (const entry of l
 const pad = (value) => String(value).padStart(2, "0");
 const isProviderPlaystate = (record) => record.source === "provider" && record.kind === "playstate";
 
-// Plekt's current state for a set of records: playstate before history, and any unwatched
-// playstate wins (a conflict with a server watch, however it was made).
+// Plekt's current state for the records of ONE item: playstate before history, and the newest playstate row decides
+// (Plekt can hold a stale second row for one episode under an older key). A tie is unwatched, so it still asks.
 export function plektStateOf(records) {
   const plekt = records.filter((record) => record.source === "plekt");
-  const playstate = plekt.filter((record) => record.kind === "playstate" && ["watched", "unwatched"].includes(record.state));
-  if (playstate.some((record) => record.state === "unwatched")) return "unwatched";
-  if (playstate.length) return "watched";
+  const newest = newestPlaystate(plekt);
+  if (newest) return newest;
   return resolveReconciliationState(plekt, { mode: "plekt" }).state || null;
 }
+
+// A conflicting-ID set holds several titles, so any unwatched one keeps the whole set from counting as watched.
+export const setStateOf = (records) => (records.some((record) => record.source === "plekt" && record.kind === "playstate" && record.state === "unwatched") ? "unwatched" : plektStateOf(records));
 
 function serverSides(records) {
   const sides = new Map();
@@ -234,14 +236,14 @@ export function planPullIn({ snapshot, inventories: scanned, hasPendingReview = 
   // Merges are offered only where the split identity blocks a write: a set Plekt holds watched with a server copy
   // still unwatched (Push out lists it under "Couldn't match"). Elsewhere two identities are left alone.
   const blockedCoords = new Set(grouped.ambiguous
-    .filter((entry) => UNCERTAIN_SET_REASONS.includes(entry.reason) && plektStateOf(entry.records) === "watched" && entry.records.some((record) => isProviderPlaystate(record) && record.state === "unwatched"))
+    .filter((entry) => UNCERTAIN_SET_REASONS.includes(entry.reason) && setStateOf(entry.records) === "watched" && entry.records.some((record) => isProviderPlaystate(record) && record.state === "unwatched"))
     .flatMap((entry) => entry.records.filter((record) => record.source === "plekt").map(coordKey)));
   const merges = identityMergePlans(records, { kind: MERGE_ACTION_KIND, coords: blockedCoords });
   for (const entry of grouped.ambiguous) {
     const sides = serverSides(entry.records);
     if (!sides.length) continue;
     if (UNCERTAIN_SET_REASONS.includes(entry.reason)) {
-      const plekt = plektStateOf(entry.records);
+      const plekt = setStateOf(entry.records);
       if (plekt === "watched") {
         // The set is watched in Plekt for another title. A title that only joined it through a wrong server ID is
         // judged on its own IDs: watched on a server with no Plekt watch asks "Is this watched?".
@@ -255,6 +257,9 @@ export function planPullIn({ snapshot, inventories: scanned, hasPendingReview = 
         continue;
       }
       for (const side of sides) {
+        // Judged on this title's own verified IDs first: The Ring is watched in Plekt although Plex gives it a TVDB ID
+        // that Plekt holds on an unwatched film.
+        if (entry.reason === "conflicting_verified_ids" && plektStateOf(ownPlektRecords(side.record, entry.records)) === "watched") continue;
         const own = side.record.media || {};
         queueReviews([side], buildMedia({ type: String(own.type || "").toLowerCase() === "show" ? "episode" : own.type, season: own.season, episode: own.episode, ids: own.ids, record: side.record }),
           plekt === "unwatched" ? "plekt_unwatch" : "uncertain_identity", plekt === "unwatched" ? ["plekt_unwatch", entry.reason] : [entry.reason]);

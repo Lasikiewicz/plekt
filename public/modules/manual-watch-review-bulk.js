@@ -1,7 +1,7 @@
 import { escapeAttribute, escapeHtml, formatDate, formatTmdbDate, toDateTimeInputValue } from "./utils.js?v=2.7.1.0.1";
 
 export const BULK_REVIEW_BATCH_CAP = 50;
-export const DEFAULT_BULK_REVIEW_MODE = "episode_timing";
+export const DEFAULT_BULK_REVIEW_MODE = "detected";
 
 const selectedIds = new Set();
 let inlineDateItems = new Map();
@@ -56,8 +56,10 @@ function reviewSourceLabel(review = {}) {
   return source ? source.replace(/^./, (char) => char.toUpperCase()) : "";
 }
 
+// The first detection: created_at stays put when the app reports a waiting item
+// again, while updated_at moves.
 function reviewDetectedIso(review = {}) {
-  const numeric = Number(review.updated_at || review.created_at || 0);
+  const numeric = Number(review.created_at || review.updated_at || 0);
   if (Number.isFinite(numeric) && numeric > 0) {
     const date = new Date(numeric);
     if (!Number.isNaN(date.getTime())) return date.toISOString();
@@ -68,6 +70,11 @@ function reviewDetectedIso(review = {}) {
     if (!Number.isNaN(date.getTime())) return date.toISOString();
   }
   return "";
+}
+
+export function firstDetectedIso(reviews = []) {
+  return (Array.isArray(reviews) ? reviews : []).map(reviewDetectedIso).filter(Boolean)
+    .sort((left, right) => Date.parse(left) - Date.parse(right))[0] || "";
 }
 
 function reviewHasEpisodeTiming(review = {}) {
@@ -289,7 +296,7 @@ export function describeItemWatchDatePreview(item) {
   const { mode, watchedAt } = bulkItemDecision(item);
   if (mode === "unwatched") return "Mark unwatched and clear review";
   if (mode === "now") {
-    return item.mode === "detected" ? "Time of saving (detection time unavailable)" : "Time of saving";
+    return item.mode === "detected" ? "Time of saving (no detected time)" : "Time of saving";
   }
   if (!watchedAt) return "Choose a date and time";
   if (mode === "release_day") {
@@ -299,7 +306,7 @@ export function describeItemWatchDatePreview(item) {
     const { direction, anchorCode } = item.episodeTiming;
     return `${formatDate(watchedAt)} (${direction} ${anchorCode})`;
   }
-  return mode === "detected" ? `${formatDate(watchedAt)} (detection time)` : formatDate(watchedAt);
+  return mode === "detected" ? `${formatDate(watchedAt)} (when detected)` : formatDate(watchedAt);
 }
 
 export function summarizeBulkConfirmItems(items = []) {
@@ -310,7 +317,7 @@ export function summarizeBulkConfirmItems(items = []) {
   const parts = [];
   if (counts.episode_timing) parts.push(`${counts.episode_timing} same as other episodes`);
   if (counts.release_day) parts.push(`${counts.release_day} release/air date`);
-  if (counts.detected) parts.push(`${counts.detected} detection time`);
+  if (counts.detected) parts.push(`${counts.detected} when detected`);
   if (counts.now) parts.push(`${counts.now} now`);
   if (counts.custom) parts.push(`${counts.custom} custom date`);
   if (counts.unwatched) parts.push(`${counts.unwatched} mark unwatched`);
@@ -349,10 +356,7 @@ export function buildBulkConfirmItems(reviews = [], requestedMode = DEFAULT_BULK
     }
     const rel = reviewReleaseDate(review);
     if (!entry.releaseDate && rel) entry.releaseDate = rel;
-    const det = reviewDetectedIso(review);
-    if (det && (!entry.detectedAt || Date.parse(det) > Date.parse(entry.detectedAt))) {
-      entry.detectedAt = det;
-    }
+    entry.detectedAt = firstDetectedIso(entry.reviews);
   }
 
   return [...grouped.values()].map((entry) => {
@@ -470,7 +474,7 @@ export function renderInlineReviewDecisionBarHtml(reviews = [], factsHtml = "", 
     }),
     dateChoicePillHtml({
       value: "detected",
-      label: "Detection time",
+      label: item.detectedAt ? `When detected: ${formatDate(item.detectedAt)}` : "When detected",
       selected: item.mode === "detected",
       disabled: isDisabled,
       dataAttr: "data-bulk-item-mode-choice",
@@ -641,7 +645,7 @@ export function renderBulkReviewBar({ visibleReviews = [], allReviews = [] } = {
     }),
     dateChoicePillHtml({
       value: "detected",
-      label: "Detection time",
+      label: "When detected",
       selected: activeApplyMode === "detected",
       disabled: controlsDisabled,
       dataAttr: "data-manual-watch-review-bulk-apply-mode",

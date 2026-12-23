@@ -195,6 +195,24 @@ export function findPhantomWatchBurstRows(database, {
   return { ids: [...removeIds], bursts };
 }
 
+// Read-only. Exactly the rows a repair would delete (bursts and malformed
+// imports), so the page can confirm the real count. The audit's candidate
+// groups are looser: those with no row in this set are only for review.
+const PREVIEW_ROWS = 100;
+
+export function previewPhantomWatchRepair(database, { candidates = [], malformed, ...options } = {}) {
+  const malformedIds = (malformed || findMalformedScheduledEpisodeRows(database)).ids;
+  const ids = new Set([...findPhantomWatchBurstRows(database, options).ids, ...malformedIds]);
+  const select = database.prepare("SELECT id, title, show_title, season, episode, watched_at, source FROM watch_history WHERE id = ?");
+  const review = candidates.filter((group) => !(group.records || []).some((row) => ids.has(row.id)));
+  return {
+    removable_count: ids.size,
+    removable_rows: [...ids].slice(0, PREVIEW_ROWS).map((id) => select.get(id)),
+    review_only_count: review.length,
+    review_only: review.slice(0, PREVIEW_ROWS),
+  };
+}
+
 export function repairPhantomWatchBursts(database, options = {}) {
   const detected = findPhantomWatchBurstRows(database, options);
   if (!detected.ids.length) return { deleted: 0, bursts: detected.bursts };

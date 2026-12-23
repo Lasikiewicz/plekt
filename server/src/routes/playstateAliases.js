@@ -9,7 +9,7 @@ import {
   restoreDismissedPlaystateAliases,
 } from "../utils/playstateAliasReview.js";
 
-// Settings -> Tools -> Database Repairs -> Watch-State Aliases
+// Settings -> Tools -> Check my library -> Episodes not linked to a show
 // (plan/active/playstate-episode-id-repair/plan.md).
 //   GET  /api/playstate-aliases          shows with unproven episode-id aliases
 //   POST /api/playstate-aliases/fold     { showKey, profile } belongs to this show

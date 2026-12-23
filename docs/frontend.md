@@ -110,8 +110,7 @@ loaded on demand with native `import()`:
 
 - **Shell modules** (`SHELL_ROUTE_MODULES`) load right after the first paint on every page:
   `app-events.js` (the document-wide click and change wiring). The changelog helper is
-  Settings-scoped, while detail event wiring is route-scoped with the detail group and
-  Settings explicitly loads it for the library Force Sync panel. The tracker, rating-sync,
+  Settings-scoped, while detail event wiring is route-scoped with the detail group. The tracker, rating-sync,
   watchlist-sync, and Tautulli modules are Settings-only and load with that route, after
   the saved config has been fetched. So does `settings-events.js`, which holds the Settings
   page's own handlers (logs, admin login, import, backups, maintenance tools, sync controls, user management);
@@ -576,7 +575,7 @@ artwork remains independent from the show's poster.
 
 ### Plex Watchlist Sync settings
 
-The Plex Watchlist Sync panel lives in Settings → Sync → Sync Tools and is rendered by
+The Plex Watchlist Sync panel lives in Settings → Sync → What Syncs and is rendered by
 `watchlist-sync-settings.js`. It exposes an on/off control, a read-only summary of the
 Plex connection, and a **Sync now** button in the bottom right of the panel's action row
 (the Personal Rating Sync panel above it carries the same control in the same place). Status polling reports the sync state and Plex
@@ -660,11 +659,11 @@ All of the following must stay consistent - do not change one without updating t
 ### Settings Card Shell
 
 The Sync Tools section is the reference implementation for the primary settings card
-shell in the main column. Sync Tuning, Sync Issues, and Sync History share the exact
+shell in the main column. What Syncs, Sync Rules, and Sync History share the exact
 same layout system, spacing, and styling rules, and the same shell applies across every
 settings panel: Account, Media Servers, Seerr, Metadata Providers, Refresh
-Metadata, System Integrity, Trakt, Database Repairs, Rebuilds, Backups, Restore, Sync
-Tuning, Sync Tools, Sync Issues, Sync History, Server Logs, Changelog, and Image Cache.
+Metadata, System Integrity, Trakt, Check my library, Rebuilds, Backups, Restore, Sync
+Tools, What Syncs, Sync Rules, Sync History, Server Logs, Changelog, and Image Cache.
 
 Each settings page uses this canonical DOM hierarchy:
 
@@ -732,7 +731,7 @@ The help column (`.settings-row-help`) explains the working area (~1fr flex rati
 - `:hover` and `:focus-within` change border to `var(--blue)` and background to `var(--panel-3)` with `transition: border-color 160ms ease, background 160ms ease`.
 - Descriptions stay left-aligned and use the available width before wrapping.
 
-Field layout and multi-line help formatting (Sync Tuning):
+Field layout and multi-line help formatting (Sync Rules):
 
 - Settings input fields use a 2-column CSS Grid: `display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 13rem); align-items: center; gap: var(--space-3);`, collapsing to a single column below `760px`.
 - Field title: `color: var(--text)`, `font-weight: 700`.
@@ -800,7 +799,7 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Settings → Users panel and non-admin self-service password form | `modules/settings-users.js` (account list refreshes each time the Users route opens) |
 | Core movie lookups and Now Playing route links | `modules/media-routing.js` |
 | Core deferred cast disclosure markup and focus handling | `modules/cast-disclosure.js` |
-| Sync status, sync history, now-playing polling | `modules/sync.js`, `modules/sync-preview.js` |
+| Sync status, sync history, now-playing polling | `modules/sync.js` |
 | Sync Activity page (`/sync-activity`), orchestration, SSE/polling refresh, and route-scoped action/event handlers | `modules/sync-activity.js` |
 | Sync Activity plain-English labels and error diagnoses | `modules/sync-activity-copy.js` (loaded with `sync-activity.js`) |
 | Sync Activity attention/work grouping, background check strip, and tracker/Simkl review cards | `modules/sync-activity-issues.js` (loaded with `sync-activity.js`) |
@@ -867,11 +866,15 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Authenticated live watch-state refresh stream | `modules/live-updates.js` |
 | Backup tools and appearance save actions | `modules/tools-backups.js`; `modules/appearance.js` owns the always-available defaults/body/loading helper |
 | Maintenance diagnostics, cache tools, sync repair tools, and sync health | `modules/tools-maintenance.js`, `modules/tools-health.js` |
-| Library-wide duplicate-watch cleanup (Settings → Tools → Database Repairs) | `modules/tools-duplicates.js` |
-| Repair Split Episode Shows card: audit, per-show repair and undo of episode-id watch rows (Settings → Tools → Database Repairs) | `modules/tools-split-episode-repair.js` |
-| Repair Remake Film Identities card: scan counts, review list and merge (Settings → Tools → Database Repairs) | `modules/tools-identity-repair.js` |
-| Watch-state aliases card: fold or dismiss unproven episode-id playstate rows (Settings → Tools → Database Repairs) | `modules/tools-playstate-aliases.js` |
-| Wipe data (Settings → Tools → Wipe data): watch history, sync history/logs, and full factory reset | `modules/tools-wipe-data.js` |
+| **Show advanced settings** switch and the list of advanced items | `modules/settings-advanced.js` |
+| Fix missing posters (Settings → Tools → Library Rebuilds): recent history, then imported Trakt watches | `modules/tools-poster-fix.js` |
+| Check my library (Settings → Tools): runs the six scans, shows results and the summary, opens linked results | `modules/tools-library-check.js` |
+| Suspicious watches and Missing episode names results: scans and confirmed fixes | `modules/tools-watch-repairs.js` |
+| Duplicate watches result: library-wide scan and cleanup | `modules/tools-duplicates.js` |
+| Shows split into separate episodes result: audit, per-show repair and undo of episode-id watch rows | `modules/tools-split-episode-repair.js` |
+| Films stored without an ID result: scan counts, review list and merge | `modules/tools-identity-repair.js` |
+| Episodes not linked to a show result: fold, dismiss or restore unproven episode-id playstate rows | `modules/tools-playstate-aliases.js` |
+| Wipe data (Settings → Tools → Wipe data): tick boxes for watch history, watchlist, and sync history/logs, plus full factory reset | `modules/tools-wipe-data.js` |
 | Auth, session, tokens | `modules/auth.js` |
 | Guided first-run setup (`/setup`), account-claim form wiring, Finish Setup sidebar reminder, Settings resume banner and navigation | `modules/onboarding.js` |
 | Initial outward-sync sidebar chip (opens `/initial-sync`), authenticated progress reads, shared destination markup and inline Continue sending / Retry held / Recheck | `modules/initial-sync.js` (core graph through status indicators) |
@@ -896,12 +899,13 @@ The size limits and grandfathered files that constrain these modules are in `CLA
 | Personal Rating Sync settings, provider directions, status polling, and manual actions | `modules/rating-sync-settings.js` |
 | Anonymous daily check: Settings → General → Privacy switch, exact payload, and the one-time question | `modules/install-check.js` |
 | Flat settings routes, landing list, sidebar, help panels, and clean path routing (`/settings/media-servers`, `/settings/sync`, etc.) | `modules/settings-shell.js` |
+| Old Settings anchor aliases for merged or renamed boxes | `modules/settings-anchors.js` (imported by `modules/settings-shell.js`) |
 | Minimal Settings rules for a signed-in user (`role: "user"`, html class `user-role-session`): allowed sections, whether their own Emby/Jellyfin cards show the Plugin & webhook section (`ownWebhookSetupAllowed()`, html class `own-webhook-user` from `needsOwnWebhook` in `/api/auth/status`), and the "Linked by your administrator" Emby/Jellyfin panel. Pure, no imports; used by `settings-shell.js`, `settings-services.js`, and `server-plugin-webhook.js`, unit-tested in `test/userRoleSettings.test.js` | `modules/user-role-settings.js` (core graph) |
 | Shared `state` and `elements` objects | `modules/state.js` |
 | Global app event wiring | `modules/app-events.js` |
 | Settings-page event wiring (logs, admin login/webhook secret, import, backups, maintenance tools, sync controls, user management), loaded with the Settings route | `modules/settings-events.js` |
 | Media-detail modal click delegation (cast/trailers/poster edit/watch actions/card navigation) | `modules/media-detail-events.js` |
-| Shared copy for the Plex historical watched-sync setting (setup wizard and Sync Tuning) | `modules/plex-history-policy.js` |
+| Shared copy for the Plex historical watched-sync setting (setup wizard and each Plex server's settings) | `modules/plex-history-policy.js` |
 | Poster-card three-dot overflow menu (Mark Unwatched / Edit watch date / Fix match) outside the media detail pages | `modules/poster-menu.js` |
 | Route-module registry: on-demand `import()` loaders, dependency order, `lazyExport`/`ifLoaded`, shell-module readiness and early click/submit hold-and-replay | `modules/route-modules.js` |
 | App startup and routing, shell bindings, page controls | `app.js`, `modules/app-elements.js`, `modules/page-topbar.js` |

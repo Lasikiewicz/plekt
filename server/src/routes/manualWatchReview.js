@@ -622,7 +622,7 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
       reason: mode === "custom" ? "manual date and time" : "confirmed watch date",
     };
   } else if (mode === "detected") {
-    const detectedAt = isoDateTime(review.updated_at || review.created_at);
+    const detectedAt = isoDateTime(review.created_at || review.updated_at); // first detection; updated_at moves with every repeat report
     const watchedAt = detectedAt
       || isoDateTime(review.observed_watched_at || media.watched_at)
       || new Date().toISOString();

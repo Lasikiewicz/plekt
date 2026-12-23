@@ -4,11 +4,9 @@ import { escapeHtml, escapeAttribute, formatNumber, formatDate, csvRows, normali
 import { initBackupTools } from "./tools-backups.js?v=2.7.1.0.1";
 import { initMaintenanceTools } from "./tools-maintenance.js?v=2.7.1.0.1";
 import { initHealthTools } from "./tools-health.js?v=2.7.1.0.1";
-import { initDuplicateWatchTools } from "./tools-duplicates.js?v=2.7.1.0.1";
+import { initPosterFixTool } from "./tools-poster-fix.js?v=2.7.1.0.1";
 import { initWipeDataTools } from "./tools-wipe-data.js?v=2.7.1.0.1";
-import { initPlaystateAliasTools } from "./tools-playstate-aliases.js?v=2.7.1.0.1";
-import { initSplitEpisodeRepairTools } from "./tools-split-episode-repair.js?v=2.7.1.0.1";
-import { initIdentityRepairTools } from "./tools-identity-repair.js?v=2.7.1.0.1";
+import { initLibraryCheck } from "./tools-library-check.js?v=2.7.1.0.1";
 import { initStorageTools } from "./tools-storage.js?v=2.7.1.0.1";
 // Callbacks injected by app.js at startup to avoid circular imports.
 let _setMessage = () => {};
@@ -35,11 +33,9 @@ export function initTools(callbacks) {
   initBackupTools(callbacks);
   initMaintenanceTools(callbacks);
   initHealthTools();
-  initDuplicateWatchTools(callbacks);
+  initPosterFixTool(callbacks);
   initWipeDataTools(callbacks);
-  initPlaystateAliasTools(callbacks);
-  initSplitEpisodeRepairTools(callbacks);
-  initIdentityRepairTools(callbacks);
+  initLibraryCheck(callbacks);
   initStorageTools(callbacks);
 }
 function authHeaders() {
@@ -368,11 +364,10 @@ export async function startImport() {
   }
 }
 // ── Maintenance tools ──────────────────────────────────────────────────────
-// History repair, dedup, Trakt backfill, full-sync, and system integrity
+// Rematching, full-sync, and system integrity
 // checks live in tools-maintenance.js (per CLAUDE.md's module table) and are
 // re-exported here so existing imports of these names from "./tools.js?v=2.7.1.0.1"
 // keep working unchanged.
-export { runRepairWorkflow, runPhantomWatchAudit, runPhantomWatchRepair, runTraktBackfill, runRematchTvShows, runFullSyncWatchstates, cancelFullSyncWatchstates, runSystemIntegrityCheck, triggerClearMissingTelemetry, triggerRetryAllCategory } from "./tools-maintenance.js?v=2.7.1.0.1";
-export { runDuplicateWatchCleanup } from "./tools-duplicates.js?v=2.7.1.0.1";
-export { runEpisodeTitleAudit, runEpisodeTitleBackfill } from "./tools-maintenance.js?v=2.7.1.0.1";
+export { runPosterFix } from "./tools-poster-fix.js?v=2.7.1.0.1";
+export { runRematchTvShows, runFullSyncWatchstates, cancelFullSyncWatchstates, runSystemIntegrityCheck, triggerClearMissingTelemetry, triggerRetryAllCategory } from "./tools-maintenance.js?v=2.7.1.0.1";
 export { loadWipeDataPreview, runWipeData } from "./tools-wipe-data.js?v=2.7.1.0.1";

@@ -62,11 +62,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `live-updates.js`: startLiveUpdates, stopLiveUpdates
 - `logs-viewer.js`: createLogsViewer, filterLogLines
 - `logs.js`: DEBUG_LOGS_KEY, MAX_DEBUG_LOGS, appendDebugLog, clearDebugLogs, clearDiagnosticLogs and 7 more
-- `manual-watch-review-bulk.js`: BULK_REVIEW_BATCH_CAP, DEFAULT_BULK_REVIEW_MODE, buildBulkConfirmItems, bulkDismissConfirmation, bulkItemDecision and 30 more
+- `manual-watch-review-bulk.js`: BULK_REVIEW_BATCH_CAP, DEFAULT_BULK_REVIEW_MODE, buildBulkConfirmItems, bulkDismissConfirmation, bulkItemDecision and 31 more
 - `manual-watch-review.js`: buildManualWatchReviewEpisodeCatalog, filterManualWatchReviews, groupManualWatchReviews, groupReviewsByEpisode, groupReviewsBySeason and 16 more
 - `media-card.js`: mediaCardHref, normalizeMediaCardRecord, renderMediaCard
 - `media-detail-context.js`: authHeaders, bumpMediaRenderToken, clearMediaDetailState, closeDebugModal, closeMediaDetail and 25 more
-- `media-detail-events.js`: applyLiveHistoryChanges, attachMediaDetailEvents, handleMediaDetailClick, initLibraryForceSyncPanel, initMediaDetailEvents and 1 more
+- `media-detail-events.js`: applyLiveHistoryChanges, attachMediaDetailEvents, handleMediaDetailClick, initMediaDetailEvents, refreshActiveDetailView
 - `media-detail-movie.js`: fetchWatchedMovieByTmdb, openMovieImmersiveModalByTmdbId, patchMovieWatchedState, renderMovieImmersiveModalContent, syncMovieWatchActionControls and 1 more
 - `media-detail-shared.js`: episodeResolutionPillHtml, fetchSeerrMediaStatus, hydrateMediaAppLinks, initialMediaAppLinksContent, markDetailPrimaryReady and 29 more
 - `media-detail-show.js`: ensureAllShowEpisodeDetailsForWatch, mergeShowWithLoadedHistory, openShowImmersiveModalByTitle, openShowImmersiveModalByTmdbId, openShowImmersiveModalByTvdbId and 9 more
@@ -86,6 +86,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `onboarding.js`: claimWithForm, initOnboarding, loadSetupStatus, renderSetupPage, renderSidebarOnboardingCta and 1 more
 - `page-card-open.js`: (no exports)
 - `page-topbar.js`: isPersonalMediaView, renderPageTopbar
+- `part-watched-time.js`: PART_WATCHED_ALTERNATE, loadMoviePartWatchedAt, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions and 1 more
 - `personal-media-metadata.js`: hydratePersonalMetadata, personalMetadataItems, propagatePersonalMetadata
 - `personal-media.js`: addToCustomList, addToWatchlist, closePersonalDialog, customListsForPersonalItem, getPersonalRating and 18 more
 - `playlist-episode-picker.js`: episodePickerHtml, episodesInPlaylist, openEpisodePicker, pickedEpisodes
@@ -108,10 +109,12 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `server-initial-sync.js`: connectionSyncCapabilities, initialSyncOptionDefinitions, openInitialServerSyncModal, refreshInitialServerSyncBanner, transferOptions and 1 more
 - `server-plugin-webhook.js`: mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible, serverWebhookUrl, webhookAckFor and 1 more
 - `server-source-badge.js`: serverSourceBadgeHtml, serverSourceLabel
+- `settings-advanced.js`: ADVANCED_ITEMS, ADVANCED_SECTIONS, SHOW_ADVANCED_KEY, advancedChangedText, advancedItemsForAnchor and 6 more
+- `settings-anchors.js`: NESTED_ANCHOR_SECTIONS, currentSettingsAnchor
 - `settings-events.js`: initSettingsEvents, loadSettingsUsers
 - `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 13 more
-- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 12 more
-- `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, parseSettingsRoute, prepareHelpReadMore and 4 more
+- `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 13 more
+- `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, openLinkedSettingsItem, parseSettingsRoute and 5 more
 - `settings-ui.js`: closeSettingsModals, collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow and 2 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
 - `settings.js`: connectionLabel
@@ -133,20 +136,22 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `sync-activity-history.js`: activityGroupRowMarkup, buildSyncActivityGroupLog, buildSyncActivityLog, bulkRetrySnapshotKey, clearGroupEventCache and 26 more
 - `sync-activity-issues.js`: attentionIssueMarkup, bindTrackerReviewEvents, canonicalShowKey, getTrackerReviewStatus, groupActivityWork and 17 more
 - `sync-activity.js`: activityPlatform, attentionIssueMarkup, buildSyncActivityLog, clearClientAttention, clearClientAttentionForRoute and 46 more
-- `sync-preview.js`: initSyncPreview, renderSyncPreviewMarkup, renderSyncPreviewSummaryByConnection, renderSyncScopePicker
-- `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus, getSyncStatusTone and 46 more
+- `sync.js`: activeSessionsKey, categorizeIssues, getActiveTargets, getMediaTargetSyncStatus, getSyncStatusTone and 44 more
 - `tautulli-import.js`: initTautulliImport, refreshTautulliImport
 - `tmdb.js`: anidbAttributionHtml, anidbDisplayTitle, enrichPageMetadata, fetchMediaPageCore, fetchPageMetadata and 5 more
 - `tools-backups.js`: createPlektBackupNow, createPlektBackupRemoteNow, createRemoteWatchBackupNow, createWatchBackupNow, deletePlektBackupFile and 29 more
-- `tools-duplicates.js`: initDuplicateWatchTools, runDuplicateWatchCleanup
+- `tools-duplicates.js`: initDuplicateWatchTools, loadKeptWatches, removeRepeatWatches, runDuplicateWatchCleanup, scanDuplicateWatches and 1 more
 - `tools-health.js`: initHealthTools, loadSyncHealth, renderSyncHealthMarkup
-- `tools-identity-repair.js`: initIdentityRepairTools, loadIdentityRepair
-- `tools-maintenance.js`: cancelFullSyncWatchstates, fetchSyncMatchReport, initMaintenanceTools, loadCacheStats, renderCachePanel and 15 more
-- `tools-playstate-aliases.js`: initPlaystateAliasTools, loadPlaystateAliases
-- `tools-split-episode-repair.js`: initSplitEpisodeRepairTools, loadSplitEpisodeAudit
+- `tools-identity-repair.js`: initIdentityRepairTools, scanFilmIdentities
+- `tools-library-check.js`: LIBRARY_CHECKS, checkSummary, initLibraryCheck, outcomeState, recheckLibraryItem and 1 more
+- `tools-maintenance.js`: cancelFullSyncWatchstates, fetchSyncMatchReport, initMaintenanceTools, loadCacheStats, renderCachePanel and 9 more
+- `tools-playstate-aliases.js`: initPlaystateAliasTools, loadDismissedAliases, scanPlaystateAliases
+- `tools-poster-fix.js`: initPosterFixTool, runPosterFix
+- `tools-split-episode-repair.js`: initSplitEpisodeRepairTools, loadSplitEpisodeRuns, scanSplitEpisodes
 - `tools-storage.js`: initStorageTools, loadStorageStatus
+- `tools-watch-repairs.js`: initWatchRepairTools, runEpisodeTitleBackfill, runPhantomWatchRepair, scanEpisodeNames, scanSuspiciousWatches
 - `tools-wipe-data.js`: initWipeDataTools, loadWipeDataPreview, runWipeData
-- `tools.js`: APPEARANCE_DEFAULTS, appendImportLog, applyAppearanceToBody, cancelFullSyncWatchstates, createPlektBackupNow and 54 more
+- `tools.js`: APPEARANCE_DEFAULTS, appendImportLog, applyAppearanceToBody, cancelFullSyncWatchstates, createPlektBackupNow and 48 more
 - `tracker-full-sync.js`: fullSyncView, initTrackerFullSync, initialSyncText, previewGroupSummary, previewGroupTitle and 9 more
 - `tracker-settings.js`: initTrackerSettings, refreshTrackerPolicyNotes, refreshTrackerSettings, traktSyncCompletionMessage
 - `up-next-shared.js`: RAIL_OUTCOME_LABELS, SYNC_PROVIDER_NAMES, UP_NEXT_SORT_MODES, applyUpNextSyncControlState, applyUpNextSyncStatusControl and 26 more

@@ -2,8 +2,7 @@
 // connected server and per connected tracker. Deliberately reuses already-
 // tested sync code rather than any new watched-item ingestion path:
 //   - Per-server pulls call forceSyncLibraryState({ mode: "pull", source })
-//     (server/src/utils/libraryForceSync.js) - the same "Import Watched
-//     Status" pull already offered from Settings -> Sync -> Force Sync.
+//     (server/src/utils/libraryForceSync.js), a pull that only adds watches.
 //   - Each tracker's baseline snapshot calls pollConnectedTrackers({
 //     reconcile, provider }) (server/src/utils/trackerSync.js) - the same
 //     first-sync path the regular poll cycle uses once a connection's

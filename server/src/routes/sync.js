@@ -1357,8 +1357,7 @@ export {
   runRetryAllSyncActivityJob, handleRetryAllSyncActivity, handleRetrySync,
 } from "./syncRetries.js";
 export {
-  handleMediaForceSync, handleMediaForceSyncStatus, handleLibraryForceSync,
-  handleLibraryForceSyncStatus, handleForceSyncCancellation, handleServerInitialSync,
+  handleMediaForceSync, handleMediaForceSyncStatus, handleForceSyncCancellation, handleServerInitialSync,
   handleServerInitialSyncStatus, handleServerInitialSyncCancel, handleForceSync,
   handleForceSyncPlan, handleStopForceSync,
 } from "./forceSync.js";

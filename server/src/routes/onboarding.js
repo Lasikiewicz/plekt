@@ -85,7 +85,7 @@ function checklistItems(state, { servers, trackers, tmdbConfigured, seerrConfigu
       items.push({ id: `webhooks_${server.provider}`, label: `Set up webhooks for ${server.serverName || server.provider}`, href: "/settings/media-servers#setup-guides" });
     }
     if (server.connected && state.backgroundImports.servers?.[server.provider]?.enabled === false) {
-      items.push({ id: `import_${server.provider}`, label: `Import watched status from ${server.serverName || server.provider}`, href: "/settings/sync-tools" });
+      items.push({ id: `import_${server.provider}`, label: `Import watched status from ${server.serverName || server.provider}`, href: "/settings/sync#sync-tools-full-sync" });
     }
   }
   if (!trackers.some((tracker) => tracker.connected) && (state.acknowledgements.trackersSkipped || ["overview", "claim", "trackers"].includes(state.currentStep))) {

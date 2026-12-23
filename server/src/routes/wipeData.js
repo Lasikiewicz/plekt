@@ -163,8 +163,31 @@ WIPE_SCOPES.factory = {
   ],
 };
 
-function wipeScopeCounts(scope) {
-  const def = WIPE_SCOPES[scope];
+// The tick-box scopes a request may combine. They are deleted in one
+// transaction, so either every chosen scope is wiped or none is.
+const COMBINABLE_SCOPES = ["history", "watchlist", "logs"];
+
+// Resolves a request to { scope, def }. `scopes: [...]` combines tick boxes;
+// `scope: "..."` names one entry of WIPE_SCOPES. Null when either is invalid.
+function requestedWipe(body = {}) {
+  if (body?.scopes === undefined) {
+    const scope = String(body?.scope || "").trim();
+    return Object.hasOwn(WIPE_SCOPES, scope) ? { scope, def: WIPE_SCOPES[scope] } : null;
+  }
+  if (body.scope !== undefined || !Array.isArray(body.scopes) || !body.scopes.length) return null;
+  if (body.scopes.some((scope) => !COMBINABLE_SCOPES.includes(scope))) return null;
+  const chosen = COMBINABLE_SCOPES.filter((scope) => body.scopes.includes(scope));
+  return {
+    // Rewatch revisions are per scope, and only history discards rewatches.
+    scope: chosen[0],
+    def: {
+      label: chosen.map((scope) => WIPE_SCOPES[scope].label).join(", "),
+      tables: [...new Set(chosen.flatMap((scope) => WIPE_SCOPES[scope].tables))],
+    },
+  };
+}
+
+function wipeScopeCounts(scope, def = WIPE_SCOPES[scope]) {
   if (!def) throw new Error(`Unknown wipe scope: ${scope}`);
   const canWipeShared = ownsArtworkFiles();
   const counts = {};
@@ -222,9 +245,9 @@ export async function handleWipeData(req, res) {
   if (!(await requireInstallAdmin(req, res))) return;
   try {
     const body = await readJson(req);
-    const scope = String(body?.scope || "").trim();
-    const def = WIPE_SCOPES[scope];
-    if (!def) return sendJson(res, { error: "scope must be one of: history, watchlist, logs, all, factory" }, 400);
+    const request = requestedWipe(body);
+    if (!request) return sendJson(res, { error: "scope must be one of: history, watchlist, logs, all, factory, or scopes must list one or more of: history, watchlist, logs" }, 400);
+    const { scope, def } = request;
     // A second, explicit typed confirmation from the client - on top of the two
     // confirm dialogs already shown in the browser - so this can never fire from
     // a stray click or a replayed request.
@@ -233,7 +256,7 @@ export async function handleWipeData(req, res) {
     }
 
     const canWipeShared = ownsArtworkFiles();
-    const before = wipeScopeCounts(scope);
+    const before = wipeScopeCounts(scope, def);
     // The revision check runs under the same write lock as the deletion, so a
     // rewatch started, stopped or replaced after the preview is never wiped
     // unseen. Fencing and clearing stay local: nothing is sent to any server.
@@ -251,7 +274,7 @@ export async function handleWipeData(req, res) {
       return sendJson(res, {
         error: "Rewatch progress changed since this wipe was previewed. Review the new preview and confirm again.",
         code: "REWATCH_PREVIEW_STALE",
-        preview: wipeScopeCounts(scope),
+        preview: wipeScopeCounts(scope, def),
       }, 409, { "Cache-Control": "no-store" });
     }
     if (canWipeShared && def.tables.some((table) => isSharedProviderCacheTable(table))) {
@@ -261,7 +284,7 @@ export async function handleWipeData(req, res) {
     // The restore gate lives in settings rather than the watchlist tables so a
     // restored local list cannot remain paused after the user explicitly wipes
     // that list. Factory reset removes settings entirely below.
-    if (!def.resetAuth && (scope === "watchlist" || scope === "all")) {
+    if (!def.resetAuth && def.tables.includes("personal_watchlist")) {
       clearWatchlistRestorePending();
     }
 
@@ -283,7 +306,7 @@ export async function handleWipeData(req, res) {
 
     writeAuditLog("data.wiped", {
       ip: req.ip || req.socket?.remoteAddress,
-      detail: { scope, label: def.label, tables: before.tables, total: before.total, imagesDeleted, resetAuth: Boolean(def.resetAuth) },
+      detail: { scope: body.scopes ? body.scopes.join(",") : scope, label: def.label, tables: before.tables, total: before.total, imagesDeleted, resetAuth: Boolean(def.resetAuth) },
     });
 
     return sendJson(res, {

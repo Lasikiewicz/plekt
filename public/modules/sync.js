@@ -650,7 +650,7 @@ export function renderSyncHistory() {
 
   if (elements.syncHistorySummary) {
     elements.syncHistorySummary.textContent = "Log only";
-    elements.syncHistorySummary.className = "card-status-text is-muted";
+    elements.syncHistorySummary.className = "status-pill status-muted";
   }
 
   if (!history.length) {
@@ -1262,9 +1262,8 @@ function renderSyncProgress() {
   if (!syncProgressState || !elements.syncProgress) return;
   const value = Math.max(0, Math.min(100, Math.round(syncProgressState.value)));
   const elapsed = formatSyncDuration(Date.now() - syncProgressState.startedAt);
-  let meta = `${value}% · ${elapsed} elapsed · ${syncProgressState.remaining || "Estimating remaining"}`;
+  let meta = `${value}% · ${elapsed} elapsed`;
   if (syncProgressState.status === "complete") meta = `100% · ${elapsed} total`;
-  if (syncProgressState.status === "stopped") meta = `${value}% · Stopped after ${elapsed}`;
   if (syncProgressState.status === "error") meta = `${value}% · Failed after ${elapsed}`;
 
   elements.syncProgress.classList.remove("hidden");
@@ -1281,65 +1280,28 @@ function beginSyncProgress(label) {
     label,
     value: 3,
     status: "running",
-    remaining: "Estimating remaining",
     startedAt: Date.now(),
-    itemSample: null,
   };
   renderSyncProgress();
   syncProgressTimer = setInterval(renderSyncProgress, 1000);
 }
 
-function setSyncProgress(label, value, remaining = null) {
+function setSyncProgress(label, value) {
   if (!syncProgressState) return;
   syncProgressState.label = label;
   syncProgressState.value = Math.max(syncProgressState.value, value);
-  if (remaining) syncProgressState.remaining = remaining;
   renderSyncProgress();
 }
 
-function updateSyncProgressFromLine(line, mode) {
+function updateSyncProgressFromLine(line) {
   if (!syncProgressState || !line) return;
-  const text = String(line);
-  const lower = text.toLowerCase();
-
-  if (mode === "force") {
-    const itemProgress = text.match(/Force Sync progress:\s*(\d+)\/(\d+) items/i);
-    if (itemProgress) {
-      const processed = Number(itemProgress[1]);
-      const total = Math.max(1, Number(itemProgress[2]));
-      const now = Date.now();
-      let remaining = null;
-      const previous = syncProgressState.itemSample;
-      if (previous && processed > previous.processed && now > previous.at) {
-        const itemsPerMs = (processed - previous.processed) / (now - previous.at);
-        const remainingMs = (total - processed) / itemsPerMs;
-        if (Number.isFinite(remainingMs) && remainingMs >= 0) remaining = `About ${formatSyncDuration(remainingMs)} remaining`;
-      }
-      syncProgressState.itemSample = { processed, at: now };
-      setSyncProgress(`Reconciling library items (${processed}/${total})`, 58 + (processed / total) * 38, remaining);
-      return;
-    }
-
-    const stages = [
-      ["loading media configuration", "Loading media configuration", 8],
-      ["receiving targets resolved", "Media servers connected", 15],
-      ["querying watched libraries", "Scanning watched libraries", 24],
-      ["collected ", "Watched libraries scanned", 38],
-      ["loading plekt watchhistory", "Loading Plekt history", 45],
-      ["grouping and matching", "Matching items across servers", 52],
-      ["resolving watched state", "Preparing reconciliation", 58],
-      ["process complete", "Sync complete", 100],
-    ];
-    const stage = stages.find(([needle]) => lower.includes(needle));
-    if (stage) setSyncProgress(stage[1], stage[2]);
-    return;
-  }
+  const lower = String(line).toLowerCase();
 
   const stages = [
     ["starting background sync workflow", "Loading sync configuration", 8],
     ["checking plex unwatched status", "Checking Plex watched state", 16],
-    ["running catch-up library checks", "Starting recent-item repair", 22],
-    ["running requested recent-item repair", "Starting recent-item repair", 22],
+    ["running catch-up library checks", "Starting the check", 22],
+    ["running requested recent-item repair", "Starting the check", 22],
     ["checking plex recently watched", "Scanning Plex history", 30],
     ["checking emby recently watched", "Scanning Emby history", 38],
     ["checking jellyfin recently watched", "Scanning Jellyfin history", 46],
@@ -1371,11 +1333,12 @@ function finishSyncProgress(status, label) {
 
 export async function triggerCronSync() {
   const button = elements.runCronSyncButton;
-  const terminal = elements.forceSyncTerminal;
+  const terminal = elements.recentRepairLog;
   if (!button) return;
 
-  if (terminal) { terminal.classList.remove("hidden"); terminal.textContent = ""; }
-  beginSyncProgress("Preparing recent-item repair");
+  elements.recentRepairActivity?.classList.remove("hidden");
+  if (terminal) terminal.textContent = "";
+  beginSyncProgress("Preparing check");
 
   const originalText = button.textContent;
   button.disabled = true;
@@ -1405,7 +1368,7 @@ export async function triggerCronSync() {
           terminal.textContent += `${trimmed}\n`;
           terminal.scrollTop = terminal.scrollHeight;
         }
-        updateSyncProgressFromLine(trimmed, "cron");
+        updateSyncProgressFromLine(trimmed);
       }
     }
 
@@ -1417,7 +1380,7 @@ export async function triggerCronSync() {
         terminal.textContent += `${trimmed}\n`;
         terminal.scrollTop = terminal.scrollHeight;
       }
-      updateSyncProgressFromLine(trimmed, "cron");
+      updateSyncProgressFromLine(trimmed);
     }
 
     if (finalResult?.success === false) {
@@ -1428,7 +1391,7 @@ export async function triggerCronSync() {
       const detail = `Cron run complete! Sessions: ${finalResult.sessions ?? 0}, completions: ${finalResult.completions ?? 0}, cached: ${finalResult.cached ?? 0}`;
       _cb.setMessage?.(detail, "success");
       if (terminal) { terminal.textContent += `\nSUCCESS: ${detail}\n`; terminal.scrollTop = terminal.scrollHeight; }
-      finishSyncProgress("complete", "Recent-item repair complete");
+      finishSyncProgress("complete", "Check complete");
     } else {
       throw new Error("No final result returned from server");
     }
@@ -1437,131 +1400,9 @@ export async function triggerCronSync() {
   } catch (error) {
     _cb.setMessage?.(`Error: ${error.message}`, "error");
     if (terminal) { terminal.textContent += `\nERROR: ${error.message}\n`; terminal.scrollTop = terminal.scrollHeight; }
-    finishSyncProgress("error", "Recent-item repair failed");
+    finishSyncProgress("error", "Check failed");
   } finally {
     button.disabled = false;
     button.textContent = originalText;
   }
-}
-
-export async function triggerStopSync() {
-  const button = elements.stopSyncButton;
-  const terminal = elements.forceSyncTerminal;
-  if (!button) return;
-  const originalText = button.textContent;
-  button.disabled = true;
-  button.textContent = "Stopping...";
-  try {
-    const response = await fetch("/api/stop-force-sync", { method: "POST", headers: authHeaders() });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `Stop sync failed with HTTP ${response.status}`);
-    _cb.setMessage?.(body.message || "Stop sync request sent.", "muted");
-    if (body.reset && terminal) {
-      terminal.classList.remove("hidden");
-      terminal.textContent += `${terminal.textContent ? "\n" : ""}RESET: ${body.message}\n`;
-      terminal.scrollTop = terminal.scrollHeight;
-    }
-  } catch (error) {
-    _cb.setMessage?.(`Error stopping sync: ${error.message}`, "error");
-  } finally {
-    button.disabled = false;
-    button.textContent = originalText;
-  }
-}
-
-export async function triggerForceSync({ planId = "", confirmed = false } = {}) {
-  const button = elements.forceSyncButton;
-  const terminal = elements.forceSyncTerminal;
-  if (!button) return;
-
-  const startForceSyncJob = async () => {
-    if (terminal) { terminal.classList.remove("hidden"); terminal.textContent = "Force Sync starting...\n"; }
-    beginSyncProgress(planId ? "Preparing confirmed Force Sync plan" : "Preparing force sync");
-    const originalText = button.textContent;
-    button.disabled = true;
-    button.textContent = "Syncing...";
-    button.classList.add("hidden");
-
-    try {
-      const startResponse = await fetch("/api/force-sync", {
-        method: "POST",
-        headers: { ...authHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify(planId ? { planId } : {}),
-      });
-      if (!startResponse.ok) {
-        const body = await startResponse.json().catch(() => ({}));
-        throw new Error(body.error || `Force sync failed with HTTP ${startResponse.status}`);
-      }
-
-      let seenLines = 0;
-      let finalResult = null;
-      let pollActive = true;
-
-      while (pollActive) {
-        await new Promise((r) => setTimeout(r, 2000));
-        let statusBody;
-        try {
-          const statusRes = await fetch("/api/force-sync", { headers: authHeaders(), cache: "no-store" });
-          statusBody = await statusRes.json();
-        } catch (err) { continue; }
-
-        const log = Array.isArray(statusBody.log) ? statusBody.log : [];
-        for (let i = seenLines; i < log.length; i++) {
-          const line = log[i];
-          if (line && line.startsWith("RESULT: ")) {
-            try { finalResult = JSON.parse(line.substring(8)); } catch (_) { }
-          } else if (terminal && line) {
-            terminal.textContent += `${line}\n`;
-            terminal.scrollTop = terminal.scrollHeight;
-          }
-          updateSyncProgressFromLine(line, "force");
-        }
-        seenLines = log.length;
-        if (!statusBody.active) {
-          finalResult = finalResult || statusBody.result;
-          if (!finalResult && statusBody.status === "cancelled") {
-            finalResult = { success: false, aborted: true, cancelled: true, error: "Force Sync was cancelled." };
-          } else if (!finalResult && statusBody.status === "failed") {
-            finalResult = { success: false, error: "Force Sync failed without a result." };
-          }
-          pollActive = false;
-        }
-      }
-
-      if (!finalResult) throw new Error("No final result returned from server");
-
-      const stopped = Boolean(finalResult.aborted || finalResult.cancelled);
-      if (stopped) {
-        const detail = finalResult.error || "Force Sync stopped.";
-        _cb.setMessage?.(detail, "muted");
-        if (terminal) { terminal.textContent += `\nABORTED: ${detail}\n`; terminal.scrollTop = terminal.scrollHeight; }
-        finishSyncProgress("stopped", "Force sync stopped");
-      } else if (finalResult.success || Number.isInteger(finalResult.plannedActions)) {
-        const stats = finalResult.stats || {};
-        const scanErrorCount = Object.keys(stats.scanErrors || {}).length;
-        const detail = finalResult.message || `Force Sync complete! Targets: ${(finalResult.activeTargets || []).join(", ") || "none"}. Found: ${stats.totalWatchedFoundAcrossServers ?? 0}, added: ${stats.addedToHistory ?? 0}, deleted: ${stats.deletedFromHistory ?? 0}, propagated: ${stats.propagatedUpdates ?? 0}${scanErrorCount ? `; ${scanErrorCount} server scan${scanErrorCount === 1 ? "" : "s"} failed` : ""}`;
-        _cb.setMessage?.(detail, finalResult.success ? "success" : "muted");
-        if (terminal) { terminal.textContent += `\n${finalResult.success ? "SUCCESS" : "INCOMPLETE"}: ${detail}\n`; terminal.scrollTop = terminal.scrollHeight; }
-        finishSyncProgress(finalResult.success ? "complete" : "error", finalResult.success ? "Force sync complete" : "Force sync incomplete");
-      } else {
-        throw new Error(finalResult.error || "Force Sync ended with an unknown error.");
-      }
-
-      await Promise.all([_cb.loadSyncJobs?.({ force: true }), _cb.loadSyncHistory?.({ force: true })]);
-    } catch (error) {
-      _cb.setMessage?.(`Error: ${error.message}`, "error");
-      if (terminal) { terminal.textContent += `\nERROR: ${error.message}\n`; terminal.scrollTop = terminal.scrollHeight; }
-      finishSyncProgress("error", "Force sync failed");
-    } finally {
-      button.disabled = false;
-      button.textContent = originalText;
-      button.classList.remove("hidden");
-    }
-  };
-
-  if (confirmed) return startForceSyncJob();
-  _cb.showConfirmModal?.(
-    "Are you sure you want to run Force Sync?\n\nThis checks configured media servers and repairs their watched/unwatched states from Plekt's canonical history. It may take some time.",
-    startForceSyncJob,
-  );
 }

@@ -193,7 +193,8 @@ async function applyTrackerWatchedDateCorrection(media, config, loopStore, { lan
 // propagate:false records the watch in Plekt only, with settled telemetry so
 // the pending-dispatch sweep never sends it. Setup's tracker import uses it:
 // the first transfer (or its automatic recheck) delivers those watches in bulk.
-export async function applyWatchedTransition(media, config, loopStore, { trackDispatch = true, lane = "sync", shouldDefer = null, propagate = true } = {}) {
+// Another caller says why nothing is sent in plektOnlyDetail.
+export async function applyWatchedTransition(media, config, loopStore, { trackDispatch = true, lane = "sync", shouldDefer = null, propagate = true, plektOnlyDetail = "" } = {}) {
   if (restoreBlocksTransition(media)) return deferredWatchedResult();
   const rewatch = await tryRewatchCompletion(media, config, loopStore, { lane }); // Show rewatch: completes a pending episode or holds it
   if (rewatch) return rewatch;
@@ -243,7 +244,8 @@ export async function applyWatchedTransition(media, config, loopStore, { trackDi
   const record = mediaToWatchRecord({ ...media, syncAction: "watched" }, media.source);
   record.sync_action = "watched";
   if (!propagate) {
-    const settled = settledDispatchTelemetry(media.source || "unknown", PLEKT_ONLY_DETAIL, { targetDetail: PLEKT_ONLY_TARGET_DETAIL });
+    const settled = settledDispatchTelemetry(media.source || "unknown", plektOnlyDetail || PLEKT_ONLY_DETAIL,
+      { targetDetail: plektOnlyDetail ? "Kept in Plekt only, not re-propagated" : PLEKT_ONLY_TARGET_DETAIL });
     record.sync_dispatch_telemetry = settled.text;
     record.sync_dispatch_json = settled.json;
   }
@@ -273,7 +275,7 @@ export async function applyWatchedTransition(media, config, loopStore, { trackDi
   // Re-check before any network work so the later action owns outbound order.
   if (restoreBlocksTransition(media) || shouldDefer?.()) return { ...deferredWatchedResult(), id: result.id };
   if (!propagate) {
-    return { inserted: true, id: result.id, alreadyWatched: false, summary: { skipped: true, status: "skipped", details: PLEKT_ONLY_DETAIL, targetStates: [] } };
+    return { inserted: true, id: result.id, alreadyWatched: false, summary: { skipped: true, status: "skipped", details: plektOnlyDetail || PLEKT_ONLY_DETAIL, targetStates: [] } };
   }
   const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore, { trackDispatch, lane, shouldDefer: () => restoreBlocksTransition(media) || shouldDefer?.() }).catch((error) => ({
     skipped: false, status: "error", details: `Watched propagation failed: ${error.message || String(error)}`, targetStates: [],

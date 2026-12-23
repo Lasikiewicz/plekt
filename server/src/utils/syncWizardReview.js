@@ -163,7 +163,8 @@ const ID_NAMESPACES = ["imdb", "tmdb", "tvdb"];
 /**
  * The single Plekt target an approval acts on. Rows are found by a shared verified ID plus the
  * same coordinates; a row that shares an ID but disagrees on another namespace means the target
- * is not one item, and the approval fails instead of guessing. Returns { watched: row | null }.
+ * is not one item, and the approval fails instead of guessing. Returns { watched: row | null, state }, where
+ * `state` is Plekt's current state for the item (newest playstate row, else its history).
  */
 export function findWizardApprovalTarget(media) {
   const type = String(media.type || "");
@@ -188,7 +189,8 @@ export function findWizardApprovalTarget(media) {
   }
   const watched = history.filter((row) => String(row.sync_action || "watched").toLowerCase() === "watched")
     .sort((a, b) => String(b.watched_at).localeCompare(String(a.watched_at)))[0] || null;
-  return { watched };
+  const newest = playstate.sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))[0];
+  return { watched, state: newest?.state || (watched ? "watched" : null) };
 }
 
 /**
@@ -212,7 +214,7 @@ export async function approveWizardReview(review, deps = {}) {
       throw fail(`${buildLibrarySkipDiagnostic(provider, decision, media.title)} The review remains pending.`, 409, { code: "LIBRARY_NOT_MONITORED", libraryStatus: decision.status });
     }
   }
-  const watchedAt = isoDateTime(review.observed_watched_at) || new Date().toISOString();
+  let watchedAt = isoDateTime(review.observed_watched_at) || new Date().toISOString();
   const base = {
     ...media, source: provider, sourceConnectionId: meta.connectionId, watched_at: watchedAt, itemId: meta.itemIds?.[0],
     watchProvenance: buildWatchProvenance({ source: provider, event: "full_sync_wizard_review", phase: "completed", itemId: meta.itemIds?.[0] }, {
@@ -223,9 +225,13 @@ export async function approveWizardReview(review, deps = {}) {
   // On a DVD or other alternate-order show the review's server item proves the aired episode. Resolve
   // that identity before the lookup and insert; the insert guard refuses an alternate-order row without it.
   const full = await resolveOrderWatch(base, await d.loadConfig(), { stateType: "watched" });
-  const { watched } = findWizardApprovalTarget(full);
+  const { watched, state } = findWizardApprovalTarget(full);
   let watchRecordId;
-  if (watched) {
+  if (watched && state === "watched") {
+    // Plekt already has this watch: approving agrees with it, so its own date stays and only the review closes.
+    watchedAt = watched.watched_at;
+    watchRecordId = watched.id;
+  } else if (watched) {
     const updated = await updateWatchRecord(watched.id, { watched_at: watchedAt }, { auditSource: "manual_watch_review" });
     if (!updated?.ok) throw new Error(updated?.error || "Stored watch record could not be updated");
     supersedeUnwatchedTransitionsForRecordSync({ ...watched, ...(updated.record || {}), id: watched.id, sync_action: "watched" });

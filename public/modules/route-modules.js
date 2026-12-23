@@ -39,7 +39,6 @@ const ROUTE_MODULES = {
   "manual-watch-review": { deps: ["tmdb"], load: () => import("./manual-watch-review.js?v=2.7.1.0.1") },
   "initial-sync-page": { deps: [], load: () => import("./initial-sync-page.js?v=2.7.1.0.1") },
   "sync-activity": { deps: [], load: () => import("./sync-activity.js?v=2.7.1.0.1") },
-  "sync-preview": { deps: [], load: () => import("./sync-preview.js?v=2.7.1.0.1") },
   // Self-initializing Settings > Sync tools wizard; imports only core modules.
   "full-sync-wizard": { deps: [], load: () => import("./full-sync-wizard.js?v=2.7.1.0.1") },
   "backup-destinations": { deps: [], load: () => import("./backup-destinations.js?v=2.7.1.0.1") },
@@ -66,9 +65,8 @@ const ROUTE_MODULES = {
 };
 
 // Loaded right after the first paint on every page: only document-wide event
-// wiring. Changelog helpers are Settings-scoped; detail event wiring is route-scoped;
-// Settings loads it explicitly for the library force-sync panel. Settings-
-// specific status modules stay off the global graph until that route is visible.
+// wiring. Changelog helpers are Settings-scoped; detail event wiring is route-scoped.
+// Settings-specific status modules stay off the global graph until that route is visible.
 export const SHELL_ROUTE_MODULES = Object.freeze([
   "app-events", "install-check",
 ]);

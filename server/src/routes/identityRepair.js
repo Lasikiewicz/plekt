@@ -4,7 +4,7 @@ import { db, writeAuditLog } from "../db.js";
 import { applyIdentityRepair } from "../utils/identityRepair.js";
 import { getIdentityRepairState, runIdentityRepairScan } from "../utils/identityRepairScan.js";
 
-// Settings -> Tools -> Database repairs -> Repair Remake Film Identities.
+// Settings -> Tools -> Check my library -> Films stored without an ID.
 //   GET  /api/movie-identity-repair         stored scan (from the upgrade) and last apply
 //   POST /api/movie-identity-repair/scan    rescan (read-only) and store the result
 //   POST /api/movie-identity-repair/apply   back up, then merge "mergeable" rows only

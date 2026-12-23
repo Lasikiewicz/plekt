@@ -289,7 +289,9 @@ run owns that show's rewatch lane (`server/src/utils/upNextActiveRewatch.js`):
   **New episode** card is not shown, so no app rail receives it until the run ends. How soon an app shows the rewatch episode depends on the provider; no timing is promised.
 
 Up Next cards show icon-only App Used / Apps Used badges with app-name tooltips (`Plekt` for local-only items or `None` when no sources exist); resume cards also show progress, Mark watched, and Clear
-progress when a positive playback position exists. The three-dot menu on all Up Next cards
+progress when a positive playback position exists. For those cards, Mark watched offers **When part
+watched** and Clear progress offers **Mark watched at that time instead**, both showing the date and
+time of that playback. The three-dot menu on all Up Next cards
 provides Mark watched, Rate, watchlist actions, Clear progress (only for resume items with
 real progress), and Remove from up next (to dismiss the card from the queue and clear progress
 across connected servers). For an alternate episode order, clear/remove first verifies the
@@ -355,7 +357,7 @@ An order-only difference (for example when Mirror is off or Silo sorts its own r
 membership outcomes intact and is reported separately in the order section and sync tooltip.
 
 The default push forwards known positive resume checkpoints and leaves app-only items in place.
-Turn on **Mirror** for each app in **Settings → Sync → Sync Tuning** to preview the visible
+Turn on **Mirror** for each server under **Settings → Media servers** to preview the visible
 ready episodes it would reorder and any Plex or Emby items it would hide. Mirror restamps
 eligible visible episodes when their order changes. The app keeps its own ordering of genuine
 resume items. Plex and Emby can hide previously observed items that Plekt dismissed, dropped,
@@ -477,7 +479,7 @@ the background and updates the visible episode label without repainting the card
 been explicitly verified as title-less displays "No title provided" rather than a misleading
 episode number.
 Installations that recorded watches before that ingest behaviour can run
-Settings → Tools → Database Repairs → **Restore Missing Episode Names** to scan the full
+Settings → Tools → **Check my library** and use **Missing episode names** to scan the full
 library, filling names from stored/cached metadata and provider seasons. The repair tracks
 resolved, retryable, and verified-no-title rows separately, so a confirmed absence is not shown
 again as an actionable missing-name row.

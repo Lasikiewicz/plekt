@@ -8,14 +8,14 @@
 import { rotateWebhookSecret } from "./auth.js?v=2.7.1.0.1";
 import { clearDebugLogs, fetchDiagnosticLogs, clearDiagnosticLogs as clearBackendDiagnosticLogs } from "./logs.js?v=2.7.1.0.1";
 import { state, elements } from "./state.js?v=2.7.1.0.1";
-import { loadSyncHistory, loadSyncJobs, triggerCronSync, triggerStopSync } from "./sync.js?v=2.7.1.0.1";
+import { loadSyncHistory, loadSyncJobs, triggerCronSync } from "./sync.js?v=2.7.1.0.1";
 import { initSettingsUsers, loadSettingsUsers } from "./settings-users.js?v=2.7.1.0.1";
 import { ifLoaded, lazyExport } from "./route-modules.js?v=2.7.1.0.1";
 
 const lazyTools = (name) => lazyExport("tools", name);
 const lazyBackups = (name) => lazyExport("tools-backups", name);
 const renderImportPreview = ifLoaded("tools", "renderImportPreview"), appendImportLog = ifLoaded("tools", "appendImportLog");
-const loadCacheStats = lazyTools("loadCacheStats"), parseSelectedFiles = lazyTools("parseSelectedFiles"), startImport = lazyTools("startImport"), runRepairWorkflow = lazyTools("runRepairWorkflow"), runTraktBackfill = lazyTools("runTraktBackfill"), runEpisodeTitleAudit = lazyTools("runEpisodeTitleAudit"), runEpisodeTitleBackfill = lazyTools("runEpisodeTitleBackfill"), runRematchTvShows = lazyTools("runRematchTvShows"), runSystemIntegrityCheck = lazyTools("runSystemIntegrityCheck"), triggerClearMissingTelemetry = lazyTools("triggerClearMissingTelemetry"), triggerRetryAllCategory = lazyTools("triggerRetryAllCategory");
+const loadCacheStats = lazyTools("loadCacheStats"), parseSelectedFiles = lazyTools("parseSelectedFiles"), startImport = lazyTools("startImport"), runPosterFix = lazyTools("runPosterFix"), runRematchTvShows = lazyTools("runRematchTvShows"), runSystemIntegrityCheck = lazyTools("runSystemIntegrityCheck"), triggerClearMissingTelemetry = lazyTools("triggerClearMissingTelemetry"), triggerRetryAllCategory = lazyTools("triggerRetryAllCategory");
 const selectPlektBackupFile = lazyBackups("selectPlektBackupFile"), importPlektBackup = lazyBackups("importPlektBackup");
 const restoreRemoteBackupFromCard = lazyBackups("restoreRemoteBackupFromCard"), loadWatchBackups = lazyBackups("loadWatchBackups"), postWatchBackupAction = lazyBackups("postWatchBackupAction");
 const saveWatchBackupSettings = lazyBackups("saveWatchBackupSettings"), createWatchBackupNow = lazyBackups("createWatchBackupNow"), downloadWatchBackup = lazyBackups("downloadWatchBackup");
@@ -367,68 +367,9 @@ export function initSettingsEvents(callbacks = {}) {
     });
   }
 
-  if (elements.runRepairButton) {
-    elements.runRepairButton.addEventListener("click", () => {
-      runRepairWorkflow().catch((error) => {
-        renderSettingsStatus(error.message, "error");
-        setMessage(error.message, "error");
-      });
-    });
-  }
-
-  if (elements.traktBackfillButton) {
-    elements.traktBackfillButton.addEventListener("click", () => {
-      runTraktBackfill().catch((error) => {
-        elements.traktBackfillStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
-    });
-  }
-
-  if (elements.phantomAuditButton) {
-    elements.phantomAuditButton.addEventListener("click", () => {
-      _cb.runPhantomWatchAudit?.().catch((error) => {
-        if (elements.phantomAuditStatus) elements.phantomAuditStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
-    });
-  }
-
-  if (elements.phantomRepairButton) {
-    elements.phantomRepairButton.addEventListener("click", () => {
-      _cb.runPhantomWatchRepair?.().catch((error) => {
-        if (elements.phantomAuditStatus) elements.phantomAuditStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
-    });
-  }
-
-  if (elements.duplicateWatchTvButton) {
-    elements.duplicateWatchTvButton.addEventListener("click", () => {
-      _cb.runDuplicateWatchCleanup?.("episode").catch((error) => {
-        if (elements.duplicateWatchStatus) elements.duplicateWatchStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
-    });
-  }
-
-  if (elements.duplicateWatchMovieButton) {
-    elements.duplicateWatchMovieButton.addEventListener("click", () => {
-      _cb.runDuplicateWatchCleanup?.("movie").catch((error) => {
-        if (elements.duplicateWatchStatus) elements.duplicateWatchStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
-    });
-  }
-
-  if (elements.episodeTitleAuditButton) {
-    elements.episodeTitleAuditButton.addEventListener("click", () => {
-      runEpisodeTitleAudit().catch((error) => {
-        if (elements.episodeTitleStatus) elements.episodeTitleStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
-    });
-  }
-
-  if (elements.episodeTitleBackfillButton) {
-    elements.episodeTitleBackfillButton.addEventListener("click", () => {
-      runEpisodeTitleBackfill().catch((error) => {
-        if (elements.episodeTitleStatus) elements.episodeTitleStatus.textContent = `Error: ${error?.message || String(error)}`;
-      });
+  if (elements.posterFixButton) {
+    elements.posterFixButton.addEventListener("click", () => {
+      runPosterFix().catch((error) => setMessage(error.message, "error"));
     });
   }
 
@@ -474,12 +415,6 @@ export function initSettingsEvents(callbacks = {}) {
     elements.refreshSyncButton.addEventListener("click", () => {
       loadSyncJobs({ force: true }).catch((error) => setMessage(error.message, "error"));
       loadSyncHistory({ force: true }).catch((error) => setMessage(error.message, "error"));
-    });
-  }
-
-  if (elements.stopSyncButton) {
-    elements.stopSyncButton.addEventListener("click", () => {
-      triggerStopSync().catch(() => { });
     });
   }
 

@@ -287,6 +287,9 @@ export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
     // Episode IDs are not series IDs. A scan resolves missing series IDs
     // using this handle before comparing with canonical history.
     seriesItemId: item.Type === "Episode" ? item.SeriesId || null : null,
+    // Kept apart from the series IDs above: the split-show repair looks for
+    // history stored under these by mistake.
+    ...(item.Type === "Episode" ? { episodeIds: normalizeProviderIds(item.ProviderIds || {}) } : {}),
     source,
     timestamp: watchedAt || releaseDate ? new Date(watchedAt || releaseDate) : null,
     timestampInferredFromRelease: Boolean(!watchedAt && releaseDate),
@@ -520,6 +523,7 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
           ...(conn.serverName ? { serverName: conn.serverName } : {}),
           missing: [],
           error: `No monitored ${label} libraries are selected in Settings > Media Servers.`,
+          noLibraries: true,
         });
         return;
       }

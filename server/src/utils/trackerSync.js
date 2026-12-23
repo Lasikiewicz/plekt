@@ -7,7 +7,7 @@ import { createLoopStore } from "./loopStore.js";
 import { trackerMediaIdentityKeys, trackerMediaKey } from "./traktClient.js";
 import {
   findLatestTrackerOutboundSince, getTrackerConnection, listTrackerConnections, listTrackerItemStates, listUnrecordedTrackerPlayIds,
-  recordTrackerPlay, replaceTrackerSnapshot, updateTrackerConnectionStatus,
+  recordTrackerPlay, replaceTrackerSnapshot, TRACKER_BACKLOG_GAP_MS, updateTrackerConnectionStatus,
 } from "./trackerConnectionRepo.js";
 import { buildTraktInboundTranslator } from "./traktInboundNumbering.js";
 import { applyUnwatchedTransition, applyWatchedTransition } from "./watchStateTransitions.js";
@@ -17,6 +17,7 @@ import { assertTrackerEnabled, getTrackerAdapter, runTrackerOperation, trackerIm
 import { createTrackerPoller } from "./trackers/polling.js";
 import { assertTrackerGeneration, trackerGenerationCurrent } from "./trackers/generation.js";
 import { db } from "../db.js";
+import { isEpisodeOrderRefusal } from "./episodeOrder.js";
 import { readTrackerSnapshot } from "./trackers/connections.js";
 import { syncSimklObservations } from "./trackers/simklSync.js";
 import { syncDroppedTitleTracker } from "./droppedTitleTrackerSync.js";
@@ -138,6 +139,16 @@ export function partitionPendingTrackerUnwatches(provider, unwatchedCandidates, 
   return { unwatched, heldBack };
 }
 
+// Every good poll rewrites the snapshot, so a candidate's lastSeenAt is the last time a check worked. After a longer gap
+// nobody can tell when, or why, the play went missing, so the watch is kept (decision 80). A kept item leaves the
+// snapshot, which is what stops it coming back as a candidate on the next poll.
+export function partitionBacklogUnwatches(unwatchedCandidates, now = Date.now()) {
+  const recent = [];
+  const kept = [];
+  for (const item of unwatchedCandidates) (now - Number(item.lastSeenAt || 0) > TRACKER_BACKLOG_GAP_MS ? kept : recent).push(item);
+  return { recent, kept };
+}
+
 async function readSnapshot(provider, reconcile) {
   return readTrackerSnapshot(provider, { trigger: reconcile ? "user" : "scheduled" });
 }
@@ -159,6 +170,18 @@ async function runTransitionBatch(items, handler, concurrency = TRACKER_TRANSITI
   const outcomes = await Promise.allSettled(workers);
   const failed = outcomes.find((outcome) => outcome.status === "rejected");
   if (failed) throw failed.reason;
+}
+
+// Items the episode-order guard refused, logged once per changed list: the same refusals come back on every poll until
+// the show's episodes are linked, and one of them must never stop the rest of the poll.
+const loggedRefusals = new Map();
+const itemLabel = (media = {}) => (media.season == null ? String(media.title || "unknown") : `${media.showTitle || media.title || "unknown"} S${media.season}E${media.episode}`);
+function reportRefused(provider, kind, titles) {
+  const key = `${provider}:${kind}`;
+  const list = [...titles].sort().join(", ");
+  if (loggedRefusals.get(key) === list) return;
+  loggedRefusals.set(key, list);
+  if (list) console.warn(`[trackerSync] ${provider}: skipped ${titles.length} ${kind} that cannot be safely matched in the show's episode order: ${list}. Nothing was changed for them.`);
 }
 
 // Imports every individual Trakt play (rewatches included) as its own
@@ -189,6 +212,7 @@ async function importTrackerPlayHistory(provider, connection, publicConnection, 
   // window forever instead of narrowing to genuinely new plays next time.
   let latestWatchedAt = entries.reduce((max, entry) => Math.max(max, entry.watchedAt), watermarkMs);
   const touchedKeys = new Map();
+  const refused = [];
   const recentOutbound = buildRecentOutboundIndex(previousStates, Date.now() - OUTBOUND_ECHO_WINDOW_MS);
   // A Fix Match translated show's Trakt plays use the display numbering; local
   // lookups and inserts use the stored numbering.
@@ -263,10 +287,17 @@ async function importTrackerPlayHistory(provider, connection, publicConnection, 
       record.sync_dispatch_telemetry = settledTrackerHistoryTelemetry(trackerImportSource(provider),
         `Historical play imported from ${adapter.label} history; current watch state is tracked separately and was not re-propagated.`);
       // Commit only while the poll's connection generation is still current.
-      const result = db.transaction(() => {
-        assertTrackerGeneration(provider);
-        return insertWatchRecordSync(record, { watchlistConfig });
-      }).immediate();
+      let result;
+      try {
+        result = db.transaction(() => {
+          assertTrackerGeneration(provider);
+          return insertWatchRecordSync(record, { watchlistConfig });
+        }).immediate();
+      } catch (error) {
+        if (!isEpisodeOrderRefusal(error)) throw error;
+        refused.push(record.title); // not recorded as imported; the watched-state poll keeps retrying the item
+        continue;
+      }
       void prefetchWatchRecordAssets(result);
       watchRecordId = result.id;
     }
@@ -277,6 +308,7 @@ async function importTrackerPlayHistory(provider, connection, publicConnection, 
     }
   }
 
+  if (refused.length) reportRefused(provider, "play(s)", refused);
   // Nudge playstate's timestamp forward for a newer rewatch that the
   // already-watched short-circuit above skips inserting a fresh row for -
   // never flips unwatched->watched and never regresses an existing timestamp.
@@ -411,7 +443,11 @@ async function pollTrackerPass(provider, { reconcile = false, trigger = "schedul
       unwatchedCandidates.push(item);
     }
   }
-  const { unwatched, heldBack } = partitionPendingTrackerUnwatches(provider, unwatchedCandidates, currentByKey);
+  const { recent, kept } = partitionBacklogUnwatches(unwatchedCandidates, pollStartedAt);
+  if (kept.length) {
+    console.warn(`[trackerSync] ${adapter.label}: ${kept.length} item(s) disappeared while checks were not working for over a day. Kept watched in Plekt, nothing sent: ${kept.map((item) => itemLabel(item.media)).join(", ")}.`);
+  }
+  const { unwatched, heldBack } = partitionPendingTrackerUnwatches(provider, recent, currentByKey);
   if (heldBack.length) {
     console.error(`[trackerSync] Held back ${heldBack.length} suspiciously large ${adapter.label} unwatch(es) from propagating - will re-check on the next poll instead of trusting a possibly incomplete response.`);
   }
@@ -428,6 +464,7 @@ async function pollTrackerPass(provider, { reconcile = false, trigger = "schedul
   });
   const deferredWatchedKeys = new Set();
   let deferredWatched = 0;
+  const refusedTitles = [];
   let appliedUnwatched = 0;
   let processed = 0;
   progress?.({ total: watched.length, done: 0 });
@@ -465,6 +502,12 @@ async function pollTrackerPass(provider, { reconcile = false, trigger = "schedul
           return;
         }
         signalHistoryDataChanged();
+      } catch (error) {
+        if (!isEpisodeOrderRefusal(error)) throw error;
+        // Stored without a watched time, like a deferred item, so linking the episode later lets the next poll apply it.
+        deferredWatchedKeys.add(item.mediaKey);
+        deferredWatched += 1;
+        refusedTitles.push(item.media.title);
       } finally {
         completeDispatchTracking(trackingReservation, item.media);
         processed += 1;
@@ -497,6 +540,10 @@ async function pollTrackerPass(provider, { reconcile = false, trigger = "schedul
         }
         appliedUnwatched += 1;
         signalHistoryDataChanged();
+      } catch (error) {
+        if (!isEpisodeOrderRefusal(error)) throw error;
+        protectedMissing.set(item.mediaKey, item);
+        refusedTitles.push(item.media.title);
       } finally {
         completeDispatchTracking(trackingReservation, item.media);
       }
@@ -505,7 +552,9 @@ async function pollTrackerPass(provider, { reconcile = false, trigger = "schedul
     finishDispatchTracking(trackingReservation);
   }
 
-  if (deferredWatched || protectedMissing.size) {
+  reportRefused(provider, "change(s)", refusedTitles);
+  const heldWatched = deferredWatched - refusedTitles.length;
+  if (heldWatched > 0 || protectedMissing.size) {
     console.log(
       `[trackerSync] Held ${deferredWatched} watched and ${protectedMissing.size} unwatched ${adapter.label} change(s) for re-check because a newer local/outbound intent or safety guard took precedence.`,
     );

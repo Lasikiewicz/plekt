@@ -1691,6 +1691,11 @@ function sameEventDuplicateIdsForRows(rows = [], windowMs = SAME_EVENT_WINDOW_MS
 // is removed together.
 function sameEventChainIdsFor(targetIds, rows = [], windowMs = SAME_EVENT_WINDOW_MS) {
   const targets = new Set(targetIds);
+  return [...new Set([...targetIds, ...sameEventChains(rows, windowMs).filter((ids) => ids.some((id) => targets.has(id))).flat()])];
+}
+
+// Every viewing recorded by more than one row, as a list of row ids.
+export function sameEventChains(rows = [], windowMs = SAME_EVENT_WINDOW_MS) {
   const allWatched = rows.filter((row) => row?.id && row.watched_at && isWatchedAction(row));
   const groupKeys = episodeProviderGroupKeys(rows);
   const byKey = new Map();
@@ -1700,26 +1705,18 @@ function sameEventChainIdsFor(targetIds, rows = [], windowMs = SAME_EVENT_WINDOW
     byKey.get(key).push(row);
   }
 
-  const result = new Set(targetIds);
+  const chains = [];
   for (const group of byKey.values()) {
     group.sort((a, b) => (Date.parse(a.watched_at) || 0) - (Date.parse(b.watched_at) || 0));
-    let chain = [];
     let previous = null;
-    const flushChain = () => {
-      if (chain.length > 1 && chain.some((rowId) => targets.has(rowId))) {
-        chain.forEach((rowId) => result.add(rowId));
-      }
-      chain = [];
-    };
     for (const row of group) {
       const time = Date.parse(row.watched_at) || 0;
-      if (chain.length && time - previous > windowMs) flushChain();
-      chain.push(row.id);
+      if (previous === null || time - previous > windowMs) chains.push([]);
+      chains.at(-1).push(row.id);
       previous = time;
     }
-    flushChain();
   }
-  return [...result];
+  return chains.filter((ids) => ids.length > 1);
 }
 
 // Return only rows representing real viewing events. A webhook echo or a

@@ -232,7 +232,7 @@ test("couldn't match counts one entry per title with the servers it affects and 
   assert.deepEqual(entry.servers, ["s1", "s2", "s3"], "s4 has no candidate");
   assert.equal(entry.plektRecords, 3);
   assert.equal(entry.reason, "Plekt has 3 records for Moana");
-  assert.deepEqual(entry.fix, { id: "remove-duplicate-watches", label: "Remove Duplicate Watches" });
+  assert.deepEqual(entry.fix, { id: "remove-duplicate-watches", label: "Duplicate watches" });
   assert.equal(entry.rows, ambiguous.length);
 });
 
@@ -256,7 +256,7 @@ test("each cause has plain words and the matching Tools repair", () => {
   const describe = (causes, extra) => unresolvedLib.describeTitleCauses(causes, { title: "Show - S01E02", ...extra });
   assert.deepEqual(describe(["episode_series_id_mismatch"]), { reason: "Episode stored under the show's ID and an episode ID", fix: unresolvedLib.TITLE_FIXES.split });
   assert.deepEqual(describe(["alternate_episode_order"]), { reason: "Alternate episode order", fix: unresolvedLib.TITLE_FIXES.aliases });
-  // Remove Duplicate Watches and Repair Split Episode Shows do not fix these two (user decision, 10 December 2026).
+  // Duplicate watches and Shows split into separate episodes do not fix these two (user decision, 10 December 2026).
   const conflicting = describe(["conflicting_verified_ids"]);
   assert.equal(conflicting.reason, "Conflicting IDs");
   assert.equal(conflicting.fix, null);

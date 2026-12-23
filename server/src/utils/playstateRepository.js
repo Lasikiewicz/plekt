@@ -132,6 +132,13 @@ export function createPlaystateRepository({
       poster_url: normalized.poster_url || existing?.poster_url || null,
       updated_at: Date.now(),
     });
+    // The same item can also sit under an older key (an episode first stored under its own IMDb ID). Left behind, that
+    // row contradicts this one, so it follows the new state. A row with another IMDb or TMDB ID is not the same item.
+    for (const row of playstateRowsForIdentity(normalized)) {
+      const other = ["imdb_id", "tmdb_id"].some((name) => row[name] && normalized[name] && String(row[name]).toLowerCase() !== String(normalized[name]).toLowerCase());
+      if (row.media_key === mediaKey || row.state === state || other) continue;
+      updatePlaystateStateStmt.run(state, normalized.watched_at, normalized.source, row.sources, Date.now(), row.media_key);
+    }
 
     recordWatchAuditEvent({
       eventType: "playstate_updated",
