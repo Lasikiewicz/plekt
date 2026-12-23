@@ -1,10 +1,10 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.1";
-import { state } from "./state.js?v=2.7.1.0.1";
-import { escapeHtml, escapeAttribute, slug, showName, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, formatDate, sanitizeTitle, episodeTitle } from "./utils.js?v=2.7.1.0.1";
-import { posterMarkup } from "./images.js?v=2.7.1.0.1";
-import { renderSyncStatusDot, isWatchedHistoryAction } from "./sync.js?v=2.7.1.0.1";
-import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.7.1.0.1";
-import { nextAiringCell, mergeShowAiringMetadata } from "./stats.js?v=2.7.1.0.1";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.2";
+import { state } from "./state.js?v=2.7.1.0.2";
+import { escapeHtml, escapeAttribute, slug, showName, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, formatDate, sanitizeTitle, episodeTitle } from "./utils.js?v=2.7.1.0.2";
+import { posterMarkup } from "./images.js?v=2.7.1.0.2";
+import { renderSyncStatusDot, isWatchedHistoryAction } from "./sync.js?v=2.7.1.0.2";
+import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.7.1.0.2";
+import { nextAiringCell, mergeShowAiringMetadata } from "./stats.js?v=2.7.1.0.2";
 
 export function firstAlphaLetter(title) {
   if (!title) return "#";

@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1.0.1",
-  "build": 1,
+  "version": "2.7.1.0.2",
+  "build": 2,
   "resetCommit": "9626df8fdb29afc2d6f61fdda09dee9102d203f6",
-  "updatedAt": "2026-12-22T22:52:26.075Z",
+  "updatedAt": "2026-12-23T13:46:37.612Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-12-22T22:52:26.075Z",
-      "commit": "c0384b5f9c692c4966c9b1bc421e9ed53781867d",
-      "message": "Feature - Link Silo profiles with an automatic key and send a user's history to their servers",
+      "build": 2,
+      "date": "2026-12-23T13:46:37.612Z",
+      "commit": "41dbdcf134a9b3baba0c794904894e28e819b4ec",
+      "message": "This update includes link Silo profiles with an automatic key and send a user's history to their servers and simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync.",
       "author": "Lasikiewicz",
       "details": [
         "Linking a Silo profile to a user only needs the person and a click: Plekt creates a key for their Silo account with your own Full access key and stores it encrypted",
@@ -26,7 +26,45 @@
         "Fix the Link Silo card naming the wrong Silo account after you pick another person, and make its messages say what to do next",
         "Fix Silo linking problems such as an unreachable server showing a general server error instead of their cause",
         "The Silo setup guides, Link Silo card and Add from server help name the exact Silo screens and keys, with separate steps for admins and other users",
-        "The Silo, multi-user and Users guides cover automatic keys, changing libraries, unlinking, adding the webhook by hand, sending history and why titles watched before connecting are left out, with updated Silo images"
+        "The Silo, multi-user and Users guides cover automatic keys, changing libraries, unlinking, adding the webhook by hand, sending history and why titles watched before connecting are left out, with updated Silo images",
+        "Tools has one Check my library button that looks for suspicious watches, duplicate watches, missing episode names, episodes and films stored under the wrong identity, and split shows, and lists only what it finds",
+        "Each problem found has its own fix that asks first, and a check that could not run is named instead of being reported as no problems",
+        "Show advanced settings, off by default and remembered per browser, hides rarely used Settings items and says how many of them you have changed",
+        "The Sync page is grouped into Sync Tools, What Syncs, Sync Rules and Sync History, and Sync Tuning is now called Sync Rules",
+        "Up Next is one box with its own Save, and saving it no longer touches the other sync settings",
+        "Fix missing posters replaces the separate poster repairs, and waits and carries on when the server limits requests",
+        "Wipe data is one box: tick what to delete and it is all removed together or not at all",
+        "Links to moved, merged or hidden settings open the right item",
+        "Fix the suspicious watch repair deleting without asking and removing different watches from the ones it listed",
+        "Fix the split show repair finding nothing on connected servers",
+        "Fix Repair Recent Items not showing its progress and result in its own box",
+        "Fix notes about historical watches pointing to Sync Tuning instead of the Plex server's own settings",
+        "Fix the duplicate watches cleanup deleting real rewatches: only repeats an app marked as watched, with no playback, can be removed together",
+        "Possible rewatches are listed with their dates and source, each with its own Remove button",
+        "Tracked rewatches, watches you added and real plays are never offered for removal, and the first watch of each film or episode is always kept",
+        "The season date window follows the same rule and no longer offers to remove every extra watch",
+        "Check my library, Duplicate watches: each possible rewatch now has a Keep this button. A kept watch is not listed again and no cleanup can remove it.",
+        "Undo it with Restore for review under Earlier repairs and dismissed items. The choice is stored on the server, so every browser agrees.",
+        "Imported watches in that list now show where they came from, such as Trakt import, instead of Plex.",
+        "Manual Watch review now starts on When detected and shows the date and time Plekt first saw the watched flag. The time no longer moves when the app reports the same item again.",
+        "Mark watched on a part watched movie or episode offers When part watched, with its date and time.",
+        "Clear progress on a part watched item has Mark watched at that time instead.",
+        "The Legacy Force Sync box is gone from Settings > Sync. Use Full Sync for missing watches, Advanced merge or overwrite for one server's resume positions or unwatches, and Compare with Plekt then Only send to Trakt for missing Trakt plays.",
+        "Overwriting every server at once is no longer offered, because one wrong Plekt record could have been written everywhere.",
+        "Force Sync on movie and show pages is unchanged, and old links to the box open the Sync Tools.",
+        "Setup's reminder to import watched status now opens Full Sync.",
+        "Advanced merge looks up Silo's catalog once per run when it sends resume positions, instead of once per title.",
+        "One episode that cannot be safely matched no longer stops the whole Trakt or Simkl check; it is skipped and tried again",
+        "Watches that went missing from Trakt while checks were not working for over a day stay watched, and nothing is sent",
+        "A newer unwatch in Plekt wins over an older Simkl watch, and a Simkl watch that waited over a day is added to Plekt only",
+        "Manual Watch review no longer lists items Plekt already has watched because of an old duplicate record or another film's ID",
+        "Approving a review for an item that is already watched keeps its original watch date",
+        "Full Sync's Summary stops counting a write as not approved once it has been approved and sent",
+        "Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved"
+      ],
+      "messageFragments": [
+        "Feature - Link Silo profiles with an automatic key and send a user's history to their servers",
+        "Feature - Simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync"
       ]
     }
   ]
