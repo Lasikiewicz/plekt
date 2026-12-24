@@ -1,5 +1,5 @@
 import { mediaKeyFor } from "../utils/dataRepo.js";
-import { hydrateCachedSession, isTerminalLiveSession, isUpNextSeedSession } from "../utils/liveSessions.js";
+import { hydrateCachedSession, isStaleLiveSessionRow, isTerminalLiveSession, isUpNextSeedSession } from "../utils/liveSessions.js";
 import { markActiveRewatchSessions } from "../utils/recentWatchedRewatch.js";
 
 function sameTitle(a, b) {
@@ -51,8 +51,9 @@ function applyPauseState(session, transition) {
   session.playbackState = transition.paused ? "paused" : "playing";
 }
 
-export function mergeNowPlayingSessions(cacheRows, activeRows) {
+export function mergeNowPlayingSessions(cacheRows, activeRows, { now = Date.now() } = {}) {
   const sessions = cacheRows
+    .filter((row) => !isStaleLiveSessionRow(row, now))
     .map(hydrateCachedSession)
     .filter((session) => !isUpNextSeedSession(session))
     .filter((session) => !session.completedAt && !isTerminalLiveSession(session))

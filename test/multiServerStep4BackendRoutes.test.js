@@ -825,3 +825,28 @@ test("POST /api/config saves and validates connections[id] settings for both adm
   assert.equal(bobForbiddenRes.statusCode, 403);
   assert.equal(bobForbiddenRes.body.code, "ADMIN_ONLY");
 });
+
+for (const provider of ["emby", "jellyfin"]) test(`signing in to ${provider} again keeps the connection and its library choice; another account is a new connection`, async (t) => {
+  const { saveProviderLibraryMonitoring } = await import("../server/src/utils/configStore.js");
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let user = "user-1";
+  globalThis.fetch = async (input) => {
+    const { pathname } = new URL(String(input));
+    if (pathname.endsWith("/AuthenticateByName")) return Response.json({ AccessToken: `token-${user}-${Math.random()}`, User: { Id: user, Name: user } });
+    if (/\/Users\//.test(pathname)) return Response.json({ Id: user, Name: user });
+    return Response.json({ Id: `reauth-${provider}`, ServerName: "Living room" });
+  };
+  const signIn = async () => {
+    const res = await callDispatch({ method: "POST", path: `media-auth/${provider}/login`, body: { baseUrl: `http://${provider}-reauth.test:8096`, username: user, password: "p" }, cookie: adminCookie() });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    return res.body.connection.id;
+  };
+  const first = await signIn();
+  await saveProviderLibraryMonitoring(first, { selectedIds: ["movies"], libraries: [{ id: "movies", name: "Movies" }] });
+  assert.equal(await signIn(), first);
+  const config = await loadMediaConfig();
+  assert.deepEqual(config.connections[first].monitoredLibraryIds ?? config.libraryMonitoring?.[first]?.selectedIds, ["movies"]);
+  user = "user-2";
+  assert.notEqual(await signIn(), first);
+});

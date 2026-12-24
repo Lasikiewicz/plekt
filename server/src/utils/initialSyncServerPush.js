@@ -9,6 +9,8 @@ import { createReconciliationProviderAdapters } from './reconciliationProviderAd
 import { readReconciliationSnapshot } from './reconciliationSnapshot.js';
 import { isRewatchTargetShielded } from './rewatchShield.js';
 import { mergeConnectionRecords } from './syncWizardScan.js';
+import { cachedReleaseDateOf, fetchMissingSeasons, missingSeasonsFor } from './syncWizardReleaseDates.js';
+import { unknownWatchDatePolicy } from './unknownWatchDate.js';
 import { createPushOutHandlers, planPushOut } from './syncWizardPushOut.js';
 import { fillPlexEpisodeIds, loadAlternateOrders } from './syncWizardOrderCoordinates.js';
 
@@ -24,6 +26,8 @@ const digest = (value) => createHash('sha256').update(JSON.stringify(value)).dig
 const REASON_TEXT = {
   missing_item: 'This item was not found on the server, so nothing was sent.',
   ambiguous_identity: 'The match is ambiguous, so nothing was sent.',
+  no_watched_date: 'Plekt has no watched date for this item, so nothing was sent.',
+  implausible_watch_date: 'Plekt\'s watched date for this item is a placeholder, so nothing was sent.',
   provider_limitation: 'This server cannot mark the item played, so nothing was sent.',
 };
 const SKIP_TEXT = {
@@ -81,7 +85,8 @@ async function scanConnection(conn, libraryIds, adapters, isCancelled) {
  * scoped to, and the connections with no library in scope (reported, never scanned).
  */
 export async function planInitialServerPush({ config, provider, connectionIds = null, isCancelled, deps = {} }) {
-  const d = { clients: DEFAULT_CLIENTS, adapters: createReconciliationProviderAdapters(), readSnapshot: () => readReconciliationSnapshot(db, { tenantId: getActiveUserName() }), loadOrders: loadAlternateOrders, fillEpisodeIds: fillPlexEpisodeIds, planner: planPushOut, ...deps };
+  const d = { clients: DEFAULT_CLIENTS, adapters: createReconciliationProviderAdapters(), readSnapshot: () => readReconciliationSnapshot(db, { tenantId: getActiveUserName() }), loadOrders: loadAlternateOrders, fillEpisodeIds: fillPlexEpisodeIds, planner: planPushOut,
+    releaseDateOf: cachedReleaseDateOf, fetchMissingSeasons, unknownWatchDate: unknownWatchDatePolicy, ...deps };
   const inventories = [];
   const scope = [];
   const notScanned = [];
@@ -91,12 +96,21 @@ export async function planInitialServerPush({ config, provider, connectionIds = 
     scope.push({ connectionId: conn.connectionId, libraryIds });
     inventories.push(await scanConnection(conn, libraryIds, d.adapters, isCancelled));
   }
-  if (!inventories.length) return { plan: { writes: [], idWrites: [], unwatches: [], unresolved: [], servers: [] }, scope, notScanned };
+  if (!inventories.length) return { plan: { writes: [], idWrites: [], unwatches: [], unresolved: [], skippedNoIds: [], servers: [] }, scope, notScanned };
   const snapshot = await d.readSnapshot();
   const orders = await d.loadOrders(inventories);
   const planned = orders?.size ? await d.fillEpisodeIds(inventories, orders).catch(() => inventories) : inventories;
   // No reject retries and no ID fixes: onboarding has no wizard decisions, so only add-only writes can be planned.
-  const plan = d.planner({ snapshot, inventories: planned, orders, rewatchProtected: isRewatchTargetShielded });
+  const input = { snapshot, inventories: planned, orders, rewatchProtected: isRewatchTargetShielded };
+  // Air dates decide which Plekt dates are believable. The first pass only lists the titles that would be written, so
+  // only their seasons are fetched; a season that cannot be fetched keeps the placeholder check only.
+  if (provider !== 'plex') {
+    const dated = [];
+    d.planner({ ...input, releaseDateOf: (group) => { dated.push(group); return ''; } });
+    const missing = missingSeasonsFor(dated);
+    if (missing.size) await d.fetchMissingSeasons(missing);
+  }
+  const plan = d.planner({ ...input, releaseDateOf: d.releaseDateOf, unknownDate: d.unknownWatchDate() });
   return { plan, scope, notScanned };
 }
 
@@ -121,6 +135,12 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
     ...plan.unresolved.map((entry, index) => rowOf(digest([provider, 'unresolved', index, entry.connectionId, entry.reason, entry.title, entry.season, entry.episode, entry.ids || '']), media(entry),
       { status: 'review', reason: entry.reason, detail: `${REASON_TEXT[entry.reason] || 'This item was held.'}${entry.detail ? ` (${entry.detail})` : ''}` })),
   ];
+  const skippedNoIds = Array.isArray(plan.skippedNoIds) ? plan.skippedNoIds : [];
+  if (skippedNoIds.length) {
+    const sample = skippedNoIds.slice(0, 5).map((item) => item.title || 'Untitled').join(', ');
+    const suffix = skippedNoIds.length > 5 ? ` (+${skippedNoIds.length - 5} more)` : '';
+    (deps.log || console.warn)(`[initial-sync] Skipped ${skippedNoIds.length} watch${skippedNoIds.length === 1 ? '' : 'es'} with no external IDs for ${provider}: ${sample}${suffix}`);
+  }
   setItems([...writes.map(({ row }) => row), ...held], { already: (plan.servers || []).reduce((n, s) => n + (s.converged || 0), 0), planned: writes.length });
   if (writes.length) await backup();
   const ctx = { runId: 'onboarding', config };
@@ -155,9 +175,10 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
           outcome = checked.reason === 'already_watched_on_server' ? { status: 'completed', detail: SKIP_TEXT.already_watched_on_server }
             : { status: 'review', reason: checked.reason, detail: SKIP_TEXT[checked.reason] || `Skipped before sending (${checked.reason}).` };
         } else {
-          await handlers.apply(action, ctx);
+          const applied = await handlers.apply(action, ctx);
           const readback = await handlers.readback(action, ctx);
-          outcome = readback?.applied === true ? { status: 'completed', detail: '' }
+          // A completed row with a detail counts as already there, so a date the server did not keep is a reason code.
+          outcome = readback?.applied === true ? { status: 'completed', detail: '', ...(applied?.outcome?.dateApplied === false ? { reason: 'date_not_kept' } : {}) }
             : { status: 'review', detail: readback?.applied === false ? 'The server did not show this item as watched after the write.' : 'The server could not confirm this item after the write.' };
         }
       } catch (error) {
@@ -175,5 +196,5 @@ export async function runInitialServerPush({ config, provider, connectionIds = n
     })));
     throw error;
   }
-  return { writes: writes.length, held: held.length };
+  return { writes: writes.length, held: held.length, skippedNoIds: skippedNoIds.length };
 }

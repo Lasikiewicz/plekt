@@ -42,27 +42,28 @@ export function setupGoal(status) {
   </section>`;
 }
 
+export const destinationCountHint = (selected, total) => (total ? `${selected} of ${total} · expand to choose` : "No connected apps yet");
+
 export function destinationReview(status) {
   const review = status?.migrationReview;
   if (!review) return "";
   const excluded = status.onboarding.acknowledgements?.migration?.excluded || [];
   const selectedCount = review.targets.filter((t) => !excluded.includes(t.key)).length;
   const blocked = review.targets.filter((t) => t.reason);
-  const summaryHint = review.targets.length
-    ? `${selectedCount} of ${review.targets.length} · expand to choose`
-    : "No connected apps yet";
+  const summaryHint = destinationCountHint(selectedCount, review.targets.length);
   const rows = review.targets.map((t) => {
     const blockedReason = t.reason ? `<span class="muted-copy setup-destination-row-note">${escapeHtml(t.reason)}</span>` : "";
+    const libraries = t.libraries?.length ? `<span class="muted-copy setup-destination-row-note">${escapeHtml(t.libraries.join(", "))}</span>` : "";
     return `<label class="setup-destination-row">
       <input type="checkbox" data-destination-target="${escapeAttribute(t.key)}" ${excluded.includes(t.key) ? "" : "checked"}>
-      <span class="setup-destination-row-main"><b>${escapeHtml(t.label)}</b>${blockedReason}</span>
+      <span class="setup-destination-row-main"><b>${escapeHtml(t.label)}</b>${libraries}${blockedReason}</span>
     </label>`;
   }).join("") || "<p class=\"muted-copy\">No connected apps.</p>";
   return `<details class="settings-card setup-migration setup-destination-review">
     <summary class="setup-destination-summary">
       <span class="setup-destination-summary-main">
         <b>Optional first push to your apps</b>
-        <span class="muted-copy">${escapeHtml(summaryHint)}</span>
+        <span class="muted-copy" data-destination-count>${escapeHtml(summaryHint)}</span>
       </span>
     </summary>
     <div class="setup-destination-body">

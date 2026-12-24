@@ -1583,6 +1583,8 @@ export async function fetchPlexWatchedItems(config, { libraryIds, isCancelled = 
 
     const allUrl = new URL(`${baseUrl}/library/sections/${sectionId}/all`);
     allUrl.searchParams.set("unwatched", "0");
+    // Plex leaves the external ids out of a section listing unless asked. Without them every watch is stored by title only.
+    allUrl.searchParams.set("includeGuids", "1");
     if (accountId != null) {
       allUrl.searchParams.set("accountID", String(accountId));
     }

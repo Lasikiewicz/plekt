@@ -516,7 +516,7 @@ test("mobile page controls use the shared title Options menu", () => {
   assert.doesNotMatch(indexSource.slice(statsStart, statsEnd), /page-tools-dropdown/);
   assert.doesNotMatch(indexSource, /id="explorerPosterSize"|class="compact-field explorer-size-slider"/);
   assert.doesNotMatch(indexSource, /id="settingsTopbarControls"/);
-  assert.doesNotMatch(indexSource, /id="settingsSectionSelect"/);
+  assert.match(indexSource, /id="mobileSettingsNav"[\s\S]*id="settingsSectionSelect"/);
   assert.doesNotMatch(indexSource, /<span>Tools<\/span>/);
   assert.match(indexSource, /title="Search upcoming episodes"/);
   assert.doesNotMatch(indexSource, /title="Library options"/);

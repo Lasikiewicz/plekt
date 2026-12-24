@@ -687,6 +687,7 @@ function setUnlocked(isUnlocked) {
   elements.authPanel.classList.toggle("hidden", !showAuthView);
   elements.appShell.classList.toggle("hidden", !isUnlocked && !showPreClaimSetup);
   elements.lockButton.classList.toggle("hidden", !isUnlocked);
+  elements.mobileSignOutButton?.classList.toggle("hidden", !isUnlocked);
   if (isUnlocked) refreshSwitchUsers();
   applyDemoUiRestrictions(isUnlocked);
   if (!isUnlocked && isDemoMode()) {

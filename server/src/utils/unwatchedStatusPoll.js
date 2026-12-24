@@ -492,37 +492,54 @@ async function checkSingleEmbyConnectionUnwatched(config, embyConn, loopStore, t
       const items = unwatchLibraryEnforced(config, "emby", embyConn)
         ? (await filterAuthorizedTargetItems("emby", config, rawItems || [], { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" })).allowed
         : (rawItems || []);
-      const item = items?.[0];
-      if (item) {
-        const isWatched = isEmbyLikePlayed(item);
-        if (!isWatched) {
-          if (embyLikeHasResumePosition(item)) {
-            console.log("Cron ignored Emby unplayed state with a resume position", { title: record.title, itemId: item.Id });
-            continue;
-          }
-          const itemId = String(item.Id || "").trim();
-          const embyMedia = attachNativeProviderItemId(
-            { ...media, itemId: itemId || undefined },
-            "emby",
-            itemId,
-            { connectionId: realConnId, serverId },
-          );
-          const ownPlayedMarkAt = await lastOutboundPlayedMarkAt(embyMedia, "emby", loopStore, { connectionId: realConnId }).catch(() => 0);
-          if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) {
-            console.log("Cron ignored Emby unplayed state after Plekt's own played mark", { title: record.title });
-            continue;
-          }
+      if (!items?.length) continue;
 
-          if (rewatchInboundUnplayedBlock(embyMedia)) {
-            console.log("Cron ignored Emby unplayed state for an active rewatch reset", { title: record.title });
-            continue;
-          }
-          console.log("Cron detected Emby item marked unwatched; storing and propagating", { title: record.title });
-          const result = await applyUnwatchedTransition(embyMedia, config, loopStore, { recordId: record.id });
-          if (!result.alreadyUnwatched) await recordSyncHistory(embyMedia, result.summary, "unwatched");
-          await invalidateHistoryDerivedCaches("checkEmbyUnwatchedStatus").catch(() => null);
+      // Provider/title matching can return duplicate library items. One
+      // watched match is positive evidence; looking only at items[0] made a
+      // stale duplicate capable of turning a real watched item unwatched.
+      const watchedItems = items.filter((item) => isEmbyLikePlayed(item));
+      if (watchedItems.length > 0) {
+        if (watchedItems.length !== items.length) {
+          console.warn("Cron ignored mixed Emby match state; at least one matching item is watched", {
+            title: record.title,
+            itemIds: items.map((item) => item.Id),
+            watchedItemIds: watchedItems.map((item) => item.Id),
+          });
         }
+        continue;
       }
+
+      if (items.some(embyLikeHasResumePosition)) {
+        console.log("Cron ignored Emby unplayed state with a resume position", {
+          title: record.title,
+          itemIds: items.filter(embyLikeHasResumePosition).map((item) => item.Id),
+        });
+        continue;
+      }
+
+      const ownPlayedMarkAt = Math.max(0, ...(await Promise.all(items.map((item) => (
+        lastOutboundPlayedMarkAt({ ...media, itemId: item.Id || undefined }, "emby", loopStore, { connectionId: realConnId }).catch(() => 0)
+      )))));
+      if (ownPlayedMarkAt > 0 && Date.now() - ownPlayedMarkAt <= 10 * 60 * 1000) {
+        console.log("Cron ignored Emby unplayed state after Plekt's own played mark", { title: record.title });
+        continue;
+      }
+
+      const itemId = String(items[0].Id || "").trim();
+      const embyMedia = attachNativeProviderItemId(
+        { ...media, itemId: itemId || undefined },
+        "emby",
+        itemId,
+        { connectionId: realConnId, serverId },
+      );
+      if (rewatchInboundUnplayedBlock(embyMedia)) {
+        console.log("Cron ignored Emby unplayed state for an active rewatch reset", { title: record.title });
+        continue;
+      }
+      console.log("Cron detected Emby item marked unwatched; storing and propagating", { title: record.title });
+      const result = await applyUnwatchedTransition(embyMedia, config, loopStore, { recordId: record.id });
+      if (!result.alreadyUnwatched) await recordSyncHistory(embyMedia, result.summary, "unwatched");
+      await invalidateHistoryDerivedCaches("checkEmbyUnwatchedStatus").catch(() => null);
     } catch (error) {
       console.error(`Error checking Emby unwatched status for '${record.title}':`, error);
     }

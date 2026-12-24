@@ -291,6 +291,7 @@ function renderSetupServerCard(conn, config, peers, status) {
   const tested = setupServerTested(conn, status);
   const serverLabel = formatServerLabel(config, conn, { peerTargets: peers }) || conn.serverName || providerDisplayName(provider);
   const toggleKey = serverChoiceKey(conn);
+  const importInfo = provider === "silo" ? latestSiloOneTime(connectionId) : importState(provider, connectionId);
   return `
     <div class="settings-row setup-server-row" data-setup-server="${escapeAttribute(provider)}" data-setup-connection-id="${escapeAttribute(connectionId)}">
       <div class="settings-row-main">
@@ -299,15 +300,13 @@ function renderSetupServerCard(conn, config, peers, status) {
             <summary class="user-card-head user-card-summary">${renderServerSummary(conn, config)}</summary>
             <div class="media-server-card-body">
               <div class="setup-server-options">
-                ${tested && provider === "silo" ? `
-                  <p class="muted-copy setup-server-detail">Import &amp; sync pulls this profile automatically. Clean history imports on its own; only ambiguous matches pause for review.</p>
-                ` : tested ? `
+                ${tested ? `
                   <label class="settings-choice-option setup-toggle-box">
-                    <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${serverImportPending(toggleKey, provider) ? "checked" : ""} ${importState(provider, connectionId)?.enabled && ["complete", "importing"].includes(importState(provider, connectionId)?.status) ? "disabled" : ""} />
+                    <input type="checkbox" data-setup-import-toggle="${escapeAttribute(toggleKey)}" data-setup-import-provider="${escapeAttribute(provider)}" ${serverImportPending(toggleKey, provider) ? "checked" : ""} ${importInfo?.enabled && ["complete", "importing"].includes(importInfo?.status) ? "disabled" : ""} />
                     <span class="settings-choice-option-body">
                       <span class="settings-choice-option-title">Import watched status from ${escapeHtml(serverLabel)}</span>
-                      <span class="settings-choice-option-description settings-choice-option-description--block">Starts when you press Continue on the Import &amp; sync step.</span>
-                      ${importStatusLine(importState(provider, connectionId))}
+                      <span class="settings-choice-option-description settings-choice-option-description--block">Starts when you reach the Import &amp; sync step.${provider === "silo" ? " Only ambiguous matches pause for review." : ""}</span>
+                      ${importStatusLine(importInfo)}
                     </span>
                   </label>
                 ` :`<p class="muted-copy setup-server-detail">Test this server's connection to choose a watched-status import.</p>`}
@@ -483,8 +482,9 @@ function latestSiloOneTime(connectionId) {
 function siloImportNeedsStart(server) {
   if (server.provider !== "silo" || !server.tested || !server.connectionId) return false;
   const entry = latestSiloOneTime(server.connectionId);
-  if (entry?.enabled === false) return false;
-  if (entry?.status === "failed") return true;
+  if (entry?.enabled === false || !serverImportPending(serverChoiceKey(server), "silo")) return false;
+  // Nothing changes by trying again until a library is picked, so that one waits for Retry.
+  if (entry?.status === "failed") return entry.code !== "SILO_NO_LIBRARIES";
   return !entry || !["importing", "complete", "preview_required"].includes(entry.status);
 }
 
@@ -510,6 +510,7 @@ function importsSettled() {
     const entry = matched[matched.length - 1] || null;
     if (entry?.enabled === false) continue;
     if (entry?.status === "complete") continue;
+    if (!entry && !serverImportPending(serverChoiceKey(server), "silo")) continue;
     return false;
   }
   return true;
@@ -556,16 +557,16 @@ function renderImports() {
   for (const entry of [...orphanSiloImports, ...(legacySiloImport && siloConnections.length === 0 ? [legacySiloImport] : [])]) {
     rows.push(siloImportStatusRow(entry, "Silo history"));
   }
-  if (!isNonAdminView()) {
-    for (const server of siloConnections) {
-      const label = formatServerLabel(state.savedConfig, server, { peerTargets: siloConnections }) || server.serverName || "Silo";
-      const entry = latestSiloImportFor(server.connectionId)
-        || (siloConnections.length === 1 && !siloImports.some((item) => item.connectionId) ? siloImports[siloImports.length - 1] : null);
-      if (entry) {
-        rows.push(siloImportStatusRow(entry, label, server.connectionId));
-      } else {
-        rows.push(`<div class="setup-import-row" data-setup-silo-import-connection="${escapeAttribute(server.connectionId)}">${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><div class="setup-import-result-head"><span class="badge">Selected</span><span class="muted-copy">Starting.</span></div>${importProgressBar("importing")}</div></div>`);
-      }
+  // Shown in non-admin views too: a Silo import holds Continue, so its review and skip buttons must be reachable.
+  for (const server of siloConnections) {
+    const label = formatServerLabel(state.savedConfig, server, { peerTargets: siloConnections }) || server.serverName || "Silo";
+    const entry = latestSiloImportFor(server.connectionId)
+      || (siloConnections.length === 1 && !siloImports.some((item) => item.connectionId) ? siloImports[siloImports.length - 1] : null);
+    if (entry) {
+      rows.push(siloImportStatusRow(entry, label, server.connectionId));
+    } else {
+      const chosen = serverImportPending(serverChoiceKey(server), "silo") && latestSiloOneTime(server.connectionId)?.enabled !== false;
+      rows.push(`<div class="setup-import-row" data-setup-silo-import-connection="${escapeAttribute(server.connectionId)}">${importIcon("silo")}<div class="setup-import-source"><b>${escapeHtml(label)}</b><span>Silo profile</span></div><div class="setup-import-result"><div class="setup-import-result-head"><span class="badge">${chosen ? "Selected" : "Not requested"}</span><span class="muted-copy">${chosen ? "Starting." : "This source was not selected for import."}</span></div>${chosen ? importProgressBar("importing") : ""}</div></div>`);
     }
   }
   // The Tautulli connection belongs to the install administrator; a user's Plex
@@ -600,7 +601,8 @@ function renderOptions() {
   const upNextSync = setupUpNextSync();
   const plexHistoricalSync = setupPlexHistoricalSync();
   const unknownWatchDate = setupUnknownWatchDate();
-  const trackerConnected = (getStatus()?.trackers || []).some((tracker) => tracker.connected);
+  const receiverConnected = (getStatus()?.trackers || []).some((tracker) => tracker.connected)
+    || setupConnections(getStatus()).some((server) => server.connected || server.tested);
   const plexConnected = setupConnections(getStatus()).some((server) => server.provider === "plex" && (server.connected || server.tested));
   return `
     <div class="setup-options-fields">
@@ -639,11 +641,11 @@ function renderOptions() {
             </label>`).join("")}
         </div>
       </section>
-      ${trackerConnected ? `
+      ${receiverConnected ? `
       <section class="settings-card setup-options-card setup-options-policy" data-setup-unknown-watch-date-card>
         <div class="setup-options-heading">
           <b>When a watch date is not known</b>
-          <p class="muted-copy">Some history has no date, a placeholder date, or only the day it was imported. Choose the date the initial sync gives these when it sends them to your trackers.</p>
+          <p class="muted-copy">Some history has no date, a placeholder date, or only the day it was imported. Choose the date the initial sync gives these when it sends them to your trackers and media servers.</p>
         </div>
         <div class="settings-choice-grid setup-options-radio-grid" role="radiogroup" aria-label="When a watch date is not known">
           ${UNKNOWN_WATCH_DATE_CHOICES.map((option) => `

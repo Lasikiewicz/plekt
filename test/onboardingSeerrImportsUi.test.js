@@ -5,7 +5,7 @@ import "./domStubs.js";
 const { createOnboardingSections } = await import("../public/modules/onboarding-sections.js");
 const { state } = await import("../public/modules/state.js");
 
-function fixture(status = {}, { nonAdmin = false, webhookPluginConfirmed = () => false } = {}) {
+function fixture(status = {}, { nonAdmin = false, webhookPluginConfirmed = () => false, serverImportPending = (_key, provider) => provider === "silo" } = {}) {
   const base = {
     trackers: [],
     servers: [],
@@ -22,7 +22,7 @@ function fixture(status = {}, { nonAdmin = false, webhookPluginConfirmed = () =>
     MEDIA_SERVERS: ["plex", "emby", "jellyfin", "silo"],
     WATCH_IMPORT_MODES: [],
     isPreClaimSetup: () => false,
-    serverImportPending: () => false,
+    serverImportPending,
     watchlistSyncPending: () => false,
     seasonSourcePending: () => "tmdb",
     setupWatchImportMode: () => "require_review",
@@ -235,9 +235,9 @@ test("Silo onboarding auto-imports like other servers and skips mandatory plugin
   withSavedConfig({ connections: { [silo.connectionId]: { ...silo, configured: true } } }, () => {
     const servers = fixture({ connections: [silo] }).renderServers();
     assert.match(servers, /Add another Silo server/);
-    assert.match(servers, /pulls this profile automatically/);
+    assert.match(servers, /Only ambiguous matches pause for review/);
     assert.doesNotMatch(servers, /Silo does not auto-import/);
-    assert.doesNotMatch(servers, /data-setup-import-toggle="silo-profile-a"/);
+    assert.match(servers, /data-setup-import-toggle="silo-profile-a" data-setup-import-provider="silo" checked/);
     const imports = fixture({ connections: [silo] }).renderImports();
     assert.match(imports, /data-setup-silo-import-connection="silo-profile-a"/);
     assert.match(imports, />Selected</);
@@ -401,4 +401,33 @@ test("review Updates treats a live Emby/Jellyfin plugin as ready without a separ
   assert.match(ready, />Ready</);
   assert.match(ready, /Plex automatic updates and configured server webhooks are ready/);
   assert.doesNotMatch(ready, /Setup pending/);
+});
+
+const siloProfile = { connectionId: "silo-profile-a", provider: "silo", serverName: "Alex", tested: true, connected: true };
+const siloImport = (entry) => ({ connections: [siloProfile], onboarding: { acknowledgements: { webhooks: {} }, backgroundImports: { servers: {}, trackers: {}, oneTime: entry ? { a: { source: "silo", enabled: true, connectionId: "silo-profile-a", ...entry } } : {} } } });
+
+test("an unticked Silo import, as under Start fresh, never starts and does not hold Continue", () => {
+  const off = fixture(siloImport(null), { serverImportPending: () => false });
+  assert.equal(off.siloImportNeedsStart(siloProfile), false);
+  assert.equal(off.importsSettled(), true);
+  assert.match(off.renderImports(), /Not requested/);
+  const on = fixture(siloImport(null));
+  assert.equal(on.siloImportNeedsStart(siloProfile), true);
+  assert.equal(on.importsSettled(), false);
+});
+
+test("a Silo import refused for having no library waits for Retry instead of restarting itself", () => {
+  const refused = fixture(siloImport({ status: "failed", code: "SILO_NO_LIBRARIES", error: "No Silo library is selected." }));
+  assert.equal(refused.siloImportNeedsStart(siloProfile), false);
+  assert.equal(refused.importsSettled(), false);
+  assert.match(refused.renderImports(), /No Silo library is selected\..*data-setup-silo-retry/);
+  assert.equal(fixture(siloImport({ status: "failed", error: "timeout" })).siloImportNeedsStart(siloProfile), true);
+});
+
+test("a non-admin view can review or skip the Silo import that holds its Continue", () => {
+  const user = fixture(siloImport({ status: "preview_required", jobId: "job-1", reviewCount: 2 }), { nonAdmin: true });
+  assert.equal(user.importsSettled(), false);
+  const html = user.renderImports();
+  assert.match(html, /data-setup-silo-history-import="silo-profile-a"/);
+  assert.match(html, /data-setup-one-time-skip="silo"/);
 });

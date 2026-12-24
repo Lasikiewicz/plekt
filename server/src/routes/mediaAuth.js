@@ -107,13 +107,16 @@ function rejectOtherPlexAccount(res, accountId) {
   return true;
 }
 
-// Re-authenticating the same Plex account updates that server's existing
+// Re-authenticating the same account updates that server's existing
 // connection in place (decision 18), so its id, settings, library selection
-// and history stay attached. Matches on server and plex.tv account id.
-export function existingPlexConnectionId(serverId, accountId) {
-  const match = listMediaConnections({ provider: "plex" })
+// and history stay attached. Matches on server and remote account id.
+function existingAccountConnection(provider, serverId, accountId) {
+  return listMediaConnections({ provider })
     .find((conn) => conn.serverId === String(serverId || "") && String(conn.remoteUserId) === String(accountId || ""));
-  return match?.id || undefined;
+}
+
+export function existingPlexConnectionId(serverId, accountId) {
+  return existingAccountConnection("plex", serverId, accountId)?.id || undefined;
 }
 
 // On re-auth, every other connection of the same Plex account (shares not
@@ -519,6 +522,8 @@ export async function handlePlexConnection(req, res) {
 function saveEmbyLikeAccount({ provider, authKind, verified, device, legacyConfig, req }) {
   let connection;
   db.transaction(() => {
+    // Looked up before the legacy row below can supersede a same-server row.
+    const existing = existingAccountConnection(provider, verified.serverId, verified.userId);
     const prior = captureExistingPrimary(provider, legacyConfig);
     if (legacyConfig?.apiKey) {
       saveMediaConnection({
@@ -536,10 +541,11 @@ function saveEmbyLikeAccount({ provider, authKind, verified, device, legacyConfi
       });
     }
     connection = saveMediaConnection({
+      ...(existing ? { id: existing.id } : {}),
       provider,
       baseUrl: verified.baseUrl,
       serverId: verified.serverId,
-      serverName: verified.serverName,
+      serverName: existing?.serverName || verified.serverName,
       authDeviceId: device.id,
       remoteUserId: verified.userId,
       remoteUsername: verified.username,

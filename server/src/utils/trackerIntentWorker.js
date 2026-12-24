@@ -17,7 +17,7 @@ export async function syncPendingTrackerWriteIntents(logger = console.log) {
     try {
       if(intent.provider==='simkl'&&!simklBacklogIntentCurrent(intent))return;
       const media = { ...JSON.parse(intent.media_json), watched_at: intent.watched_at,
-        watchRecordId: intent.watch_record_id, trackerWriteIntentId: intent.id, syncTargets: [intent.provider] };
+        watchRecordId: intent.watch_record_id, trackerWriteIntentId: intent.id, syncTargets: [intent.provider], trackerHoldApplies: true };
       const isLibraryCurrent = await authorizeQueuedLibraryWatch(media);
       if (!isLibraryCurrent) {
         deferUnverifiedIntent.run(Date.now() + 5 * 60_000, intent.id, intent.status, intent.due_at);
@@ -31,7 +31,7 @@ export async function syncPendingTrackerWriteIntents(logger = console.log) {
       // dispatched again on every tick. Close it, as the adapter does for its
       // own terminal skips.
       const own = results.find((result) => result.target === intent.provider);
-      if (own?.status === "skipped" && own.dismissed) finishTrackerWriteIntent(intent.id, "cancelled", own.detail || "Not sent by policy");
+      if (own?.status === "skipped" && own.dismissed && !own.held) finishTrackerWriteIntent(intent.id, "cancelled", own.detail || "Not sent by policy");
       if (results.some((result) => result.status === "success")) completed++;
       else logger(`Tracker intent ${intent.id}: ${results.map((result) => result.detail).join("; ")}`);
     } catch (error) {

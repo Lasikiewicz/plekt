@@ -372,6 +372,7 @@ export function upNextIdentityAliases(candidate = {}) {
     ? Boolean(normalized.imdb_id || normalized.tmdb_id || normalized.tvdb_id)
     : Boolean(normalized.show_imdb_id || normalized.show_tmdb_id || normalized.show_tvdb_id);
   if (mediaKey && !hasVerifiedIdentity) aliases.add(`legacy:${lower(mediaKey)}`);
+  if (normalized.media_type === "movie" && text(normalized.tmdb_id)) aliases.add(`movie|tmdb:${lower(normalized.tmdb_id)}`);
   if (normalized.media_type === "episode") {
     // Provider libraries commonly expose different native series ids for the
     // same episode. An episode-level external id is globally specific, so it

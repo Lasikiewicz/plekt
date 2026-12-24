@@ -15,6 +15,13 @@ import { createPerUserState } from "./perUserState.js";
 import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { getPlexWsSessionsForConnection, markPlexConnectionNoSessionsApi, plexConnectionUsesWsSessions } from "./plexWsSessions.js";
 
+const plexWsDisconnected = createPerUserState(() => new Set());
+export function setPlexWsDisconnected(connectionId, disconnected = true) {
+  const id = String(connectionId || "legacy:plex").trim();
+  if (disconnected) plexWsDisconnected().add(id);
+  else plexWsDisconnected().delete(id);
+}
+
 function trimTrailingSlash(value = "") {
   return String(value).trim().replace(/\/+$/, "");
 }
@@ -629,6 +636,7 @@ async function filterMonitoredSessions(provider, config, sessions = [], conn = n
       rawType: session.rawType || session.raw?.NowPlayingItem?.Type || session.mediaType || "",
       serverId: session.serverId || session.raw?.ServerId || session.raw?.NowPlayingItem?.ServerId || "",
     }, { ...(lookupConnId ? { connectionId: lookupConnId } : {}), lane: "interactive" });
+    if (decision.status === "error" || decision.status === "permissions_denied") throw new Error(decision.reason || "Library membership lookup failed");
     if (decision.allowed) allowed.push({ ...session, libraryId: decision.libraryId });
   }
   return allowed;
@@ -643,6 +651,7 @@ async function fetchPlexSessionsForConnection(config, plexConn, { allUsers = fal
 
   const connId = String(plexConn.connectionId || "legacy:plex").trim();
   if (!allUsers && plexConnectionUsesWsSessions(plexConn)) {
+    if (plexWsDisconnected().has(connId)) return { sessions: [], ok: false, error: "Plex notification socket disconnected" };
     const wsSessions = getPlexWsSessionsForConnection(connId, { now })
       .map((s) => stampSessionConnection(s, "plex", plexConn));
     return { sessions: await filterMonitoredSessions("plex", config, wsSessions, plexConn), ok: true, wsBacked: true };
@@ -654,6 +663,7 @@ async function fetchPlexSessionsForConnection(config, plexConn, { allUsers = fal
     const response = await fetchPlexWithRefresh(plexConn, url, { headers: { Accept: "application/xml, text/xml, application/json" } });
     if (response.status === 403 && !allUsers) {
       markPlexConnectionNoSessionsApi(connId);
+      if (plexWsDisconnected().has(connId)) return { sessions: [], ok: false, error: "Plex notification socket disconnected" };
       const wsSessions = getPlexWsSessionsForConnection(connId, { now })
         .map((s) => stampSessionConnection(s, "plex", plexConn));
       return { sessions: await filterMonitoredSessions("plex", config, wsSessions, plexConn), ok: true, forbidden: true, wsBacked: true };
@@ -1005,12 +1015,13 @@ async function fetchJellyfinSessionsForConnection(config, jfConn) {
   return { sessions: await withEpisodeSeriesIds(monitored, "jellyfin", jfConn), ok: true };
 }
 
-async function pollConnectionWithBackoff(provider, conn, fetcher, { now, failedConnections, skippedBackoffConnections }) {
+async function pollConnectionWithBackoff(provider, conn, fetcher, { now, failedConnections, forbiddenConnections, skippedBackoffConnections }) {
   const bKey = backoffKeyFor(provider, conn);
   const connId = String(conn.connectionId || `legacy:${provider}`).trim();
   const entry = getBackoffEntry(bKey);
   if (entry && now < entry.nextEligibleAt) {
     if (entry.forbidden403) {
+      forbiddenConnections?.add(connId);
       return { sessions: [], ok: true, forbidden: true };
     }
     skippedBackoffConnections.add(connId);
@@ -1023,6 +1034,7 @@ async function pollConnectionWithBackoff(provider, conn, fetcher, { now, failedC
     if (result.forbidden) {
       if (provider !== "plex") {
         recordConnectionFailure(bKey, "HTTP 403", { now, forbidden403: true });
+        forbiddenConnections?.add(connId);
       } else {
         recordConnectionSuccess(bKey);
       }
@@ -1054,6 +1066,8 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
   const sessions = [];
   const failedSources = new Set();
   const failedConnections = new Set();
+  const forbiddenSources = new Set();
+  const forbiddenConnections = new Set();
   const skippedBackoffConnections = new Set();
   let totalConfiguredConnections = 0;
 
@@ -1106,7 +1120,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
           "plex",
           conn,
           () => fetchPlexSessionsForConnection(config, conn, { now }),
-          { now, failedConnections, skippedBackoffConnections },
+          { now, failedConnections, forbiddenConnections, skippedBackoffConnections },
         );
         return { provider: "plex", connectionId: connId, ...res };
       })());
@@ -1121,7 +1135,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
         "emby",
         conn,
         () => fetchEmbySessionsForConnection(config, conn),
-        { now, failedConnections, skippedBackoffConnections },
+        { now, failedConnections, forbiddenConnections, skippedBackoffConnections },
       );
       return { provider: "emby", connectionId: conn.connectionId, ...res };
     })());
@@ -1135,7 +1149,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
         "jellyfin",
         conn,
         () => fetchJellyfinSessionsForConnection(config, conn),
-        { now, failedConnections, skippedBackoffConnections },
+        { now, failedConnections, forbiddenConnections, skippedBackoffConnections },
       );
       return { provider: "jellyfin", connectionId: conn.connectionId, ...res };
     })());
@@ -1149,7 +1163,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
         "silo",
         conn,
         () => fetchSiloSessionsForConnection(config, conn, { now }),
-        { now, failedConnections, skippedBackoffConnections },
+        { now, failedConnections, forbiddenConnections, skippedBackoffConnections },
       );
       return { provider: "silo", connectionId: conn.connectionId, ...res };
     })());
@@ -1158,6 +1172,7 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
   const settled = await Promise.allSettled(tasks);
   const providerCounts = new Map();
   const providerFailures = new Map();
+  const providerForbiddens = new Map();
 
   for (const outcome of settled) {
     if (outcome.status !== "fulfilled") continue;
@@ -1168,11 +1183,17 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
     if (!value.ok) {
       providerFailures.set(provider, (providerFailures.get(provider) || 0) + 1);
     }
+    if (value.forbidden && provider !== "plex") {
+      providerForbiddens.set(provider, (providerForbiddens.get(provider) || 0) + 1);
+    }
   }
 
   for (const [provider, count] of providerCounts.entries()) {
     if (count > 0 && (providerFailures.get(provider) || 0) >= count) {
       failedSources.add(provider);
+    }
+    if (count > 0 && (providerForbiddens.get(provider) || 0) >= count) {
+      forbiddenSources.add(provider);
     }
   }
 
@@ -1181,6 +1202,8 @@ export async function fetchLiveSessions(config, { plexSessions, now = Date.now()
     sessions,
     failedSources,
     failedConnections,
+    forbiddenSources,
+    forbiddenConnections,
     skippedBackoffConnections,
     totalConfiguredConnections,
     allConfiguredFailed,

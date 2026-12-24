@@ -125,6 +125,54 @@ html:root:not(.light-mode) .initial-sync-pane .settings-row-main details.initial
   opacity: 0.85;
 }
 
+/* A server that changed after it was approved: what it is now, then confirm or leave out. */
+.initial-sync-change {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-3);
+}
+
+.initial-sync-change dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.initial-sync-change dl > div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.initial-sync-change dt {
+  color: var(--muted);
+}
+
+.initial-sync-change dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.initial-sync-change .setup-transfer-note {
+  margin: 0;
+}
+
+.initial-sync-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 760px) {
+  .initial-sync-change-actions > button {
+    flex: 1 1 100%;
+  }
+}
+
 .initial-sync-defer {
   display: flex;
   align-items: center;

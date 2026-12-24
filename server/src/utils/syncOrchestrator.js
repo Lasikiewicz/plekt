@@ -561,7 +561,7 @@ export function shouldSyncResumeProgress(media = {}) {
   const progress = Number(media.progress || 0);
   if (!media?.isValid) return false;
   if (!["movie", "episode"].includes(media.type || media.mediaType)) return false;
-  if (!Number.isFinite(positionMs) || positionMs < minResumePositionMs()) return false;
+  if (!Number.isFinite(positionMs) || positionMs <= 0 || positionMs < minResumePositionMs()) return false;
   // Resume progress stops being actionable at the same boundary that marks a
   // play "watched" - past that point there's nothing left to resume.
   if (Number.isFinite(progress) && progress >= watchedThresholdPercent()) return false;
@@ -619,6 +619,11 @@ export async function recordOutboundPlayedMarks(media, targets = [], kv, options
   if (!kv || !targets.length) return;
   const now = Date.now();
   for (const target of targets) {
+    if (!options.preserveOpposite) {
+      for (const key of targetCacheKeys(media, target, "unmark", options)) {
+        try { await kv.delete?.(key); } catch (error) { console.error("Failed to clear outbound unplayed mark", { error }); }
+      }
+    }
     for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX, options)) {
       try {
         await kv.put(key, now, { expirationTtl: OUTBOUND_MARK_TTL_SECONDS });
@@ -732,6 +737,11 @@ export async function recordOutboundUnplayedMarks(media, targets = [], kv, optio
   if (!kv || !targets.length) return;
   const now = Date.now();
   for (const target of targets) {
+    if (!options.preserveOpposite) {
+      for (const key of targetCacheKeys(media, target, OUTBOUND_MARK_PREFIX, options)) {
+        try { await kv.delete?.(key); } catch (error) { console.error("Failed to clear outbound played mark", { error }); }
+      }
+    }
     for (const key of targetCacheKeys(media, target, OUTBOUND_UNPLAYED_MARK_PREFIX, options)) {
       try {
         await kv.put(key, now, { expirationTtl: OUTBOUND_MARK_TTL_SECONDS });
@@ -1002,6 +1012,11 @@ export async function syncMediaPlaystate(media, config, kv, {
   const rewatchPartition = partitionRewatchWatchedTargets(media, targetsForMedia(media, config, "watched"), TARGET_DECISIONS.SKIPPED_BY_POLICY);
   policyStates.push(...rewatchPartition.skipped);
   for (const target of rewatchPartition.allowed) {
+    // An older watch found by scheduled sync, and a server left out of the first sync (recentWatchImport.js).
+    if (media.leftOutConnectionIds?.includes(target.connectionId || `legacy:${target.provider}`)) {
+      policyStates.push({ ...target, decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: "Left out of the first sync, so older watches are not sent to it. Use Sync tools to fill them in." });
+      continue;
+    }
     const policy = watchTargetPolicy({
       target: target.provider,
       connectionId: target.connectionId || target.targetKey,

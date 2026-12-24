@@ -48,6 +48,7 @@ async function liveSessionLibraryAllowed(media, config) {
     Type: media.type === "episode" ? "Episode" : "Movie",
     serverId: media.sourceServerId || media.serverId || "",
   }, { ...(realConnId ? { connectionId: realConnId } : {}), lane: "sync" });
+  if (decision.status === "error" || decision.status === "permissions_denied") throw new Error(decision.reason || "Library membership lookup failed");
   return Boolean(decision.allowed);
 }
 
@@ -147,6 +148,7 @@ function sessionWatchProvenance(media, row, watchedAt) {
   return buildWatchProvenance(
     {
       source: media.source,
+      itemId: media.itemId || media.mediaId || "",
       event: media.event || "playback.complete",
       phase: "completed",
       sessionId: row.session_id,
@@ -227,6 +229,20 @@ async function processCompletedSession(row, config, loopStore) {
   if (resumeProgressBlockedByPlaystate(latestCompletionState, row.updated_at) === "item is unwatched") return null;
   const livePlayedAt = Number(row.updated_at || 0) > 0 ? new Date(Number(row.updated_at)).toISOString() : "";
   if (livePlayedAt) undropTitleForLivePlay(mediaToWatchRecord({ ...media, watched_at: livePlayedAt }, media.source));
+  // Recover an interrupted dispatch before same-day deduplication returns.
+  const pendingWatch = await findWatchedByAnyMediaKey(media).catch(() => null);
+  const lastSeenMs = Number(row.updated_at || 0);
+  if (pendingWatch && /Dispatch status: pending/i.test(pendingWatch.sync_dispatch_telemetry || "")
+      && lastSeenMs > 0 && Number(pendingWatch.created_at || 0) >= lastSeenMs) {
+    await upsertPlaystateForMedia(media, "watched", pendingWatch.watched_at, { skipInvalidate: true });
+    media.watched_at = pendingWatch.watched_at || undefined;
+    media.watchProvenance = keepOrderProvenance(media.watchProvenance, sessionWatchProvenance(media, row, new Date(lastSeenMs).toISOString()));
+    await dispatchSessionWatch(media, config, loopStore, row.session_id, pendingWatch.id);
+    await invalidateHistoryDerivedCaches("processCompletedSession").catch(() => null);
+    return null;
+  }
+  const previousWatchAt = Date.parse(knownPlaystate?.watched_at || "");
+  if (knownPlaystate?.state === "watched" && Number.isFinite(previousWatchAt) && lastSeenMs > 0 && Math.abs(lastSeenMs - previousWatchAt) <= 60 * 60 * 1000) return null;
   // Show rewatch: a pending episode completes here (or stays pending) instead of the same-day dedupe below.
   const rewatch = await tryRewatchCompletion({ ...media, watched_at: livePlayedAt || undefined }, config, loopStore, { live: true });
   if (rewatch) return rewatch.inserted ? { id: rewatch.id, record: rewatch.record, telemetry: rewatch.summary } : null;
@@ -282,8 +298,6 @@ async function processCompletedSession(row, config, loopStore) {
   if (completionAfterInsertHook) await completionAfterInsertHook(media);
   await upsertPlaystateForMedia(media, "watched", inserted.record.watched_at, { skipInvalidate: true });
   undropTitleForLivePlay(inserted.record);
-  // Marked only after both writes: a failed insert or upsert leaves the cached row for a retry.
-  await markLiveTrackingComplete(row.session_id, Date.now());
   recordWatchAuditEvent({
     eventType: "playback_ended",
     timestamp: lastSeenAt > 0 ? lastSeenAt : Date.now(),
@@ -310,6 +324,7 @@ async function processCompletedSession(row, config, loopStore) {
     payload: { progress: media.progress, offsetMs: media.offsetMs, durationMs: media.durationMs },
   });
   const telemetry = await dispatchSessionWatch(media, config, loopStore, row.session_id, inserted.id);
+  await markLiveTrackingComplete(row.session_id, Date.now());
   await deletePlaybackProgress(media).catch((error) => {
     console.error("Failed to clear completed resume progress", { sessionId: row.session_id, error });
   });
@@ -472,6 +487,8 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     sessions: currentSessions,
     failedSources,
     failedConnections = new Set(),
+    forbiddenSources = new Set(),
+    forbiddenConnections = new Set(),
     totalConfiguredConnections = 0,
     allConfiguredFailed = false,
   } = await fetchLiveSessions(config, { plexSessions, onlyConnections });
@@ -516,8 +533,8 @@ export async function refreshLiveSessions(config, loopStore, { logger = () => {}
     const rowHasRealConn = isRealConnectionId(rowSource, rowConnId);
     if (onlyConnections && !(rowHasRealConn && onlyConnections.has(rowConnId))) continue;
     if (rowHasRealConn) {
-      if (failedConnections.has(rowConnId)) continue;
-    } else if (failedSources.has(rowSource) || failedConnections.has(`legacy:${rowSource}`)) {
+      if (failedConnections.has(rowConnId) || forbiddenConnections.has(rowConnId)) continue;
+    } else if (failedSources.has(rowSource) || failedConnections.has(`legacy:${rowSource}`) || forbiddenSources.has(rowSource) || forbiddenConnections.has(`legacy:${rowSource}`)) {
       continue;
     }
 

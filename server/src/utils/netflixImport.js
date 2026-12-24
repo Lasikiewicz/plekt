@@ -928,6 +928,7 @@ async function searchNetflixRunShows(saved, previewId, group, query, search, una
 export async function commitNetflixImport(previewId, {
   reviewedRows = [],
   getSeasonLists = getTmdbShowSeasonLists,
+  settledTelemetry = null,
 } = {}) {
   const previews = previewsByUser();
   const saved = previews.get(String(previewId));
@@ -1012,6 +1013,7 @@ export async function commitNetflixImport(previewId, {
   const inserted = await batchInsertWatchRecords([...saved.preview.records, ...reviewedRecords], {
     source: NETFLIX_SOURCE,
     prefetch: false,
+    ...(settledTelemetry ? { telemetryForRecord: () => settledTelemetry } : {}),
   });
   previews.delete(String(previewId));
   return {

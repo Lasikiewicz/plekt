@@ -185,7 +185,7 @@ async function applyTrackerWatchedDateCorrection(media, config, loopStore, { lan
   await updateWatchTelemetry(id, [
     `Origin: ${media.source || "unknown"}`, `Action: Watched date corrected on ${getTrackerAdapter(trackerProviderForSource(media.source)).label}`, `Media: ${media.title || "unknown"}`,
     `Dispatch status: ${summary.status || "unknown"}`, `Details: ${summary.details || "Watched date correction processed."}`,
-    ...(summary.targetStates || []).map((state) => `Target ${state.target} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
+    ...(summary.targetStates || []).map((state) => `Target ${state.target}${state.connectionId ? ` [${state.connectionId}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
   ].join("\n"), { skipInvalidate: true });
   return { inserted: false, dateCorrected: true, id, alreadyWatched: false, summary };
 }
@@ -284,7 +284,7 @@ export async function applyWatchedTransition(media, config, loopStore, { trackDi
   await updateWatchTelemetry(result.id, [
     `Origin: ${media.source || "unknown"}`, "Action: Marked Watched", `Media: ${media.title || "unknown"}`,
     `Dispatch status: ${summary.status || "unknown"}`, `Details: ${summary.details || "Watched state processed."}`,
-    ...(summary.targetStates || []).map((state) => `Target ${state.target} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
+    ...(summary.targetStates || []).map((state) => `Target ${state.target}${state.connectionId ? ` [${state.connectionId}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
   ].join("\n"), { skipInvalidate: true });
   return { inserted: true, id: result.id, alreadyWatched: false, summary };
 }
@@ -297,7 +297,7 @@ function unwatchedTelemetry(summary, media) {
     `Loop-check: ${summary.skipped ? "Skipped propagation" : "Passed"}`,
     `Dispatch status: ${summary.status || "unknown"}`,
     `Details: ${summary.details || "Unwatched state processed."}`,
-    ...(summary.targetStates || []).map((state) => `Target ${state.target} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
+    ...(summary.targetStates || []).map((state) => `Target ${state.target}${state.connectionId ? ` [${state.connectionId}]` : ""} status: ${state.status}${state.detail ? ` - ${state.detail}` : ""}`),
   ].join("\n");
 }
 

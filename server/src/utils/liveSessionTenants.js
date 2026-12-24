@@ -100,6 +100,7 @@ async function readEntry(tenant) {
     if (owned === true) {
       const localId = await resolvePlexAccountId(conn, { lane: "interactive" }).catch(() => null);
       if (localId != null) userIds.push(String(localId));
+      else if (String(conn.username || "").trim()) throw new Error("Unable to resolve Plex owner account ID");
     }
     plexConnections.push({
       connectionId: conn.connectionId,

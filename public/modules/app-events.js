@@ -73,8 +73,26 @@ export function setMobileMenuState(isMobile, isOpen) {
   const { hamburgerButton, topnav } = getMobileMenuElements();
   if (!hamburgerButton || !topnav) return;
   const shouldOpen = isMobile && isOpen;
+  // Reset any scroll offset from a scrolled mobile drawer before and after
+  // collapsing back to overflow: hidden, so the logo and menu button stay in view.
+  if (!shouldOpen) {
+    topnav.scrollTop = 0;
+    topnav.scrollLeft = 0;
+  }
   topnav.classList.toggle("nav-open", shouldOpen);
   topnav.classList.toggle("nav-closed", isMobile && !shouldOpen);
+  if (!shouldOpen) {
+    topnav.scrollTop = 0;
+    topnav.scrollLeft = 0;
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (!topnav.classList.contains("nav-open")) {
+          topnav.scrollTop = 0;
+          topnav.scrollLeft = 0;
+        }
+      });
+    }
+  }
   hamburgerButton.classList.toggle("active", shouldOpen);
   syncMobileMenuAccessibility(isMobile, shouldOpen);
 }
@@ -1127,6 +1145,11 @@ function attachEvents() {
   });
 
   elements.lockButton.addEventListener("click", () => {
+    closeMobileMenu();
+    lockDashboard();
+  });
+  // Phone drawer copy of Sign out: the Settings sub-menu that holds #lockButton is hidden on phones.
+  elements.mobileSignOutButton?.addEventListener("click", () => {
     closeMobileMenu();
     lockDashboard();
   });

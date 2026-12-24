@@ -289,7 +289,7 @@ export function finishTrackerWriteIntent(id, status, error = "", remoteEventId =
   db.prepare("UPDATE tracker_write_intents SET status=?,last_error=?,remote_event_id=COALESCE(?,remote_event_id),settled_at=?,updated_at=?,due_at=? WHERE id=?")
     .run(status, error, remoteEventId == null ? null : String(remoteEventId), terminal.has(status) ? now : null, now, now + Math.min(6 * 3600_000, 60_000 * 5 ** Math.max(0, intent.attempts - 1)), id);
   if (intent.provider === "simkl" && ["settled", "review", "rejected", "cancelled"].includes(status)) {
-    const isPolicySkip = /alternate episode orders|alternate numbering|unwatches are not sent|historical sync policy/i.test(String(error || ""));
+    const isPolicySkip = /alternate episode orders|alternate numbering|unwatches are not sent|historical sync policy|held on the initial sync page|left out of the first sync/i.test(String(error || ""));
     const mappedStatus = status === "settled" ? "success" : status === "review" ? "error" : "skipped";
     const mappedDetail = status === "settled"
       ? "Watched state confirmed on Simkl"
@@ -322,6 +322,22 @@ export function closeUnsentTrackerWriteIntent(provider, media = {}, action = "wa
   return db.prepare(`UPDATE tracker_write_intents SET status=?,last_error=?,settled_at=?,updated_at=?
     WHERE id=? AND status='pending' AND attempts=0`)
     .run(status, detail, now, now, matching[0].id).changes === 1;
+}
+
+// A write for a title held on the Initial sync page. A watched write that never landed is closed: the page's
+// recheck sends the play, with the corrected ids, once the title is resolved. That recheck cannot send an unwatch
+// or tell whether an uncertain send landed, so those stay open and are looked at again later.
+const HELD_RETRY_MS = 30 * 60_000;
+export function holdOpenTrackerWriteIntents(provider, connection, media = {}, action = "watched", detail = "") {
+  if (!media.trackerWriteIntentId && !media.watchRecordId) return;
+  const date = media.watched_at || media.watchedAt;
+  const open = media.trackerWriteIntentId ? [read(media.trackerWriteIntentId)].filter(Boolean)
+    : db.prepare("SELECT * FROM tracker_write_intents WHERE provider=? AND connection_id=? AND watch_record_id=? AND action=?")
+      .all(provider, connection.id, String(media.watchRecordId), action).filter((intent) => !date || Date.parse(intent.watched_at) === Date.parse(date));
+  for (const intent of open.filter(({ status }) => ["pending", "retry", "uncertain"].includes(status))) {
+    if (intent.status !== "uncertain" && (action === "watched" || intent.attempts === 0)) finishTrackerWriteIntent(intent.id, "cancelled", detail);
+    else db.prepare("UPDATE tracker_write_intents SET due_at=?,updated_at=? WHERE id=?").run(Date.now() + HELD_RETRY_MS, Date.now(), intent.id);
+  }
 }
 
 export function settleLinkedTrackerWriteIntent(provider, connection, media = {}, action = "watched", remoteEventId = null) {

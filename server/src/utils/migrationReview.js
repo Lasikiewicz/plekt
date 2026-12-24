@@ -7,9 +7,14 @@ import { watchTargetPolicy, TARGET_DECISIONS } from "./watchSyncPolicy.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { listTrackerConnections } from "./trackerConnectionRepo.js";
 import { trackerProviderIds } from "./trackers/registry.js";
+import { getSiloWritebackConfig } from "./siloSyncRepo.js";
 
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const names = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo", trakt: "Trakt", simkl: "Simkl" };
+
+function pastedWebhookUrl(connectionId) {
+  try { return getSiloWritebackConfig(connectionId, { includeSecret: true })?.webhookUrl || ""; } catch { return ""; }
+}
 
 // allowLinked: also accept a server reached through the administrator's account. It has no
 // media_connections row of its own, so nothing records a validation date for it.
@@ -34,6 +39,8 @@ export function reviewServer(config, conn, { allowLinked = false } = {}) {
   // Manual Plex credentials can switch profiles on the same server without
   // supplying a user ID. Bind approval to the token only inside the digest.
   if (provider === "plex" && conn.isLegacy) identity.push(conn.token);
+  // A pasted Silo webhook has no connection id of its own, so the URL itself is what was approved.
+  if (provider === "silo" && conn.writebackConfigured && !conn.writebackWebhookConnectionId) identity.push(pastedWebhookUrl(connectionId));
   const revision = digest(identity);
   return { key: "server:" + connectionId, connectionId, provider, kind: "server", label, revision, reason, libraries, role: describeSyncRole(conn.sync) };
 }

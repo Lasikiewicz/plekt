@@ -199,6 +199,8 @@ export function openSiloHistoryImportModal({
   selectedLibraries = [],
   syncRole = null,
   onImported = null,
+  setup = false,
+  waitsForFirstTransfer = false,
 } = {}) {
   const connId = String(connectionId || "").trim();
   const existingJobId = String(resumeJobId || "").trim();
@@ -556,7 +558,7 @@ export function openSiloHistoryImportModal({
 
     const effectiveSyncRole = currentBinding?.syncRole || syncRole || savedConn?.sync || null;
     const allowForward = canForwardFromSyncRole(effectiveSyncRole);
-    forwardRow.hidden = !allowForward;
+    forwardRow.hidden = !allowForward || waitsForFirstTransfer;
     if (forwardCheckbox) {
       forwardCheckbox.checked = false;
       forwardCheckbox.disabled = !allowForward;
@@ -665,7 +667,7 @@ export function openSiloHistoryImportModal({
       const response = await fetch("/api/silo/history/preview-start", {
         method: "POST",
         headers: authHeaders(true),
-        body: JSON.stringify({ connectionId: connId }),
+        body: JSON.stringify({ connectionId: connId, setup }),
       });
       const data = await response.json().catch(() => ({}));
       if (closed) return;
@@ -715,6 +717,7 @@ export function openSiloHistoryImportModal({
           reviewDecisions: decisionsPayload,
           backup,
           forwardToTargets,
+          setup,
         }),
       });
       const result = await response.json().catch(() => ({}));

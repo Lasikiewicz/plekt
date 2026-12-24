@@ -137,7 +137,8 @@ async function pullEmbyLike(provider, link) {
   return {
     status: scanFailed ? "failed" : "complete",
     imported: count(result.imported),
-    skipped: count(result.existing),
+    // Titles sent to Manual Watch review were not imported either.
+    skipped: count(result.existing) + result.results.filter((entry) => entry.status === "review").length,
     failed: count(result.errors),
     ...(scanFailed ? { code: "SERVER_UNREACHABLE" } : {}),
   };

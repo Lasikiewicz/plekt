@@ -56,6 +56,10 @@ export function parseNetflixEpisodePart(raw = "", { showTitle = "" } = {}) {
   return { episodeTitle: rest, seasonHint, episodeHint };
 }
 
+function badCsv(message) {
+  return Object.assign(new Error(message), { status: 400 });
+}
+
 function csvRows(csv = "") {
   const source = String(csv || "").replace(/^\uFEFF/, "");
   const rows = [];
@@ -77,10 +81,10 @@ function csvRows(csv = "") {
       row = [];
     } else cell += char;
   }
-  if (quoted) throw new Error("The CSV contains an unclosed quoted field.");
+  if (quoted) throw badCsv("The CSV contains an unclosed quoted field.");
   row.push(cell);
   if (row.some((value) => value.trim())) rows.push(row);
-  if (rows.length < 2) throw new Error("Choose a Netflix Viewing Activity CSV with a header and at least one row.");
+  if (rows.length < 2) throw badCsv("Choose a Netflix Viewing Activity CSV with a header and at least one row.");
   return rows;
 }
 
@@ -158,9 +162,9 @@ function viewingActivityRecords(rows, headers, { profiles } = {}) {
     const profile = String(cells[profileIndex] || "").trim();
     if (chosen.size && !chosen.has(profile)) { excluded.otherProfiles += 1; return; }
     const start = parseNetflixStartTime(cells[startIndex]);
-    if (!Number.isFinite(start)) throw new Error(`CSV row ${rowNumber} needs a valid Start Time (YYYY-MM-DD HH:MM:SS).`);
+    if (!Number.isFinite(start)) throw badCsv(`CSV row ${rowNumber} needs a valid Start Time (YYYY-MM-DD HH:MM:SS).`);
     const seconds = durationSeconds(cells[durationIndex]);
-    if (!Number.isFinite(seconds)) throw new Error(`CSV row ${rowNumber} needs a valid Duration (HH:MM:SS).`);
+    if (!Number.isFinite(seconds)) throw badCsv(`CSV row ${rowNumber} needs a valid Duration (HH:MM:SS).`);
     const day = new Date(start).toISOString().slice(0, 10);
     const key = `${profile}\u0000${title}\u0000${day}`;
     const entry = sessions.get(key) || { order: index, rowNumber, title, day, seconds: 0, endsAt: 0, views: 0, bookmark: 0 };
@@ -211,12 +215,12 @@ export function readNetflixCsv(csv = "", { profiles } = {}) {
   }
   const titleIndex = headers.indexOf("title");
   const dateIndex = headers.indexOf("date");
-  if (titleIndex < 0 || dateIndex < 0) throw new Error("The CSV must include Title and Date columns.");
+  if (titleIndex < 0 || dateIndex < 0) throw badCsv("The CSV must include Title and Date columns.");
   const records = rows.map((cells, index) => {
     const title = String(cells[titleIndex] || "").trim();
     if (isUnusableNetflixTitle(title)) return null;
     const watchedAt = parseNetflixDate(cells[dateIndex]);
-    if (!watchedAt) throw new Error(`CSV row ${index + 2} needs a valid M/D/YY date.`);
+    if (!watchedAt) throw badCsv(`CSV row ${index + 2} needs a valid M/D/YY date.`);
     return { index, rowNumber: index + 2, title, watchedAt };
   }).filter(Boolean);
   return { format: "title_date", records, excluded: null };

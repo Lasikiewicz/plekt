@@ -334,7 +334,7 @@ const DECISION_COPY = {
 function renderPolicyNote(targetPlan = []) {
   const node = el("tautulliPolicyNote");
   if (!node) return;
-  if (!targetPlan.length) {
+  if (!targetPlan.length || inSetup()) {
     node.hidden = true;
     node.textContent = "";
     return;
@@ -646,6 +646,10 @@ function importConfirmationText(result = {}) {
   const lines = [`Import ${Number(effective.new || 0)} new Tautulli watch record(s)?`];
   const pending = Number(effective.needs_review || 0);
   if (pending) lines.push(`${pending} play(s) with more than one possible match have no decision yet and will NOT be imported.`);
+  if (inSetup()) {
+    lines.push("You choose where these watches are sent when you continue setup.");
+    return lines.join("\n\n");
+  }
   for (const entry of result.targetPlan || []) {
     lines.push(`${TARGET_LABELS[entry.target] || entry.target}: ${DECISION_COPY[entry.decision] || entry.decision}`);
   }
@@ -655,6 +659,9 @@ function importConfirmationText(result = {}) {
   }
   return lines.join("\n\n");
 }
+
+// Setup borrows this section from Settings; the server needs to know which one asked.
+const inSetup = () => Boolean(document.getElementById("oneTimeImportsContent")?.closest?.("#setupOneTimeImportsHost"));
 
 async function runImport() {
   if (!preview || backupDecision === "pending") return;
@@ -669,7 +676,7 @@ async function runImport() {
   updateActionState();
   const importButton = el("tautulliImportButton");
   if (importButton) importButton.textContent = "Importing…";
-  const body = { ...preview.body, reviewDecisions, backup: false };
+  const body = { ...preview.body, reviewDecisions, backup: false, setup: inSetup() };
   setOperationProgress("tautulliImport", "Importing Tautulli history…", "working");
   importStatus("Importing Tautulli history…", "muted", true);
   const response = await fetch("/api/tautulli/import", { method: "POST", headers: headers(true), body: JSON.stringify(body) });
@@ -688,9 +695,11 @@ async function runImport() {
     `• ${Number(result.unresolved || 0).toLocaleString()} unresolved (key details missing).`,
     `• ${Number(result.rejectedRows || 0).toLocaleString()} rejected on insert.`,
     "",
-    "Outbound projection:",
-    ...targetPlan.map((entry) => `• ${TARGET_LABELS[entry.target] || entry.target}: ${DECISION_COPY[entry.decision] || entry.decision}`),
-    "Selected targets are queued for background sync; skipped ones were not queued and will not retry.",
+    ...(result.waitsForFirstTransfer ? ["These watches are sent to the destinations you choose when you continue setup."] : [
+      "Outbound projection:",
+      ...targetPlan.map((entry) => `• ${TARGET_LABELS[entry.target] || entry.target}: ${DECISION_COPY[entry.decision] || entry.decision}`),
+      "Selected targets are queued for background sync; skipped ones were not queued and will not retry.",
+    ]),
   ].join("\n");
   if (el("tautulliImportSummary")) el("tautulliImportSummary").textContent = summary;
   try {
@@ -708,7 +717,7 @@ async function runImport() {
     importButton.textContent = "Import complete";
   }
   setOperationProgress("tautulliImport", "Import complete.", "complete");
-  importStatus("Import complete. Plekt is now syncing imported watches to your connected media servers.", "success");
+  importStatus(result.waitsForFirstTransfer ? "Import complete." : "Import complete. Plekt is now syncing imported watches to your connected media servers.", "success");
   await loadStatus().catch(() => null);
 }
 

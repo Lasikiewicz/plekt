@@ -12,6 +12,7 @@ import { refreshUpNextProviderFeeds, syncUpNextToProviders } from "./upNextProvi
 import { listUpNextProviderFeedStates } from "./upNextRepository.js";
 import { createUpNextDestinationCheck, previewUpNextMirror } from "./upNextMirror.js";
 import { processPendingUpNextRemovalJobs } from "./upNextRemovalPropagation.js";
+import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 
 export const UP_NEXT_AUTO_SYNC_JOB = "up_next_sync";
 // Media-detail actions are user intent and must be delivered before older
@@ -327,6 +328,9 @@ export async function runAutomaticUpNextSync({ logger = () => {}, isCancelled = 
   const config = await loadMediaConfig();
   if (config?.upNextSync?.enabled === false) return { status: "skipped", reason: "disabled" };
   if (isAuthoritativeRestoreActive()) return { status: "skipped", reason: "restore" };
+  // Setup promises that nothing is sent before Continue. A rail refresh also moves Plex's own watch dates.
+  // The first scheduled check after Continue requests the push again.
+  if (setupImportIsPlektOnly()) return { status: "skipped", reason: "setup" };
   if (await isCancelled()) return { status: "skipped", aborted: true, reason: "cancelled" };
   await processPendingUpNextRemovalJobs(config, { logger, lane: "sync" }).catch((error) => {
     logger(`[up-next] removal job retry error: ${error?.message || error}`);

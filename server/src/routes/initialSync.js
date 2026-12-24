@@ -3,20 +3,28 @@ import { readJson } from '../utils/requestBody.js';
 import { sendJson,sendOptions,methodNotAllowed } from '../utils/http.js';
 import { writeAuditLog } from '../db.js';
 import { activeSyncOperation, loadMediaConfig, loadRuntimeState } from '../utils/configStore.js';
-import { initialSyncSummary, patchInitialSync, readInitialSyncHeader } from '../utils/initialSyncStore.js';
+import { initialSyncSummary, patchInitialSync, readInitialSync, readInitialSyncHeader } from '../utils/initialSyncStore.js';
 import { resetInitialSyncHeldGate } from '../utils/initialSyncHeldGate.js';
-import { resendInitialDestination } from '../utils/initialOutwardSync.js';
+import { leaveOutInitialDestination, resendInitialDestination } from '../utils/initialOutwardSync.js';
+import { withDestinationChanges } from '../utils/initialSyncDestinationReview.js';
 import { initialSyncMatchCandidates, watchRowsForTitle } from '../utils/initialSyncMatches.js';
 import { clusterRowsByIdentity, neverWatchedScopeForAnchor } from '../utils/dataRepo.js';
 import { getTargetConnectionsForSource } from '../utils/syncConnectionRouting.js';
 import { listTrackerConnections } from '../utils/trackerConnectionRepo.js';
 import { manualUnwatchRecords } from './sync.js';
 
+// The summary the page draws, with any server that no longer matches what was approved shown as it is now.
+async function summaryNow() {
+  const job=readInitialSync();
+  const summary=initialSyncSummary(job);
+  return job?withDestinationChanges(summary,job,await loadMediaConfig()):summary;
+}
+
 export async function handleInitialSyncStatus(req,res) {
   if(req.method==='OPTIONS')return sendOptions(res);
   if(req.method!=='GET')return methodNotAllowed(res);
   if(!(await requireAdmin(req,res)))return;
-  return sendJson(res,initialSyncSummary(),200,{'Cache-Control':'no-store'});
+  return sendJson(res,await summaryNow(),200,{'Cache-Control':'no-store'});
 }
 
 // Which shows (or films) Plekt holds under each held title, so the page can offer Fix match and the
@@ -44,11 +52,12 @@ export async function handleInitialSyncDefer(req,res) {
   patchInitialSync(job.id,{deferredTrackers:deferred});
   resetInitialSyncHeldGate();
   writeAuditLog('initial-sync.defer',{ip:req.ip||req.socket?.remoteAddress,detail:{deferred}});
-  return sendJson(res,{ok:true,...initialSyncSummary()},200,{'Cache-Control':'no-store'});
+  return sendJson(res,{ok:true,...await summaryNow()},200,{'Cache-Control':'no-store'});
 }
 
 // Continue sending / Recheck for one destination of the first transfer. No
-// preview or confirm: it only adds watches the destination is still missing.
+// preview: it only adds watches the destination is still missing. A server that changed since it was approved
+// needs `confirm` (the revision shown on the page) or `leaveOut: true`.
 export async function handleInitialSyncResend(req,res) {
   if(req.method==='OPTIONS')return sendOptions(res);
   if(req.method!=='POST')return methodNotAllowed(res);
@@ -56,14 +65,18 @@ export async function handleInitialSyncResend(req,res) {
   const body=await readJson(req).catch(()=>({}));
   const key=typeof body?.destination==='string'?body.destination.trim():'';
   if(!key)return sendJson(res,{error:'Choose a destination to continue.'},400);
+  const confirm=typeof body?.confirm==='string'?body.confirm:'';
+  const leaveOut=body?.leaveOut===true;
   const runtime=await loadRuntimeState().catch(()=>({}));
   try {
-    resendInitialDestination(key,{syncActive:()=>Boolean(activeSyncOperation(runtime))});
+    const options={config:await loadMediaConfig(),syncActive:()=>Boolean(activeSyncOperation(runtime))};
+    if(leaveOut) {leaveOutInitialDestination(key,options);resetInitialSyncHeldGate();}
+    else resendInitialDestination(key,{...options,confirm});
   } catch(error) {
     return sendJson(res,{error:error.message},error.status||500);
   }
-  writeAuditLog('initial-sync.resend',{ip:req.ip||req.socket?.remoteAddress,detail:{destination:key}});
-  return sendJson(res,{ok:true,...initialSyncSummary()},202);
+  writeAuditLog(leaveOut?'initial-sync.leave-out':'initial-sync.resend',{ip:req.ip||req.socket?.remoteAddress,detail:{destination:key,...(confirm?{confirmed:true}:{})}});
+  return sendJson(res,{ok:true,...await summaryNow()},202);
 }
 
 // "Never watched" on one of two same-named shows (`rowId`), or "Mark unwatched" on the held titles of one row

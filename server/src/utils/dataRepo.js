@@ -1429,6 +1429,7 @@ function siblingWatchRowsFor(existing = {}) {
 export function clearWatchHistoryForMediaIdentitySync(media = {}, {
   anchor = null,
   removeStateMarkers = false,
+  latestOnly = false,
   allowDuringRestore = false,
 } = {}) {
   assertRestoreWriteAllowed(media?.source || "manual", { allowDuringRestore });
@@ -1484,7 +1485,18 @@ export function clearWatchHistoryForMediaIdentitySync(media = {}, {
     }
   }
 
-  const rows = [...candidates.values()].filter((row) => removeStateMarkers || isWatchedAction(row));
+  const matched = [...candidates.values()].filter((row) => removeStateMarkers || isWatchedAction(row));
+  let rows = matched;
+  if (latestOnly) {
+    const watchedRows = matched.filter((row) => isWatchedAction(row));
+    const markerRows = matched.filter((row) => !isWatchedAction(row));
+    watchedRows.sort((a, b) => {
+      const timeDiff = (Date.parse(b.watched_at || "") || 0) - (Date.parse(a.watched_at || "") || 0);
+      if (timeDiff !== 0) return timeDiff;
+      return String(b.id || "").localeCompare(String(a.id || ""));
+    });
+    rows = [...markerRows, ...(watchedRows.length ? [watchedRows[0]] : [])];
+  }
   let deleted = 0;
   const deletedIds = [];
   for (const row of rows) {

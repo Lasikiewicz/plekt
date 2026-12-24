@@ -140,6 +140,12 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   const backButton = document.querySelector("#explorerBackButton");
   backButton?.classList.toggle("hidden", !isInlineDetail);
 
+  const mobileSettingsNav = document.getElementById("mobileSettingsNav");
+  const showMobileSettingsNav = state.activeView === "settings" && isMobileTopbar;
+  mobileSettingsNav?.classList.toggle("hidden", !showMobileSettingsNav);
+  const mobileSettingsBack = document.getElementById("mobileSettingsBackButton");
+  mobileSettingsBack?.classList.toggle("hidden", !(showMobileSettingsNav && state.activeSettingsRoute?.kind === "task"));
+
   document.body.classList.toggle("page-controls-options-active", usePageOptionsMenu);
   if (elements.topbarControlsMenu && elements.pageTopbarActions) {
     if (!usePageOptionsMenu && elements.topbarControlsMenu.parentElement !== elements.pageTopbarActions) {
@@ -198,6 +204,7 @@ export function renderPageTopbar(syncTopbarControlsMenuState) {
   syncTopbarControlsMenuState();
   const hasVisibleTopbarAction = Boolean(
     usePageOptionsMenu
+    || showMobileSettingsNav
     || (activeControls && !activeControls.classList.contains("hidden"))
     // The row is hidden while empty, so a control inside it has no client rects and the
     // check below would never see it. Read the toggle state directly instead.

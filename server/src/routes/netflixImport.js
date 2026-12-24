@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { requireAdmin } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
-import { commitNetflixImport, netflixPreviewSummary, parseNetflixCsv, prepareNetflixImport, reviewNetflixPreview, saveNetflixPreview } from "../utils/netflixImport.js";
+import { NETFLIX_SOURCE, commitNetflixImport, netflixPreviewSummary, parseNetflixCsv, prepareNetflixImport, reviewNetflixPreview, saveNetflixPreview } from "../utils/netflixImport.js";
 import { createWatchHistoryBackup } from "../utils/watchHistoryBackups.js";
 import { withInitialInboundImport } from '../utils/initialSyncStore.js';
+import { setupImportTelemetry } from "../utils/onboardingImportCoordinator.js";
 import { createPerUserState } from "../utils/perUserState.js";
 
 const jobsByUser = createPerUserState(() => new Map());
@@ -67,8 +68,9 @@ export async function handleNetflixImport(req, res, action = "", inboundTracked=
       const body = await readJson(req);
       if (body.previewId) {
         await createWatchHistoryBackup({ reason: "pre_netflix_import", mirrorRemote: false });
-        const result = await commitNetflixImport(body.previewId, { reviewedRows: body.reviewedRows });
-        return sendJson(res, { ok: true, ...result, backupCreated: true });
+        const settledTelemetry = setupImportTelemetry(body, NETFLIX_SOURCE);
+        const result = await commitNetflixImport(body.previewId, { reviewedRows: body.reviewedRows, settledTelemetry });
+        return sendJson(res, { ok: true, ...result, waitsForFirstTransfer: Boolean(settledTelemetry), backupCreated: true });
       }
       return sendJson(res, { ok: false, error: "Create a preview before importing." }, 400);
     }
@@ -83,7 +85,8 @@ export async function handleNetflixImport(req, res, action = "", inboundTracked=
     return methodNotAllowed(res);
   } catch (error) {
     if(inboundTracked)throw error;
-    const status = Number(error?.status) >= 400 && Number(error?.status) < 500 ? Number(error.status) : 502;
+    const rawStatus = Number(error?.status ?? error?.statusCode);
+    const status = rawStatus >= 400 && rawStatus < 500 ? rawStatus : 502;
     return sendJson(res, { ok: false, error: error.message || "Netflix import failed." }, status);
   }
 }

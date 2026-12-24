@@ -275,6 +275,16 @@ export async function handleWebhook(req, res) {
     }
   }
 
+  const mismatchedUser = config ? webhookUserMismatch(media, config, req, resolvedConn) : "";
+  if (mismatchedUser) {
+    await recordSyncHistory(media, {
+      status: "skipped",
+      details: `Webhook ignored because ${mismatchedUser} user did not match configured user`,
+      targetStates: [],
+    }, media.phase || "webhook").catch(() => null);
+    return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
+  }
+
   if (media.localOnly) {
     const inserted = media.phase === "completed" && await storePlexPersonalWatch(media, media.playedAt);
     return sendJson(res, { ok: true, inserted, propagated: false });
@@ -372,15 +382,7 @@ export async function handleWebhook(req, res) {
   const loopStore = createLoopStore();
   media.posterUrl = posterPathFromMedia(media);
 
-  const mismatchedUser = config ? webhookUserMismatch(media, config, req, resolvedConn) : "";
-  if (mismatchedUser) {
-    await recordSyncHistory(media, {
-      status: "skipped",
-      details: `Webhook ignored because ${mismatchedUser} user did not match configured user`,
-      targetStates: [],
-    }, media.phase || "webhook").catch(() => null);
-    return sendJson(res, { ok: true, ignored: true, reason: "User mismatch" });
-  }
+
 
   // After a webhook delivery test (a server's Plugin & webhook section on Media Servers) captured an item, a duplicate
   // mark-played or the echo of its unmark is dropped here; capture itself happens
@@ -622,6 +624,7 @@ export async function handleWebhook(req, res) {
       }
     } catch (error) {
       console.error("Failed to fetch child episodes for %s %s", media.type, media.itemId, error);
+      await recordSyncHistory(media, { status: "error", details: `Failed to fetch episodes for ${media.type}: ${error.message || error}`, targetStates: [] }, media.phase || "webhook").catch(() => null);
       return sendJson(res, { error: `Failed to fetch episodes for ${media.type}` }, 500);
     }
 
@@ -649,6 +652,7 @@ export async function handleWebhook(req, res) {
             type: "episode",
             source: media.source,
             itemId: ep.Id || "",
+            seriesItemId: ep.SeriesId || (media.type === "series" ? media.itemId : media.seriesItemId),
             ids: normalizeProviderIds(ep.ProviderIds),
             season: ep.ParentIndexNumber,
             episode: ep.IndexNumber,
@@ -664,8 +668,8 @@ export async function handleWebhook(req, res) {
             isValid: true,
           };
           annotateWebhookMediaConnection(episodeMedia, resolvedConn);
+          episodeMedia = await withSeriesIdentity(episodeMedia, scopedConfig, connOpts);
           if (episodeMedia.phase === "completed") {
-            episodeMedia = await withSeriesIdentity(episodeMedia, scopedConfig, connOpts);
             await checkIncomingEpisodeSourceMismatch(episodeMedia, { runKey: `webhook:${media.source}:${media.itemId || Date.now()}` }).catch(() => null);
           }
           episodeMedia.posterUrl = posterPathFromMedia(episodeMedia);
@@ -894,11 +898,12 @@ export async function handleWebhook(req, res) {
           // delayed generic UserData callbacks never receive fresh authority.
           media.updatedAt = progressUpdatedAt;
           const progressRecord = mediaToPlaybackProgressRecord(media, media.source);
+          let storageError = null;
           await upsertPlaybackProgress({
             ...progressRecord,
             sync_dispatch_telemetry: formatProgressTelemetry({ skipped: false, status: "pending", details: "Resume propagation queued", targetStates: [] }, media),
-          }).catch((error) => console.error("Failed to store resume progress", error));
-          progressSummary = await syncMediaProgress(media, config, loopStore).catch((error) => ({
+          }).catch((error) => { storageError = error; console.error("Failed to store resume progress", error); });
+          progressSummary = storageError ? { skipped: true, status: "error", details: `Failed to store resume progress: ${storageError.message || storageError}`, targetStates: [] } : await syncMediaProgress(media, config, loopStore).catch((error) => ({
             skipped: false,
             status: "error",
             details: `Resume propagation failed: ${error.message || String(error)}`,
@@ -1201,20 +1206,27 @@ export async function handleWebhook(req, res) {
     try {
     // Check if a recent watch record already exists (e.g., from full sync)
     // to avoid creating duplicates. Look for records watched in the last hour.
+    const existingPlaystate = await getPlaystateForMedia(media).catch(() => null);
+    const sourceTime = Date.parse(media.playedAt || "") || Number(media.updatedAt || 0);
+    if (existingPlaystate?.state === "unwatched" && (!(sourceTime > Number(existingPlaystate.updated_at || 0)) || Date.now() <= Number(existingPlaystate.updated_at || 0))) {
+      return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "Completion predates unwatch" });
+    }
     const existingRecord = await getWatchRecordByMediaKey(mediaKeyFor(media), new Date(Date.now() - 60 * 60 * 1000).toISOString()).catch(() => null);
     // An unwatch is retained as a tombstone so the state transition can be
     // audited. It must not block a later real watch for the same provider key.
-    if (existingRecord?.sync_action === "watched") {
+    if (existingRecord?.sync_action === "watched" && existingPlaystate?.state !== "unwatched") {
       console.log("Webhook: skipped duplicate watch record", {
         source: media.source,
         title: media.title,
         existingWatchedAt: existingRecord.watched_at,
       });
+      if (!existingPlaystate) {
+        await upsertPlaystateForMedia(media, "watched", existingRecord.watched_at, { skipInvalidate: true });
+      }
       return sendJson(res, { ok: true, inserted: false, id: existingRecord.id, reason: "Watch record already exists from recent full sync" });
     }
 
     let isRewatchOnNewDay = false;
-    const existingPlaystate = await getPlaystateForMedia(media).catch(() => null);
     if (existingPlaystate?.state === "watched") {
       // Emby and Jellyfin emit a played-flag event whenever anything sets the
       // flag, including plembfin's own outbound sync, and they can deliver it
@@ -1226,14 +1238,22 @@ export async function handleWebhook(req, res) {
       const lastWatchedDay = localCalendarDay(existingPlaystate.watched_at);
       const today = localCalendarDay(new Date());
       const isPlayedFlagEcho = Boolean(media.playedFlagOnly);
-      if (isPlayedFlagEcho || !lastWatchedDay || lastWatchedDay === today) {
+      const lastWatchedMs = Date.parse(existingPlaystate.watched_at || "");
+      const isRecentPlexStop = media.source === "plex"
+        && String(media.event || "").toLowerCase() === "media.stop"
+        && Number.isFinite(lastWatchedMs)
+        && Date.now() >= lastWatchedMs
+        && Date.now() - lastWatchedMs <= 6 * 60 * 60 * 1000;
+      if (isPlayedFlagEcho || isRecentPlexStop || !lastWatchedDay || lastWatchedDay === today) {
         console.log("Webhook: skipped watched echo", {
           source: media.source,
           title: media.title,
           event: media.event,
           reason: isPlayedFlagEcho
             ? "played-flag event for an item already marked watched"
-            : "already marked watched today",
+            : isRecentPlexStop
+              ? "trailing Plex stop for a play already scrobbled"
+              : "already marked watched today",
           playstateUpdatedAt: existingPlaystate.updated_at,
         });
         if (!isPlayedFlagEcho) await deletePlaybackProgress(media).catch(() => null);
@@ -1244,7 +1264,9 @@ export async function handleWebhook(req, res) {
           id: existingPlaystate.id,
           reason: isPlayedFlagEcho
             ? "Played flag event for an item already marked watched"
-            : "Already marked watched today",
+            : isRecentPlexStop
+              ? "Trailing Plex stop for a play already scrobbled"
+              : "Already marked watched today",
         });
       }
       console.log("Webhook: recording rewatch on a new day", {
@@ -1333,6 +1355,34 @@ export async function handleWebhook(req, res) {
     await updateWatchTelemetry(result.id, formatDispatchTelemetry(summary, media, "watched"), { skipInvalidate: true });
     await recordSyncHistory(media, summary, "watched");
     await deletePlaybackProgress(media).catch(() => null);
+    // Multi-episode files (Emby IndexNumberEnd / Jellyfin EpisodeNumberEnd):
+    // record and propagate each remaining episode in the range (bounded to 10 total).
+    if (
+      media.type === "episode"
+      && Number.isInteger(media.episode)
+      && Number.isInteger(media.episodeEnd)
+      && media.episodeEnd > media.episode
+    ) {
+      const maxEpisode = Math.min(media.episodeEnd, media.episode + 9);
+      for (let ep = media.episode + 1; ep <= maxEpisode; ep += 1) {
+        const extraMedia = { ...media, episode: ep, episodeEnd: undefined, watchRecordId: undefined };
+        const extraRecord = mediaToWatchRecord(extraMedia, extraMedia.source);
+        extraRecord.sync_action = "watched";
+        extraRecord.sync_dispatch_telemetry = formatDispatchTelemetry({ skipped: false, status: "pending", details: "Propagation queued", targetStates: [] }, extraMedia, "watched");
+        const extraInserted = await insertWatchRecord(extraRecord, { skipInvalidate: true, watchlistConfig: config });
+        extraMedia.watchRecordId = extraInserted.id;
+        await upsertPlaystateForMedia(extraMedia, "watched", extraInserted.record.watched_at, { skipInvalidate: true });
+        const extraSummary = await syncMediaPlaystate(extraMedia, config, loopStore).catch((error) => ({
+          skipped: false,
+          status: "error",
+          details: `Propagation failed: ${error.message || String(error)}`,
+          targetStates: [],
+        }));
+        await updateWatchTelemetry(extraInserted.id, formatDispatchTelemetry(extraSummary, extraMedia, "watched"), { skipInvalidate: true });
+        await recordSyncHistory(extraMedia, extraSummary, "watched");
+        await deletePlaybackProgress(extraMedia).catch(() => null);
+      }
+    }
     // Finish metadata/artwork caching before the response; it overlaps the sync above.
     await result.assetPrefetch?.catch(() => null);
     await invalidateHistoryDerivedCaches("embyLikeUserDataState").catch(() => null);

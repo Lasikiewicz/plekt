@@ -10,7 +10,9 @@ import {
   cancelWebhookTest,
   getWebhookTestSession,
   getWebhookTestStatus,
+  listWebhookTestProviderConfigs,
   markWebhookTestUnmarked,
+  resolveWebhookTestProviderConfig,
   setWebhookTestEmbyCheck,
   startWebhookTest,
 } from "../utils/webhookTest.js";
@@ -54,8 +56,20 @@ async function statusWithDiagnosis() {
   const view = getWebhookTestStatus();
   if (view.status === "timeout" && !view.embyCheck && PROVIDERS[view.source]) {
     const config = await loadMediaConfig().catch(() => null);
-    if (providerConfigured(config?.[view.source])) {
-      setWebhookTestEmbyCheck(await checkProviderForMark(view.source, config[view.source], view.startedAt));
+    const session = getWebhookTestSession();
+    const targets = listWebhookTestProviderConfigs(config || {}, session).filter(providerConfigured);
+    if (targets.length) {
+      let combined = { checked: false, marked: false, title: "" };
+      for (const providerConfig of targets) {
+        const check = await checkProviderForMark(view.source, providerConfig, view.startedAt);
+        if (check.checked) combined.checked = true;
+        if (check.marked) {
+          combined = check;
+          break;
+        }
+        if (!combined.checked) combined = check;
+      }
+      setWebhookTestEmbyCheck(combined);
       return getWebhookTestStatus();
     }
   }
@@ -73,7 +87,8 @@ async function sendCapturedPoster(res) {
   const [path, query = ""] = raw.split("?");
   const provider = PROVIDERS[session?.source];
   if (!provider || !POSTER_PATH.test(path)) return sendJson(res, { error: "No poster for this test item" }, 404);
-  const config = (await loadMediaConfig())?.[session.source];
+  const loaded = await loadMediaConfig();
+  const config = resolveWebhookTestProviderConfig(loaded, session);
   if (!providerConfigured(config)) return sendJson(res, { error: "No poster for this test item" }, 404);
   const url = new URL(`${String(config.baseUrl).replace(/\/+$/, "")}${session.source === "emby" ? "/emby" : ""}${path}`);
   const tag = new URLSearchParams(query).get("tag");
@@ -107,18 +122,21 @@ export async function handleWebhookTest(req, res, path) {
     if (action === "start") {
       const body = await readJson(req);
       const source = String(body?.source || "emby").toLowerCase();
+      const connectionId = String(body?.connectionId || body?.connection_id || "").trim();
+      const serverId = String(body?.serverId || body?.server_id || "").trim();
       if (isAuthoritativeRestoreActive()) {
         return sendJson(res, { error: "A watch-history restore is running. Inbound events are paused until it finishes." }, 409);
       }
       const provider = PROVIDERS[source];
       if (provider) {
         const config = await loadMediaConfig();
-        if (!providerConfigured(config?.[source])) {
+        const target = resolveWebhookTestProviderConfig(config, { source, connectionId, serverId }) || config?.[source];
+        if (!providerConfigured(target) && !providerConfigured(config?.[source])) {
           return sendJson(res, { error: `Connect ${provider.label} in Settings first.` }, 400);
         }
-        if (config[source].disabled) return sendJson(res, { error: `${provider.label} is disabled in Settings.` }, 400);
+        if ((target || config[source])?.disabled) return sendJson(res, { error: `${provider.label} is disabled in Settings.` }, 400);
       }
-      return sendJson(res, { ok: true, ...startWebhookTest(source) }, 200, NO_STORE);
+      return sendJson(res, { ok: true, ...startWebhookTest(source, Date.now(), { connectionId, serverId }) }, 200, NO_STORE);
     }
 
     if (action === "cancel") {
@@ -133,8 +151,9 @@ export async function handleWebhookTest(req, res, path) {
       if (session.unmarkedAt) return sendJson(res, { ok: true, ...getWebhookTestStatus() }, 200, NO_STORE);
       const provider = PROVIDERS[session.source];
       const config = await loadMediaConfig();
+      const target = resolveWebhookTestProviderConfig(config, session);
       try {
-        await provider.markUnplayed(config[session.source], session.capture.itemId, { lane: "interactive" });
+        await provider.markUnplayed(target, session.capture.itemId, { lane: "interactive" });
       } catch (error) {
         return sendJson(res, { error: `Could not unmark the item in ${provider.label}: ${error.message || error}` }, 502);
       }

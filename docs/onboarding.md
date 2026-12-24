@@ -57,9 +57,9 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   **Full Plekt** (default; every eligible source is suggested for import) and **Start
   fresh** (clears suggestions). Changing the goal replaces pending suggestions without
   changing roles or undoing started imports. Each account saves its choices, including
-  connection-specific overrides. Silo is not part of the goal copy: a tested Silo card
-  explains that Import & sync pulls the profile automatically and only pauses for
-  ambiguous matches.
+  connection-specific overrides. A tested Silo card has
+  the same import tick box as the other servers: on under Full Plekt, off under Start
+  fresh, which imports nothing.
 - **Media servers** - each connected server is a collapsible card laid out like Settings →
   Media Servers: the same summary, and the same editor when opened (display name, sync role,
   libraries, Seerr check and the other per-server options).   Set up or add a Plex, Emby,
@@ -116,6 +116,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   push anything outward, so they don't take the shared sync-operation lock.
   While setup is open, a temporary sync lock (scheduled sync, Up Next, and similar) keeps
   those pulls on Importing and retries until the lock clears, instead of marking Failed.
+  A title marked unwatched in Plekt stays unwatched: the watch from a server, Trakt or Simkl goes to Manual Watch
+  review, never imported on its own. A server's import row counts it as for review.
   Setup runs one tracker import at a time and replans when history changes mid-apply, so
   parallel Trakt/Simkl writes do not leave a wall of Failed rows.
   Progress counts titles checked and titles imported. The finished line is a short count
@@ -133,11 +135,22 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   administrator's Open view of a user) only Netflix is offered: Tautulli belongs to the
   administrator, and a linked user's Plex history already came through it at Settings →
   Users → Add from server.
-  Tested Silo profiles start with the other media-server pulls on this step (they also
+  While setup has a first transfer that has not started, watches these cards import are
+  stored in Plekt only (the request carries `setup: true`); the first transfer sends them to
+  the destinations chosen there. The same import run from Settings, or in a setup with no
+  first transfer, is queued for the connected services as usual.
+  Scheduled sync follows the same line: until Continue it does not import recently watched titles from Plex, Emby or
+  Jellyfin and does not mark watched titles on servers (`setupImportIsPlektOnly`). Everything else it does keeps
+  running, including Silo's own check, which only sees plays made since Silo was connected. The first check after the
+  first transfer picks up what was postponed. Closing setup without a first transfer ends the pause too.
+  Ticked, tested Silo profiles start with the other media-server pulls on this step (they also
   wait for tracker imports). Clean history commits on its own. When the export has
   ambiguous matches (ID mismatches or possible rewatches), the row pauses on
   **Needs review** until you decide those rows or skip the import; Continue stays locked
-  until then. The Silo review popup stays compact (short summary line, review list grouped by
+  until then, also in a non-admin view, which shows the same row and buttons. Setup refuses
+  a Silo import with no library selected and says so on the row. The review never forwards
+  watches from setup while a first transfer is still to come; that transfer sends them. The
+  Silo review popup stays compact (short summary line, review list grouped by
   reason) and matches the Manual Watch setup modal’s simple Confirm/Dismiss style.
   Silo can confirm a watched flag without returning the original date. When adding
   missing watches later, the check shows the counts before anything is sent.
@@ -161,14 +174,19 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   apps** toggle is enabled by default. When enabled, Plekt keeps its Up Next queue in
   sync with Plex and Emby's Continue Watching and Jellyfin's Next Up. Turn it off to leave
   those app lists unchanged; Plekt's own Up Next view remains available. These choices
-  are saved together when continuing past the step. Later, change Up Next under
+  are saved together when leaving the step, which comes before **Import & sync** so they are in place
+  before any server import or the first transfer starts. Up Next and resume positions are read during setup, but
+  nothing is written to an app until Continue is pressed on **Import & sync**. **Sync historical watched items to Plex** (when Plex
+  is connected) and **When a watch date is not known** are here for the same reason. Later, change Up Next under
   Settings → Sync → What Syncs and watched flags under Settings → Sync → Sync Rules.
   Fast Local-Network Sync is then set per server under Settings → Media servers.
 - **Optional first push to your apps** - On Import & sync this section stays collapsed by
-  default as a compact checklist. Each ready destination is ticked by default. Continue
+  default as a compact checklist. Each ready destination is ticked by default, and a server's row lists the libraries it covers. Continue
   can mark watches those apps are missing — a one-time push, not required for later
   scheduled sync of new watches. Untick a destination to skip it for this first transfer
-  only; you can fill gaps later from Sync tools. Blocked apps show their reason inline;
+  only; you can fill gaps later from Sync tools. Scheduled sync does not fill them: a server or tracker left out (here, or
+  later on the Initial sync page) gets new watches as usual, but none from before the first transfer. After **Start fresh**,
+  scheduled sync also leaves watches from before Continue on your servers out of Plekt; new activity syncs. Blocked apps show their reason inline;
   fix them in Media Servers then return (Silo needs outbound writeback). A changed
   destination needs a fresh review.   Held titles are resolved on the Initial sync page with on-page retry.
   Expand a hold there: ID holds offer **Fix match** (the normal Fix Match dialog; when Plekt holds
@@ -206,16 +224,16 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   metadata has loaded (`onRematched` in `openFixMatchDialog`), and the dialog code is preloaded so Fix match opens at once.
   Come back later: when every media app is done and only trackers still hold titles, a line at the top of
   the page offers **Come back later**. Syncing then resumes (the sidebar stops reading Sync - Hold and the
-  chip reads "Initial sync · Trackers later"), titles still held for a tracker are not sent to it, and
+  chip reads "Initial sync · Trackers later"), titles still held for a tracker are not sent to it (automatic retries included), and
   **Hold sync again** undoes it; see [scheduled-sync.md](scheduled-sync.md).
-  Unknown watch dates: the Options step (when a tracker is connected) asks what date the initial sync
+  Unknown watch dates: the Options step (when a tracker or media server is connected) asks what date the initial sync
   gives a watch whose date is not known: none, a placeholder, or only the day the history was imported
   (an import row stamped on the day it was written, `isImportDayDate` in `unknownWatchDate.js`). **Ask me for
   each title** (default) holds each one here; **Use the release date** dates movies with their release date
   and episodes with their air date; **Use the nearby episode date** lets an episode borrow the date of the
   nearest earlier (then later) watched episode of the show, falling back to the air date, with movies using
   the release date. The choice is stored in `acknowledgements.unknownWatchDate` (POST `/api/setup/step`) and
-  read by `plektWatchedItems` when the tracker plan is built; a title with no release date still stays held.
+  used for trackers, Emby, Jellyfin and Silo when each plan is built (`plektWatchDates.js`); a title with no release date still stays held.
   The dashboard leaves import-day rows out of Last Played until a real date is known.
   The Initial sync page and the Sent lines in setup show no progress bar: each destination has one
   status line (counts or message) that stays on a single line and is cut with an ellipsis, so rows never
@@ -231,7 +249,10 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   once all selected tracker/server imports and active Silo, Tautulli and Netflix commits finish.
   Failed imports wait for retry or an explicit skip; uncommitted previews are skipped.
   Each connected writable tracker or media server receives only missing watches,
-  once per item at its earliest Plekt date. Existing watches and dates are preserved;
+  once per item. Emby, Jellyfin and Silo get the newest real play; placeholders and import-day dates are
+  ignored, and a title with no real date follows **When a watch date is not known** (Plex sets its own date, so
+  it is never held for one). Trackers get the newest real play, or the earliest when that tracker prefers
+  earlier dates. A destination line says how many watches the server dated itself. Existing watches and dates are preserved;
   removals and rewatch replay are excluded. Matching follows the Full Sync wizard's rules:
   servers are planned with the wizard's push-out planner over the libraries Force Sync
   would use (monitored libraries when monitoring is enforced, otherwise every library of
@@ -270,6 +291,12 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   counts, hold reasons with on-page **Continue sending** / **Retry held** / **Recheck**, and
   expandable title samples for ID and date holds. It refreshes every 5 seconds while that
   page is open, visible and the transfer is moving.
+  If a server's address, account, role or libraries change after the transfer starts, its unfinished card
+  shows the server as it is now with **Confirm and recheck** (approves it as it is now and sends what is
+  missing) and **Leave it out**. A server that cannot receive watches, or was removed, can only be left
+  out until that is fixed. A tracker linked to another account is confirmed the same way; a removed
+  tracker can be left out, and titles held for it stay out of it. Scheduled sync resumes when nothing else
+  on the page is waiting. Two servers with the same name and account keep their own held titles.
   The sidebar **Initial sync** chip opens that page. While that transfer is still
   incomplete (running, held, interrupted, or failed), the Sync indicator reads
   **Sync - Hold** and scheduled sync does not start; clicking Hold opens Initial sync.
@@ -277,7 +304,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Back on Import & sync after
   Continue, the step says the history is being sent in the background and Continue never
   re-arms the transfer; with nothing left to start it moves on without reloading setup
-  status, and it is disabled while it works so a second press cannot skip Options.
+  status, and it is disabled while it works so a second press cannot skip a step.
   While setup is open and eligible and the transfer has not started yet (no job, or one
   still waiting or interrupted), setup's Trakt/Simkl import saves watches to Plekt only, with
   settled dispatch telemetry, instead of sending each one live to every server; the first
@@ -291,7 +318,7 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Titles a server's libraries do not have (`missing_item` / `server_item_missing`) are
   counted as "· 2,623 not in this server's libraries" on the destination's line. They are
   not holds: they are left out of the held count and the sidebar chip, and a destination
-  with only those left reads Complete.
+  with only those left reads Complete and does not keep scheduled sync on hold.
   **Continue sending** / **Recheck** on a destination resends it in place through
   `POST /api/setup/initial-sync/matches` (admin, `{ items: [{ title, season, episode, type }] }`,
   read-only, at most 60) lists the shows Plekt holds under each held title with an anchor history

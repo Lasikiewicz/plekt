@@ -19,9 +19,11 @@ import { pollConnectedTrackers } from "./trackerSync.js";
 import { activeSyncOperation, isAuthoritativeRestoreActive, loadRuntimeState, SYNC_OPERATION_SCHEDULED } from "./configStore.js";
 import { countTrackerItemStates, getTrackerConnection } from "./trackerConnectionRepo.js";
 import { compareTrackerWithPlekt, startTrackerFullSync } from './trackers/fullSync.js';
+import { readTrackerFullSyncPlan } from './trackers/fullSyncPlans.js';
+import { queueUnwatchedImportReview } from './manualWatchReview.js';
 import { getOnboardingState, saveOnboardingState, trackerImportState } from "./onboardingStore.js";
 import { assertTrackerEnabled } from "./trackers/registry.js";
-import { readInitialSyncHeader } from "./initialSyncStore.js";
+import { readInitialSyncHeader, setupImportIsPlektOnly } from "./initialSyncStore.js";
 
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const cancelTokens = new Map();
@@ -257,10 +259,22 @@ function enqueueSetupTrackerImport(work) {
 // Once the transfer has started, a later import (Back to Import & sync, or
 // Retry after setup) keeps the normal live per-item sends: nothing rechecks
 // destinations after an import.
-const TRANSFER_NOT_STARTED = new Set(["waiting", "interrupted"]);
-export function setupImportIsPlektOnly(state = getOnboardingState(), job = readInitialSyncHeader()) {
-  if (state.runState !== "in_progress" || state.initialSyncEligible !== true) return false;
-  return !job || TRANSFER_NOT_STARTED.has(job.status);
+export { setupImportIsPlektOnly };
+
+// Setup and Settings share the Netflix and Tautulli endpoints, so setup says so in the request
+// (`setup: true`). Returns telemetry that keeps the rows out of the dispatch queue until the first
+// transfer reads them, or null when they are to be sent as usual: a Settings import, or a setup
+// that has no first transfer.
+export function setupImportTelemetry(body, source) {
+  if (body?.setup !== true || !setupImportIsPlektOnly()) return null;
+  return [
+    `Origin: ${source}`,
+    "Loop-check: Skipped",
+    "Dispatch status: settled",
+    "Details: Imported during setup; the first transfer sends it to the destinations chosen there",
+    "Ingest path: historical_import",
+    "Source event: history_import",
+  ].join("\n");
 }
 
 function finishTrackerImportRun(provider, run) {
@@ -292,6 +306,15 @@ function finishTrackerImportRun(provider, run) {
     });
 }
 
+// Every watch the comparison offers for import, except titles unwatched in Plekt: nobody picks from this list, so
+// those go to Manual Watch review, as they do for a media server.
+function automaticImportIds(provider, planId) {
+  return readTrackerFullSyncPlan(provider, planId).items
+    .filter((row) => row.selectable && row.side === "plekt"
+      && !queueUnwatchedImportReview({ ...row.media, type: row.type, source: provider, watched_at: row.watchedAt || row.media?.watched_at || "" }))
+    .map((row) => row.id);
+}
+
 async function runTrackerImportJob(provider, { planId, selectedIds } = {}) {
   try {
     if (trackerImportState(getOnboardingState(), provider).enabled === false) return;
@@ -311,8 +334,8 @@ async function runTrackerImportJob(provider, { planId, selectedIds } = {}) {
         // import. Keep the comparison plan and all freshness/backup guards, while
         // selecting every eligible missing watch automatically for this first run.
         const fullSync = await compareTrackerWithPlekt(provider);
-        ids = fullSync.preview.items.filter((row) => row.selectable && row.side === "plekt").map((row) => row.id);
         plan = fullSync.preview.id;
+        ids = automaticImportIds(provider, plan);
         if (!ids.length) {
           patchTrackerImport(provider, { enabled: true, status: "complete", itemCount: 0, completedAt: Date.now(), error: null });
           return;

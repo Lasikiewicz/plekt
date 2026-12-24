@@ -547,17 +547,16 @@ With added users, only the install administrator sets up destinations and schedu
 
 Besides watch history, backups can include ratings, the watchlist, playlists and Up Next choices. The administrator picks these for everyone under **Settings → Backup → Remote → What to include** (all four to start with) and can choose differently for one user on their card in **Settings → Users**; each switch saves as soon as it changes. Restoring a backup replaces each of these with the backup's copy without pushing anything: playlists come back unlinked from media-server playlists, and a restored watchlist waits for **Publish restored watchlist**.
 
-Choose **Move from Plex** or **Keep using Plex alongside other servers** to suggest Plex
-history alone. **Combine existing histories** suggests all eligible imports and **Start fresh**
-suggests none. Edit choices individually. Roles stay unchanged. Verify Silo writeback to
-receive watches, and import a Silo profile separately only if you want its existing plays.
+Choose **Full Plekt** to import from every connected tracker and media server, including Silo,
+or **Start fresh** to import nothing. Edit choices individually. Roles stay unchanged. Verify
+Silo writeback to receive watches.
 
 **8. Import & sync.** Review the Trakt and media-server imports you selected. Imports
 continue in the background, so you do not need to wait on this page. Trakt runs first;
 selected server imports may show **Waiting** until it finishes. The optional one-time Tautulli
 and Netflix imports are on this step too; the Tautulli connection they use is set up under
 **Connections**.
-For Silo, open the profile's watch-history preview and commit the plays you want to import.
+A Silo import pauses for review only when some matches are ambiguous.
 Check each named recipient and fix or exclude blocked destinations. Continue starts server
 imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools.
 When connecting another server later, use the **Send watched to servers** box to check counts

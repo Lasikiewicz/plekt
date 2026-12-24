@@ -9,6 +9,7 @@ import { missingPlexIds, missingPlexMovieIds, sameServerIds } from "./plexIdWrit
 import { createLoopStore } from "./loopStore.js";
 import { getManualWatchReview, listPendingWizardReviews, manualWatchReviewMedia, wizardItemStateToken } from "./manualWatchReview.js";
 import { recordOutboundWizardPlayedMarks } from "./wizardEchoMarks.js";
+import { makeUnknownDateFallback, newestUsableWatchedAt, plektWatchedAt } from "./plektWatchDates.js";
 import { plektStateOf, setStateOf, UNCERTAIN_FLAG_REASONS } from "./syncWizardPullIn.js";
 import { baseTitle, identityLabel, notOnServerSample, plektRecordIndex, summarizeCouldntMatch, unresolvedSample } from "./syncWizardUnresolved.js";
 import { recordIds, wrongIdServersByTitle } from "./syncWizardIdentityFixes.js";
@@ -21,7 +22,7 @@ import { adjustPreviewFingerprint, assertWizardLease, getCurrentPreview, getWiza
 // lacks, on every native copy. The only unwatches are retries of rejected reviews whose reject
 // write failed or was decided later in the run. Plekt itself is never changed here.
 //
-// Dates: Plekt's watched_at goes to Emby and Jellyfin (DatePlayed) and Silo (source timestamp).
+// Dates: Plekt's newest believable watched date (plektWatchDates.js) goes to Emby and Jellyfin (DatePlayed) and Silo (source timestamp).
 // Plex's scrobble cannot carry a date, so the server records the push time and the action's
 // outcome says so.
 //
@@ -38,18 +39,7 @@ export const PLEX_PREVIEW_DATE_NOTE = "Plex will record the push time as the wat
 const WRITE_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo"]);
 const ID_WRITE_PROVIDERS = new Set(["plex", "emby", "jellyfin"]);
 const pad = (value) => String(value).padStart(2, "0");
-const timeOf = (value) => { const parsed = Date.parse(value || ""); return Number.isFinite(parsed) ? parsed : 0; };
 const isProviderPlaystate = (record) => record.source === "provider" && record.kind === "playstate";
-
-// Plekt's own watched date for a group: the newest watched history row or watched playstate.
-export function plektWatchedAt(records) {
-  let newest = 0;
-  for (const record of records) {
-    if (record.source !== "plekt" || record.state !== "watched" || !["history", "playstate"].includes(record.kind)) continue;
-    newest = Math.max(newest, timeOf(record.media?.watched_at));
-  }
-  return newest > 0 ? new Date(newest).toISOString() : "";
-}
 
 function titleOf(records) {
   const named = records.find((record) => record.media?.title) || records[0];
@@ -136,8 +126,11 @@ const recordOrder = (record) => [record.provider, record.connectionId, record.it
  * Pure: the watched items each server lacks, as one action per unwatched native item, plus the
  * unresolved items (missing item, ambiguous identity, provider limitation) that are reported and
  * never written. `retryRejects` are rejected-review unwatches to repeat; no other unwatch exists.
+ * A write carries Plekt's newest believable date. Without one, `unknownDate` decides: null (the Full Sync wizard)
+ * sends the date as stored, "hold" reports the title instead of writing it, and the other setup choices date it the
+ * way they do for trackers, holding only what they cannot date. Plex can never store a date, so it is never held.
  */
-export function planPushOut({ snapshot, inventories: scanned, retryRejects = [], idFixes = [], supports = (provider) => WRITE_PROVIDERS.has(provider), orders = null, rewatchProtected = () => false }) {
+export function planPushOut({ snapshot, inventories: scanned, retryRejects = [], idFixes = [], supports = (provider) => WRITE_PROVIDERS.has(provider), orders = null, rewatchProtected = () => false, releaseDateOf = () => "", unknownDate = null }) {
   // Shows Plekt keeps in an alternate order: server episodes are compared at their aired numbers.
   const inventories = orders?.size ? scanned.map((inventory) => ({ ...inventory, records: inventory.records.map((record) => placeOnAired(record, orders)) })) : scanned;
   const records = [
@@ -153,6 +146,17 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   }
   const servers = new Map(inventories.map((inventory) => [inventory.connectionId, { connectionId: inventory.connectionId, provider: inventory.provider, writes: 0, idWrites: 0, unwatches: 0, converged: 0, unresolved: {} }]));
   const candidates = serverCandidates(inventories);
+  const dateFallback = unknownDate && unknownDate !== "hold" ? makeUnknownDateFallback(grouped.groups, releaseDateOf, unknownDate) : null;
+  // Read only for a title that is about to be written, so a caller can collect the release dates it still needs.
+  const sentDateOf = (group) => {
+    const releaseDate = releaseDateOf(group) || "";
+    const usable = newestUsableWatchedAt(group.records, releaseDate);
+    if (usable) return { at: usable, source: "plekt_watched_at" };
+    const fallback = dateFallback?.(group, releaseDate);
+    if (fallback) return fallback;
+    const stored = plektWatchedAt(group.records);
+    return { at: stored, source: stored ? "plekt_watched_at" : "none", unknown: stored ? "implausible_watch_date" : "no_watched_date" };
+  };
   const writes = [];
   const unwatches = [];
   const unresolved = [];
@@ -172,7 +176,7 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   for (const group of grouped.groups) {
     if (plektStateOf(group.records) !== "watched") continue;
     const uncertain = [...(flags.get(group) || [])];
-    const watchedAt = plektWatchedAt(group.records);
+    let dated = null;
     const label = { title: titleOf(group.records), season: group.season, episode: group.episode };
     for (const server of servers.values()) {
       const copies = group.records.filter((record) => isProviderPlaystate(record) && record.connectionId === server.connectionId);
@@ -205,17 +209,41 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
           report(server, "ambiguous_identity", "episode_order_unproven", label, { ids: group.ids || {}, nativeIds: [record.itemId] }); continue;
         }
         if (!supports(server.provider)) { report(server, "provider_limitation", "provider_cannot_mark_played", label, { ids: group.ids || {}, nativeIds: [record.itemId] }); continue; }
+        dated ||= sentDateOf(group);
+        if (unknownDate && dated.unknown && server.provider !== "plex") {
+          // The show name alone, as the tracker holds store it: the Initial sync page looks titles up by it.
+          const title = group.type === "episode" ? label.title.replace(/\s+-\s+S\d{1,3}E\d{1,3}.*$/i, "") : label.title;
+          report(server, dated.unknown, dated.unknown === "no_watched_date" ? "plekt_has_no_watched_date" : "plekt_watch_date_placeholder", { ...label, title }, identity);
+          continue;
+        }
         server.writes += 1;
         writes.push({ key, connectionId: server.connectionId, kind: "push_watched", payload: {
           connectionId: server.connectionId, provider: server.provider, itemId: String(record.itemId), libraryIds: (record.libraryIds || []).map(String),
-          copies: (record.copies || []).map(String), ...(siloIds ? { itemIds: siloIds } : {}), media: writeMedia(group, record), watchedAt, dateSource: watchedAt ? "plekt_watched_at" : "none",
+          copies: (record.copies || []).map(String), ...(siloIds ? { itemIds: siloIds } : {}), media: writeMedia(group, record), watchedAt: dated.at, dateSource: dated.source,
         } });
       }
     }
   }
   // Conflicting-ID sets that include Plekt rows: a server item in one is never written.
+  // Plekt watches with no external IDs at all cannot match any server; track them so
+  // callers can log and skip them without holding scheduled sync.
+  const skippedNoIds = [];
+  const seenNoId = new Set();
   for (const entry of grouped.ambiguous) {
     if (setStateOf(entry.records) !== "watched") continue;
+    if (entry.reason === "missing_verified_id") {
+      for (const record of entry.records) {
+        if (record.source !== "plekt") continue;
+        const title = String(record.media?.title || record.media?.show_title || "").trim();
+        const season = record.media?.season ?? null;
+        const episode = record.media?.episode ?? null;
+        const key = `${record.media?.media_type || record.media?.type || ""}|${title.toLowerCase()}|${season ?? ""}|${episode ?? ""}`;
+        if (seenNoId.has(key)) continue;
+        seenNoId.add(key);
+        skippedNoIds.push({ title, season, episode, reason: "missing_verified_id" });
+      }
+      continue;
+    }
     // Titles that only joined the set through a wrong ID on a server (Sketch, via Emby's copy).
     const wrongIds = entry.reason === "conflicting_verified_ids" ? wrongIdServersByTitle(entry.records) : new Map();
     for (const record of entry.records.filter((row) => isProviderPlaystate(row) && row.state === "unwatched")) {
@@ -251,7 +279,7 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
   unwatches.sort(byKey);
   idWrites.sort(byKey);
   unresolved.sort((a, b) => `${a.connectionId}|${a.title}|${a.season}|${a.episode}|${a.reason}`.localeCompare(`${b.connectionId}|${b.title}|${b.season}|${b.episode}|${b.reason}`));
-  return { writes, idWrites, unwatches, unresolved, servers: [...servers.values()], plektIndex: plektRecordIndex(records) };
+  return { writes, idWrites, unwatches, unresolved, skippedNoIds, servers: [...servers.values()], plektIndex: plektRecordIndex(records) };
 }
 
 /**
@@ -431,6 +459,7 @@ export function createPushOutHandlers(deps = {}) {
       if (ctx.preview) for (const libraryId of payload.libraryIds || []) adjustPreviewFingerprint(ctx.preview.id, payload.connectionId, libraryId, 1);
       const dated = result.dateApplied === true && Boolean(payload.watchedAt);
       return { outcome: { itemId: payload.itemId, watchedAt: dated ? payload.watchedAt : null, dateApplied: dated,
+        ...(["emby", "jellyfin"].includes(payload.provider) && payload.watchedAt && !dated ? { dateNote: "The server refused Plekt's watch date and set its own." } : {}),
         ...(payload.provider === "silo" && payload.watchedAt && !dated ? { dateNote: "Silo did not confirm the original watch date." } : {}),
         ...(payload.provider === "plex" ? { dateNote: PLEX_DATE_NOTE } : {}), ...(!payload.watchedAt ? { dateNote: "Plekt had no watched date; the server used the time of the push." } : {}) } };
     },

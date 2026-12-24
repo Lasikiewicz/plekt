@@ -389,14 +389,16 @@ export function createPlaybackProgressRepository({
     const normalized = normalizePlaybackProgressRecord(mediaOrRecord, mediaOrRecord?.source);
     assertRestoreWriteAllowed(normalized.source, { allowDuringRestore });
     if (!normalized.media_key) return false;
+    const compatibleIds = (row) => ["imdb_id", "tmdb_id", "tvdb_id"].every((key) => !normalized[key] || !row[key] || String(normalized[key]).toLowerCase() === String(row[key]).toLowerCase());
     const related = normalized.title
       ? selectProgressByTitleStmt
           .all(normalized.media_type, normalized.title.toLowerCase())
           .filter((row) => sameEpisodeCoordinates(normalized, row))
+          .filter(compatibleIds)
       : [];
     const keys = new Set([
       normalized.media_key,
-      ...progressRowsForIdentity(normalized).map((row) => row.media_key).filter(Boolean),
+      ...progressRowsForIdentity(normalized).filter(compatibleIds).map((row) => row.media_key).filter(Boolean),
       ...related.map((row) => row.media_key).filter(Boolean),
     ]);
     let removed = 0;

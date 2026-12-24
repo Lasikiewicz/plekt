@@ -178,6 +178,13 @@ async function resolveCachedPlexMetadata(connectionConfig, connectionId, ratingK
   } catch {
     metadata = null;
   }
+  if (!metadata && cached?.metadata && typeof cached.metadata === "object") {
+    state.metadataCache.set(cacheKey, {
+      metadata: cached.metadata,
+      expiresAt: now + METADATA_NEGATIVE_TTL_MS,
+    });
+    return cached.metadata;
+  }
   state.metadataCache.set(cacheKey, {
     metadata,
     expiresAt: now + (metadata ? METADATA_CACHE_TTL_MS : METADATA_NEGATIVE_TTL_MS),
@@ -232,6 +239,24 @@ export async function recordPlexWsPlayingFrame(
     now: timestamp,
   });
   if (!metadata || typeof metadata !== "object") {
+    const existing = store.sessions.get(key);
+    if (existing) {
+      existing.updatedAt = timestamp;
+      const offsetMs = Math.max(0, Math.round(Number(notification.viewOffset || 0) || 0));
+      if (offsetMs > 0) {
+        existing.offsetMs = offsetMs;
+        existing.positionMs = offsetMs;
+        if (existing.durationMs > 0) {
+          const progress = flooredProgressPercent(offsetMs, existing.durationMs);
+          existing.progress = progress;
+          existing.progressPercent = progress;
+        }
+      }
+      existing.playbackState = state === "paused" ? "paused" : "playing";
+      existing.paused = state === "paused";
+      store.sessions.set(key, existing);
+      return { stopped: false, session: existing, key, connectionId, ratingKey, metadataStale: true };
+    }
     return { ignored: true, reason: "metadata_unavailable" };
   }
 

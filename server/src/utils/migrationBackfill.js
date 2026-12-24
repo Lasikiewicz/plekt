@@ -76,6 +76,8 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
   already += rows.size - unsent.length - confirmed;
   for (const row of held.slice(0, 20)) logger(`${row.title} — ${row.detail}`);
   if (held.length > 20) logger("Showing the first 20 held items. Review all unmatched titles in Full Sync.");
+  const ownDates = all.filter(row => row.status === "completed" && row.reason === "date_not_kept").length;
+  if (ownDates) logger(`The server set its own watch date on ${ownDates}.`);
   logger(`${confirmed} added, ${already} already watched, ${held.length} held.`);
   return { confirmed, already, held: held.length };
 }

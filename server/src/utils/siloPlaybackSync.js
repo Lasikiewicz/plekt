@@ -26,7 +26,7 @@ import {
 } from "./siloSyncRepo.js";
 import { canSourceSendState } from "./syncConnectionRouting.js";
 import { buildProgressTelemetry, buildTelemetry, recordSyncHistory } from "./syncHistoryTelemetry.js";
-import { syncMediaPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
+import { syncMediaPlaystate, syncMediaProgress, shouldSyncResumeProgress } from "./syncOrchestrator.js";
 import { tryNewestWinsPartial } from "./resumeNewestWinsDeps.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
@@ -435,6 +435,11 @@ async function handlePartialPlaybackRow(ctx, row) {
 
   const media = resolved.media;
   const mediaKey = mediaKeyFor(media);
+  if (!shouldSyncResumeProgress(media)) {
+    upsertSiloPlaybackReceipt({ ...baseReceipt, outcome: "ignored_incomplete", mediaKey }, { db: database });
+    stats.ignoredIncomplete += 1;
+    return;
+  }
   return runSerializedForUpNextItem(media, async () => {
     const [existingPlaystate, existingProgress] = await Promise.all([
       getPlaystateForMedia(media).catch(() => null),

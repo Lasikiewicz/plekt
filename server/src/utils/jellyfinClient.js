@@ -874,9 +874,13 @@ async function setJellyfinPlayedById(config, itemId, played, { lane = "sync", pl
     return fetchWithTimeout(url, { method: played ? "POST" : "DELETE", headers: { ...authHeaders(config), "Content-Type": "application/json" }, lane, body: JSON.stringify({}) });
   };
   let response = await send(true);
-  if (!response.ok && date && response.status >= 400 && response.status < 500 && response.status !== 404) response = await send(false);
+  let dateKept = Boolean(date);
+  if (!response.ok && date && response.status >= 400 && response.status < 500 && response.status !== 404) {
+    dateKept = false;
+    response = await send(false);
+  }
   if (!response.ok) throw new Error(`Jellyfin mark ${played ? "played" : "unplayed"} failed with status ${response.status} for item ${itemId}`);
-  return { platform: "jellyfin", status: "fulfilled", itemId, httpStatus: response.status, ...(date ? { datePlayed: date } : {}) };
+  return { platform: "jellyfin", status: "fulfilled", itemId, httpStatus: response.status, ...(dateKept ? { datePlayed: date } : {}) };
 }
 export const markJellyfinUnplayedById = (config, itemId, options) => setJellyfinPlayedById(config, itemId, false, options);
 export const markJellyfinPlayedById = (config, itemId, options) => setJellyfinPlayedById(config, itemId, true, options);

@@ -2736,6 +2736,37 @@ body.auth-locked .topnav {
   color: var(--primary) !important;
 }
 
+.mobile-settings-nav {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .mobile-settings-nav:not(.hidden) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+
+  .mobile-settings-back {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .mobile-settings-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 2.25rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-md, 0.5rem);
+    border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.16));
+    background: var(--surface-2, rgba(255, 255, 255, 0.06));
+    color: var(--text);
+    font-size: 0.875rem;
+  }
+}
+
 .view-control-source {
   display: none;
 }
@@ -30670,6 +30701,54 @@ html:root:not(.light-mode) .initial-sync-pane .settings-row-main details.initial
   opacity: 0.85;
 }
 
+/* A server that changed after it was approved: what it is now, then confirm or leave out. */
+.initial-sync-change {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-3);
+}
+
+.initial-sync-change dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.initial-sync-change dl > div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.initial-sync-change dt {
+  color: var(--muted);
+}
+
+.initial-sync-change dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.initial-sync-change .setup-transfer-note {
+  margin: 0;
+}
+
+.initial-sync-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 760px) {
+  .initial-sync-change-actions > button {
+    flex: 1 1 100%;
+  }
+}
+
 .initial-sync-defer {
   display: flex;
   align-items: center;
@@ -32096,6 +32175,30 @@ html:not(.light-mode) .personal-media-dialog {
   body .topnav.nav-open .sidebar-footer {
     padding-top: 0.45rem;
     padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
+  }
+
+  /* Phone drawer Sign out (signed-in only); the desktop Settings copy stays where it is. */
+  body .mobile-drawer-signout:not(.hidden) {
+    display: block !important;
+    width: 100%;
+    margin: 0 0 0.45rem;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--red);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  body .mobile-drawer-signout:not(.hidden):hover {
+    background: rgba(244, 63, 94, 0.08);
+    border-left-color: var(--red);
   }
 
   body .page-shell[data-active-view="dashboard"] .dashboard-history-panel .dashboard-row-section {
@@ -33817,6 +33920,11 @@ html.light-mode .manual-watch-review-season {
     align-items: stretch;
     flex-direction: column;
   }
+}
+
+/* The phone drawer Sign out button is only shown inside the mobile media query above. */
+.mobile-drawer-signout {
+  display: none;
 }
 
 /* Mobile control bar final corrections ----------------------------------
@@ -37295,6 +37403,21 @@ html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) 
 
 html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) .now-card-header {
   padding-right: 9rem;
+}
+
+/* At phone widths the 9rem reserve for the "Now playing" tab left the title a
+   few pixels wide. Drop the reserve and keep the title on its own line under
+   the tab so it stays readable without covering the corner label. */
+@media (max-width: 420px) {
+  html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) .now-card-header {
+    padding-right: 0.35rem;
+    padding-top: 1.35rem;
+  }
+
+  html:root #nowPlayingGrid .live-now-card .now-card-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* A corner tab: flush with the card's top and right edges, rounded only on its

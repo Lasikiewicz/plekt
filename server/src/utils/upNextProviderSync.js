@@ -962,7 +962,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
           if (unplayedOutcome?.status !== "fulfilled") throw new Error(`${provider} did not accept the unwatched predecessor mark.`);
           predecessorUnplayed = true;
 
-          await recordOutboundPlayedMarks(refreshMedia, [provider], loopStore);
+          await recordOutboundPlayedMarks(refreshMedia, [provider], loopStore, { preserveOpposite: true });
           const playedOutcome = await markProviderPlayed(provider, config, refreshMedia);
           if (playedOutcome?.status !== "fulfilled") throw new Error(`${provider} did not accept the watched predecessor mark.`);
           predecessorUnplayed = false;

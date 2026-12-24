@@ -33,7 +33,7 @@ export function makeNewestWinsDeps({ config, loopStore }) {
   return {
     isRestoreBlocked: () => isAuthoritativeRestoreActive(),
     writeLocalPartial: async (media, sourceAt) => {
-      clearWatchHistoryForMediaIdentitySync(media, { removeStateMarkers: true });
+      clearWatchHistoryForMediaIdentitySync(media, { removeStateMarkers: true, latestOnly: true });
       setPlaystateForMediaIdentitySync(media, "unwatched", new Date(sourceAt).toISOString());
     },
     storeProgress: async (media) => {

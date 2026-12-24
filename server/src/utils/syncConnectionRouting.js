@@ -108,7 +108,16 @@ export function mediaCacheParts(media = {}) {
 
 export function targetCacheKeys(media, target, prefix = "loop", options = {}) {
   const scope = targetScopeKey(target, options);
-  return mediaCacheParts(media).map((part) => `${prefix}:${part}:target:${normalizeCachePart(scope)}`);
+  const source = sourceMediaProvider(media?.source);
+  const sourceConn = cleanText(media?.sourceConnectionId || media?.source_connection_id || media?.connectionId || media?.connection_id);
+  const targetProvider = cleanText(typeof target === "object" ? target.provider || target.target : target).toLowerCase();
+  const targetConn = cleanText(options.connectionId || (typeof target === "object" && (target.connectionId || target.connection_id)));
+  const foreignItem = source && (source !== targetProvider || (sourceConn && targetConn && sourceConn !== targetConn));
+  const hasIds = Object.values(media?.ids || {}).some(Boolean);
+  return mediaCacheParts(media)
+    .filter((part) => !(foreignItem && part.includes(":item:")))
+    .filter((part) => !(prefix === "progress_loop" && media?.type !== "episode" && hasIds && part.includes(":title:")))
+    .map((part) => `${prefix}:${part}:target:${normalizeCachePart(scope)}`);
 }
 
 export function railRefreshKey(media, target, options = {}) {

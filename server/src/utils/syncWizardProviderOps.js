@@ -54,13 +54,16 @@ export async function markUnplayed(provider, config, { itemId, media, appConfig 
   throw new Error(`Unsupported provider ${provider}`);
 }
 
+// The clients report `datePlayed` only when the request that carried it was the one the server accepted.
+const withDateApplied = (result) => ({ ...result, dateApplied: Boolean(result?.datePlayed) });
+
 // Mark one native item played. `playedAt` (ISO) is Plekt's own watched date: Emby and Jellyfin
 // take it (DatePlayed), Silo takes it as the writeback source timestamp, Plex's scrobble cannot
 // carry one and stamps the server's current time (the result says "datePlayed: false").
 export async function markPlayed(provider, config, { itemId, media, playedAt = "", appConfig }) {
   if (provider === "plex") return { ...(await markPlexPlayedByRatingKey(config, itemId, { lane: "interactive" })), dateApplied: false };
-  if (provider === "emby") return { ...(await markEmbyPlayedById(config, itemId, { lane: "interactive", playedAt })), dateApplied: Boolean(playedAt) };
-  if (provider === "jellyfin") return { ...(await markJellyfinPlayedById(config, itemId, { lane: "interactive", playedAt })), dateApplied: Boolean(playedAt) };
+  if (provider === "emby") return withDateApplied(await markEmbyPlayedById(config, itemId, { lane: "interactive", playedAt }));
+  if (provider === "jellyfin") return withDateApplied(await markJellyfinPlayedById(config, itemId, { lane: "interactive", playedAt }));
   if (provider === "silo") return markSiloPlayed({ ...media, watched_at: playedAt || media?.watched_at }, config, { config: appConfig });
   throw new Error(`Unsupported provider ${provider}`);
 }

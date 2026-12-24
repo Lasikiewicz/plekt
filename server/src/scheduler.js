@@ -1,3 +1,4 @@
+import { setPlexWsDisconnected } from "./utils/liveSessions.js";
 import { createLoopStore, pruneExpiredLoopKeys } from "./utils/loopStore.js";
 import { runRewatchMaintenance } from "./utils/rewatchRunner.js";
 import { readShowNumbering } from "./utils/seasonSource.js";
@@ -1040,9 +1041,9 @@ export function startPlexNotificationListener() {
     plexNotificationListener = createPlexNotificationListenerPool({
       getPlexConfigs: collectAllTenantPlexConfigs,
       onLibraryItemChange: handlePlexLibraryItemChange,
-      onPlayingFrame: (entries, cfg) => handlePlexWsPlayingFrames(entries, cfg, { onActivity: pokeLiveSessionPoller }),
+      onPlayingFrame: (entries, cfg) => { setPlexWsDisconnected(cfg?.connectionId || "", false); return handlePlexWsPlayingFrames(entries, cfg, { onActivity: pokeLiveSessionPoller }); },
       onPlaySessionActivity: pokeLiveSessionPoller,
-      onDisconnect: (cfg) => clearPlexWsSessions(cfg?.connectionId || ""),
+      onDisconnect: (cfg) => { setPlexWsDisconnected(cfg?.connectionId || ""); clearPlexWsSessions(cfg?.connectionId || ""); },
       runInContext: runInTenantContext,
       logger: console.log,
     });
@@ -1184,7 +1185,7 @@ async function checkPlexUnwatchedFast(plexConfig) {
       }
       if (plexItem) {
         syncPlexCachedEpisodeState(plexConfig, plexItem);
-        const viewCount = Number(plexItem.viewCount);
+        const viewCount = Number(plexItem.viewCount ?? 0);
         if (!Number.isFinite(viewCount)) continue;
         if (viewCount <= 0) {
           if (plexConfig.libraryMonitoringEnforced

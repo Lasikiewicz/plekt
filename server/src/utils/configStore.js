@@ -3,7 +3,7 @@ import { assertSafeOutboundUrl, normalizeHttpUrl, configureOutboundGovernor, sam
 import {
   applyTuningConfig, AUDIT_RETENTION_DAYS_RANGE, auditRetentionDaysDefault,
   normalizeAuditRetentionDays, normalizePlexHistoricalWatchedSync, normalizeTuningSection,
-  normalizeWatchImportMode, plexHistoricalWatchedSyncDefault, tuningClamps,
+  normalizeWatchImportMode, plexHistoricalWatchedSyncDefault, tuningClamps, tuningIncomingTypeErrors,
   tuningEnvDefaults, watchImportModeDefault, WATCH_IMPORT_MODES,
 } from "./tuning.js";
 import { normalizeSyncRoles, validateSyncRolesSection, normalizeAuthority } from "./syncRoles.js";
@@ -709,6 +709,14 @@ function mergeWatchlistSyncSection(existing = {}, incoming) {
 export async function mergeIncomingConfig(config = {}) {
   // Never merge from the runtime adapter: it contains a decrypted connection
   // token and would copy that token back into the general settings JSON.
+  if (config?.tuning) {
+    const typeErrors = tuningIncomingTypeErrors(config.tuning);
+    if (typeErrors.length) {
+      const error = new Error(typeErrors[0]);
+      error.status = 400;
+      throw error;
+    }
+  }
   const existing = await loadMediaConfig({ resolveConnections: false }).catch(() => normalizeStoredConfig({}));
   const { connections, clearedRatingIds, clearedMirrorIds } = mergeConnectionsSection(existing.connections, config.connections, existing);
   if (config.ratingSync?.connections && typeof config.ratingSync.connections === "object") {
@@ -1047,6 +1055,7 @@ export function validateConfig(config = {}) {
   }
 
   if (config.tuning) {
+    errors.push(...tuningIncomingTypeErrors(config.tuning));
     const clamps = tuningClamps();
     for (const [key, value] of Object.entries(normalizeTuningSection(config.tuning))) {
       if (value === null) continue;

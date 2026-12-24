@@ -12,6 +12,8 @@ import { runWithConcurrency } from "./scheduledConcurrency.js";
 import { syncPendingTrackerWriteIntents } from "./trackerIntentWorker.js";
 import { trackerRetryRecordIds } from "./trackerWriteIntents.js";
 import { rewatchUnsentTraktRecordIds } from "./rewatchTrackerPolicy.js";
+import { leftOutForOlderWatch } from "./initialSyncStore.js";
+import { canReceiveState } from "./syncRoles.js";
 import { trackerProviderIds } from "./trackers/registry.js";
 import { acquirePendingDispatch } from "./pendingDispatchGuard.js";
 import { createPerUserState } from "./perUserState.js";
@@ -69,6 +71,10 @@ export function getActiveTargetDescriptors(config) {
         connectionId,
         serverId: String(section.serverId || "").trim(),
         serverName: String(section.serverName || "").trim(),
+        receives: {
+          watched: canReceiveState(config, connectionId || target, "watched"),
+          unwatched: canReceiveState(config, connectionId || target, "unwatched"),
+        },
       });
     }
   };
@@ -118,6 +124,9 @@ function dispatchSourceForPendingRow(row = {}, action = row.sync_action) {
 }
 
 function descriptorNeedsSync(row, parsed, desc, source) {
+  // A server whose sync role does not receive this state is never sent to, so it never waits for a retry.
+  const stateType = ["unwatched", "unplayed"].includes(String(row.sync_action || "").toLowerCase()) ? "unwatched" : "watched";
+  if (desc.receives?.[stateType] === false) return false;
   // Silo retries cover failed Silo writes only. Rows written before Silo was
   // connected carry no Silo line and stay with the initial outward sync.
   if (desc.target === "silo" && !parsed.targets.some((entry) => entry.target === "silo")) return false;
@@ -168,7 +177,7 @@ function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRet
   const cache = retryCandidateCacheState();
   const key = [
     getDataVersion(),
-    activeDescriptors.map((d) => `${d.target}:${d.connectionId}`).join(","),
+    activeDescriptors.map((d) => `${d.target}:${d.connectionId}:${d.receives.watched}:${d.receives.unwatched}`).join(","),
     includeTrakt ? `${traktConnection?.id || ""}:${traktConnection?.remoteUserId || ""}` : "no-trakt",
     [...intentRetryIds].sort().join(","),
   ].join("|");
@@ -319,7 +328,11 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
         if (!isUnwatched) media.traktRetryHistoryCheck = true;
       }
       if (targetsStillNeeded.length) media.syncTargets = targetsStillNeeded;
+      // An automatic retry, not a user's choice of target: titles held on the Initial sync page still wait.
+      media.trackerHoldApplies = true;
       if (descriptorsNeeded.some((desc) => desc.connectionId)) media.syncTargetConnections = descriptorsNeeded;
+      // A scheduled import whose first send did not finish keeps the rule it was imported under.
+      if (/_scheduled_library_history/.test(JSON.stringify(row.watch_provenance ?? ""))) media.leftOutConnectionIds = leftOutForOlderWatch(row.watched_at);
       const isLibraryCurrent = await authorizeQueuedLibraryWatch(media, config);
       if (!isLibraryCurrent) {
         if (stillCurrent()) {

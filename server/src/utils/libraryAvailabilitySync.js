@@ -1,6 +1,7 @@
 import { runWithConcurrency } from "./concurrency.js";
 import { yieldToEventLoop } from "./eventLoop.js";
-import { getCanonicalWatchState } from "./dataRepo.js";
+import { getCanonicalWatchState, getPlaystateForMedia } from "./dataRepo.js";
+import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
 import { normalizeProviderIds, parsePlexMediaIds } from "./parsers.js";
 import { fetchPlexLibraryItems } from "./plexClient.js";
 import { fetchEmbyLibraryItems } from "./embyClient.js";
@@ -9,6 +10,9 @@ import { syncCanonicalPlaystate } from "./syncOrchestrator.js";
 import { isRewatchTargetShielded } from "./rewatchShield.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { withSeriesIdentity } from "./seriesIdentity.js";
+import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
+import { getProviderLibrarySelection } from "./librarySelection.js";
+import { canReceiveState } from "./syncRoles.js";
 
 const PROVIDERS = ["plex", "emby", "jellyfin"];
 const RECONCILIATION_CONCURRENCY = 4;
@@ -98,6 +102,12 @@ function providerMediaIds(provider, item, type) {
   };
 }
 
+// Without a date the server stamps the repair with the current time, which then looks like a play made today.
+async function withPlektWatchDate(media) {
+  const watchedAt = (await getPlaystateForMedia(media).catch(() => null))?.watched_at;
+  return watchedAt && !isImplausibleWatchDate(watchedAt) ? { ...media, watched_at: watchedAt } : media;
+}
+
 /**
  * Convert one item from a provider's full library inventory into the same
  * coordinate/identity shape used by watched-history imports. The native item
@@ -152,6 +162,23 @@ function providerIsConfigured(config, provider) {
   return Boolean(config?.[provider]?.baseUrl && config?.[provider]?.apiKey && config?.[provider]?.userId);
 }
 
+// Which server is read and which ones may be marked. Normally the provider's own section and every server of that kind.
+// With servers left out of the first sync: the others only. A left-out server is not read either, because its titles
+// stay unplayed there and would be marked again on the others at every check.
+function repairScope(config, provider, excludedConnectionIds) {
+  const section = { source: config[provider], fetchOptions: { limit: 0 } };
+  const all = excludedConnectionIds.length ? listEffectiveServerConnections(config, { provider }) : [];
+  const allowed = excludeConnections(all, excludedConnectionIds);
+  if (allowed.length === all.length) return section;
+  const targets = allowed.map(({ connectionId }) => ({ connectionId }));
+  const primaryId = String(config[provider]?.connectionId || `legacy:${provider}`);
+  if (!excludedConnectionIds.includes(primaryId)) return { ...section, targets };
+  const source = allowed.find((conn) => canReceiveState(config, config.connections?.[conn.connectionId] ? conn.connectionId : provider, "watched"));
+  if (!source) return null;
+  const { selectedIds } = getProviderLibrarySelection(config, source.connectionId);
+  return { source, targets, fetchOptions: { limit: 0, ...(selectedIds.length ? { libraryIds: selectedIds } : {}) } };
+}
+
 function isSuccessfulMark(result = {}) {
   return result?.status === "success" || result?.status === "fulfilled" || result?.applied === true;
 }
@@ -172,6 +199,7 @@ export async function reconcileAvailableWatchedItems(config = {}, {
   shouldStop = async () => false,
   concurrency = RECONCILIATION_CONCURRENCY,
   resolveSeriesIdentity = withSeriesIdentity,
+  excludedConnectionIds = [],
 } = {}) {
   const result = {
     scanned: 0,
@@ -199,6 +227,8 @@ export async function reconcileAvailableWatchedItems(config = {}, {
   await Promise.all(PROVIDERS.map(async (provider) => {
     if (!providerIsConfigured(config, provider)) return;
     if (await shouldStop()) return;
+    const scope = repairScope(config, provider, excludedConnectionIds);
+    if (!scope) return;
 
     const providerResult = {
       scanned: 0,
@@ -212,7 +242,7 @@ export async function reconcileAvailableWatchedItems(config = {}, {
 
     let items;
     try {
-      items = await clients[provider].fetch(config[provider], { limit: 0 });
+      items = await clients[provider].fetch(scope.source, scope.fetchOptions);
     } catch (error) {
       providerResult.error = error?.message || String(error);
       result.errors.push(`${provider}: ${providerResult.error}`);
@@ -235,8 +265,11 @@ export async function reconcileAvailableWatchedItems(config = {}, {
         providerResult.skipped += 1;
         continue;
       }
+      // Item ids belong to this server: with a second server of the same kind they mean other titles there.
+      if (scope.source.serverId) media.sourceServerId = scope.source.serverId;
+      if (scope.targets) media.syncTargetConnections = scope.targets;
       // Show rewatch: an intentionally unplayed rewatch target is not a repair.
-      if (isRewatchTargetShielded({ ...media, itemId: media.itemId || itemId }, { provider, connectionId: config[provider]?.connectionId })) {
+      if (isRewatchTargetShielded({ ...media, itemId: media.itemId || itemId }, { provider, connectionId: scope.source.connectionId })) {
         providerResult.skipped += 1;
         continue;
       }
@@ -304,7 +337,7 @@ export async function reconcileAvailableWatchedItems(config = {}, {
       providerResult.canonicalWatched += 1;
       result.canonicalWatched += 1;
       try {
-        const markResult = await mark(media, provider);
+        const markResult = await mark(await withPlektWatchDate(media), provider);
         if (isSuccessfulMark(markResult)) {
           providerResult.marked += 1;
           result.marked += 1;

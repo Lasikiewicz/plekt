@@ -1,5 +1,5 @@
 import { getDataVersion, getProgressVersion, getDiscoverVersion, getUpNextVersion, latestLiveChangeId, liveChangesSince } from "../db.js";
-import { requireAdmin } from "../utils/auth.js";
+import { requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
 import { methodNotAllowed } from "../utils/http.js";
 import {
   activeSyncOperation,
@@ -246,12 +246,27 @@ export async function handleLiveUpdates(req, res) {
   // *before* deciding whether to queue a dashboard refresh — closing the
   // race where a version bump fired a refresh before the sync-progress
   // poll interval had a chance to catch up.
+  const closeStream = () => {
+    clearInterval(timer);
+    if (!res.writableEnded && !res.destroyed) {
+      try { res.end(); } catch { /* already closed */ }
+    }
+  };
+
   const timer = setInterval(() => {
     if (res.writableEnded || res.destroyed || pollInFlight) return;
+    if (!resolveAdminPrincipal(req)) {
+      closeStream();
+      return;
+    }
     pollInFlight = true;
     loadSyncStatus()
       .then((syncStatus) => {
         if (res.writableEnded || res.destroyed) return;
+        if (!resolveAdminPrincipal(req)) {
+          closeStream();
+          return;
+        }
 
         // --- Sync progress ---
         const syncProgressChanged =

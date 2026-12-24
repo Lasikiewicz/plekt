@@ -10,7 +10,7 @@ import { isAuthoritativeRestoreActive, loadRuntimeState, setRuntimeState } from 
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { loadWatchBackupRuntime } from "./watchHistoryBackups.js";
 import { isWebhookTestHeldItem } from "./webhookTest.js";
-import { releaseDateForSourceItem, resolvePlexWatchDate, resolveWatchImportDate, runtimeMinutesForSourceItem, watchedAtForEmbyLikeItem } from "./watchDates.js";
+import { releaseDateForSourceItem, resolvePlexWatchDate, resolveWatchImportDate, runtimeMinutesForSourceItem, watchedAtForEmbyLikeItem, watchedAtForPlexItem } from "./watchDates.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
 import { buildWatchProvenance } from "./watchProvenance.js";
 import { earliestTrackerWatchedAt } from "./mediaForceSync.js";
@@ -25,6 +25,7 @@ import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrder
 import { getProviderLibrarySelection, resolveItemLibraryMembership } from "./librarySelection.js";
 import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import { attachNativeProviderItemId } from "./providerItemIds.js";
+import { freshStartAt, leftOutForOlderWatch } from "./initialSyncStore.js";
 
 // A library-history endpoint exposes the server's current played snapshot; it
 // does not prove another viewing occurred. A canonical Plembfin playstate can
@@ -57,6 +58,16 @@ export function recentUnwatchBlocksLibraryImport(playstate = null, now = Date.no
   return playstate?.state === "unwatched"
     && Number(playstate.updated_at || 0) > 0
     && now - Number(playstate.updated_at) <= RECENT_UNWATCH_IMPORT_GUARD_MS;
+}
+
+// Start fresh keeps history from before Continue out, so only a watch the server dates after it is imported or reviewed.
+// A watched flag without a date cannot be shown to be new and is left alone. `freshAt` is 0 for everyone else.
+const beforeFreshStart = (watchedAt, freshAt) => freshAt > 0 && !(Date.parse(watchedAt) >= freshAt);
+
+// A tracker's earlier date for a watch, unless Start fresh leaves that earlier watch out.
+function trackerDateFor(index, media, freshAt) {
+  const watchedAt = earliestTrackerWatchedAt(index, media);
+  return watchedAt != null && watchedAt < freshAt ? null : watchedAt;
 }
 
 function scheduledMediaInScope(config, media) {
@@ -255,6 +266,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
   if (!plexConnections.length) return 0;
 
   const importMode = currentWatchImportMode();
+  const freshAt = freshStartAt();
   const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
   let syncedCount = 0;
   let historyChanged = false;
@@ -395,6 +407,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
             if (!plexHistoryItemMatchesConfiguredUser(item, { username, accountId: targetAccountId, accountScoped, tokenScoped: tokenScoped && kind === "section" })) continue;
             if (item.type !== "movie" && item.type !== "episode") continue;
             if (kind === "section" && Number(item.viewCount || 0) <= 0) continue;
+            if (beforeFreshStart(watchedAtForPlexItem(item).watchedAt, freshAt)) continue;
 
             // The history endpoint represents an actual Plex viewing-history entry.
             // Section listings only expose the watched flag/lastViewedAt, which can
@@ -552,7 +565,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
                 continue;
               }
               logger(`${connLabel}: detected new watched item: ${media.title} (watched at ${media.watched_at}; ${dateChoice.reason})`);
-              const trackerWatchedAt = watchDate.manualMark ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
+              const trackerWatchedAt = watchDate.manualMark ? null : trackerDateFor(trackerWatchedDateIndex, media, freshAt);
               const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
                 ? new Date(trackerWatchedAt).toISOString()
                 : media.watched_at;
@@ -601,7 +614,7 @@ export async function syncRecentlyWatchedFromPlex(config, loopStore, logger = co
               historyChanged = true;
               if (isAuthoritativeRestoreActive()) return syncedCount;
               await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-              const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
+              const summary = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId: result.id }, config, loopStore).catch((error) => ({
                 skipped: false,
                 status: "error",
                 details: `Outbound sync failed: ${error.message || String(error)}`,
@@ -662,6 +675,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
   let historyChanged = false;
   const skippedMalformed = [];
   const importMode = currentWatchImportMode();
+  const freshAt = freshStartAt();
   const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
   try {
     const { fetchEmbyWatchedItems } = await import("./embyClient.js");
@@ -721,6 +735,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
             }
             await checkIncomingEpisodeSourceMismatch(media, { runKey: sourceMismatchRunKey }).catch(() => null);
             const { watchedAt, reason: watchedAtReason } = watchedAtForEmbyLikeItem(item);
+            if (beforeFreshStart(watchedAt, freshAt)) continue;
             const manualMark = !watchedAt && watchedAtReason === "marked without playback";
             if (!watchedAt && !manualMark) {
               logger(`${connLabel}: skipped watched item without a reliable played date: ${media.title}`);
@@ -787,7 +802,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
                 continue;
               }
               logger(`${connLabel}: detected new watched item: ${media.title} (${dateChoice.reason} ${media.watched_at})`);
-              const trackerWatchedAt = !watchedAt ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
+              const trackerWatchedAt = !watchedAt ? null : trackerDateFor(trackerWatchedDateIndex, media, freshAt);
               const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
                 ? new Date(trackerWatchedAt).toISOString()
                 : media.watched_at;
@@ -825,7 +840,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
               historyChanged = true;
               if (isAuthoritativeRestoreActive()) return syncedCount;
               await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-              const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
+              const summary = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId: result.id }, config, loopStore).catch((error) => ({
                 skipped: false,
                 status: "error",
                 details: `Outbound sync failed: ${error.message || String(error)}`,
@@ -880,6 +895,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
   let historyChanged = false;
   const skippedMalformed = [];
   const importMode = currentWatchImportMode();
+  const freshAt = freshStartAt();
   const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
   try {
     const { fetchJellyfinWatchedItems } = await import("./jellyfinClient.js");
@@ -943,6 +959,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
               continue;
             }
             const { watchedAt, reason: watchedAtReason } = watchedAtForEmbyLikeItem(item);
+            if (beforeFreshStart(watchedAt, freshAt)) continue;
             const manualMark = !watchedAt && watchedAtReason === "marked without playback";
             if (!watchedAt && !manualMark) {
               logger(`${connLabel}: skipped watched item without a reliable played date: ${media.title}`);
@@ -1009,7 +1026,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
                 continue;
               }
               logger(`${connLabel}: detected new watched item: ${media.title} (${dateChoice.reason} ${media.watched_at})`);
-              const trackerWatchedAt = !watchedAt ? null : earliestTrackerWatchedAt(trackerWatchedDateIndex, media);
+              const trackerWatchedAt = !watchedAt ? null : trackerDateFor(trackerWatchedDateIndex, media, freshAt);
               const effectiveWatchedAt = trackerWatchedAt != null && trackerWatchedAt < Date.parse(media.watched_at)
                 ? new Date(trackerWatchedAt).toISOString()
                 : media.watched_at;
@@ -1047,7 +1064,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
               historyChanged = true;
               if (isAuthoritativeRestoreActive()) return syncedCount;
               await upsertPlaystateForMedia(media, "watched", result.record.watched_at, { skipInvalidate: true });
-              const summary = await syncMediaPlaystate({ ...media, watchRecordId: result.id }, config, loopStore).catch((error) => ({
+              const summary = await syncMediaPlaystate({ ...media, leftOutConnectionIds: leftOutForOlderWatch(media.watched_at), watchRecordId: result.id }, config, loopStore).catch((error) => ({
                 skipped: false,
                 status: "error",
                 details: `Outbound sync failed: ${error.message || String(error)}`,

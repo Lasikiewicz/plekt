@@ -30,7 +30,7 @@ export async function dispatchTrackerWatchBatch(items = [], state = 'watched', o
     }));
     const allowed=eligible.filter(row=>{
       if(superseded.has(row)) {row.targetStates.push({target:provider,status:'cancelled',detail:'A newer local state took precedence'});return false;}
-      const detail=trackerBacklogSkipReason(connection,row.media,provider,{sourceTracker:trackerProviderForSource(row.media.source)});
+      const detail=trackerBacklogSkipReason(connection,row.media,provider,{sourceTracker:trackerProviderForSource(row.media.source),state});
       if(detail)row.targetStates.push({target:provider,status:'skipped',dismissed:true,detail});
       return !detail;
     });
@@ -49,6 +49,7 @@ export async function dispatchTrackerWatchBatch(items = [], state = 'watched', o
       const targets=await dispatchTrackerWatchState({
         ...row.media,
         syncTargets:[provider],
+        ...(Array.isArray(row.media.syncTargets)?{}:{trackerHoldApplies:true}),
         ...(provider==='simkl'?{simklSendNow:true}:{}),
       },state,options);
       row.targetStates.push(...targets);

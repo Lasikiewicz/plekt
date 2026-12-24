@@ -51,6 +51,8 @@ export async function handleSiloSetupClick(event, {
       serverUrl: server.baseUrl || "",
       selectedLibraries: monitoredLibraryNames(state.savedConfig || {}, connectionId),
       syncRole: savedConnection?.sync || server.syncRole || null,
+      setup: true,
+      waitsForFirstTransfer: cachedStatus?.onboarding?.initialSyncEligible === true,
       onImported: () => loadSetupStatus().catch(() => {}),
     });
   } catch (error) {

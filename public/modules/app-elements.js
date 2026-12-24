@@ -190,6 +190,7 @@ export function bindElements() {
     importProgressPercent: document.querySelector("#importProgressPercent"),
     importTerminal: document.querySelector("#importTerminal"),
     lockButton: document.querySelector("#lockButton"),
+    mobileSignOutButton: document.querySelector("#mobileSignOutButton"),
     logsTerminal: document.querySelector("#logsTerminal"),
     themeToggleButton: document.querySelector("#themeToggleButton"),
     message: document.querySelector("#message"),

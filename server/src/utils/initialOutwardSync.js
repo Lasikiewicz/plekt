@@ -1,12 +1,10 @@
-import { migrationReview, confirmedTargets, reviewServer } from "./migrationReview.js";
+import { migrationReview, confirmedTargets } from "./migrationReview.js";
+import { destinationChange, destinationKeyOf, mediaRevision, writable, writableSiloConnections } from "./initialSyncDestinationReview.js";
 import { createHash, randomUUID } from 'node:crypto';
 import { loadMediaConfig, loadRuntimeState, activeSyncOperation, isAuthoritativeRestoreActive } from './configStore.js';
 import { getOnboardingState } from './onboardingStore.js';
-import { readInitialSync, readInitialSyncHeader, saveInitialSync, patchInitialSync, initialImportsPending, initialImportsCompleted, replaceInitialSyncItems, updateInitialSyncItems, finalizeInitialSync } from './initialSyncStore.js';
+import { readInitialSync, readInitialSyncHeader, saveInitialSync, patchInitialSync, initialImportsPending, initialImportsCompleted, replaceInitialSyncItems, updateInitialSyncItems, finalizeInitialSync, settleDestination } from './initialSyncStore.js';
 import { configuredSyncServers } from './forceSyncPlanner.js';
-import { listEffectiveServerConnections, providerSupportsWatchedSync } from './connectionConfig.js';
-import { canReceiveState } from './syncRoles.js';
-import { watchTargetPolicy, TARGET_DECISIONS } from './watchSyncPolicy.js';
 import { watchedPlayedSyncEnabled } from './syncFlags.js';
 import { listTrackerConnections, getTrackerConnection } from './trackerConnectionRepo.js';
 import { trackerProviderIds } from './trackers/registry.js';
@@ -19,24 +17,6 @@ import { createWatchHistoryBackup, verifyWatchBackup } from './watchHistoryBacku
 const labels={plex:'Plex',emby:'Emby',jellyfin:'Jellyfin',silo:'Silo',trakt:'Trakt',simkl:'Simkl'};
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const active=new Map();
-const siloConnections=(config)=>listEffectiveServerConnections(config,{provider:'silo',includeDisabled:false});
-const writableSiloConnections=(config)=>siloConnections(config).filter(conn=>{
-    if(conn.forceSyncEnabled===false||conn.writebackConfigured!==true)return false;
-    const roleKey=config?.connections?.[conn.connectionId]?conn.connectionId:'silo';
-    return canReceiveState(config,roleKey,'watched');
-});
-const mediaRevision=(config,provider)=>digest(
-  provider==='silo'
-    ?writableSiloConnections(config).map(({writebackLastVerifiedAt,writebackLastError,...connection})=>connection)
-    :(config[provider]??null)
-);
-const writable=(config,provider)=>{
-  if(!watchedPlayedSyncEnabled()||!providerSupportsWatchedSync(provider))return false;
-  if(provider==='silo') {
-    if(!writableSiloConnections(config).length)return false;
-  } else if(!canReceiveState(config,provider,'watched'))return false;
-  return watchTargetPolicy({target:provider,intent:'historical',state:'watched'}).decision===TARGET_DECISIONS.SEND;
-};
 
 export function initialSyncDestinations(config,connections) {
   if(!watchedPlayedSyncEnabled())return [];
@@ -68,7 +48,7 @@ export async function armInitialSync({launch=true, revision, excluded, requireRe
   }
   // A replacement gets a fresh id. An old poll cannot run the superseded list.
   const job=saveInitialSync({id:randomUUID(),status:'waiting',startedAt:Date.now(),completedAt:null,
-    destinations,confirmation,error:''});
+    destinations,confirmation,excluded:Array.isArray(excluded)?excluded:[],error:''});
   if(launch)launchInitialSync(job.id);
   return job;
 }
@@ -105,14 +85,11 @@ export async function runInitialDestination(id,destination,{
     if(latest?.id!==id||latest.status!=='running'||isAuthoritativeRestoreActive()||!watchedPlayedSyncEnabled()) {
       throw new Error('Initial sync stopped while preparing this destination. Recheck it to continue.');
     }
-    if(destination.kind==='tracker') {
-      const connection=connectionRead(provider);
-      if(connection?.id!==destination.connectionId||connection.remoteUserId!==destination.accountId||connection.status!=='connected')throw new Error('Tracker connection changed; remaining items were not sent.');
-    } else if (destination.key) {
-      const conn = listEffectiveServerConnections(config, { includeDisabled: false }).find(c => c.connectionId === destination.connectionId);
-      const check = conn && reviewServer(config, conn);
-      if (!check || check.reason || check.revision !== destination.revision) throw new Error("Server, account, role or libraries changed. Review this destination again.");
-    } else if(mediaRevision(config,provider)!==destination.revision||!writable(config,provider))throw new Error('Media-server connection or sync policy changed; remaining items were not sent.');
+    if(destinationChange(config,destination,{connectionRead})) {
+      throw new Error(destination.kind==='tracker'?'Tracker connection changed; remaining items were not sent.'
+        :destination.key?'Server, account, role or libraries changed. Review this destination again.'
+          :'Media-server connection or sync policy changed; remaining items were not sent.');
+    }
     return config;
   };
   try {
@@ -130,7 +107,10 @@ export async function runInitialDestination(id,destination,{
       const scopedIds=destination.key?[destination.connectionId]:provider==='silo'?writableSiloConnections(config).map(conn=>conn.connectionId):[];
       await serverPush({config,provider,connectionIds:scopedIds.length?scopedIds:null,...common,loopStore:loopStore(),deps:pushDeps});
     }
-    updateDestination(id,key,d=>({status:d.items.some(item=>item.status!=='completed')?'partial':'completed',error:''}));
+    updateDestination(id,key,d=>{
+      const status=d.items.some(item=>item.status!=='completed')?'partial':'completed';
+      return {status:settleDestination(id,{...d,status,error:''}).status,error:''};
+    });
   } catch(error) {
     // Header rows omit items; check the item table so planned holds stay partial.
     const planned = readInitialSync()?.destinations?.find((entry) => (entry.key || entry.provider) === key)?.items || [];
@@ -153,12 +133,10 @@ export async function runInitialSync(id,{runTarget=runInitialDestination}={}) {
   return true;
 }
 
+// One destination of a job that is not sending, or the reason it cannot be changed now.
 const SETTLED_DESTINATION=new Set(['waiting','completed','partial','failed','interrupted','cancelled','skipped']);
 
-// Setup's Continue sending / Recheck: run one destination of the existing job
-// again, in the background. It re-plans add-only against the destination, so
-// watches sent earlier read back as already there and only the rest are sent.
-export function resendInitialDestination(key,{run=runInitialDestination,syncActive=()=>false}={}) {
+function idleDestination(key,syncActive) {
   const job=readInitialSyncHeader();
   const fail=(status,message)=>Object.assign(new Error(message),{status});
   if(!job)throw fail(404,'No initial sync to continue.');
@@ -167,12 +145,43 @@ export function resendInitialDestination(key,{run=runInitialDestination,syncActi
   if(!destination)throw fail(404,'This destination is not part of the first transfer.');
   if(!SETTLED_DESTINATION.has(destination.status)||destination.pacedRunId&&destination.status!=='completed')throw fail(409,'This destination is still sending.');
   if(isAuthoritativeRestoreActive()||syncActive())throw fail(409,'Another sync is running. Try again when it finishes.');
-  patchInitialSync(job.id,{status:'running',completedAt:null,error:''});
+  return {job,destination};
+}
+const conflict=message=>Object.assign(new Error(message),{status:409});
+const reopen=(id,key,patch={})=>patchInitialSync(id,job=>({status:'running',completedAt:null,error:'',
+  destinations:job.destinations.map(destination=>destinationKeyOf(destination)===key?{...destination,...patch}:destination)}));
+
+// Setup's Continue sending / Recheck: run one destination of the existing job
+// again, in the background. It re-plans add-only against the destination, so
+// watches sent earlier read back as already there and only the rest are sent.
+// `confirm` is the revision of the changed connection the person was shown: it becomes the approved one.
+export function resendInitialDestination(key,{run=runInitialDestination,syncActive=()=>false,config=null,confirm='',connectionRead}={}) {
+  const {job,destination}=idleDestination(key,syncActive);
+  const change=config?destinationChange(config,destination,{connectionRead}):null;
+  if(change) {
+    if(!confirm)throw conflict(`${destination.label||destination.provider} changed after the first sync started. Open Initial sync to confirm it again or leave it out.`);
+    if(change.state==='removed')throw conflict('This connection is no longer there. Leave it out to continue.');
+    if(change.state==='blocked')throw conflict(`This server cannot receive watches yet. ${change.reason}`);
+    if(change.revision!==confirm)throw conflict('The connection changed again. Check it once more, then confirm.');
+  }
+  const approved={...destination,...(change?.patch||{}),leftOut:false};
+  reopen(job.id,key,{...(change?.patch||{}),leftOut:false});
   const done=Promise.resolve()
-    .then(()=>run(job.id,destination))
+    .then(()=>run(job.id,approved))
     .catch(()=>{})
     .finally(()=>finalizeInitialSync(job.id));
   return {id:job.id,key,done};
+}
+
+// Leaves a connection that changed or was removed out of the first sync. Nothing is sent to it; its rows are kept,
+// so titles held for a tracker stay out of that tracker (initialSyncHeldGate.js).
+export function leaveOutInitialDestination(key,{syncActive=()=>false,config,connectionRead}={}) {
+  const {job,destination}=idleDestination(key,syncActive);
+  const change=destinationChange(config,destination,{connectionRead});
+  if(!change)throw conflict('This connection has not changed. Recheck it instead.');
+  if(destination.kind==='tracker'&&change.state!=='removed')throw conflict('This tracker is connected. Confirm it again instead.');
+  reopen(job.id,key,{status:'skipped',leftOut:true,error:''});
+  return finalizeInitialSync(job.id);
 }
 
 function launchInitialSync(id) {

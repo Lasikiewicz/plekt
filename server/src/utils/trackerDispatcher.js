@@ -9,10 +9,10 @@ import { assertTrackerEnabled, getTrackerAdapter, trackerProviderForSource } fro
 import { traktNotFoundCount, traktDispatchErrorDetail } from "./trackers/trakt.js";
 import { runTraktWrite, withTraktRateLimitRetry } from "./trackers/traktWrites.js";
 import { dispatchSimklWatchState } from "./trackers/simklDispatch.js";
-import { trackerBacklogSkipReason } from "./trackers/backlogGate.js";
+import { trackerBacklogSkipReason, trackerHeldSkipReason } from "./trackers/backlogGate.js";
 import { TARGET_DECISIONS } from "./watchSyncPolicy.js"; import { resolveOrderWatch } from "./episodeOrderWatch.js"; import { loadMediaConfig } from "./configStore.js";
 import { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
-import { closeUnsentTrackerWriteIntent, settleLinkedTrackerWriteIntent } from "./trackerWriteIntents.js";
+import { closeUnsentTrackerWriteIntent, holdOpenTrackerWriteIntents, settleLinkedTrackerWriteIntent } from "./trackerWriteIntents.js";
 import { SIMKL_REWATCH_SKIP, isRewatchPlay, isRewatchSimklPlay } from "./rewatchTrackerPolicy.js";
 import { simklFullSyncContext } from "./trackers/simklFullSyncContext.js";
 
@@ -1447,7 +1447,12 @@ export async function dispatchTrackerWatchState(media, state, { lane = "sync", i
       }
       // Show rewatch: Simkl repeat plays are unverified, so a rewatch play never reaches Simkl.
       if (provider === "simkl" && state === "watched" && isRewatchSimklPlay(media)) return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, detail: SIMKL_REWATCH_SKIP };
-      const backlog = trackerBacklogSkipReason(connection, media, adapter.label, { sourceTracker: trackerProviderForSource(media.source) });
+      const held = trackerHeldSkipReason(connection, media, adapter.label, { state });
+      if (held) {
+        holdOpenTrackerWriteIntents(provider, connection, media, state, held);
+        return { target: provider, status: "skipped", decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, dismissed: true, held: true, detail: held };
+      }
+      const backlog = trackerBacklogSkipReason(connection, media, adapter.label, { sourceTracker: trackerProviderForSource(media.source), state });
       // Recorded as a deliberate, non-retryable skip so the row's telemetry is complete.
       if (backlog) {
         closeUnsentTrackerWriteIntent(provider, media, state, "cancelled", backlog);

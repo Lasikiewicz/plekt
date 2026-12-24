@@ -861,9 +861,13 @@ async function setEmbyPlayedById(config, itemId, played, { lane = "sync", played
     return fetchWithTimeout(url, { method: played ? "POST" : "DELETE", headers: authHeaders(config), lane });
   };
   let response = await send(true);
-  if (!response.ok && date && response.status >= 400 && response.status < 500 && response.status !== 404) response = await send(false);
+  let dateKept = Boolean(date);
+  if (!response.ok && date && response.status >= 400 && response.status < 500 && response.status !== 404) {
+    dateKept = false;
+    response = await send(false);
+  }
   if (!response.ok) throw new Error(`Emby mark ${played ? "played" : "unplayed"} failed with status ${response.status} for item ${itemId}`);
-  return { platform: "emby", status: "fulfilled", itemId, httpStatus: response.status, ...(date ? { datePlayed: date } : {}) };
+  return { platform: "emby", status: "fulfilled", itemId, httpStatus: response.status, ...(dateKept ? { datePlayed: date } : {}) };
 }
 export const markEmbyUnplayedById = (c, id, o) => setEmbyPlayedById(c, id, false, o);
 export const markEmbyPlayedById = (c, id, o) => setEmbyPlayedById(c, id, true, o);
@@ -890,7 +894,7 @@ function buildEmbyWatchedItemsUrl(config, { limit = 0, parentId = "" } = {}) {
   url.searchParams.set("Recursive", "true");
   url.searchParams.set("Filters", "IsPlayed");
   url.searchParams.set("IncludeItemTypes", "Movie,Episode");
-  url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,PremiereDate,ProductionYear");
+  url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,UserDataLastPlayedDate,PremiereDate,ProductionYear");
   // Full scans use cheap stable identity ordering; only bounded recent feeds
   // need the more expensive play-date sort.
   url.searchParams.set("SortBy", Number(limit) > 0 ? "DatePlayed,SortName,Id" : "Id");
@@ -938,7 +942,7 @@ function buildEmbyLibraryItemsUrl(config, { parentId = "" } = {}) {
   url.searchParams.set("Recursive", "true");
   url.searchParams.set("Filters", "IsUnplayed");
   url.searchParams.set("IncludeItemTypes", "Movie,Episode");
-  url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,PremiereDate,ProductionYear");
+  url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,UserDataLastPlayedDate,PremiereDate,ProductionYear");
   url.searchParams.set("EnableUserData", "true");
   url.searchParams.set("StartIndex", "0");
   url.searchParams.set("EnableTotalRecordCount", "true");
@@ -1344,7 +1348,7 @@ export async function fetchEmbyPersonalRatingSnapshot(config, { libraryIds } = {
       const url = new URL(`${trimTrailingSlash(config.baseUrl)}/Users/${config.userId}/Items`);
       url.searchParams.set("Recursive", "true");
       url.searchParams.set("IncludeItemTypes", "Movie,Series,Episode");
-      url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,PremiereDate,ProductionYear");
+      url.searchParams.set("Fields", "ProviderIds,SeriesProviderIds,UserData,UserDataLastPlayedDate,PremiereDate,ProductionYear");
       if (parentId) url.searchParams.set("ParentId", String(parentId));
       url.searchParams.set("StartIndex", String(start));
       url.searchParams.set("Limit", String(pageSize));

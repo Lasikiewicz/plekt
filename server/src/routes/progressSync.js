@@ -24,6 +24,22 @@ import {
 } from "../utils/dataRepo.js";
 import { formatDispatchTelemetry, recordSyncHistory } from "./syncRecording.js";
 import { manualWatchMediaFromRecord, applyManualUnwatch } from "./manualWatches.js";
+import { getActiveUserName } from "../utils/userContext.js";
+
+const progressWatchLocks = new Map();
+
+function withProgressWatchLock(mediaKey, task) {
+  const lockKey = `${getActiveUserName() || "admin"}\0${mediaKey}`;
+  const previous = progressWatchLocks.get(lockKey) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  const queued = previous.then(() => current, () => current);
+  progressWatchLocks.set(lockKey, queued);
+  return previous.then(task, task).finally(() => {
+    release();
+    if (progressWatchLocks.get(lockKey) === queued) progressWatchLocks.delete(lockKey);
+  });
+}
 
 function showTitleFromProgressTitle(title = "") {
   const text = String(title || "").trim() || "Unknown Show";
@@ -140,6 +156,7 @@ export async function handlePlaybackProgressWatch(req, res) {
   if (!mediaKey) return sendJson(res, { error: "media_key is required" }, 400);
 
   try {
+    return await withProgressWatchLock(mediaKey, async () => {
     const progressRow = db.prepare("SELECT * FROM playback_progress WHERE media_key = ?").get(mediaKey);
     if (!progressRow) return sendJson(res, { error: "Playback progress item not found" }, 404);
 
@@ -207,6 +224,7 @@ export async function handlePlaybackProgressWatch(req, res) {
       propagated: summary.status === "success" || summary.status === "partial",
       status: summary.status,
       targetStates: summary.targetStates || [],
+    });
     });
   } catch (error) {
     console.error("Mark watch from progress failed", error);

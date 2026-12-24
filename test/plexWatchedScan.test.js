@@ -23,6 +23,7 @@ test("Plex watched scan pages selected sections and filters unplayed rows", asyn
     assert.equal(url.pathname, "/library/sections/2/all");
     assert.equal(url.searchParams.get("type"), "4");
     assert.equal(url.searchParams.get("unwatched"), "0");
+    assert.equal(url.searchParams.get("includeGuids"), "1", "Plex leaves external ids out unless asked");
     assert.equal(url.searchParams.get("X-Plex-Container-Size"), "200");
     const start = Number(url.searchParams.get("X-Plex-Container-Start"));
     starts.push(start);

@@ -11,7 +11,7 @@ import { isVerboseLogging } from "./utils/logVerbose.js";
 import { loadTrackerWatchedDateIndex } from "./utils/mediaForceSync.js";
 import { startUpNextProviderFeed, completeUpNextProviderFeed, failUpNextProviderFeed, listUpNextProviderFeedStates, redactUpNextProviderError, withUpNextFeedSeriesIdentity } from "./utils/upNextRepository.js";
 import { refreshUpNextProviderFeeds } from "./utils/upNextProviderSync.js";
-import { requestDueUpNextRetry } from "./utils/upNextAutoSync.js";
+import { requestDueUpNextRetry, requestUpNextAutoSync } from "./utils/upNextAutoSync.js";
 import { reconcileAvailableWatchedItems } from "./utils/libraryAvailabilitySync.js";
 import { brandEnv } from "./utils/brandEnv.js";
 import { createPerUserState } from "./utils/perUserState.js";
@@ -50,7 +50,8 @@ import { rewatchResumeBlockReason, rewatchResumeBlocksStored } from "./utils/rew
 import { deletePlaybackProgress, getPlaybackProgressForMedia, getPlaystateForMedia, mediaToPlaybackProgressRecord, updatePlaybackProgressTelemetry, upsertPlaybackProgress } from "./utils/dataRepo.js";
 import { loadLiveTrackingCache } from "./utils/liveTrackingCache.js";
 import { withSeriesIdentity } from "./utils/seriesIdentity.js";
-import { initialSyncHoldsScheduledSync } from "./utils/initialSyncStore.js";
+import { firstSyncLeftOut, initialSyncHoldsScheduledSync } from "./utils/initialSyncStore.js";
+import { setupImportIsPlektOnly } from "./utils/onboardingImportCoordinator.js";
 // Provider feed snapshots are complete; only canonical resume propagation is
 // bounded so a large Continue Watching list cannot create an outbound burst.
 const SCHEDULED_RESUME_SYNC_LIMIT = 50;
@@ -58,7 +59,7 @@ const SCHEDULED_RESUME_SYNC_LIMIT = 50;
 // These serve as backstops for events missed by webhooks/live session tracking, so they
 // do not need to run on every 1-minute tick.
 const CATCHUP_SYNC_INTERVAL_MS = Number(process.env.CATCHUP_SYNC_INTERVAL_MS || process.env.CATCHUP_SYNC_INTERVAL || 15 * 60 * 1000);
-const catchupCadence = createPerUserState(() => ({ lastCatchupSyncAt: 0 }));
+const catchupCadence = createPerUserState(() => ({ lastCatchupSyncAt: 0, watchedPaused: false }));
 
 function failedUpNextProvidersDue(now = Date.now()) {
   const providers = new Set();
@@ -254,6 +255,9 @@ export function mediaFromEmbyLikeResumableItem(item = {}, source = "emby", norma
 // skipped repeats the same line every minute indefinitely. Remember the last
 // outcome per item and only log when it actually changes.
 const lastResumeOutcome = new Map();
+export function sortScheduledResumeCandidates(candidates) {
+  return candidates.sort((a, b) => Number(b.media.updatedAt || 0) - Number(a.media.updatedAt || 0));
+}
 const LAST_RESUME_OUTCOME_MAX = 500;
 
 function logResumeSkip(logger, media, outcome) {
@@ -305,6 +309,10 @@ async function syncResumableMedia(media, config, loopStore, logger = console.log
   }
   if (!shouldSyncResumeProgress(media)) {
     logResumeSkip(logger, media, "not actionable");
+    return false;
+  }
+  if (setupImportIsPlektOnly()) {
+    logResumeSkip(logger, media, "setup: waiting for Continue");
     return false;
   }
 
@@ -456,7 +464,7 @@ async function processRemovalCandidateBatches(batches, config, logger = console.
   for (const { provider, conn, candidates } of batches) {
     const { confirmed } = await corroborateRemovalCandidates({ provider, conn, candidates, config }).catch(() => ({ confirmed: [] }));
     for (const item of confirmed) {
-      await applyConfirmedContinueWatchingRemoval({ ...item, config, logger, dispatchNow: true, lane: "sync" })
+      await applyConfirmedContinueWatchingRemoval({ ...item, config, logger, dispatchNow: !setupImportIsPlektOnly(), lane: "sync" })
         .catch((error) => logger(`Continue watching removal sync error (${provider}): ${error?.message || error}`));
     }
   }
@@ -543,9 +551,9 @@ async function syncRecentlyResumableFromPlex(config, loopStore, logger = console
       { store: readsWholeProvider(config, "plex", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
-    if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
     const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Plex: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
+    if (typeof waitForPropagationGate === "function") return await waitForPropagationGate(propagationItems.map(({ item, conn }) => ({ media: mediaFromPlexResumableItem(item, conn), conn })));
     for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
       if (await syncResumableMedia(mediaFromPlexResumableItem(item, conn), config, loopStore, logger, conn)) {
@@ -610,9 +618,9 @@ async function syncRecentlyResumableFromEmby(config, loopStore, logger = console
       { store: readsWholeProvider(config, "emby", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
-    if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
     const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Emby: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
+    if (typeof waitForPropagationGate === "function") return await waitForPropagationGate(propagationItems.map(({ item, conn }) => ({ media: mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds, conn), conn })));
     for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
       if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "emby", normalizeProviderIds, conn), config, loopStore, logger, conn)) {
@@ -669,9 +677,9 @@ async function syncRecentlyResumableFromJellyfin(config, loopStore, logger = con
       { store: readsWholeProvider(config, "jellyfin", excludedConnectionIds) },
     );
     await processRemovalCandidateBatches(pendingCandidateBatches.splice(0), config, logger);
-    if (typeof waitForPropagationGate === "function") await waitForPropagationGate();
     const propagationItems = combinedEntries.slice(0, SCHEDULED_RESUME_SYNC_LIMIT);
     logger(`Jellyfin: fetched ${combinedEntries.length} Continue Watching item(s); propagating the newest ${propagationItems.length}.`);
+    if (typeof waitForPropagationGate === "function") return await waitForPropagationGate(propagationItems.map(({ item, conn }) => ({ media: mediaFromEmbyLikeResumableItem(item, "jellyfin", normalizeProviderIds, conn), conn })));
     for (const { item, conn } of propagationItems) {
       if (isAuthoritativeRestoreActive()) return syncedCount;
       if (await syncResumableMedia(mediaFromEmbyLikeResumableItem(item, "jellyfin", normalizeProviderIds, conn), config, loopStore, logger, conn)) {
@@ -849,8 +857,14 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   }
 
   const cadence = catchupCadence();
-  const shouldRunCatchup = forceCatchup || !cadence.lastCatchupSyncAt || (Date.now() - cadence.lastCatchupSyncAt >= CATCHUP_SYNC_INTERVAL_MS);
+  // Before Continue in setup nothing may be imported or sent that the person did not choose there: watched titles are
+  // left alone, the rest keeps running. The first check afterwards runs at once and picks up what was postponed.
+  const watchedPaused = setupImportIsPlektOnly();
+  const shouldRunCatchup = forceCatchup || (cadence.watchedPaused && !watchedPaused) || !cadence.lastCatchupSyncAt || (Date.now() - cadence.lastCatchupSyncAt >= CATCHUP_SYNC_INTERVAL_MS);
   let upNextFailedFeedsRetried = 0;
+  if (watchedPaused) cadence.watchedPaused = true;
+  // Up Next sends nothing before Continue, so ask for the postponed push. An unchanged queue is not sent twice.
+  if (!watchedPaused && (cadence.watchedPaused || !cadence.lastCatchupSyncAt)) await requestUpNextAutoSync("Up Next push after setup or startup").catch((error) => logger(`Scheduled Sync ERROR: Up Next push: ${error.message}`));
   await requestDueUpNextRetry().catch((error) => logger(`Scheduled Sync ERROR: Up Next push retry: ${error.message}`));
   if (!shouldRunCatchup) {
     // The normal 15-minute catch-up already polls every active provider. On
@@ -862,7 +876,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
   }
   if (shouldRunCatchup) {
     // A run that skipped servers must not postpone their next automatic check.
-    if (!excludedConnectionIds.length) cadence.lastCatchupSyncAt = Date.now();
+    if (!excludedConnectionIds.length) Object.assign(cadence, { lastCatchupSyncAt: Date.now(), watchedPaused });
     if (forceCatchup) logger("Scheduled Sync: running requested recent-item repair...");
     else trace(`Scheduled Sync: running catch-up library checks (interval: ${CATCHUP_SYNC_INTERVAL_MS / 60000}m)...`);
 
@@ -878,7 +892,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     // provider's own resume -> Next Up chain in parallel while preserving
     // per-provider order.
     await Promise.all([
-      plexActive ? (async () => {
+      plexActive && !watchedPaused ? (async () => {
         try {
           trace("Scheduled Sync: checking Plex recently watched...");
           plexSynced = await syncRecentlyWatchedFromPlex(config, loopStore, logger, trackerWatchedDateIndex, { excludedConnectionIds, report });
@@ -886,7 +900,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           logger(`Scheduled Sync ERROR: Plex sync failed: ${error.message}`);
         }
       })() : Promise.resolve(),
-      embyActive ? (async () => {
+      embyActive && !watchedPaused ? (async () => {
         try {
           trace("Scheduled Sync: checking Emby recently watched...");
           embySynced = await syncRecentlyWatchedFromEmby(config, loopStore, logger, trackerWatchedDateIndex, { excludedConnectionIds, report });
@@ -894,7 +908,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
           logger(`Scheduled Sync ERROR: Emby sync failed: ${error.message}`);
         }
       })() : Promise.resolve(),
-      jellyfinActive ? (async () => {
+      jellyfinActive && !watchedPaused ? (async () => {
         try {
           trace("Scheduled Sync: checking Jellyfin recently watched...");
           jellyfinSynced = await syncRecentlyWatchedFromJellyfin(config, loopStore, logger, trackerWatchedDateIndex, { excludedConnectionIds, report });
@@ -962,12 +976,13 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     // intentionally positive-only: an item must be present in the provider's
     // own successful inventory and already watched in Plembfin before we send
     // a played mark. No provider absence is ever converted into an unwatch.
-    if (watchedPlayedSyncEnabled()) {
+    if (watchedPlayedSyncEnabled() && !watchedPaused) {
       try {
         trace("Scheduled Sync: reconciling watched state on newly available library items...");
         const availability = await reconcileAvailableWatchedItems(config, {
           loopStore,
           logger: trace,
+          excludedConnectionIds: firstSyncLeftOut().connectionIds,
           shouldStop: async () => isAuthoritativeRestoreActive(),
           onMarked: (media, summary) => recordSyncHistory(media, summary, "watched"),
         });
@@ -983,16 +998,33 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     // peer feed from re-pushing stale progress and unhiding a just-removed item).
     let releaseResumePropagation = () => {};
     const resumePropagationGate = new Promise((resolve) => { releaseResumePropagation = resolve; });
+    const resumeCandidates = [];
+    const resumeCounts = { plex: 0, emby: 0, jellyfin: 0 };
+    let resumePropagationStarted = false;
     const resumeDetectionDone = { plex: !plexActive, emby: !embyActive, jellyfin: !jellyfinActive };
     const markResumeDetectionDone = (providerKey) => {
       resumeDetectionDone[providerKey] = true;
-      if (resumeDetectionDone.plex && resumeDetectionDone.emby && resumeDetectionDone.jellyfin) {
-        releaseResumePropagation();
+      if (!resumePropagationStarted && resumeDetectionDone.plex && resumeDetectionDone.emby && resumeDetectionDone.jellyfin) {
+        resumePropagationStarted = true;
+        (async () => {
+          sortScheduledResumeCandidates(resumeCandidates);
+          for (const { media, conn, provider } of resumeCandidates) {
+            if (isAuthoritativeRestoreActive()) break;
+            try {
+              if (await syncResumableMedia(media, config, loopStore, logger, conn)) {
+                resumeCounts[provider]++;
+                report?.resumed(conn.connectionId, 1);
+              }
+            } catch (error) { logger(`Resume sync failed: ${error.message}`); }
+          }
+        })().finally(releaseResumePropagation);
       }
     };
-    const waitForAllResumeRemovals = (providerKey) => {
+    const waitForAllResumeRemovals = async (providerKey, candidates) => {
+      resumeCandidates.push(...candidates.map((candidate) => ({ ...candidate, provider: providerKey })));
       markResumeDetectionDone(providerKey);
-      return resumePropagationGate;
+      await resumePropagationGate;
+      return resumeCounts[providerKey];
     };
 
     await Promise.all([
@@ -1000,7 +1032,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
         try {
           trace("Scheduled Sync: checking Plex continue watching...");
           plexResumeSynced = await syncRecentlyResumableFromPlex(config, loopStore, logger, {
-            waitForPropagationGate: () => waitForAllResumeRemovals("plex"),
+            waitForPropagationGate: (candidates) => waitForAllResumeRemovals("plex", candidates),
             excludedConnectionIds,
             report,
           });
@@ -1014,7 +1046,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
         try {
           trace("Scheduled Sync: checking Emby continue watching...");
           embyResumeSynced = await syncRecentlyResumableFromEmby(config, loopStore, logger, {
-            waitForPropagationGate: () => waitForAllResumeRemovals("emby"),
+            waitForPropagationGate: (candidates) => waitForAllResumeRemovals("emby", candidates),
             excludedConnectionIds,
             report,
           });
@@ -1034,7 +1066,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
         try {
           trace("Scheduled Sync: checking Jellyfin continue watching...");
           jellyfinResumeSynced = await syncRecentlyResumableFromJellyfin(config, loopStore, logger, {
-            waitForPropagationGate: () => waitForAllResumeRemovals("jellyfin"),
+            waitForPropagationGate: (candidates) => waitForAllResumeRemovals("jellyfin", candidates),
             excludedConnectionIds,
             report,
           });
@@ -1060,7 +1092,7 @@ async function runScheduledSyncCore(logger = console.log, { forceCatchup = false
     logger(`Scheduled Sync ERROR: Manual queue sync failed: ${error.message}`);
   }
 
-  if (config?.upNextSync?.enabled !== false) {
+  if (config?.upNextSync?.enabled !== false && !watchedPaused) {
     try {
       await processPendingUpNextRemovalJobs(config, { logger, forceRetry: forceCatchup, lane: "sync" });
     } catch (error) {

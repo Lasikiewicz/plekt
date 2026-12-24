@@ -7,6 +7,7 @@ import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { getProviderLibrarySelection } from "../utils/librarySelection.js";
 import { createPerUserState } from "../utils/perUserState.js";
 import { readJson } from "../utils/requestBody.js";
+import { setupImportIsPlektOnly } from "../utils/onboardingImportCoordinator.js";
 import { withInitialInboundImport } from "../utils/initialSyncStore.js";
 import {
   fetchSiloProfileExport as defaultFetchSiloProfileExport,
@@ -265,6 +266,11 @@ function resolveAction(req, explicitAction = "") {
 
 // Setup auto-import: run the preview to completion, then either auto-commit
 // clean history or leave the job for the review modal.
+// Outside setup an empty selection means the whole history; setup must not import more than was chosen.
+function noSetupLibrariesError() {
+  return Object.assign(new Error("No Silo library is selected. Choose one in Media Servers, then retry."), { status: 409, code: "SILO_NO_LIBRARIES" });
+}
+
 export async function beginSiloSetupPreview(connectionId, { onProgress = null, ...overrides } = {}) {
   const deps = defaultDeps(overrides);
   const jobs = previewJobsByUser();
@@ -277,6 +283,7 @@ export async function beginSiloSetupPreview(connectionId, { onProgress = null, .
     throw error;
   }
   const selectedLibraryIds = resolveSelectedLibraryIds(config, connection.connectionId);
+  if (!selectedLibraryIds.length) throw noSetupLibrariesError();
   const binding = buildSiloPreviewBinding(connection, selectedLibraryIds);
   const job = startPreviewJob(jobs, { config, connection, selectedLibraryIds, binding, deps });
   const startedAt = Date.now();
@@ -412,6 +419,7 @@ export async function handleSiloHistory(req, res, action = "", overrides = {}) {
         return sendJson(res, { ok: false, error: "Active Silo connection not found.", code: "SILO_CONNECTION_NOT_FOUND" }, 404);
       }
       const selectedLibraryIds = resolveSelectedLibraryIds(config, connection.connectionId);
+      if (body?.setup === true && !selectedLibraryIds.length) throw noSetupLibrariesError();
       const binding = buildSiloPreviewBinding(connection, selectedLibraryIds);
       const job = startPreviewJob(jobs, { config, connection, selectedLibraryIds, binding, deps });
       return sendJson(
@@ -511,7 +519,8 @@ export async function handleSiloHistory(req, res, action = "", overrides = {}) {
           selectedLibraryIds: liveSelectedLibraryIds,
           reviewDecisions: body?.reviewDecisions || {},
           config: liveConfig,
-          forwardToTargets: body?.forwardToTargets === true,
+          // In setup the first transfer does the sending, to the destinations chosen there.
+          forwardToTargets: body?.forwardToTargets === true && !(body?.setup === true && setupImportIsPlektOnly()),
         });
       }, { connectionId: job.binding.connectionId });
 

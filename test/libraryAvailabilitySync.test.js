@@ -84,6 +84,7 @@ test("availability reconciliation repairs a present unplayed item from canonical
   assert.equal(result.marked, 1);
   assert.equal(marked[0].provider, "emby");
   assert.deepEqual(marked[0].media.provider_items, { emby: ["emby-4k-reacher-s3e3"] });
+  assert.equal(marked[0].media.watched_at, "2026-09-01T21:45:00.000Z", "the server gets Plekt's date, not the time of the repair");
 });
 
 test("Plex filtered inventory repairs missing viewCount items using explicit unplayed-feed evidence", async () => {

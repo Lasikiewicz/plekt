@@ -47,6 +47,7 @@ export function normalizeProviderIds(providerIds = {}) {
   const ids = { ...EMPTY_IDS };
   for (const [key, value] of Object.entries(providerIds || {})) {
     const normalizedKey = key.toLowerCase();
+    if (value == null || value === "") continue;
     if (normalizedKey === "imdb") ids.imdb = String(value);
     if (normalizedKey === "tmdb") ids.tmdb = String(value);
     if (normalizedKey === "tvdb") ids.tvdb = String(value);
@@ -145,14 +146,21 @@ function episodeNumberFrom(item = {}) {
   return firstDefined(item.IndexNumber, item.indexNumber, item.EpisodeNumber, item.episodeNumber, item.Episode, item.episode, item.Index, item.index);
 }
 
+function flatProviderIds(item, json, prefix) {
+  const result = {};
+  for (const obj of [json, item]) for (const [key, value] of Object.entries(obj || {})) {
+    if (key.toLowerCase().startsWith(prefix.toLowerCase())) result[key.slice(prefix.length)] = value;
+  }
+  return result;
+}
 function providerIdsFrom(item = {}, json = {}) {
-  return item.ProviderIds || item.providerIds || json.ProviderIds || json.providerIds || {};
+  return preferProviderIds(normalizeProviderIds(flatProviderIds(item, json, "Provider_")), normalizeProviderIds(item.ProviderIds || item.providerIds || json.ProviderIds || json.providerIds || {}));
 }
 
 function mediaProviderIdsFrom(item = {}, json = {}, type = "") {
   const itemIds = normalizeProviderIds(providerIdsFrom(item, json));
   if (type !== "episode") return itemIds;
-  const seriesProviderIds = item.SeriesProviderIds || item.seriesProviderIds || json.SeriesProviderIds || json.seriesProviderIds || {};
+  const seriesProviderIds = preferProviderIds(normalizeProviderIds(flatProviderIds(item, json, "SeriesProvider_")), normalizeProviderIds(item.SeriesProviderIds || item.seriesProviderIds || json.SeriesProviderIds || json.seriesProviderIds || {}));
   return preferProviderIds(itemIds, normalizeProviderIds(seriesProviderIds));
 }
 
@@ -415,6 +423,7 @@ function phaseFromJellyfinEvent(event, json, item) {
   // Jellyfin uses the same UserData shape as Emby: positive progress is
   // persisted together with Played=false. Do not turn that ordinary partial
   // play into an explicit canonical unwatch.
+  if (userDataEvent && played === false && json?.SaveReason && !["toggleplayed", "updateuserdata"].includes(String(json.SaveReason).toLowerCase())) return positionMs > 0 && String(json.SaveReason).toLowerCase() === "playbackstart" ? "ended" : "ignored";
   if (userDataEvent && played === false && positionMs > 0) return "ended";
   // Starting a play saves Played=false at position 0 (SaveReason PlaybackStart,
   // and PlaybackProgress/PlaybackFinished near the start). That is playback
@@ -438,6 +447,8 @@ function buildPayload({
   ids,
   season,
   episode,
+  episodeEnd,
+  saveReason,
   title,
   event,
   phase = "completed",
@@ -500,6 +511,7 @@ function buildPayload({
   );
   return {
     playedAt,
+    saveReason,
     playedFlagOnly: Boolean(playedFlagOnly),
     releaseDate,
     title: title || "Unknown media",
@@ -508,6 +520,7 @@ function buildPayload({
     ids: { ...EMPTY_IDS, ...ids },
     season: season == null ? undefined : Number(season),
     episode: episode == null ? undefined : Number(episode),
+    episodeEnd: episodeEnd == null ? undefined : Number(episodeEnd),
     event,
     phase,
     progress: Number.isFinite(Number(progress)) ? Number(progress) : 0,
@@ -721,6 +734,7 @@ export function parseJellyfinWebhook(json) {
     const providerIds = mediaProviderIdsFrom(item, json, type);
     const season = seasonNumberFrom(item);
     const episode = episodeNumberFrom(item);
+    const episodeEnd = firstDefined(item.IndexNumberEnd, item.indexNumberEnd, item.EpisodeNumberEnd, item.episodeNumberEnd, json.EpisodeNumberEnd, json.episodeNumberEnd, json.IndexNumberEnd, json.indexNumberEnd);
     const episodeTitle = type === "episode" ? itemTitleFrom(item) : null;
     const client = embyLikeClientFrom(json, item);
     client.sessionId = client.sessionId || jellyfinFlatSessionId(json);
@@ -740,6 +754,7 @@ export function parseJellyfinWebhook(json) {
         title: `Jellyfin Raw Event: ${event} - ${title}`,
         season,
         episode,
+        episodeEnd,
         event,
         phase,
         progress,
@@ -775,6 +790,7 @@ export function parseJellyfinWebhook(json) {
       ids: providerIds,
       season,
       episode,
+      episodeEnd,
       event,
       phase,
       progress,
@@ -792,6 +808,7 @@ export function parseJellyfinWebhook(json) {
       poster: embyLikePosterInfo(item, type),
       episodeTitle,
       playedAt: playedAtFrom(item, json),
+      saveReason: json.SaveReason || "",
       playedFlagOnly: isPlayedFlagOnlyEvent(event),
       releaseDate,
       rawPayloadDebug: {
@@ -828,6 +845,7 @@ export function parseEmbyWebhook(json) {
     const providerIds = mediaProviderIdsFrom(item, json, type);
     const season = seasonNumberFrom(item);
     const episode = episodeNumberFrom(item);
+    const episodeEnd = firstDefined(item.IndexNumberEnd, item.indexNumberEnd, item.EpisodeNumberEnd, item.episodeNumberEnd, json.EpisodeNumberEnd, json.episodeNumberEnd, json.IndexNumberEnd, json.indexNumberEnd);
     const episodeTitle = type === "episode" ? itemTitleFrom(item) : null;
     const client = embyLikeClientFrom(json, item);
     const releaseDate = releaseDateForItem(item);
@@ -846,6 +864,7 @@ export function parseEmbyWebhook(json) {
         title: `Emby Raw Event: ${event} - ${title}`,
         season,
         episode,
+        episodeEnd,
         event,
         phase,
         progress,
@@ -881,6 +900,7 @@ export function parseEmbyWebhook(json) {
       ids: providerIds,
       season,
       episode,
+      episodeEnd,
       event,
       phase,
       progress,
@@ -898,6 +918,7 @@ export function parseEmbyWebhook(json) {
       poster: embyLikePosterInfo(item, type),
       episodeTitle,
       playedAt: playedAtFrom(item, json),
+      saveReason: json.SaveReason || "",
       playedFlagOnly: isPlayedFlagOnlyEvent(event),
       releaseDate,
       rawPayloadDebug: {
@@ -924,7 +945,7 @@ export function parseEmbyWebhook(json) {
 // the headset reports, using the same 90% watched threshold as other sources.
 // Title and year resolution to TMDB/TVDB is a separate step; ids are passed through
 // only when the headset already knows them.
-const PLEKTVR_WATCHED_FRACTION = 0.9;
+
 
 export function parsePlektVrWebhook(json) {
   const type = normalizeType(json.type);
@@ -933,7 +954,7 @@ export function parsePlektVrWebhook(json) {
   const durationMs = Number(json.durationMs);
   const hasDuration = Number.isFinite(durationMs) && durationMs > 0;
   const offsetMs = Number.isFinite(positionMs) ? Math.max(0, positionMs) : 0;
-  const phase = hasDuration && offsetMs / durationMs >= PLEKTVR_WATCHED_FRACTION ? "completed" : "ended";
+  const phase = hasDuration && (offsetMs / durationMs) * 100 >= watchedThresholdPercent() ? "completed" : "ended";
   const knownIds = json.ids && typeof json.ids === "object" ? json.ids : {};
   const ids = {
     imdb: knownIds.imdb ? String(knownIds.imdb) : undefined,
@@ -950,7 +971,7 @@ export function parsePlektVrWebhook(json) {
     episode: json.episode != null && json.episode !== "" ? Number(json.episode) : undefined,
     event: "stop",
     phase,
-    progress: hasDuration ? Math.round((offsetMs / durationMs) * 100) : 0,
+    progress: hasDuration ? (offsetMs / durationMs) * 100 : 0,
     offsetMs,
     durationMs: hasDuration ? durationMs : 0,
     device: json.device,

@@ -5,8 +5,9 @@ import { sameServerUrl } from "../utils/outbound.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { loadMediaConfig, mergeIncomingConfig, publicMediaConfig } from "../utils/configStore.js";
 import { createTautulliClient, sanitizeTautulliError } from "../utils/tautulliClient.js";
-import { commitTautulliImport, fetchTautulliUserHistory, normalizeReviewDecisions, prepareTautulliImport, targetDefaults } from "../utils/tautulliImport.js";
+import { TAUTULLI_SOURCE, commitTautulliImport, fetchTautulliUserHistory, normalizeReviewDecisions, prepareTautulliImport, targetDefaults } from "../utils/tautulliImport.js";
 import { createWatchHistoryBackup, watchBackupStatus } from "../utils/watchHistoryBackups.js";
+import { setupImportTelemetry } from "../utils/onboardingImportCoordinator.js";
 import { withInitialInboundImport } from '../utils/initialSyncStore.js';
 import { createPerUserState } from "../utils/perUserState.js";
 
@@ -237,8 +238,9 @@ export async function handleTautulli(req, res, action = "", inboundTracked=false
       if (body.backup !== false) {
         await createWatchHistoryBackup({ reason: "pre_tautulli_import", mirrorRemote: body.remote === true });
       }
-      const result = await commitTautulliImport(rows, options);
-      return sendJson(res, { ok: true, ...result, records: undefined, backupCreated: body.backup !== false });
+      const settledTelemetry = setupImportTelemetry(body, TAUTULLI_SOURCE);
+      const result = await commitTautulliImport(rows, { ...options, settledTelemetry });
+      return sendJson(res, { ok: true, ...result, waitsForFirstTransfer: Boolean(settledTelemetry), records: undefined, backupCreated: body.backup !== false });
     }
     return methodNotAllowed(res);
   } catch (error) {

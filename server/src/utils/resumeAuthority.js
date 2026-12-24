@@ -89,7 +89,7 @@ export function resumeProgressEventTimestamp(media = {}, receiptUpdatedAt = 0) {
   // callbacks are also emitted by outbound progress writes and must not gain
   // new authority merely because a delayed acknowledgement arrived now.
   const eventKey = String(media.event || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (["mediastop", "playbackstop"].includes(eventKey)) {
+  if (["mediastop", "playbackstop"].includes(eventKey) || (media.source === "plektvr" && eventKey === "stop")) {
     const receipt = Number(receiptUpdatedAt || 0);
     return receipt > 0 ? receipt : 0;
   }
@@ -103,7 +103,9 @@ export function resumeWebhookPhaseForPlaystate(media = {}, playstate = null) {
     ["emby", "jellyfin"].includes(source)
     && media.phase === "ended"
     && media.playedFlagOnly === true
+    && (!media.saveReason || ["toggleplayed", "updateuserdata"].includes(String(media.saveReason).toLowerCase()))
     && state === "watched"
+    && (!(Number(media.offsetMs ?? media.positionMs) > 0) || partialIsCountable({ positionMs: media.offsetMs ?? media.positionMs, durationMs: media.durationMs }))
   ) {
     // Jellyfin's webhook plugin can report a genuine Mark Unplayed action only
     // as UserDataSaved. Positive ticks can be stale, so a watched -> Played=false

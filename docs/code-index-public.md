@@ -57,7 +57,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `history-poster-overlay.js`: historyPosterOverlay
 - `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 24 more
 - `initial-sync-page.js`: initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage
-- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, beginInitialSyncSave, clearInitialSyncMatches and 29 more
+- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, beginInitialSyncSave, clearInitialSyncMatches and 30 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
 - `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatManualWatchReviewBlockCopy, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention and 8 more
@@ -121,7 +121,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
 - `settings.js`: connectionLabel
 - `setup-manual-watch-review.js`: filterSetupManualWatchReviews, openSetupManualWatchReviewModal
-- `setup-migration.js`: DEFAULT_SETUP_GOAL, armedTransfer, destinationReview, importsActionsMarkup, setupGoal and 1 more
+- `setup-migration.js`: DEFAULT_SETUP_GOAL, armedTransfer, destinationCountHint, destinationReview, importsActionsMarkup and 2 more
 - `show-live-updates.js`: patchShowModalEpisodeFromLive, patchShowModalEpisodesSavingState, syncShowModalWatchActionControls
 - `show-metadata.js`: fallbackSeasonList, hydrateAllSeasonEpisodeDetails, hydrateMissingSeasonDetails, hydrateShowForWatch, mergeShowWithLoadedHistory
 - `show-season-source.js`: confirmationHtml, mountShowSeasonSource, traktConfirmationHtml

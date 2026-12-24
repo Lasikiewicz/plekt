@@ -156,7 +156,7 @@ test("one transfer runs at a time, reopening finds it, and Stop leaves later ser
 test("the window says what each server needs and never promises more than was done", () => {
   assert.equal(sendHistoryServerText({ reason: "Select monitored libraries." }), "Can't receive watches: Select monitored libraries.");
   assert.equal(sendHistoryServerText({ status: "ready", missing: 3, already: 9, held: 0 }), "3 missing, 9 already watched.");
-  assert.equal(sendHistoryServerText({ status: "completed", confirmed: 2, already: 9, held: 1 }), "2 sent, 9 already watched, 1 left out because the match is uncertain.");
+  assert.equal(sendHistoryServerText({ status: "completed", confirmed: 2, already: 9, held: 1 }), "2 sent, 9 already watched, 1 left out because the match or watch date is uncertain.");
   assert.equal(sendHistoryServerText({ status: "error", error: "Watched sync paused.", confirmed: 4 }), "Watched sync paused. 4 sent before it stopped.");
   assert.equal(sendHistorySummary({ phase: "ready", servers: [{ status: "ready", missing: 1 }, { status: "ready", missing: 0 }] }), "1 missing title on 1 server.");
   assert.equal(sendHistorySummary({ phase: "ready", servers: [{ status: "ready", missing: 0 }] }), "Nothing is missing.");

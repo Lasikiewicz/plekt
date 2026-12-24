@@ -510,6 +510,21 @@ html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) 
   padding-right: 9rem;
 }
 
+/* At phone widths the 9rem reserve for the "Now playing" tab left the title a
+   few pixels wide. Drop the reserve and keep the title on its own line under
+   the tab so it stays readable without covering the corner label. */
+@media (max-width: 420px) {
+  html:root #nowPlayingGrid .live-now-card:has(.stream-indicator:not(.is-paused)) .now-card-header {
+    padding-right: 0.35rem;
+    padding-top: 1.35rem;
+  }
+
+  html:root #nowPlayingGrid .live-now-card .now-card-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* A corner tab: flush with the card's top and right edges, rounded only on its
    bottom left, so it joins the card's own border. A sheen sweeps across it. */
 html:root #nowPlayingGrid .live-now-card .stream-indicator:not(.is-paused) {

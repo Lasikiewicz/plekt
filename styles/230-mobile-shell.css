@@ -48,6 +48,30 @@
     padding-bottom: max(0.55rem, env(safe-area-inset-bottom));
   }
 
+  /* Phone drawer Sign out (signed-in only); the desktop Settings copy stays where it is. */
+  body .mobile-drawer-signout:not(.hidden) {
+    display: block !important;
+    width: 100%;
+    margin: 0 0 0.45rem;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--red);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  body .mobile-drawer-signout:not(.hidden):hover {
+    background: rgba(244, 63, 94, 0.08);
+    border-left-color: var(--red);
+  }
+
   body .page-shell[data-active-view="dashboard"] .dashboard-history-panel .dashboard-row-section {
     flex: 0 0 auto;
     min-height: 0;
@@ -1767,4 +1791,9 @@ html.light-mode .manual-watch-review-season {
     align-items: stretch;
     flex-direction: column;
   }
+}
+
+/* The phone drawer Sign out button is only shown inside the mobile media query above. */
+.mobile-drawer-signout {
+  display: none;
 }

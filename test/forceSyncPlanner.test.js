@@ -286,6 +286,22 @@ test("Force Sync resolves the server series identity before comparing watched ep
   assert.equal(plan.skipped.length, 0);
 });
 
+test("a Plex episode takes its show's IDs, never its own, and is kept by title when the show has none", async () => {
+  const config = { plex: { baseUrl: "http://plex", token: "token" } };
+  // The modern Plex agent: a plex:// show guid, and external ids for the episode only.
+  const episode = { type: "episode", title: "The Train Job", grandparentTitle: "Firefly", parentIndex: 1, index: 1, viewCount: 1, lastViewedAt: 1714939200,
+    ratingKey: "22", grandparentRatingKey: "20", grandparentGuid: "plex://show/abc", guid: "plex://episode/def", Guid: [{ id: "imdb://tt0579539" }, { id: "tmdb://1048594" }] };
+  const scan = async (seriesIds) => collectServerWatchedItems(config, { clients: {
+    fetchPlexWatchedItems: async () => [episode],
+    resolveSeriesIds: async (source, id) => { assert.deepEqual([source, id], ["plex", "20"]); return seriesIds; },
+  } });
+  const [found] = (await scan({ imdb: "tt0303461", tvdb: "78874" })).itemsByServer.plex;
+  assert.deepEqual([found.imdb, found.tmdb, found.tvdb], ["tt0303461", null, "78874"]);
+  const unknown = await scan(null);
+  assert.equal(unknown.scopeErrors.length, 0);
+  assert.equal(unknown.itemsByServer.plex[0].imdb, null);
+});
+
 test("Force Sync fails closed when a watched episode's series identity cannot be resolved", async () => {
   const config = { jellyfin: { baseUrl: "http://jellyfin", apiKey: "token", userId: "user" } };
   const collected = await collectServerWatchedItems(config, { clients: {

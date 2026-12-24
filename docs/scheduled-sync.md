@@ -20,7 +20,29 @@ operational metadata, including retry and dismissal decisions, are retained.
 While the first setup transfer (Initial sync) is still incomplete — running, waiting
 for quota, interrupted, partial, or failed — `runScheduledSync` skips the tick and the
 sidebar reads **Sync - Hold**. Resolve or finish Initial sync before ordinary scheduled
-sync resumes.
+sync resumes. Titles a destination's libraries do not have never hold it: a destination with only those
+left is stored as completed (`settleDestination` in `initialSyncStore.js`, the one rule for the stored
+job, the page and this check). Jobs v2.7.1 stored as partial for that reason are corrected at startup and
+on the next tick (`settleInitialSync`), with no need to run setup again.
+
+Before Continue in setup the tick runs, but leaves out the imports of recently watched titles, the availability
+repair in step 4 below, and every resume position and Up Next write (`setupImportIsPlektOnly` in
+`initialSyncStore.js`). The Up Next feeds are still read. The first tick after the hold ends runs the catch-up at
+once and asks for the postponed Up Next push.
+
+A server or tracker left out of the first sync (`firstSyncLeftOut` in `initialSyncStore.js`: unticked before Continue, or left
+out on the Initial sync page) gets no older watches from scheduled sync. The availability repair neither marks it nor
+reads it, and a watch dated before the first sync that a recently watched import finds later, retries included, skips
+it. New watches go to it as usual; Sync tools fills the older ones. Installs without a first sync are not affected.
+For a tracker the rule sits in `trackers/backlogGate.js`, which every automatic tracker send passes, retries and queued
+writes included. A send the person asks for by name (Force Sync, Retry Sync) still goes out.
+
+Under **Start fresh** the recently watched imports leave out every watch the server dates before Continue
+(`freshStartAt` in `initialSyncStore.js`), so those titles reach neither history nor Manual Watch review. Plex marks are
+judged by their last viewed date. A watched flag without any date cannot be shown to be new, so this check leaves it alone. An
+earlier Trakt or Simkl date from before Continue does not replace the date of a new watch. Imports the person starts
+and Force Sync are not limited. Trackers and Silo need no such rule: their checks only bring in watches made after they
+were connected.
 
 Exception, **Come back later**: once every media app is finished with nothing held and only trackers
 still hold titles, the Initial sync page offers *Come back later*
@@ -29,9 +51,14 @@ sync then runs again (`deferredTrackersOnly` in `initialSyncStore.js`) and the s
 Sync - Hold; the chip reads "Initial sync · Trackers later". Normal tracker sending continues, but a play
 for a title still held for a tracker (identity or date holds, `initialSyncHeldGate.js`, called from
 `trackerBacklogSkipReason`) is skipped as a deliberate, non-retryable skip with the reason "Held on the
-Initial sync page"; explicit Force Sync targets are not blocked. Those plays reach the tracker through
-the Initial sync recheck once the title is resolved. The hold returns by itself if a media app goes back
-to waiting, running, interrupted or failed, and **Hold sync again** takes the choice back.
+Initial sync page"; explicit Force Sync targets are not blocked, and neither is the retry of a write
+Force Sync started. Those plays reach the tracker through
+the Initial sync recheck once the title is resolved. Automatic retries follow the same rule
+(`trackerHoldApplies`, set by `trackerIntentWorker.js` and `syncDispatchQueue.js`): a held watch that never
+reached the tracker is closed and left to that recheck, while an unwatch, or a send whose outcome is
+unknown, stays queued and is looked at again every 30 minutes (`holdOpenTrackerWriteIntents`). The hold returns by itself if a media app goes back
+to waiting, running, interrupted or failed, or is left with held titles after a recheck, and **Hold sync again**
+takes the choice back. Held titles stay out of the tracker while a media app is being rechecked.
 
 Recent-watch catch-up skips individual items that fail and continues the batch.
 Plex checks at most six libraries per pass and saves the next section to check,
@@ -116,7 +143,8 @@ dashboard does not need to be open. If another change lands during
 the push, one follow-up job is queued after it finishes; the push's own feed reads are
 excluded from this trigger so it cannot loop on itself.
 
-This event-triggered push is disabled when **Up Next sync** is disabled in configuration.
+This event-triggered push is disabled when **Up Next sync** is disabled in configuration, and sends nothing before
+Continue in setup.
 The scheduled provider-feed catch-up remains the 15-minute backstop described below,
 so an external provider change is still discovered even when no local queue mutation
 has occurred.
@@ -958,6 +986,8 @@ membership and selection revision before dispatch.
      and only a manual **Retry Sync** (which resets the counters) re-queues it.
      A `sync_history` row is only written when the outcome changes (first
      failure, success, or giving up), not on every identical failed attempt.
+     A server whose sync role does not receive the state (**Send only**, **Monitor only**)
+     never counts as waiting, so it does not put a delivered watch in this queue.
    - **Trakt** is retried the same way, but only while Trakt is connected and only
      when the row's Trakt line is an error caused by a rate limit (429), a Trakt
      server error (5xx), a timeout, or a connection failure. "Could not match" and
@@ -1088,7 +1118,7 @@ already in flight is not cancelled; the guard only prevents new competing outbou
      still completes normally.
 4. **Catch-up library sync** - **runs every 15 minutes** (configurable via `CATCHUP_SYNC_INTERVAL_MS` env variable) to avoid heavy redundant API queries:
    - Pulls recently-watched and continue-watching (resumable) items from each active server: `syncRecentlyWatchedFromPlex` (and the Emby/Jellyfin equivalents) in `server/src/utils/recentWatchImport.js`, and `syncRecentlyResumableFromPlex` (and the Emby/Jellyfin equivalents) in `scheduled.js`.
-   - Runs a full paginated availability reconciliation after watched imports. For every active provider, an item must be present in that provider's successful library inventory, explicitly unplayed there, and canonically watched in Plekt before the scheduler marks it played. This catches bulk-added 4K/alternate-library copies, uses the exact native item id, and is positive-only: missing items, failed/partial scans, and canonical unwatches never trigger an unwatch.
+   - Runs a full paginated availability reconciliation after watched imports. For every active provider, an item must be present in that provider's successful library inventory, explicitly unplayed there, and canonically watched in Plekt before the scheduler marks it played. This catches bulk-added 4K/alternate-library copies, uses the exact native item id on the server it was read from (other servers of that kind are matched by title and ids), and is positive-only: missing items, failed/partial scans, and canonical unwatches never trigger an unwatch.
    - If an Emby or Jellyfin library entry only has episode-level provider IDs, the scan checks for a local watch at the same show, season, and episode before looking up the series IDs. It verifies the watch against the resolved series IDs before marking that copy played.
    - Refreshes the provider Up Next feeds in the same catch-up window. Plekt uses Plex's
      account-scoped **Continue Watching** hub, Emby's user-scoped **Continue Watching/Resume**

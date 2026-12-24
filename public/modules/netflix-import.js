@@ -809,24 +809,28 @@ function reviewDecisions() {
   return decisions;
 }
 
+// Setup borrows this section from Settings; the server needs to know which one asked.
+const inSetup = () => Boolean(document.getElementById("oneTimeImportsContent")?.closest?.("#setupOneTimeImportsHost"));
+
 async function commitImport() {
   if (!preview?.previewId || rematchesPending) return;
   let reviewedRows;
   try { reviewedRows = reviewDecisions(); }
   catch (error) { setStatus(error.message, "error"); return; }
-  const confirmed = await openConfirmDialog("Import Netflix viewing history? Plekt will create a local watch-history backup, add the selected plays, then queue them for connected services.");
+  const setup = inSetup();
+  const confirmed = await openConfirmDialog(`Import Netflix viewing history? Plekt will create a local watch-history backup and add the selected plays${setup ? "." : ", then queue them for connected services."}`);
   if (!confirmed) return;
   importPending = true;
   updateButtons();
   setStatus("Creating backup and importing selected history…", "muted", true);
   try {
     const result = await readJson(await fetch("/api/netflix/import", {
-      method: "POST", headers: headers(true), body: JSON.stringify({ previewId: preview.previewId, reviewedRows }),
+      method: "POST", headers: headers(true), body: JSON.stringify({ previewId: preview.previewId, reviewedRows, setup }),
     }));
     preview = null;
     skippedShows.clear();
     renderReviews();
-    el("netflixImportSummary").textContent = `${result.inserted.toLocaleString()} watches imported; ${result.skipped.toLocaleString()} already present and ${result.reviewedSkipped.toLocaleString()} skipped after review. Outbound sync is queued.`;
+    el("netflixImportSummary").textContent = `${result.inserted.toLocaleString()} watches imported; ${result.skipped.toLocaleString()} already present and ${result.reviewedSkipped.toLocaleString()} skipped after review. ${result.waitsForFirstTransfer ? "They are sent to the destinations you choose when you continue setup." : "Outbound sync is queued."}`;
     el("netflixImportSummary").hidden = false;
     setStatus("Netflix import complete.", "success");
   } catch (error) {

@@ -166,12 +166,12 @@ test("Continue on Import & sync advances, and shows its reason on the page when 
   await click("continue");
   await settle();
   assert.match(root.innerHTML, /role="alert">Connections changed\. Review your destinations again\.</);
-  assert.match(root.innerHTML, /Step 8 of 10/);
+  assert.match(root.innerHTML, /Step 9 of 10/);
 
   armResponse = { ok: true, status: 200, body: { ok: true } };
   await click("continue");
   await settle();
-  assert.match(root.innerHTML, /Step 9 of 10/);
+  assert.match(root.innerHTML, /Step 10 of 10/);
   assert.doesNotMatch(root.innerHTML, /role="alert"/);
 });
 
@@ -196,7 +196,7 @@ test("Import & sync sends nothing: Continue waits for every import, then starts 
     await click("continue");
     await settle();
     assert.equal(posted.some((call) => call.body?.startInitialSync), false, "nothing goes out while an import is open");
-    assert.match(root.innerHTML, /Step 8 of 10/);
+    assert.match(root.innerHTML, /Step 9 of 10/);
 
     // A failed import can be skipped; then it no longer holds Continue.
     status.onboarding.backgroundImports.trackers = {
@@ -214,7 +214,7 @@ test("Import & sync sends nothing: Continue waits for every import, then starts 
     await click("continue");
     await settle();
     assert.equal(posted.filter((call) => call.body?.startInitialSync).length, 1);
-    assert.match(root.innerHTML, /Step 9 of 10/);
+    assert.match(root.innerHTML, /Step 10 of 10/);
 
     // Back on the step later: the sync out is followed in Sync Activity, not here.
     status.onboarding.currentStep = "imports";
@@ -226,7 +226,7 @@ test("Import & sync sends nothing: Continue waits for every import, then starts 
     assert.doesNotMatch(html, /Optional first push to your apps|setup-transfer-line/);
     posted.length = 0;
     // Nothing is left to start, so Continue skips the slow status reload that
-    // once let a second press skip Options.
+    // once let a second press skip a step.
     const realFetch = globalThis.fetch;
     let statusReloads = 0;
     globalThis.fetch = (url, options) => { if (url === "/api/setup/status") statusReloads += 1; return realFetch(url, options); };
@@ -236,11 +236,54 @@ test("Import & sync sends nothing: Continue waits for every import, then starts 
     } finally { globalThis.fetch = realFetch; }
     assert.equal(statusReloads, 0);
     assert.equal(posted.some((call) => call.body?.startInitialSync), false, "an armed transfer is never re-armed");
-    assert.match(root.innerHTML, /Step 9 of 10/);
+    assert.match(root.innerHTML, /Step 10 of 10/);
   } finally {
     transfer = { status: "not_started", destinations: [] };
     await loadInitialSyncSummary();
   }
+});
+
+test("the choices that shape the first sync are saved before Import & sync opens, by Continue or a step jump", async () => {
+  const change = (name, value) => handlers.change.forEach((handler) => handler({ target: { value, matches: (selector) => selector === `[${name}]`, closest: () => null } }));
+  const jump = (id) => Promise.all(handlers.click.map((handler) => handler({ target: { closest: (selector) => (selector === "[data-setup-step]" ? { dataset: { setupStep: id } } : null) }, preventDefault() {} })));
+  for (const leave of [() => click("continue"), () => jump("imports"), async () => { await jump("backup"); await jump("imports"); }]) {
+    status = setupStatus("options");
+    status.connections = [{ provider: "plex", connectionId: "p1", connected: true, tested: true }];
+    status.onboarding.acknowledgements.migration = { goal: "merge" };
+    await loadSetupStatus();
+    assert.match(root.innerHTML, /Step 8 of 10/);
+    // Only a server receives watches: the unknown-date choice still applies.
+    assert.match(root.innerHTML, /data-setup-unknown-watch-date-card/);
+    change("data-setup-plex-historical-sync", "off");
+    change("data-setup-unknown-watch-date", "release_date");
+    posted.length = 0;
+    await leave();
+    await settle();
+    const config = posted.findIndex((call) => call.url === "/api/config" && call.body.tuning?.plexHistoricalWatchedSync === false);
+    const date = posted.findIndex((call) => call.body?.unknownWatchDate === "release_date");
+    const opened = posted.findIndex((call) => call.body?.currentStep === "imports");
+    const started = posted.findIndex((call) => call.url === "/api/setup/import");
+    assert.ok(config >= 0 && date >= 0, "both choices are saved");
+    assert.ok(opened > config && opened > date, "saved before the step opens");
+    assert.ok(started > date, "saved before an import starts");
+    assert.match(root.innerHTML, /Step 9 of 10/);
+  }
+});
+
+test("a choice that cannot be saved keeps the wizard off Import & sync", async () => {
+  status = setupStatus("options");
+  await loadSetupStatus();
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (url, options) => (url === "/api/config" ? { ok: false, status: 500, json: async () => ({ error: "Disk full" }) } : previous(url, options));
+  try {
+    handlers.change.forEach((handler) => handler({ target: { value: "on", matches: (selector) => selector === "[data-setup-plex-historical-sync]", closest: () => null } }));
+    await Promise.all(handlers.click.map((handler) => handler({ target: { closest: (selector) => (selector === "[data-setup-step]" ? { dataset: { setupStep: "imports" } } : null) }, preventDefault() {} })));
+    await settle();
+    assert.match(root.innerHTML, /role="alert">Disk full</);
+    assert.match(root.innerHTML, /Step 8 of 10/);
+  } finally { globalThis.fetch = previous; }
+  await click("continue");
+  await settle();
 });
 
 test("Import & sync keeps polling through a server restart, so an interrupted import shows", async () => {

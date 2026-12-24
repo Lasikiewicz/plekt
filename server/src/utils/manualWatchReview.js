@@ -605,17 +605,9 @@ export function enqueueManualWatchReview(media = {}, {
   // always the provider acknowledging the old watched state. Do not turn that
   // acknowledgement into a new manual decision. Explicit provider "Mark
   // played" events remain eligible because they carry a distinct user action.
-  let currentPlaystate = null;
-  try {
-    currentPlaystate = getPlaystateForMediaSync(normalizedMedia);
-  } catch {
-    currentPlaystate = null;
-  }
-  const manuallyUnwatched = currentPlaystate?.state === "unwatched"
-    || (!currentPlaystate && hasManualUnwatchForMedia(normalizedMedia));
   if (
-    manuallyUnwatched
-    && !allowWhenUnwatched
+    !allowWhenUnwatched
+    && plektHasUnwatch(normalizedMedia)
     && !isExplicitPlayedMedia(normalizedMedia)
   ) {
     return {
@@ -834,6 +826,31 @@ function watchRowMedia(row = {}) {
     season: row.season,
     episode: row.episode,
   };
+}
+
+/** True when Plekt currently holds this title as unwatched, by playstate or by a history-only manual unwatch. */
+export function plektHasUnwatch(media = {}) {
+  let playstate = null;
+  try { playstate = getPlaystateForMediaSync(media); } catch { playstate = null; }
+  return playstate ? playstate.state === "unwatched" : hasManualUnwatchForMedia(media);
+}
+
+/**
+ * Decisions 64 and 72: an imported watch never undoes an unwatch in Plekt. The title stays unwatched and a person
+ * decides in Manual Watch review; a dismissed one is not asked again while the source's date is unchanged.
+ * Returns true when the title was held back.
+ */
+export function queueUnwatchedImportReview(media = {}) {
+  if (!plektHasUnwatch(media)) return false;
+  const from = { trakt: "Trakt", simkl: "Simkl" }[media.source] || "The server";
+  enqueueManualWatchReview(media, {
+    releaseDate: media.releaseDate || "",
+    observedWatchedAt: media.watched_at || "",
+    sourceFingerprint: `import_unwatched:${media.source || ""}:${media.itemId || media.title}:${media.watched_at || ""}`,
+    reason: `${from} says this was watched, but it is marked unwatched in Plekt. Approve it to mark it watched again.`,
+    allowWhenUnwatched: true,
+  });
+  return true;
 }
 
 function hasManualUnwatchForMedia(media = {}) {

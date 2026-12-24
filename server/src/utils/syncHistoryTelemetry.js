@@ -314,7 +314,9 @@ export function findTargetTelemetry(rowOrRaw, target, { connectionId = "", progr
   if (connId) {
     const exact = targets.find((entry) => entry.target === tgt && entry.connectionId === connId && entry.kind === kind);
     if (exact) return exact;
-    const hasScopedEntries = targets.some((entry) => entry.target === tgt && entry.kind === kind && Boolean(entry.connectionId));
+    const byLabel = targets.find((entry) => entry.target === tgt && !entry.connectionId && entry.serverName === connId && entry.kind === kind);
+    if (byLabel) return byLabel;
+    const hasScopedEntries = targets.some((entry) => entry.target === tgt && entry.kind === kind && Boolean(entry.connectionId || entry.serverName));
     if (hasScopedEntries) return null;
     return targets.find((entry) => entry.target === tgt && !entry.connectionId && entry.kind === kind) || null;
   }

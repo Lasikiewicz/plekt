@@ -3,7 +3,7 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { setupGoal, suggestedImport, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.7.1.0.3";
+import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.7.1.0.3";
 import { createOnboardingSections } from "./onboarding-sections.js?v=2.7.1.0.3";
 import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.7.1.0.3";
 import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.7.1.0.3";
@@ -149,8 +149,8 @@ const STEPS = [
   { id: "webhooks", label: "Plugins" },
   { id: "seerr", label: "Connections" },
   { id: "backup", label: "Backup" },
-  { id: "imports", label: "Import & sync" },
   { id: "options", label: "Options" },
+  { id: "imports", label: "Import & sync" },
   { id: "review", label: "Review" },
 ];
 const SKIPPABLE_STEPS = new Set(["servers", "metadata", "webhooks", "seerr", "backup"]);
@@ -564,6 +564,22 @@ async function saveSetupOptions() {
   pendingUpNextSync = null;
   pendingPlexHistoricalSync = null;
   document.dispatchEvent(new CustomEvent("plembfin:config-changed", { detail: { refreshSyncTuning: true } }));
+}
+
+// The options shape the imports and the first sync, and the Plex switch is part
+// of the revision Continue approves: save them, then reload that revision.
+async function applySetupOptions() {
+  await saveSetupOptions();
+  await loadSetupStatus();
+}
+
+// A step jump or Back keeps the options just picked instead of leaving them unsaved.
+async function jumpToStep(stepId) {
+  const picked = [pendingWatchImportMode, pendingFastLocalPacing, pendingUpNextSync, pendingPlexHistoricalSync, pendingUnknownWatchDate];
+  if (picked.some((value) => value !== null)) {
+    try { await applySetupOptions(); } catch (error) { showSetupError(error.message); return; }
+  }
+  setCurrentStep(stepId);
 }
 
 function trackerImportNeedsRestart(provider) {
@@ -1066,6 +1082,10 @@ function handleSetupChange(event) {
       (el) => el.dataset.destinationTarget,
     );
     saveMigration({ excluded });
+    // The page is not drawn again here, so the card stays open; only its count changes.
+    const total = elements.setupPageRoot.querySelectorAll("[data-destination-target]").length;
+    const count = elements.setupPageRoot.querySelector("[data-destination-count]");
+    if (count) count.textContent = destinationCountHint(total - excluded.length, total);
     return;
   }
   if (trackers.handleChange(event.target)) return;
@@ -1155,7 +1175,7 @@ async function handleSetupClick(event) {
   }
   const stepButton = event.target.closest("[data-setup-step]");
   if (stepButton) {
-    setCurrentStep(stepButton.dataset.setupStep);
+    await jumpToStep(stepButton.dataset.setupStep);
     return;
   }
   const editConnButton = event.target.closest("[data-setup-edit-connection]");
@@ -1271,13 +1291,13 @@ async function handleSetupClick(event) {
     setupError = null;
     const step = currentStep();
     // Destination-migration saves only matter on Import & sync. Awaiting them
-    // on Options (and later) left Continue stuck when a prior destination save
-    // hung or failed after the first push had already started.
+    // on later steps left Continue stuck when a prior destination save hung or
+    // failed after the first push had already started.
     if (step === "imports") {
       try { await savingMigration; } catch (error) { showSetupError(error.message); return; }
       // Imports only: Continue waits until every chosen import is in Plekt.
       if (startingImports || !importsSettled()) return;
-      // A slow status round-trip must not let a second press skip Options.
+      // A slow status round-trip must not let a second press skip a step.
       const continueBtn = event.target.closest("[data-setup-action='continue']");
       if (continueBtn) continueBtn.disabled = true;
       try {
@@ -1334,7 +1354,7 @@ async function handleSetupClick(event) {
         continueBtn.textContent = "Saving…";
       }
       try {
-        await saveSetupOptions();
+        await applySetupOptions();
       } catch (error) {
         showSetupError(error.message);
         return;
@@ -1350,7 +1370,7 @@ async function handleSetupClick(event) {
     }
     setCurrentStep(stepNeighbor(1));
   } else if (action === "back") {
-    setCurrentStep(stepNeighbor(-1));
+    await jumpToStep(stepNeighbor(-1));
   } else if (action === "exit") {
     if (currentStep() === "review") {
       finishSetup("/settings");

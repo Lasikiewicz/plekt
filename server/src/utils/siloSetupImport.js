@@ -46,6 +46,7 @@ function markSiloEntry(connectionId, patch) {
 
 export async function startSiloSetupImport(connectionId, {
   trackerWaitStartedAt = Date.now(),
+  resumeToken = null,
 } = {}) {
   const connId = String(connectionId || "").trim();
   if (!connId) {
@@ -62,9 +63,16 @@ export async function startSiloSetupImport(connectionId, {
   const key = tokenKey(connId);
   const existing = activeByKey.get(key);
   if (existing?.running) return { started: true, connectionId: connId };
+  // The wait for a tracker lives in memory only: the stored status stays
+  // "importing", so its own timer has to identify itself to get past the check
+  // below, and a second request joins the wait instead of starting another.
+  if (existing?.waiting && existing !== resumeToken) {
+    return { started: false, code: "TRACKER_IMPORTING_RETRYING", connectionId: connId };
+  }
+  const resuming = Boolean(resumeToken) && existing === resumeToken;
 
   const latest = latestSiloEntry(getOnboardingState(), connId)?.[1];
-  if (latest && latest.enabled !== false && ["importing", "complete", "preview_required"].includes(latest.status)) {
+  if (!resuming && latest && latest.enabled !== false && ["importing", "complete", "preview_required"].includes(latest.status)) {
     return { started: latest.status === "importing", connectionId: connId, status: latest.status };
   }
 
@@ -76,14 +84,19 @@ export async function startSiloSetupImport(connectionId, {
   if (trackerGate.importing.length) {
     if (trackerGate.wait) {
       markSiloEntry(connId, { enabled: true, status: "importing", error: null, jobId: null });
+      waitToken.waiting = true;
       setTimeout(() => {
-        if (waitToken.cancelled) return;
-        startSiloSetupImport(connId, { trackerWaitStartedAt }).catch(() => {});
+        if (waitToken.cancelled || activeByKey.get(key) !== waitToken) return;
+        startSiloSetupImport(connId, { trackerWaitStartedAt, resumeToken: waitToken }).catch((error) => {
+          activeByKey.delete(key);
+          markSiloEntry(connId, { status: "failed", completedAt: Date.now(), error: error?.message || String(error) });
+        });
       }, TRACKER_WAIT_RETRY_DELAY_MS);
       return { started: false, code: "TRACKER_IMPORTING_RETRYING", connectionId: connId };
     }
   }
 
+  waitToken.waiting = false;
   waitToken.running = true;
   markSiloEntry(connId, {
     enabled: true,
@@ -153,6 +166,7 @@ export async function startSiloSetupImport(connectionId, {
         status: "failed",
         completedAt: Date.now(),
         error: error?.message || String(error),
+        code: error?.code || null,
         jobId: null,
         progress: null,
       });

@@ -5,7 +5,8 @@ import { makeTempDataDir } from "./helpers.js";
 
 makeTempDataDir("plekt-migration-");
 const { suggestedImport, setupGoal, destinationReview } = await import("../public/modules/setup-migration.js");
-const { confirmedTargets, migrationReview } = await import("../server/src/utils/migrationReview.js");
+const migrationReviewModule = await import("../server/src/utils/migrationReview.js");
+const { confirmedTargets, migrationReview } = migrationReviewModule;
 const { saveInitialSync, readInitialSync, initialSyncSummary } = await import("../server/src/utils/initialSyncStore.js");
 const { transferPreview } = await import("../server/src/utils/migrationBackfill.js");
 const { db } = await import("../server/src/db.js");
@@ -50,7 +51,11 @@ test("a blocked Silo profile requires explicit exclusion and stale previews cann
   assert.match(markup, /setup-destination-list/);
   assert.match(markup, /Ticked apps get watches they are missing/);
   assert.match(markup, /outbound writeback/i);
-  assert.doesNotMatch(markup, /Ready to receive|Two-way|settings-choice-grid/);
+  // The libraries the push covers are listed; the role is not, since only servers that can receive are offered unblocked.
+  const libraries = destinationReview({ onboarding: {}, migrationReview: { targets: [{ key: "server:e", label: "Emby", role: "Two-way", libraries: ["Films", "TV <4K>"] }, { key: "tracker:trakt", label: "Trakt" }] } });
+  assert.match(libraries, /<b>Emby<\/b><span class="muted-copy setup-destination-row-note">Films, TV &lt;4K&gt;<\/span>/);
+  assert.match(libraries, /<b>Trakt<\/b><\/span>/);
+  assert.doesNotMatch(markup + libraries, /Ready to receive|Two-way|settings-choice-grid/);
   assert.match(markup, /data-destination-target="server:s" checked/);
   assert.doesNotMatch(destinationReview({
     onboarding: { acknowledgements: { migration: { excluded: ["server:s"] } } },
@@ -156,4 +161,18 @@ test("a transfer left with only not-in-library titles reads as complete", () => 
   assert.equal(summary.held, 0);
   assert.equal(summary.notInLibrary, 2);
   assert.deepEqual(summary.destinations.map((d) => [d.key, d.status, d.pending]), [["server:A", "completed", 0]]);
+});
+
+test("the approval covers a manually pasted Silo webhook URL without exposing it", async () => {
+  const { getOrCreateAuthDevice, saveMediaConnection } = await import("../server/src/utils/mediaConnectionRepo.js");
+  const { saveManualSiloWriteback } = await import("../server/src/utils/siloWriteback.js");
+  const silo = saveMediaConnection({ provider: "silo", baseUrl: "http://silo.test", serverId: "srv", serverName: "Den", authDeviceId: getOrCreateAuthDevice("silo").id, accountId: "acc", remoteUserId: "p", remoteUsername: "Anna", authKind: "silo_api_key", credential: "fake", isPrimary: true });
+  const review = (token) => {
+    saveManualSiloWriteback({ connectionId: silo.id, baseUrl: "http://silo.test" }, { webhookUrl: `http://silo.test/api/v2/webhook-sync/webhooks/${token}`, externalUserId: "u" });
+    return migrationReviewModule.reviewServer({}, { provider: "silo", connectionId: silo.id, baseUrl: "http://silo.test", profileId: "p", writebackConfigured: true, writebackExternalUserId: "u" });
+  };
+  const first = review("one");
+  assert.equal(review("one").revision, first.revision);
+  assert.notEqual(review("two").revision, first.revision);
+  assert.doesNotMatch(JSON.stringify(first), /webhooks/);
 });

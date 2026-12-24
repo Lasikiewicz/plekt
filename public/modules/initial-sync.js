@@ -100,7 +100,11 @@ export function holdReasonCopy(reason = "", detail = "") {
 
 const NOT_IN_LIBRARY_REASONS = new Set(["missing_item", "server_item_missing"]);
 const isNotInLibrary = (hold) => NOT_IN_LIBRARY_REASONS.has(String(hold?.reason || "").toLowerCase());
-const holdBelongsTo = (hold, destination) => (hold.destination || hold.provider) === (destination.label || destination.provider);
+// Two servers can share a name and account, so holds belong to a destination key. Only a summary without keys falls
+// back to the label.
+const holdBelongsTo = (hold, destination) => (hold.destinationKey && destination.key
+  ? hold.destinationKey === destination.key
+  : (hold.destination || hold.provider) === (destination.label || destination.provider));
 
 function count(value) {
   return Math.max(Number(value) || 0, 0).toLocaleString("en-GB");
@@ -118,7 +122,7 @@ function destinationIcon(provider) {
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 
-function destinationDetail(destination, status) {
+export function destinationDetail(destination, status) {
   const added = Number(destination.confirmed) || 0;
   const already = destination.already == null ? "" : ` · ${count(destination.already)} already there`;
   switch (status) {
@@ -129,11 +133,13 @@ function destinationDetail(destination, status) {
       const when = localDateTime(destination.nextRunAt || destination.pacing?.nextResetAt);
       return `${count(destination.pending)} to send. ${when ? `Resumes ${escapeHtml(when)}` : "Resumes automatically after the quota resets"}.`;
     }
-    case "skipped": return "Nothing was missing.";
+    case "skipped": return destination.leftOut ? "Left out of the first sync." : "Nothing was missing.";
     case "cancelled": return "Sending was cancelled.";
   }
   if (status === "failed" && destination.error && !added) return escapeHtml(friendlyError(destination));
-  return `${count(added)} added${already}.`;
+  // Plex always stamps its own date, and Emby, Jellyfin or Silo can refuse Plekt's.
+  const ownDates = Number(destination.datesNotKept) || 0;
+  return `${count(added)} added${already}.${ownDates ? ` The server set its own watch date on ${count(ownDates)}.` : ""}`;
 }
 
 function friendlyError(destination) {
@@ -190,10 +196,9 @@ function mergedHolds(destination, holds = []) {
 }
 
 function titleSamplesFor(destination, items = [], hold = null) {
-  const label = destination.label || destination.provider;
   const seen = new Set();
   return (Array.isArray(items) ? items : []).filter((item) => {
-    if ((item.destination || "") !== label) return false;
+    if (!holdBelongsTo(item, destination)) return false;
     const reason = String(item.reason || "").toLowerCase();
     if (!TITLE_HOLD_REASONS.has(reason)) return false;
     if (hold && !(hold.reasons.has(reason) || holdReasonCopy(item.reason, item.detail) === hold.copy)) return false;
@@ -223,7 +228,8 @@ function resendActionMarkup(destination, { busy = false } = {}) {
   const status = busy ? "planning" : String(destination?.status || "").toLowerCase();
   const interrupted = Math.max(Number(destination?.interrupted) || 0, 0);
   const held = Math.max(Number(destination?.held) || 0, 0);
-  const canResend = key && !ACTIVE_STATUSES.has(status)
+  // A connection that changed is confirmed or left out on the Initial sync page; Recheck would be refused.
+  const canResend = key && !destination?.change && !ACTIVE_STATUSES.has(status)
     && (interrupted || held > 0 || ["failed", "interrupted", "partial"].includes(status));
   if (!canResend) return "";
   const waiting = resending.size > 0 || ACTIVE_STATUSES.has(String(summary?.status || "").toLowerCase());
@@ -247,6 +253,7 @@ export function transferLineMarkup(destination, holds = [], { links = true } = {
   // Same line as the counts: information, not a problem, and no extra height.
   const detail = busy ? "Rechecking and sending missing watches." : destinationDetail(destination, status);
   const extras = [
+    destination?.change && !busy ? "changed since the first sync started, see the Initial sync page" : "",
     missing ? `${count(missing)} not in this server's libraries` : "",
     held ? `${count(held)} held` : "",
     compact && interrupted && !busy ? `${count(interrupted)} not sent yet` : "",
@@ -518,7 +525,7 @@ export function markInitialSyncFixEverywhere(query = {}, kind = "match", destina
     if (itemQuery.type !== (query.type === "movie" ? "movie" : "episode")) continue;
     if (itemQuery.title.trim().toLowerCase() !== title) continue;
     if (kind === "date" && (itemQuery.season !== (query.season ?? null) || itemQuery.episode !== (query.episode ?? null))) continue;
-    const owner = destinations.find((entry) => (entry.label || entry.provider) === item.destination);
+    const owner = destinations.find((entry) => holdBelongsTo(item, entry));
     if (!owner) continue;
     const key = transferDestinationKey(owner);
     targets.add(key);
@@ -695,13 +702,45 @@ function pageHoldGroupsMarkup(destination, holds, items) {
   }).join("");
 }
 
+// A server (or tracker account) that is no longer what was approved: what it is now, then confirm it or leave it out.
+function changeMarkup(destination, { tracker = false } = {}) {
+  const change = destination.change;
+  const key = escapeAttribute(transferDestinationKey(destination));
+  const noun = tracker ? "tracker" : "server";
+  const disabled = resending.size > 0 || ACTIVE_STATUSES.has(String(summary?.status || "").toLowerCase()) ? " disabled" : "";
+  const heading = change.state === "removed" ? `This ${noun} is no longer connected` : `This ${noun} changed after the first sync started`;
+  const facts = change.state === "removed" ? [] : [
+    ["Now", change.label],
+    ["Libraries", (change.libraries || []).join(", ")],
+    ["Role", change.role],
+    ["Problem", change.state === "blocked" ? change.reason : ""],
+  ].filter(([, value]) => value);
+  const canLeaveOut = !tracker || change.state === "removed";
+  const next = change.state === "changed"
+    ? `Confirm it to send the watches it is missing${canLeaveOut ? ", or leave it out of the first sync" : ""}.`
+    : change.state === "blocked" ? "Fix this in its settings and refresh, or leave it out of the first sync."
+      : "Leave it out of the first sync, or connect it again and refresh.";
+  return `<div class="initial-sync-change" data-change-state="${escapeAttribute(change.state)}">
+      <strong>${heading}</strong>
+      ${facts.length ? `<dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
+      <p class="setup-transfer-note">${next} Scheduled sync resumes when nothing else here is waiting.</p>
+      <div class="initial-sync-change-actions">
+        ${change.state === "changed" ? `<button type="button" class="button-primary button-small" data-initial-sync-confirm="${key}" data-revision="${escapeAttribute(change.revision)}"${disabled}>Confirm and recheck</button>` : ""}
+        ${canLeaveOut ? `<button type="button" class="button-ghost button-small sync-tool-button" data-initial-sync-leave-out="${key}"${disabled}>Leave it out</button>` : ""}
+      </div>
+    </div>`;
+}
+
 function pageCardMarkup(destination, holds = [], items = []) {
   const key = transferDestinationKey(destination);
   const busy = resending.has(key);
   const status = busy ? "planning" : String(destination?.status || "").toLowerCase();
   const interrupted = Math.max(Number(destination?.interrupted) || 0, 0);
   // "Not in this server's libraries" is explained once in the page footnote, not on every row.
-  const detailText = busy ? "Rechecking and sending missing watches." : destinationDetail(destination, status);
+  const changed = destination?.change && !busy ? changeMarkup(destination, { tracker: ["trakt", "simkl"].includes(destination.provider) }) : "";
+  const detailText = busy ? "Rechecking and sending missing watches."
+    : changed ? (destination.change.state === "removed" ? "No longer connected. Open to continue." : "Changed since the first sync started. Open to continue.")
+      : destinationDetail(destination, status);
   const notSent = interrupted && !busy ? `<p class="setup-transfer-note">${count(interrupted)} not sent yet.</p>` : "";
   const action = resendActionMarkup(destination, { busy });
   const label = destination?.label || destination?.provider || "Destination";
@@ -711,7 +750,7 @@ function pageCardMarkup(destination, holds = [], items = []) {
   const kind = tracker ? "Watch tracker" : "Media server";
   // A partial or stopped destination must always say what is outstanding, even
   // when every hold is a "not in this server's libraries" one (hidden as information).
-  const unexplained = !compactComplete && !busy && !holdsMarkup && !notSent
+  const unexplained = !compactComplete && !busy && !changed && !holdsMarkup && !notSent
     && ["partial", "failed", "interrupted"].includes(status);
   const unexplainedCopy = unexplained
     ? `<p class="setup-transfer-note">${escapeHtml(destination?.error && status !== "partial"
@@ -721,6 +760,7 @@ function pageCardMarkup(destination, holds = [], items = []) {
   const body = compactComplete && !action
     ? ""
     : `<div class="tool-item-row">
+        ${changed}
         ${notSent}
         ${holdsMarkup || unexplainedCopy || (compactComplete ? `<p class="muted-copy">Nothing left to send from this destination.</p>` : "")}
         ${action ? `<div class="media-force-sync-choice">
@@ -1015,7 +1055,8 @@ function followUntilSettled() {
 
 // Continue sending / Recheck: resend one destination in place. No dialog,
 // preview or log; the row's Sent line shows the progress.
-export async function resendTransferDestination(key) {
+// `choice` answers a changed connection: { confirm: revision } or { leaveOut: true }.
+export async function resendTransferDestination(key, choice = {}) {
   if (!key || resending.has(key)) return null;
   resending.add(key);
   renderInitialSync();
@@ -1024,7 +1065,7 @@ export async function resendTransferDestination(key) {
     const response = await fetch("/api/setup/initial-sync/resend", {
       method: "POST",
       headers: { ...buildAuthHeaders(state.token), "Content-Type": "application/json" },
-      body: JSON.stringify({ destination: key }),
+      body: JSON.stringify({ destination: key, ...choice }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || body.ok === false) throw new Error(body.error || `Could not continue sending (${response.status}).`);
@@ -1045,6 +1086,13 @@ export async function resendTransferDestination(key) {
   }
 }
 
+async function reloadAfterRefusal() {
+  const reason = loadError;
+  await loadInitialSyncSummary();
+  loadError = reason;
+  announce(reason);
+}
+
 function bindEvents() {
   if (listenersBound) return;
   listenersBound = true;
@@ -1058,6 +1106,17 @@ function bindEvents() {
       resend.disabled = true;
       resend.textContent = "Rechecking...";
       resendTransferDestination(resend.dataset.initialSyncResend).catch(() => {});
+      return;
+    }
+    const change = event.target?.closest?.("[data-initial-sync-confirm], [data-initial-sync-leave-out]");
+    if (change) {
+      event.preventDefault?.();
+      if (change.disabled) return;
+      change.disabled = true;
+      const { initialSyncConfirm: confirm, initialSyncLeaveOut: leaveOut, revision } = change.dataset;
+      // A refusal can mean it changed once more: reload so the page shows what it is now.
+      resendTransferDestination(confirm || leaveOut, confirm ? { confirm: revision } : { leaveOut: true })
+        .then((done) => (done ? null : reloadAfterRefusal())).catch(() => {});
       return;
     }
     const transfer = event.target?.closest?.("[data-advanced-transfer]");

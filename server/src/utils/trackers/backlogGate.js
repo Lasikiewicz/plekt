@@ -1,6 +1,43 @@
 import { db } from "../../db.js";
 import { resolveWatchSyncIntent } from "../watchSyncPolicy.js";
 import { initialSyncHeldSkipReason } from "../initialSyncHeldGate.js";
+import { trackerLeftOutForOlderWatch } from "../initialSyncStore.js";
+
+const scheduledImport = db.prepare(`SELECT watched_at FROM watch_history WHERE id=? AND sync_action='watched'
+  AND instr(COALESCE(watch_provenance,''), '_scheduled_library_history') > 0`);
+
+// An older watch that scheduled sync found in a server's library stays out of a tracker left out of the first sync, as
+// it does for a server (syncOrchestrator.js). Read from the stored watch, so a retry follows the same rule.
+function leftOutOfFirstSyncReason(connection, media, label) {
+  if (!media.watchRecordId || String(media.source || "").toLowerCase() === "manual") return "";
+  const row = scheduledImport.get(String(media.watchRecordId));
+  return row && trackerLeftOutForOlderWatch(connection.provider, row.watched_at)
+    ? `Not sent: ${label} was left out of the first sync, so older watches are not sent to it. Use Sync tools to fill them in.` : "";
+}
+
+// An open write the user asked for by name (Force Sync, Retry Sync) keeps that permission when it is retried.
+function openWriteIsUserRequested(connection, media) {
+  const rows = media.trackerWriteIntentId
+    ? db.prepare("SELECT media_json FROM tracker_write_intents WHERE id=?").all(String(media.trackerWriteIntentId))
+    : db.prepare(`SELECT media_json FROM tracker_write_intents WHERE provider=? AND connection_id=? AND watch_record_id=?
+        AND status IN ('pending','retry','uncertain')`).all(connection.provider, connection.id, String(media.watchRecordId || ""));
+  return rows.some((row) => {
+    const stored = JSON.parse(row.media_json || "{}");
+    // traktRetryHistoryCheck marks the pending-watch queue in rows stored before trackerHoldApplies existed.
+    return Array.isArray(stored.syncTargets) && !stored.trackerHoldApplies && !stored.traktRetryHistoryCheck;
+  });
+}
+
+// Titles still held on the Initial sync page (the person chose to come back to them later) wait for that page, and
+// older watches stay out of a tracker left out of the first sync.
+// An explicit target list is a user choice and passes, except where an automatic path built it: those set
+// trackerHoldApplies (the retry worker, the pending-watch queue, and bulk marks after their own check).
+export function trackerHeldSkipReason(connection = {}, media = {}, label = connection.provider, { state = "watched" } = {}) {
+  const targeted = media.trackerWriteIntentId || Array.isArray(media.syncTargets);
+  if (targeted && !media.trackerHoldApplies) return "";
+  const held = (state === "watched" && leftOutOfFirstSyncReason(connection, media, label)) || initialSyncHeldSkipReason(media, label);
+  return held && !(targeted && openWriteIsUserRequested(connection, media)) ? held : "";
+}
 
 // Older Plekt history reaches a tracker only through its full sync or a tool
 // the user runs (decision 21 October 2026). A watch record created before this
@@ -10,11 +47,10 @@ import { initialSyncHeldSkipReason } from "../initialSyncHeldGate.js";
 // History imported from another tracker is backlog too, however new its local
 // row is: forwarding it item by item bounced a whole Simkl import through Trakt
 // and back on 22 October 2026. The caller passes the source's tracker id.
-export function trackerBacklogSkipReason(connection = {}, media = {}, label = connection.provider, { sourceTracker = "" } = {}) {
-  if (media.trackerWriteIntentId || Array.isArray(media.syncTargets)) return "";
-  // Titles still held on the Initial sync page (the person chose to come back to them later) wait for that page.
-  const held = initialSyncHeldSkipReason(media, label);
+export function trackerBacklogSkipReason(connection = {}, media = {}, label = connection.provider, { sourceTracker = "", state = "watched" } = {}) {
+  const held = trackerHeldSkipReason(connection, media, label, { state });
   if (held) return held;
+  if (media.trackerWriteIntentId || Array.isArray(media.syncTargets)) return "";
   if (sourceTracker && sourceTracker !== connection.provider && resolveWatchSyncIntent(media) === "import") {
     return `Imported from another tracker's history; use ${label}'s full sync to send older history`;
   }

@@ -14,7 +14,7 @@ import { withoutRewatchProtectedWrites } from "./rewatchShield.js";
 import { canonicalTitleKey, mediaKeyFor, showTitleFrom } from "./dataRepo.js";
 import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
 import { remoteEpisodeImportError } from "./episodeImportGuard.js";
-import { isPlexLocalOnly, normalizeProviderIds, parsePlexMediaIds } from "./parsers.js";
+import { isPlexLocalOnly, normalizeProviderIds, parsePlexGuids, parsePlexMediaIds } from "./parsers.js";
 import {
   releaseDateForItem,
   releaseDateForPlexItem,
@@ -41,7 +41,7 @@ import { fetchSiloSeasonEpisodes, fetchSiloSeriesSeasons } from "./siloSyncClien
 import { canReceiveState, syncRolesRevision } from "./syncRoles.js";
 import { listEffectiveServerConnections, providerSupportsWatchedSync } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
-import { resolveSeriesIds } from "./seriesIdentity.js";
+import { librarySeriesItemId, resolveSeriesIds } from "./seriesIdentity.js";
 import { runWithConcurrency } from "./concurrency.js";
 
 export const SYNC_SERVERS = ["plex", "emby", "jellyfin", "silo"];
@@ -237,10 +237,13 @@ export function mapPlexWatchedItem(item = {}) {
   const { watchedAt } = watchedAtForPlexItem(item);
   const releaseDate = watchedAt ? "" : releaseDateForPlexItem(item);
   const needsDateReview = watchedDateNeedsReview(watchedAt, releaseDate, releaseDateForPlexItem(item), item.year);
-  // Episodes carry their own tmdb/tvdb guid, distinct from the show's - prefer
-  // the grandparent (series) guid so imported episodes key on the same show
-  // identity every other ingestion path and outbound client resolves.
-  const ids = parsePlexMediaIds(item, item.type);
+  // Episodes carry their own tmdb/tvdb guid, distinct from the show's. Only the
+  // grandparent (series) guid counts here, so imported episodes key on the same
+  // show identity every other ingestion path and outbound client resolves. The
+  // modern agent sends no series ids; the scan reads them through seriesItemId.
+  const ids = item.type === "episode"
+    ? parsePlexGuids({ guid: item.grandparentGuid || item.grandparentGUID, Guid: item.GrandparentGuid || item.GrandparentGUID || [] })
+    : parsePlexMediaIds(item, item.type);
   const media = {
     title: item.title,
     type: item.type,
@@ -259,6 +262,7 @@ export function mapPlexWatchedItem(item = {}) {
   if (item.type === "episode") {
     media.title = `${item.grandparentTitle} - S${String(media.season ?? "?").padStart(2, "0")}E${String(media.episode ?? "?").padStart(2, "0")}`;
     media.episodeTitle = item.title;
+    media.seriesItemId = librarySeriesItemId(item, "plex");
   }
   return media;
 }
@@ -577,19 +581,23 @@ export async function collectServerWatchedItems(config, { scope: rawScope, logge
           }
           return true;
         });
-        if (server === "emby" || server === "jellyfin") {
+        if (server === "emby" || server === "jellyfin" || server === "plex") {
           // Coalesce in-flight lookups as well as cached results: episodes from
           // one series often appear next to each other in the watched feed.
           const seriesLookups = new Map();
           await runWithConcurrency(scoped, async (media) => {
             if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
             if (media.type !== "episode" || media.imdb || media.tmdb || media.tvdb) return;
+            // A Plex show can have no external ids at all; its episodes are then matched by title, as before.
+            const optional = server === "plex";
+            if (!media.seriesItemId && optional) return;
             if (!media.seriesItemId) throw new Error(`Cannot resolve series identity for ${media.title}: missing series item ID.`);
             if (!seriesLookups.has(media.seriesItemId)) {
               seriesLookups.set(media.seriesItemId, clients.resolveSeriesIds(server, media.seriesItemId, connConfig));
             }
             const ids = await seriesLookups.get(media.seriesItemId);
             if (await isCancelled()) throw new Error("Force Sync preview cancelled.");
+            if (optional && !ids) return;
             if (!ids || !(ids.imdb || ids.tmdb || ids.tvdb)) throw new Error(`Cannot resolve series identity for ${media.title}.`);
             media.imdb = ids.imdb || null;
             media.tmdb = ids.tmdb || null;

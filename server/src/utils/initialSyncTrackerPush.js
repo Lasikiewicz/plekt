@@ -50,7 +50,7 @@ export async function runInitialTrackerPush({ provider, current, lease, setItems
   await current();
   const sends = built.actions.map((action) => ({ action, row: rowOf(digest([provider, action.key]), mediaOf(action.payload.item)) }));
   const held = (built.unresolvedAll || []).map((entry, index) => rowOf(digest([provider, 'held', index, entry.reason, entry.title, entry.season, entry.episode, entry.ids || '']),
-    { type: entry.season != null ? 'episode' : 'movie', title: entry.title || '', showTitle: '', season: entry.season ?? null, episode: entry.episode ?? null, ids: {} },
+    { type: entry.season != null ? 'episode' : 'movie', title: entry.title || '', showTitle: entry.showTitle || '', season: entry.season ?? null, episode: entry.episode ?? null, ids: {} },
     { status: 'review', reason: entry.reason, detail: HELD_TEXT[entry.reason] || 'This item was held.',
       // Which of the tracker's ids disagree with Plekt's, so the page can show both side by side.
       ...(Array.isArray(entry.conflicts) && entry.conflicts.length ? { conflicts: entry.conflicts.slice(0, 6).map(({ namespace, plekt, tracker }) => ({ namespace, plekt, tracker })) } : {}) }));

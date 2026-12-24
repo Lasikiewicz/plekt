@@ -45,6 +45,8 @@ export function createPlexAdaptivePoller({
   let hasLoadedPersistedCursor = false;
   let lastActivityAt = Date.now();
   let lastKnownViewedAt = null;
+  let seedViewedAt = null;
+  const sourceCursors = new Map();
   let sectionOffset = 0;
   let cursorServerIdentity = null;
   let lastPersistedCursorSig = "";
@@ -67,12 +69,21 @@ export function createPlexAdaptivePoller({
       if (saved.cursorServerIdentity && saved.cursorServerIdentity !== serverIdentity) return;
       if (typeof saved.lastKnownViewedAt === "string" && saved.lastKnownViewedAt) {
         lastKnownViewedAt = saved.lastKnownViewedAt;
+        seedViewedAt = typeof saved.seedViewedAt === "string" && saved.seedViewedAt
+          ? saved.seedViewedAt
+          : saved.lastKnownViewedAt;
         cursorServerIdentity = saved.cursorServerIdentity || serverIdentity;
+      }
+      if (saved.sourceCursors && typeof saved.sourceCursors === "object") {
+        for (const [k, v] of Object.entries(saved.sourceCursors)) {
+          if (typeof v === "string" && v) sourceCursors.set(k, v);
+        }
       }
       if (Number.isInteger(Number(saved.sectionOffset)) && Number(saved.sectionOffset) >= 0) {
         sectionOffset = Number(saved.sectionOffset);
       }
-      lastPersistedCursorSig = `${lastKnownViewedAt || ""}|${sectionOffset}|${cursorServerIdentity || ""}`;
+      const cursorSig = [...sourceCursors.entries()].sort().map(([k, v]) => `${k}=${v}`).join(",");
+      lastPersistedCursorSig = `${lastKnownViewedAt || ""}|${seedViewedAt || ""}|${cursorSig}|${sectionOffset}|${cursorServerIdentity || ""}`;
     } catch {
       // Best-effort hydration; fall back to in-memory seed if runtime_state is unavailable.
     }
@@ -82,7 +93,8 @@ export function createPlexAdaptivePoller({
     if (!persistCursor) return;
     const connId = String(config?.connectionId || "").trim();
     if (!connId || !lastKnownViewedAt) return;
-    const sig = `${lastKnownViewedAt}|${sectionOffset}|${cursorServerIdentity || ""}`;
+    const cursorSig = [...sourceCursors.entries()].sort().map(([k, v]) => `${k}=${v}`).join(",");
+    const sig = `${lastKnownViewedAt}|${seedViewedAt || ""}|${cursorSig}|${sectionOffset}|${cursorServerIdentity || ""}`;
     if (sig === lastPersistedCursorSig) return;
     lastPersistedCursorSig = sig;
     try {
@@ -92,6 +104,8 @@ export function createPlexAdaptivePoller({
         : {};
       existing[connId] = {
         lastKnownViewedAt,
+        seedViewedAt: seedViewedAt || lastKnownViewedAt,
+        sourceCursors: Object.fromEntries(sourceCursors),
         sectionOffset,
         cursorServerIdentity: cursorServerIdentity || "",
         updatedAt: Date.now(),
@@ -131,15 +145,20 @@ export function createPlexAdaptivePoller({
   async function pollPlexWatchedItems(plexConfig, targetAccountId) {
     const selection = getProviderLibrarySelection(plexConfig, "plex");
     const enforced = Boolean(plexConfig?.libraryMonitoringEnforced || Array.isArray(plexConfig?.monitoredLibraryIds));
-    if (enforced && !selection.hasSelectedLibraries) return [];
+    if (enforced && !selection.hasSelectedLibraries) return { candidates: [], succeededSources: new Set() };
     const baseUrl = trimTrailingSlash(plexConfig.baseUrl);
     const candidateItems = [];
+    const succeededSources = new Set();
     let anySucceeded = false;
     let lastError = null;
     let incompletePage = false;
-    const cutoff = lastKnownViewedAt === null ? null : Date.parse(lastKnownViewedAt);
 
-    async function readRecentPages(url) {
+    const getSourceCutoff = (sourceKey) => {
+      const raw = sourceCursors.get(sourceKey) ?? seedViewedAt ?? lastKnownViewedAt;
+      return raw === null ? null : Date.parse(raw);
+    };
+
+    async function readRecentPages(url, cutoff) {
       const results = [];
       const pageEnds = new Set();
       for (let start = 0; ; start += POLL_WINDOW_SIZE) {
@@ -173,14 +192,15 @@ export function createPlexAdaptivePoller({
         if (targetAccountId != null) {
           historyUrl.searchParams.set("accountID", String(targetAccountId));
         }
-        const items = await readRecentPages(historyUrl);
+        const items = await readRecentPages(historyUrl, getSourceCutoff("history"));
         anySucceeded = true;
+        succeededSources.add("history");
         for (const item of items) {
           if (enforced) {
             const sectionId = String(item?.librarySectionID ?? item?.librarySectionId ?? "").trim();
             if (sectionId && !selection.selectedIdSet.has(sectionId)) continue;
           }
-          candidateItems.push({ item, accountScoped: targetAccountId != null, kind: "history" });
+          candidateItems.push({ item, accountScoped: targetAccountId != null, kind: "history", sourceKey: "history" });
         }
       } catch (error) {
         lastError = error;
@@ -196,6 +216,7 @@ export function createPlexAdaptivePoller({
         const startIdx = sectionOffset % sections.length;
         for (let offset = 0; offset < batchSize; offset++) {
           const section = sections[(startIdx + offset) % sections.length];
+          const sourceKey = `section:${section.key}`;
           const sectionUrl = new URL(`${baseUrl}/library/sections/${section.key}/all`);
           sectionUrl.searchParams.set("unwatched", "0");
           sectionUrl.searchParams.set("sort", "lastViewedAt:desc");
@@ -203,10 +224,11 @@ export function createPlexAdaptivePoller({
           if (targetAccountId != null) {
             sectionUrl.searchParams.set("accountID", String(targetAccountId));
           }
-          const items = await readRecentPages(sectionUrl);
+          const items = await readRecentPages(sectionUrl, getSourceCutoff(sourceKey));
           anySucceeded = true;
+          succeededSources.add(sourceKey);
           for (const item of items) {
-            candidateItems.push({ item: { ...item, librarySectionID: item?.librarySectionID ?? section.key }, accountScoped: targetAccountId != null, kind: "section" });
+            candidateItems.push({ item: { ...item, librarySectionID: item?.librarySectionID ?? section.key }, accountScoped: targetAccountId != null, kind: "section", sourceKey });
           }
         }
         sectionOffset = (startIdx + batchSize) % sections.length;
@@ -219,7 +241,7 @@ export function createPlexAdaptivePoller({
     }
 
     if (incompletePage || (!anySucceeded && lastError)) throw lastError;
-    return candidateItems;
+    return { candidates: candidateItems, succeededSources };
   }
 
   async function tick() {
@@ -245,6 +267,8 @@ export function createPlexAdaptivePoller({
       await maybeLoadPersistedCursor(config, serverIdentity);
       if (lastKnownViewedAt !== null && serverIdentity !== cursorServerIdentity) {
         lastKnownViewedAt = null;
+        seedViewedAt = null;
+        sourceCursors.clear();
         sectionOffset = 0;
       }
 
@@ -254,16 +278,16 @@ export function createPlexAdaptivePoller({
         targetAccountId = await resolvePlexAccountId(config).catch(() => null);
       }
 
-      const candidates = await pollPlexWatchedItems(config, targetAccountId);
+      const { candidates, succeededSources } = await pollPlexWatchedItems(config, targetAccountId);
       if (isAuthoritativeRestoreActive()) {
         scheduleNext(idleIntervalMs);
         return;
       }
       const uniqueWatched = [];
-      const seen = new Set();
+      const seen = new Map();
       const isSharedPlex = config.serverOwned === false;
 
-      for (const { item, accountScoped, kind } of candidates) {
+      for (const { item, accountScoped, kind, sourceKey } of candidates) {
         if (!item || (!item.ratingKey && !item.key)) continue;
         if (!plexHistoryItemMatchesConfiguredUser(item, {
           username,
@@ -278,31 +302,55 @@ export function createPlexAdaptivePoller({
 
         const ratingKey = String(item.ratingKey || item.key || "").trim();
         const dedupeKey = `${ratingKey}-${watchedAt}`;
-        if (seen.has(dedupeKey)) continue;
-        seen.add(dedupeKey);
-
-        uniqueWatched.push({ item, ratingKey, watchedAt, timeMs: new Date(watchedAt).getTime() });
+        const existing = seen.get(dedupeKey);
+        if (existing) {
+          existing.sourceKeys.add(sourceKey);
+          continue;
+        }
+        const entry = { item, ratingKey, watchedAt, timeMs: new Date(watchedAt).getTime(), sourceKeys: new Set([sourceKey]) };
+        seen.set(dedupeKey, entry);
+        uniqueWatched.push(entry);
       }
 
       uniqueWatched.sort((a, b) => b.timeMs - a.timeMs);
 
       if (lastKnownViewedAt === null) {
         // Initial seed on startup: take the newest timestamp without triggering historical bulk sync
-        lastKnownViewedAt = uniqueWatched[0]?.watchedAt || new Date().toISOString();
+        const initialIso = uniqueWatched[0]?.watchedAt || new Date().toISOString();
+        lastKnownViewedAt = initialIso;
+        seedViewedAt = initialIso;
+        for (const sourceKey of succeededSources) {
+          sourceCursors.set(sourceKey, initialIso);
+        }
         cursorServerIdentity = serverIdentity;
       } else {
-        const lastKnownTime = new Date(lastKnownViewedAt).getTime();
-        let maxNewTime = lastKnownTime;
-        const newWatches = uniqueWatched.filter((w) => w.timeMs > lastKnownTime);
+        const baseSeedTime = new Date(seedViewedAt || lastKnownViewedAt).getTime();
+        const getSourceCursorTime = (sourceKey) => {
+          const raw = sourceCursors.get(sourceKey);
+          return raw ? new Date(raw).getTime() : baseSeedTime;
+        };
+        const maxTimeBySource = new Map();
+        for (const sourceKey of succeededSources) {
+          maxTimeBySource.set(sourceKey, getSourceCursorTime(sourceKey));
+        }
+        let maxNewTime = new Date(lastKnownViewedAt).getTime();
+        const newWatches = uniqueWatched.filter((w) =>
+          [...w.sourceKeys].some((sk) => w.timeMs > getSourceCursorTime(sk)),
+        );
         const itemContext = {
           connectionId: String(config.connectionId || ""),
           serverId: String(config.serverId || ""),
           config,
         };
 
-        for (const { item, ratingKey, watchedAt, timeMs } of newWatches.reverse()) {
+        for (const { item, ratingKey, timeMs, sourceKeys } of newWatches.reverse()) {
           if (isAuthoritativeRestoreActive()) break;
           if (timeMs > maxNewTime) maxNewTime = timeMs;
+          for (const sk of sourceKeys) {
+            if (maxTimeBySource.has(sk) && timeMs > maxTimeBySource.get(sk)) {
+              maxTimeBySource.set(sk, timeMs);
+            }
+          }
           lastActivityAt = Date.now();
           if (onLibraryItemChange) {
             await onLibraryItemChange(ratingKey, item, itemContext).catch((err) =>
@@ -311,7 +359,10 @@ export function createPlexAdaptivePoller({
           }
         }
 
-        if (maxNewTime > lastKnownTime) {
+        for (const [sk, t] of maxTimeBySource.entries()) {
+          sourceCursors.set(sk, new Date(t).toISOString());
+        }
+        if (maxNewTime > new Date(lastKnownViewedAt).getTime()) {
           lastKnownViewedAt = new Date(maxNewTime).toISOString();
         }
       }
@@ -366,6 +417,8 @@ export function createPlexAdaptivePoller({
       lastActivityAt = Date.now();
       if (!keepCursor) {
         lastKnownViewedAt = null;
+        seedViewedAt = null;
+        sourceCursors.clear();
         sectionOffset = 0;
         if (hasStartedOnce) hasLoadedPersistedCursor = true;
       }

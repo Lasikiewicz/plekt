@@ -141,11 +141,42 @@ export function normalizeAuditRetentionDays(value) {
 // validateConfig() in configStore.js rather than silently corrected here, so
 // bad input via the settings API produces a validation error instead of a
 // value that quietly differs from what the admin typed.
+export function isAcceptedTuningNumber(value) {
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return true;
+    return /^-?\d+(\.\d+)?$/.test(trimmed) && Number.isFinite(Number(trimmed));
+  }
+  return false;
+}
+
+export function tuningIncomingTypeErrors(raw = {}) {
+  const errors = [];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return errors;
+  for (const key of Object.keys(DEFAULTS)) {
+    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+    const value = raw[key];
+    if (value === null || value === undefined) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    if (!isAcceptedTuningNumber(value)) errors.push(`tuning.${key} must be a number`);
+  }
+  return errors;
+}
+
 export function normalizeTuningSection(raw = {}) {
   const normalized = {};
   for (const key of Object.keys(DEFAULTS)) {
     const value = raw?.[key];
     if (value === null || value === undefined || String(value).trim() === "") {
+      normalized[key] = null;
+      continue;
+    }
+    // Arrays, booleans and other non-numeric types must not be coerced here:
+    // Number([95]) is 95 and Number(true) is 1, which would sneak past
+    // validateConfig. Non-numeric strings still become null for stored/load
+    // compatibility; incoming API saves reject them before this runs.
+    if (!isAcceptedTuningNumber(value)) {
       normalized[key] = null;
       continue;
     }

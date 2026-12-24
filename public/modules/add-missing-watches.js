@@ -106,7 +106,7 @@ export function missingWatchesMarkup(view) {
       locked: busy,
       text,
       tone,
-      extra: server.held && !server.off && ["ready", "completed"].includes(server.status) ? `<small>${plural(server.held, "uncertain match", "uncertain matches")} left out. ${REVIEW_LINK}</small>` : "",
+      extra: server.held && !server.off && ["ready", "completed"].includes(server.status) ? `<small>${plural(server.held, "title")} left out because the match or watch date is uncertain. ${REVIEW_LINK}</small>` : "",
       action: canAdd(server)
         ? `<button type="button" class="button-primary sync-action-btn sync-tool-button" data-add-missing="${escapeAttribute(server.connectionId)}" aria-label="Send ${server.missing} to ${escapeAttribute(name)}" ${view.running ? "disabled" : ""}>Send ${server.missing}</button>`
         : "",

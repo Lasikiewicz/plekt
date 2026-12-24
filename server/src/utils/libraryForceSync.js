@@ -12,6 +12,7 @@ import {
 } from "./forceSyncPlanner.js";
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
 import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
+import { queueUnwatchedImportReview } from "./manualWatchReview.js";
 import {
   countWatchedPlaystateRows,
   dedupeHistory,
@@ -294,6 +295,9 @@ export async function withLibrarySeriesIds(items = [], config = {}, resolveSerie
       source: item.source,
       title: item.title,
       seriesItemId: item.seriesItemId,
+      // Native series ids are only unique per server, so ask the server this watch came from.
+      ...(item.connectionId ? { sourceConnectionId: item.connectionId } : {}),
+      ...(item.serverId ? { sourceServerId: item.serverId } : {}),
       ids: { imdb: item.imdb || undefined, tmdb: item.tmdb || undefined, tvdb: item.tvdb || undefined },
     }, config).catch(() => null);
     const ids = resolved?.ids || {};
@@ -389,6 +393,12 @@ async function appendLibraryImportHistory(media, requested) {
   }).catch(() => null);
 }
 
+function reviewUnwatchedItem(media, logger) {
+  if (!queueUnwatchedImportReview(media)) return false;
+  logger(`[pull] ${media.title}: unwatched in Plekt, so it was sent to Manual Watch review instead of being imported.`);
+  return true;
+}
+
 async function importOneLibraryItem(media, config, logger, settledTelemetry = null) {
   let record = await findWatchedByAnyMediaKey(media).catch(() => null);
   let inserted = false;
@@ -400,7 +410,8 @@ async function importOneLibraryItem(media, config, logger, settledTelemetry = nu
       sync_action: "watched",
       sync_dispatch_telemetry: settledTelemetry
         ? settledTelemetry(media)
-        : importTelemetry(media, "pending", "Settings library Force Sync operation queued for this media item."),
+        // Settled from the first write: a pending row left by a restart would be sent to every server.
+        : importTelemetry(media, "success", IMPORTED_DETAILS),
     }, { skipInvalidate: true, watchlistConfig: config });
     record = insertedResult.record;
     record.id = insertedResult.id;
@@ -450,7 +461,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
   onProgress({ ...progress });
   const reportItem = (result) => {
     progress.processed += 1;
-    progress[result.status === "error" ? "errors" : result.inserted ? "imported" : "existing"] += 1;
+    progress[{ error: "errors", review: "review" }[result.status] || (result.inserted ? "imported" : "existing")] += 1;
     onProgress({ ...progress });
   };
 
@@ -464,6 +475,14 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
       return;
     }
     try {
+      if (reviewUnwatchedItem(media, logger)) {
+        results.push({
+          title: media.title, type: media.type, season: media.season, episode: media.episode, source: media.source,
+          status: "review", canonicalState: "unwatched", targetStates: [],
+        });
+        reportItem({ status: "review" });
+        return;
+      }
       const { record, inserted } = await importOneLibraryItem(media, resolvedConfig, logger, settledTelemetry);
       if (record?.id) {
         if (isAuthoritativeRestoreActive()) {
@@ -521,7 +540,7 @@ export async function forceSyncLibraryState(input, { config = null, now = Date.n
     counts: progress,
     processed: results.length,
     imported: results.filter((result) => result.inserted).length,
-    existing: results.filter((result) => !result.inserted).length,
+    existing: results.filter((result) => result.status === "pulled" && !result.inserted).length,
     pulled: results.filter((result) => result.status === "pulled").length,
     errors: results.filter((result) => result.status === "error").length,
     sourceResults: collection.sourceResults,

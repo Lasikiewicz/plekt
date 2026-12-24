@@ -56,10 +56,12 @@ function publicView(session) {
     seen: Object.values(session.seen).sort((a, b) => b.lastAt - a.lastAt),
     rejectedCount: session.rejectedCount,
     embyCheck: session.embyCheck || null,
+    connectionId: session.connectionId || session.capture?.connectionId || "",
+    serverId: session.serverId || session.capture?.serverId || "",
   };
 }
 
-export function startWebhookTest(source, now = Date.now()) {
+export function startWebhookTest(source, now = Date.now(), options = {}) {
   if (!WEBHOOK_TEST_SOURCES.includes(source)) {
     const error = new Error(`Webhook test is not available for ${source || "this source"}`);
     error.status = 400;
@@ -82,6 +84,8 @@ export function startWebhookTest(source, now = Date.now()) {
     capture: null,
     unmarkedAt: null,
     embyCheck: null,
+    connectionId: String(options.connectionId || "").trim(),
+    serverId: String(options.serverId || "").trim(),
   };
   sessions.set(tenantKey(), session);
   return publicView(session);
@@ -170,8 +174,56 @@ export function captureWebhookTestMark(media = {}, now = Date.now(), { via = "we
     posterUrl: String(media.posterUrl || ""),
     via: via === "feed" ? "feed" : "webhook",
     capturedAt: now,
+    connectionId: String(media.connectionId || media.sourceConnectionId || session.connectionId || ""),
+    serverId: String(media.serverId || media.sourceServerId || session.serverId || ""),
   };
+  if (session.capture.connectionId) session.connectionId = session.capture.connectionId;
+  if (session.capture.serverId) session.serverId = session.capture.serverId;
   return true;
+}
+
+// Picks the media-server credentials for the connection this test is about.
+// config[source] is only the first/primary connection, so a mark on a second
+// Jellyfin or Emby server must be resolved by connectionId or serverId.
+export function resolveWebhookTestProviderConfig(config = {}, session = liveSession()) {
+  const source = session?.source;
+  if (!source) return null;
+  const connectionId = String(session.connectionId || session.capture?.connectionId || "").trim();
+  const serverId = String(session.serverId || session.capture?.serverId || "").trim();
+  const connections = config?.connections && typeof config.connections === "object" ? config.connections : {};
+  const matches = Object.entries(connections)
+    .map(([id, entry]) => ({ id, ...(entry || {}) }))
+    .filter((entry) => String(entry.provider || "").toLowerCase() === source && !entry.disabled);
+  const chosen = (connectionId && (connections[connectionId] || matches.find((entry) => String(entry.connectionId || entry.id) === connectionId)))
+    || (serverId && matches.find((entry) => String(entry.serverId || "") === serverId))
+    || null;
+  if (chosen) {
+    return {
+      ...(config[source] || {}),
+      ...chosen,
+      connectionId: chosen.connectionId || chosen.id || connectionId,
+      serverId: chosen.serverId || serverId,
+      baseUrl: chosen.baseUrl || config[source]?.baseUrl,
+      apiKey: chosen.apiKey || chosen.credential || chosen.token || config[source]?.apiKey,
+      userId: chosen.userId || chosen.remoteUserId || config[source]?.userId,
+    };
+  }
+  return config[source] || null;
+}
+
+export function listWebhookTestProviderConfigs(config = {}, session = liveSession()) {
+  const resolved = resolveWebhookTestProviderConfig(config, session);
+  const source = session?.source;
+  const connectionId = String(session?.connectionId || session?.capture?.connectionId || "").trim();
+  const serverId = String(session?.serverId || session?.capture?.serverId || "").trim();
+  if (connectionId || serverId) return resolved ? [resolved] : [];
+  const connections = config?.connections && typeof config.connections === "object" ? config.connections : {};
+  const listed = Object.entries(connections)
+    .map(([id, entry]) => ({ id, ...(entry || {}) }))
+    .filter((entry) => String(entry.provider || "").toLowerCase() === source && !entry.disabled)
+    .map((entry) => resolveWebhookTestProviderConfig(config, { ...session, connectionId: entry.connectionId || entry.id, serverId: entry.serverId }));
+  if (listed.length) return listed.filter(Boolean);
+  return resolved ? [resolved] : [];
 }
 
 // Hold point, early in handleWebhook: after a pass, a duplicate mark-played or an

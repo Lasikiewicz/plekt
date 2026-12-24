@@ -1,5 +1,5 @@
 import { db } from "../db.js";
-import { claimTrackerWriteIntent, correlateTrackerObservation, finishTrackerWriteIntent, trackerIntentForDispatch, trackerIntentConnectionCurrent } from "./trackerWriteIntents.js";
+import { claimTrackerWriteIntent, correlateTrackerObservation, finishTrackerWriteIntent, reopenUnsentTrackerWriteIntent, trackerIntentForDispatch, trackerIntentConnectionCurrent } from "./trackerWriteIntents.js";
 import { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
 
 const HISTORY_WINDOW_MS = 60_000;
@@ -18,6 +18,9 @@ export async function trackerIntentRequest(connection, items, action, send, fetc
   for (const media of items) {
     let intent = trackerIntentForDispatch("trakt", connection, media, action);
     if (!trackerIntentConnectionCurrent(intent)) throw new Error("Tracker connection changed before write");
+    // Automatic sends to a tracker left out of the first sync stop earlier (trackers/backlogGate.js). One that gets here
+    // was asked for by name, so the write they closed opens again.
+    if (intent.status === "cancelled" && action === "watched" && /left out of the first sync/.test(intent.last_error)) intent = reopenUnsentTrackerWriteIntent(intent, media);
     if (intent.status === "settled" && replay) {
       finishTrackerWriteIntent(intent.id, "retry", "Canonical replay sends this write again");
       intent = { ...intent, status: "retry" };

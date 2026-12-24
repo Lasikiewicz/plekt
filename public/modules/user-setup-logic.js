@@ -361,7 +361,7 @@ export function restoreSlotInputs(slot, captured) {
 export function sendHistoryServerText(server = {}) {
   if (server.reason) return `Can't receive watches: ${server.reason}`;
   if (server.checkError) return server.checkError;
-  const held = server.held ? `, ${server.held} left out because the match is uncertain` : "";
+  const held = server.held ? `, ${server.held} left out because the match or watch date is uncertain` : "";
   switch (server.status) {
     case "checking": return "Checking. Large libraries can take several minutes.";
     case "ready": return `${server.missing} missing, ${server.already} already watched${held}.`;

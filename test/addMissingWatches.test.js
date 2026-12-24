@@ -44,7 +44,7 @@ test("each server shows its app icon, name and what it is missing", () => {
   const html = missingWatchesMarkup(view([{ ...PLEX, status: "ready", missing: 12, held: 1 }, { ...EMBY, status: "ready", missing: 0, held: 0 }, SILO]));
   assert.match(html, /icons\/plex\.svg/);
   assert.match(html, />Send 12</);
-  assert.match(html, /1 uncertain match left out/);
+  assert.match(html, /1 title left out because the match or watch date is uncertain/);
   assert.match(html, /Up to date/);
   assert.match(html, /Select monitored libraries\.[\s\S]*Open Media servers/);
   assert.doesNotMatch(html, /Send all/, "one server to send to needs no Send all");

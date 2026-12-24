@@ -221,6 +221,7 @@
               <span class="sync-progress-dot" aria-hidden="true"></span>
               <span id="syncProgressText" class="sync-progress-text" role="status">Sync - Idle</span>
             </button>
+            <button id="mobileSignOutButton" class="mobile-drawer-signout hidden" type="button">Sign out</button>
             <div class="sidebar-build-row">
               <div id="sidebarCurrentUserWrap" class="sidebar-current-user-wrap hidden">
                 <button id="sidebarCurrentUserButton" class="sidebar-current-user-button hidden" type="button" aria-expanded="false" aria-controls="sidebarCurrentUserList">
@@ -347,6 +348,10 @@
               </summary>
               <div id="topbarControlsPanel" class="topbar-controls-panel"></div>
             </details>
+          </div>
+          <div id="mobileSettingsNav" class="mobile-settings-nav hidden" aria-label="Settings navigation">
+            <button id="mobileSettingsBackButton" class="immersive-back-button mobile-settings-back hidden" type="button" data-settings-path="/settings">&larr; Settings</button>
+            <select id="settingsSectionSelect" class="mobile-settings-select" aria-label="Switch settings section"></select>
           </div>
           <div id="pageTopbarActions" class="page-topbar-actions">
             <a id="pageTopbarOnboardingButton" class="button-primary sync-action-btn sync-tool-button hidden" href="/setup">Reopen Onboarding</a>

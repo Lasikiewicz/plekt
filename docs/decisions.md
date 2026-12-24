@@ -2014,9 +2014,10 @@ newer truth never reached Plekt or the other servers, and Silo's own outbound wr
 **Decision:** A resume position beats a watched mark only when all of these hold: it comes from a real stop or
 ended event with a position (not a played flag, not a completed phase, not an Up Next rail seed); it is at least
 60 seconds and at least 2% of the runtime; and both the provider's event time and Plekt's receipt time are newer
-than the watched mark. A tie keeps the watched mark. When it wins, Plekt clears the watched row, sets the playstate
-unwatched with the provider as its source, stores the position, then sends unplayed to the media servers and the
-position after it. Trackers (Trakt, Simkl) never receive an unwatch from this path.
+than the watched mark. A tie keeps the watched mark. When it wins, Plekt reverts only the latest watched row
+(keeping any earlier watch history rows intact, amended 23 December 2026), sets the playstate unwatched with the
+provider as its source, stores the position, then sends unplayed to the media servers and the position after it.
+Trackers (Trakt, Simkl) never receive an unwatch from this path.
 
 **Rejected:**
 - *Keeping watched absolute.* The item then stays watched on every server after the user has stopped partway
@@ -2149,3 +2150,18 @@ watches to the servers.
 
 **Enforced by:** `partitionBacklogUnwatches` in `server/src/utils/trackerSync.js`, `server/src/utils/trackers/simklSync.js`,
 `TRACKER_BACKLOG_GAP_MS`; `test/trackerBacklog.test.js`.
+
+### 81. The 10-minute unplayed echo window is an accepted protocol constraint
+**Date:** 2026-12-23  |  **Status:** Active (user-approved)
+
+**Context:** Emby and Jellyfin unplayed webhooks do not include a reliable event timestamp. If an outbound unplayed
+write triggers an echo that arrives more than 10 minutes later, Plekt cannot distinguish that late echo from a real
+manual unmark made after a newer rewatch.
+
+**Decision:** Keep the 10-minute unplayed echo window (`loopStore`) as an accepted protocol constraint rather than
+extending the window or suppressing unplayed webhooks without timestamp evidence.
+
+**Rejected:**
+- *Extending the echo window indefinitely.* That would swallow genuine manual unmarks made later.
+
+**Enforced by:** `server/src/utils/loopStore.js`, `server/src/routes/sync.js`.

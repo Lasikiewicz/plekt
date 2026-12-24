@@ -300,3 +300,54 @@ test('episodes being rewatched on a server are left out of the plan, so they are
   await planInitialServerPush({ config, provider: 'emby', deps: baseDeps({ planner }) });
   assert.equal(used, isRewatchTargetShielded);
 });
+
+// Which date a server gets: the newest real play, never a placeholder or the day the history was imported.
+const stored = (tmdb, watchedAt, extra = {}) => insertWatchRecord({ ...mediaToWatchRecord({ type: 'movie', title: `Movie ${tmdb}`, ids: { tmdb: String(tmdb) }, isValid: true, watched_at: watchedAt }, 'plex'), ...extra }, { skipInvalidate: true });
+const importedToday = (tmdb) => stored(tmdb, new Date().toISOString(), { source: 'emby_import', watch_provenance: { ingest_path: 'historical_import' } });
+
+test('a server gets the newest real play, not a newer import-day or placeholder date', async () => {
+  await stored('1', '2018-03-02T20:00:00.000Z'); await stored('1', AT); await importedToday('1');
+  put('a', '1', false);
+  await push();
+  assert.deepEqual(world.calls.map((call) => call.playedAt), [AT]);
+});
+
+test('a title without a real date follows the setup choice for unknown dates', async () => {
+  await importedToday('1'); await stored('2', '2005-01-01T00:00:00.000Z');
+  put('a', '1', false); put('b', '2', false);
+  const held = await push();
+  assert.deepEqual(world.calls, [], 'the default asks for each title');
+  assert.deepEqual(held.rows.map((row) => [row.title, row.status, row.reason]), [['Movie 1', 'review', 'implausible_watch_date'], ['Movie 2', 'review', 'implausible_watch_date']]);
+  const releases = { 1: '2010-06-04' };
+  const { rows } = await push({ deps: baseDeps({ unknownWatchDate: () => 'release_date', releaseDateOf: (group) => releases[group.ids.tmdb] || '' }) });
+  assert.deepEqual(world.calls.map((call) => [call.itemId, call.playedAt]), [['a', '2010-06-04T00:00:00.000Z']]);
+  assert.equal(byTitle(rows, 'Movie 2').reason, 'implausible_watch_date', 'no release date known: still held');
+});
+
+test('an undated episode borrows a neighbour date, and is held under its show name otherwise', async () => {
+  const episode = (n, source) => ({ type: 'episode', title: `Show - S01E0${n}`, showTitle: 'Show', season: 1, episode: n, ids: { tvdb: '77' }, isValid: true, ...source });
+  const save = (n, at, extra = {}) => insertWatchRecord({ ...mediaToWatchRecord({ ...episode(n), watched_at: at }, 'plex'), ...extra }, { skipInvalidate: true });
+  await save(1, AT); await save(2, new Date().toISOString(), { source: 'emby_import', watch_provenance: { ingest_path: 'historical_import' } });
+  const records = [1, 2].map((n) => ({ id: `e${n}`, state: n === 1 ? 'watched' : 'unwatched', title: 'Show', ids: { tvdb: '77' }, season: 1, episode: n }));
+  world.items.set('e2', { id: 'e2', played: false });
+  const fetched = [];
+  const deps = (policy) => baseDeps({ unknownWatchDate: () => policy, fetchMissingSeasons: async (missing) => fetched.push(...missing.keys()),
+    adapters: { emby: { ...adapter(), fetchPlayed: fakeAdapter({ libraries: { lib: records } }).fetchPlayed, fetchUnplayed: fakeAdapter({ libraries: { lib: records } }).fetchUnplayed,
+      normalize: async (item) => ({ itemId: item.id, copies: [item.id], media: { type: 'episode', title: 'Show', ids: item.ids, season: item.season, episode: item.episode } }) } } });
+  const held = await push({ deps: deps('hold') });
+  assert.deepEqual(held.rows.map((row) => [row.title, row.season, row.episode, row.reason]), [['Show', 1, 2, 'implausible_watch_date']]);
+  assert.deepEqual(fetched, ['77|1'], 'only the season about to be written is fetched');
+  await push({ deps: deps('neighbour_episode') });
+  assert.deepEqual(world.calls.map((call) => [call.itemId, call.playedAt]), [['e2', AT]]);
+});
+
+test('Plex is never held for a date, and the Full Sync wizard keeps sending the stored date', async () => {
+  const at = '2005-01-01T00:00:00.000Z';
+  await stored('1', at);
+  const { readReconciliationSnapshot } = await import('../server/src/utils/reconciliationSnapshot.js');
+  const snapshot = readReconciliationSnapshot(db, {});
+  const inventory = (provider) => ({ connectionId: provider, provider, libraryIds: ['lib'], records: [{ source: 'provider', kind: 'playstate', provider, connectionId: provider, itemId: 'a', copies: ['a'], libraryIds: ['lib'], state: 'unwatched', media: { type: 'movie', title: 'Movie 1', ids: { tmdb: '1' } } }] });
+  assert.equal(planPushOut({ snapshot, inventories: [inventory('plex')], unknownDate: 'hold' }).writes.length, 1);
+  assert.equal(planPushOut({ snapshot, inventories: [inventory('emby')], unknownDate: 'hold' }).writes.length, 0);
+  assert.equal(planPushOut({ snapshot, inventories: [inventory('emby')] }).writes[0].payload.watchedAt, at);
+});

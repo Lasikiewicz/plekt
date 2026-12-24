@@ -668,7 +668,7 @@ export async function commitTautulliImport(rows = [], options = {}) {
   const inserted = await batchInsertWatchRecords(preview.records, {
     source: TAUTULLI_SOURCE,
     prefetch: false,
-    telemetryForRecord: () => preview.telemetry,
+    telemetryForRecord: () => options.settledTelemetry || preview.telemetry,
   });
   return { ...preview, inserted: inserted.inserted, skipped: inserted.skipped, rejectedRows: inserted.rejected };
 }
