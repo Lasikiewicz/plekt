@@ -1,5 +1,5 @@
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.7.1.0.3";
-import { tmdbProfile } from "./images.js?v=2.7.1.0.3";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.7.1.0.4";
+import { tmdbProfile } from "./images.js?v=2.7.1.0.4";
 
 // Cast is revealed in steps of this many actors, as the People row in search is.
 export const CAST_STEP = 10;

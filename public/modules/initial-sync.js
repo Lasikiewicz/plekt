@@ -1,7 +1,7 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
-import { state } from "./state.js?v=2.7.1.0.3";
-import { listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.0.3";
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.4";
+import { state } from "./state.js?v=2.7.1.0.4";
+import { listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.0.4";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.0.4";
 
 // The first outward transfer is shown as one progress row per destination.
 // Setup's Continue on Import & sync starts it in the background; it is
@@ -118,7 +118,7 @@ function localDateTime(value) {
 const ICON_PROVIDERS = new Set(["plex", "emby", "jellyfin", "silo", "trakt", "simkl"]);
 
 function destinationIcon(provider) {
-  const icon = ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.7.1.0.3" alt="" />` : "";
+  const icon = ICON_PROVIDERS.has(provider) ? `<img class="user-card-server-icon" src="/icons/${provider}.svg?v=2.7.1.0.4" alt="" />` : "";
   return `<span class="setup-import-icon" aria-hidden="true">${icon}</span>`;
 }
 
@@ -1012,7 +1012,7 @@ export async function loadInitialSyncSummary() {
 // Settings > Sync tools > Advanced merge or overwrite: a single overlay, never
 // stacked on another dialog.
 async function openTransfer() {
-  const { loadRouteModule } = await import("./route-modules.js?v=2.7.1.0.3");
+  const { loadRouteModule } = await import("./route-modules.js?v=2.7.1.0.4");
   const mod = await loadRouteModule("server-initial-sync");
   const list = listConfiguredConnections(state.savedConfig);
   const notice = node("#transferNotice");

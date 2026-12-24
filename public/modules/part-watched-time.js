@@ -1,9 +1,9 @@
 // The moment an item was last part watched, offered as a watched date in the
 // Watched dialog and as "Mark watched at that time instead" in Clear progress.
-import { state } from "./state.js?v=2.7.1.0.3";
-import { escapeHtml, formatDate } from "./utils.js?v=2.7.1.0.3";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
-import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.7.1.0.3";
+import { state } from "./state.js?v=2.7.1.0.4";
+import { escapeHtml, formatDate } from "./utils.js?v=2.7.1.0.4";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.4";
+import { WATCH_ROUTE_MODULES, lazyExport } from "./route-modules.js?v=2.7.1.0.4";
 
 const applyWatchDateChoice = lazyExport("watch-action", "applyWatchDateChoice", WATCH_ROUTE_MODULES);
 

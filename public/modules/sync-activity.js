@@ -1,11 +1,11 @@
-import { initEpisodeOrder } from "./episode-order.js?v=2.7.1.0.3";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
-import { state, elements } from "./state.js?v=2.7.1.0.3";
-import { escapeAttribute, escapeHtml, formatDate, movieHref, movieTmdbHref, platformIconMarkup, showTitleFrom, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.0.3";
-import { formatServerLabel, formatServerTooltip, normalizeTargetDispatchStates } from "./server-disambiguation.js?v=2.7.1.0.3";
-import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.7.1.0.3";
-import { INITIAL_SYNC_RESULTS_PATH, loadInitialSyncSummary } from "./initial-sync.js?v=2.7.1.0.3";
-import { beginButtonBusy, formatCount, plainActionLabel, plainProviderLabel } from "./sync-activity-copy.js?v=2.7.1.0.3";
+import { initEpisodeOrder } from "./episode-order.js?v=2.7.1.0.4";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.4";
+import { state, elements } from "./state.js?v=2.7.1.0.4";
+import { escapeAttribute, escapeHtml, formatDate, movieHref, movieTmdbHref, platformIconMarkup, showTitleFrom, slug, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.0.4";
+import { formatServerLabel, formatServerTooltip, normalizeTargetDispatchStates } from "./server-disambiguation.js?v=2.7.1.0.4";
+import { applyCurrentSyncTargetLink, currentSyncDisplayState, normalizeSyncProgress } from "./status-indicators.js?v=2.7.1.0.4";
+import { INITIAL_SYNC_RESULTS_PATH, loadInitialSyncSummary } from "./initial-sync.js?v=2.7.1.0.4";
+import { beginButtonBusy, formatCount, plainActionLabel, plainProviderLabel } from "./sync-activity-copy.js?v=2.7.1.0.4";
 import {
   attentionIssueMarkup,
   bindTrackerReviewEvents,
@@ -16,7 +16,7 @@ import {
   renderBackgroundStrip,
   renderNeedsAttention,
   renderSyncAttentionItem,
-} from "./sync-activity-issues.js?v=2.7.1.0.3";
+} from "./sync-activity-issues.js?v=2.7.1.0.4";
 import {
   attentionItems,
   attentionToneForItem,
@@ -37,7 +37,7 @@ import {
   skipSyncAttention,
   skipSyncAttentionItem,
   skipSyncAttentionShow,
-} from "./sync-activity-attention.js?v=2.7.1.0.3";
+} from "./sync-activity-attention.js?v=2.7.1.0.4";
 import {
   activityGroupRowMarkup,
   bulkRetrySnapshotKey,
@@ -63,7 +63,7 @@ import {
   targetResultsMarkup,
   toggleSyncActivityRowLog,
   buildSyncActivityLog as formatSyncActivityLog,
-} from "./sync-activity-history.js?v=2.7.1.0.3";
+} from "./sync-activity-history.js?v=2.7.1.0.4";
 
 export {
   attentionIssueMarkup,
@@ -96,12 +96,12 @@ const ACTIVITY_PAGE_SIZE = 25;
 const DEFAULT_PAGINATION = { page: 1, limit: ACTIVITY_PAGE_SIZE, total: 0, totalPages: 1, from: 0, to: 0, hasPrevious: false, hasNext: false };
 
 const PLATFORMS = {
-  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.7.1.0.3" },
-  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.7.1.0.3" },
-  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.7.1.0.3" },
-  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.7.1.0.3" },
-  simkl: { name: "Simkl", icon: "/icons/simkl.svg?v=2.7.1.0.3" },
-  silo: { name: "Silo", icon: "/icons/silo.svg?v=2.7.1.0.3" },
+  plex: { name: "Plex", icon: "/icons/plex.svg?v=2.7.1.0.4" },
+  emby: { name: "Emby", icon: "/icons/emby.svg?v=2.7.1.0.4" },
+  jellyfin: { name: "Jellyfin", icon: "/icons/jellyfin.svg?v=2.7.1.0.4" },
+  trakt: { name: "Trakt", icon: "/icons/trakt.svg?v=2.7.1.0.4" },
+  simkl: { name: "Simkl", icon: "/icons/simkl.svg?v=2.7.1.0.4" },
+  silo: { name: "Silo", icon: "/icons/silo.svg?v=2.7.1.0.4" },
   plembfin: { name: "Plekt", icon: "" },
 };
 

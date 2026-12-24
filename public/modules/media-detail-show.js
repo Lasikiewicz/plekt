@@ -1,22 +1,22 @@
-import { state, elements } from "./state.js?v=2.7.1.0.3";
-import { escapeHtml, escapeAttribute, sanitizeTitle, safeCssBackgroundUrl, slug, showTitleFrom, formatDate, formatTmdbDate, seasonLabel, formatSeasonTitle, tvShowTmdbHref, tvShowTvdbHref, isDemoMode } from "./utils.js?v=2.7.1.0.3";
-import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, seasonPosterFitAttribute } from "./images.js?v=2.7.1.0.3";
-import { isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.7.1.0.3";
-import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.7.1.0.3";
-import { fetchTmdbDetails, fetchPageMetadata, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.7.1.0.3";
-import { renderWatchDatePrompt, showUnwatchButtonHtml, savingEpisodeKeysForShow, hasSavingWatchActionForShow } from "./watch-action.js?v=2.7.1.0.3";
-import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.7.1.0.3";
-import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.7.1.0.3";
-import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.7.1.0.3";
-import { upNextShowActionHtml } from "./up-next-shared.js?v=2.7.1.0.3";
-import { rewatchHeaderSlotHtml, rewatchSeasonSlotHtml, rewatchToolsSlotHtml } from "./rewatch-dialog.js?v=2.7.1.0.3";
-import { episodeOrderButtonHtml } from "./episode-order.js?v=2.7.1.0.3";
-import { renderCastSection, renderTrailersSection, renderReviewsSection, renderRelatedShowsSection, renderMediaFacts, renderMediaImagesSection, renderExternalRatingPills, ratingPillHtml, renderSeerrRequestPill, fetchSeerrMediaStatus, refreshActiveMediaDetailAfterSeerrStatus, hydrateMediaAppLinks, mediaAppLinksHtml, markDetailPrimaryReady } from "./media-detail-shared.js?v=2.7.1.0.3";
-import { scrollSeasonAccordionIntoView, positionSeasonDetails, showSeasonLookupId, watchedEpisodesByKey, watchSummaryForRows, ensurePlaybackProgressLoaded, buildShowEpisodeRows, showModalStatus, patchShowModalDom, seasonEpisodeTotal, seasonCardSummary, showSeasonSummary, renderSeasonPanelHtml } from "./show-seasons.js?v=2.7.1.0.3";
-import { hydrateMissingSeasonDetails, hydrateAllSeasonEpisodeDetails, hydrateShowForWatch, mergeShowWithLoadedHistory, fallbackSeasonList } from "./show-metadata.js?v=2.7.1.0.3";
+import { state, elements } from "./state.js?v=2.7.1.0.4";
+import { escapeHtml, escapeAttribute, sanitizeTitle, safeCssBackgroundUrl, slug, showTitleFrom, formatDate, formatTmdbDate, seasonLabel, formatSeasonTitle, tvShowTmdbHref, tvShowTvdbHref, isDemoMode } from "./utils.js?v=2.7.1.0.4";
+import { posterUrlFor, tmdbImage, tmdbPoster, bestTmdbLogo, proxiedArtworkUrl, hydratePosters, seasonPosterFitAttribute } from "./images.js?v=2.7.1.0.4";
+import { isMediaSyncing, mediaSyncNoticeHtml } from "./sync.js?v=2.7.1.0.4";
+import { mergeShowDetail, loadShowDetail, seasonsFromShowRecord, representativeEpisode, tmdbLookupIdsFromShow, syncInlineMediaDetailHeading, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss } from "./explorer.js?v=2.7.1.0.4";
+import { fetchTmdbDetails, fetchPageMetadata, enrichPageMetadata, mediaPageCardMetadata, anidbDisplayTitle, anidbAttributionHtml } from "./tmdb.js?v=2.7.1.0.4";
+import { renderWatchDatePrompt, showUnwatchButtonHtml, savingEpisodeKeysForShow, hasSavingWatchActionForShow } from "./watch-action.js?v=2.7.1.0.4";
+import { authHeaders, setMessage, syncPageTopbar, mediaDetailRoot, mediaDetailLoaderHtml, setMediaDetailActions, mediaInfoActionHtml, mediaForceSyncActionHtml, mediaToolsActionHtml, setMediaInfoContext, prepareInlineMediaDetail, bumpMediaRenderToken, currentMediaRenderToken } from "./media-detail-context.js?v=2.7.1.0.4";
+import { personalRatingPillHtml, personalMediaActionsHtml } from "./personal-media.js?v=2.7.1.0.4";
+import { droppedTitleActionHtml } from "./dropped-titles.js?v=2.7.1.0.4";
+import { upNextShowActionHtml } from "./up-next-shared.js?v=2.7.1.0.4";
+import { rewatchHeaderSlotHtml, rewatchSeasonSlotHtml, rewatchToolsSlotHtml } from "./rewatch-dialog.js?v=2.7.1.0.4";
+import { episodeOrderButtonHtml } from "./episode-order.js?v=2.7.1.0.4";
+import { renderCastSection, renderTrailersSection, renderReviewsSection, renderRelatedShowsSection, renderMediaFacts, renderMediaImagesSection, renderExternalRatingPills, ratingPillHtml, renderSeerrRequestPill, fetchSeerrMediaStatus, refreshActiveMediaDetailAfterSeerrStatus, hydrateMediaAppLinks, mediaAppLinksHtml, markDetailPrimaryReady } from "./media-detail-shared.js?v=2.7.1.0.4";
+import { scrollSeasonAccordionIntoView, positionSeasonDetails, showSeasonLookupId, watchedEpisodesByKey, watchSummaryForRows, ensurePlaybackProgressLoaded, buildShowEpisodeRows, showModalStatus, patchShowModalDom, seasonEpisodeTotal, seasonCardSummary, showSeasonSummary, renderSeasonPanelHtml } from "./show-seasons.js?v=2.7.1.0.4";
+import { hydrateMissingSeasonDetails, hydrateAllSeasonEpisodeDetails, hydrateShowForWatch, mergeShowWithLoadedHistory, fallbackSeasonList } from "./show-metadata.js?v=2.7.1.0.4";
 
-export { scrollSeasonAccordionIntoView, positionSeasonDetails, showSeasonLookupId } from "./show-seasons.js?v=2.7.1.0.3";
-export { syncShowModalWatchActionControls, patchShowModalEpisodesSavingState, patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.1.0.3";
+export { scrollSeasonAccordionIntoView, positionSeasonDetails, showSeasonLookupId } from "./show-seasons.js?v=2.7.1.0.4";
+export { syncShowModalWatchActionControls, patchShowModalEpisodesSavingState, patchShowModalEpisodeFromLive } from "./show-live-updates.js?v=2.7.1.0.4";
 export { mergeShowWithLoadedHistory };
 
 export function ensureAllShowEpisodeDetailsForWatch() {

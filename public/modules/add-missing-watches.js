@@ -4,9 +4,9 @@
 //
 // The same rows appear on the Media servers page after a server is connected, for the
 // new server only (offerAddMissingWatches).
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.3";
-import { state } from "./state.js?v=2.7.1.0.3";
-import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.0.3";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.0.4";
+import { state } from "./state.js?v=2.7.1.0.4";
+import { escapeAttribute, escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.0.4";
 
 const POLL_MS = 1200;
 const STARTING = "starting"; // the server has not given the transfer an id yet

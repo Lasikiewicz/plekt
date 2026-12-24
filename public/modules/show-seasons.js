@@ -1,15 +1,15 @@
-import { state } from "./state.js?v=2.7.1.0.3";
-import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode } from "./utils.js?v=2.7.1.0.3";
-import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.7.1.0.3";
-import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.7.1.0.3";
-import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.7.1.0.3";
-import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.7.1.0.3";
-import { authHeaders } from "./media-detail-context.js?v=2.7.1.0.3";
-import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.7.1.0.3";
-import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.7.1.0.3";
-import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.7.1.0.3";
-import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.7.1.0.3";
-import { renderSeasonSeerrControls, episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.7.1.0.3";
+import { state } from "./state.js?v=2.7.1.0.4";
+import { escapeHtml, escapeAttribute, safeImageUrl, slug, showTitleFrom, episodeTitle, formatDate, formatTmdbDate, formatLongAiringDate, formatEpisodeAirtime, toDateInputValue, showEpisodeKey, episodeCode, sourceBadgeHtml, platformSourceValues, actualWatchHistory, isDemoMode } from "./utils.js?v=2.7.1.0.4";
+import { posterUrlFor, tmdbPoster, episodeStillUrl, proxiedArtworkUrl, isLocalArtworkUrl } from "./images.js?v=2.7.1.0.4";
+import { isWatchedHistoryAction, isMediaSyncing, renderSyncStatusDot } from "./sync.js?v=2.7.1.0.4";
+import { seasonsFromShowRecord, representativeEpisode } from "./explorer.js?v=2.7.1.0.4";
+import { seasonUnwatchButtonHtml, hasSavingWatchActionForShow } from "./watch-action.js?v=2.7.1.0.4";
+import { authHeaders } from "./media-detail-context.js?v=2.7.1.0.4";
+import { personalEpisodeRatingButtonHtml } from "./personal-media.js?v=2.7.1.0.4";
+import { episodeCardMenuHtml, rewatchEpisodeSlotHtml, rewatchSeasonSlotHtml } from "./rewatch-dialog.js?v=2.7.1.0.4";
+import { watchSeasonCardSizes } from "./season-card-sizes.js?v=2.7.1.0.4";
+import { episodeReviewNoticeHtml } from "./episode-order.js?v=2.7.1.0.4";
+import { renderSeasonSeerrControls, episodeResolutionPillHtml } from "./media-detail-shared.js?v=2.7.1.0.4";
 
 let _playbackProgressRows = [];
 let _playbackProgressLoaded = false;

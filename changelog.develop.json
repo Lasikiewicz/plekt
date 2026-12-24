@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1.0.3",
-  "build": 3,
+  "version": "2.7.1.0.4",
+  "build": 4,
   "resetCommit": "9626df8fdb29afc2d6f61fdda09dee9102d203f6",
-  "updatedAt": "2026-12-23T15:43:06.378Z",
+  "updatedAt": "2026-12-24T00:50:58.468Z",
   "entries": [
     {
-      "build": 3,
-      "date": "2026-12-23T15:43:06.378Z",
-      "commit": "01f11d6361003805b0b86ce744f33d6951f38f10",
-      "message": "This update includes link Silo profiles with an automatic key and send a user's history to their servers, simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync, and choose which servers send and get watches, from simpler Sync Tools.",
+      "build": 4,
+      "date": "2026-12-24T00:50:58.468Z",
+      "commit": "68a9ed3628c9180f543bd037234c15fd09b923f6",
+      "message": "This update includes link Silo profiles with an automatic key and send a user's history to their servers, simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync, choose which servers send and get watches, from simpler Sync Tools, and resolve setup, scheduled sync, playback, and mobile navigation bugs.",
       "author": "Lasikiewicz",
       "details": [
         "Linking a Silo profile to a user only needs the person and a click: Plekt creates a key for their Silo account with your own Full access key and stores it encrypted",
@@ -77,12 +77,18 @@
         "Sync Tools now lists Send watched to servers, Get watched from servers and Full Sync in that order, with Sync Activity and Initial sync as buttons under Quick Links.",
         "Advanced merge or overwrite shows app icons and no longer repeats the add missing option.",
         "Show advanced settings now sits in the top bar on Settings pages that have advanced items, and in the options menu on phones. The note about changed advanced settings stays at the top of the page.",
-        "The Check my library button now sits beside its description instead of on a row of its own. Phones still stack them."
+        "The Check my library button now sits beside its description instead of on a row of its own. Phones still stack them.",
+        "Keep setup imports, first sync, and scheduled sync strictly aligned with the servers, trackers, and Start fresh choices made in setup, and resume scheduled sync automatically once a finished first sync has only not-in-library titles.",
+        "Request external provider IDs during Plex watched scans, preserve existing Emby and Jellyfin connection IDs and library selections on re-authentication, send Plekt's stored watch dates during unplayed repair, hold Up Next and resume writes until Continue, and refresh first-push counts when toggling servers.",
+        "Fix 40 confirmed playback bugs across webhooks, live session polling, multi-server routing, echo suppression, resume authority, Silo playback, Now Playing mobile layout, and Up Next deduplication, plus return HTTP 400 with clear errors for invalid Netflix import CSVs and log/skip no-ID watches during first sync.",
+        "Update Decision 75 so a counted partial newer than a rewatch reverts only the latest watch row and preserves earlier watch history, and document the 10-minute unplayed echo window as an accepted protocol constraint (Decision 81).",
+        "Add sign out to the phone navigation drawer, reset the mobile drawer scroll position on close so the logo and menu button stay visible, and add a back button and section switcher to the mobile Settings top bar."
       ],
       "messageFragments": [
         "Feature - Link Silo profiles with an automatic key and send a user's history to their servers",
         "Feature - Simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync",
-        "Feature - Choose which servers send and get watches, from simpler Sync Tools"
+        "Feature - Choose which servers send and get watches, from simpler Sync Tools",
+        "Fix - Resolve setup, scheduled sync, playback, and mobile navigation bugs"
       ]
     }
   ]

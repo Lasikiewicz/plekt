@@ -1,6 +1,6 @@
-import { slug } from "./utils.js?v=2.7.1.0.3";
-import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.7.1.0.3";
-import { advancedSwitchShown } from "./settings-advanced.js?v=2.7.1.0.3";
+import { slug } from "./utils.js?v=2.7.1.0.4";
+import { state, elements, PERSONAL_MEDIA_VIEWS } from "./state.js?v=2.7.1.0.4";
+import { advancedSwitchShown } from "./settings-advanced.js?v=2.7.1.0.4";
 
 export function isPersonalMediaView(view) {
   return PERSONAL_MEDIA_VIEWS.includes(view);
