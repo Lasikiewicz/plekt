@@ -1,10 +1,230 @@
 {
   "baseVersion": "2.7.1",
-  "build": 0,
-  "version": "2.7.1.0.0",
-  "updatedAt": "2026-12-22T15:49:13.750Z",
+  "build": 1,
+  "version": "2.7.1.1.0",
+  "updatedAt": "2026-12-24T01:16:02.128Z",
   "releaseMessage": "",
-  "releaseSectionGroups": {},
-  "releaseHighlights": [],
-  "entries": []
+  "entries": [
+    {
+      "build": 1,
+      "version": "2.7.1.1.0",
+      "shortVersion": "2.7.1.1.0",
+      "date": "2026-12-24T01:16:02.128Z",
+      "commit": "3fc3568a72eaeca99d67b1df7e64ab8254e2fb67",
+      "message": "Choose which servers send and receive watches, check your library with one button, link Silo profiles in one click, and get a large set of setup, sync and playback fixes.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Feature: Link a Silo profile to a user by picking the person and clicking once. Plekt creates and encrypts a key for their Silo account using your own Full access key, selects every library they can see, and deletes that key from Silo when you unlink or remove the user. You can still paste a key instead",
+        "Feature: Send a user's Plekt history to their servers from their card under Settings, Users, Options. It checks which watches each server is missing and only adds them; nothing is removed or re-dated, and it keeps running when the window is closed",
+        "Feature: Send watched to servers replaces Add missing watches. One button checks every server and shows how many watches each is missing, then you send to one server or all of them. Switch off any server you want left out, follow progress in each row, stop it, or leave the page while it runs",
+        "Feature: Get watched from servers replaces Check for missed plays. Each server has its own on/off switch and its own result: how many plays were found, up to date, or what went wrong. A server switched off still receives plays found on the others",
+        "Feature: Check my library in Tools looks for suspicious watches, duplicate watches, missing episode names, titles stored under the wrong identity and split shows with one button. It lists only what it finds, names any check that could not run, and every fix asks first",
+        "Feature: Possible rewatches found by Check my library are listed with their dates and source, each with Remove and Keep this buttons. Kept watches are not listed again and no cleanup removes them; undo it with Restore for review",
+        "Feature: Show advanced settings, off by default and remembered per browser, hides rarely used Settings items and says how many of them you have changed",
+        "Feature: Sign out from the phone navigation drawer, and move around Settings on phones with a back button and section switcher in the top bar",
+        "Fix: Setup imports, the first sync and scheduled sync now follow the servers, trackers and Start fresh choices made in setup. Scheduled imports of watched titles, Up Next and resume updates wait until you choose Continue",
+        "Fix: Scheduled sync resumes by itself when a finished first sync has only titles missing from a server's library",
+        "Fix: Watches imported from Plex now keep their IDs, so the first sync can match them without a TMDB key, and a watch with no IDs no longer blocks the first sync",
+        "Fix: Signing in to an Emby or Jellyfin server again keeps its connection and library choice, and first sync counts update when you switch a server off",
+        "Fix: Scheduled repair of unplayed items sends Plekt's watch date instead of showing the day of the repair",
+        "Fix: Playback saves, favourites and ratings in Jellyfin no longer remove watched marks, and late or repeated stop messages no longer undo a newer unwatch",
+        "Fix: Real marks and unmarks are no longer mistaken for Plekt's own updates, and missed watches and unwatches are retried on the right server when several are connected",
+        "Fix: A play that crosses midnight is recorded once, both episodes of a two-episode file are recorded, and same-title films no longer affect each other's watched state or resume position",
+        "Fix: Live sessions no longer end early or stay stuck in Now Playing when a server or Plex account check fails, and older resume positions no longer overwrite newer ones",
+        "Fix: A part watched play newer than a rewatch now reverts only the latest watch and keeps your earlier history",
+        "Fix: Now Playing titles are readable on narrow phones, and Up Next no longer shows a part watched movie twice",
+        "Fix: Signing out now also ends open live update connections",
+        "Fix: Users who are not Plekt admins can link a Silo profile or add their own Silo server, with watched, unwatched and resume syncing both ways",
+        "Fix: Connecting Silo no longer fills Manual Watch review or your history with titles watched before you connected; Import Watch History still brings them in",
+        "Fix: Unwatching a title in Silo is followed after you confirmed it in Manual Watch review, and Silo linking problems show their cause",
+        "Fix: Library cleanups no longer delete real rewatches. Only repeats an app marked as watched with no playback can be removed together, and the first watch of each title is always kept",
+        "Fix: The suspicious watch repair asks first and removes only the watches it listed, and the split show repair now finds shows on connected servers",
+        "Fix: One episode that cannot be safely matched no longer stops the whole Trakt or Simkl check, and watches that went missing from Trakt while checks were down for over a day stay watched",
+        "Fix: A newer unwatch in Plekt wins over an older Simkl watch, and a Simkl watch that waited over a day is added to Plekt only",
+        "Fix: Manual Watch review no longer lists items Plekt already has watched, and approving one that is already watched keeps its original date",
+        "Fix: Choosing a wrong or empty file for the Netflix import now explains what is wrong with it",
+        "Tweak: Settings, Sync is grouped into Sync Tools, What Syncs, Sync Rules and Sync History. Sync Tuning is now called Sync Rules, and Sync Activity and Initial sync are under Quick Links",
+        "Tweak: Legacy Force Sync is gone from Settings, Sync, and overwriting every server at once is no longer offered. Use Full Sync for missing watches, Advanced merge or overwrite for one server, or Compare with Plekt for Trakt. Force Sync on movie and show pages is unchanged",
+        "Tweak: Up Next settings are one box with its own Save, which no longer touches the other sync settings",
+        "Tweak: Checking for missing watches and Full Sync read a Silo library much faster: a test library of about 2,240 films and episodes went from about 6 minutes to about 1 minute",
+        "Tweak: Advanced merge sends Silo resume positions faster, looking up its catalog once per run instead of once per title",
+        "Tweak: A Full access key sets up the Silo webhook by itself; a pasted webhook URL is checked and always uses the connected server's address",
+        "Tweak: The Link Silo card, Add from server help and Silo guides name the exact Silo screens and keys, with separate steps for admins and other users",
+        "Tweak: Manual Watch review starts on When detected and shows when Plekt first saw the watched flag",
+        "Tweak: Mark watched on a part watched title offers When part watched as the date, and Clear progress offers Mark watched at that time",
+        "Tweak: One Fix missing posters button replaces the separate poster repairs, and waits and carries on when the server limits requests",
+        "Tweak: Wipe data is one box: tick what to delete and it is all removed together or not at all",
+        "Tweak: After connecting a server, its missing watches appear on the Media servers page instead of in a pop-up",
+        "Tweak: Titles a server does not have are no longer counted as uncertain matches, and episodes you are rewatching are no longer counted as missing",
+        "Tweak: A sync check that could not start, for example because another sync was running, says so instead of reporting success",
+        "Tweak: Full Sync's Summary stops counting a write as not approved once it has been approved and sent",
+        "Tweak: The Repair Recent Items box shows its own progress and result, and notes about historical watches point to the Plex server's own settings",
+        "Tweak: Links to moved, merged or hidden settings open the right item, and setup's reminder to import watched status opens Full Sync",
+        "Tweak: Imported watches in Check my library show where they came from, such as Trakt import, instead of Plex",
+        "Tweak: Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved",
+        "Tweak: The phone navigation drawer returns to the top when closed, so the logo and menu button stay visible"
+      ],
+      "sections": {
+        "newFeatures": [
+          "Link a Silo profile to a user by picking the person and clicking once. Plekt creates and encrypts a key for their Silo account using your own Full access key, selects every library they can see, and deletes that key from Silo when you unlink or remove the user. You can still paste a key instead",
+          "Send a user's Plekt history to their servers from their card under Settings, Users, Options. It checks which watches each server is missing and only adds them; nothing is removed or re-dated, and it keeps running when the window is closed",
+          "Send watched to servers replaces Add missing watches. One button checks every server and shows how many watches each is missing, then you send to one server or all of them. Switch off any server you want left out, follow progress in each row, stop it, or leave the page while it runs",
+          "Get watched from servers replaces Check for missed plays. Each server has its own on/off switch and its own result: how many plays were found, up to date, or what went wrong. A server switched off still receives plays found on the others",
+          "Check my library in Tools looks for suspicious watches, duplicate watches, missing episode names, titles stored under the wrong identity and split shows with one button. It lists only what it finds, names any check that could not run, and every fix asks first",
+          "Possible rewatches found by Check my library are listed with their dates and source, each with Remove and Keep this buttons. Kept watches are not listed again and no cleanup removes them; undo it with Restore for review",
+          "Show advanced settings, off by default and remembered per browser, hides rarely used Settings items and says how many of them you have changed",
+          "Sign out from the phone navigation drawer, and move around Settings on phones with a back button and section switcher in the top bar"
+        ],
+        "majorBugFixes": [
+          "Setup imports, the first sync and scheduled sync now follow the servers, trackers and Start fresh choices made in setup. Scheduled imports of watched titles, Up Next and resume updates wait until you choose Continue",
+          "Scheduled sync resumes by itself when a finished first sync has only titles missing from a server's library",
+          "Watches imported from Plex now keep their IDs, so the first sync can match them without a TMDB key, and a watch with no IDs no longer blocks the first sync",
+          "Signing in to an Emby or Jellyfin server again keeps its connection and library choice, and first sync counts update when you switch a server off",
+          "Scheduled repair of unplayed items sends Plekt's watch date instead of showing the day of the repair",
+          "Playback saves, favourites and ratings in Jellyfin no longer remove watched marks, and late or repeated stop messages no longer undo a newer unwatch",
+          "Real marks and unmarks are no longer mistaken for Plekt's own updates, and missed watches and unwatches are retried on the right server when several are connected",
+          "A play that crosses midnight is recorded once, both episodes of a two-episode file are recorded, and same-title films no longer affect each other's watched state or resume position",
+          "Live sessions no longer end early or stay stuck in Now Playing when a server or Plex account check fails, and older resume positions no longer overwrite newer ones",
+          "A part watched play newer than a rewatch now reverts only the latest watch and keeps your earlier history",
+          "Now Playing titles are readable on narrow phones, and Up Next no longer shows a part watched movie twice",
+          "Signing out now also ends open live update connections",
+          "Users who are not Plekt admins can link a Silo profile or add their own Silo server, with watched, unwatched and resume syncing both ways",
+          "Connecting Silo no longer fills Manual Watch review or your history with titles watched before you connected; Import Watch History still brings them in",
+          "Unwatching a title in Silo is followed after you confirmed it in Manual Watch review, and Silo linking problems show their cause",
+          "Library cleanups no longer delete real rewatches. Only repeats an app marked as watched with no playback can be removed together, and the first watch of each title is always kept",
+          "The suspicious watch repair asks first and removes only the watches it listed, and the split show repair now finds shows on connected servers",
+          "One episode that cannot be safely matched no longer stops the whole Trakt or Simkl check, and watches that went missing from Trakt while checks were down for over a day stay watched",
+          "A newer unwatch in Plekt wins over an older Simkl watch, and a Simkl watch that waited over a day is added to Plekt only",
+          "Manual Watch review no longer lists items Plekt already has watched, and approving one that is already watched keeps its original date",
+          "Choosing a wrong or empty file for the Netflix import now explains what is wrong with it"
+        ],
+        "tweaks": [
+          "Settings, Sync is grouped into Sync Tools, What Syncs, Sync Rules and Sync History. Sync Tuning is now called Sync Rules, and Sync Activity and Initial sync are under Quick Links",
+          "Legacy Force Sync is gone from Settings, Sync, and overwriting every server at once is no longer offered. Use Full Sync for missing watches, Advanced merge or overwrite for one server, or Compare with Plekt for Trakt. Force Sync on movie and show pages is unchanged",
+          "Up Next settings are one box with its own Save, which no longer touches the other sync settings",
+          "Checking for missing watches and Full Sync read a Silo library much faster: a test library of about 2,240 films and episodes went from about 6 minutes to about 1 minute",
+          "Advanced merge sends Silo resume positions faster, looking up its catalog once per run instead of once per title",
+          "A Full access key sets up the Silo webhook by itself; a pasted webhook URL is checked and always uses the connected server's address",
+          "The Link Silo card, Add from server help and Silo guides name the exact Silo screens and keys, with separate steps for admins and other users",
+          "Manual Watch review starts on When detected and shows when Plekt first saw the watched flag",
+          "Mark watched on a part watched title offers When part watched as the date, and Clear progress offers Mark watched at that time",
+          "One Fix missing posters button replaces the separate poster repairs, and waits and carries on when the server limits requests",
+          "Wipe data is one box: tick what to delete and it is all removed together or not at all",
+          "After connecting a server, its missing watches appear on the Media servers page instead of in a pop-up",
+          "Titles a server does not have are no longer counted as uncertain matches, and episodes you are rewatching are no longer counted as missing",
+          "A sync check that could not start, for example because another sync was running, says so instead of reporting success",
+          "Full Sync's Summary stops counting a write as not approved once it has been approved and sent",
+          "The Repair Recent Items box shows its own progress and result, and notes about historical watches point to the Plex server's own settings",
+          "Links to moved, merged or hidden settings open the right item, and setup's reminder to import watched status opens Full Sync",
+          "Imported watches in Check my library show where they came from, such as Trakt import, instead of Plex",
+          "Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved",
+          "The phone navigation drawer returns to the top when closed, so the logo and menu button stay visible"
+        ]
+      },
+      "sectionGroups": {
+        "newFeatures": [
+          {
+            "title": "Settings",
+            "details": [
+              "Send a user's Plekt history to their servers from their card under Settings, Users, Options. It checks which watches each server is missing and only adds them; nothing is removed or re-dated, and it keeps running when the window is closed",
+              "Show advanced settings, off by default and remembered per browser, hides rarely used Settings items and says how many of them you have changed",
+              "Sign out from the phone navigation drawer, and move around Settings on phones with a back button and section switcher in the top bar"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Link a Silo profile to a user by picking the person and clicking once. Plekt creates and encrypts a key for their Silo account using your own Full access key, selects every library they can see, and deletes that key from Silo when you unlink or remove the user. You can still paste a key instead",
+              "Send watched to servers replaces Add missing watches. One button checks every server and shows how many watches each is missing, then you send to one server or all of them. Switch off any server you want left out, follow progress in each row, stop it, or leave the page while it runs",
+              "Get watched from servers replaces Check for missed plays. Each server has its own on/off switch and its own result: how many plays were found, up to date, or what went wrong. A server switched off still receives plays found on the others",
+              "Check my library in Tools looks for suspicious watches, duplicate watches, missing episode names, titles stored under the wrong identity and split shows with one button. It lists only what it finds, names any check that could not run, and every fix asks first",
+              "Possible rewatches found by Check my library are listed with their dates and source, each with Remove and Keep this buttons. Kept watches are not listed again and no cleanup removes them; undo it with Restore for review"
+            ]
+          }
+        ],
+        "majorBugFixes": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "Setup imports, the first sync and scheduled sync now follow the servers, trackers and Start fresh choices made in setup. Scheduled imports of watched titles, Up Next and resume updates wait until you choose Continue",
+              "Now Playing titles are readable on narrow phones, and Up Next no longer shows a part watched movie twice"
+            ]
+          },
+          {
+            "title": "Manual Watch & watch actions",
+            "details": [
+              "Scheduled repair of unplayed items sends Plekt's watch date instead of showing the day of the repair"
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Scheduled sync resumes by itself when a finished first sync has only titles missing from a server's library",
+              "Watches imported from Plex now keep their IDs, so the first sync can match them without a TMDB key, and a watch with no IDs no longer blocks the first sync",
+              "Signing in to an Emby or Jellyfin server again keeps its connection and library choice, and first sync counts update when you switch a server off",
+              "Playback saves, favourites and ratings in Jellyfin no longer remove watched marks, and late or repeated stop messages no longer undo a newer unwatch",
+              "Real marks and unmarks are no longer mistaken for Plekt's own updates, and missed watches and unwatches are retried on the right server when several are connected",
+              "A play that crosses midnight is recorded once, both episodes of a two-episode file are recorded, and same-title films no longer affect each other's watched state or resume position",
+              "Live sessions no longer end early or stay stuck in Now Playing when a server or Plex account check fails, and older resume positions no longer overwrite newer ones",
+              "A part watched play newer than a rewatch now reverts only the latest watch and keeps your earlier history",
+              "Signing out now also ends open live update connections",
+              "Users who are not Plekt admins can link a Silo profile or add their own Silo server, with watched, unwatched and resume syncing both ways",
+              "Connecting Silo no longer fills Manual Watch review or your history with titles watched before you connected; Import Watch History still brings them in",
+              "Unwatching a title in Silo is followed after you confirmed it in Manual Watch review, and Silo linking problems show their cause",
+              "Library cleanups no longer delete real rewatches. Only repeats an app marked as watched with no playback can be removed together, and the first watch of each title is always kept",
+              "The suspicious watch repair asks first and removes only the watches it listed, and the split show repair now finds shows on connected servers",
+              "One episode that cannot be safely matched no longer stops the whole Trakt or Simkl check, and watches that went missing from Trakt while checks were down for over a day stay watched",
+              "A newer unwatch in Plekt wins over an older Simkl watch, and a Simkl watch that waited over a day is added to Plekt only",
+              "Manual Watch review no longer lists items Plekt already has watched, and approving one that is already watched keeps its original date",
+              "Choosing a wrong or empty file for the Netflix import now explains what is wrong with it"
+            ]
+          }
+        ],
+        "tweaks": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "Up Next settings are one box with its own Save, which no longer touches the other sync settings"
+            ]
+          },
+          {
+            "title": "Manual Watch review",
+            "details": [
+              "Manual Watch review starts on When detected and shows when Plekt first saw the watched flag"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Settings, Sync is grouped into Sync Tools, What Syncs, Sync Rules and Sync History. Sync Tuning is now called Sync Rules, and Sync Activity and Initial sync are under Quick Links",
+              "Legacy Force Sync is gone from Settings, Sync, and overwriting every server at once is no longer offered. Use Full Sync for missing watches, Advanced merge or overwrite for one server, or Compare with Plekt for Trakt. Force Sync on movie and show pages is unchanged",
+              "Checking for missing watches and Full Sync read a Silo library much faster: a test library of about 2,240 films and episodes went from about 6 minutes to about 1 minute",
+              "Advanced merge sends Silo resume positions faster, looking up its catalog once per run instead of once per title",
+              "A Full access key sets up the Silo webhook by itself; a pasted webhook URL is checked and always uses the connected server's address",
+              "The Link Silo card, Add from server help and Silo guides name the exact Silo screens and keys, with separate steps for admins and other users",
+              "Mark watched on a part watched title offers When part watched as the date, and Clear progress offers Mark watched at that time",
+              "One Fix missing posters button replaces the separate poster repairs, and waits and carries on when the server limits requests",
+              "Wipe data is one box: tick what to delete and it is all removed together or not at all",
+              "After connecting a server, its missing watches appear on the Media servers page instead of in a pop-up",
+              "Titles a server does not have are no longer counted as uncertain matches, and episodes you are rewatching are no longer counted as missing",
+              "A sync check that could not start, for example because another sync was running, says so instead of reporting success",
+              "Full Sync's Summary stops counting a write as not approved once it has been approved and sent",
+              "The Repair Recent Items box shows its own progress and result, and notes about historical watches point to the Plex server's own settings",
+              "Links to moved, merged or hidden settings open the right item, and setup's reminder to import watched status opens Full Sync",
+              "Imported watches in Check my library show where they came from, such as Trakt import, instead of Plex",
+              "Renaming a user copes with a briefly locked file, and moves the folder back if the new name cannot be saved",
+              "The phone navigation drawer returns to the top when closed, so the logo and menu button stay visible"
+            ]
+          }
+        ]
+      },
+      "messageFragments": [
+        "Feature - Link Silo profiles with an automatic key and send a user's history to their servers",
+        "Feature - Simplify Sync and Tools settings, check the library with one button and remove Legacy Force Sync",
+        "Feature - Choose which servers send and get watches, from simpler Sync Tools",
+        "Fix - Resolve setup, scheduled sync, playback, and mobile navigation bugs"
+      ]
+    }
+  ],
+  "shortVersion": "2.7.1.1.0"
 }

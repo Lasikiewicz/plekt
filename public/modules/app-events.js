@@ -1,11 +1,11 @@
-import { state, elements, explorerCardModeKey } from "./state.js?v=2.7.1.0.4";
-import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.7.1.0.4";
-import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.7.1.0.4";
-import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.7.1.0.4";
-import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.7.1.0.4";
-import { applyTextScale } from "./appearance.js?v=2.7.1.0.4";
-import { initMobileSearch } from "./mobile-search.js?v=2.7.1.0.4"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.0.4";
-import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.7.1.0.4";
+import { state, elements, explorerCardModeKey } from "./state.js?v=2.7.1.1.0";
+import { escapeHtml, showTitleFrom, slug, episodeTitle, platformName, episodeCode } from "./utils.js?v=2.7.1.1.0";
+import { posterMarkup, fitLoadedSeasonPoster, hydratePosters, markArtworkUnavailable } from "./images.js?v=2.7.1.1.0";
+import { isWatchedHistoryAction, pollNowPlayingOnce, startHistoryPolling, stopHistoryPolling } from "./sync.js?v=2.7.1.1.0";
+import { attachSidebarMiddleClickNavigation } from "./sidebar-navigation.js?v=2.7.1.1.0";
+import { applyTextScale } from "./appearance.js?v=2.7.1.1.0";
+import { initMobileSearch } from "./mobile-search.js?v=2.7.1.1.0"; import { PART_WATCHED_ALTERNATE, markWatchedWhenPartWatched, partWatchedAt, partWatchedClearOptions } from "./part-watched-time.js?v=2.7.1.1.0";
+import { WATCH_ROUTE_MODULES, ifLoaded, lazyExport, loadRouteModules, onRouteModuleLoaded } from "./route-modules.js?v=2.7.1.1.0";
 
 // Route modules are not imported statically: that pulled the whole route graph
 // (about 1 MB) into the event wiring every page loads. Actions load their module

@@ -5,9 +5,9 @@
 // and creates them with POST /api/users/add-from-server. Payload and messages
 // come from user-setup-logic.js. User card additions live in user-setup-cards.js.
 
-import { siloAdminKeySteps } from "./help-content.js?v=2.7.1.0.4";
-import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.7.1.0.4";
-import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage, SILO_PASTE_CODES, siloLinkResult } from "./user-setup-logic.js?v=2.7.1.0.4";
+import { siloAdminKeySteps } from "./help-content.js?v=2.7.1.1.0";
+import { escapeAttribute, escapeHtml, isDemoMode, serviceIconMarkup } from "./utils.js?v=2.7.1.1.0";
+import { buildServerColumns, addButtonLabel, buildAddPayload, groupPeopleByName, isManagedProfile, managedProfileWarnings, personKey, selectionFromRows, setupErrorMessage, SILO_PASTE_CODES, siloLinkResult } from "./user-setup-logic.js?v=2.7.1.1.0";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _onUsersAdded = async () => {};
