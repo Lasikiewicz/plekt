@@ -5,6 +5,11 @@
 Finish the current phase before starting the next one. Verify every acceptance check, record the
 results and update the checklist. If a check is blocked, keep the phase open and report the blocker.
 
+Live checks are part of the phase. Run them against the test environment in the same work, creating
+throwaway instances when needed, as set out in [agent conduct](agent-conduct.md). Do not leave them
+for the user, a release or a later chat unless the test environment cannot do them; then record what
+was tried and the exact blocker. A check passed there counts as live-verified; name the instance used.
+
 ## Documentation and backlog sync
 
 [`todo.md`](../todo.md) is generated, never edited by hand. `npm run todo` builds it from the plan

@@ -40,9 +40,13 @@ conversation. Keep both small without cutting any verification.
   separate review or isolating large outputs is worth the handoff and the host permits it.
   Give each worker a focused brief with ownership, environment, allowed actions, success
   criteria and the evidence to return. Serialize shared-file edits and live-instance operations.
-  Use a capable model from the current provider, with standard service when offered. The same
-  provider restriction applies to native and T3 delegation. Continue directly if a worker is
-  unavailable or cannot complete its task. Browser, provider-write and publication permissions
+  Always check provider allowances and rate-limit state first (including recent thread history
+  and quota errors) before delegating; never delegate to a provider whose allowance or rate
+  limit is exhausted, and choose an available provider instead. Use a capable model from the
+  current provider (or an available provider when cross-provider delegation is requested), with
+  standard service when offered. The same provider restriction applies to native and T3
+  delegation. Continue directly if a worker is unavailable or cannot complete its task. Browser,
+  provider-write and publication permissions
   carry over only to the extent already authorized. The main agent owns integration, final
   verification and user decisions. Named workflows keep their required roles and approvals.
 - **Run one integrated build for ordinary code changes.** Run focused tests during development.
@@ -74,14 +78,23 @@ conversation. Keep both small without cutting any verification.
     line. Run the part that needs approval as its own call, or find an allowlisted form.
   - Temporarily mutating source to prove a test fails is fine, but do it with Edit and revert
     with Edit.
-- **Confirm who checks the app.** Follow the user's instructions about verification ownership.
-  If a running-app check is required and ownership is unresolved, ask who will do it and
-  continue independent work while waiting. If the user checks, give them a short checklist
-  and record the pending check in the plan step. Agent-run browser checks require an explicit
-  request, and any live service use requires explicit authorization in that request.
+- **The agent runs the live checks.** The test environment (local server, connected test
+  instances and throwaway instances) stands in for a live install. When work needs a live check,
+  run it there as part of the same work, without asking who will do it or offering it as a
+  follow-up. This covers starting the test containers, creating throwaway instances, writing to
+  the test servers and any browser steps the check needs there.
+  - Leave a check open only when the test environment cannot do it: it needs a person (a sign-in,
+    a physical device, a judgement on looks), or a service or state that cannot be reproduced
+    there. Try first, then record what was tried and the exact blocker in the plan step.
+  - "Not checked on a live install" is not a blocker when the test environment can run the check.
+  - Follow the user if they say they will check something themselves or ask to skip it.
+  - Clean up afterwards: remove every instance, account and test record created, restore changed
+    state, and confirm it is gone. Report anything left behind.
 - **Test setup comes from `.claude/local-environment.md`.** Read it before any test, including
-  browser checks, and use only the local server and connected test instances it lists. Live
-  services are in `.claude/live-environment.md` and are used only when the user explicitly asks.
+  browser checks, and use only the local server, the test instances it lists and throwaway
+  instances created under its rules. The user's real services are in
+  `.claude/live-environment.md` and are used only when the user explicitly asks in that request.
+  "Live check" in a plan means the test environment, never those services.
 - **Browser checks: Chrome BrowserSkill (`bsk`) by default, text first, screenshots last.**
   For nonvisual service checks, prefer the local API. When testing in a browser or asked to
   check a URL, use Chrome BrowserSkill (`bsk browsers`, then target Chrome with

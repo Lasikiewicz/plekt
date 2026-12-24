@@ -127,6 +127,11 @@ test worker. Run single files with `npm test -- test/foo.test.js`, not bare `nod
 the test runner `db.js` refuses to open the real `data/` folder, so files that import server
 modules statically fail without the preload instead of touching the local database.
 
+`test/setupScenarios.test.js` generates 60 setups from a fixed seed, runs the real import, first sync, dispatcher and
+scheduler against the fakes in `test/setupScenarioWorld.js`, and checks the setup rules after every step (about 20
+seconds). A failure prints its seed. `SCENARIO_SEED=<n>` repeats one, `SCENARIO_COUNT=<n>` runs more and
+`SCENARIO_VERBOSE=2` shows each step.
+
 `server:restart` (`scripts/restart-server.js`) writes the server output to
 `plembfin-local-server.log` in the OS temp directory and prints one status line, or the last log
 lines when `/api/ping` does not answer within 90 seconds. It stops any process listening on the
@@ -134,8 +139,9 @@ port, including one started by hand in a terminal.
 
 Any test that needs the running app, the local server, or the connected test services (Plex,
 Emby, Jellyfin, Trakt, Seerr) starts by reading the gitignored `.claude/local-environment.md`,
-which holds the local sign-in, test-instance URLs, and the test rules. Live and remote services
-are in `.claude/live-environment.md` and are used only when the user explicitly asks.
+which holds the local sign-in, test-instance URLs, and the test rules, including how to create
+and remove throwaway instances. Agents run live checks there as part of the work
+([agent conduct](agent-conduct.md)). The user's real live and remote services are in `.claude/live-environment.md` and are used only when the user explicitly asks.
 
 A fresh install's admin username defaults to `admin`; without `ADMIN_PASSWORD` a random password
 is printed once to the logs (override with `ADMIN_USERNAME` / `ADMIN_PASSWORD`). First boot

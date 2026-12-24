@@ -22,6 +22,13 @@ configuration, credentials and request snapshots out of Git.
 | Push the current develop work | [push-to-git](../.claude/skills/push-to-git/SKILL.md) | `Push to git` |
 | Commit this chat's finished work locally | [commit-locally](../.claude/skills/commit-locally/SKILL.md) | `Commit locally` |
 
+## Planning
+
+| Task | Skill | Example request |
+| --- | --- | --- |
+| Have two other models review a plan, then check and revise it | [debate-plan](../.claude/skills/debate-plan/SKILL.md) | `Debate plan: plex migration` |
+| Hunt for bugs across the app, plugins and website, confirm them and report a ranked list | [big-bash](../.claude/skills/big-bash/SKILL.md) | `Big bash`, `Big bash: playback` |
+
 ## Website
 
 | Task | Skill | Example request |
