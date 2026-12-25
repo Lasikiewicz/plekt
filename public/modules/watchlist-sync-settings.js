@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.7.1.1.1";
-import { escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.1.1";
+import { state } from "./state.js?v=2.7.1.2.0";
+import { escapeHtml, serviceIconMarkup } from "./utils.js?v=2.7.1.2.0";
 
 // Plex-only: Emby and Jellyfin have no watchlist concept, so they were retired
 // from this projection. See the note on WATCHLIST_SYNC_PROVIDERS in configStore.js.

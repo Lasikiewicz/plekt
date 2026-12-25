@@ -1,10 +1,163 @@
 {
   "baseVersion": "2.7.1",
-  "build": 1,
-  "version": "2.7.1.1.0",
-  "updatedAt": "2026-12-24T01:16:02.128Z",
+  "build": 2,
+  "version": "2.7.1.2.0",
+  "updatedAt": "2026-12-25T03:18:42.623Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 2,
+      "version": "2.7.1.2.0",
+      "shortVersion": "2.7.1.2.0",
+      "date": "2026-12-25T03:18:42.623Z",
+      "commit": "b6968019eaf646dc8acc564bb4411f5a44a472b8",
+      "message": "Plekt now checks connections before saving them, makes setup, the first sync and restores safer, and no longer freezes on very large watch histories.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Feature: Media servers, Seerr, Tautulli, TMDB, OMDb and YouTube are checked before they are saved. If a check fails you can correct the details or choose Save anyway. Details that failed show as Not working, and a server that failed cannot be used in the first sync",
+        "Feature: Leave out titles a media server held during the first sync. The Initial sync page lists each one with its reason, and Leave these out and resume sync lets scheduled sync start again. A left-out title is not sent to that server unless you tick it in Full Sync or use Force Sync on it, and Hold sync again undoes the choice",
+        "Fix: Marking or unmarking a whole season no longer freezes Plekt for many seconds on a very large watch history, which could drop the Plex, Jellyfin and Silo connections together",
+        "Fix: On very large histories, Up Next, Stats, the dashboard and TV Shows refresh in short steps and read only what changed, so Full Sync and other pages keep working, and a page opened right after a change includes it",
+        "Fix: Restoring a watch-history backup never removes plays from Trakt. It only adds plays Trakt is missing, with their original dates, and a restore that stops part way can be run again",
+        "Fix: Wiping watch history also cancels updates still waiting to be sent to Trakt or Simkl, and restoring a backup cancels waiting updates for the history it replaced",
+        "Fix: The first sync no longer marks a title watched on a server where you are part way through it, so your place is kept",
+        "Fix: Watched and unwatched marks made on Emby or Jellyfin while Plekt is reconnecting now arrive once it is back, finished plays keep the time they really ended, and Plekt no longer causes many of those reconnects itself",
+        "Fix: A title you mark watched by hand on Emby or Jellyfin stays in Manual Watch review until you decide, instead of sometimes being recorded as a real play by the next scheduled sync",
+        "Fix: Marking a title watched again on Plex, Emby or Jellyfin after unwatching it brings back its Manual Watch review, for films, episodes and whole seasons. Scans, imports and Plekt's own updates do not",
+        "Fix: Watches that a server import holds for review can be confirmed or dismissed during setup. Dismiss there only leaves the title out of Plekt and never touches your server, and confirmed watches are sent to your apps once, after Continue",
+        "Fix: Connecting Silo in setup no longer sends its resume positions before Continue, which could clear watched marks on other servers, and no longer brings back watches you had unmarked in Silo",
+        "Fix: Marking a Plex title unwatched, watched and unwatched again within a minute keeps the last change",
+        "Fix: Importing an older watch no longer removes that title from your Plex watchlist, and turning Plex watchlist sync off in setup stays off",
+        "Fix: Importing a Netflix CSV or a Plekt history file no longer marks a title watched again when the play is older than your unwatch",
+        "Fix: Setup keeps your Options choices after a refresh, applies the Up Next choice only when you press Continue, saves an added user's options, and no longer jumps back or skips a step",
+        "Fix: A waiting Trakt or Simkl code in setup comes back after a refresh, shows when it expires and can be cancelled, and an expired Silo review is made again instead of opening as Preview expired",
+        "Fix: Disconnecting a manually added server or an account removes only that one, and Plekt says so when nothing was removed or the server is set through environment variables",
+        "Fix: The Plex, Emby and Jellyfin tests fail with a wrong key, Emby and Jellyfin keys no longer need administrator rights to pass, and a manually added server keeps its card after you choose its libraries or connect another server",
+        "Fix: Connection problems name their real cause instead of Internal server error or a technical code, including a wrong username or password, localhost inside Docker, an https address for an http server, an expired certificate, a timeout or a library list that cannot load",
+        "Fix: Testing Seerr no longer saves its details, and an error page from Seerr can no longer show its key",
+        "Fix: Plekt opened at localhost on port 5057 is a normal install again instead of showing the public demo",
+        "Fix: After Wipe All / Fresh Start you can claim Plekt and sign in straight away, without a restart",
+        "Fix: Sessions ended by a factory reset, a password change or signing out every session stay ended after a restart, even with a fixed SESSION_SECRET",
+        "Fix: New passwords made only of spaces are refused; existing passwords keep working",
+        "Fix: Backups keep each tracker's prefer earlier watched date setting and connected date, and turning on backups without a passphrase shows what is missing and keeps what you typed",
+        "Fix: On phones, the Settings section picker is no longer blank on Connections, a failed key check no longer pushes the setup page off the screen, and the Emby and Jellyfin library step shows its whole status message",
+        "Tweak: The restore and Wipe data screens say what happens to Trakt plays and waiting tracker updates",
+        "Tweak: The Netflix import result says how many plays were left out because you had unwatched the title later",
+        "Tweak: The Discover filters stay on one line in the top bar on wider screens",
+        "Tweak: Choices only an administrator may change are hidden from added users during setup",
+        "Tweak: Plex manual setup no longer calls the username optional, and the leftover Test and Save manual credentials buttons are gone from the Emby and Jellyfin library step"
+      ],
+      "sections": {
+        "newFeatures": [
+          "Media servers, Seerr, Tautulli, TMDB, OMDb and YouTube are checked before they are saved. If a check fails you can correct the details or choose Save anyway. Details that failed show as Not working, and a server that failed cannot be used in the first sync",
+          "Leave out titles a media server held during the first sync. The Initial sync page lists each one with its reason, and Leave these out and resume sync lets scheduled sync start again. A left-out title is not sent to that server unless you tick it in Full Sync or use Force Sync on it, and Hold sync again undoes the choice"
+        ],
+        "majorBugFixes": [
+          "Marking or unmarking a whole season no longer freezes Plekt for many seconds on a very large watch history, which could drop the Plex, Jellyfin and Silo connections together",
+          "On very large histories, Up Next, Stats, the dashboard and TV Shows refresh in short steps and read only what changed, so Full Sync and other pages keep working, and a page opened right after a change includes it",
+          "Restoring a watch-history backup never removes plays from Trakt. It only adds plays Trakt is missing, with their original dates, and a restore that stops part way can be run again",
+          "Wiping watch history also cancels updates still waiting to be sent to Trakt or Simkl, and restoring a backup cancels waiting updates for the history it replaced",
+          "The first sync no longer marks a title watched on a server where you are part way through it, so your place is kept",
+          "Watched and unwatched marks made on Emby or Jellyfin while Plekt is reconnecting now arrive once it is back, finished plays keep the time they really ended, and Plekt no longer causes many of those reconnects itself",
+          "A title you mark watched by hand on Emby or Jellyfin stays in Manual Watch review until you decide, instead of sometimes being recorded as a real play by the next scheduled sync",
+          "Marking a title watched again on Plex, Emby or Jellyfin after unwatching it brings back its Manual Watch review, for films, episodes and whole seasons. Scans, imports and Plekt's own updates do not",
+          "Watches that a server import holds for review can be confirmed or dismissed during setup. Dismiss there only leaves the title out of Plekt and never touches your server, and confirmed watches are sent to your apps once, after Continue",
+          "Connecting Silo in setup no longer sends its resume positions before Continue, which could clear watched marks on other servers, and no longer brings back watches you had unmarked in Silo",
+          "Marking a Plex title unwatched, watched and unwatched again within a minute keeps the last change",
+          "Importing an older watch no longer removes that title from your Plex watchlist, and turning Plex watchlist sync off in setup stays off",
+          "Importing a Netflix CSV or a Plekt history file no longer marks a title watched again when the play is older than your unwatch",
+          "Setup keeps your Options choices after a refresh, applies the Up Next choice only when you press Continue, saves an added user's options, and no longer jumps back or skips a step",
+          "A waiting Trakt or Simkl code in setup comes back after a refresh, shows when it expires and can be cancelled, and an expired Silo review is made again instead of opening as Preview expired",
+          "Disconnecting a manually added server or an account removes only that one, and Plekt says so when nothing was removed or the server is set through environment variables",
+          "The Plex, Emby and Jellyfin tests fail with a wrong key, Emby and Jellyfin keys no longer need administrator rights to pass, and a manually added server keeps its card after you choose its libraries or connect another server",
+          "Connection problems name their real cause instead of Internal server error or a technical code, including a wrong username or password, localhost inside Docker, an https address for an http server, an expired certificate, a timeout or a library list that cannot load",
+          "Testing Seerr no longer saves its details, and an error page from Seerr can no longer show its key",
+          "Plekt opened at localhost on port 5057 is a normal install again instead of showing the public demo",
+          "After Wipe All / Fresh Start you can claim Plekt and sign in straight away, without a restart",
+          "Sessions ended by a factory reset, a password change or signing out every session stay ended after a restart, even with a fixed SESSION_SECRET",
+          "New passwords made only of spaces are refused; existing passwords keep working",
+          "Backups keep each tracker's prefer earlier watched date setting and connected date, and turning on backups without a passphrase shows what is missing and keeps what you typed",
+          "On phones, the Settings section picker is no longer blank on Connections, a failed key check no longer pushes the setup page off the screen, and the Emby and Jellyfin library step shows its whole status message"
+        ],
+        "tweaks": [
+          "The restore and Wipe data screens say what happens to Trakt plays and waiting tracker updates",
+          "The Netflix import result says how many plays were left out because you had unwatched the title later",
+          "The Discover filters stay on one line in the top bar on wider screens",
+          "Choices only an administrator may change are hidden from added users during setup",
+          "Plex manual setup no longer calls the username optional, and the leftover Test and Save manual credentials buttons are gone from the Emby and Jellyfin library step"
+        ]
+      },
+      "sectionGroups": {
+        "newFeatures": [
+          {
+            "title": "Tautulli imports",
+            "details": [
+              "Media servers, Seerr, Tautulli, TMDB, OMDb and YouTube are checked before they are saved. If a check fails you can correct the details or choose Save anyway. Details that failed show as Not working, and a server that failed cannot be used in the first sync"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Leave out titles a media server held during the first sync. The Initial sync page lists each one with its reason, and Leave these out and resume sync lets scheduled sync start again. A left-out title is not sent to that server unless you tick it in Full Sync or use Force Sync on it, and Hold sync again undoes the choice"
+            ]
+          }
+        ],
+        "majorBugFixes": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "On very large histories, Up Next, Stats, the dashboard and TV Shows refresh in short steps and read only what changed, so Full Sync and other pages keep working, and a page opened right after a change includes it",
+              "Setup keeps your Options choices after a refresh, applies the Up Next choice only when you press Continue, saves an added user's options, and no longer jumps back or skips a step"
+            ]
+          },
+          {
+            "title": "Tautulli imports",
+            "details": [
+              "Importing an older watch no longer removes that title from your Plex watchlist, and turning Plex watchlist sync off in setup stays off",
+              "Importing a Netflix CSV or a Plekt history file no longer marks a title watched again when the play is older than your unwatch"
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Marking or unmarking a whole season no longer freezes Plekt for many seconds on a very large watch history, which could drop the Plex, Jellyfin and Silo connections together",
+              "Restoring a watch-history backup never removes plays from Trakt. It only adds plays Trakt is missing, with their original dates, and a restore that stops part way can be run again",
+              "Wiping watch history also cancels updates still waiting to be sent to Trakt or Simkl, and restoring a backup cancels waiting updates for the history it replaced",
+              "The first sync no longer marks a title watched on a server where you are part way through it, so your place is kept",
+              "Watched and unwatched marks made on Emby or Jellyfin while Plekt is reconnecting now arrive once it is back, finished plays keep the time they really ended, and Plekt no longer causes many of those reconnects itself",
+              "A title you mark watched by hand on Emby or Jellyfin stays in Manual Watch review until you decide, instead of sometimes being recorded as a real play by the next scheduled sync",
+              "Marking a title watched again on Plex, Emby or Jellyfin after unwatching it brings back its Manual Watch review, for films, episodes and whole seasons. Scans, imports and Plekt's own updates do not",
+              "Watches that a server import holds for review can be confirmed or dismissed during setup. Dismiss there only leaves the title out of Plekt and never touches your server, and confirmed watches are sent to your apps once, after Continue",
+              "Connecting Silo in setup no longer sends its resume positions before Continue, which could clear watched marks on other servers, and no longer brings back watches you had unmarked in Silo",
+              "Marking a Plex title unwatched, watched and unwatched again within a minute keeps the last change",
+              "A waiting Trakt or Simkl code in setup comes back after a refresh, shows when it expires and can be cancelled, and an expired Silo review is made again instead of opening as Preview expired",
+              "Disconnecting a manually added server or an account removes only that one, and Plekt says so when nothing was removed or the server is set through environment variables",
+              "The Plex, Emby and Jellyfin tests fail with a wrong key, Emby and Jellyfin keys no longer need administrator rights to pass, and a manually added server keeps its card after you choose its libraries or connect another server",
+              "Connection problems name their real cause instead of Internal server error or a technical code, including a wrong username or password, localhost inside Docker, an https address for an http server, an expired certificate, a timeout or a library list that cannot load",
+              "Testing Seerr no longer saves its details, and an error page from Seerr can no longer show its key",
+              "Plekt opened at localhost on port 5057 is a normal install again instead of showing the public demo",
+              "After Wipe All / Fresh Start you can claim Plekt and sign in straight away, without a restart",
+              "Sessions ended by a factory reset, a password change or signing out every session stay ended after a restart, even with a fixed SESSION_SECRET",
+              "New passwords made only of spaces are refused; existing passwords keep working",
+              "Backups keep each tracker's prefer earlier watched date setting and connected date, and turning on backups without a passphrase shows what is missing and keeps what you typed",
+              "On phones, the Settings section picker is no longer blank on Connections, a failed key check no longer pushes the setup page off the screen, and the Emby and Jellyfin library step shows its whole status message"
+            ]
+          }
+        ],
+        "tweaks": [
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "The restore and Wipe data screens say what happens to Trakt plays and waiting tracker updates",
+              "The Netflix import result says how many plays were left out because you had unwatched the title later",
+              "The Discover filters stay on one line in the top bar on wider screens",
+              "Choices only an administrator may change are hidden from added users during setup",
+              "Plex manual setup no longer calls the username optional, and the leftover Test and Save manual credentials buttons are gone from the Emby and Jellyfin library step"
+            ]
+          }
+        ]
+      }
+    },
     {
       "build": 1,
       "version": "2.7.1.1.0",
@@ -226,5 +379,5 @@
       ]
     }
   ],
-  "shortVersion": "2.7.1.1.0"
+  "shortVersion": "2.7.1.2.0"
 }
