@@ -24,6 +24,13 @@
 //   buffered events from before this Plekt started are never replayed as new
 //   plays. A new bootId (plugin restart) or a gap resets the cursor and asks the
 //   live-session poller for a reconcile instead.
+// - After a failed request the loop keeps its place, because the plugin holds each
+//   user's last 200 events for 15 minutes: the next answer (asked for with wait=0)
+//   brings what was missed. Watched and unwatched marks and playback stops are
+//   delivered, each stop with the time it happened; starts, progress and pauses are
+//   not, since they describe playback that is over or that the reconcile finds. Of
+//   several marks on one item only the last counts, and a mark older than a change
+//   made in Plekt during the gap is dropped (missedMarkIsOutdated).
 // - 404 (no feed-capable plugin) and enabled:false (owner turned it off) stop the
 //   loop for 30 minutes; 401/403 wait 5 minutes; 429 honours Retry-After; network
 //   and other failures back off 30s, 60s, 120s, then 300s. One connection's
@@ -61,6 +68,9 @@ export const FEED_RECHECK_MIN_INTERVAL_MS = 60_000;
 export const PLUGIN_PROBE_TIMEOUT_MS = 15_000;
 // The Plekt Emby plugin's id, as listed by Emby's /web/ConfigurationPages.
 export const EMBY_PLEKT_PLUGIN_ID = "b4cf9a7c-ddb5-46b0-8223-ab2048d33e0b";
+// The only missed playback event worth delivering late: it ends a session and carries the completed play or position.
+const FEED_STOP_EVENT = "playbackstop";
+const FEED_PLAYBACK_EVENTS = new Set(["playbackstart", "playbackprogress", "playbackpause", "playbackunpause", FEED_STOP_EVENT]);
 // A long poll that comes back empty at once (a server ignoring wait) must not spin.
 const FEED_MIN_EMPTY_POLL_GAP_MS = 1_000;
 // lastEventAt is for a Settings label; one write per connection per 10 minutes is plenty.
@@ -174,8 +184,9 @@ function connectionSignature(conn = {}) {
 }
 
 // The request handed to handleWebhook for one feed payload: the same JSON body a
-// webhook would post, routed with ?server=<connectionId>.
-export function feedWebhookRequest(payload, connectionId) {
+// webhook would post, routed with ?server=<connectionId>. `missed` ({ at, deliveredAt })
+// says when an event that waited out a failed request happened and was picked up.
+export function feedWebhookRequest(payload, connectionId, missed = null) {
   const connId = String(connectionId || "").trim();
   const routed = connId && !connId.startsWith("legacy:") ? connId : "";
   const headers = { "content-type": "application/json", "user-agent": "Plekt plugin event feed" };
@@ -187,8 +198,36 @@ export function feedWebhookRequest(payload, connectionId) {
     headers,
     get: (name) => headers[String(name || "").toLowerCase()] || "",
     ip: "",
-    [FEED_EVENT]: { connectionId: connId },
+    [FEED_EVENT]: { connectionId: connId, ...(missed ? { missed } : {}) },
   };
+}
+
+const eventTime = (payload = {}) => Date.parse(payload.Date || payload.UtcTimestamp || payload.Timestamp || "") || 0;
+const isPlaybackEvent = (payload = {}) => FEED_PLAYBACK_EVENTS.has(feedEventName(payload));
+const feedEventName = (payload = {}) => String(payload.Event || payload.NotificationType || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The sequence numbers of missed marks a later missed mark on the same item replaces. */
+export function supersededMarks(events = []) {
+  const last = new Map();
+  const superseded = new Set();
+  for (const { seq, payload } of events) {
+    const itemId = String(payload.ItemId || payload.Item?.Id || "");
+    if (!itemId || isPlaybackEvent(payload)) continue;
+    if (last.has(itemId)) superseded.add(last.get(itemId));
+    last.set(itemId, seq);
+  }
+  return superseded;
+}
+
+/**
+ * An event that waited out a failed request, as it should be handled now: null for playback that only described that
+ * moment. A stop carries no play date, so without the event's own time a completed play would be dated on arrival.
+ */
+export function missedFeedPayload(payload = {}) {
+  if (!isPlaybackEvent(payload)) return payload;
+  if (feedEventName(payload) !== FEED_STOP_EVENT) return null;
+  const at = eventTime(payload);
+  return at && !payload.LastPlayedDate ? { ...payload, LastPlayedDate: new Date(at).toISOString() } : payload;
 }
 
 function captureResponse() {
@@ -329,8 +368,9 @@ export function createPluginEventFeedManager({
       else if (next.state === FEED_STATES.ERROR) logger(`${label}: ${next.reason || "error"}; retrying with backoff.`);
     }
 
+    // Keeps cursor and bootId: a plugin that restarted meanwhile answers with a new bootId, which resets them. A
+    // refused sign-in keeps them too, since another account or token always starts a new loop.
     async function failure(reason, delayMs) {
-      loop.cursor = null;
       await setStatus({ state: FEED_STATES.ERROR, reason });
       await sleep(delayMs);
     }
@@ -342,7 +382,7 @@ export function createPluginEventFeedManager({
     }
 
     async function ingest(event) {
-      const req = feedWebhookRequest(event.payload, conn.connectionId);
+      const req = feedWebhookRequest(event.payload, conn.connectionId, event.missed);
       const res = captureResponse();
       try {
         await handleWebhook(req, res);
@@ -364,11 +404,13 @@ export function createPluginEventFeedManager({
 
     async function pollOnce() {
       const first = loop.cursor == null;
+      // After a failure: ask without waiting, so the connection shows as back at once.
+      const catchingUp = !first && loop.status.state === FEED_STATES.ERROR;
       const url = new URL(`${conn.baseUrl}/Plekt/Events`);
       if (first) url.searchParams.set("wait", "0");
       else {
         url.searchParams.set("after", String(loop.cursor));
-        url.searchParams.set("wait", String(FEED_WAIT_SECONDS));
+        url.searchParams.set("wait", String(catchingUp ? 0 : FEED_WAIT_SECONDS));
       }
       const started = now();
       let response;
@@ -442,16 +484,23 @@ export function createPluginEventFeedManager({
         return;
       }
       if (body.gap === true) pokeLiveSessions();
+      const deliveredAt = now();
+      const superseded = catchingUp ? supersededMarks(events.filter((event) => Number(event.seq) > loop.cursor)) : new Set();
       let delivered = 0;
       for (const event of events) {
         if (controller.signal.aborted) return;
         const seq = Number(event.seq);
         if (seq <= loop.cursor) continue;
-        await ingest(event);
+        const payload = superseded.has(event.seq) ? null : catchingUp ? missedFeedPayload(event.payload) : event.payload;
+        if (payload) {
+          await ingest({ seq, payload, missed: catchingUp ? { at: eventTime(event.payload), deliveredAt } : null });
+          delivered += 1;
+        }
         loop.cursor = seq;
-        delivered += 1;
       }
       if (delivered) await setStatus({ lastEventAt: now() });
+      // A late stop can end the row of a session that is already playing something else.
+      if (delivered && catchingUp) pokeLiveSessions();
       // Dropped events the buffer no longer holds: skip past them (the reconcile
       // above covers what is playing now).
       if (latestSeq > loop.cursor && !events.length) loop.cursor = latestSeq;

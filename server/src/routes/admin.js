@@ -6,15 +6,18 @@ import { fetchWithTimeout, assertSafeOutboundUrl, sameServerUrl } from "../utils
 import { db, parseJson, toJson, writeAuditLog } from "../db.js";
 import { withInheritedLibraryMonitoring } from "../utils/linkedProviderConfig.js";
 import { loadMediaConfig, mergeIncomingConfig, publicMediaConfig, saveMediaConfig, validateConfig, getSyncHistory, loadRuntimeState } from "../utils/configStore.js";
+import { describeSiloFailure, missingConnectionDetail, runConnectionCheck } from "../utils/connectionChecks.js";
+import { CHECKED_SECTIONS, recordConnectionCheck, storedConnectionCheck } from "../utils/connectionCheckStore.js";
 import { getConnectionConfig } from "../utils/connectionConfig.js";
 import { getMediaConnectionById, resolveConnectedConfigById } from "../utils/mediaConnectionRepo.js";
 import { probePlexNotificationSocket } from "../utils/plexNotificationListener.js";
-import { jellyfinAuthHeaders, jellyfinCredential } from "../utils/jellyfinAuth.js";
+import { jellyfinCredential } from "../utils/jellyfinAuth.js";
 import { probeSiloMonitoringAccess, verifySiloMonitoringKey, verifySiloProfileKey } from "../utils/siloClient.js";
 import { probeSiloWebhookAutoConfigureAccess } from "../utils/siloSyncClient.js";
 import { pinUnrecordedSeasonSources, readGlobalSeasonSource } from "../utils/seasonSource.js";
 import { checkUpNextMirrorEnable, commitUpNextMirrorEnable } from "../utils/upNextMirror.js";
 import { getCachedShows } from "../utils/dataRepo.js";
+import { clearUpNextSyncDraft } from "../utils/onboardingStore.js";
 import {
   __resetAppLinkProviderDown,
   clearSeerrMediaStatusCache,
@@ -36,6 +39,36 @@ const USER_EDITABLE_CONFIG_SECTIONS = new Set([
   "plex", "emby", "jellyfin", "connections", "seerr", "tautulli", "watchlistSync",
   "nowPlaying", "upNextSync", "ratingSync", "upNextMirrorPreview",
 ]);
+
+const METADATA_KEY_SECTIONS = ["tmdb", "omdb", "youtube"];
+const adminOnly = (res) => sendJson(res, { error: "Only the administrator can change shared application settings.", code: "ADMIN_ONLY" }, 403);
+
+/** Runs the check and remembers the result for exactly these details. */
+async function checkAndRecord(section, details) {
+  const result = await runConnectionCheck(section, details);
+  recordConnectionCheck(section, details, result);
+  return result;
+}
+
+// Checks the connection details in a save before they are stored. Returns null when the save
+// may go ahead, else { body, status } to answer with. "save_anyway" skips only the live check:
+// missing fields are still refused, and the failed result is kept so the page can show it.
+async function checkBeforeSave(config, merged, stored, mode) {
+  for (const section of CHECKED_SECTIONS) {
+    if (!config[section] || merged[section].disabled) continue;
+    if (["plex", "emby", "jellyfin"].includes(section) && merged[section].authMode !== "manual") continue;
+    // A blank Seerr address is how a saved Seerr is removed.
+    if (section === "seerr" && !merged.seerr.baseUrl && stored.seerr.baseUrl) continue;
+    const missing = missingConnectionDetail(section, merged[section]);
+    if (missing) return { body: { error: missing, code: "missing" }, status: 400 };
+    const known = mode === "save_anyway" ? storedConnectionCheck(section, merged[section]) : null;
+    const result = known?.ok === false ? known : await checkAndRecord(section, merged[section]);
+    if (!result.ok && mode !== "save_anyway") {
+      return { body: { ok: false, saved: false, code: "CONNECTION_CHECK_FAILED", check: { section, code: result.code, error: result.error } }, status: 200 };
+    }
+  }
+  return null;
+}
 
 const APPEARANCE_SETTINGS_ID = "appearanceConfig";
 const APPEARANCE_DEFAULTS = {
@@ -110,14 +143,11 @@ export async function handleConfig(req, res) {
   }
 
   if (req.method === "POST") {
-    const config = await readJson(req);
+    const { connectionCheck, ...config } = await readJson(req);
     if (principal.role !== "admin") {
       const requestedSections = Object.keys(config || {});
       if (requestedSections.some((section) => !USER_EDITABLE_CONFIG_SECTIONS.has(section))) {
-        return sendJson(res, {
-          error: "Only the administrator can change shared application settings.",
-          code: "ADMIN_ONLY",
-        }, 403);
+        return adminOnly(res);
       }
     }
     // Validate the merged result (stored + incoming) so a save that leaves a key
@@ -133,6 +163,10 @@ export async function handleConfig(req, res) {
     if (errors.length) return sendJson(res, { error: "Invalid configuration", details: errors }, 400);
     const mirrorApproval = await checkUpNextMirrorEnable(config);
     if (!mirrorApproval.ok) return sendJson(res, { error: "Preview Mirror before enabling it for this app." }, 409);
+    if (["required", "save_anyway"].includes(connectionCheck)) {
+      const stopped = await checkBeforeSave(config, merged, await loadMediaConfig({ resolveConnections: false }), connectionCheck);
+      if (stopped) return sendJson(res, stopped.body, stopped.status);
+    }
     const previousSeasonSource = readGlobalSeasonSource();
     await saveMediaConfig(config);
     syncConnectionNamesToRepo(config.connections);
@@ -141,6 +175,8 @@ export async function handleConfig(req, res) {
     // remembered "not in any library" answer must not outlive the change.
     clearEmptyAppLinksCache();
     clearSeerrMediaStatusCache();
+    // A saved choice replaces the one setup was holding until Import & sync.
+    if (config.upNextSync?.enabled !== undefined) clearUpNextSyncDraft();
     if (readGlobalSeasonSource() !== previousSeasonSource) {
       // Shows already on screen keep their season structure. Only shows read after this change follow the new default.
       pinUnrecordedSeasonSources((await getCachedShows()).map((show) => show.tvdb_id));
@@ -161,44 +197,15 @@ export async function handleSeerrStatus(req, res) {
   const config = await loadMediaConfig();
   const { baseUrl, apiKey, disabled } = config.seerr || {};
 
+  // These answer 200 with ok: false, because the message of a 5xx answer is always hidden.
   if (disabled || !baseUrl || !apiKey) {
-    return sendJson(res, { ok: false, configured: false, error: "Seerr is not configured or disabled." }, 503);
+    return sendJson(res, { ok: false, configured: false, code: "not_configured", error: "Seerr is not configured or disabled." });
   }
-
-  try {
-    assertSafeOutboundUrl(baseUrl, { label: "Seerr baseUrl" });
-  } catch (error) {
-    return sendJson(res, { ok: false, configured: true, error: error.message || "Invalid Seerr baseUrl" }, 400);
-  }
-
-  try {
-    const seerrHeaders = { "X-Api-Key": apiKey, Accept: "application/json" };
-    const seerrRes = await fetchWithTimeout(`${baseUrl}/api/v1/auth/me`, {
-      headers: seerrHeaders,
-    }, 8000);
-    if (!seerrRes.ok) {
-      const text = await seerrRes.text().catch(() => "");
-      return sendJson(res, { ok: false, configured: true, error: `Seerr returned ${seerrRes.status}: ${text.slice(0, 200)}` }, 502);
-    }
-    const data = await seerrRes.json().catch(() => ({}));
-    const [radarrSettings, sonarrSettings] = await Promise.all([
-      fetchWithTimeout(`${baseUrl}/api/v1/settings/radarr`, {
-        headers: seerrHeaders,
-      }, 8000).then((response) => response.ok ? response.json() : []).catch(() => []),
-      fetchWithTimeout(`${baseUrl}/api/v1/settings/sonarr`, {
-        headers: seerrHeaders,
-      }, 8000).then((response) => response.ok ? response.json() : []).catch(() => []),
-    ]);
-    const radarrServers = Array.isArray(radarrSettings) ? radarrSettings : (radarrSettings?.radarrServers || radarrSettings?.servers || []);
-    const sonarrServers = Array.isArray(sonarrSettings) ? sonarrSettings : (sonarrSettings?.sonarrServers || sonarrSettings?.servers || []);
-    const capabilities = {
-      movie4k: Array.isArray(radarrServers) && radarrServers.some((server) => Boolean(server?.is4k)),
-      tv4k: Array.isArray(sonarrServers) && sonarrServers.some((server) => Boolean(server?.is4k)),
-    };
-    return sendJson(res, { ok: true, configured: true, applicationTitle: data.displayName || data.username || "Seerr", capabilities });
-  } catch (err) {
-    return sendJson(res, { ok: false, configured: true, error: err.message || "Connection failed" }, 502);
-  }
+  const { ok, code, error, applicationTitle, capabilities } = await runConnectionCheck("seerr", config.seerr);
+  if (!ok) return sendJson(res, { ok: false, configured: true, code, error });
+  // This runs when pages load, so a Seerr that is back stops showing as not working.
+  if (storedConnectionCheck("seerr", config.seerr)?.ok === false) recordConnectionCheck("seerr", config.seerr, { ok: true });
+  return sendJson(res, { ok: true, configured: true, applicationTitle, capabilities });
 }
 
 export async function handleSeerrRequest(req, res) {
@@ -338,7 +345,8 @@ function credentialForTarget(type, source = {}) {
 export async function handleTestConnection(req, res) {
   if (req.method === "OPTIONS") return sendOptions(res);
   if (req.method !== "POST") return methodNotAllowed(res);
-  if (!(await requireAdmin(req, res))) return;
+  const principal = await requireAdmin(req, res);
+  if (!principal) return;
   const body = await readJson(req);
   const started = Date.now();
   const connectionId = String(body.connectionId || "").trim();
@@ -347,13 +355,15 @@ export async function handleTestConnection(req, res) {
   let token = String(body.token || body.apiKey || "");
   let monitoringApiKey = String(body.monitoringApiKey || "").trim();
   let savedSource = null;
+  const serviceCheck = !connectionId && CHECKED_SECTIONS.includes(type) && !["plex", "emby", "jellyfin"].includes(type);
+  if (serviceCheck && METADATA_KEY_SECTIONS.includes(type) && principal.role !== "admin") return adminOnly(res);
 
   // The browser never receives stored secrets, so the settings form may submit a
   // blank token for an already-configured server — fall back to the saved credential.
   // The saved token only ever goes to the saved server: a blank token with any
   // other URL is refused, so a caller cannot have it sent to an address of their
   // choosing (app audit, 5 November 2026).
-  if (connectionId || ((!token || !baseUrl) && ["plex", "emby", "jellyfin", "silo"].includes(type))) {
+  if (connectionId || ((!token || !baseUrl) && (serviceCheck || ["plex", "emby", "jellyfin", "silo"].includes(type)))) {
     let config;
     try {
       config = await loadMediaConfig();
@@ -366,12 +376,14 @@ export async function handleTestConnection(req, res) {
         return sendJson(res, { ok: false, error: "Media connection not found" }, 404);
       }
       if (savedSource && !type) type = String(savedSource.provider || "").toLowerCase();
-    } else if (["plex", "emby", "jellyfin", "silo"].includes(type)) {
+    } else {
       savedSource = type === "silo" ? getConnectionConfig(config, "silo") : (config?.[type] || null);
     }
     if (savedSource) {
       const savedBaseUrl = String(savedSource.baseUrl || "").replace(/\/+$/, "");
-      if (!body.token && !body.apiKey && baseUrl && !sameServerUrl(baseUrl, savedBaseUrl)) {
+      // A service with no saved key has nothing to protect; it is asked for its key below.
+      const protectsKey = !serviceCheck || credentialForTarget(type, savedSource);
+      if (!body.token && !body.apiKey && baseUrl && protectsKey && !sameServerUrl(baseUrl, savedBaseUrl)) {
         return sendJson(res, {
           ok: false,
           error: "Enter the token to test a server URL that differs from the saved one.",
@@ -384,6 +396,16 @@ export async function handleTestConnection(req, res) {
       }
       baseUrl = baseUrl || savedBaseUrl;
     }
+  }
+  if (type !== "silo" && CHECKED_SECTIONS.includes(type)) {
+    // A typed key belongs to whoever the form names. The saved user goes only with the saved key.
+    const userId = String(body.userId || (body.token || body.apiKey ? "" : savedSource?.userId || savedSource?.remoteUserId) || "").trim();
+    const details = { baseUrl, key: token, userId };
+    const missing = missingConnectionDetail(type, details);
+    if (missing) return sendJson(res, { ok: false, error: missing, code: "missing" }, 400);
+    // Only manual details keep a result; an account connection has its own status.
+    const result = connectionId ? await runConnectionCheck(type, details) : await checkAndRecord(type, details);
+    return sendJson(res, { ...result, elapsedMs: Date.now() - started, ...(connectionId ? { connectionId } : {}) });
   }
   if (!type || !baseUrl || !token) return sendJson(res, { ok: false, error: "type, url, and token are required" }, 400);
 
@@ -463,40 +485,16 @@ export async function handleTestConnection(req, res) {
           ...(connectionId ? { connectionId } : {}),
         });
       }
-      const status = [400, 401, 403, 409].includes(Number(error?.status)) ? Number(error.status) : 502;
+      const failure = describeSiloFailure(error, baseUrl);
       return sendJson(res, {
         ok: false,
-        error: error.message || "Silo connection test failed",
-        ...(error?.code ? { code: error.code } : {}),
+        error: failure.error,
+        code: failure.code,
         elapsedMs: Date.now() - started,
-      }, status);
+      }, [400, 401, 403, 409].includes(failure.status) ? failure.status : 200);
     }
   }
-
-  try {
-    let response;
-    if (type === "plex") {
-      const url = assertSafeOutboundUrl(`${baseUrl}/identity`);
-      response = await fetchWithTimeout(url, { headers: { Accept: "application/json, application/xml, text/xml", "X-Plex-Token": token }, lane: "interactive" }, 8000);
-    } else if (type === "emby") {
-      const url = assertSafeOutboundUrl(`${baseUrl}/System/Info/Public`);
-      response = await fetchWithTimeout(url, { headers: { Accept: "application/json", "X-Emby-Token": token, "X-MediaBrowser-Token": token }, lane: "interactive" }, 8000);
-    } else if (type === "jellyfin") {
-      const url = assertSafeOutboundUrl(`${baseUrl}/System/Info/Public`);
-      response = await fetchWithTimeout(url, { headers: jellyfinAuthHeaders({ apiKey: token }), lane: "interactive" }, 8000);
-    } else {
-      return sendJson(res, { ok: false, error: "Unsupported connection type" }, 400);
-    }
-    if (!response.ok) return sendJson(res, { ok: false, error: `Connection failed with HTTP ${response.status}`, elapsedMs: Date.now() - started }, 502);
-    return sendJson(res, {
-      ok: true,
-      detail: "Server identity verified",
-      elapsedMs: Date.now() - started,
-      ...(connectionId ? { connectionId } : {}),
-    });
-  } catch (error) {
-    return sendJson(res, { ok: false, error: error.message, elapsedMs: Date.now() - started }, 502);
-  }
+  return sendJson(res, { ok: false, error: "Unsupported connection type" }, 400);
 }
 
 // Probes the Plex realtime notification WebSocket — the channel that powers event-driven
@@ -547,5 +545,7 @@ export async function handleTestPlexNotifications(req, res) {
   }
 
   const result = await probePlexNotificationSocket({ baseUrl, token, clientIdentifier });
-  return sendJson(res, { ...result, ...(connectionId ? { connectionId } : {}) }, result.ok ? 200 : 502);
+  // A socket error can quote the address it tried, which carries the token.
+  const leaks = [token, encodeURIComponent(token)].some((value) => String(result.error || "").includes(value));
+  return sendJson(res, { ...result, ...(leaks ? { error: "The WebSocket connection failed." } : {}), ...(connectionId ? { connectionId } : {}) });
 }

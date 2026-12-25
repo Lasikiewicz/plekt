@@ -523,17 +523,18 @@ export function summarizeResults(targets, results, policyStates = []) {
   };
 }
 
-export function summarizeProgressResults(targets, results) {
+// `leftOut` carries servers the title was left out of on the Initial sync page: reported, never retried.
+export function summarizeProgressResults(targets, results, leftOut = []) {
   const successfulTargets = [];
   const failedTargets = [];
   const missingTargets = [];
-  const skippedTargets = [];
-  const targetStates = [];
+  const skippedTargets = [...leftOut];
+  const targetStates = leftOut.map((entry) => ({ ...targetStateMetadata(entry), status: "skipped", decision: entry.decision, detail: entry.detail }));
 
   if (!targets.length) {
     return {
       status: "skipped",
-      details: "No enabled sync destinations for resume progress.",
+      details: leftOut[0]?.detail || "No enabled sync destinations for resume progress.",
       targetStates,
     };
   }

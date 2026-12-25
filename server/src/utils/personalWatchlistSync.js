@@ -22,6 +22,8 @@ import {
   reconcileWatchlistQueueForConfig,
   queueWatchlistMutationForProvider,
   acknowledgeWatchlistQueue,
+  dropWatchlistQueueIntent,
+  watchlistRemovalStands,
   claimWatchlistQueue,
   releaseWatchlistQueue,
   updateWatchlistSyncRun,
@@ -448,6 +450,10 @@ async function processQueueRow(row, config) {
     );
     for (const ledger of ledgerRows) {
       if (isAuthoritativeRestoreActive()) return { status: "paused" };
+      if (!watchlistRemovalStands(row.media_key)) {
+        dropWatchlistQueueIntent(row);
+        return { status: "dropped" };
+      }
       await adapter.remove(providerConfig, {
         target: {
           id: ledger.provider_item_id,

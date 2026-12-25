@@ -4,6 +4,7 @@ import {
   AUTH,
   getRootAdminUsername,
   getRootSessionSecret,
+  getRootSessionsValidAfter,
   isClaimRequired,
   isDefaultPassword,
   rotateWebhookSecret,
@@ -30,6 +31,7 @@ import {
   resolveActiveTenant,
   setUserPasswordAccount,
   signOutUser,
+  validateNewPassword,
   verifyUserPasswordHash,
 } from "./tenancy.js";
 import { getActiveUserName, isNonAdminTenantContext, runAsAdmin } from "./userContext.js";
@@ -102,7 +104,9 @@ export function signSession(username, { role = ADMIN_ROLE, activeUser = null, ex
     u: username,
     role: effectiveRole,
     activeUser: effectiveActive,
-    iat: Date.now(),
+    // Later than a factory reset's cutoff, so signing in within the same
+    // millisecond as the reset works.
+    iat: Math.max(Date.now(), getRootSessionsValidAfter() + 1),
     exp: expiresAt || (Date.now() + (remember ? REMEMBERED_SESSION_TTL_MS : SESSION_TTL_MS)),
     nonce: crypto.randomBytes(16).toString("hex"),
   })).toString("base64url");
@@ -121,6 +125,16 @@ export function setSessionCookie(res, username, options = {}) {
   });
 }
 
+/** Identifies one signed-in browser session without storing the cookie itself. Empty without a session. */
+export function sessionFingerprint(req) {
+  const token = req.cookies?.[COOKIE_NAME];
+  return token && verifySession(token) ? crypto.createHash("sha256").update(`tracker-auth:${token}`).digest("hex") : "";
+}
+
+export function clearSessionCookie(res) {
+  res.clearCookie(COOKIE_NAME, { path: "/" });
+}
+
 export function verifySession(token = "") {
   const parts = String(token).split(".");
   if (parts.length !== 2) return null;
@@ -136,6 +150,7 @@ export function verifySession(token = "") {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     const expiresAt = data.exp || data.iat + SESSION_TTL_MS;
     if (!data.iat || !Number.isFinite(expiresAt) || expiresAt <= Date.now() || expiresAt > data.iat + REMEMBERED_SESSION_TTL_MS + 1000) return null;
+    if (data.iat <= getRootSessionsValidAfter()) return null;
     if (revokedSessionLookup.get(crypto.createHash("sha256").update(token).digest("hex"))) return null;
     const role = data.role === USER_ROLE ? USER_ROLE : ADMIN_ROLE;
     if (role === USER_ROLE) {
@@ -359,7 +374,7 @@ export async function handleLogout(req, res) {
     adminDb.prepare("DELETE FROM revoked_sessions WHERE expires_at <= ?").run(Date.now());
     adminDb.prepare("INSERT OR IGNORE INTO revoked_sessions (token_hash, expires_at) VALUES (?, ?)").run(crypto.createHash("sha256").update(token).digest("hex"), session.expiresAt);
   }
-  res.clearCookie(COOKIE_NAME, { path: "/" });
+  clearSessionCookie(res);
   return sendJson(res, { ok: true });
 }
 
@@ -427,7 +442,8 @@ export async function handleAuthClaim(req, res) {
 
   if (!username) return sendJson(res, { error: "Username is required", code: "VALIDATION_FAILED", retryable: false }, 400);
   if (username.length > 128) return sendJson(res, { error: "Username must be 128 characters or fewer", code: "VALIDATION_FAILED", retryable: false }, 400);
-  if (password.length < 8) return sendJson(res, { error: "Password must be at least 8 characters", code: "VALIDATION_FAILED", retryable: false }, 400);
+  const passwordProblem = validateNewPassword(password, { tooShort: "Password must be at least 8 characters" });
+  if (passwordProblem) return sendJson(res, { error: passwordProblem.error, code: "VALIDATION_FAILED", retryable: false }, 400);
   if (password.length > 256) return sendJson(res, { error: "Password must be 256 characters or fewer", code: "VALIDATION_FAILED", retryable: false }, 400);
   if (password !== confirmPassword) return sendJson(res, { error: "Passwords do not match", code: "VALIDATION_FAILED", retryable: false }, 400);
 
@@ -508,9 +524,8 @@ export async function handleAuthCredentials(req, res) {
     if (username && normalizeUserName(username) !== user.name) {
       return sendJson(res, { error: "Only the administrator can rename a user account.", code: "SUPERVISED_ACCOUNT" }, 403);
     }
-    if (!newPassword || newPassword.length < 8) {
-      return sendJson(res, { error: "New password must be at least 8 characters" }, 400);
-    }
+    const passwordProblem = validateNewPassword(newPassword, { tooShort: "New password must be at least 8 characters" });
+    if (passwordProblem) return sendJson(res, { error: passwordProblem.error }, 400);
     if (newPassword.length > 256) {
       return sendJson(res, { error: "New password must be 256 characters or fewer" }, 400);
     }
@@ -540,9 +555,11 @@ export async function handleAuthCredentials(req, res) {
   if (findUser(username, DATA_DIR)) {
     return sendJson(res, { error: "That username is already used by another account.", code: "USERNAME_CONFLICT" }, 409);
   }
-  if (newPassword && newPassword.length < 8) {
-    return sendJson(res, { error: "New password must be at least 8 characters" }, 400);
-  }
+  // An empty new password means "no change".
+  const passwordProblem = newPassword
+    ? validateNewPassword(newPassword, { tooShort: "New password must be at least 8 characters" })
+    : null;
+  if (passwordProblem) return sendJson(res, { error: passwordProblem.error }, 400);
   if (newPassword.length > 256) {
     return sendJson(res, { error: "New password must be 256 characters or fewer" }, 400);
   }

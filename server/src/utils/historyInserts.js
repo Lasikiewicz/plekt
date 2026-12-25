@@ -8,14 +8,36 @@ import { trackerProviderIds } from "./trackers/registry.js";
 import { loadMediaConfig } from "./configStore.js";
 import { fetchPosterFromTmdb } from "./tmdbClient.js";
 import { recordWatchAuditEvent, recordWatchAuditEvents } from "./watchAudit.js";
-import { recordWatchlistMutation } from "./personalWatchlistRepository.js";
+import { recordCompletedWatchRemoval } from "./personalWatchlistRepository.js";
 
 export function createHistoryInserts({
   normalizeWatchRecord, validateWatchRecord, assertRestoreWriteAllowed,
   queueProgressUpdateForRecord, watchRowParams, isWatchedAction, findExistingStmt,
   prefetchTmdbMetadataBackground, invalidateHistoryDerivedCaches,
-  resolveTelemetryFields, upsertPlaystateForMedia,
+  resolveTelemetryFields, upsertPlaystateForMedia, getPlaystateForMediaSync,
 }) {
+  // An imported play from before the title was marked unwatched is history only: the title stays unwatched and nothing is sent.
+  const mediaFromRecord = (record) => ({
+    title: record.title,
+    type: record.media_type,
+    source: record.source,
+    ids: { imdb: record.imdb_id || undefined, tmdb: record.tmdb_id || undefined, tvdb: record.tvdb_id || undefined },
+    season: record.season,
+    episode: record.episode,
+    posterUrl: record.poster_url || undefined,
+    isValid: true,
+  });
+  const isBeforeUnwatch = (record) => {
+    const state = isWatchedAction(record) ? getPlaystateForMediaSync(mediaFromRecord(record)) : null;
+    return state?.state === "unwatched" && (Date.parse(record.watched_at) || 0) <= (Number(state.updated_at) || 0);
+  };
+  const historyOnlyTelemetry = (record) => [
+    `Origin: ${record.source || "import"}`,
+    "Loop-check: Skipped",
+    "Dispatch status: settled",
+    "Details: Imported as history only; the title was marked unwatched after this play",
+  ].join("\n");
+
   // --- Watch history writes --------------------------------------------------
   // `id` lets a caller that is replacing a row keep that row's identity - see
   // applyManualUnwatch, where a superseding unwatched record stands in for the
@@ -38,24 +60,7 @@ export function createHistoryInserts({
     // fanout immediately; older/import paths without one are repaired by the
     // durable watchlist worker on its next pass.
     if (normalized.source !== "plex_personal_media" && isWatchedAction(normalized) && ["movie", "tv"].includes(normalized.media_type)) {
-      recordWatchlistMutation({
-        media: {
-          type: normalized.media_type,
-          title: normalized.title,
-          tmdb_id: normalized.tmdb_id,
-          tvdb_id: normalized.tvdb_id,
-          imdb_id: normalized.imdb_id,
-          poster_url: normalized.poster_url,
-        },
-        desiredState: "absent",
-        origin: "watched",
-        reason: "completed_watch",
-        config: watchlistConfig,
-        timestamp: storedAt,
-        eventId: id,
-        eventAt: normalized.watched_at,
-        guardStale: true,
-      });
+      recordCompletedWatchRemoval(normalized, { config: watchlistConfig, timestamp: storedAt, eventId: id });
     }
     recordWatchAuditEvent({
       eventType: isWatchedAction(normalized) ? "history_added" : "history_state_recorded",
@@ -211,8 +216,9 @@ export function createHistoryInserts({
           // Queue show progress update
           queueProgressUpdateForRecord(normalized);
           const id = crypto.randomUUID();
-          const telemetryVal = normalized.sync_dispatch_telemetry || telemetryForRecord?.(normalized) || defaultTelemetry(normalized);
-          const resolvedTelemetry = resolveTelemetryFields(telemetryVal, normalized.sync_dispatch_json, normalized);
+          const historyOnly = isBeforeUnwatch(normalized);
+          const telemetryVal = historyOnly ? historyOnlyTelemetry(normalized) : normalized.sync_dispatch_telemetry || telemetryForRecord?.(normalized) || defaultTelemetry(normalized);
+          const resolvedTelemetry = resolveTelemetryFields(telemetryVal, historyOnly ? null : normalized.sync_dispatch_json, normalized);
           const params = watchRowParams({
             ...normalized,
             sync_dispatch_telemetry: resolvedTelemetry.text,
@@ -220,27 +226,10 @@ export function createHistoryInserts({
           });
           const storedAt = Date.now();
           insertWatchStmt.run({ id, ...params, created_at: storedAt, updated_at: storedAt });
-          if (isWatchedAction(normalized) && ["movie", "tv"].includes(normalized.media_type)) {
-            recordWatchlistMutation({
-              media: {
-                type: normalized.media_type,
-                title: normalized.title,
-                tmdb_id: normalized.tmdb_id,
-                tvdb_id: normalized.tvdb_id,
-                imdb_id: normalized.imdb_id,
-                poster_url: normalized.poster_url,
-              },
-              desiredState: "absent",
-              origin: "watched",
-              reason: "completed_watch",
-              config,
-              timestamp: storedAt,
-              eventId: id,
-              eventAt: normalized.watched_at,
-              guardStale: true,
-            });
+          if (!historyOnly && isWatchedAction(normalized) && ["movie", "tv"].includes(normalized.media_type)) {
+            recordCompletedWatchRemoval(normalized, { config, timestamp: storedAt, eventId: id });
           }
-          insertedRecords.push({ id, ...normalized, watched_at: params.watched_at, media_key: params.media_key });
+          insertedRecords.push({ id, historyOnly, ...normalized, watched_at: params.watched_at, media_key: params.media_key });
           insertedAuditEvents.push({
             eventType: isWatchedAction(normalized) ? "history_added" : "history_state_recorded",
             timestamp: storedAt,
@@ -271,21 +260,8 @@ export function createHistoryInserts({
       }).immediate();
       recordWatchAuditEvents(insertedAuditEvents);
       for (const normalized of insertedRecords) {
-        if (isWatchedAction(normalized)) {
-          await upsertPlaystateForMedia({
-            title: normalized.title,
-            type: normalized.media_type,
-            source: normalized.source,
-            ids: {
-              imdb: normalized.imdb_id || undefined,
-              tmdb: normalized.tmdb_id || undefined,
-              tvdb: normalized.tvdb_id || undefined,
-            },
-            season: normalized.season,
-            episode: normalized.episode,
-            posterUrl: normalized.poster_url || undefined,
-            isValid: true,
-          }, "watched", normalized.watched_at, { skipInvalidate: true });
+        if (isWatchedAction(normalized) && !normalized.historyOnly) {
+          await upsertPlaystateForMedia(mediaFromRecord(normalized), "watched", normalized.watched_at, { skipInvalidate: true });
         }
       }
       for (const normalized of insertedRecords) {

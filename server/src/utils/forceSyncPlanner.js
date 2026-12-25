@@ -10,6 +10,7 @@
 // mark-played/mark-unplayed call. It imports no client write functions and no
 // dataRepo write helpers. Tests assert this stays true.
 
+import { withoutLeftOutWrites } from "./leftOutTitles.js";
 import { withoutRewatchProtectedWrites } from "./rewatchShield.js";
 import { canonicalTitleKey, mediaKeyFor, showTitleFrom } from "./dataRepo.js";
 import { isImplausibleWatchDate } from "./watchDatePlausibility.js";
@@ -257,6 +258,7 @@ export function mapPlexWatchedItem(item = {}) {
       ? new Date(watchedAt || releaseDate)
       : null,
     timestampInferredFromRelease: Boolean(!watchedAt && releaseDate),
+    ...(item.ratingKey ? { nativeItemId: String(item.ratingKey) } : {}),
     ...(needsDateReview ? { needsDateReview: true, releaseDate: releaseDateForPlexItem(item) } : {}),
   };
   if (item.type === "episode") {
@@ -297,6 +299,7 @@ export function mapEmbyLikeWatchedItem(item = {}, source = "emby") {
     source,
     timestamp: watchedAt || releaseDate ? new Date(watchedAt || releaseDate) : null,
     timestampInferredFromRelease: Boolean(!watchedAt && releaseDate),
+    ...(item.Id ? { nativeItemId: String(item.Id) } : {}),
     ...(needsDateReview ? { needsDateReview: true, releaseDate: releaseDateForItem(item) } : {}),
   };
 }
@@ -1163,7 +1166,7 @@ export function buildForceSyncPlan({
     }
   }
 
-  const conflictFreeActions = withoutRewatchProtectedWrites(dropOpposingWrites(actions, skipped), skipped); // Show rewatch targets
+  const conflictFreeActions = withoutLeftOutWrites(withoutRewatchProtectedWrites(dropOpposingWrites(actions, skipped), skipped), skipped); // Show rewatch targets, left-out titles
   const summary = summarizePlan({
     actions: conflictFreeActions,
     skipped,

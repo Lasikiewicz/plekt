@@ -2,6 +2,7 @@ import {
   normalizeRatingSyncConnections, normalizeSyncScopeWithConnections,
   normalizeUpNextMirrorByConnection,
 } from "./connectionConfig.js";
+import { getOnboardingState } from "./onboardingStore.js";
 
 export const RATING_SYNC_PROVIDERS = ["plex", "emby", "jellyfin", "trakt", "simkl"];
 export const RATING_SYNC_DIRECTIONS = ["off", "send", "receive", "bidirectional"];
@@ -89,10 +90,47 @@ export function normalizeWatchlistSyncSection(section = {}) {
   }
   return {
     enabled,
+    // Whether anyone chose on or off. Without it, guided setup cannot tell a saved "off" from a new install.
+    chosen: section.chosen === true || enabled,
     intervalMinutes: DEFAULT_WATCHLIST_SYNC.intervalMinutes,
     importRemoteAdditions: enabled,
     providers,
   };
+}
+
+export function mergeWatchlistSyncSection(existing = {}, incoming) {
+  if (!incoming) return existing;
+  const existingProviders = existing.providers || {};
+  const incomingProviders = incoming.providers || {};
+  const providers = { ...existingProviders };
+  for (const provider of WATCHLIST_SYNC_PROVIDERS) {
+    const previous = existingProviders[provider] || {};
+    const next = incomingProviders[provider];
+    if (!next || typeof next !== "object") continue;
+    const representationChanged = next.representation && next.representation !== previous.representation;
+    const newlyEnabled = next.enabled === true && previous.enabled !== true;
+    providers[provider] = {
+      ...previous,
+      ...next,
+      ...(representationChanged || newlyEnabled ? { publishConfirmedAt: 0 } : {}),
+    };
+  }
+  return {
+    ...existing,
+    ...incoming,
+    // A saved on or off is a choice. A client sending back a config that says "not chosen" makes none.
+    chosen: existing.chosen === true || incoming.chosen === true || incoming.enabled === true
+      || (typeof incoming.enabled === "boolean" && incoming.chosen === undefined),
+    providers,
+  };
+}
+
+// Installs that finished setup before the choice was stored count as having chosen.
+export function publicWatchlistSyncSection(section = {}) {
+  const normalized = normalizeWatchlistSyncSection(section);
+  if (normalized.chosen) return normalized;
+  const setup = getOnboardingState();
+  return { ...normalized, chosen: setup.runState === "completed" || Boolean(setup.completedAt) };
 }
 
 export function normalizeUpNextSyncSection(section = {}) {

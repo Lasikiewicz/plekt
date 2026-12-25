@@ -92,26 +92,38 @@ export async function runInitialDestination(id,destination,{
     }
     return config;
   };
+  // A retry of a server that fails before it sends anything puts the earlier result back: its rows are replaced as
+  // soon as the new plan is ready, before the backup and the first write.
+  const before=destination.kind==='tracker'?null:readInitialSync()?.destinations?.find(entry=>destinationKeyOf(entry)===key);
+  const addedBefore=(before?.items||[]).filter(item=>item.status==='completed'&&!item.detail);
+  const earlier=(before?.counts?.earlier||0)+addedBefore.length;
+  const earlierDatesNotKept=(before?.counts?.earlierDatesNotKept||0)+addedBefore.filter(item=>item.reason==='date_not_kept').length;
+  const withEarlier=counts=>earlier?{...counts,already:Math.max(0,(counts.already||0)-earlier),earlier,earlierDatesNotKept}:counts;
+  let sending=false;
   try {
     // A new run starts clean: an error from an earlier attempt must not keep a finished destination "partial".
-    updateDestination(id,key,{status:'planning',error:''});
+    updateDestination(id,key,{status:'planning',error:'',retryError:''});
     const config=await current();
     // Both branches use the Full Sync wizard's planners and handlers (recheck, write, readback); this job only
     // supplies its own guard, row storage and the pre-send backup.
-    const common={current,lease,updateItems:outcomes=>updateInitialSyncItems(id,key,outcomes),
-      setItems:(items,counts)=>updateDestination(id,key,{status:"running",items,counts}),
+    const common={current,lease,updateItems:outcomes=>{sending||=outcomes.some(item=>item.status==='sending');updateInitialSyncItems(id,key,outcomes);},
+      setItems:(items,counts)=>updateDestination(id,key,{status:"running",items,counts:withEarlier(counts)}),
       backup:async()=>{const snapshot=await backup({reason:'pre-initial-sync',mirrorRemote:false});verifyBackup(snapshot.name);}};
     if(destination.kind==='tracker') {
       await trackerPush({provider,...common,deps:pushDeps});
     } else {
       const scopedIds=destination.key?[destination.connectionId]:provider==='silo'?writableSiloConnections(config).map(conn=>conn.connectionId):[];
-      await serverPush({config,provider,connectionIds:scopedIds.length?scopedIds:null,...common,loopStore:loopStore(),deps:pushDeps});
+      await serverPush({config,provider,connectionIds:scopedIds.length?scopedIds:null,...common,keepPositions:true,loopStore:loopStore(),deps:pushDeps});
     }
     updateDestination(id,key,d=>{
       const status=d.items.some(item=>item.status!=='completed')?'partial':'completed';
       return {status:settleDestination(id,{...d,status,error:''}).status,error:''};
     });
   } catch(error) {
+    if(before?.counts&&!sending) {
+      updateDestination(id,key,{status:before.status,error:before.error||'',counts:before.counts,items:before.items,retryError:String(error.message||error).slice(0,300)});
+      return;
+    }
     // Header rows omit items; check the item table so planned holds stay partial.
     const planned = readInitialSync()?.destinations?.find((entry) => (entry.key || entry.provider) === key)?.items || [];
     updateDestination(id, key, {

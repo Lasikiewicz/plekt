@@ -13,6 +13,7 @@ import { BackupStreamScanner } from "./backupStreamScanner.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { pauseCronSync, resumeCronSync } from "./watchHistoryBackups.js";
 import { quarantineRewatchAfterRestore } from "./rewatchState.js";
+import { closeTrackerWritesForRestore } from "./trackers/traktRestorePlan.js";
 
 // Server-side restore of a full Plembfin backup file of any size. The file is
 // read from disk in pieces: the base64 payload is decoded and decrypted as a
@@ -452,6 +453,7 @@ export async function runPlektRestore({ filePath, passphrase = "", label = "", r
       // Rewatch rows kept from before the restore (an older backup has none) are
       // quarantined too: the servers did not roll back with the database.
       quarantineRewatchAfterRestore();
+      closeTrackerWritesForRestore({ queued: false });
     } catch (error) {
       throw new Error(`The restore stopped part way through and your data is incomplete: ${error.message}. The database before this restore is preserved at ${job.safetySnapshotPath}`);
     }

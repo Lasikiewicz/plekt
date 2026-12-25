@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import "./domStubs.js";
 
 const handlers = {};
@@ -25,7 +26,7 @@ function fakeElement(overrides = {}) {
   const listeners = {};
   const classes = new Set();
   return {
-    innerHTML: "", textContent: "", dataset: {}, disabled: false, listeners, classes,
+    innerHTML: "", textContent: "", dataset: {}, style: {}, disabled: false, listeners, classes,
     classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), contains: (name) => classes.has(name) },
     querySelector(selector) {
       if (!found.has(selector)) found.set(selector, fakeElement());
@@ -270,6 +271,41 @@ test("the choices that shape the first sync are saved before Import & sync opens
   }
 });
 
+test("a late status answer never moves the wizard back, and one press moves one step", async () => {
+  status = setupStatus("options");
+  await loadSetupStatus();
+  const realFetch = globalThis.fetch;
+  try {
+    // This answer was read before the step change and arrives after the change is saved.
+    let release;
+    globalThis.fetch = async (url, options) => {
+      if (url !== "/api/setup/status") return realFetch(url, options);
+      const old = structuredClone(status);
+      await new Promise((resolve) => { release = resolve; });
+      return { ok: true, status: 200, json: async () => old };
+    };
+    const late = loadSetupStatus();
+    await settle();
+    await click("back");
+    await settle();
+    assert.match(root.innerHTML, /Step 7 of 10/);
+    release();
+    await late;
+    assert.match(root.innerHTML, /Step 7 of 10/, "still on the step that was opened");
+  } finally { globalThis.fetch = realFetch; }
+
+  // Another status answer names a later step while Continue is still saving.
+  status = setupStatus("options");
+  await loadSetupStatus();
+  posted.length = 0;
+  const pressed = click("continue");
+  status.onboarding.currentStep = "imports";
+  await pressed;
+  await settle();
+  assert.deepEqual(posted.filter((call) => call.body?.currentStep).map((call) => call.body.currentStep), ["imports"]);
+  assert.match(root.innerHTML, /Step 9 of 10/);
+});
+
 test("a choice that cannot be saved keeps the wizard off Import & sync", async () => {
   status = setupStatus("options");
   await loadSetupStatus();
@@ -414,4 +450,30 @@ test("a tracker import shows a filled progress bar with an estimated time left",
     status = setupStatus("overview");
     await loadSetupStatus();
   }
+});
+
+test("an Up Next choice held by setup is put in force by Continue on Import & sync, never before", async () => {
+  // The wizard's own copy of the module: an earlier test left it with a started transfer.
+  const source = fs.readFileSync(new URL("../public/modules/onboarding.js", import.meta.url), "utf8");
+  const wizardSync = await import(`../public/modules/${source.match(/initial-sync\.js\?v=[\d.]+/)[0]}`);
+  const order = () => posted.map((call) => (call.body?.startInitialSync ? "start" : call.body?.upNextSync ? `upNext:${call.body.upNextSync.enabled}` : null)).filter(Boolean);
+  const open = async (upNextSyncDraft) => {
+    transfer = { status: "not_started", destinations: [] };
+    status = setupStatus("imports");
+    status.options = { upNextSync: !upNextSyncDraft, upNextSyncDraft };
+    state.savedConfig = {};
+    await wizardSync.loadInitialSyncSummary();
+    await loadSetupStatus();
+    posted.length = 0;
+    await click("continue");
+    await settle();
+  };
+  await open(false);
+  assert.deepEqual(order(), ["upNext:false", "start"], "off sends nothing, so it is in force before the start");
+  await open(true);
+  assert.deepEqual(order(), ["start", "upNext:true"], "on asks for a push, so it waits for the start");
+  armResponse = { ok: false, status: 409, body: { error: "Connections changed" } };
+  await open(true);
+  assert.deepEqual(order(), ["start"], "a refused start pushes nothing");
+  armResponse = { ok: true, status: 200, body: { ok: true } };
 });

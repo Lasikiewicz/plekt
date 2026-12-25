@@ -227,6 +227,8 @@ export function openSiloHistoryImportModal({
   // reviewKey -> "import" | "skip". Defaults to "skip" until explicitly approved.
   const reviewDecisions = new Map();
   let importing = false;
+  // Previews live in memory for a short time, so a saved one can be gone. It is rebuilt once per dialog.
+  let rebuilt = false;
 
   const overlay = document.createElement("div");
   overlay.className = "edit-dialog-overlay settings-modal-overlay silo-history-import-overlay";
@@ -268,6 +270,8 @@ export function openSiloHistoryImportModal({
           <span data-silo-summary-rows></span>
         </p>
         <p class="tautulli-plex-notice" data-silo-collapsed-duplicates hidden style="max-width:none;"></p>
+
+        <p class="tautulli-plex-notice" data-silo-rebuilt-note role="status" hidden style="max-width:none;">The earlier preview expired, so Plekt made a new one. Nothing was imported. Check your choices again.</p>
 
         <section data-silo-preview-panel hidden>
           <section class="silo-history-card silo-history-review-panel" data-silo-review-panel hidden>
@@ -327,6 +331,7 @@ export function openSiloHistoryImportModal({
   const errorDetail = q("[data-silo-error-detail]");
   const retryBtn = q("[data-silo-retry-preview]");
   const previewPanel = q("[data-silo-preview-panel]");
+  const rebuiltNote = q("[data-silo-rebuilt-note]");
   const summaryCard = q("[data-silo-preview-summary]");
   const previewTotal = q("[data-silo-preview-total]");
   const summaryRows = q("[data-silo-summary-rows]");
@@ -494,6 +499,14 @@ export function openSiloHistoryImportModal({
     retryBtn.disabled = false;
   }
 
+  // startPreview() drops the old answers, and the server checks the connection and profile again.
+  function rebuildExpired(code) {
+    if (code !== "SILO_PREVIEW_NOT_FOUND" || rebuilt) return false;
+    rebuilt = true;
+    void startPreview();
+    return true;
+  }
+
   function renderPreview(data) {
     clearPollTimer();
     updateBindingHeader(data.binding);
@@ -627,6 +640,7 @@ export function openSiloHistoryImportModal({
       const data = await response.json().catch(() => ({}));
       if (closed || activeJobId !== jobId) return;
       if (!response.ok || !data.ok) {
+        if (rebuildExpired(data.code)) return;
         showError({ code: data.code, status: response.status, message: data.error, retryable: data.retryable });
         return;
       }
@@ -724,6 +738,10 @@ export function openSiloHistoryImportModal({
       if (closed) return;
       if (!response.ok || !result.ok) {
         importing = false;
+        if (rebuildExpired(result.code)) {
+          rebuiltNote.hidden = false;
+          return;
+        }
         showError({
           code: result.code,
           status: response.status,
@@ -736,6 +754,7 @@ export function openSiloHistoryImportModal({
       importing = false;
       activeJobId = "";
       previewPanel.hidden = true;
+      rebuiltNote.hidden = true;
       if (summaryCard) summaryCard.hidden = true;
       errorPanel.hidden = true;
       progressPanel.hidden = true;
@@ -799,7 +818,8 @@ export function openSiloHistoryImportModal({
     if (closed) return;
     closed = true;
     clearPollTimer();
-    if (activeJobId && !progressPanel.hidden) {
+    // The preview setup made is still needed when the review is opened again.
+    if (activeJobId && activeJobId !== existingJobId && !progressPanel.hidden) {
       void cancelActivePreview(false);
     }
     document.removeEventListener("keydown", onKeydown, true);

@@ -24,6 +24,20 @@ export function isPluginFeedRequest(req) {
   return Boolean(req && req[FEED_EVENT]);
 }
 
+/**
+ * True for a watched or unwatched mark that waited out a failed feed request while Plekt's own state of the title
+ * changed after it was made. Changes made since the missed events were picked up are their own and do not count.
+ */
+export function missedMarkIsOutdated(req, media = {}, playstate = null) {
+  const { at = 0, deliveredAt = 0 } = missedFeedEvent(req) || {};
+  if (!at || !playstate || !(media.phase === "unplayed" || (media.phase === "completed" && media.playedFlagOnly === true))) return false;
+  const changedAt = Number(playstate.updated_at || 0);
+  return playstate.state !== (media.phase === "unplayed" ? "unwatched" : "watched") && changedAt > at && changedAt < deliveredAt;
+}
+
+/** When a missed event happened and was picked up ({ at, deliveredAt }), or null for any other request. */
+export const missedFeedEvent = (req) => req?.[FEED_EVENT]?.missed || null;
+
 function key(tenantKey, connectionId) {
   return `${String(tenantKey || "")}|${String(connectionId || "").trim()}`;
 }

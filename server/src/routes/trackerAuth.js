@@ -1,6 +1,4 @@
-import crypto from "node:crypto";
-import { isSameOriginBrowserRequest, requireAdmin, resolveAdminPrincipal } from "../utils/auth.js";
-import { createPerUserState } from "../utils/perUserState.js";
+import { isSameOriginBrowserRequest, requireAdmin, sessionFingerprint } from "../utils/auth.js";
 import { writeAuditLog } from "../db.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
@@ -13,19 +11,10 @@ import { isAuthoritativeRestoreActive } from "../utils/configStore.js";
 import { assertTrackerEnabled, getTrackerAdapter, isTrackerProvider, trackerProviderIds } from "../utils/trackers/registry.js";
 import { freshTrackerConnection } from "../utils/trackers/connections.js";
 import { handleSimklAuth } from "./simklAuth.js";
+import { handleWaitingSignIn, settledSignIn } from "./trackerSignIns.js";
 import { compareTrackerWithPlekt, getTrackerFullSync, startTrackerFullSync, trackerFullSyncDirections } from "../utils/trackers/fullSync.js";
 import { isTrackerAuthProvider } from "../utils/trackers/authProviders.js";
 import { cancelSimklFullSync, kickSimklFullSyncRuns } from "../utils/trackers/simklFullSyncRunner.js";
-
-const flowOwnerByUser = createPerUserState(() => new Map());
-function trackerSessionFingerprint(req) {
-  const principal = resolveAdminPrincipal(req);
-  if (!principal) return "";
-  return crypto
-    .createHash("sha256")
-    .update(`${principal.username || ""}:${principal.role || ""}:${principal.activeUser || "admin"}`)
-    .digest("base64url");
-}
 
 const fullSyncError = (res, error) => {
   if (!error.code) throw error;
@@ -74,6 +63,7 @@ export async function handleTrackerAuth(req, res, path) {
   const principal = await requireAdmin(req, res);
   if (!principal || !requireBrowserAdmin(req, res, principal)) return;
   const provider = path.split("/")[1]?.toLowerCase();
+  if (isTrackerAuthProvider(provider) && await handleWaitingSignIn(req, res, path, provider)) return;
   if (provider === "simkl") return handleSimklAuth(req, res, path);
   if (!isTrackerProvider(provider)) return sendJson(res, { error: "Unsupported tracker provider" }, 404);
   try { assertTrackerEnabled(provider); }
@@ -91,10 +81,8 @@ export async function handleTrackerAuth(req, res, path) {
       deviceCode: device.device_code, userCode: device.user_code,
       verificationUrl: device.verification_url || "https://auth.trakt.tv/activate", intervalSeconds: device.interval,
       expiresAt: Date.now() + Number(device.expires_in || 600) * 1000, initialSyncMode: body.initialSyncMode,
-      preferEarlierWatchedDate: body.preferEarlierWatchedDate,
+      preferEarlierWatchedDate: body.preferEarlierWatchedDate, ownerSession: sessionFingerprint(req),
     });
-    const fp = trackerSessionFingerprint(req);
-    if (fp) flowOwnerByUser().set(flow.id, fp);
     writeAuditLog("tracker-auth.trakt.started", { ip: req.ip || req.socket?.remoteAddress, detail: { flowId: flow.id } });
     return sendJson(res, { flowId: flow.id, userCode: flow.userCode, verificationUrl: flow.verificationUrl, intervalSeconds: flow.intervalSeconds, expiresAt: flow.expiresAt });
   }
@@ -104,21 +92,22 @@ export async function handleTrackerAuth(req, res, path) {
   if (req.method !== "GET") return methodNotAllowed(res);
   const flow = getTrackerAuthFlow(match[1], { includeCredentials: true });
   if (!flow || flow.provider !== provider) return sendJson(res, { error: "Authentication flow not found" }, 404);
-  const expectedFp = flowOwnerByUser().get(flow.id);
-  if (expectedFp && expectedFp !== trackerSessionFingerprint(req)) {
+  if (!flow.ownerSession || flow.ownerSession !== sessionFingerprint(req)) {
     return sendJson(res, { error: "Authentication flow belongs to another session" }, 403);
   }
-  if (flow.expiresAt <= Date.now() || flow.status === "expired" || (flow.status === "pending" && flow.expectedConnectionId == null)) {
+  if (flow.status !== "pending") return settledSignIn(res, flow);
+  if (flow.expiresAt <= Date.now() || flow.expectedConnectionId == null) {
     markTrackerAuthFlow(flow.id, "expired");
-    return sendJson(res, { status: "expired" }, 410);
+    return settledSignIn(res, flow);
   }
-  if (flow.status === "completed") return sendJson(res, { status: "completed", connection: getTrackerConnection("trakt") });
   if (flow.lastPolledAt && Date.now() - flow.lastPolledAt < flow.intervalSeconds * 1000 - 250) return sendJson(res, { status: "pending", retryAfter: flow.intervalSeconds }, 202);
   markTrackerAuthFlow(flow.id, "pending");
   let tokens;
   try {
     tokens = await pollTraktDeviceAuth(hydrateTraktAppCredentials(flow));
   } catch (error) {
+    // Cancelled while Trakt was answering: that decision stands, whatever the answer was.
+    if (getTrackerAuthFlow(flow.id).status !== "pending") return settledSignIn(res, flow);
     if (error.status === 400 || error.status === 429) return sendJson(res, { status: "pending", retryAfter: Math.max(flow.intervalSeconds, error.retryAfter || 0) }, 202);
     if (error.status === 410) { markTrackerAuthFlow(flow.id, "expired"); return sendJson(res, { status: "expired" }, 410); }
     if (error.status === 418) { markTrackerAuthFlow(flow.id, "denied"); return sendJson(res, { status: "denied" }, 403); }
@@ -131,18 +120,18 @@ export async function handleTrackerAuth(req, res, path) {
   let connection;
   try {
     connection = saveTrackerConnection({
-    provider: "trakt", expectedConnectionId: flow.expectedConnectionId, clientId: flow.clientId, clientSecret: flow.clientSecret,
+    provider: "trakt", authFlowId: flow.id, expectedConnectionId: flow.expectedConnectionId, clientId: flow.clientId, clientSecret: flow.clientSecret,
     accessToken: tokens.access_token, refreshToken: tokens.refresh_token, accessTokenExpiresAt: traktTokenExpiry(tokens),
     remoteUserId: user.ids?.slug || user.ids?.uuid || user.username || "trakt-user", remoteUsername: user.username || user.name || "Trakt user",
     initialSyncMode: 'baseline', preferEarlierWatchedDate: flow.preferEarlierWatchedDate, baselineComplete: false, lastValidatedAt: Date.now(),
     });
   } catch (error) {
+    if (error.closed) return settledSignIn(res, flow);
     if (!error.stale) throw error;
     // The connection changed after this sign-in began; never overwrite it.
     markTrackerAuthFlow(flow.id, "expired");
     return sendJson(res, { status: "expired", error: "The Trakt connection changed while this sign-in was waiting. Start the sign-in again." }, 409);
   }
-  markTrackerAuthFlow(flow.id, "completed");
   writeAuditLog("tracker-auth.trakt.connected", { ip: req.ip || req.socket?.remoteAddress, detail: { connectionId: connection.id, remoteUserId: connection.remoteUserId } });
   return sendJson(res, { status: "completed", connection });
 }

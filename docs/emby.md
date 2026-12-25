@@ -175,7 +175,8 @@ recover missed events and reconcile session state. See
 
 - **Recently watched** - `fetchEmbyWatchedItems` (user's items filtered to
   `IsPlayed`, ordered by play date for bounded recent reads) → `syncRecentlyWatchedFromEmby` records watches
-  whose webhooks were missed. Full-history reads (initial import, Force Sync, restore
+  whose webhooks were missed. A title marked by hand stays in
+  Manual Watch review, and recent dates wait while the event feed is down (`recentMarkEvidence.js`). Full-history reads (initial import, Force Sync, restore
   clears) fetch this feed in pages of 500 with `EnableImages=false`, so a large history
   never depends on one response finishing inside the outbound timeout and Emby skips
   image-enhancer plugins for these items. Full scans use stable item-ID ordering instead

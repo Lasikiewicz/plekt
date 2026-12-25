@@ -32,9 +32,9 @@ Browser portable exports omit these account-bound ledgers alongside tracker cred
 
 Full and portable exports also retain each show's metadata source, stored-row numbering and
 Fix Match timestamp (`showSeasonSource`). Watch provenance retains its per-row Trakt override.
-Restore replay applies those overrides or the restored show mapping before clearing Trakt
-history; an unmatched translated episode fails the preflight rather than being replayed under
-its stored number. Older exports cannot recover a per-show choice they did not contain.
+Restore replay applies those overrides or the restored show mapping before comparing with
+Trakt; an unmatched translated episode fails the preflight, with nothing sent, rather than being
+added under its stored number. Older exports cannot recover a per-show choice they did not contain.
 
 Per-show episode-order choices and reviewed DVD-to-aired links are stored in the existing
 `settings` collection as `episode-order:v1:<tvdbId>` rows, so they travel with full and
@@ -73,6 +73,16 @@ Small, automatic backups of just the data needed to restore watch state.
   Uploaded files restore via `importWatchHistoryBackupFile`. Restores pause the cron
   sync (`pauseCronSync`, default 10 minutes) so the catch-up sync can't fight the
   restore, and stamp `lastRestoreAt`.
+- **Restore and Trakt** - a watch-history restore only adds plays Trakt is missing, with their
+  original dates. It never removes anything from Trakt, whether the media servers are merged or
+  replaced. A title Trakt already has is left alone, even when its date is wrong or the backup
+  holds another watch of it; that is the same rule as **Compare with Plekt** on the Trakt card.
+  A title Trakt does not have gets every play in the backup. If a restore stops part way, run it
+  again: it adds only what is still missing. Trakt removals that were still waiting to be sent
+  when the restore started are closed, not sent. So are waiting Trakt and Simkl updates for
+  history the backup replaced; those for restored rows and approved Full Sync runs stay. If Trakt's history cannot be read, nothing is
+  added. Restoring a full Plekt backup does not send its history to Trakt, and closes the
+  removals it recorded as failed.
   A watch-history restore holds a write fence while it runs. Manual watched-status edits
   made in the app skip the fence; automated sync writes wait. A heartbeat stale for three
   minutes releases an orphaned restore fence automatically, after rechecking the owner

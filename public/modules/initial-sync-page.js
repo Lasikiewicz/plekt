@@ -21,7 +21,11 @@ import {
   paintInitialSyncPageBody,
   resendTransferDestination,
   setInitialSyncDeferred,
+  refreshOpenHeldLists,
+  applyInitialSyncSummary,
+  renderInitialSync,
 } from "./initial-sync.js?v=2.7.1.1.0";
+import { handleLeftOutClick } from "./initial-sync-left-out.js?v=2.7.1.1.0";
 import { isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.1.0";
 
 let setMessage = () => {};
@@ -55,11 +59,13 @@ export function renderInitialSyncPage(data = currentInitialSyncSummary(), error 
   // A redraw (new matches arrived, a recheck finished) must not fold the lists the person opened.
   paintInitialSyncPageBody(body, markup);
   prefetchMatches(data);
+  refreshOpenHeldLists(data);
   if (state.token && !isDemoMode()) preloadDialogs();
   if (lead) {
     const status = String(data?.status || "").toLowerCase();
     const held = Math.max(Number(data?.held) || 0, 0);
     const interrupted = Math.max(Number(data?.interrupted) || 0, 0);
+    const leftOut = (data?.destinations || []).some((destination) => Number(destination?.leftOutTitles) > 0);
     lead.textContent = error
       ? error
       : data?.deferred
@@ -68,6 +74,8 @@ export function renderInitialSyncPage(data = currentInitialSyncSummary(), error 
         ? "The first transfer is still running. Scheduled sync stays on hold until it finishes."
         : held || interrupted
           ? "Held watches stay on this page. Retry a destination here, or expand an ID or date hold to fix a title without leaving this page. Scheduled sync stays on hold until this is resolved."
+          : leftOut && !data?.holdsSync
+            ? "Syncing has resumed. The titles you left out are not sent to that server until you resolve them. Hold sync again takes the choice back."
           : status && status !== "not_started"
             ? "The first transfer finished. New activity follows each server's sync role."
             : "When setup sends missing watches to your apps, progress and holds show up here.";
@@ -304,6 +312,15 @@ function bindPageEvents() {
     if (refresh) {
       event.preventDefault?.();
       loadInitialSyncPage().catch(() => {});
+      return;
+    }
+    if (handleLeftOutClick(event.target, {
+      destinationFor: (key) => currentInitialSyncSummary()?.destinations?.find((entry) => transferDestinationKey(entry) === key),
+      repaint: () => renderInitialSync(),
+      apply: applyInitialSyncSummary,
+      notify: (text, tone) => setMessage?.(text, tone),
+    })) {
+      event.preventDefault?.();
       return;
     }
     const fix = event.target?.closest?.("[data-initial-sync-fix]");

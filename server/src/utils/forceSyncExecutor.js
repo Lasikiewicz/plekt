@@ -11,6 +11,7 @@ import { isAuthoritativeRestoreActive } from "./configStore.js";
 import { getConnectionConfig } from "./connectionConfig.js";
 import { createWatchHistoryBackup, verifyWatchBackup } from "./watchHistoryBackups.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { leftOutActionReason } from "./leftOutTitles.js";
 import { rewatchActionBlocked } from "./rewatchShield.js";
 
 const played = { plex: markPlexPlayed, emby: markEmbyPlayed, jellyfin: markJellyfinPlayed };
@@ -194,6 +195,12 @@ export async function executeForceSyncPlan(id, config, logger = () => {}, { sign
           if (current) { staleDuringExecution = current; return; }
           // A plan computed before a rewatch reset never overwrites it.
           if (rewatchActionBlocked(action)) { result.skippedActions = (result.skippedActions || 0) + 1; if (bucket) bucket.skipped += 1; return; }
+          if (leftOutActionReason(action)) {
+            result.skippedActions = (result.skippedActions || 0) + 1;
+            if (bucket) bucket.skipped += 1;
+            logger(`Left out: "${action.media?.title || "Unknown title"}" was left out of ${targetDisplayName(action.target, action.serverName)} on the Initial sync page.`);
+            return;
+          }
           const marker = action.kind === "mark_played" ? recordOutboundPlayedMarks : recordOutboundUnplayedMarks;
           const markerTarget = actionMarkerTarget(action);
           if (action.target !== "silo") await marker(action.media, [markerTarget], loopStore).catch(() => null);

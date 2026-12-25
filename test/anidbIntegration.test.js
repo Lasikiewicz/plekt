@@ -157,7 +157,7 @@ test("factory reset clears AniDB data and choices but preserves request and cool
     get: (name) => headers[name.toLowerCase()] || "", ip: "127.0.0.1", socket: {} };
   let status = 200;
   let result;
-  const res = { status(value) { status = value; return res; }, set() { return res; }, setHeader() {},
+  const res = { status(value) { status = value; return res; }, set() { return res; }, setHeader() {}, clearCookie() { return res; },
     send(value) { result = JSON.parse(value); return res; } };
   await handleWipeData(req, res);
   assert.equal(status, 200);

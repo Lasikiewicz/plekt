@@ -231,7 +231,10 @@ test("two emulated calendar apps subscribe, refresh updates, and lose access whe
   const appleEvents = parseIcsEvents(await apple.text());
   const tbEvents = parseIcsEvents(await thunderbird.text());
   assert.equal(appleEvents.length, 2);
-  assert.deepEqual(tbEvents, appleEvents);
+  // DTSTAMP is when each feed was written, so two downloads can differ by a second.
+  const withoutStamp = (events) => events.map(({ DTSTAMP, ...event }) => event);
+  assert.ok([...tbEvents, ...appleEvents].every((event) => /^\d{8}T\d{6}Z$/.test(event.DTSTAMP)));
+  assert.deepEqual(withoutStamp(tbEvents), withoutStamp(appleEvents));
   assert.ok(appleEvents.some((e) => e["DTSTART;VALUE=DATE"] === futureDateCompact && e.SUMMARY === "Subscribed Show S03E02 - Episode\\; Two"));
   assert.ok(appleEvents.some((e) => e["DTSTART;VALUE=DATE"] === futureDateCompact && e.SUMMARY === "Alpha\\, Premiere\\; Film"));
 

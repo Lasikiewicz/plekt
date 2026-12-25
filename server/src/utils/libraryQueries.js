@@ -32,7 +32,7 @@ export function compactEpisode(row = {}) {
 export function createLibraryQueries({
   grouping, historyCaches, getCachedHistory, getCachedMovieSummaries, getCachedShows,
   rowToWatch, isPlektTrackedWatchRow, isPlektTrackedEpisodeRow,
-  titleContainsSearch, dedupeHistory, cachedShowTmdbId, cachedTmdbShowIdForTvdb,
+  titleContainsSearch, dedupeHistory, dedupeHistoryYielding, cachedShowTmdbId, cachedTmdbShowIdForTvdb,
 }) {
   const { collapseMovieCluster, movieGroupKeys, mostRecentShowFirst, groupShowRows, dedupeShowSummaries } = grouping;
 
@@ -134,6 +134,13 @@ export function createLibraryQueries({
   // mutated by the calls that consume it.
   function loadTrackedEpisodeRows() {
     return dedupeHistory(selectAllEpisodesStmt.all().map(rowToWatch).filter(isPlektTrackedEpisodeRow));
+  }
+
+  // The same rows for background builds, from the shared history cache and in
+  // time slices.
+  async function loadTrackedEpisodeRowsYielding() {
+    const history = await getCachedHistory();
+    return dedupeHistoryYielding(history.filter((row) => row.media_type === "episode" && isPlektTrackedEpisodeRow(row)));
   }
 
   const detailChangeCount = db.prepare("SELECT total_changes() AS changes");
@@ -347,6 +354,6 @@ export function createLibraryQueries({
 
   return {
     queryMovies, queryMovieDetail, queryShows, queryShowDetail,
-    loadTrackedEpisodeRows, getKnownShowIdentityForTitle,
+    loadTrackedEpisodeRows, loadTrackedEpisodeRowsYielding, getKnownShowIdentityForTitle,
   };
 }

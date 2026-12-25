@@ -148,9 +148,23 @@ export function collectFieldValues(container) {
 }
 const collectValues = collectFieldValues;
 
+/** Adds a "Save anyway" button to a status line. Editing a field takes it away again. */
+export function offerSaveAnyway(statusEl, fieldsEl, onConfirm) {
+  if (!statusEl) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button-ghost button-small";
+  button.dataset.saveAnyway = "";
+  button.textContent = "Save anyway";
+  button.addEventListener("click", () => { button.remove(); onConfirm(); });
+  statusEl.append(" ", button);
+  fieldsEl?.addEventListener("input", () => button.remove(), { once: true });
+}
+
 // Opens a centered edit modal. Options:
 //   title, fields          - dialog heading and field specs (see renderFieldRow)
-//   onSave(values, ui)     - required; resolve to close, return false to stay open
+//   onSave(values, ui, { saveAnyway }) - required; resolve to close, return false to stay
+//                            open. An error with canSaveAnyway offers a "Save anyway" button
 //   onTest(values, ui)     - optional; resolve to a success message string
 //   onDelete(ui)           - optional; shows a red button on the footer's left
 //   deleteLabel, saveLabel, testLabel - button captions
@@ -218,7 +232,7 @@ export function openSettingsEditModal({
           </aside>
         ` : ""}
       </div>
-      <p class="settings-modal-status message" role="status" aria-live="polite" data-tone="muted"></p>
+      <p class="settings-modal-status message" style="flex: none" role="status" aria-live="polite" data-tone="muted"></p>
       <footer class="settings-modal-foot">
         ${onDelete ? `<button class="button-danger settings-modal-delete" type="button">${escapeHtml(deleteLabel)}</button>` : ""}
         <div class="settings-modal-actions">
@@ -287,19 +301,21 @@ export function openSettingsEditModal({
     syncEnabledState();
   }
 
-  saveButton?.addEventListener("click", async () => {
+  const save = async (saveAnyway) => {
     if (typeof onSave !== "function") return close();
     setBusy(true);
     setStatus("Saving...", "muted");
     try {
-      const result = await onSave(collectValues(dialog), ui);
+      const result = await onSave(collectValues(dialog), ui, { saveAnyway });
       if (result !== false) close();
     } catch (error) {
       setStatus(error?.message || "Save failed.", "error");
+      if (error?.canSaveAnyway) offerSaveAnyway(statusEl, dialog, () => save(true));
     } finally {
       setBusy(false);
     }
-  });
+  };
+  saveButton?.addEventListener("click", () => save(false));
 
   testButton?.addEventListener("click", async () => {
     setBusy(true);
@@ -388,6 +404,8 @@ export function renderInlineServicePanel(container, {
   // They deliberately avoid `data-modal-field` so they are neither collected
   // into the saved values nor disabled by the enable toggle.
   extraToggles = [],
+  // Shown in the status line from the start, e.g. why the saved details are not working.
+  warning = "",
 } = {}) {
   if (!container) return null;
 
@@ -433,6 +451,8 @@ export function renderInlineServicePanel(container, {
 
   const dialog = container;
   const statusEl = container.querySelector(".settings-modal-status");
+  // A failed check is a whole sentence. The stylesheet keeps this line on one row, which pushes a phone screen sideways.
+  statusEl.style.whiteSpace = "normal";
   const saveButton = container.querySelector(".settings-inline-save");
   const testButton = container.querySelector(".settings-inline-test");
   const deleteButton = container.querySelector(".settings-inline-delete");
@@ -484,21 +504,28 @@ export function renderInlineServicePanel(container, {
     });
   });
 
-  saveButton.addEventListener("click", async () => {
+  if (warning) setStatus(warning, "error");
+
+  const save = async (saveAnyway) => {
     if (typeof onSave !== "function") return;
     setBusy(true);
     setStatus("Saving...", "muted");
     try {
       // The panel stays mounted (the setup wizard never re-renders it), so it
       // has to report success itself unless onSave wrote its own status.
-      const result = await onSave(collectValues(dialog), ui);
-      if (result !== false && statusEl.textContent === "Saving...") setStatus("✔ Saved.", "success");
+      const result = await onSave(collectValues(dialog), ui, { saveAnyway });
+      if (result !== false && statusEl.textContent === "Saving...") {
+        if (saveAnyway) setStatus("Saved, but not working.", "warning");
+        else setStatus("✔ Saved.", "success");
+      }
     } catch (error) {
       setStatus(error?.message || "Save failed.", "error");
+      if (error?.canSaveAnyway) offerSaveAnyway(statusEl, dialog, () => save(true));
     } finally {
       setBusy(false);
     }
-  });
+  };
+  saveButton.addEventListener("click", () => save(false));
 
   testButton?.addEventListener("click", async () => {
     setBusy(true);

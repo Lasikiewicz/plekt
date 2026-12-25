@@ -13,6 +13,7 @@ import { withSeriesIdentity } from "./seriesIdentity.js";
 import { excludeConnections, listEffectiveServerConnections } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
 import { canReceiveState } from "./syncRoles.js";
+import { createPositionReader, listKeptPositions, serversWithoutKeptPosition } from "./keptPositions.js";
 
 const PROVIDERS = ["plex", "emby", "jellyfin"];
 const RECONCILIATION_CONCURRENCY = 4;
@@ -200,6 +201,8 @@ export async function reconcileAvailableWatchedItems(config = {}, {
   concurrency = RECONCILIATION_CONCURRENCY,
   resolveSeriesIdentity = withSeriesIdentity,
   excludedConnectionIds = [],
+  keptPositions = listKeptPositions(),
+  positionReader = createPositionReader(),
 } = {}) {
   const result = {
     scanned: 0,
@@ -337,7 +340,16 @@ export async function reconcileAvailableWatchedItems(config = {}, {
       providerResult.canonicalWatched += 1;
       result.canonicalWatched += 1;
       try {
-        const markResult = await mark(await withPlektWatchDate(media), provider);
+        let dated = await withPlektWatchDate(media);
+        if (keptPositions.length) {
+          // The first sync left this title part watched on a server: marking it now would clear that position.
+          const targets = await serversWithoutKeptPosition(config, provider, dated, { kept: keptPositions, targets: scope.targets, itemId: media.itemId,
+            sourceConnectionId: scope.source.connectionId || `legacy:${provider}`, reader: positionReader });
+          if (targets && !targets.length) { providerResult.skipped += 1; return; }
+          if (targets) dated = { ...dated, syncTargetConnections: targets };
+          if (await shouldStop()) return;
+        }
+        const markResult = await mark(dated, provider);
         if (isSuccessfulMark(markResult)) {
           providerResult.marked += 1;
           result.marked += 1;

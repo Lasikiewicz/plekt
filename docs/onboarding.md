@@ -102,6 +102,9 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   checkboxes, and an interrupted pull can restart from Import & sync. The wizard advances
   without waiting for the import POSTs; the server defers the compare so those requests
   return quickly. Setup does not ask for a separate preview.
+  A sign-in code shows when it expires and has a **Cancel** button. After a refresh or a Plekt restart the code comes
+  back in the browser session that started it, and no other session can see or cancel it. A cancelled sign-in never
+  connects, even if the tracker approves it a moment later.
 - **Connections** (optional) - its own skippable wizard step after Plugins. Expand Seerr
   to edit and test its connection inline using the Settings controls. Tautulli (administrator
   only) is the same **Tautulli live connection** card as Settings → Connections → Tautulli:
@@ -128,6 +131,11 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   Watch items, that row pauses on
   **Needs review** with **Review N watches** (in-setup modal) and **Review later**. Once the
   queue is empty, Complete omits “for review” from the count line.
+  Until Continue, these decisions change Plekt only. **Confirm** saves the watch and the first transfer sends it.
+  **Dismiss** leaves the title out of Plekt and never clears its watched mark on the server; it is not asked about again
+  unless the title is marked or played again. After setup, Dismiss marks the title unwatched everywhere, as on the Manual
+  Watch page. A review from an older version that says library membership could not be verified is repaired by running
+  that server's import again.
   The **Import & sync** step also hosts the **One-time imports** card (Tautulli and Netflix)
   from Settings → Connections in place, so those run from the wizard without a separate
   Settings detour. The one-time Tautulli import uses the Tautulli live connection saved on
@@ -141,7 +149,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   first transfer, is queued for the connected services as usual.
   Scheduled sync follows the same line: until Continue it does not import recently watched titles from Plex, Emby or
   Jellyfin and does not mark watched titles on servers (`setupImportIsPlektOnly`). Everything else it does keeps
-  running, including Silo's own check, which only sees plays made since Silo was connected. The first check after the
+  running, including Silo's own check, which only sees plays made since Silo was connected. Silo resume positions wait too:
+  writing one to Emby or Jellyfin would clear a watched mark there that may not be imported yet. The first check after the
   first transfer picks up what was postponed. Closing setup without a first transfer ends the pause too.
   Ticked, tested Silo profiles start with the other media-server pulls on this step (they also
   wait for tracker imports). Clean history commits on its own. When the export has
@@ -151,7 +160,8 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   a Silo import with no library selected and says so on the row. The review never forwards
   watches from setup while a first transfer is still to come; that transfer sends them. The
   Silo review popup stays compact (short summary line, review list grouped by
-  reason) and matches the Manual Watch setup modal’s simple Confirm/Dismiss style.
+  reason) and matches the Manual Watch setup modal’s simple Confirm/Dismiss style. If its preview has expired, Plekt
+  makes a new one once, clears the earlier answers and imports nothing until you confirm again.
   Silo can confirm a watched flag without returning the original date. When adding
   missing watches later, the check shows the counts before anything is sent.
 - **Tracker baseline imports** - same idea, using each provider's first-sync path
@@ -173,9 +183,11 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   media services are on the same trusted local network. The **Sync Up Next to media
   apps** toggle is enabled by default. When enabled, Plekt keeps its Up Next queue in
   sync with Plex and Emby's Continue Watching and Jellyfin's Next Up. Turn it off to leave
-  those app lists unchanged; Plekt's own Up Next view remains available. These choices
-  are saved together when leaving the step, which comes before **Import & sync** so they are in place
-  before any server import or the first transfer starts. Up Next and resume positions are read during setup, but
+  those app lists unchanged; Plekt's own Up Next view remains available. Each choice
+  is saved as soon as it is changed, so a refresh keeps it, and leaving the step waits for the save. The step comes
+  before **Import & sync** so the choices are in place before any server import or the first transfer starts. The Up
+  Next choice is remembered but takes effect at **Continue** on **Import & sync** (or when setup is finished), because
+  turning it on sends the queue to the apps. Choices only an administrator may change are not shown to an added user. Up Next and resume positions are read during setup, but
   nothing is written to an app until Continue is pressed on **Import & sync**. **Sync historical watched items to Plex** (when Plex
   is connected) and **When a watch date is not known** are here for the same reason. Later, change Up Next under
   Settings → Sync → What Syncs and watched flags under Settings → Sync → Sync Rules.
@@ -222,6 +234,13 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   not make the rest jump. The tracker recheck itself (plan and the check before each send) works in short
   bursts with rests (`createBackgroundPacer`), so page requests stay quick while it runs. A row turns to Saved as soon as the change is stored, not when the
   metadata has loaded (`onRematched` in `openFixMatchDialog`), and the dialog code is preloaded so Fix match opens at once.
+  Leave titles out: a media server that has finished but still holds titles offers **Leave these out and resume sync**
+  on its card (not while it is working, was interrupted, failed as a whole, has changed, or has no library in scope).
+  Those titles are not sent to that server until they are resolved, and scheduled sync resumes once every destination
+  is finished, left out or answered. **Show all titles** lists every held and left-out title with its reason, 50 at a
+  time. **Retry held** tries left-out titles again and one the server confirms is resolved; a retry that fails before
+  it sends anything keeps the earlier result. **Hold sync again** takes the choice back. See
+  [scheduled-sync.md](scheduled-sync.md).
   Come back later: when every media app is done and only trackers still hold titles, a line at the top of
   the page offers **Come back later**. Syncing then resumes (the sidebar stops reading Sync - Hold and the
   chip reads "Initial sync · Trackers later"), titles still held for a tracker are not sent to it (automatic retries included), and
@@ -291,6 +310,9 @@ any depth, keeps its chevron at the right, and named services show their icons, 
   counts, hold reasons with on-page **Continue sending** / **Retry held** / **Recheck**, and
   expandable title samples for ID and date holds. It refreshes every 5 seconds while that
   page is open, visible and the transfer is moving.
+  A title you are part way through on a media server is not marked watched there, because that would clear its
+  position. It is finished, not held: the card counts it as "not marked", and scheduled sync leaves it alone on that
+  server while the position is still there (`keptPositions.js`). A watch after the first transfer is sent as usual.
   If a server's address, account, role or libraries change after the transfer starts, its unfinished card
   shows the server as it is now with **Confirm and recheck** (approves it as it is now and sends what is
   missing) and **Leave it out**. A server that cannot receive watches, or was removed, can only be left

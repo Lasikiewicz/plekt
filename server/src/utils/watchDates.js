@@ -174,6 +174,11 @@ function showTitleForTiming(media = {}) {
     || "";
 }
 
+/** The show key episode timing compares, from a media item or a stored row. */
+export function episodeTimingShowKey(media = {}) {
+  return normalizeShowKey(showTitleForTiming(media));
+}
+
 function runtimeMinutesForTiming(value) {
   const minutes = Number(value);
   return Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
@@ -212,7 +217,7 @@ export function episodeTimingWatchMatch(media = {}, historyRows = []) {
   const episode = Number(media.episode);
   if (!Number.isFinite(season) || !Number.isFinite(episode)) return null;
 
-  const targetShowKey = normalizeShowKey(showTitleForTiming(media));
+  const targetShowKey = episodeTimingShowKey(media);
   if (!targetShowKey) return null;
 
   const candidates = (Array.isArray(historyRows) ? historyRows : [])

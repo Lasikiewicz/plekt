@@ -136,6 +136,14 @@ an edited connection restarts its loop, a removed one stops.
   and `latestSeq`, so events buffered before Plekt started are never replayed as new
   plays. A changed `bootId` (plugin restart) resets the cursor; the first poll, a restart
   and a `gap` poke the live-session poller for a reconcile.
+- **Missed events:** a failed request keeps the cursor and `bootId`, because the plugin holds
+  each user's last 200 events for 15 minutes. The next request uses `wait=0`, and what
+  happened in between is delivered once: watched and unwatched marks, and playback stops
+  with the time they happened (a completed play counts from then, a partial one carries its
+  position). Missed starts, progress and pauses are skipped; the poller is poked instead. Of
+  several missed marks on one item only the last counts, and a mark older than a change made
+  in Plekt during the gap is dropped. A plugin that restarted meanwhile has a new `bootId`,
+  so its old events are not replayed.
 - **Failures:** `404` (no feed-capable plugin) and `enabled: false` (owner turned the feed
   off) stop the loop and check again after 30 minutes; `401`/`403` wait 5 minutes; `429`
   honours `Retry-After`; network and other errors back off 30s, 60s, 120s, then 300s.

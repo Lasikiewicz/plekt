@@ -26,7 +26,7 @@ function clean(value) {
   return String(value ?? "").trim();
 }
 
-function apiUrl(baseUrl) {
+export function tautulliApiUrl(baseUrl) {
   const normalized = normalizeHttpUrl(baseUrl, { label: "Tautulli baseUrl" });
   if (!normalized) throw new Error("Tautulli baseUrl is required");
   const root = new URL(normalized);
@@ -49,7 +49,7 @@ function apiError(message, status = 502, code = "TAUTULLI_ERROR") {
 }
 
 export function createTautulliClient({ baseUrl, apiKey, fetcher = fetchWithTimeout, timeoutMs = 10_000 } = {}) {
-  const endpoint = apiUrl(baseUrl);
+  const endpoint = tautulliApiUrl(baseUrl);
   const key = clean(apiKey);
   if (!key) throw apiError("Tautulli API key is required", 400, "TAUTULLI_KEY_REQUIRED");
 

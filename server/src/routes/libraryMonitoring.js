@@ -3,6 +3,7 @@ import { isDemoMode } from "../utils/demoMode.js";
 import { writeAuditLog } from "../db.js";
 import { methodNotAllowed, sendJson, sendOptions } from "../utils/http.js";
 import { readJson } from "../utils/requestBody.js";
+import { describeNetworkFailure } from "../utils/connectionChecks.js";
 import { loadMediaConfig, saveConnectionLibraryMonitoring, saveProviderLibraryMonitoring } from "../utils/configStore.js";
 import { getConnectionConfig, listEffectiveServerConnections } from "../utils/connectionConfig.js";
 import {
@@ -134,14 +135,20 @@ export async function handleLibraryMonitoring(req, res, path = "library-monitori
       }, 200, { "Cache-Control": "no-store" });
     } catch (error) {
       // Discovery failure must never erase saved selections or select all.
+      // Not a 5xx: those answers are reduced to "Internal server error", which tells the person nothing.
+      const label = PROVIDER_LABELS[provider];
+      const refused = [401, 403].includes(Number(error?.status)) || /\b(401|403)\b/.test(String(error?.message || ""));
+      const why = refused
+        ? `${label} refused the saved sign-in. Reconnect it, or check the key.`
+        : describeNetworkFailure(error, label, providerConfig?.baseUrl)?.error || `${label} did not return a library list. Check that the server is running.`;
       return sendJson(res, {
-        error: `Could not load ${PROVIDER_LABELS[provider]} libraries: ${error.message}`,
+        error: `Could not load ${label} libraries. ${why}`,
         ...baseMeta,
         connected: true,
         libraries: [],
         unavailableLibraries: [],
         selection: publicSelection,
-      }, 502, { "Cache-Control": "no-store" });
+      }, 424, { "Cache-Control": "no-store" });
     }
   }
 

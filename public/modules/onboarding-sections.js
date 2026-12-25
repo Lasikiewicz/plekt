@@ -1,4 +1,5 @@
 import { state, elements } from "./state.js?v=2.7.1.1.0";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.7.1.1.0";
 import { escapeHtml, escapeAttribute, platformIconMarkup, serviceIconMarkup, storageGet } from "./utils.js?v=2.7.1.1.0";
 import { getWebhookToken } from "./auth.js?v=2.7.1.1.0";
 import { SEASON_SOURCE_FIELD } from "./settings-services.js?v=2.7.1.1.0";
@@ -58,7 +59,7 @@ export function serverImportText(info = {}, { includeReview = true } = {}) {
 
 export function createOnboardingSections(context) {
 const { remoteDestinations, hasEnabledDestination, renderRemoteDestinationsCard, mountBackupDestinations, renderBackup, updateBackupContinueAction, setPassphraseError, saveBackupSetup } = createOnboardingBackups(context);
-const { getStatus, getBackupData, MEDIA_SERVERS, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES = [], setupUnknownWatchDate = () => "hold", isPreClaimSetup, serverImportPending, trackerImportPending = () => false, watchlistSyncPending, seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync, currentStep, api, setMessage, loadBackupSetupData, isNonAdminView = () => false, webhookPluginConfirmed = () => false } = context;
+const { getStatus, getBackupData, MEDIA_SERVERS, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES = [], setupUnknownWatchDate = () => "hold", isPreClaimSetup, serverImportPending, trackerImportPending = () => false, watchlistSyncPending, seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync, canChangeSharedOptions = () => true, currentStep, api, setMessage, loadBackupSetupData, isNonAdminView = () => false, webhookPluginConfirmed = () => false } = context;
 function claimedAdminUsername() {
   const user = state.currentUser || {};
   return String(user.username || user.email || storageGet("adminUsername") || "admin").trim() || "admin";
@@ -347,24 +348,24 @@ function setupServiceRow(id, name, description, status = "", { requirement = "" 
     <summary class="setup-service-summary">
       <span class="setup-service-main"><span class="setup-service-icon" aria-hidden="true">${serviceIconMarkup(id)}</span><span class="setup-service-title"><b>${escapeHtml(name)}</b><span class="muted-copy">${escapeHtml(description)}</span></span></span>
       <span class="setup-service-requirement muted-copy"${requirement ? "" : " aria-hidden=\"true\""}>${requirement ? escapeHtml(requirement) : ""}</span>
-      <span class="setup-service-summary-end">${status ? `<span class="setup-metadata-provider-status${status === "Configured" || status === "Using built-in access" ? " status-dot status-ready" : ""}">${escapeHtml(status)}</span>` : ""}</span>
+      <span class="setup-service-summary-end">${status ? `<span class="setup-metadata-provider-status${status === "Not working" ? " status-dot status-error" : status === "Configured" || status === "Using built-in access" ? " status-dot status-ready" : ""}">${escapeHtml(status)}</span>` : ""}</span>
     </summary>
     <div class="setup-service-body" data-setup-service-editor="${escapeAttribute(id)}"></div>
   </details>`;
 }
 
 function renderMetadata() {
-  const tmdbConfigured = getStatus().metadata.tmdbConfigured;
+  const tmdbStatus = serviceStatus({ configured: getStatus().metadata.tmdbConfigured, check: state.savedConfig?.tmdb?.check });
   const built = getStatus().metadata.builtInAvailable;
   const config = state.savedConfig || {};
   return `
     <div class="setup-season-source" data-setup-season-source>${renderFieldRow({ ...SEASON_SOURCE_FIELD, options: SEASON_SOURCE_FIELD.options.map((option) => ({ ...option, icon: option.value })), label: "Choose your default metadata provider", help: "Chooses where season and episode numbers come from.", id: "setup-season-source", value: seasonSourcePending() })}</div>
     <div class="setup-service-rows">
-      ${setupServiceRow("tmdb", "TMDB", "Posters, backdrops, episode details, and search.", tmdbConfigured ? "Configured" : "Not configured", { requirement: "Required" })}
+      ${setupServiceRow("tmdb", "TMDB", "Posters, backdrops, episode details, and search.", tmdbStatus, { requirement: "Required" })}
       ${setupServiceRow("tvdb", "TheTVDB", "Episode ordering and air dates.", built.tvdb ? "Using built-in access" : "Not configured")}
       ${setupServiceRow("fanart", "Fanart.tv", "Fallback posters, backdrops, and logos.", built.fanart ? "Using built-in access" : "Not configured")}
-      ${setupServiceRow("omdb", "OMDb", "IMDb ratings on movie pages.", config.omdb?.configured ? "Configured" : "Not configured", { requirement: "Not required" })}
-      ${setupServiceRow("youtube", "YouTube", "Trailer titles, descriptions, and durations.", config.youtube?.configured ? "Configured" : "Not configured", { requirement: "Not required" })}
+      ${setupServiceRow("omdb", "OMDb", "IMDb ratings on movie pages.", serviceStatus(config.omdb), { requirement: "Not required" })}
+      ${setupServiceRow("youtube", "YouTube", "Trailer titles, descriptions, and durations.", serviceStatus(config.youtube), { requirement: "Not required" })}
     </div>`;
 }
 
@@ -461,6 +462,7 @@ function renderWebhooks() {
 // The Tautulli card is the administrator's, so non-admin views get Seerr only.
 function renderConnections() {
   const configured = Boolean(getStatus().seerr?.configured || state.savedConfig?.seerr?.configured);
+  const seerrStatus = serviceStatus({ configured, check: state.savedConfig?.seerr?.check });
   const nonAdmin = isNonAdminView();
   const tautulliSection = nonAdmin ? "" : `
       <section class="setup-tautulli-live" aria-label="Tautulli">
@@ -469,7 +471,7 @@ function renderConnections() {
   return `
     <p class="muted-copy setup-step-intro">Optional. Connect Seerr so movie and TV pages can show request status and a one-click Request action${nonAdmin ? "" : ", and Tautulli for Plex users, history and watch reviews"}. You can skip these and set them up later from Settings.</p>
     <div class="setup-options-fields">
-      ${setupServiceRow("seerr", "Seerr", "Live request status and Request on Seerr on detail pages.", configured ? "Configured" : "Not configured")}${tautulliSection}
+      ${setupServiceRow("seerr", "Seerr", "Live request status and Request on Seerr on detail pages.", seerrStatus)}${tautulliSection}
     </div>`;
 }
 
@@ -604,9 +606,11 @@ function renderOptions() {
   const receiverConnected = (getStatus()?.trackers || []).some((tracker) => tracker.connected)
     || setupConnections(getStatus()).some((server) => server.connected || server.tested);
   const plexConnected = setupConnections(getStatus()).some((server) => server.provider === "plex" && (server.connected || server.tested));
+  // An added user may not change these, so they are not offered.
+  const canChangeShared = canChangeSharedOptions();
   return `
     <div class="setup-options-fields">
-      ${plexConnected ? `
+      ${plexConnected && canChangeShared ? `
       <section class="settings-card setup-options-card setup-options-policy">
         <div class="setup-options-heading">
           <b>${escapeHtml(PLEX_HISTORICAL_SYNC_LABEL)}</b>
@@ -625,7 +629,7 @@ function renderOptions() {
         </div>
       </section>
       ` : ""}
-      <section class="settings-card setup-options-card setup-options-policy">
+      ${canChangeShared ? `<section class="settings-card setup-options-card setup-options-policy">
         <div class="setup-options-heading">
           <b>When you manually mark an item as watched in Plex / Emby / Jellyfin</b>
           <p class="muted-copy">Choose whether Plekt dates the watch automatically or sends it to Manual Watch review.</p>
@@ -640,7 +644,7 @@ function renderOptions() {
               </span>
             </label>`).join("")}
         </div>
-      </section>
+      </section>` : ""}
       ${receiverConnected ? `
       <section class="settings-card setup-options-card setup-options-policy" data-setup-unknown-watch-date-card>
         <div class="setup-options-heading">
@@ -662,13 +666,13 @@ function renderOptions() {
       <section class="settings-card setup-options-card setup-options-policy">
         <div class="setup-options-heading"><b>Other options</b></div>
         <div class="settings-choice-grid setup-options-radio-grid">
-          <label class="settings-choice-option">
+          ${canChangeShared ? `<label class="settings-choice-option">
             <input type="checkbox" data-setup-fast-local-sync="1" ${fastLocalPacing ? "checked" : ""} />
             <span class="settings-choice-option-body">
               <span class="settings-choice-option-title">Fast Local-Network Sync</span>
               <span class="settings-choice-option-description">Speed up bulk sync when Plekt and all media apps are on the same trusted local network. Leave this off for public or mixed networks.</span>
             </span>
-          </label>
+          </label>` : ""}
           <label class="settings-choice-option">
             <input type="checkbox" data-setup-up-next-sync="1" ${upNextSync ? "checked" : ""} />
             <span class="settings-choice-option-body">
@@ -869,6 +873,8 @@ function renderReview(hasTestedServer) {
   const completedImports = imports.filter((entry) => entry.status === "complete").length;
   const runningImports = imports.filter((entry) => entry.status === "importing").length;
   const backupConfig = getBackupData()?.plembfin?.config || {};
+  const tmdbFailed = Boolean(s.metadata.tmdbConfigured && notWorking(state.savedConfig?.tmdb));
+  const seerrFailed = Boolean(state.savedConfig?.seerr?.configured && notWorking(state.savedConfig.seerr));
   const rows = [
     { label: "Account security", detail: "Administrator account secured", status: "Ready", tone: "success" },
     {
@@ -877,8 +883,8 @@ function renderReview(hasTestedServer) {
       status: `${testedServers.length} connected`, tone: testedServers.length ? "success" : "warning",
     },
     {
-      label: "Metadata", detail: s.metadata.tmdbConfigured ? "TMDB is configured for artwork and discovery" : "TMDB has not been configured",
-      status: s.metadata.tmdbConfigured ? "Configured" : "Not configured", tone: s.metadata.tmdbConfigured ? "success" : "muted",
+      label: "Metadata", detail: tmdbFailed ? "TMDB is saved but not working. Check its key in Settings" : s.metadata.tmdbConfigured ? "TMDB is configured for artwork and discovery" : "TMDB has not been configured",
+      status: tmdbFailed ? "Not working" : s.metadata.tmdbConfigured ? "Configured" : "Not configured", tone: tmdbFailed ? "warning" : s.metadata.tmdbConfigured ? "success" : "muted",
     },
     {
       label: "Updates", detail: webhooksReady
@@ -894,11 +900,11 @@ function renderReview(hasTestedServer) {
     },
     {
       label: "Seerr",
-      detail: s.seerr?.configured || state.savedConfig?.seerr?.configured
+      detail: seerrFailed ? "Seerr is saved but not working. Check its details in Settings" : s.seerr?.configured || state.savedConfig?.seerr?.configured
         ? "Media requests from detail pages are available"
         : "Not configured - can be added later in Settings",
-      status: s.seerr?.configured || state.savedConfig?.seerr?.configured ? "Configured" : "Optional",
-      tone: s.seerr?.configured || state.savedConfig?.seerr?.configured ? "success" : "muted",
+      status: seerrFailed ? "Not working" : s.seerr?.configured || state.savedConfig?.seerr?.configured ? "Configured" : "Optional",
+      tone: seerrFailed ? "warning" : s.seerr?.configured || state.savedConfig?.seerr?.configured ? "success" : "muted",
     },
     {
       label: "Imports",

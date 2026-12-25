@@ -3,11 +3,12 @@ import { titleKey, parseNetflixEpisodePart, readNetflixCsv } from "./netflixCsv.
 import { episodesInLists, episodeInterpretations, evidenceKey, resolveShowEvidence, looseEpisodeMatch, rowEpisodes, learnedNetflixSeason, learnedNetflixSeasonLabel, impliedSeasonHint, episodeSuggestions } from "./netflixEpisodes.js";
 export { NETFLIX_MIN_WATCH_SECONDS, parseNetflixDate, parseNetflixEpisodePart, netflixCsvProfiles, readNetflixCsv, parseNetflixCsv } from "./netflixCsv.js";
 export { learnedNetflixSeason } from "./netflixEpisodes.js";
-import { batchInsertWatchRecords, getCachedHistory, mediaKeyFor } from "./dataRepo.js";
+import { batchInsertWatchRecords, getCachedHistory, getPlaystateForMediaSync, mediaKeyFor } from "./dataRepo.js";
 import { searchTmdb, getTmdbDetails, getTmdbShowSeasonLists, getTmdbAlternativeTitles } from "./tmdbGateway.js";
 import { getNetflixEpisodeAliases, resolveNetflixVerifiedRow } from "./netflixEpisodeAliases.js";
 import { getNetflixCatalogue } from "./netflixCatalogue.js";
 import { createPerUserState } from "./perUserState.js";
+import { unwatchTimeLookup } from "./tautulliImport.js";
 
 export const NETFLIX_SOURCE = "netflix_import";
 
@@ -925,6 +926,18 @@ async function searchNetflixRunShows(saved, previewId, group, query, search, una
   }
 }
 
+// A play from before the title was marked unwatched must not mark it watched again, in Plekt or on any server. The
+// Tautulli and Silo history imports leave such plays out in the same way.
+async function withoutPlaysBeforeUnwatch(records) {
+  const lastUnwatch = unwatchTimeLookup(await getCachedHistory());
+  return records.filter((record) => {
+    const state = getPlaystateForMediaSync({ type: record.media_type, title: record.title, showTitle: record.show_title,
+      ids: { tmdb: record.tmdb_id }, season: record.season, episode: record.episode });
+    const unwatchedAt = Math.max(lastUnwatch(record), state?.state === "unwatched" ? Number(state.updated_at) || 0 : 0);
+    return !(unwatchedAt && (Date.parse(record.watched_at) || 0) <= unwatchedAt);
+  });
+}
+
 export async function commitNetflixImport(previewId, {
   reviewedRows = [],
   getSeasonLists = getTmdbShowSeasonLists,
@@ -1010,15 +1023,18 @@ export async function commitNetflixImport(previewId, {
       reviewedRecords.push(makeRecord(row, { mediaType: "movie", tmdbId: candidate.id, title: candidate.title }));
     }
   }
-  const inserted = await batchInsertWatchRecords([...saved.preview.records, ...reviewedRecords], {
+  const matched = [...saved.preview.records, ...reviewedRecords];
+  const records = await withoutPlaysBeforeUnwatch(matched);
+  const inserted = await batchInsertWatchRecords(records, {
     source: NETFLIX_SOURCE,
     prefetch: false,
     ...(settledTelemetry ? { telemetryForRecord: () => settledTelemetry } : {}),
   });
   previews.delete(String(previewId));
   return {
-    matched: saved.preview.records.length + reviewedRecords.length,
+    matched: matched.length,
     inserted: inserted.inserted,
+    skippedNewerUnwatch: matched.length - records.length,
     skipped: saved.preview.skipped + inserted.skipped,
     needsReview: saved.preview.needsReview,
     reviewedSkipped: decisions.size - reviewedRecords.length,

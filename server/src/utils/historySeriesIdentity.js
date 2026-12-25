@@ -44,7 +44,8 @@ function mergeSeriesProfile(target, source) {
 
 function buildSeriesIdentityProfiles() {
   const rows = db.prepare(
-    "SELECT title, show_title, season, episode, imdb_id, tmdb_id, tvdb_id FROM watch_history WHERE media_type = 'episode'",
+    // Unary plus: read the table in stored order, not one scattered row at a time through the type index.
+    "SELECT title, show_title, season, episode, imdb_id, tmdb_id, tvdb_id FROM watch_history WHERE +media_type = 'episode'",
   ).all();
   const byShow = new Map();
   for (const row of rows) {

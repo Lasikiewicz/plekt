@@ -263,6 +263,12 @@ function newestUnwatchTime(index, record) {
   return newest;
 }
 
+/** Returns a lookup for when a record's item was last unwatched in `history` (0 if never), for imports of old plays. */
+export function unwatchTimeLookup(history = []) {
+  const index = buildIdentityIndex(history);
+  return (record) => newestUnwatchTime(index, record);
+}
+
 /**
  * The nearest already-watched record for this item that is NOT on the same
  * calendar day, within the rewatch window. Returns null when the play is

@@ -492,6 +492,10 @@ image with `PLEKT_DEMO_MODE=1`, `BUILD_CHANNEL=main`, and the existing isolated 
 mount. It does not use the local Portainer installation or the local-only
 `plembfin.lasikie.co.uk` environment.
 
+A server in demo mode adds `data-plekt-demo="1"` to the `index.html` it serves. The browser shows
+the demo for that mark or the `demo.plekt.net` hostname only. The port never decides it, so a
+normal install can run on port 5057.
+
 Demo-mode HTTP responses include `X-Robots-Tag: noindex`, and `/robots.txt` disallows
 crawling. Self-hosted installs do not receive the noindex header.
 

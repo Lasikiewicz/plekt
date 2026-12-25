@@ -365,7 +365,7 @@ test("Step 1 & 2: static UI lifecycle and leak regression checks", () => {
   assert.match(syncActivityJs, /elements\.syncActivityAttention[\s\S]{0,80}addEventListener\("keydown"/);
 
   const settingsUiJs = fs.readFileSync(path.join(root, "public/modules/settings-ui.js"), "utf8");
-  assert.match(settingsUiJs, /await onSave\(collectValues\(dialog\), ui\);[\s\S]{0,160}finally\s*\{\s*setBusy\(false\);\s*\}/);
+  assert.match(settingsUiJs, /await onSave\(collectValues\(dialog\), ui, \{ saveAnyway \}\);[\s\S]{0,260}finally\s*\{\s*setBusy\(false\);\s*\}/);
 });
 
 test("Step 3: check-worker-health probes HTTP liveness for ROLE=web and supports legacy tenant DB path", async (t) => {

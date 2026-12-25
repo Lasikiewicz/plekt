@@ -320,11 +320,17 @@ function markPreviewStaleUnfenced(id) {
   }).immediate();
 }
 
-// Approves the whole preview: every pending action is released for apply.
+// A title left out of that server on the Initial sync page (syncWizardPushOut.js marks it). Only a pick of that very
+// action releases it: approving everything, a server or a retry never does.
+const NOT_LEFT_OUT_SQL = "json_extract(payload_json,'$.leftOutTitle') IS NULL";
+
+// Approves the whole preview: every pending action is released for apply, except titles left out of their server.
 export function approvePreview(id) {
   return db.transaction(() => {
+    const first = db.prepare("SELECT 1 FROM sync_wizard_previews WHERE id=? AND approved_at IS NULL").get(id);
     const changed = db.prepare("UPDATE sync_wizard_previews SET approved_at=COALESCE(approved_at, ?), updated_at=? WHERE id=? AND status='current'").run(now(), now(), id).changes === 1;
-    if (changed) db.prepare("UPDATE sync_wizard_actions SET held=0 WHERE preview_id=? AND held=1").run(id);
+    if (changed && first) db.prepare(`UPDATE sync_wizard_actions SET held=1 WHERE preview_id=? AND status='pending' AND NOT (${NOT_LEFT_OUT_SQL})`).run(id);
+    if (changed) db.prepare(`UPDATE sync_wizard_actions SET held=0 WHERE preview_id=? AND held=1 AND ${NOT_LEFT_OUT_SQL}`).run(id);
     return changed;
   }).immediate();
 }
@@ -344,7 +350,7 @@ export function approvePreviewSelection(id, { actionIds = [], connectionIds = []
     const servers = (connectionIds || []).map(String).filter(Boolean);
     let released = 0;
     if (ids.length) released += db.prepare(`UPDATE sync_wizard_actions SET held=0 WHERE preview_id=? AND status='pending' AND held=1 AND id IN (${ids.map(() => "?").join(",")})`).run(id, ...ids).changes;
-    if (servers.length) released += db.prepare(`UPDATE sync_wizard_actions SET held=0 WHERE preview_id=? AND status='pending' AND held=1 AND connection_id IN (${servers.map(() => "?").join(",")})`).run(id, ...servers).changes;
+    if (servers.length) released += db.prepare(`UPDATE sync_wizard_actions SET held=0 WHERE preview_id=? AND status='pending' AND held=1 AND ${NOT_LEFT_OUT_SQL} AND connection_id IN (${servers.map(() => "?").join(",")})`).run(id, ...servers).changes;
     // Nothing matched: roll the whole approval back (no action ends up held, the preview stays unapproved).
     if (!released) throw wizardError("None of the chosen actions are pending in this preview.", "NOTHING_SELECTED", 400);
     db.prepare("UPDATE sync_wizard_previews SET approved_at=COALESCE(approved_at, ?), updated_at=? WHERE id=?").run(now(), now(), id);
@@ -372,13 +378,14 @@ export function decidePreviewActions(id, decision, { actionIds = [], connectionI
     const servers = (connectionIds || []).map(String).filter(Boolean);
     const keys = (idempotencyKeys || []).map(String).filter(Boolean);
     const marks = (list) => list.map(() => "?").join(",");
+    const bulk = decision === "approved" ? ` AND ${NOT_LEFT_OUT_SQL}` : "";
     const picks = [];
     const args = [];
     if (ids.length) { picks.push(`id IN (${marks(ids)})`); args.push(...ids); }
-    if (servers.length) { picks.push(`connection_id IN (${marks(servers)})`); args.push(...servers); }
-    if (keys.length) { picks.push(`idempotency_key IN (${marks(keys)})`); args.push(...keys); }
+    if (servers.length) { picks.push(`(connection_id IN (${marks(servers)})${bulk})`); args.push(...servers); }
+    if (keys.length) { picks.push(`(idempotency_key IN (${marks(keys)})${bulk})`); args.push(...keys); }
     const targets = all
-      ? db.prepare(`SELECT id, status FROM sync_wizard_actions WHERE preview_id=? AND (status='pending' OR (status='skipped' AND error=?)) AND kind NOT IN (${AUTO_KINDS_SQL}) AND kind NOT IN (${LOCK_IN_KINDS_SQL})`).all(id, REJECTED_ERROR)
+      ? db.prepare(`SELECT id, status FROM sync_wizard_actions WHERE preview_id=? AND (status='pending' OR (status='skipped' AND error=?)) AND kind NOT IN (${AUTO_KINDS_SQL}) AND kind NOT IN (${LOCK_IN_KINDS_SQL})${bulk}`).all(id, REJECTED_ERROR)
       : picks.length
         ? db.prepare(`SELECT id, status FROM sync_wizard_actions WHERE preview_id=? AND (status='pending' OR (status='skipped' AND error=?)) AND kind NOT IN (${AUTO_KINDS_SQL}) AND kind NOT IN (${LOCK_IN_KINDS_SQL}) AND (${picks.join(" OR ")})`).all(id, REJECTED_ERROR, ...args)
         : [];
@@ -591,6 +598,7 @@ function actionItem(row) {
     watchedAt: payload.watchedAt || payload.item?.watchedAt || null, attempts: row.attempts,
     error: row.error || "", detail: String(outcome?.dateNote || ""),
     // Plain preview lines (candidate check, identity merge) stored with the action when it was planned.
+    ...(payload.leftOutTitle ? { leftOutTitle: String(payload.leftOutTitle) } : {}),
     ...(Array.isArray(payload.explain) ? { explain: payload.explain.slice(0, 6).map(String) } : {}),
     // The title's link key: a match fix and its "Is this watched?" review with the same key share one card.
     ...(payload.fix === "wrong_ids" && payload.link ? { link: String(payload.link) } : {}),

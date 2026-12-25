@@ -124,8 +124,8 @@ test("Tautulli test and preview never pair the saved key with a different URL", 
 });
 
 // The audit reported that /api/seerr/status returns the first 200 characters of the
-// upstream body. sendJson replaces every 5xx body with a generic message, so the text
-// never leaves the server; this keeps it that way for an added user's own Seerr URL.
+// upstream body. The check now writes its own message, so the text never leaves the
+// server; this keeps it that way for an added user's own Seerr URL.
 test("Seerr status never returns upstream response text to an added user", async (t) => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("internal-secret-page", { status: 403 });
@@ -135,6 +135,6 @@ test("Seerr status never returns upstream response text to an added user", async
   assert.ok(tenant, "alice resolves to her own tenant");
   await runWithUserContext(tenant, () => saveMediaConfig({ seerr: { baseUrl: "http://192.168.1.10:5055", apiKey: "seerr-key" } }));
   const res = await call(handleSeerrStatus, makeReq({ cookie: aliceCookie() }));
-  assert.equal(res.statusCode, 502);
+  assert.equal(res.payload.ok, false);
   assert.doesNotMatch(JSON.stringify(res.payload), /internal-secret-page/);
 });

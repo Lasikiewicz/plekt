@@ -12,6 +12,7 @@ import {
   resolveConnectedProviderConfig, resolveDefaultConnectionId,
 } from "./mediaConnectionRepo.js";
 import { applyAdminLinkedProviders, publicLinkedState, resolveAdminLinkedConnections } from "./linkedProviderConfig.js";
+import { attachConnectionChecks } from "./connectionCheckStore.js";
 import { refreshAllPlexTokens } from "./plexTokenManager.js";
 import { brandEnv } from "./brandEnv.js";
 import { normalizeSeasonSource } from "./seasonSource.js";
@@ -34,7 +35,7 @@ import {
   RATING_SYNC_PROVIDERS, RATING_SYNC_DIRECTIONS, WATCHLIST_SYNC_PROVIDERS,
   WATCHLIST_SYNC_REPRESENTATIONS, UP_NEXT_SORT_MODES, NOW_PLAYING_ITEM_COUNT_MAX,
   normalizeSyncScope, normalizePacing, normalizeRatingSyncSection,
-  normalizeWatchlistSyncSection, normalizeUpNextSyncSection, normalizeNowPlayingSection,
+  normalizeWatchlistSyncSection, publicWatchlistSyncSection, mergeWatchlistSyncSection, normalizeUpNextSyncSection, normalizeNowPlayingSection,
 } from "./syncPreferences.js";
 
 const SETTINGS_ID = "mediaConfig";
@@ -468,7 +469,7 @@ export function publicMediaConfig(config = {}) {
       serverId: config?.jellyfin?.serverId || jellyfinConn?.serverId || "",
     },
   };
-  return {
+  return attachConnectionChecks({
     mediaAuthEnabled: mediaAccountAuthEnabled(),
     publicBaseUrl: normalized.publicBaseUrl,
     plex: {
@@ -525,12 +526,12 @@ export function publicMediaConfig(config = {}) {
     authority: normalized.authority,
     pacing: normalized.pacing,
     ratingSync: normalizeRatingSyncSection(normalized.ratingSync),
-    watchlistSync: normalizeWatchlistSyncSection(normalized.watchlistSync),
+    watchlistSync: publicWatchlistSyncSection(normalized.watchlistSync),
     upNextSync: normalizeUpNextSyncSection(normalized.upNextSync),
     nowPlaying: normalizeNowPlayingSection(normalized.nowPlaying),
     libraryMonitoring: publicLibraryMonitoringConfig(effectiveForMonitoring),
     metadata: normalized.metadata,
-  };
+  }, normalized);
 }
 
 // Effective value (stored override, else env/default) plus an `overridden`
@@ -676,30 +677,6 @@ function mergeConnectionsSection(existingConnections = {}, incomingConnections, 
     connections: stripRuntimeConnectionSecrets(merged),
     clearedRatingIds,
     clearedMirrorIds,
-  };
-}
-
-function mergeWatchlistSyncSection(existing = {}, incoming) {
-  if (!incoming) return existing;
-  const existingProviders = existing.providers || {};
-  const incomingProviders = incoming.providers || {};
-  const providers = { ...existingProviders };
-  for (const provider of WATCHLIST_SYNC_PROVIDERS) {
-    const previous = existingProviders[provider] || {};
-    const next = incomingProviders[provider];
-    if (!next || typeof next !== "object") continue;
-    const representationChanged = next.representation && next.representation !== previous.representation;
-    const newlyEnabled = next.enabled === true && previous.enabled !== true;
-    providers[provider] = {
-      ...previous,
-      ...next,
-      ...(representationChanged || newlyEnabled ? { publishConfirmedAt: 0 } : {}),
-    };
-  }
-  return {
-    ...existing,
-    ...incoming,
-    providers,
   };
 }
 

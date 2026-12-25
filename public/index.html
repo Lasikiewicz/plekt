@@ -826,6 +826,10 @@
                             <span>Use Recheck, Continue sending, or Retry held on a destination. Expand Show titles for ID or date holds. Titles missing from a server's libraries are information, not a problem.</span>
                           </li>
                           <li>
+                            <b>Leave titles out</b>
+                            <span>When a media server has finished but still holds titles, Leave these out and resume sync lets scheduled sync start. Those titles are not sent to that server until you resolve them. Hold sync again takes the choice back.</span>
+                          </li>
+                          <li>
                             <b>Come back later</b>
                             <span>Once your media apps are done and only trackers hold titles, Come back later lets syncing resume. Held titles are not sent to your trackers until you resolve them here.</span>
                           </li>
@@ -2304,7 +2308,7 @@
                             <div class="wipe-scope-options" role="group" aria-label="Data to delete">
                               <label id="wipe-watch-history" class="wipe-scope-option">
                                 <input type="checkbox" data-wipe-choice="history" />
-                                <span><b>Watch history</b><small>Watched items, resume positions, and live sessions.</small><small id="wipeHistoryCounts">Loading row counts…</small></span>
+                                <span><b>Watch history</b><small>Watched items, resume positions, and live sessions. Tracker updates still waiting to be sent are cancelled.</small><small id="wipeHistoryCounts">Loading row counts…</small></span>
                               </label>
                               <label id="wipe-personal-watchlist" class="wipe-scope-option">
                                 <input type="checkbox" data-wipe-choice="watchlist" />

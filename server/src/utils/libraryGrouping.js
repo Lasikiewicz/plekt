@@ -1,10 +1,6 @@
 import { cleanString, normalizeKeyPart, canonicalTitleKey, showTitleFrom } from "./mediaRecordIdentity.js";
 import { getCanonicalPosterUrl } from "./mediaArtwork.js";
-import { yieldToEventLoop } from "./eventLoop.js";
-
-// Longest synchronous run a background-capable cache build does before
-// letting other requests in (see groupShowRowsYielding).
-const REBUILD_SLICE_MS = 25;
+import { LOOP_SLICE_MS, runInSlices, runToEnd, yieldToEventLoop } from "./eventLoop.js";
 
 // Library cards and sync retry groups must agree on which rows represent
 // one title. Keep provider aliases and same-title disambiguation together.
@@ -122,7 +118,9 @@ export function createLibraryGrouping({
   // When an established multi-episode show cluster exists, conflicting outlier rows
   // (a single-row Trakt mismatch) and distinct multi-episode reboots keep their own
   // cluster instead of being silently blended.
-  function showGroupKeys(rows = []) {
+  function showGroupKeys(rows = []) { return runToEnd(showGroupKeySteps(rows)); }
+
+  function* showGroupKeySteps(rows = []) {
     const parent = new Map();
     const find = (x) => {
       while (parent.get(x) !== x) {
@@ -141,10 +139,13 @@ export function createLibraryGrouping({
       return nodes;
     };
 
+    let seen = 0;
+    const sliceEnds = () => ++seen % 256 === 0;
     for (const row of rows) {
       const nodes = idNodesFor(row);
       nodes.forEach(ensure);
       for (let i = 1; i < nodes.length; i += 1) union(nodes[0], nodes[i]);
+      if (sliceEnds()) yield;
     }
 
     const titleRoots = new Map();
@@ -157,6 +158,7 @@ export function createLibraryGrouping({
       const counts = titleRoots.get(titleKey);
       const root = find(nodes[0]);
       counts.set(root, (counts.get(root) || 0) + 1);
+      if (sliceEnds()) yield;
     }
 
     // The fold below joins a lone row to its title's cluster (a single mismatched
@@ -171,6 +173,7 @@ export function createLibraryGrouping({
       const root = find(nodes[0]);
       if (!rootIds.has(root)) rootIds.set(root, new Set());
       for (const node of nodes) rootIds.get(root).add(node.toLowerCase());
+      if (sliceEnds()) yield;
     }
     const rootsConflict = (left, right) => {
       const leftIds = rootIds.get(left) || new Set();
@@ -198,10 +201,12 @@ export function createLibraryGrouping({
       const titleKey = canonicalTitleKey(title) || normalizeKeyPart(title);
       if (!titleClusterKeys.has(titleKey)) titleClusterKeys.set(titleKey, new Set());
       titleClusterKeys.get(titleKey).add(find(nodes[0]));
+      if (sliceEnds()) yield;
     }
 
     const keys = new Map();
     for (const row of rows) {
+      if (sliceEnds()) yield;
       const nodes = idNodesFor(row);
       if (nodes.length) {
         keys.set(row, find(nodes[0]));
@@ -238,7 +243,7 @@ export function createLibraryGrouping({
   }
 
   function groupShowRows(rows = []) {
-    return [...collectShowGroups(rows).values()].map(finishShowGroup);
+    return [...runToEnd(collectShowGroupSteps(rows)).values()].map(finishShowGroup);
   }
 
   // The same result as groupShowRows, for cache builds that can run in the
@@ -247,12 +252,12 @@ export function createLibraryGrouping({
   // event loop free between them instead of stalling every other request.
   async function groupShowRowsYielding(rows = []) {
     await yieldToEventLoop();
-    const groups = [...collectShowGroups(rows).values()];
+    const groups = [...(await runInSlices(collectShowGroupSteps(rows))).values()];
     await yieldToEventLoop();
     const finished = [];
     let sliceStart = performance.now();
     for (const group of groups) {
-      if (performance.now() - sliceStart >= REBUILD_SLICE_MS) {
+      if (performance.now() - sliceStart >= LOOP_SLICE_MS) {
         await yieldToEventLoop();
         sliceStart = performance.now();
       }
@@ -261,10 +266,12 @@ export function createLibraryGrouping({
     return finished;
   }
 
-  function collectShowGroups(rows = []) {
-    const groupKeys = showGroupKeys(rows);
+  function* collectShowGroupSteps(rows = []) {
+    const groupKeys = yield* showGroupKeySteps(rows);
     const groups = new Map();
-    rows.forEach((row) => {
+    let collected = 0;
+    for (const row of rows) {
+      if (++collected % 256 === 0) yield;
       const rawTitle = cleanString(row.show_title || showTitleFrom(row.title));
       const title = showTitleFrom(row.show_title || row.title);
       const key = groupKeys.get(row);
@@ -334,7 +341,7 @@ export function createLibraryGrouping({
         }
       }
       groups.set(key, group);
-    });
+    }
     return groups;
   }
 
@@ -432,7 +439,7 @@ export function createLibraryGrouping({
 
   return {
     collapseMovieCluster, movieGroupKeys, dedupeMovies,
-    showGroupKeys, groupShowRows, groupShowRowsYielding,
+    showGroupKeys, showGroupKeySteps, groupShowRows, groupShowRowsYielding,
     mostRecentShowFirst, showSummaryIdentityKey, dedupeShowSummaries,
   };
 }

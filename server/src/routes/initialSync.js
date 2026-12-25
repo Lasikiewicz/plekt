@@ -7,6 +7,7 @@ import { initialSyncSummary, patchInitialSync, readInitialSync, readInitialSyncH
 import { resetInitialSyncHeldGate } from '../utils/initialSyncHeldGate.js';
 import { leaveOutInitialDestination, resendInitialDestination } from '../utils/initialOutwardSync.js';
 import { withDestinationChanges } from '../utils/initialSyncDestinationReview.js';
+import { heldTitlesPage, holdTitlesAgain, leaveOutHeldTitles, withLeaveOutOffers } from '../utils/initialSyncLeaveOut.js';
 import { initialSyncMatchCandidates, watchRowsForTitle } from '../utils/initialSyncMatches.js';
 import { clusterRowsByIdentity, neverWatchedScopeForAnchor } from '../utils/dataRepo.js';
 import { getTargetConnectionsForSource } from '../utils/syncConnectionRouting.js';
@@ -17,7 +18,9 @@ import { manualUnwatchRecords } from './sync.js';
 async function summaryNow() {
   const job=readInitialSync();
   const summary=initialSyncSummary(job);
-  return job?withDestinationChanges(summary,job,await loadMediaConfig()):summary;
+  if(!job)return summary;
+  const config=await loadMediaConfig();
+  return withLeaveOutOffers(withDestinationChanges(summary,job,config),job,config);
 }
 
 export async function handleInitialSyncStatus(req,res) {
@@ -52,6 +55,42 @@ export async function handleInitialSyncDefer(req,res) {
   patchInitialSync(job.id,{deferredTrackers:deferred});
   resetInitialSyncHeldGate();
   writeAuditLog('initial-sync.defer',{ip:req.ip||req.socket?.remoteAddress,detail:{deferred}});
+  return sendJson(res,{ok:true,...await summaryNow()},200,{'Cache-Control':'no-store'});
+}
+
+// Every held or left-out title of one destination, a page at a time. Read-only.
+export async function handleInitialSyncHeld(req,res) {
+  if(req.method==='OPTIONS')return sendOptions(res);
+  if(req.method!=='GET')return methodNotAllowed(res);
+  if(!(await requireAdmin(req,res)))return;
+  const query=new URL(req.url,'http://localhost').searchParams;
+  try {
+    return sendJson(res,heldTitlesPage(query.get('destination')||'',{config:await loadMediaConfig(),offset:query.get('offset'),limit:query.get('limit')||undefined}),200,{'Cache-Control':'no-store'});
+  } catch(error) {
+    if(!error.status)throw error;
+    return sendJson(res,{error:error.message},error.status);
+  }
+}
+
+// "Leave these out and resume sync" for the titles one media server held, and "Hold sync again" (`leftOut: false`).
+export async function handleInitialSyncLeftOutTitles(req,res) {
+  if(req.method==='OPTIONS')return sendOptions(res);
+  if(req.method!=='POST')return methodNotAllowed(res);
+  if(!(await requireAdmin(req,res)))return;
+  const body=await readJson(req).catch(()=>({}));
+  const key=typeof body?.destination==='string'?body.destination.trim():'';
+  if(!key||typeof body?.leftOut!=='boolean')return sendJson(res,{error:'Choose a server first.'},400);
+  const runtime=await loadRuntimeState().catch(()=>({}));
+  const config=await loadMediaConfig();
+  let count;
+  try {
+    count=body.leftOut?leaveOutHeldTitles(key,{config}):holdTitlesAgain(key,{config,syncActive:()=>Boolean(activeSyncOperation(runtime))});
+  } catch(error) {
+    if(!error.status)throw error;
+    return sendJson(res,{error:error.message},error.status);
+  }
+  resetInitialSyncHeldGate();
+  writeAuditLog('initial-sync.left-out-titles',{ip:req.ip||req.socket?.remoteAddress,detail:{destination:key,leftOut:body.leftOut,titles:count}});
   return sendJson(res,{ok:true,...await summaryNow()},200,{'Cache-Control':'no-store'});
 }
 

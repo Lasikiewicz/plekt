@@ -9,7 +9,6 @@ import {
 import {
   deletePlaybackProgress,
   findWatchedByAnyMediaKeySync,
-  getCachedHistory,
   insertWatchRecord,
   invalidateHistoryDerivedCaches,
   mediaKeyFor,
@@ -31,15 +30,18 @@ import {
   summarizeManualWatchReviewLibraryBlocks,
 } from "../utils/librarySelection.js";
 import { buildWatchProvenance, provenanceTelemetryLines } from "../utils/watchProvenance.js";
+import { episodeTimingRows } from "../utils/historyTargetedReads.js";
 import { isoDateTime, resolveWatchImportDate } from "../utils/watchDates.js";
 import {
   countPendingManualWatchReviewItems,
+  LEFT_OUT_IN_SETUP,
   getManualWatchReview,
   listPendingManualWatchReviews,
   listPendingManualWatchReviewsCached,
   manualWatchReviewMedia,
   setManualWatchReviewStatus,
 } from "../utils/manualWatchReview.js";
+import { setupImportIsPlektOnly } from "../utils/initialSyncStore.js";
 import { recordWatchAuditEvent } from "../utils/watchAudit.js";
 import { resolveEpisodeSeriesItemId, withSeriesIdentity } from "../utils/seriesIdentity.js";
 import { providerItemScopeKey } from "../utils/providerItemIds.js";
@@ -180,6 +182,7 @@ function reviewTelemetry(summary = {}, media = {}, mode = "now") {
       media: media.title || "unknown",
       loopCheck: summary.skipped ? "Skipped propagation" : "Passed",
       status: summary.status || "unknown",
+      settled: summary.status === "settled",
       details: summary.details || "No details",
       ingestPath: provenance.ingest_path || provenance.ingestPath || "",
       sourceEvent: provenance.event || "",
@@ -353,6 +356,12 @@ async function dismissReview(review) {
   if (isRewatchReview(review)) return dismissRewatchReview(review);
   if (isAuthoritativeRestoreActive()) {
     throw Object.assign(new Error("An authoritative watch-history restore is active; manual watch-state changes are paused until it completes."), { status: 409 });
+  }
+
+  // Before Continue in setup a dismissal only leaves the title out of Plekt. It never clears the server's watched mark.
+  if (setupImportIsPlektOnly()) {
+    const updated = setManualWatchReviewStatus(review.id, "dismissed", LEFT_OUT_IN_SETUP);
+    return { id: review.id, status: "dismissed", syncStatus: "settled", targetStates: [], review: updated };
   }
 
   const config = await loadMediaConfig();
@@ -536,6 +545,12 @@ async function upsertPlaystateLikeHistory(media, historyRow, watchedAt) {
 }
 
 async function propagateApprovedReview(media, config, watchRecordId, review, mode, { existingWatchRecordId = "" } = {}) {
+  // Nothing leaves Plekt before Continue in setup: the settled row waits for the first sync, like the imported ones.
+  if (setupImportIsPlektOnly()) {
+    const held = { skipped: true, status: "settled", details: "Confirmed during setup; the first sync after Continue sends it.", targetStates: [] };
+    await updateWatchTelemetry(watchRecordId, reviewTelemetry(held, media, mode), { skipInvalidate: true });
+    return held;
+  }
   const loopStore = createLoopStore();
   const summary = await syncMediaPlaystate(media, config, loopStore, { lane: "interactive" }).catch((error) => ({
     skipped: false,
@@ -633,7 +648,7 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
       reason: "review detection time",
     };
   } else {
-    const historyRows = mode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
+    const historyRows = mode === "episode_timing" ? episodeTimingRows(media) : [];
     dateChoice = resolveWatchImportDate({
       mode,
       manualMark: true,
@@ -737,7 +752,7 @@ async function approveReview(review, requestedMode = "", requestedWatchedAt = ""
   watchRecord.sync_dispatch_telemetry = [
     `Origin: ${media.source || "manual"}`,
     "Loop-check: Passed",
-    "Dispatch status: pending",
+    `Dispatch status: ${setupImportIsPlektOnly() ? "settled" : "pending"}`,
     `Details: Manual watch review approved with the ${mode.replaceAll("_", " ")} policy; queueing sync.`,
   ].join("\n");
   const inserted = await insertWatchRecord(watchRecord, { skipInvalidate: true, watchlistConfig: config });

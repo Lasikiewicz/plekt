@@ -2165,3 +2165,102 @@ extending the window or suppressing unplayed webhooks without timestamp evidence
 - *Extending the echo window indefinitely.* That would swallow genuine manual unmarks made later.
 
 **Enforced by:** `server/src/utils/loopStore.js`, `server/src/routes/sync.js`.
+
+### 82. A title left out of a server is skipped by everything automatic until it is resolved
+**Date:** 2026-12-24  |  **Status:** Active (user-approved)
+
+**Context:** One title a media server could not confirm in the first sync kept scheduled sync on hold for good.
+
+**Decision:** The person can leave a server's held titles out and resume sync. The choice is stored per connection and
+checked by every automatic write to that server, in both directions. Only a title the person picks itself is sent:
+single-title Force Sync, its own row in Full Sync, or Retry held. When neither side shares a kind of ID, the same title
+counts as a match, so Plekt skips rather than sends.
+
+**Tradeoff:** Another film with the same name and no shared ID is skipped on that server too, until the choice is resolved.
+
+**Rejected:**
+- *Reusing the tracker hold.* It is one list for all trackers, by title only.
+- *Reusing "Leave it out" for a whole server.* That also stops every older watch.
+
+**Enforced by:** `server/src/utils/leftOutTitles.js`, `initialSyncLeaveOut.js`; `test/leftOutTitles.test.js`,
+`test/leftOutTitlesPaths.test.js`.
+
+### 83. Only a repeat mark by the person reopens an approved review
+**Date:** 2026-12-24  |  **Status:** Active (user-approved; refines entries 32 and 64)
+
+**Context:** A title marked watched again after it was approved and then unwatched was ignored for good.
+
+**Decision:** `enqueueManualWatchReview()` takes `reopenApproved`, separate from `allowWhenUnwatched`. Only explicit played
+marks from Emby and Jellyfin and live Plex notifications set it, and only while the title is unwatched in Plekt. Plex has no
+"marked played" event, so its view count or raw `lastViewedAt` must differ from the approved evidence and may be at most
+2 minutes before the unwatch. Nothing is written until the person confirms, or a Tautulli play settles it (entry 69).
+A dismissed review follows the same rule: a new explicit mark brings it back, a rescan of the same mark does not. A
+review dismissed during setup keeps its own rule (an explicit mark or a newer play date).
+
+**Tradeoff:** A repeat mark that only a poll sees, or that has no view time, stays unnoticed.
+
+**Rejected:**
+- *Reusing `allowWhenUnwatched`.* Library scans, imports and ordinary flags pass it too.
+- *Comparing whole Plex fingerprints.* They also contain the path the evidence came by.
+
+**Enforced by:** `server/src/utils/manualWatchReview.js`, `server/src/routes/sync.js`, `server/src/scheduler.js`;
+`test/repeatMarkReview.test.js`.
+
+### 84. A watch-history restore only adds missing plays to Trakt
+**Date:** 2026-12-24  |  **Status:** Active (user-approved)
+
+**Context:** A restore cleared the whole Trakt history and then added the backup's plays, in both modes. Plays held only
+by Trakt were lost, no copy was kept, and a failure part way left Trakt part empty.
+
+**Decision:** A restore never sends Trakt a removal, in either mode. Missing means the same as in the Trakt card's
+compare (entry 79): any play on Trakt counts as having the title. A title Trakt lacks gets every play in the backup. A
+title whose plays all came from an earlier restore is finished, not skipped, so an interrupted restore can be run again.
+Trakt removals still waiting when the restore starts are closed.
+
+**Tradeoff:** A wrong date already on Trakt stays, and a rewatch in the backup is not added when Trakt already has the title.
+
+**Rejected:**
+- *Clear and replay.* It corrects dates, which Trakt cannot edit, by deleting history Plekt may not hold.
+- *Comparing play by play on date.* Dates for one watch differ between sources, so it would add duplicates. An account
+  with multiple plays turned off would also have its existing date replaced (entry 48).
+
+**Enforced by:** `server/src/utils/trackers/traktRestorePlan.js`, `replayTraktWatchHistory`, `retryTraktRestoreItem`;
+`test/traktRestoreAddOnly.test.js`.
+
+### 86. The first sync keeps a position instead of marking the title watched
+**Date:** 2026-12-24  |  **Status:** Active (user-approved)
+
+**Context:** Marking a title watched on a media server clears its resume position there, so the first sync lost the place
+of anyone part way through a rewatch.
+
+**Decision:** On every server type, the first sync reads the item just before the write and leaves it alone when it is part
+watched (over 1 minute and 2%). The row ends as completed with the reason `in_progress_on_server`, so nothing is held.
+Scheduled sync's repair skips that title on that server while the position is still there, or while the server cannot be
+read. A watch dated after the first sync goes everywhere.
+
+**Tradeoff:** The server shows the title as unwatched until it is finished or the position is cleared.
+
+**Rejected:**
+- *Mark it, then write the position back.* Servers clear or ignore it, and a failure between the two loses it.
+- *Hold the title.* It would pause sync for something that needs no answer.
+
+**Enforced by:** `server/src/utils/keptPositions.js`, `initialSyncServerPush.js`, `libraryAvailabilitySync.js`;
+`test/keptPositions.test.js`.
+
+### 87. Scheduled sync does not count a hand-made mark as a play
+**Date:** 2026-12-24  |  **Status:** Active (user asked for the fix)
+
+**Context:** Emby and Jellyfin give a title marked watched by hand the same played date and play count as a real play. The
+recently watched import recorded such a mark as a play and closed the Manual Watch review waiting for it.
+
+**Decision:** The import uses what Plekt heard as it happened. A review waiting for the title from the same server stays
+open unless the played date is more than 2 minutes later than the review. While that server's event feed is down, a played
+date from the last 15 minutes waits for the feed; with the feed connected, one from the last minute does.
+
+**Tradeoff:** A mark Plekt never hears about (no plugin feed or webhook, or Plekt was off) still counts as a play.
+
+**Rejected:**
+- *Ask about every dated title.* Plays made while Plekt was off would all need an answer.
+- *Tell them apart by play count or played date.* Both servers set the same values for either.
+
+**Enforced by:** `server/src/utils/recentMarkEvidence.js`, `recentWatchImport.js`; `test/recentMarkEvidence.test.js`.

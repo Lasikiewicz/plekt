@@ -16,10 +16,12 @@ const { BUNDLED_SIMKL_CLIENT_ID } = await import("../server/src/utils/simklAppCo
 const tokens = { access_token: "private-access", refresh_token: "private-refresh", token_type: "Bearer", scope: "media:read media:write", expires_in: 3600 };
 const device = { device_code: "private-device", user_code: "ABCD", verification_uri: "https://simkl.com/pin", expires_in: 600, interval: 5 };
 const originalFetch = globalThis.fetch;
+// Requests come from one browser session: a sign-in belongs to the session that started it.
+const SESSION_AT = Date.now();
 const connect = (id = "one") => repo.saveTrackerConnection({ provider: "simkl", clientId: "client", remoteUserId: id, accessToken: "old-access", refreshToken: "old-refresh" });
 
 function request(method = "GET", body = {}, headers = {}, session = true) {
-  const payload = Buffer.from(JSON.stringify({ u: "admin", iat: Date.now() })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ u: "admin", iat: SESSION_AT })).toString("base64url");
   const signature = crypto.createHmac("sha256", AUTH.sessionSecret).update(payload).digest("base64url");
   const values = { host: "localhost:5056", origin: "http://localhost:5056", ...headers };
   return { method, body, cookies: session ? { plembfin_session: `${payload}.${signature}` } : {}, get: (name) => values[name.toLowerCase()] };

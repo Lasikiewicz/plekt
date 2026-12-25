@@ -580,6 +580,26 @@ export function publicConnectionsConfig(config = {}, activeConnections = []) {
     }
   }
 
+  // Manual details have no media_connections row, so list them here or their card
+  // disappears as soon as another server connects or their libraries are chosen.
+  for (const conn of listEffectiveServerConnections(config)) {
+    if (!conn.isLegacy || activeById.has(cleanString(config[conn.provider]?.connectionId))) continue;
+    const accountRow = [...activeById.values()].some((row) => row.provider === conn.provider && row.status !== "disabled");
+    if (accountRow && conn.authMode !== "manual") continue;
+    result[conn.connectionId] = {
+      ...normalizeConnectionEntry(conn, { providerHint: conn.provider, serverOwned: conn.serverOwned ?? null, connectionIdHint: conn.connectionId }),
+      configured: true,
+      status: "connected",
+      baseUrl: conn.baseUrl,
+      remoteUsername: String(conn.username || ""),
+      authKind: "manual",
+      linkedViaAdmin: false,
+      isPrimary: !accountRow,
+      plexRole: "",
+      plexMainConnectionId: "",
+    };
+  }
+
   return result;
 }
 

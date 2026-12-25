@@ -72,6 +72,17 @@ export function unknownTrackerProviderData() {
   return [...found].map(([provider, tables]) => ({ provider, tables }));
 }
 
+// Only a sign-in that is still pending may change state. Finished, cancelled and expired ones never change again,
+// whatever a late answer from the tracker says.
+export class TrackerAuthFlowClosedError extends Error {
+  constructor() {
+    super("This sign-in is no longer waiting.");
+    this.code = "TRACKER_AUTH_FLOW_CLOSED";
+    this.closed = true;
+  }
+}
+
+/** With authFlowId, the connection and the finished sign-in are saved together, or neither is. */
 export function saveTrackerConnection(input) {
   const provider = providerName(input.provider);
   assertTrackerAuthProvider(provider);
@@ -95,6 +106,7 @@ export function saveTrackerConnection(input) {
     connected_at: timestamp,
   };
   db.transaction(() => {
+  if (input.authFlowId && !markTrackerAuthFlow(input.authFlowId, "completed")) throw new TrackerAuthFlowClosedError();
   // An auth flow is bound to the generation it started against ("" when no
   // connection existed); a late completion cannot overwrite a newer one.
   if (input.expectedConnectionId !== undefined && currentTrackerGeneration(provider) !== String(input.expectedConnectionId ?? "")) {
@@ -187,6 +199,7 @@ export function createTrackerAuthFlow(input) {
     prefer_earlier_watched_date: input.preferEarlierWatchedDate === false ? 0 : 1,
     status: "pending", expires_at: Number(input.expiresAt), last_polled_at: null, created_at: timestamp, updated_at: timestamp,
     expected_connection_id: input.expectedConnectionId ?? currentTrackerGeneration(provider),
+    owner_session: input.ownerSession || null,
   };
   db.prepare(`INSERT INTO tracker_auth_flows (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map((key) => `@${key}`).join(",")})`).run(row);
   return { id: row.id, provider, userCode: row.user_code, verificationUrl: row.verification_url, intervalSeconds: row.interval_seconds, expiresAt: row.expires_at, status: row.status };
@@ -195,7 +208,7 @@ export function createTrackerAuthFlow(input) {
 export function getTrackerAuthFlow(id, { includeCredentials = false } = {}) {
   const row = db.prepare("SELECT * FROM tracker_auth_flows WHERE id=?").get(String(id || ""));
   if (!row) return null;
-  const result = { id: row.id, provider: row.provider, clientId: row.client_id, userCode: row.user_code, verificationUrl: row.verification_url, intervalSeconds: row.interval_seconds, initialSyncMode: row.initial_sync_mode, preferEarlierWatchedDate: Boolean(row.prefer_earlier_watched_date), status: row.status, expiresAt: row.expires_at, lastPolledAt: row.last_polled_at, expectedConnectionId: row.expected_connection_id ?? null };
+  const result = { id: row.id, provider: row.provider, clientId: row.client_id, userCode: row.user_code, verificationUrl: row.verification_url, intervalSeconds: row.interval_seconds, initialSyncMode: row.initial_sync_mode, preferEarlierWatchedDate: Boolean(row.prefer_earlier_watched_date), status: row.status, expiresAt: row.expires_at, lastPolledAt: row.last_polled_at, expectedConnectionId: row.expected_connection_id ?? null, ownerSession: row.owner_session || "" };
   if (includeCredentials) {
     const clientSecret = decrypted(row, "client_secret");
     result.clientSecret = clientSecret === SERVER_CREDENTIAL_SENTINEL ? "" : clientSecret;
@@ -204,8 +217,25 @@ export function getTrackerAuthFlow(id, { includeCredentials = false } = {}) {
   return result;
 }
 
+/** Returns false when the sign-in was already finished, cancelled or expired. */
 export function markTrackerAuthFlow(id, status, intervalSeconds = null) {
-  db.prepare("UPDATE tracker_auth_flows SET status=?,last_polled_at=?,updated_at=?,interval_seconds=COALESCE(?,interval_seconds) WHERE id=?").run(status, Date.now(), Date.now(), intervalSeconds, id);
+  return db.prepare("UPDATE tracker_auth_flows SET status=?,last_polled_at=?,updated_at=?,interval_seconds=COALESCE(?,interval_seconds) WHERE id=? AND status='pending'").run(status, Date.now(), Date.now(), intervalSeconds, id).changes > 0;
+}
+
+/** The newest code this browser session can still use, without the device code or client secret. */
+export function pendingTrackerAuthFlow(provider, ownerSession) {
+  if (!ownerSession) return null;
+  const name = providerName(provider);
+  const row = db.prepare(`SELECT id FROM tracker_auth_flows WHERE provider=? AND owner_session=? AND status='pending' AND expires_at>? AND expected_connection_id=?
+    ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(name, ownerSession, Date.now(), currentTrackerGeneration(name));
+  return row ? getTrackerAuthFlow(row.id) : null;
+}
+
+/** Cancels every code this session has waiting for the tracker, so an older one does not come back on the next refresh. */
+export function cancelTrackerAuthFlows(provider, ownerSession) {
+  if (!ownerSession) return 0;
+  return db.prepare("UPDATE tracker_auth_flows SET status='denied',updated_at=? WHERE provider=? AND owner_session=? AND status='pending'")
+    .run(Date.now(), providerName(provider), ownerSession).changes;
 }
 
 // Atomic persisted pacing, including across processes and after a restart.

@@ -36,6 +36,7 @@ import { resolveOrderWatch } from "./episodeOrderWatch.js";
 import { isTrackerProvider, trackerProviderForSource } from "./trackers/registry.js";
 import { providerItemScopeKey } from "./providerItemIds.js";
 import { partitionRewatchWatchedTargets, rewatchWatchedPushBlock } from "./rewatchShield.js";
+import { LEFT_OUT_APPROVED_KEY, LEFT_OUT_TITLE_DETAIL, clearLeftOutTitle, leftOutTitleReason, partitionLeftOutTargets } from "./leftOutTitles.js";
 import {
   allSyncDestinationsDisabled,
   canSourceSendState,
@@ -899,9 +900,10 @@ export function shouldSuppressPlexNotificationEpisodeUnwatch(summary = {}, media
   if (event !== "notification.viewstate" && ingestPath !== "plex_notification") return false;
 
   const mediaServerStates = (summary?.targetStates || []).filter((entry) =>
-    ["emby", "jellyfin"].includes(String(entry?.target || "").toLowerCase()),
+    ["emby", "jellyfin"].includes(String(entry?.target || "").toLowerCase()) && entry?.detail !== LEFT_OUT_TITLE_DETAIL,
   );
-  if (!mediaServerStates.length) return false;
+  // A server the title was left out of was not asked, so it is no evidence that the title was found.
+  if (!mediaServerStates.length) return (summary?.targetStates || []).some((entry) => entry?.detail === LEFT_OUT_TITLE_DETAIL);
 
   return mediaServerStates.every((entry) => {
     const status = String(entry?.status || "").toLowerCase();
@@ -1017,6 +1019,11 @@ export async function syncMediaPlaystate(media, config, kv, {
       policyStates.push({ ...target, decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: "Left out of the first sync, so older watches are not sent to it. Use Sync tools to fill them in." });
       continue;
     }
+    const leftOutTitle = leftOutTitleReason(media, target);
+    if (leftOutTitle) {
+      policyStates.push({ ...target, decision: TARGET_DECISIONS.SKIPPED_BY_POLICY, detail: leftOutTitle });
+      continue;
+    }
     const policy = watchTargetPolicy({
       target: target.provider,
       connectionId: target.connectionId || target.targetKey,
@@ -1074,7 +1081,8 @@ export async function syncMediaPlaystate(media, config, kv, {
         }
         // A rewatch reset can begin after the target list was built.
         const rewatchBlock = rewatchWatchedPushBlock(media, target);
-        if (rewatchBlock) return { status: "skipped_by_policy", detail: rewatchBlock };
+        const block = rewatchBlock || leftOutTitleReason(media, target);
+        if (block) return { status: "skipped_by_policy", detail: block };
         // Prime the echo ledger inside the same target lease and immediately
         // before its write. Plex can emit the played notification while the
         // request is still in flight.
@@ -1086,7 +1094,10 @@ export async function syncMediaPlaystate(media, config, kv, {
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer unwatched state took precedence" };
         }
-        if (!["not_found", "skipped", "skipped_by_policy", "deferred"].includes(result?.status)) await recordOutboundPlayedMarks(media, [target], kv);
+        if (!["not_found", "skipped", "skipped_by_policy", "deferred"].includes(result?.status)) {
+          await recordOutboundPlayedMarks(media, [target], kv);
+          if (media[LEFT_OUT_APPROVED_KEY] === true) clearLeftOutTitle(media, target);
+        }
         return result;
       }, { shouldDefer });
     });
@@ -1206,7 +1217,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
   }
   media = await resolveOrderWatch(compoundEpisodeMediaForDispatch(providerItemsForMedia(media)), config, {stateType:"unwatched"});
   if (await shouldDefer?.()) return deferredDispatchSummary("A newer watched state took precedence before unplayed dispatch");
-  const targets = targetsForMedia(media, config, "unwatched");
+  const { allowed: targets, skipped: policyStates } = partitionLeftOutTargets(media, targetsForMedia(media, config, "unwatched"));
   if (checkAndClaimLoop(media, media.source, targets, kv, "unplayed_loop")) {
     const sourceConnId = inboundTargetConnectionId(media, media.source);
     return {
@@ -1224,7 +1235,7 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
     };
   }
   if (!targets.length && allSyncDestinationsDisabled(config)) {
-    const summary = summarizeResults(targets, []);
+    const summary = summarizeResults(targets, [], policyStates);
     return { ...summary, skipped: summary.status === "skipped", results: [] };
   }
   if (restoreBlocksSync(media)) return deferredDispatchSummary("Paused while an authoritative watch-history restore is running");
@@ -1244,6 +1255,8 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
         if (restoreBlocksSync(media)) {
           return { status: "deferred", deferred: true, detail: "Paused while an authoritative watch-history restore is running" };
         }
+        const leftOutTitle = leftOutTitleReason(media, target);
+        if (leftOutTitle) return { status: "skipped_by_policy", detail: leftOutTitle };
         // Prime before the DELETE/unscrobble request because some servers emit
         // their callback before the outbound request resolves.
         await recordOutboundUnplayedMarks(media, [target], kv);
@@ -1270,13 +1283,16 @@ export async function syncMediaUnplayedPlaystate(media, config, kv, {
         if (restoreBlocksSync(media) || await leaseShouldDefer()) {
           return { status: "deferred", deferred: true, detail: "A newer watched state took precedence" };
         }
-        if (!["not_found", "skipped", "skipped_by_policy", "deferred"].includes(result?.status)) await recordOutboundUnplayedMarks(media, [target], kv);
+        if (!["not_found", "skipped", "skipped_by_policy", "deferred"].includes(result?.status)) {
+          await recordOutboundUnplayedMarks(media, [target], kv);
+          if (media[LEFT_OUT_APPROVED_KEY] === true) clearLeftOutTitle(media, target);
+        }
         return progressClearError ? { ...result, progressClearError } : result;
       }, { shouldDefer });
     });
 
     const results = await Promise.allSettled(jobs);
-    let summary = summarizePlaystateResults(targets, results);
+    let summary = summarizePlaystateResults(targets, results, policyStates);
     if (await shouldDefer?.()) summary = { ...summary, ...deferredDispatchSummary("A newer watched state took precedence during unplayed dispatch"), targetStates: summary.targetStates || [], results };
     console.log("Sync unplayed dispatch completed", {
       source: media.source,
@@ -1312,7 +1328,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
     return { skipped: true, status: "skipped", details: "Source is not allowed to send progress", targetStates: [], results: [] };
   }
   media = providerItemsForMedia(media);
-  const targets = rewatchResumeTargets(media, targetsForMedia(media, config, "progress"));
+  const { allowed: targets, skipped: leftOut } = partitionLeftOutTargets(media, rewatchResumeTargets(media, targetsForMedia(media, config, "progress")));
   if (checkAndClaimLoop(media, media.source, targets, kv, "progress_loop")) {
     console.log("Sync progress skipped: echo loop detected", { source: media.source, title: media.title });
     const sourceConnId = inboundTargetConnectionId(media, media.source);
@@ -1330,8 +1346,8 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
       results: [],
     };
   }
-  if (!targets.length && allSyncDestinationsDisabled(config)) {
-    const summary = summarizeProgressResults(targets, []);
+  if (!targets.length && (leftOut.length || allSyncDestinationsDisabled(config))) {
+    const summary = summarizeProgressResults(targets, [], leftOut);
     return { ...summary, skipped: summary.status === "skipped", results: [] };
   }
   if (restoreBlocksSync(media)) return deferredDispatchSummary("Paused while an authoritative watch-history restore is running");
@@ -1351,6 +1367,8 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
     const leaseKey = outboundStateLeaseKey(media, target);
     return runWithOutboundStateLease(leaseKey, "progress", async ({ shouldDefer: leaseShouldDefer }) => {
       if (restoreBlocksSync(media)) return { status: "deferred", deferred: true, detail: "Paused while an authoritative watch-history restore is running" };
+      const leftOutTitle = leftOutTitleReason(media, target);
+      if (leftOutTitle) return { status: "skipped", detail: leftOutTitle };
       // Canonical state is read here, under the target lease, so a watched or
       // unwatched write that completed while this job waited cannot be undone
       // by an older resume position.
@@ -1372,7 +1390,7 @@ export async function syncMediaProgress(media, config, kv, { lane = "sync", cata
   });
 
   const results = await Promise.allSettled(jobs);
-  const summary = summarizeProgressResults(targets, results);
+  const summary = summarizeProgressResults(targets, results, leftOut);
   console.log("Sync progress dispatch completed", {
     source: media.source,
     title: media.title,

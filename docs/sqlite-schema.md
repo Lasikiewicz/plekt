@@ -53,6 +53,7 @@ identity. Mirror uses it to protect newly seen items.
 | `background_jobs` / `background_job_logs` | Durable cron/force-sync queue, state, results and ordered logs | web enqueues; leader claims | sync APIs and worker |
 | `settings` | JSON rows for connection settings and internal account-scoped Simkl batch quota reservations | config endpoint; Simkl batch budget | server clients; restart-safe batch holds |
 | `initial_sync_items` | Per-job/destination/item initial outward-sync payload and durable status/detail; compact job header is `settings.initial-outward-sync` | first-run outward coordinator | Setup Import & sync and the `/initial-sync` page, and startup interruption recovery |
+| `left_out_titles` | Titles a person left out of one media server on the Initial sync page: connection, type, IDs, season, episode, that server's item IDs and the reason. Kept through retries, restarts and restores | Initial sync page; cleared when an approved write is confirmed | `leftOutTitles.js`, asked by every path that writes to a media server |
 | `anidb_metadata_cache` | Versioned descriptive anime payloads by namespaced AID, with last successful fetch time; cleared by the AniDB cache button | AniDB gateway | AniDB enrich/preview routes |
 | `anidb_matches` | User-confirmed anime matches by media key (TMDB or TVDB id) to AID; kept when the AniDB cache is cleared | AniDB matches route | AniDB enrich route |
 | `anidb_request_state` | Per-AID next permitted request time and safe error code, retained when payload cache is cleared | AniDB gateway | AniDB gateway |
@@ -65,7 +66,7 @@ identity. Mirror uses it to protect newly seen items.
 | `tracker_item_state` | Last observed Trakt state/timestamp and echo-suppression markers per canonical item | tracker sync/dispatcher | Trakt change detection |
 | `tracker_play_history` | Dedup ledger of individually-imported Trakt plays, keyed by Trakt history id | tracker sync | rewatch/multi-play import |
 | `simkl_full_sync_runs`, `simkl_full_sync_items` | One approved, paced Simkl full-sync send (connection/account, status `queued`/`running`/`waiting_quota`/`completed`/`review`/`cancelled`, next permitted attempt, worker lease, backup/policy/pacing state; at most one active per connection and account) and its selected items with per-item outcome. No credentials. Intents it creates use logical key `simkl-full-sync:<run>:<item>` and are excluded from the ordinary intent worker | `simklFullSyncStore.js`, `simklFullSyncRunner.js` | Settings full sync, Initial sync, scheduler tick; cleared by both wipe scopes |
-| `tracker_write_intents` | Durable outbound tracker writes (per watch record, action and date) with destination account, attempts, status, remote acknowledgement and 30-day lazy cleanup after settling; `tracker_item_state.last_outbound_intent_id` points at the latest | Trakt client send wrapper, upgrade migration 56 | pending dispatch queue, history correlation, Sync Attention |
+| `tracker_write_intents` | Durable outbound tracker writes (per watch record, action and date) with destination account, attempts, status, remote acknowledgement and 30-day lazy cleanup after settling; a history wipe cancels every unsent write, and a watch-history restore those for replaced rows; `tracker_item_state.last_outbound_intent_id` points at the latest | Trakt client send wrapper, upgrade migration 56 | pending dispatch queue, history correlation, Sync Attention |
 | `tracker_observation_cursors` | Simkl activity cursor and activity envelope, scoped to connection generation/account; committed atomically with observations | gated Simkl observation repository | delta reads, restart recovery |
 | `tracker_observations` | Durable Simkl watched/rating/review inbox; pending, observed, applied, review or dismissed; deltas merge and never delete omissions; `attention_required` separates actionable delta reviews from retained baseline evidence | gated Simkl observation repository | shared watched transitions, Sync Attention; account replacement/disconnect clears the account's rows |
 | `personal_rating_sources` | Last per-connection `(provider, connection_id, media_key)` personal-rating observation, snapshot generation (`idx_personal_rating_sources_snapshot`), conflict status, and outbound echo markers | rating snapshot/queue worker | rating reconciliation and status |
@@ -123,11 +124,20 @@ to the source version used by the queue cache; the next read reloads from SQLite
 keeps each process's in-memory memoization coherent; persistent file-backed caches use
 atomic replacement and re-read their on-disk snapshot when another process updates it.
 
-Gotcha: `getCachedHistory()`, `getCachedMovies()`, and `getCachedShows()` rebuild full
-history-derived result sets after invalidation. That is acceptable for current local
-install sizes, but large datasets should move hot paths to indexed SQL with
-`LIMIT`/`OFFSET` before adding more full-table caches. `PLEKT_DEBUG_CACHE_REBUILDS=1`
-reports what each rebuild actually costs and which caller's invalidation caused it.
+`getCachedHistory()` (`historyRowCache.js`) reads the whole table once, in short pages.
+After that it re-reads only the rows that `live_change_events` names since its last read.
+It reads everything again only when that log no longer reaches back far enough, or more
+than 5,000 rows changed. It checks the stored version on every call, so it never misses a
+write made just before.
+
+Gotcha: `getCachedMovies()`, `getCachedShows()`, Stats and the dashboard preview still
+rebuild their full result sets after invalidation, all but Movies in 25 ms slices. A decision about one
+episode or one show must not read any of these caches or the whole table, because a bulk
+mark asks it once per episode: use the indexed reads in `historyTargetedReads.js`. A
+query that filters on `media_type` and sorts by `watched_at` can walk every episode when
+nothing matches, so check it with `EXPLAIN QUERY PLAN` on a database without `ANALYZE`
+statistics. `PLEKT_DEBUG_CACHE_REBUILDS=1` reports what each rebuild costs and which
+caller's invalidation caused it (`historyFullRead` is a whole-table read).
 
 **Background warm-up** (`server/src/utils/cacheWarmup.js`): so a page request does not pay
 those rebuilds, the process that serves the UI polls the history version once a second and,

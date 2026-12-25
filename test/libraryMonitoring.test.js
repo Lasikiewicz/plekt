@@ -431,13 +431,13 @@ test("handleLibraryMonitoring discovers, validates, saves, detects conflicts, an
     { code: "LIBRARY_SELECTION_CONFLICT", currentRevision: 1 },
   );
 
-  // Discovery failure returns 502 and preserves the saved selection.
+  // Discovery failure names the cause and preserves the saved selection.
   discoveryBroken = true;
   clearServerIdentityCache();
   const brokenRes = mockResponse();
   await handleLibraryMonitoring(adminReq("GET"), brokenRes, "library-monitoring/plex/libraries");
-  assert.equal(brokenRes.statusCode, 502);
-  assert.equal(brokenRes.body.error, "Internal server error");
+  assert.equal(brokenRes.statusCode, 424);
+  assert.equal(brokenRes.body.error, "Could not load Plex libraries. Plex did not return a library list. Check that the server is running.");
   discoveryBroken = false;
   const recoveredRes = mockResponse();
   await handleLibraryMonitoring(adminReq("GET"), recoveredRes, "library-monitoring/plex/libraries");

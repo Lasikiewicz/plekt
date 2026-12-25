@@ -15,8 +15,10 @@ import { markPlexUnplayedByRatingKey, fetchPlexWatchedItems } from "../utils/ple
 import { markEmbyUnplayedById, fetchEmbyWatchedItems } from "../utils/embyClient.js";
 import { markJellyfinUnplayedById, fetchJellyfinWatchedItems } from "../utils/jellyfinClient.js";
 import { recordOutboundUnplayedMarks, syncMediaPlaystate, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
+import { LEFT_OUT_TITLE_DETAIL, leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { siloKeptNewerState, siloWritebackReady } from "../utils/syncConnectionRouting.js";
 import { replayTraktWatchHistory } from "../utils/trackerDispatcher.js";
+import { closeTrackerWritesForRestore } from "../utils/trackers/traktRestorePlan.js";
 import { buildCompoundEpisodeIndex, compoundEpisodeForRow } from "../utils/compoundEpisode.js";
 import { createRestoreLookupCache } from "../utils/restoreLookupCache.js";
 import { cancelSyncJobsForAuthoritativeRestore } from "../utils/backgroundJobs.js";
@@ -518,7 +520,7 @@ export function restoreOutcomeIsExpectedSkip(outcome = {}) {
     || "",
   ).trim();
   // Silo refuses a write older than its own last change (restores keep the original dates).
-  return state.status === "skipped" && (/no matching \w+/i.test(detail) || siloKeptNewerState(state));
+  return state.status === "skipped" && (/no matching \w+/i.test(detail) || detail === LEFT_OUT_TITLE_DETAIL || siloKeptNewerState(state));
 }
 
 function restoreProjectionIssue(row, outcome, historyRow = null) {
@@ -565,7 +567,7 @@ function restoreProjectionIssue(row, outcome, historyRow = null) {
     state: String(row.state || "watched").toLowerCase() === "unwatched" ? "unwatched" : "watched",
     expectedSkip: isMissing,
     reason: isMissing
-      ? (siloKeptNewerState(state) ? "Silo kept a newer change for this item, so the restored date was not applied." : `No matching item was found on ${target}; refresh or correct the library mapping, then retry.`)
+      ? (detail === LEFT_OUT_TITLE_DETAIL ? "You left this title out of this server on the Initial sync page, so the restore did not change it there." : siloKeptNewerState(state) ? "Silo kept a newer change for this item, so the restored date was not applied." : `No matching item was found on ${target}; refresh or correct the library mapping, then retry.`)
       : detail,
     lastError: detail,
     repairAttempts: 0,
@@ -708,6 +710,7 @@ async function pushRestoredStateToApps(config, logLine, { shouldCancel = async (
     }
     const outcome = await pushOne(row, target);
     outcomes.set(`${index}:${target}`, outcome);
+    if (outcome.targetState?.detail === LEFT_OUT_TITLE_DETAIL) logLine(`  Left out: "${outcome.media.title}" was left out of ${target} on the Initial sync page, so it was not sent.`);
     if (!outcome.ok && !outcome.cancelled) {
       logLine(`  ! Failed to push "${outcome.media.title}" to ${target}: ${outcome.error?.message || outcome.targetState?.detail || "target reported an error"}`);
     }
@@ -761,7 +764,7 @@ async function pushRestoredStateToApps(config, logLine, { shouldCancel = async (
 // Full-wipe clear pass: mark every item each app currently reports as watched as unwatched,
 // so that the subsequent push re-marks only the backup's watched set and the apps end up
 // matching the backup exactly. Operates on native item ids (no re-resolution).
-async function clearAppWatchstates(config, logLine, { shouldCancel = async () => false } = {}) {
+export async function clearAppWatchstates(config, logLine, { shouldCancel = async () => false } = {}) {
   const summary = { plex: 0, emby: 0, jellyfin: 0, failed: 0, cancelled: false };
   const loopStore = createLoopStore();
   const plexActive = !config?.plex?.disabled && Boolean(config?.plex?.baseUrl && config?.plex?.token);
@@ -780,6 +783,14 @@ async function clearAppWatchstates(config, logLine, { shouldCancel = async () =>
     },
   });
 
+  // An episode's own IDs are not its show's, so an episode is recognized by its show title and numbers (or item ID).
+  const leftOutMediaForClearedItem = (item) => {
+    const media = mediaForClearedItem(item, "");
+    if (media.type !== "episode") return media;
+    return { type: "episode", title: media.title, showTitle: item.grandparentTitle || item.SeriesName || item.showTitle || "",
+      season: item.season ?? item.parentIndex ?? item.ParentIndexNumber ?? null, episode: item.episode ?? item.index ?? item.IndexNumber ?? null };
+  };
+
   // Mark one platform's watched items unplayed, in parallel with a per-item timeout.
   const clearPlatform = async (target, items, getId, unmark) => {
     let cleared = 0;
@@ -792,6 +803,10 @@ async function clearAppWatchstates(config, logLine, { shouldCancel = async () =>
       }
       try {
         const itemId = getId(item);
+        if (leftOutTitleReason(leftOutMediaForClearedItem(item), { provider: target, connectionId: config[target]?.connectionId, isPrimary: true }, { itemIds: [itemId] })) {
+          logLine(`  Left out: "${mediaForClearedItem(item, itemId).title}" was left out of ${target} on the Initial sync page, so it was not cleared.`);
+          return;
+        }
         // The clear pass uses native-id endpoints rather than the normal
         // orchestrator, so explicitly prime the same outbound-unplayed ledger
         // before the request. A delayed callback from the wipe must not be
@@ -911,7 +926,7 @@ async function runRestoreReconcileJob(clearMode, ownerId) {
     if (pushed.cancelled || !(await restoreStillOwned())) throw new Error("Authoritative restore was cancelled during app reconciliation");
     log(`Push complete: ${pushed.watched} watched, ${pushed.unwatched} unwatched, ${pushed.failed} failed row(s), ${pushed.issues.length} actionable target issue(s), ${pushed.expectedSkipCount || 0} expected availability skip(s).`);
     const historyRows = requireDb().prepare("SELECT * FROM watch_history WHERE sync_action IS NULL OR sync_action NOT IN ('unwatched', 'unplayed') ORDER BY watched_at ASC, id ASC").all();
-    log(`Replaying ${historyRows.length} historical watched event(s) to Trakt...`);
+    log(`Checking ${historyRows.length} restored play(s) against Trakt; only plays missing from Trakt are added...`);
     let trakt;
     try {
       trakt = await replayTraktWatchHistory(historyRows, {
@@ -919,7 +934,7 @@ async function runRestoreReconcileJob(clearMode, ownerId) {
         shouldCancel: async () => !(await restoreStillOwned()),
       });
     } catch (error) {
-      // A target-level app failure must not prevent the Trakt replacement from
+      // A target-level app failure must not prevent the Trakt pass from
       // running. Preserve both issue sets so the attention screen can repair
       // each target independently after the pass completes.
       trakt = {
@@ -929,9 +944,10 @@ async function runRestoreReconcileJob(clearMode, ownerId) {
         ...(error.restoreIssueCount != null ? { restoreIssueCount: Number(error.restoreIssueCount) || 0 } : {}),
         ...(error.restoreIssuesComplete !== undefined ? { restoreIssuesComplete: error.restoreIssuesComplete !== false } : {}),
       };
-      log(`  ! Trakt replay ended with attention: ${trakt.error}`);
+      log(`  ! Adding missing plays to Trakt ended with attention: ${trakt.error}. Nothing was removed from Trakt.`);
     }
-    if (trakt?.skipped) log(`Trakt replay skipped: ${trakt.reason}.`);
+    if (trakt?.skipped) log(`Trakt skipped: ${trakt.reason}.`);
+    else if (!trakt.error) log(`Trakt complete: added ${trakt.replayed} missing play(s), removed none.`);
     const pushedIssues = Array.isArray(pushed.issues) ? pushed.issues : [];
     const traktIssues = Array.isArray(trakt?.restoreIssues)
       ? trakt.restoreIssues.map((issue) => ({
@@ -983,7 +999,7 @@ async function runRestoreReconcileJob(clearMode, ownerId) {
     clearInterval(heartbeat);
     if (result?.success) {
       // Only advance the watermark after every connected projection and the
-      // Trakt play-log replacement have succeeded. A failed restore must keep
+      // missing Trakt plays have succeeded. A failed restore must keep
       // normal sync fenced so it cannot overwrite a partially repaired state.
       const stampedAt = Date.now() + RESTORE_SKEW_BUFFER_MS;
       setLastRestoreAt(stampedAt);
@@ -1076,7 +1092,12 @@ async function startAuthoritativeRestore(filename, clearMode) {
     // tables are written. Their shared outbound gates also reject any later
     // batches that were already in flight when this claim was taken.
     cancelSyncJobsForAuthoritativeRestore();
-    restore = restoreWatchHistoryBackup(filename, { mode: "replace", dryRun: false });
+    // One transaction, so a crash cannot leave writes for the replaced history waiting to be sent.
+    restore = db.transaction(() => {
+      const summary = restoreWatchHistoryBackup(filename, { mode: "replace", dryRun: false });
+      closeTrackerWritesForRestore();
+      return summary;
+    }).immediate();
     writeAuditLog("backup.restored", { detail: { filename, clearMode, records: restore?.imported } });
   } catch (error) {
     const finishedAt = Date.now();

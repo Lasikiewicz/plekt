@@ -583,3 +583,21 @@ test("approving on one server resolves the other servers' reviews for the item a
   await reject(resolved, ops).catch(() => null);
   assert.equal(ops.log.filter((entry) => /unplayed|markUnplayed/i.test(JSON.stringify(entry))).length, 0, "no server write for a resolved review");
 });
+
+test("rejecting reviews in bulk leaves a left-out title alone; picking that review sends it and resolves the title", async () => {
+  const { leaveOutTitles } = await import("../server/src/utils/leftOutTitles.js");
+  const remembered = () => db.prepare("SELECT COUNT(*) AS c FROM left_out_titles").get().c;
+  const ids = seed();
+  leaveOutTitles([{ connectionId: "p1", provider: "plex", type: "movie", title: "Movie 300", ids: { tmdb: "300" } }]);
+  try {
+    const bulk = wizardReview.selectWizardReviews({ connectionId: "p1", decision: "reject" }).map((review) => review.id);
+    assert.equal(bulk.length, 4);
+    assert.equal(bulk.includes(ids.m1), false);
+    assert.equal(wizardReview.selectWizardReviews({ connectionId: "p1", decision: "approve" }).length, 5, "importing into Plekt writes nothing to the server");
+    assert.deepEqual(wizardReview.selectWizardReviews({ connectionId: "p1", decision: "reject", ids: [ids.m1] }).map((review) => review.id), [ids.m1]);
+    const ops = fakeOps({ played: { m1: true } });
+    await reject(reviews.getManualWatchReview(ids.m1), ops);
+    assert.equal(ops.played.m1, false);
+    assert.equal(remembered(), 0);
+  } finally { db.prepare("DELETE FROM left_out_titles").run(); }
+});

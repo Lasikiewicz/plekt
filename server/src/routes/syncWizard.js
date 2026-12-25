@@ -181,7 +181,7 @@ async function handleReview(req, res, run, sub) {
     return enqueueReviewJob(res, run.id);
   }
   const reviews = selectWizardReviews({
-    connectionId: String(body.connectionId || ""), showKey: String(body.showKey || ""), season: body.season, ids: Array.isArray(body.ids) ? body.ids : null,
+    connectionId: String(body.connectionId || ""), showKey: String(body.showKey || ""), season: body.season, ids: Array.isArray(body.ids) ? body.ids : null, decision: String(body.decision || ""),
   });
   if (!["approve", "reject"].includes(String(body.decision || ""))) throw wizardError("Decision must be approve or reject.", "INVALID_DECISION", 400);
   if (!reviews.length) return sendJson(res, { ok: true, requested: 0, run: describeWizardRun(run.id) });

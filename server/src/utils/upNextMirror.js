@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { leftOutTitleReason } from "./leftOutTitles.js";
 import { createUpNextDismissalFilter } from "./upNextDismissals.js";
 import { createDroppedTitleFilter } from "./droppedTitles.js";
 import { getCachedShows, getPlaystateForMediaSync } from "./dataRepo.js";
@@ -122,6 +123,8 @@ export function planUpNextMirrorHides({ provider, visible = [], prior = [], desi
       && !desired.some((candidate) => candidate.up_next_lane && sameShow(candidate, item));
     const finishedShow = item.media_type === "episode" && item.position_ms === 0 && finished.some((show) => sameShow(show, item));
     const reason = wasDismissed ? "Dismissed" : wasDropped ? "Dropped" : watched || finishedShow ? "Finished" : superseded ? "Superseded" : "";
+    // Left out of this server by the person: only their own Remove or Clear reaches it.
+    if (reason && leftOutTitleReason(item, { provider, connectionId: row.connectionId || row.connection_id, isPrimary: true }, { itemIds: [item.provider_item_id] })) continue;
     if (reason) hides.push({ providerItemId: item.provider_item_id, title: item.title, reason });
   }
   return hides;

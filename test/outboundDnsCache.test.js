@@ -25,6 +25,29 @@ async function listen(server) {
 
 // These cases share one process-wide DNS cache and pinned dispatcher pool.
 describe("outbound DNS cache", { concurrency: 1 }, () => {
+test("refreshing a host's address lets a request already waiting on it finish", async (t) => {
+  let answer;
+  const waiting = new Promise((resolve) => { answer = resolve; });
+  const server = http.createServer(async (req, res) => {
+    const longPoll = req.url === "/long-poll";
+    if (longPoll) await waiting;
+    res.end(longPoll ? "/long-poll" : "/other");
+  });
+  const port = await listen(server);
+  t.after(() => __resetOutboundTransportForTest());
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  stubLookup(t, async () => [{ address: "127.0.0.1", family: 4 }]);
+  __setOutboundDnsCacheTtlForTest(0);
+
+  const base = `http://dns-refresh-waiting.test:${port}`;
+  const arrived = new Promise((resolve) => server.once("request", resolve));
+  const longPoll = fetchWithTimeout(`${base}/long-poll`).then((res) => res.text(), (error) => error.message);
+  await arrived;
+  assert.equal(await (await fetchWithTimeout(`${base}/other`)).text(), "/other");
+  answer();
+  assert.equal(await longPoll, "/long-poll");
+});
+
 test("repeated outbound requests reuse the cached DNS lookup and pinned dispatcher", async (t) => {
   let lookups = 0;
   let connections = 0;

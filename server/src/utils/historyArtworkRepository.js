@@ -1,3 +1,4 @@
+import { createLoopPause } from "./eventLoop.js";
 import { selectByIdStmt, selectByMediaKeyStmt, selectEpisodesByShowLowerStmt, selectAllEpisodesStmt } from "./watchHistoryStatements.js";
 import { db, transaction, getDataVersion, dataVersionTrigger } from "../db.js";
 import { timeCacheRebuildAsync } from "./cacheTelemetry.js";
@@ -154,7 +155,9 @@ export function createHistoryArtworkRepository({
           const byId = new Map();
           const byMediaKey = new Map();
           const byCoordinate = new Map();
+          const pause = createLoopPause();
           for (const group of groups) {
+            await pause();
             for (const episode of group.episodes || []) {
               if (episode.id != null) byId.set(String(episode.id), group);
               if (episode.media_key) byMediaKey.set(String(episode.media_key), group);
@@ -223,7 +226,7 @@ export function createHistoryArtworkRepository({
     const { byId, byMediaKey, byCoordinate } = await getCachedHistoryArtworkIndex();
     const seasonPostersByGroup = new Map();
 
-    return movieEnriched.map((row) => {
+    const withArtwork = (row) => {
       if (row?.media_type !== "episode") return row;
       const titleKey = canonicalTitleKey(row.show_title || showTitleFrom(row.title));
       const coordinateKey = titleKey && row.season != null && row.episode != null
@@ -259,7 +262,14 @@ export function createHistoryArtworkRepository({
         show_tmdb_id: row.show_tmdb_id || group.tmdb_id || null,
         show_tvdb_id: row.show_tvdb_id || group.tvdb_id || null,
       };
-    });
+    };
+    const pause = createLoopPause();
+    const enriched = [];
+    for (const row of movieEnriched) {
+      if (enriched.length % 256 === 255) await pause();
+      enriched.push(withArtwork(row));
+    }
+    return enriched;
   }
 
   return {

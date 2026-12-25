@@ -40,6 +40,7 @@ import {
 import { getProviderLibrarySelection } from "./librarySelection.js";
 import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { listCanonicalWatchedItems, plannerMediaToSyncMedia, withLibrarySeriesIds } from "./libraryForceSync.js";
+import { LEFT_OUT_TITLE_DETAIL } from "./leftOutTitles.js";
 import { createLoopStore } from "./loopStore.js";
 import { earliestTrackerWatchedAt, loadTrackerWatchedDateIndex } from "./mediaForceSync.js";
 import { syncCanonicalPlaystate, syncMediaProgress } from "./syncOrchestrator.js";
@@ -455,6 +456,7 @@ async function runCombineSync({ preflight, config, logger, isCancelled, deps }) 
         "watched",
       );
       if (summary?.status === "success" || summary?.status === "partial") pushedToServer += 1;
+      else if ((summary?.targetStates || []).some((state) => state.detail === LEFT_OUT_TITLE_DETAIL)) logger(`Left out: "${media.title}" was left out of ${serverLabel} on the Initial sync page.`);
     } catch (error) {
       pushErrors += 1;
       logger(`Combine push error (${media.title}): ${error.message}`);

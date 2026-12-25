@@ -70,7 +70,8 @@ Restore is available from **Settings → Restore → Local**
 
 Uploaded files use the same format and validation as local files. Restore pauses cron
 sync while the authoritative restore operation runs, increments the data version after
-the transaction, and records the restore result in runtime state.
+the transaction, and records the restore result in runtime state. On Trakt a restore only adds
+missing plays and never removes any; see [backups.md](backups.md).
 
 ## Remote copies
 

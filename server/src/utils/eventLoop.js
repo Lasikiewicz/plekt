@@ -17,3 +17,44 @@ export function createBackgroundPacer({ burstMs = BACKGROUND_BURST_MS, restMs = 
     return true;
   };
 }
+
+// How long a background rebuild may hold the event loop before it lets queued
+// requests, sockets and timers run.
+export const LOOP_SLICE_MS = 25;
+
+// Long loops are written once, as a generator that yields every few hundred
+// rows. runToEnd gives the plain synchronous result; runInSlices gives the same
+// result with the event loop free between slices.
+export function runToEnd(steps) {
+  for (;;) {
+    const { value, done } = steps.next();
+    if (done) return value;
+  }
+}
+
+export async function runInSlices(steps, sliceMs = LOOP_SLICE_MS) {
+  let sliceStart = performance.now();
+  for (;;) {
+    const { value, done } = steps.next();
+    if (done) return value;
+    if (performance.now() - sliceStart < sliceMs) continue;
+    await yieldToEventLoop();
+    sliceStart = performance.now();
+  }
+}
+
+// Iterates rows in batches: `for (const batch of batches(rows)) { ...; yield; }`.
+export function* batches(rows, size = 256) {
+  for (let start = 0; start < rows.length; start += size) yield rows.slice(start, start + size);
+}
+
+// For a loop that already runs in an async function: `await pause()` every few
+// hundred rows gives the event loop a turn once the slice is used up.
+export function createLoopPause(sliceMs = LOOP_SLICE_MS) {
+  let sliceStart = performance.now();
+  return async function pause() {
+    if (performance.now() - sliceStart < sliceMs) return;
+    await yieldToEventLoop();
+    sliceStart = performance.now();
+  };
+}

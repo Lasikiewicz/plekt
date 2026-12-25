@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import nodePath from "node:path";
-import { requireInstallAdmin } from "../utils/auth.js";
+import { clearSessionCookie, requireInstallAdmin } from "../utils/auth.js";
 import { readJson } from "../utils/requestBody.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { db, writeAuditLog, bumpDataVersion } from "../db.js";
@@ -9,8 +9,9 @@ import { scheduleShowProgressRebuild } from "../utils/showProgressCache.js";
 import { clearWatchlistRestorePending } from "../utils/personalWatchlistRepository.js";
 import { resetAdminAccount } from "../appConfig.js";
 import { POSTERS_DIR, BACKDROPS_DIR, PROFILES_DIR } from "../paths.js";
-import { ownsArtworkFiles } from "../utils/userContext.js";
+import { isNonAdminTenantContext, ownsArtworkFiles } from "../utils/userContext.js";
 import { clearSharedProviderCaches, isSharedProviderCacheTable } from "../utils/sharedMetadataStore.js";
+import { discardAllTrackerWrites } from "../utils/trackerWriteIntents.js";
 import { fenceRewatchOutboundWork, rewatchWipeRevisionMatches, rewatchWipeSummary } from "../utils/rewatchState.js";
 
 // ---------------------------------------------------------------------------
@@ -40,6 +41,7 @@ const WIPE_SCOPES = {
     tables: [
       "watch_history",
       "initial_sync_items",
+      "left_out_titles",
       "simkl_full_sync_items",
       "simkl_full_sync_runs",
       "playstate",
@@ -99,6 +101,7 @@ WIPE_SCOPES.factory = {
   tables: [
     "show_merge_history",
     "initial_sync_items",
+    "left_out_titles",
     "simkl_full_sync_items",
     "simkl_full_sync_runs",
     "watch_history",
@@ -263,6 +266,7 @@ export async function handleWipeData(req, res) {
     const stale = db.transaction(() => {
       if (!rewatchWipeRevisionMatches(scope, body?.rewatchRevision)) return true;
       if (def.tables.includes("rewatch_runs")) fenceRewatchOutboundWork();
+      if (def.tables.includes("watch_history")) discardAllTrackerWrites();
       for (const table of def.tables) {
         if (isSharedProviderCacheTable(table)) continue;
         db.prepare(`DELETE FROM ${table}`).run();
@@ -302,7 +306,11 @@ export async function handleWipeData(req, res) {
     // Reset the admin account after the database wipe (not before), so the
     // onboarding-state re-detection this triggers sees a clean settings
     // table rather than one about to be deleted out from under it.
-    if (def.resetAuth) resetAdminAccount();
+    if (def.resetAuth) {
+      resetAdminAccount();
+      // Resetting one added user's data does not end the administrator's session.
+      if (!isNonAdminTenantContext()) clearSessionCookie(res);
+    }
 
     writeAuditLog("data.wiped", {
       ip: req.ip || req.socket?.remoteAddress,

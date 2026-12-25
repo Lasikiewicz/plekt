@@ -191,6 +191,60 @@ test("the server answering again after an outage ends the live-session backoff a
   assert.equal(h.store.get("/data/admin").pluginEventFeeds["jf-b"].state, FEED_STATES.DISABLED);
 });
 
+const at = (secondsAgo) => new Date(Date.now() - secondsAgo * 1000).toISOString();
+const embyEvent = (seq, Event, item, extra = {}) => ({ seq, payload: { Event, Date: at(60 - seq), Item: { Id: item }, Name: `${Event}:${item}`, ...extra } });
+
+for (const [name, fail] of [
+  ["a dropped request", () => { throw new Error("socket hang up"); }],
+  ["a server error", () => json({}, 502)],
+  ["a refused sign-in", () => json({}, 401)],
+  ["a busy server", () => json({}, 429)],
+]) {
+  test(`marks made during ${name} arrive once, and playback that is over is not replayed`, async () => {
+    const missed = [
+      embyEvent(6, "item.markplayed", "a"), embyEvent(7, "playback.start", "b"), embyEvent(8, "playback.progress", "b"), embyEvent(9, "playback.pause", "b"),
+      embyEvent(10, "playback.stop", "b"), embyEvent(11, "item.markunplayed", "c"),
+    ];
+    const h = harness({
+      configs: { "/data/admin": configWith({ "emby-a": EMBY }) },
+      scripts: { "emby-a.test": [
+        json(ok({ latestSeq: 5 })), fail,
+        json(ok({ latestSeq: 11, events: missed })),
+        json(ok({ latestSeq: 12, events: [embyEvent(12, "playback.start", "d")] })),
+      ] },
+    });
+    await h.run();
+    assert.deepEqual(h.calls.map((c) => [c.after, c.wait]), [[null, "0"], ["5", "25"], ["5", "0"], ["11", "25"], ["12", "25"]]);
+    assert.deepEqual(h.ingested.map((i) => i.name), ["item.markplayed:a", "playback.stop:b", "item.markunplayed:c", "playback.start:d"]);
+  });
+}
+
+test("after a failure a restarted plugin still starts from its newest event, and 404 or disabled forget the place", async () => {
+  const h = harness({
+    configs: { "/data/admin": configWith({ "emby-a": EMBY }) },
+    scripts: { "emby-a.test": [
+      json(ok({ latestSeq: 5 })), new Error("ECONNRESET"),
+      json(ok({ bootId: "boot-2", latestSeq: 2, events: [embyEvent(1, "item.markplayed", "a"), embyEvent(2, "item.markplayed", "b")] })),
+      json({}, 404), json(ok({ bootId: "boot-2", latestSeq: 4, events: [embyEvent(4, "item.markplayed", "c")] })),
+      json({ enabled: false }), json(ok({ bootId: "boot-2", latestSeq: 6, events: [embyEvent(6, "item.markplayed", "d")] })),
+    ] },
+  });
+  await h.run();
+  assert.deepEqual(h.calls.map((c) => c.after), [null, "5", "5", "2", null, "4", null, "6"]);
+  assert.deepEqual(h.ingested, []);
+});
+
+test("of several missed marks on one item only the last is delivered", async () => {
+  const h = harness({
+    configs: { "/data/admin": configWith({ "emby-a": EMBY }) },
+    scripts: { "emby-a.test": [json(ok({ latestSeq: 5 })), new Error("ECONNRESET"), json(ok({ latestSeq: 9, events: [
+      embyEvent(6, "item.markplayed", "a"), embyEvent(7, "item.markplayed", "b"), embyEvent(8, "item.markunplayed", "a"), embyEvent(9, "playback.stop", "b"),
+    ] }))] },
+  });
+  await h.run();
+  assert.deepEqual(h.ingested.map((i) => i.name), ["item.markplayed:b", "item.markunplayed:a", "playback.stop:b"]);
+});
+
 test("only connections without a recent webhook use the feed; linked and credential-less ones never do", async () => {
   const now = Date.now();
   const h = harness({
@@ -320,6 +374,48 @@ test("feed events go through the webhook core: no token needed, guards apply, de
   } finally {
     resetConnectionEventWrites();
     await setRuntimeState({ connectionEventsReceived: {} });
+  }
+});
+
+test("missed events: a completed play keeps the time it ended, and a mark older than a change in Plekt is dropped", async () => {
+  const { db } = await import("../server/src/db.js");
+  const { getPlaystateForMedia, upsertPlaystateForMedia } = await import("../server/src/utils/dataRepo.js");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ Items: [], TotalRecordCount: 0 });
+  const device = mediaConnRepo.getOrCreateAuthDevice("emby", { deviceName: "Missed" });
+  const conn = mediaConnRepo.saveMediaConnection({
+    provider: "emby", baseUrl: "http://emby-missed.test", serverId: "missed-srv", serverName: "Missed",
+    authDeviceId: device.id, remoteUserId: "emby-user", remoteUsername: "Plekt", authKind: "emby_user", credential: "secret",
+  });
+  const { saveProviderLibraryMonitoring } = await import("../server/src/utils/configStore.js");
+  saveProviderLibraryMonitoring(conn.id, { serverId: "missed-srv", selectedIds: ["lib"] });
+  const film = (tmdb) => ({ title: `Film ${tmdb}`, type: "movie", ids: { tmdb } });
+  const payload = (Event, tmdb, when, extra = {}) => ({
+    Event, Date: when, Server: { Id: "missed-srv" }, User: { Id: "emby-user", Name: "Plekt" },
+    LibraryContext: { Version: 1, ServerId: "missed-srv", ItemId: `i${tmdb}`, LibraryId: "lib", ResolutionStatus: "resolved" },
+    Item: { Id: `i${tmdb}`, Type: "Movie", Name: `Film ${tmdb}`, ProviderIds: { Tmdb: tmdb }, RunTimeTicks: 60_000_000_000 }, ...extra,
+  });
+  const deliver = async (body) => {
+    const res = { statusCode: 200, status(code) { this.statusCode = code; return this; }, set() { return this; }, send(b) { this.body = JSON.parse(b); return this; } };
+    await handleWebhook(feedWebhookRequest(feed.missedFeedPayload(body), conn.id, { at: Date.parse(body.Date), deliveredAt: Date.now() }), res);
+    return res.body;
+  };
+  try {
+    const endedAt = at(600);
+    const stop = await deliver(payload("playback.stop", "9101", endedAt, { PlaybackInfo: { PositionTicks: 59_000_000_000, PlayedToCompletion: true } }));
+    assert.equal(stop.inserted, true, JSON.stringify(stop));
+    assert.equal(db.prepare("SELECT watched_at FROM watch_history WHERE tmdb_id = '9101'").get().watched_at, endedAt);
+
+    await upsertPlaystateForMedia({ ...film("9102"), source: "manual" }, "watched", new Date().toISOString());
+    const stale = await deliver(payload("item.markunplayed", "9102", at(120)));
+    assert.match(stale.reason, /changed in Plekt after this missed mark/);
+    assert.equal((await getPlaystateForMedia(film("9102"))).state, "watched");
+
+    db.prepare("UPDATE playstate SET updated_at = ? WHERE tmdb_id = '9102'").run(Date.now() - 3_600_000);
+    await deliver(payload("item.markunplayed", "9102", at(120)));
+    assert.equal((await getPlaystateForMedia(film("9102"))).state, "unwatched", "an unwatch made after Plekt's last change counts");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

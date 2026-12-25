@@ -312,6 +312,9 @@ const ALLOWED_DIRECT_SERVER_ROUTES = new Set([
   "/auth/plex/return",
   "/health",
   "/health/",
+  "/",
+  "/index",
+  "/index.html",
   "/*name",
 ]);
 

@@ -33,7 +33,7 @@ import { handleLiveUpdates } from "./routes/liveUpdates.js";
 import { handleSyncAttention } from "./routes/syncAttention.js";
 import { handleSetupStatus, handleSetupStep, handleSetupImport, handleSetupComplete, handleSetupRestart, handleSetupChecklistDismiss, handleSetupCtaDismiss } from "./routes/onboarding.js";
 import { handleInstallCheck } from "./routes/installCheck.js";
-import { handleInitialSyncStatus, handleInitialSyncResend, handleInitialSyncMatches, handleInitialSyncNeverWatched, handleInitialSyncDefer } from "./routes/initialSync.js";
+import { handleInitialSyncStatus, handleInitialSyncResend, handleInitialSyncMatches, handleInitialSyncNeverWatched, handleInitialSyncDefer, handleInitialSyncHeld, handleInitialSyncLeftOutTitles } from "./routes/initialSync.js";
 import { handlePersonalMedia } from "./routes/personal.js";
 import { handleRatingSync } from "./routes/ratingSync.js";
 import { handleWatchlistSync } from "./routes/watchlistSync.js";
@@ -184,6 +184,8 @@ async function dispatch(req, res) {
     if (path === "setup/initial-sync/matches") return handleInitialSyncMatches(req, res);
     if (path === "setup/initial-sync/never-watched") return handleInitialSyncNeverWatched(req, res);
     if (path === "setup/initial-sync/defer") return handleInitialSyncDefer(req, res);
+    if (path === "setup/initial-sync/held") return handleInitialSyncHeld(req, res);
+    if (path === "setup/initial-sync/left-out") return handleInitialSyncLeftOutTitles(req, res);
     if (path === "setup/step") return handleSetupStep(req, res);
     if (path === "setup/import") return handleSetupImport(req, res);
     if (path === "setup/complete") return handleSetupComplete(req, res);
@@ -201,7 +203,7 @@ async function dispatch(req, res) {
     if (path === "media-auth/silo/connect") return handleSiloConnect(req, res);
     if (path === "media-auth/silo/writeback") return handleSiloWritebackConfig(req, res);
     if (path === "media-connections" || /^media-connections\/[^/]+$/i.test(path)) return handleMediaConnections(req, res, path);
-    if (/^tracker-auth\/[a-z0-9_-]+\/(?:start|[a-f\d-]+\/status)$/i.test(path)) return handleTrackerAuth(req, res, path);
+    if (/^tracker-auth\/[a-z0-9_-]+\/(?:start|pending|[a-f\d-]+\/(?:status|cancel))$/i.test(path)) return handleTrackerAuth(req, res, path);
     if (path === "tracker-connections" || /^tracker-connections\/[a-z0-9_-]+(?:\/full-sync(?:\/compare)?)?$/i.test(path)) return handleTrackerConnections(req, res, path);
     if (path === "config") return handleConfig(req, res);
     if (path === "anidb" || path.startsWith("anidb/")) return handleAnidb(req, res, path);

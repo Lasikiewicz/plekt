@@ -42,15 +42,39 @@ const SAFE_NETWORK_FAILURES = Object.freeze({
   EHOSTUNREACH: "host unreachable",
   ENETUNREACH: "network unreachable",
   EPIPE: "connection closed unexpectedly",
+  ECONNABORTED: "connection was aborted",
+  EADDRNOTAVAIL: "no local network port was available",
+  EPROTO: "secure connection failed",
+  UND_ERR_SOCKET: "connection closed before the reply was complete",
+  UND_ERR_CONNECT_TIMEOUT: "connection timed out",
+  UND_ERR_HEADERS_TIMEOUT: "no reply before the time limit",
+  UND_ERR_BODY_TIMEOUT: "the reply stopped part way",
+  UND_ERR_HEADERS_OVERFLOW: "reply headers were too large",
+  UND_ERR_DESTROYED: "Plekt closed the connection",
+  UND_ERR_CLOSED: "Plekt closed the connection",
+  CERT_HAS_EXPIRED: "security certificate has expired",
+  CERT_NOT_YET_VALID: "security certificate is not valid yet",
+  DEPTH_ZERO_SELF_SIGNED_CERT: "security certificate is self-signed",
+  SELF_SIGNED_CERT_IN_CHAIN: "security certificate is self-signed",
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: "security certificate could not be verified",
+  UNABLE_TO_GET_ISSUER_CERT_LOCALLY: "security certificate could not be verified",
+  ERR_TLS_CERT_ALTNAME_INVALID: "security certificate is for another address",
+  ERR_SSL_WRONG_VERSION_NUMBER: "secure connection failed, the server may only accept http",
+  ERR_SSL_PACKET_LENGTH_TOO_LONG: "secure connection failed, the server may only accept http",
 });
+// Only the code is shown for anything not listed: error messages can hold an address.
+const TRANSPORT_CODE = /^[A-Z][A-Z0-9_]{2,59}$/;
 
 function safeNetworkFailure(error = {}) {
-  const code = String(error?.cause?.code || error?.code || "").trim().toUpperCase();
+  // With several addresses to try, the code can sit on the individual attempts.
+  const code = String(error?.cause?.code || error?.cause?.errors?.find((attempt) => attempt?.code)?.code || error?.code || "").trim().toUpperCase();
   if (SAFE_NETWORK_FAILURES[code]) return { code, label: SAFE_NETWORK_FAILURES[code] };
 
   // Undici normally supplies a cause code, but keep a useful fallback for
   // fetch implementations that only expose TypeError("fetch failed").
   if (String(error?.name || "").toLowerCase() === "typeerror" && /fetch failed/i.test(String(error?.message || ""))) {
+    if (code.startsWith("HPE_")) return { code, label: `the reply was not valid HTTP, ${code}` };
+    if (TRANSPORT_CODE.test(code)) return { code, label: `connection failed before the service returned a response, ${code}` };
     return { code: "FETCH_FAILED", label: "connection failed before the service returned a response" };
   }
   return null;
@@ -272,9 +296,11 @@ function pinnedAddressKey(host, addresses) {
   return `${outboundHostKey(host)}|${parts.join(",")}`;
 }
 
-function closePinnedDispatcher(dispatcher) {
+// `finish` lets requests already on it complete. An address refresh is no reason to cut them: the plugin feed's long
+// poll waits 25 seconds, so it was killed whenever another request to that server refreshed the address meanwhile.
+function closePinnedDispatcher(dispatcher, { finish = false } = {}) {
   if (!dispatcher) return;
-  const closer = typeof dispatcher.destroy === "function" ? dispatcher.destroy : dispatcher.close;
+  const closer = !finish && typeof dispatcher.destroy === "function" ? dispatcher.destroy : dispatcher.close;
   if (typeof closer === "function") void Promise.resolve(closer.call(dispatcher)).catch(() => {});
 }
 
@@ -287,12 +313,12 @@ function evictOldest(map, max, onEvict) {
   }
 }
 
-function dropPinnedDispatchersForHost(host) {
+function dropPinnedDispatchersForHost(host, options) {
   const prefix = `${outboundHostKey(host)}|`;
   for (const [key, entry] of [...pinnedDispatchers.entries()]) {
     if (!key.startsWith(prefix)) continue;
     pinnedDispatchers.delete(key);
-    closePinnedDispatcher(entry.dispatcher);
+    closePinnedDispatcher(entry.dispatcher, options);
   }
 }
 
@@ -379,7 +405,7 @@ async function resolveAndCheckOutboundHost(url, { label = "Outbound URL" } = {})
   }
   if (cached) {
     dnsCache.delete(key);
-    dropPinnedDispatchersForHost(key);
+    dropPinnedDispatchersForHost(key, { finish: true });
   }
 
   if (dnsInflight.has(key)) return dnsInflight.get(key);
@@ -388,7 +414,7 @@ async function resolveAndCheckOutboundHost(url, { label = "Outbound URL" } = {})
     .then((addresses) => {
       if (addresses?.length) {
         dnsCache.set(key, { addresses, expiresAt: Date.now() + dnsCacheTtlMs });
-        evictOldest(dnsCache, DNS_CACHE_MAX, (_entry, evictedKey) => dropPinnedDispatchersForHost(evictedKey));
+        evictOldest(dnsCache, DNS_CACHE_MAX, (_entry, evictedKey) => dropPinnedDispatchersForHost(evictedKey, { finish: true }));
       }
       return addresses;
     })
@@ -425,11 +451,11 @@ function getPinnedDispatcher(host, addresses) {
     existing.lastUsed = Date.now();
     return existing.dispatcher;
   }
-  dropPinnedDispatchersForHost(host);
+  dropPinnedDispatchersForHost(host, { finish: true });
   const dispatcher = createPinnedDispatcher(addresses);
   pinnedDispatcherCreates += 1;
   pinnedDispatchers.set(key, { dispatcher, lastUsed: Date.now() });
-  evictOldest(pinnedDispatchers, PINNED_DISPATCHER_MAX, (entry) => closePinnedDispatcher(entry?.dispatcher));
+  evictOldest(pinnedDispatchers, PINNED_DISPATCHER_MAX, (entry) => closePinnedDispatcher(entry?.dispatcher, { finish: true }));
   return dispatcher;
 }
 
@@ -616,7 +642,8 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = undefined)
       throw cancelled;
     }
     const networkFailure = safeNetworkFailure(error);
-    if (networkFailure) invalidateOutboundResolution(safeUrl.hostname);
+    // A connection Plekt closed itself says nothing about the address, and dropping it again would cut newer requests.
+    if (networkFailure && !["UND_ERR_DESTROYED", "UND_ERR_CLOSED"].includes(networkFailure.code)) invalidateOutboundResolution(safeUrl.hostname);
     const safeError = new Error(networkFailure
       ? `Upstream request failed (${networkFailure.label})`
       : "Upstream request failed");

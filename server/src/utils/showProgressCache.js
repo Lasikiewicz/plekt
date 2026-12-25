@@ -240,7 +240,8 @@ export function queueShowProgressUpdate(showTitle) {
 const selectShowEpisodeRowsStmt = db.prepare(`
   SELECT season, episode, tmdb_id, tvdb_id, sync_action, sync_dispatch_telemetry, show_title, title
   FROM watch_history
-  WHERE media_type = 'episode' AND (show_title_lower = ? OR (show_title_lower >= ? AND show_title_lower < ?))
+  WHERE +media_type = 'episode' AND (show_title_lower = ? OR (show_title_lower >= ? AND show_title_lower < ?))
+  ORDER BY title_lower, rowid
 `);
 
 /**

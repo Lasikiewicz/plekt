@@ -10,11 +10,12 @@ export function routeImplausibleDatesToReview(items = [], { logger = () => {}, e
   let queued = 0;
   for (const item of items) {
     if (!item?.needsDateReview) { writable.push(item); continue; }
-    const { needsDateReview, releaseDate, ...media } = item;
+    const { needsDateReview, releaseDate, reviewOrigin, ...media } = item;
     try {
-      enqueue(media, {
+      enqueue({ ...media, ...reviewOrigin }, {
         releaseDate: releaseDate || "",
         observedWatchedAt: "",
+        // Built without the review origin, so a review dismissed before it was stored does not come back.
         sourceFingerprint: `date_review:${media.source || ""}:${media.itemId || media.title}:${media.watched_at || ""}`,
         reason: IMPLAUSIBLE_DATE_REVIEW_NOTE,
       });

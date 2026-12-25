@@ -223,6 +223,11 @@ export function detectAndMarkPristineInstall({ authManagedInApp = false } = {}) 
   return state;
 }
 
+export function clearUpNextSyncDraft() {
+  const { acknowledgements } = getOnboardingState();
+  if (typeof acknowledgements.upNextSyncDraft === "boolean") saveOnboardingState({ acknowledgements: { ...acknowledgements, upNextSyncDraft: null } });
+}
+
 export function completeOnboarding(patch = {}) {
   return saveOnboardingState({
     runState: "completed",

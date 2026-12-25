@@ -202,3 +202,40 @@ test("authorization polling honors retryAfter and clears a terminal flow", async
   await ui.checkFlows();
   assert.equal(checks, 2);
 });
+
+test("a waiting code comes back once per sign-in with Cancel and its expiry, and Cancel removes it", async () => {
+  const calls = [];
+  let session = "a", waiting = true, renders = 0, cancelStatus = "denied", reloads = 0;
+  const status = { trackers: [{ provider: "trakt", label: "Trakt", connected: false }, { provider: "simkl", label: "Simkl", connected: true }], onboarding: {} };
+  const ui = createOnboardingTrackers({
+    getStatus: () => status, sessionKey: () => session, renderSetupPage: () => { renders += 1; }, loadSetupStatus: async () => { reloads += 1; }, setMessage() {},
+    api: async (url) => {
+      calls.push(url);
+      if (url.endsWith("/cancel")) return { status: cancelStatus };
+      return { flow: waiting ? { flowId: "f1", userCode: "CODE1", verificationUrl: "https://trakt.tv/activate", intervalSeconds: 3600, expiresAt: Date.now() + 600_000 } : null };
+    },
+  });
+  await ui.restoreFlows();
+  await ui.restoreFlows();
+  assert.deepEqual(calls, ["/api/tracker-auth/trakt/pending"], "asked once, and not for a connected tracker");
+  assert.equal(renders, 1);
+  assert.match(ui.render(), /CODE1[\s\S]*The code expires at \d[\s\S]*data-setup-tracker-cancel="trakt"/);
+  await ui.cancel("trakt");
+  assert.equal(calls.at(-1), "/api/tracker-auth/trakt/f1/cancel");
+  assert.doesNotMatch(ui.render(), /CODE1/);
+  assert.match(ui.render(), /data-setup-tracker-connect="trakt"/);
+
+  session = "b";
+  await ui.restoreFlows();
+  cancelStatus = "completed";
+  await ui.cancel("trakt");
+  assert.equal(reloads, 1, "approved just before the cancel: the card shows the connection");
+
+  session = "c";
+  await ui.restoreFlows();
+  assert.match(ui.render(), /CODE1/);
+  session = "d";
+  waiting = false;
+  await ui.restoreFlows();
+  assert.doesNotMatch(ui.render(), /CODE1/, "another person on the same page never sees it");
+});

@@ -47,12 +47,26 @@ const selectMetaStmt = db.prepare("SELECT * FROM personal_watchlist_meta WHERE i
 const updateMetaStmt = db.prepare("UPDATE personal_watchlist_meta SET revision = ?, updated_at = ? WHERE id = 1");
 const selectCanonicalRowsStmt = db.prepare("SELECT * FROM personal_watchlist ORDER BY updated_at DESC, media_key ASC");
 const selectCanonicalByKeyStmt = db.prepare("SELECT * FROM personal_watchlist WHERE media_key = ?");
-const selectLatestMutationStmt = db.prepare("SELECT * FROM personal_watchlist_mutations WHERE media_key = ? ORDER BY canonical_revision DESC, created_at DESC, id DESC LIMIT 1");
+// The one test for which stored records count. Importing an old watch used to store a
+// removal for a title that was never on the list, so a "watched" removal counts only when
+// the record just before it for that title is "present". A "restore" removal only repeats
+// the record before it, so that record decides. Everything that acts on a stored removal
+// reads the newest record that counts through these statements; old records are kept.
+const countedMutationsSql = (where = "") => `
+  SELECT * FROM (
+    SELECT record.*, LAG(desired_state) OVER (PARTITION BY media_key ORDER BY canonical_revision, created_at, id) AS previous_state
+    FROM personal_watchlist_mutations record ${where}
+  ) WHERE NOT (desired_state = 'absent' AND (
+    (origin = 'watched' AND previous_state IS NOT 'present') OR (origin = 'restore' AND previous_state = 'absent')
+  ))`;
+const selectLatestMutationStmt = db.prepare(`${countedMutationsSql("WHERE media_key = ?")} ORDER BY canonical_revision DESC, created_at DESC, id DESC LIMIT 1`);
+const selectMutationExistsStmt = db.prepare("SELECT 1 FROM personal_watchlist_mutations WHERE media_key = ? LIMIT 1");
 const selectMutationByFingerprintStmt = db.prepare("SELECT * FROM personal_watchlist_mutations WHERE event_fingerprint = ? LIMIT 1");
 const supersedeMutationStmt = db.prepare("UPDATE personal_watchlist_mutations SET superseded_at = ? WHERE media_key = ? AND superseded_at IS NULL");
 const selectLatestMutationsStmt = db.prepare(`
-  SELECT mutation.* FROM personal_watchlist_mutations mutation
-  INNER JOIN (SELECT media_key, MAX(canonical_revision) AS revision FROM personal_watchlist_mutations GROUP BY media_key) latest
+  WITH counted AS (${countedMutationsSql()})
+  SELECT mutation.* FROM counted mutation
+  INNER JOIN (SELECT media_key, MAX(canonical_revision) AS revision FROM counted GROUP BY media_key) latest
     ON latest.media_key = mutation.media_key AND latest.revision = mutation.canonical_revision
   ORDER BY mutation.canonical_revision ASC, mutation.media_key ASC
 `);
@@ -131,6 +145,8 @@ const claimQueueStmt = db.prepare("UPDATE personal_watchlist_sync_queue SET stat
 const getQueueForIntentStmt = db.prepare("SELECT * FROM personal_watchlist_sync_queue WHERE provider = ? AND connection_id = ? AND remote_scope_key = ? AND representation = ? AND media_key = ? AND intent_id = ?");
 const acknowledgeQueueStmt = db.prepare("UPDATE personal_watchlist_sync_queue SET status = 'succeeded', lease_owner = NULL, lease_expires_at = NULL, last_error = NULL, succeeded_at = ?, updated_at = ? WHERE provider = ? AND connection_id = ? AND remote_scope_key = ? AND representation = ? AND media_key = ? AND intent_id = ? AND status = 'processing'");
 const releaseQueueStmt = db.prepare("UPDATE personal_watchlist_sync_queue SET status = 'pending', lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE provider = ? AND connection_id = ? AND remote_scope_key = ? AND representation = ? AND media_key = ? AND status = 'processing'");
+const selectWaitingRemovalsStmt = db.prepare("SELECT * FROM personal_watchlist_sync_queue WHERE desired_state = 'absent' AND status IN ('pending', 'failed', 'not_available', 'reauth_required')");
+const deleteQueueIntentStmt = db.prepare("DELETE FROM personal_watchlist_sync_queue WHERE provider = ? AND connection_id = ? AND remote_scope_key = ? AND representation = ? AND media_key = ? AND intent_id = ?");
 const deleteQueueRowStmt = db.prepare("DELETE FROM personal_watchlist_sync_queue WHERE provider = ? AND connection_id = ? AND remote_scope_key = ? AND representation = ? AND media_key = ?");
 const failQueueStmt = db.prepare("UPDATE personal_watchlist_sync_queue SET status = ?, next_attempt_at = ?, lease_owner = NULL, lease_expires_at = NULL, last_error = ?, updated_at = ? WHERE provider = ? AND connection_id = ? AND remote_scope_key = ? AND representation = ? AND media_key = ? AND intent_id = ? AND status = 'processing'");
 const retryQueueStmt = db.prepare("UPDATE personal_watchlist_sync_queue SET status = 'pending', next_attempt_at = 0, lease_owner = NULL, lease_expires_at = NULL, last_error = NULL, updated_at = @updated_at WHERE status IN ('failed', 'not_available', 'reauth_required') AND (@provider = '' OR provider = @provider)");
@@ -391,13 +407,20 @@ export function recordWatchlistMutation({ media, desiredState, origin = "local",
     const duplicate = selectMutationByFingerprintStmt.get(fingerprint);
     if (duplicate) return { mutation: mutationFromRow(duplicate), media: normalized, duplicate: true, stale: false, queued: [] };
   }
-  const latest = selectLatestMutationStmt.get(normalized.media_key);
+  let latest = selectLatestMutationStmt.get(normalized.media_key);
+  // A list row from before mutations were recorded has no "present" record. Store one, so
+  // the removal below counts and an older watch cannot remove the title.
+  if (existingRow && desiredState === "absent" && latest?.desired_state !== "present") {
+    const addedAt = Number(existingRow.updated_at || existingRow.created_at || now);
+    insertMutationStmt.run({ id: crypto.randomUUID(), media_key: normalized.media_key, media_json: toJson(watchlistMediaForStorage(normalized)), desired_state: "present", origin: "system", reason: "listed", canonical_revision: nextRevision(now), event_fingerprint: null, source_timestamp: null, created_at: addedAt, tombstone: 0, applied_at: now });
+    latest = selectLatestMutationStmt.get(normalized.media_key);
+  }
   const sourceTime = eventAt == null ? null : timestampValue(eventAt, now);
   if (guardStale && latest && sourceTime != null && sourceTime < Number(latest.created_at || 0)) return { mutation: mutationFromRow(latest), media: normalized, duplicate: false, stale: true, queued: [] };
   if (latest?.desired_state === desiredState && normalizedOrigin !== "local" && !fingerprint) return { mutation: mutationFromRow(latest), media: normalized, duplicate: true, stale: false, queued: [] };
   const revision = nextRevision(now);
   const mutation = { id: crypto.randomUUID(), media_key: normalized.media_key, media: normalized, desired_state: desiredState, origin: normalizedOrigin, reason: clean(reason, 300) || "unspecified", canonical_revision: revision, event_fingerprint: fingerprint, source_timestamp: sourceTime, created_at: now, superseded_at: null, applied_at: now, tombstone: desiredState === "absent" };
-  if (latest) supersedeMutationStmt.run(now, normalized.media_key);
+  supersedeMutationStmt.run(now, normalized.media_key);
   insertMutationStmt.run({ id: mutation.id, media_key: mutation.media_key, media_json: toJson(watchlistMediaForStorage(normalized)), desired_state: desiredState, origin: normalizedOrigin, reason: mutation.reason, canonical_revision: revision, event_fingerprint: fingerprint || null, source_timestamp: sourceTime, created_at: now, tombstone: mutation.tombstone ? 1 : 0, applied_at: now });
   if (desiredState === "present") upsertCanonicalStmt.run({ ...watchlistMediaForStorage(normalized), created_at: existingRow?.created_at || now, updated_at: now });
   else db.prepare("DELETE FROM personal_watchlist WHERE media_key = ?").run(normalized.media_key);
@@ -514,7 +537,17 @@ export function failWatchlistQueue({ provider, connectionId = "", remoteScopeKey
     recordWatchlistActivity({ provider: c.provider, connectionId: c.connectionId, remoteScopeKey: c.remoteScopeKey, representation: c.representation, mediaKey: c.mediaKey, action: "provider_sync", origin: "system", reason: allowed, status: allowed, details: redactWatchlistError(error), timestamp: now });
   }); return changed;
 }
-export function retryWatchlistQueue({ provider = "", timestamp = Date.now() } = {}) { return retryQueueStmt.run({ provider: normalizeProvider(provider), updated_at: timestampValue(timestamp) }).changes; }
+/** False when a queued removal must not be sent: its title has records, and the newest one that counts is not a removal. */
+export function watchlistRemovalStands(mediaKey) {
+  const key = clean(mediaKey, 400);
+  const latest = selectLatestMutationStmt.get(key);
+  return latest ? latest.desired_state === "absent" : !selectMutationExistsStmt.get(key);
+}
+export function dropWatchlistQueueIntent(row = {}) { return deleteQueueIntentStmt.run(row.provider, row.connection_id, row.remote_scope_key, row.representation, row.media_key, row.intent_id).changes > 0; }
+function dropUnfoundedRemovals() {
+  for (const row of selectWaitingRemovalsStmt.all()) if (!watchlistRemovalStands(row.media_key)) dropWatchlistQueueIntent(row);
+}
+export function retryWatchlistQueue({ provider = "", timestamp = Date.now() } = {}) { dropUnfoundedRemovals(); return retryQueueStmt.run({ provider: normalizeProvider(provider), updated_at: timestampValue(timestamp) }).changes; }
 
 export function beginWatchlistSyncRun({ provider, connectionId = "", remoteScopeKey = "", representation, mode = "reconcile", canonicalRevision = getWatchlistRevision(), timestamp = Date.now() } = {}) {
   const p = normalizeProvider(provider); if (!p) throw new Error("Invalid watchlist provider"); const connection = clean(connectionId, 200); const scope = clean(remoteScopeKey, 500); const rep = normalizeWatchlistRepresentation(p, representation); const now = timestampValue(timestamp); const existing = selectRunStmt.get(p, connection, scope, rep); const values = { provider: p, connection_id: connection, remote_scope_key: scope, representation: rep, run_id: crypto.randomUUID(), generation: Number(existing?.generation || 0) + 1, mode: ["initial_publish", "reconcile", "repair"].includes(mode) ? mode : "reconcile", status: "running", canonical_revision: positiveInteger(canonicalRevision), scanned_count: 0, present_count: 0, removed_count: 0, unavailable_count: 0, started_at: now, completed_at: null, cursor_json: null, complete_snapshot: 0, snapshot_hash: null, last_error: null, updated_at: now }; upsertRunStmt.run(values); return runFromRow(selectRunStmt.get(p, connection, scope, rep));
@@ -536,6 +569,7 @@ export function reconcileWatchlistQueueForConfig(config = {}, { timestamp = Date
     const key = `${row.provider}:${row.connection_id}:${row.remote_scope_key}:${row.representation}`;
     if (!activeKeys.has(key)) deleteQueueRowStmt.run(row.provider, row.connection_id, row.remote_scope_key, row.representation, row.media_key);
   }
+  dropUnfoundedRemovals();
   for (const mutation of listLatestWatchlistMutations()) for (const scope of scopes) {
     queued.push(queueForScope({ scope, media: mutation.media, desiredState: mutation.desired_state, mutationId: mutation.id, canonicalRevision: mutation.canonical_revision, timestamp: now }));
     upsertProviderIntentLedger({ scope, media: mutation.media, timestamp: now });
@@ -543,6 +577,12 @@ export function reconcileWatchlistQueueForConfig(config = {}, { timestamp = Date
   return queued;
 }
 
+/** Store the removal for a completed watch, inside the caller's transaction. Only a title on the list at this moment gets one. */
+export function recordCompletedWatchRemoval(record = {}, { config = null, timestamp = Date.now(), eventId = "" } = {}) {
+  const media = { type: record.media_type, title: record.title, tmdb_id: record.tmdb_id, tvdb_id: record.tvdb_id, imdb_id: record.imdb_id, poster_url: record.poster_url };
+  if (!canonicalRowForMedia(media)) return null;
+  return recordWatchlistMutation({ media, desiredState: "absent", origin: "watched", reason: "completed_watch", config, timestamp, eventId, eventAt: record.watched_at, guardStale: true });
+}
 function completedWatchlistMedia(media = {}) {
   const type = String(media.type || media.media_type || media.mediaType || "").toLowerCase();
   if (["movie", "tv", "show", "series"].includes(type)) return normalizePersonalWatchlistMedia(media);

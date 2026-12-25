@@ -2,15 +2,14 @@
 
 // The public demo is intentionally self-contained. Keep the check in a small
 // shared utility so image helpers, onboarding, and detail renderers all agree
-// on whether external artwork is allowed. The hostname check also makes the
-// local preview behave like the eventual demo.plekt.net deployment.
+// on whether external artwork is allowed. A server running in demo mode marks
+// its index.html with data-plekt-demo; the port says nothing about demo mode.
 export function isDemoMode() {
   if (typeof window === "undefined") return false;
   const explicitFlag = window.__PLEMBFIN_DEMO__ ?? window.document?.documentElement?.dataset?.plektDemo;
   if (["1", "true", "yes", "on"].includes(String(explicitFlag || "").trim().toLowerCase())) return true;
   const hostname = String(window.location?.hostname || "").toLowerCase();
-  if (hostname === "demo.plekt.net") return true;
-  return ["localhost", "127.0.0.1", "::1"].includes(hostname) && String(window.location?.port || "") === "5057";
+  return hostname === "demo.plekt.net";
 }
 
 export function escapeHtml(value) {

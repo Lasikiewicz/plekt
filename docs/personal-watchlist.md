@@ -31,7 +31,9 @@ Watchlist sync is disabled by default and is turned on in any of three places, a
 the same `watchlistSync.enabled` flag:
 
 - **Guided setup** - a *Sync Watchlist with Plekt* checkbox on the Plex row of the media
-  servers step, checked by default and applied when that step is completed.
+  servers step. On a new install it is checked by default and applied when you continue past
+  **Import & sync**. Once you change it, or if setup was finished before, the saved value
+  stays, also when setup is run again. A failed save is shown on the page.
 - **Settings → Media Servers → Plex** - the same checkbox, which saves on change rather than
   waiting for the card's Save button (that button only submits connection fields).
 - **Settings → Sync → What Syncs → Plex Watchlist Sync** - the on/off control, plus
@@ -39,12 +41,20 @@ the same `watchlistSync.enabled` flag:
 
 The first sync takes a safe union of the Plekt and Plex lists. Plex-only entries are
 imported into Plekt. Later complete snapshots reconcile additions and removals;
-incomplete snapshots cannot delete canonical entries.
+incomplete snapshots cannot delete canonical entries. A watch from before, such as an imported
+one, does not count as a removal: a title you watched years ago and have on your Plex
+watchlist stays there and is added to Plekt.
 
 ## Completion and removal
 
-Completed movies and explicitly completed TV shows create a durable local removal tombstone
-with origin `watched`, then fan out removal work to every enabled provider. Watching one
+Completed movies and explicitly completed TV shows that are on the watchlist at that moment
+create a durable local removal tombstone with origin `watched`, then fan out removal work to
+every enabled provider. Earlier versions also stored one for titles that were not listed. Those
+records are kept but do not count: a `watched` removal counts only when the record just before
+it for that title is `present`, and a `restore` removal follows the record it repeats
+(`countedMutationsSql` in `personalWatchlistRepository.js`). The queue, the first union, the
+stale check, Retry, restores and the last check before sending all use that one test. A title
+added in Plex and watched before Plekt next reads the Plex list stays listed until it is removed. Watching one
 episode of an incomplete show does not remove the show. A confirmed removal from a managed
 provider representation becomes a canonical local removal with origin `provider_removed`.
 An explicit local re-add creates a newer revision, so an older completion or provider event

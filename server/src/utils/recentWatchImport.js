@@ -18,6 +18,7 @@ import { findWatchedByAnyMediaKey, getCachedHistory, getPlaystateForMedia, inval
 import { insertRecentWatchIfMissing } from "./recentWatchImportInsert.js";
 import { librarySeriesItemId, withSeriesIdentity } from "./seriesIdentity.js";
 import { enqueueManualWatchReview } from "./manualWatchReview.js";
+import { feedStatesForImport, undecidedPlayedDate } from "./recentMarkEvidence.js";
 import { recheckPendingPlexReviewsFromTautulli, resolveNewPlexReviewFromTautulli } from "./tautulliReviewEvidence.js";
 import { addTimingHistoryRow, recordSyncHistory } from "./syncHistoryTelemetry.js";
 import { checkIncomingEpisodeSourceMismatch } from "./sourceMismatch.js";
@@ -676,6 +677,7 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
   const skippedMalformed = [];
   const importMode = currentWatchImportMode();
   const freshAt = freshStartAt();
+  const feeds = await feedStatesForImport();
   const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
   try {
     const { fetchEmbyWatchedItems } = await import("./embyClient.js");
@@ -794,6 +796,12 @@ export async function syncRecentlyWatchedFromEmby(config, loopStore, logger = co
               continue;
             }
 
+            const undecided = existing ? "" : undecidedPlayedDate(media, { connectionId: connId, watchedAt, feeds });
+            if (undecided) {
+              logger(`${connLabel}: left a played title alone, ${undecided}: ${media.title}`);
+              continue;
+            }
+
             if (!existing) {
               if (isAuthoritativeRestoreActive()) return syncedCount;
               const lastRestoreAt = Number(loadWatchBackupRuntime().lastRestoreAt || 0);
@@ -896,6 +904,7 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
   const skippedMalformed = [];
   const importMode = currentWatchImportMode();
   const freshAt = freshStartAt();
+  const feeds = await feedStatesForImport();
   const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
   try {
     const { fetchJellyfinWatchedItems } = await import("./jellyfinClient.js");
@@ -1015,6 +1024,12 @@ export async function syncRecentlyWatchedFromJellyfin(config, loopStore, logger 
                 allowWhenUnwatched: true,
               });
               if (queued.queued) logger(`${connLabel}: queued manual watch review: ${media.title}`);
+              continue;
+            }
+
+            const undecided = existing ? "" : undecidedPlayedDate(media, { connectionId: connId, watchedAt, feeds });
+            if (undecided) {
+              logger(`${connLabel}: left a played title alone, ${undecided}: ${media.title}`);
               continue;
             }
 

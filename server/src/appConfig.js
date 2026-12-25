@@ -214,6 +214,22 @@ export function getRootSessionSecret() {
   return config.sessionSecret;
 }
 
+// Sessions issued at or before this time were ended by a factory reset, an
+// administrator credential change or "revoke all". 0 when none has happened,
+// which ends no session.
+export function getRootSessionsValidAfter() {
+  const cutoff = Number(config.sessionsValidAfter);
+  return Number.isFinite(cutoff) && cutoff > 0 ? cutoff : 0;
+}
+
+// The cutoff that ends every session issued up to this moment, even when
+// SESSION_SECRET is fixed and comes back at the next start. Always later than
+// the previous one, so two changes in the same millisecond still end a session
+// issued between them.
+function nextSessionsValidAfter() {
+  return Math.max(Date.now(), getRootSessionsValidAfter() + 1);
+}
+
 export function getRootAdminUsername() {
   return config.username;
 }
@@ -307,8 +323,14 @@ export function resetAdminAccount() {
     const fresh = resolveTenantAuthConfig(resolvedDir, getUserContext()?.name || "user");
     return { username: fresh.username };
   }
-  writeConfigFile({});
+  writeConfigFile({ sessionsValidAfter: nextSessionsValidAfter() });
   const fresh = resolveAuthConfig();
+  // Other modules read this same object, so replace its contents in place. Keys
+  // missing from the fresh config (authManagedInApp, passwordHash) must go, or
+  // the reset install can be neither claimed nor signed in to.
+  for (const key of Object.keys(config)) {
+    if (!Object.hasOwn(fresh, key)) delete config[key];
+  }
   Object.assign(config, fresh);
   return { username: config.username };
 }
@@ -322,6 +344,7 @@ export function updateRootAdminCredentials({ username, password = "" }) {
     username: nextUsername,
     authManagedInApp: true,
     sessionSecret: crypto.randomBytes(32).toString("hex"),
+    sessionsValidAfter: nextSessionsValidAfter(),
   };
   if (password) nextConfig.passwordHash = hashPassword(password);
   writeConfigFile(nextConfig, CONFIG_PATH);

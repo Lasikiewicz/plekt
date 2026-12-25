@@ -2,12 +2,14 @@ import { escapeHtml, escapeAttribute } from "./utils.js?v=2.7.1.1.0";
 
 // Status comes from the server registry. No separate frontend provider list
 // can expose a tracker whose synchronization is still gated off.
-export function createOnboardingTrackers({ suggestedChoice = () => true, getStatus, api, renderSetupPage, loadSetupStatus, setMessage, persistImportChoice = null }) {
+export function createOnboardingTrackers({ suggestedChoice = () => true, getStatus, api, renderSetupPage, loadSetupStatus, setMessage, persistImportChoice = null, sessionKey = () => "" }) {
   const flows = new Map();
   const timers = new Map();
   const preferences = new Map();
   const choices = new Map();
   const connecting = new Set();
+  // Whose codes are on screen. Another sign-in on the same page starts empty.
+  let restoredFor = null;
   const providers = () => getStatus()?.trackers || [];
   const importState = (provider) => getStatus()?.onboarding?.backgroundImports?.trackers?.[provider];
   // Prefer the in-step choice, then the saved setup intent / goal default.
@@ -31,7 +33,8 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
             </div>
             ${info?.status === "importing" ? `<p class="muted-copy">Importing… ${info.itemCount ?? 0} items so far.</p>` : ""}
             ${info?.status === "failed" ? `<p class="muted-copy is-error">${escapeHtml(info.error || "Import failed")} <button type="button" class="button-ghost button-small" data-setup-import-retry="1">Retry</button></p>` : ""}`
-          : flow ? `<p>Go to <a href="${escapeAttribute(flow.verificationUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(flow.verificationUrl)}</a> and enter this code:</p><p class="setup-trakt-code">${escapeHtml(flow.userCode)}</p><p class="muted-copy">Waiting for confirmation…</p>`
+          : flow ? `<p>Go to <a href="${escapeAttribute(flow.verificationUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(flow.verificationUrl)}</a> and enter this code:</p><p class="setup-trakt-code">${escapeHtml(flow.userCode)}</p><p class="muted-copy">Waiting for confirmation… The code expires at ${escapeHtml(new Date(flow.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}.</p>
+            <button type="button" class="button-ghost" data-setup-tracker-cancel="${escapeAttribute(provider)}" ${flow.cancelling ? "disabled" : ""}>Cancel</button>`
           : `<p class="muted-copy">Keep watched state synchronized with ${escapeHtml(label)}. Disable other plugins that write to this tracker to avoid duplicate writers.</p>
             <label class="checkbox-label setup-trakt-date-pref"><input type="checkbox" data-setup-tracker-date-pref="${escapeAttribute(provider)}" ${preferences.get(provider) !== false ? "checked" : ""} /><span>Prefer ${escapeHtml(label)}’s watched date when it is earlier than a media server’s</span></label>
             <button type="button" class="button-primary" data-setup-tracker-connect="${escapeAttribute(provider)}" ${connecting.has(provider) ? "disabled" : ""}>Connect ${escapeHtml(label)}</button>`}
@@ -64,6 +67,41 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
     finally { connecting.delete(provider); renderSetupPage(); }
   }
 
+  // After a refresh or a restart: a code this browser session is still waiting on comes back.
+  async function restoreFlows() {
+    const session = sessionKey();
+    if (restoredFor === session) return;
+    restoredFor = session;
+    for (const timer of timers.values()) clearTimeout(timer);
+    flows.clear();
+    const found = await Promise.all(providers().filter((tracker) => !tracker.connected).map(async ({ provider }) => {
+      const { flow } = await api(`/api/tracker-auth/${encodeURIComponent(provider)}/pending`);
+      if (!flow || flows.has(provider) || session !== sessionKey() || new URL(flow.verificationUrl).protocol !== "https:") return false;
+      flows.set(provider, flow);
+      schedule(provider);
+      return true;
+    })).catch(() => { restoredFor = null; return []; });
+    if (found.some(Boolean)) renderSetupPage();
+  }
+
+  async function cancel(provider) {
+    const flow = flows.get(provider);
+    if (!flow || flow.cancelling) return;
+    flow.cancelling = true;
+    renderSetupPage();
+    try {
+      const { status } = await api(`/api/tracker-auth/${encodeURIComponent(provider)}/${encodeURIComponent(flow.flowId)}/cancel`, { method: "POST" });
+      clearTimeout(timers.get(provider));
+      if (flows.get(provider) === flow) flows.delete(provider);
+      // Approved a moment before the cancel arrived.
+      if (status === "completed") await loadSetupStatus();
+    } catch (error) {
+      flow.cancelling = false;
+      setMessage(error.message, "error");
+    }
+    renderSetupPage();
+  }
+
   async function check(provider) {
     clearTimeout(timers.get(provider));
     const flow = flows.get(provider);
@@ -71,6 +109,7 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
     flow.checking = true;
     try {
       const result = await api(`/api/tracker-auth/${encodeURIComponent(provider)}/${encodeURIComponent(flow.flowId)}/status`);
+      if (flows.get(provider) !== flow) return;
       if (result.status === "completed") {
         flows.delete(provider);
         await loadSetupStatus();
@@ -83,6 +122,7 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
         schedule(provider);
       }
     } catch (error) {
+      if (flows.get(provider) !== flow || flow.cancelling) return;
       if (error.terminal || [400, 401, 403, 404, 409, 410].includes(error.status) || Date.now() >= flow.expiresAt) {
         flows.delete(provider);
         setMessage(error.message, "error");
@@ -133,7 +173,7 @@ export function createOnboardingTrackers({ suggestedChoice = () => true, getStat
   }
 
   return {
-    render, connect, startImports,
+    render, connect, cancel, restoreFlows, startImports,
     hasSelectedImports: () => providers().some((tracker) => tracker.connected && selected(tracker.provider)),
     isImportSelected: selected,
     checkFlows: () => Promise.all([...flows.keys()].map(check)),

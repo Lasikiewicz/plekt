@@ -4,6 +4,8 @@ import { readJson } from "../utils/requestBody.js";
 import { sameServerUrl } from "../utils/outbound.js";
 import { sendJson, sendOptions, methodNotAllowed } from "../utils/http.js";
 import { loadMediaConfig, mergeIncomingConfig, publicMediaConfig } from "../utils/configStore.js";
+import { runConnectionCheck } from "../utils/connectionChecks.js";
+import { recordConnectionCheck } from "../utils/connectionCheckStore.js";
 import { createTautulliClient, sanitizeTautulliError } from "../utils/tautulliClient.js";
 import { TAUTULLI_SOURCE, commitTautulliImport, fetchTautulliUserHistory, normalizeReviewDecisions, prepareTautulliImport, targetDefaults } from "../utils/tautulliImport.js";
 import { createWatchHistoryBackup, watchBackupStatus } from "../utils/watchHistoryBackups.js";
@@ -191,9 +193,9 @@ export async function handleTautulli(req, res, action = "", inboundTracked=false
       const body = await readJson(req);
       assertSavedKeyMatchesUrl(config, body);
       const merged = await mergeIncomingConfig({ tautulli: body });
-      const client = configuredClient(merged);
-      const [serverInfo, users] = await Promise.all([client.getServerInfo(), client.getUsers()]);
-      return sendJson(res, { ok: true, serverInfo: { pms_identifier: serverInfo?.pms_identifier || null, version: serverInfo?.version || null }, users });
+      const result = await runConnectionCheck("tautulli", merged.tautulli);
+      recordConnectionCheck("tautulli", merged.tautulli, result);
+      return sendJson(res, result);
     }
     if (action === "backup" && req.method === "POST") {
       const backup = await createWatchHistoryBackup({ reason: "pre_tautulli_import", mirrorRemote: false });

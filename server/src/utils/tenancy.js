@@ -13,7 +13,17 @@ export const ADMIN_ROLE = "admin";
 export const ADMINISTRATOR_ROLE = "administrator";
 export const USER_ROLE = "user";
 export const ADMIN_KEY = "admin";
-export const MIN_PASSWORD_LENGTH = 8;
+const MIN_PASSWORD_LENGTH = 8;
+
+// The one check every new password goes through, for the administrator and for
+// added users. Returns null when it is fine. Only for new passwords: sign-in
+// never uses it, so existing passwords keep working.
+export function validateNewPassword(password, { tooShort = `Use at least ${MIN_PASSWORD_LENGTH} characters for the password.` } = {}) {
+  const value = String(password || "");
+  if (value.length < MIN_PASSWORD_LENGTH) return { error: tooShort, code: "PASSWORD_TOO_SHORT" };
+  if (!value.trim()) return { error: "A password cannot be only spaces.", code: "PASSWORD_BLANK" };
+  return null;
+}
 
 // Lowercase, starts with a letter or digit, then letters/digits/_/-, max 32.
 // Rejects path separators, dots-only, and Windows reserved device names.
@@ -321,12 +331,10 @@ export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password, wi
     return { status: 400, body: { error: validated.error, code: "INVALID_NAME" } };
   }
   const name = validated.name;
-  if (!withoutPassword && String(password || "").length < MIN_PASSWORD_LENGTH) {
-    return {
-      status: 400,
-      body: { error: `Use at least ${MIN_PASSWORD_LENGTH} characters for the starting password.`, code: "PASSWORD_TOO_SHORT" },
-    };
-  }
+  const passwordProblem = withoutPassword
+    ? null
+    : validateNewPassword(password, { tooShort: `Use at least ${MIN_PASSWORD_LENGTH} characters for the starting password.` });
+  if (passwordProblem) return { status: 400, body: passwordProblem };
   const registry = loadUsersRegistry(dataDir);
   if (isNameTaken(dataDir, registry, name)) {
     return { status: 409, body: { error: "That user name is already taken.", code: "NAME_TAKEN" } };
@@ -348,12 +356,8 @@ export function addUserAccount({ dataDir = DATA_DIR, name: rawName, password, wi
 }
 
 export function setUserPasswordAccount({ dataDir = DATA_DIR, name: rawName, password }) {
-  if (String(password || "").length < MIN_PASSWORD_LENGTH) {
-    return {
-      status: 400,
-      body: { error: `Use at least ${MIN_PASSWORD_LENGTH} characters for the password.`, code: "PASSWORD_TOO_SHORT" },
-    };
-  }
+  const passwordProblem = validateNewPassword(password);
+  if (passwordProblem) return { status: 400, body: passwordProblem };
   const registry = loadUsersRegistry(dataDir);
   const normalized = normalizeUserName(rawName);
   const user = registry.users.find((entry) => entry.name === normalized && entry.role !== ADMIN_ROLE);

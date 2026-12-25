@@ -55,6 +55,7 @@ const REASONS = {
   episode_series_id_mismatch: ["Episode and show IDs disagree"],
   already_watched_in_plekt: ["Already watched in Plekt"],
   already_watched_on_server: ["Already watched on the server"],
+  left_out_title: ["Left out of this server on the Initial sync page"],
   plekt_unwatched_since_preview: ["Unwatched in Plekt since the preview"],
   plekt_changed_since_preview: ["Changed in Plekt since the preview"],
   plekt_no_longer_watched: ["No longer watched in Plekt"],

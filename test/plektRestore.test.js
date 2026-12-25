@@ -14,6 +14,7 @@ const { db } = await import("../server/src/db.js");
 const { FULL_BACKUPS_DIR } = await import("../server/src/paths.js");
 const { BackupStreamScanner } = await import("../server/src/utils/backupStreamScanner.js");
 const { writeEncryptedPlektBackup } = await import("../server/src/utils/plektBackups.js");
+const { traktNeedsRetry } = await import("../server/src/utils/syncDispatchQueue.js");
 const { loadWatchBackupRuntime } = await import("../server/src/utils/watchHistoryBackups.js");
 const {
   getPlektRestoreJob,
@@ -128,6 +129,9 @@ test("the stream scanner reports the same fields and documents in pieces of any 
 
 test("a server-written encrypted backup restores through the server", async () => {
   upsertRuntime.run("restoreKeep", JSON.stringify({ text: "café ☃", list: [1, 2] }), 1);
+  // An unwatch whose Trakt removal failed when the backup was made.
+  db.prepare("INSERT INTO watch_history (id,title,title_lower,media_type,watched_at,source,imdb_id,sync_action,sync_dispatch_telemetry,media_key,created_at,updated_at) VALUES ('unwatch','Gone','gone','movie','2024-01-01T00:00:00.000Z','manual','tt9','unwatched',?,'movie:imdb:tt9',1,1)")
+    .run("Origin: manual\nDispatch status: error\nTarget trakt status: error - Trakt request failed with 503");
   const filePath = backupFile("plembfin-backup-20260927T000000Z.encrypted.json");
   writeEncryptedPlektBackup(filePath, PASSPHRASE);
 
@@ -141,6 +145,9 @@ test("a server-written encrypted backup restores through the server", async () =
   assert.equal(job.imported, job.totalDocuments);
   assert.deepEqual(runtimeRow("restoreKeep"), { text: "café ☃", list: [1, 2] });
   assert.equal(runtimeRow("restoreAddedLater"), null, "the runtimeState collection is replaced");
+  const unwatch = db.prepare("SELECT * FROM watch_history WHERE id='unwatch'").get();
+  assert.equal(traktNeedsRetry(unwatch, "manual"), false, "a restore never removes plays from Trakt afterwards");
+  db.prepare("DELETE FROM watch_history WHERE id='unwatch'").run();
   assert.equal(loadWatchBackupRuntime().cronSyncPausedUntil, undefined, "cron is resumed after the restore");
   assert.equal(fs.existsSync(filePath), true, "a listed backup is kept");
   fs.rmSync(filePath);

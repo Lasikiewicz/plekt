@@ -531,7 +531,9 @@ Scheduled polling continues as a backstop. Silo uses a monitoring key for live p
 updates and skips plugin setup. See the [Webhook Setup](#webhook-setup)
 section for the full provider instructions.
 
-**6. Connections (optional).** Expand **Seerr** to enter and test its connection. The
+**6. Connections (optional).** Expand **Seerr** to enter and test its connection. Connection
+details and API keys are checked before they are saved; if a check fails you can fix them or
+choose **Save anyway**, and they show as **Not working** until a check passes. The
 administrator can also save the **Tautulli live connection** here (Tautulli URL and API
 key), which Plekt uses to list Plex users, bring in their Plex history and check Plex watch
 reviews.
@@ -558,7 +560,7 @@ and Netflix imports are on this step too; the Tautulli connection they use is se
 **Connections**.
 A Silo import pauses for review only when some matches are ambiguous.
 Check each named recipient and fix or exclude blocked destinations. Continue starts server
-imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools.
+imports and then sends missing watches. Review **Initial sync results** for destination counts and next steps for held titles in Settings → Sync tools. A media server that finished but still holds titles offers **Leave these out and resume sync**: those titles are not sent to that server until you resolve them.
 When connecting another server later, use the **Send watched to servers** box to check counts
 before adding watches. This leaves existing plays, dates and progress alone. Signing
 back in does not repeat the offer. Merge and overwrite options are available separately
@@ -574,7 +576,8 @@ the flag), with **Dismiss (mark unwatched)** at the top right and **Confirm
 watched** at the bottom right. If a review's server or monitored library is unavailable,
 use **Remove review** to clear it without changing watch history or writing to a media
 server. Select multiple blocked reviews to remove them together. Confirm and ordinary
-Dismiss still require the source to be validated. You can also tick multiple eligible
+Dismiss still require the source to be validated. During first-time setup, Dismiss only leaves
+the title out of Plekt and does not touch your server. You can also tick multiple eligible
 items (including shows or seasons) and confirm or dismiss them together from the top bar
 without a second date pop-up. Up Next sync is enabled by
 default; when enabled, Plekt keeps its Up Next queue in sync with Plex and Emby's Continue
@@ -664,7 +667,7 @@ server, select **Recheck** there for an immediate check. See the [Plugin Update 
 Plekt runs automated daily backups; each type has its own schedule, retention, and
 manual Back Up Now button.
 
-- **Watch history backups** - snapshots of history, playstates, and resume markers (`data/backups/watch-history`)
+- **Watch history backups** - snapshots of history, playstates, and resume markers (`data/backups/watch-history`); restoring one only adds missing plays to Trakt and never removes any
 - **Full Plekt backups** - gzip-compressed and AES-256-GCM encrypted, includes settings/keys/credentials/history (`data/backups/plekt`; existing `data/backups/plembfin` folders are migrated automatically on startup); restore checks SQLite integrity before import and explains recovery options if the database is corrupt
 - **Personal watchlist recovery** - full backups include the local canonical watchlist and sync ledger; restore pauses provider delivery until an explicit publish, while watch-history-only backups exclude it
 - **Remote backups** - optional mirrored copies of either type to Backblaze B2, S3-compatible buckets (Cloudflare R2, AWS S3, MinIO, Wasabi, etc.), WebDAV, Dropbox, or an external mounted folder, with per-type schedules and retention settings (Settings → Backup → Remote)

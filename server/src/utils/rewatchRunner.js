@@ -16,6 +16,7 @@ import {
   recordTargetWriteResult, recoverRewatchAfterRestart, RewatchConflictError, REWATCH_PROVIDERS, snapshotEpisodeProgress,
   stopRewatchRun, targetState,
 } from "./rewatchState.js";
+import { LEFT_OUT_APPROVED_KEY, leftOutTitleReason } from "./leftOutTitles.js";
 import { REWATCH_RESTORE_KEY, rewatchShowTitleKey } from "./rewatchShield.js";
 export { markActiveRewatchRows } from "./recentWatchedRewatch.js";
 import { REWATCH_BASELINE_READERS, coordinateKey } from "./rewatchBaseline.js";
@@ -273,10 +274,13 @@ async function writeTarget(run, row, episode, choice, d, kv, config, cache, trac
     noteRewatchTargetError(row.id, { generation: row.generation, error: PLAYBACK_WAIT });
     return { status: "deferred", error: PLAYBACK_WAIT };
   }
+  // Left out of this server after the rewatch was planned: it is not unmarked. One already unmarked is still restored.
+  const leftOut = restore ? "" : leftOutTitleReason(targetMedia(run, episode, row), row, { itemIds: [row.item_id] });
+  if (leftOut) { noteRewatchTargetError(row.id, { generation: row.generation, error: leftOut }); return { status: "paused", error: leftOut }; }
   const begun = beginTargetWrite(row.id, { generation: row.generation });
   if (!begun.ok) return { status: "skipped", error: begun.reason };
   const media = restore
-    ? targetMedia(run, episode, row, { watched_at: row.original_watched_at || undefined, [REWATCH_RESTORE_KEY]: [row.id], ...(row.provider === "plex" ? { syncIntent: "live" } : {}) })
+    ? targetMedia(run, episode, row, { watched_at: row.original_watched_at || undefined, [REWATCH_RESTORE_KEY]: [row.id], [LEFT_OUT_APPROVED_KEY]: "restore", ...(row.provider === "plex" ? { syncIntent: "live" } : {}) })
     : targetMedia(run, episode, row, { positionMs: 0, progress: 0 });
   if (tracking) markReservedDispatchStarted(tracking, media);
   const generation = begun.target.generation;
@@ -418,15 +422,21 @@ export async function startRewatch(body = {}, deps = {}) {
     selected = choices.filter((choice) => choice.eligible);
   }
   if (!selected.length) throw badRequest("Select at least one eligible media server.");
+  // An episode left out of a server on the Initial sync page is neither unmarked nor marked again there.
+  const planned = { show_title: show.title, show_imdb_id: show.imdb_id, show_tmdb_id: show.tmdb_id, show_tvdb_id: show.tvdb_id };
+  const targets = episodes.flatMap((episode) => selected
+    .filter((choice) => !leftOutTitleReason(targetMedia(planned, { ...episode, episode_key: episode.key }, { connection_id: choice.connectionId, provider: choice.provider }), choice))
+    .map((choice) => ({
+      episodeKey: episode.key, provider: choice.provider, connectionId: choice.connectionId, serverId: choice.serverId, accountId: choice.accountId,
+      mapping: { season: episode.season, episode: episode.episode, serverName: choice.serverName },
+    })));
+  if (!targets.length) throw badRequest("These episodes were left out of the selected media servers on the Initial sync page.");
 
   const created = createRewatchRun({
     requestId, scope, season: body.season, episode: body.episode, includeSpecials, now: d.now(),
     show: { key: showKey, title: show.title, titleKey: rewatchShowTitleKey(show.title), ids: { imdb: show.imdb_id, tmdb: show.tmdb_id, tvdb: show.tvdb_id } },
     episodes,
-    targets: episodes.flatMap((episode) => selected.map((choice) => ({
-      episodeKey: episode.key, provider: choice.provider, connectionId: choice.connectionId, serverId: choice.serverId, accountId: choice.accountId,
-      mapping: { season: episode.season, episode: episode.episode, serverName: choice.serverName },
-    }))),
+    targets,
   });
   const run = created.run;
   if (!created.duplicate) {

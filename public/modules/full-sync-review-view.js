@@ -39,7 +39,7 @@ function writeRowHtml(item, serverLabel, busy) {
   const open = Object.hasOwn(DECISION_STATE, item.decision);
   const [text, tone] = open ? DECISION_STATE[item.decision] : [item.status === "succeeded" ? "Done" : item.status === "failed" ? "Failed" : "Skipped", item.status === "succeeded" ? "ready" : item.status === "failed" ? "error" : "muted"];
   const buttons = open ? `<span class="full-sync-decide">${DECISIONS.map(([decision, label]) => decideButton(decision, label, `data-ids="${esc(item.id)}" aria-pressed="${decision === item.decision}"`, { disabled: busy || decision === item.decision })).join("")}</span>` : "";
-  return `<li class="full-sync-row"><span class="full-sync-row-title">${esc(itemTitle(item))} <small>${esc(itemActionText(item, server, { withTitle: false }))}</small></span><div class="full-sync-row-actions">${pill(text, tone)}${buttons}</div></li>`;
+  return `<li class="full-sync-row"><span class="full-sync-row-title">${esc(itemTitle(item))} <small>${esc(itemActionText(item, server, { withTitle: false }))}</small>${item.leftOutTitle ? `<small class="full-sync-row-note">You left this title out of this server on the Initial sync page. Approve this row to send it anyway; Approve all never includes it.</small>` : ""}</span><div class="full-sync-row-actions">${pill(text, tone)}${buttons}</div></li>`;
 }
 
 /**

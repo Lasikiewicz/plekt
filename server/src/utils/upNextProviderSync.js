@@ -1,4 +1,5 @@
 import { getUpNextVersion } from "../db.js";
+import { leftOutTitleReason } from "./leftOutTitles.js";
 import { REWATCH_WATCHED_SKIP, isRewatchTargetShielded } from "./rewatchShield.js";
 import {
   fetchPlexContinueWatchingItems,
@@ -898,12 +899,19 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     // version, so unrelated playback ticks do not starve the refresh.
     // Show rewatch: an intentionally unplayed rewatch predecessor is never restamped watched.
     const rewatchPredecessor = isRewatchTargetShielded(refreshMedia, { provider, connectionId: config[provider]?.connectionId });
-    if (canonicalPredecessorUnwatched(refreshMedia) || rewatchPredecessor) {
+    // Left out of this server: neither the preceding episode (unmark, then mark again) nor the next one is touched.
+    const leftOutHere = () => {
+      const connection = { provider, connectionId: config[provider]?.connectionId, isPrimary: true };
+      return leftOutTitleReason(refreshMedia, connection, { itemIds: [providerEpisodeId(provider, candidate.predecessor)] })
+        || leftOutTitleReason(providerRailMedia(provider, candidate.item, candidate.targetEpisode, coordinateFrom(candidate.item)), connection, { itemIds: [candidate.providerItemId] });
+    };
+    const leftOut = leftOutHere();
+    if (canonicalPredecessorUnwatched(refreshMedia) || rewatchPredecessor || leftOut) {
       outcomes[candidate.resultIndex] = {
         ...result,
         status: "skipped",
         outcome_hint: "conflict",
-        reason: rewatchPredecessor ? REWATCH_WATCHED_SKIP : "Plekt has the preceding episode as unwatched; it was not re-marked watched.",
+        reason: rewatchPredecessor ? REWATCH_WATCHED_SKIP : leftOut || "Plekt has the preceding episode as unwatched; it was not re-marked watched.",
       };
       continue;
     }
@@ -940,7 +948,7 @@ export async function refreshProviderRail({ provider, config, targets = [], unre
     try {
       const write = await runWithOutboundStateLease(leaseKey, "up-next-rail", async () => {
         const railConnection = { provider, connectionId: config[provider]?.connectionId };
-        if (isStale?.() || canonicalPredecessorUnwatched(refreshMedia) || isRewatchTargetShielded(refreshMedia, railConnection)
+        if (isStale?.() || canonicalPredecessorUnwatched(refreshMedia) || isRewatchTargetShielded(refreshMedia, railConnection) || leftOutHere()
           || isCandidateDismissed(candidate.item) || createDroppedTitleFilter().isDropped(candidate.item)) return false;
         const target = providerRailMedia(provider, candidate.item, candidate.targetEpisode, coordinateFrom(candidate.item));
         // An active-rewatch target is legitimately unplayed on this app even though Plekt holds it watched.

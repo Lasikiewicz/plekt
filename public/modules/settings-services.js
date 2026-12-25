@@ -4,6 +4,7 @@
 // settings-servers.js.
 import { state } from "./state.js?v=2.7.1.1.0";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.1.0";
+import { notWorking, saveCheckedConfig, testConnectionById } from "./connection-check.js?v=2.7.1.1.0";
 import { openSettingsEditModal, renderFieldRow, collectFieldValues, renderInlineServicePanel } from "./settings-ui.js?v=2.7.1.1.0";
 import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.1.0";
 import { applyAdvancedVisibility } from "./settings-advanced.js?v=2.7.1.1.0";
@@ -97,10 +98,10 @@ const CONNECTION_SERVICES = {
       { key: "enabled", label: "Enable", type: "checkbox", value: !config.disabled },
       { key: "baseUrl", label: "Server URL", type: "url", value: config.baseUrl || config.url || "", placeholder: "http://127.0.0.1:32400", help: "Address Plekt uses to reach Plex.", optionalGroup: true },
       { key: "token", label: "Token", secret: true, configured: config.configured, configuredPlaceholder: "Configured - enter a new token to replace it", placeholder: "Plex token", optionalGroup: true },
-      { key: "username", label: "Username", value: config.username || "", optional: true, help: "Plex account name used to match webhook events.", optionalGroup: true },
+      { key: "username", label: "Username", value: config.username || "", help: "Your Plex account name. Plekt needs it to pick out your plays from other people's.", optionalGroup: true },
     ],
     payload: (v) => ({ baseUrl: v.baseUrl, token: v.token, username: v.username, disabled: !v.enabled, authMode: v.manualMode ? "manual" : "account" }),
-    testPayload: (v) => ({ type: "plex", url: v.baseUrl, token: v.token }),
+    testPayload: (v) => ({ url: v.baseUrl, token: v.token }),
     help: () => plexCredentialGuide() + savedCredentialNote(),
   },
   emby: {
@@ -113,7 +114,7 @@ const CONNECTION_SERVICES = {
       { key: "userId", label: "User ID", value: config.userId || "", help: "The Emby user whose playstate is synchronized.", optionalGroup: true },
     ],
     payload: (v) => ({ baseUrl: v.baseUrl, apiKey: v.apiKey, userId: v.userId, disabled: !v.enabled, authMode: v.manualMode ? "manual" : "account" }),
-    testPayload: (v) => ({ type: "emby", url: v.baseUrl, token: v.apiKey }),
+    testPayload: (v) => ({ url: v.baseUrl, token: v.apiKey, userId: v.userId }),
     help: () => embyCredentialGuide() + savedCredentialNote(),
   },
   jellyfin: {
@@ -126,7 +127,7 @@ const CONNECTION_SERVICES = {
       { key: "userId", label: "User ID", value: config.userId || "", help: "The Jellyfin user whose playstate is synchronized.", optionalGroup: true },
     ],
     payload: (v) => ({ baseUrl: v.baseUrl, apiKey: v.apiKey, userId: v.userId, disabled: !v.enabled, authMode: v.manualMode ? "manual" : "account" }),
-    testPayload: (v) => ({ type: "jellyfin", url: v.baseUrl, token: v.apiKey }),
+    testPayload: (v) => ({ url: v.baseUrl, token: v.apiKey, userId: v.userId }),
     help: () => jellyfinCredentialGuide() + savedCredentialNote(),
   },
   seerr: {
@@ -142,6 +143,7 @@ const CONNECTION_SERVICES = {
       if (v.apiKey) payload.apiKey = v.apiKey;
       return payload;
     },
+    testPayload: (v) => ({ url: v.baseUrl, token: v.apiKey }),
     help: () => savedCredentialNote() + seerrGuide(),
   },
 };
@@ -480,6 +482,7 @@ async function reloadSettingsConfig() {
 }
 
 function metadataBadges(id, config = {}) {
+  if (config.configured && notWorking(config)) return [{ label: "Not working", tone: "error" }];
   if (id === "tmdb") {
     return [{
       label: config.configured ? "Configured using personal key" : "Required",
@@ -509,16 +512,22 @@ async function saveWatchlistSyncEnabled(enabled) {
   return body.config;
 }
 
-async function saveServiceConfig(section, sectionPayload, extra = {}) {
-  const response = await fetch("/api/config", {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({ [section]: sectionPayload, ...extra }),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = Array.isArray(body.details) && body.details.length ? `: ${body.details.join("; ")}` : "";
-    throw new Error(`${body.error || `Save failed with ${response.status}`}${detail}`);
+// `check` tests the connection first. A failed check throws, unless saveAnyway is set.
+async function saveServiceConfig(section, sectionPayload, extra = {}, { check = false, saveAnyway = false } = {}) {
+  let body;
+  if (check) {
+    body = await saveCheckedConfig({ [section]: sectionPayload, ...extra }, { saveAnyway });
+  } else {
+    const response = await fetch("/api/config", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ [section]: sectionPayload, ...extra }),
+    });
+    body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = Array.isArray(body.details) && body.details.length ? `: ${body.details.join("; ")}` : "";
+      throw new Error(`${body.error || `Save failed with ${response.status}`}${detail}`);
+    }
   }
 
   const savedSectionConfig = body.config?.[section];
@@ -569,41 +578,23 @@ async function saveServiceConfig(section, sectionPayload, extra = {}) {
   renderSyncTuningCard({ keepUnsaved: true });
   renderUpNextSettings({ keepUnsaved: true });
   document.dispatchEvent(new CustomEvent("plembfin:config-changed"));
-  setMessage(`Saved ${SERVICE_DEFS[section]?.name || EXTRA_SERVICE_NAMES[section] || section} settings successfully.`, "success");
+  const name = SERVICE_DEFS[section]?.name || EXTRA_SERVICE_NAMES[section] || section;
+  if (notWorking(savedSectionConfig)) setMessage(`Saved ${name} settings, but the connection is not working.`, "warning");
+  else setMessage(`Saved ${name} settings successfully.`, "success");
   return body;
 }
 
+// Testing never saves. A blank key tests the saved one, and only against its saved address.
 async function testServiceConnection(section, values) {
-  const def = CONNECTION_SERVICES[section];
-
-  if (section === "seerr") {
-    await saveServiceConfig("seerr", def.payload(values));
-    if (!state.seerrConfigured) throw new Error("Enter a Seerr server URL and API key first.");
-    const response = await fetch("/api/seerr/status", { headers: authHeaders() });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok || !body.ok) throw new Error(body.error || "Connection failed");
-    state.seerrSupports4k = {
-      movie: Boolean(body.capabilities?.movie4k),
-      tv: Boolean(body.capabilities?.tv4k),
-    };
-    return `✔ Connected to "${body.applicationTitle || "Seerr"}"`;
+  const payload = CONNECTION_SERVICES[section].testPayload(values);
+  if (!payload.url || (!payload.token && !state.savedConfig?.[section]?.configured)) {
+    throw new Error("Enter the server URL and key first.");
   }
-
-  const payload = def.testPayload(values);
-  if (!payload.url || (!payload.token && !state.savedConfig?.[section]?.configured && !state.savedConfig?.[section]?.connection)) {
-    throw new Error("Server URL and token are required.");
+  try {
+    return await testConnectionById(section, "", payload);
+  } finally {
+    if (section === "seerr") renderSeerrStatus();
   }
-  const response = await fetch("/api/test-connection", {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify(payload),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (response.ok && body.ok) {
-    return `✔ ${body.detail || "Server identity verified"} in ${body.elapsedMs || 0}ms (HTTP ${body.status || response.status})`;
-  }
-  const statusText = body.status ? `HTTP ${body.status}` : `HTTP ${response.status}`;
-  throw new Error(`${body.error || "Connection failed"} (${statusText})`);
 }
 
 function buildServiceEditOptions(serviceId) {
@@ -633,7 +624,8 @@ function buildServiceEditOptions(serviceId) {
     fields,
     enabledKey: connection ? "enabled" : "",
     saveDisabledLabel: connection ? "Save & disable" : "",
-    onSave: (values) => saveServiceConfig(serviceId, connection ? def.payload(values) : { apiKey: values.apiKey }),
+    onSave: (values, _ui, { saveAnyway = false } = {}) => saveServiceConfig(serviceId, connection ? def.payload(values) : { apiKey: values.apiKey }, {}, { check: true, saveAnyway }),
+    warning: config.configured && notWorking(config) ? `Not working. ${config.check.error || ""}`.trim() : "",
     onTest: connection ? (values) => testServiceConnection(serviceId, values) : undefined,
     saveLabel: "Save",
     helpHtml: def.help?.() || "",
@@ -667,17 +659,21 @@ export function renderMediaServerPanels() {
   renderUnifiedMediaServers();
 }
 
+function renderSeerrStatus() {
+  const status = document.querySelector("#seerrStatus");
+  if (!status) return;
+  const seerr = state.savedConfig?.seerr;
+  const failed = Boolean(seerr?.configured && notWorking(seerr));
+  const configured = connectionTouched(seerr);
+  status.textContent = failed ? "Not working" : configured ? "Configured" : "Not configured";
+  status.className = `status-pill status-${failed ? "error" : configured ? "ready" : "muted"}`;
+}
+
 export function renderMediaServerCards() {
   renderUnifiedMediaServers();
   const seerrContainer = document.querySelector("#seerrPanel");
   if (!seerrContainer) return;
-  const config = state.savedConfig || {};
-  const seerrConfigured = connectionTouched(config.seerr);
-  const status = document.querySelector("#seerrStatus");
-  if (status) {
-    status.textContent = seerrConfigured ? "Configured" : "Not configured";
-    status.className = `status-pill status-${seerrConfigured ? "ready" : "muted"}`;
-  }
+  renderSeerrStatus();
   const options = buildServiceEditOptions("seerr");
   if (options) renderInlineServicePanel(seerrContainer, options);
 }

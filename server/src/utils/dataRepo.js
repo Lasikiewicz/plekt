@@ -41,7 +41,9 @@ import {
   episodeCoordinatesFromStoredTitle as episodeCoordinatesFromTitleWithLegacyRepair,
   persistedWatchDerivedFields, repairedStoredEpisodeTitle as repairedEpisodeTitle,
 } from "./watchDerivedFields.js";
-import { yieldToEventLoop } from "./eventLoop.js";
+import { batches, createLoopPause, runInSlices, runToEnd, yieldToEventLoop } from "./eventLoop.js";
+import { createHistoryRowCache } from "./historyRowCache.js";
+import { episodeRowsAtCoordinate } from "./historyTargetedReads.js";
 import { brandEnv } from "./brandEnv.js";
 import { historyCaches, selectTvPreviewRows } from "./historyCacheState.js";
 import { isImportDayDate } from "./unknownWatchDate.js";
@@ -163,19 +165,8 @@ export function signalHistoryDataChanged() {
 // reason. Stats deliberately reuses this same uncapped cache so its lifetime
 // totals remain truthful above the API pagination safety limit.
 const selectAllHistoryStmt = db.prepare("SELECT * FROM watch_history ORDER BY watched_at DESC");
-const selectDashboardPreviewHistoryStmt = db.prepare(`
-  SELECT id, title, media_type, watched_at, source, imdb_id, tmdb_id, tvdb_id,
-    season, episode, poster_url, sync_action, sync_dispatch_telemetry,
-    watch_provenance, media_key, show_title, episode_title, created_at, updated_at
-  FROM watch_history
-  ORDER BY watched_at DESC
-`);
 const selectRecentStmt = db.prepare("SELECT * FROM watch_history ORDER BY watched_at DESC LIMIT ?");
 const selectRecentlyUpdatedStmt = db.prepare("SELECT * FROM watch_history ORDER BY updated_at DESC, created_at DESC LIMIT ?");
-const selectEpisodeCoordinatesStmt = db.prepare(`
-  SELECT * FROM watch_history WHERE media_type = 'episode'
-    AND COALESCE(season, 0) = ? AND COALESCE(episode, 0) = ?
-`);
 db.exec(`CREATE TABLE IF NOT EXISTS show_merge_history (
   id TEXT PRIMARY KEY,
   source_title TEXT NOT NULL,
@@ -697,21 +688,21 @@ export function normalizeWatchRecordForInsert(record, fallbackSource = record?.s
   return { data, record: normalized };
 }
 
+// The progress cache key of the show whose TMDB id this row borrows, or "".
+// An explicit TVDB match is authoritative. Do not resurrect an old TMDB id
+// from the progress cache while the new match is refreshing in background.
+function titleProgressKey(row) {
+  if (row.media_type !== "episode" || row.tmdb_id || row.tvdb_id) return "";
+  const showTitle = row.show_title || showTitleFrom(row.title);
+  return showTitle ? canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle) : "";
+}
+
+const titleProgressTmdbId = (showKey) => String(getCachedShowProgress(showKey)?.tmdb_id || "");
+
 function rowToWatch(row) {
   if (!row) return null;
-  let tmdbId = row.tmdb_id || null;
-  // An explicit TVDB match is authoritative. Do not resurrect an old TMDB id
-  // from the progress cache while the new match is refreshing in background.
-  if (row.media_type === "episode" && !tmdbId && !row.tvdb_id) {
-    const showTitle = row.show_title || showTitleFrom(row.title);
-    if (showTitle) {
-      const showKey = canonicalTitleKey(showTitle) || normalizeKeyPart(showTitle);
-      const cachedProgress = getCachedShowProgress(showKey);
-      if (cachedProgress?.tmdb_id) {
-        tmdbId = String(cachedProgress.tmdb_id);
-      }
-    }
-  }
+  const titleKey = titleProgressKey(row);
+  const tmdbId = row.tmdb_id || (titleKey ? titleProgressTmdbId(titleKey) : "") || null;
   const storedEpisodeTitle = row.episode_title ? decodeBasicHtmlEntities(row.episode_title) : null;
   const episodeTitleStatus = row.media_type !== "episode"
     ? "resolved"
@@ -1048,19 +1039,11 @@ function finalizeStatsPeriod(period) {
 
 // --- History caches --------------------------------------------------------
 // These derived caches intentionally trade memory for simple, fast reads in the
-// single-process app. They load full history-derived result sets after each
-// invalidation; before adding any more full-table caches, move hot paths that need
-// pagination or large installations to indexed SQL with LIMIT/OFFSET.
-export async function getCachedHistory() {
-  const caches = historyCaches();
-  const version = getDataVersion();
-  if (caches.historyCache.version === version) return caches.historyCache.rows;
-  const rows = timeCacheRebuild("history", version, dataVersionTrigger(version), () => (
-    selectAllHistoryStmt.all().map(rowToWatch)
-  ));
-  caches.historyCache = { version, rows };
-  return rows;
-}
+// single-process app. The history rows are kept current row by row
+// (historyRowCache.js); the caches built from them are rebuilt after each
+// invalidation, the slow ones in time slices. A decision about one episode or one show must
+// not read them: use the indexed reads in historyTargetedReads.js.
+export const { getCachedHistory } = createHistoryRowCache({ rowToWatch, titleProgressKey, titleProgressTmdbId });
 
 export async function getCachedMovies() {
   const caches = historyCaches();
@@ -1111,7 +1094,7 @@ export async function getCachedShows({ includeScheduledLibraryHistory = false } 
       // instead of disappearing entirely.
       const episodeRows = (await getCachedHistory()).filter((r) => r.media_type === "episode"
         && (includeScheduledLibraryHistory ? isWatchedAction(r) : isPlektTrackedEpisodeRow(r)));
-      const groups = await groupShowRowsYielding(dedupeHistory(episodeRows));
+      const groups = await groupShowRowsYielding(await dedupeHistoryYielding(episodeRows));
       // Each show needs its own SQLite lookup + JSON parse for cached TMDB details;
       // at library scale that's enough synchronous work in one pass to block the
       // event loop for a second or more. Yield frequently, and share this whole
@@ -1269,11 +1252,6 @@ async function invalidateAfterRowMetaWrite(id, oldRow, changed) {
   const freshRow = id ? selectByIdStmt.get(String(id)) : null;
   if (!oldRow || !freshRow || version !== previousVersion + 1) return;
 
-  if (caches.historyCache.version === previousVersion) {
-    const rows = patchCachedRow(caches.historyCache.rows, freshRow);
-    if (rows) caches.historyCache = { version, rows };
-  }
-
   const trackedFlipped = isPlektTrackedWatchRow(oldRow) !== isPlektTrackedWatchRow(freshRow);
   if (caches.movieCache.version === previousVersion && Array.isArray(caches.movieCache.rows) && !trackedFlipped) {
     if (freshRow.media_type === "movie") {
@@ -1305,7 +1283,7 @@ export const { insertWatchRecordSync, prefetchWatchRecordAssets, insertWatchReco
   normalizeWatchRecord, validateWatchRecord, assertRestoreWriteAllowed,
   queueProgressUpdateForRecord, watchRowParams, isWatchedAction, findExistingStmt,
   prefetchTmdbMetadataBackground, invalidateHistoryDerivedCaches,
-  resolveTelemetryFields, upsertPlaystateForMedia,
+  resolveTelemetryFields, upsertPlaystateForMedia, getPlaystateForMediaSync,
 });
 
 const updateTelemetryStmt = db.prepare("UPDATE watch_history SET sync_dispatch_telemetry = ?, sync_dispatch_json = ?, updated_at = ? WHERE id = ?");
@@ -1414,7 +1392,7 @@ function siblingWatchRowsFor(existing = {}) {
   // marker can still be found and compacted. New explicit unwatches remove the
   // watched rows instead of retaining them as visible historical plays.
   const sameShow = sameShowAs(existing);
-  return selectEpisodeCoordinatesStmt.all(season, episode).filter((row) => {
+  return episodeRowsAtCoordinate(season, episode).filter((row) => {
     if (row.id === existing.id || !isPlektTrackedEpisodeRow(row)) return false;
     return canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey && sameShow(row);
   });
@@ -1473,11 +1451,9 @@ export function clearWatchHistoryForMediaIdentitySync(media = {}, {
     const showKey = canonicalTitleKey(showTitleFrom(showTitle));
     const sameShow = sameShowAs({ ...media, media_type: type, title: showTitle });
     if (showKey) {
-      selectAllEpisodesStmt.all()
+      episodeRowsAtCoordinate(season, episode)
         .filter((row) => (
-          Number(row.season) === season
-          && Number(row.episode) === episode
-          && canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
+          canonicalTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
           && isPlektTrackedEpisodeRow(row)
           && sameShow(row)
         ))
@@ -1635,11 +1611,11 @@ export function backfillWatchRecordIdsAndKeys() {
 // chain into one viewing while each is within the window of the one before it,
 // and the earliest row of each chain is the one kept.
 export function sameEventDuplicateIds(windowMs = SAME_EVENT_WINDOW_MS) {
-  return sameEventDuplicateIdsForRows(selectWatchedStampsStmt.all().filter(isPlektTrackedWatchRow), windowMs);
+  return runToEnd(sameEventDuplicateIdSteps(selectWatchedStampsStmt.all().filter(isPlektTrackedWatchRow), windowMs));
 }
 
-function episodeProviderGroupKeys(rows = []) {
-  return showGroupKeys(rows.filter((row) => normalizeWatchMediaType(row.media_type) === "episode"));
+function episodeProviderGroupKeySteps(rows = []) {
+  return showGroupKeySteps(rows.filter((row) => normalizeWatchMediaType(row.media_type) === "episode"));
 }
 
 function sameEventKey(row = {}, providerGroupKey = "") {
@@ -1670,14 +1646,17 @@ function sameEventKey(row = {}, providerGroupKey = "") {
   return mediaKeyFor(row);
 }
 
-function sameEventDuplicateIdsForRows(rows = [], windowMs = SAME_EVENT_WINDOW_MS, providerGroupKeys = null) {
+function* sameEventDuplicateIdSteps(rows = [], windowMs = SAME_EVENT_WINDOW_MS, providerGroupKeys = null) {
   const allWatched = rows.filter((row) => row?.watched_at && isWatchedAction(row));
-  const groupKeys = providerGroupKeys || episodeProviderGroupKeys(rows);
+  const groupKeys = providerGroupKeys || (yield* episodeProviderGroupKeySteps(rows));
   const byKey = new Map();
-  for (const row of allWatched) {
-    const key = sameEventKey(row, groupKeys.get(row));
-    if (!byKey.has(key)) byKey.set(key, []);
-    byKey.get(key).push(row);
+  for (const batch of batches(allWatched)) {
+    for (const row of batch) {
+      const key = sameEventKey(row, groupKeys.get(row));
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(row);
+    }
+    yield;
   }
 
   const duplicates = [];
@@ -1709,7 +1688,7 @@ function sameEventChainIdsFor(targetIds, rows = [], windowMs = SAME_EVENT_WINDOW
 // Every viewing recorded by more than one row, as a list of row ids.
 export function sameEventChains(rows = [], windowMs = SAME_EVENT_WINDOW_MS) {
   const allWatched = rows.filter((row) => row?.id && row.watched_at && isWatchedAction(row));
-  const groupKeys = episodeProviderGroupKeys(rows);
+  const groupKeys = runToEnd(episodeProviderGroupKeySteps(rows));
   const byKey = new Map();
   for (const row of allWatched) {
     const key = sameEventKey(row, groupKeys.get(row));
@@ -1735,11 +1714,11 @@ export function sameEventChains(rows = [], windowMs = SAME_EVENT_WINDOW_MS) {
 // server-to-server propagation can produce several rows within the same
 // viewing window; those rows must not become phantom rewatches in cards,
 // details, or playHistory.
-function filterSameEventDuplicateRows(rows = []) {
-  const groupKeys = episodeProviderGroupKeys(rows);
-  const duplicateIds = new Set(sameEventDuplicateIdsForRows(rows, SAME_EVENT_WINDOW_MS, groupKeys));
+function* sameEventFilterSteps(rows = [], groupKeys = null) {
+  const duplicateIds = new Set(yield* sameEventDuplicateIdSteps(rows, SAME_EVENT_WINDOW_MS, groupKeys));
   return rows.filter((row) => !row?.id || !duplicateIds.has(row.id));
 }
+function filterSameEventDuplicateRows(rows) { return runToEnd(sameEventFilterSteps(rows)); }
 const countNullSeasonEpisodesStmt = db.prepare(
   "SELECT COUNT(*) AS c FROM watch_history WHERE media_type = 'episode' AND season IS NULL"
 );
@@ -1912,23 +1891,31 @@ function canonicalTransitionIsNewer(row = {}, existing = {}) {
   return String(row.id || "").localeCompare(String(existing.id || "")) > 0;
 }
 
-export function dedupeHistory(rows) {
-  const groupKeys = episodeProviderGroupKeys(rows);
+export function dedupeHistory(rows) { return runToEnd(dedupeHistorySteps(rows)); }
+export function dedupeHistoryYielding(rows) { return runInSlices(dedupeHistorySteps(rows)); }
+
+function* dedupeHistorySteps(rows) {
+  const groupKeys = yield* episodeProviderGroupKeySteps(rows);
+  const dedupeKeys = new Map();
   const transitionGroups = new Map();
-  for (const row of rows) {
-    const key = historyDedupeKey(row, groupKeys.get(row));
-    if (!transitionGroups.has(key)) transitionGroups.set(key, []);
-    transitionGroups.get(key).push(row);
-  }
   const displayGroups = new Map();
-  for (const row of filterSameEventDuplicateRows(rows)) {
-    const key = historyDedupeKey(row, groupKeys.get(row));
-    if (!displayGroups.has(key)) displayGroups.set(key, []);
-    displayGroups.get(key).push(row);
+  const addTo = (groups, row) => {
+    const key = dedupeKeys.get(row);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  };
+  for (const batch of batches(rows)) {
+    for (const row of batch) {
+      dedupeKeys.set(row, historyDedupeKey(row, groupKeys.get(row)));
+      addTo(transitionGroups, row);
+    }
+    yield;
   }
+  for (const row of yield* sameEventFilterSteps(rows, groupKeys)) addTo(displayGroups, row);
 
   const result = [];
   for (const [key, transitionRows] of transitionGroups) {
+    if (result.length % 256 === 255) yield;
     // Resolve canonical watched/unwatched intent across the entire identity
     // group before choosing its display row. A pairwise fold is not safe here:
     // an older same-state row with a later historical watched_at can otherwise
@@ -2164,7 +2151,7 @@ export async function queryWatchHistory({ search = "", mediaType = "", limit = 5
     if (normalizedMediaType && normalizedMediaType !== "episode" && row.media_type !== normalizedMediaType) return false;
     return matchesSearch(row, cleanString(search));
   });
-  const processed = dedupe ? dedupeHistory(filtered) : filtered;
+  const processed = dedupe ? await dedupeHistoryYielding(filtered) : filtered;
   return enrichHistoryRowsWithShowArtwork(processed.slice(safeOffset, safeOffset + safeLimit));
 }
 
@@ -2207,13 +2194,7 @@ export async function queryWatchHistoryPreview({ limit = 120 } = {}) {
   if (caches.historyPreviewCache.version === previewVersion && caches.historyPreviewCache.rows.has(safeLimit)) {
     return withSeasonPosterArtwork(caches.historyPreviewCache.rows.get(safeLimit));
   }
-  // Reuse the full source cache when warm; a cold preview read selects only
-  // identity, display, and trust fields, leaving dispatch payloads and retry state out.
-  const source = caches.historyCache.version === previewVersion
-    ? caches.historyCache.rows
-    : timeCacheRebuild("dashboardPreviewSource", previewVersion, dataVersionTrigger(previewVersion), () => (
-      selectDashboardPreviewHistoryStmt.all().map(rowToWatch)
-    ));
+  const source = await getCachedHistory();
   // A date that is only the day the history was imported is not a play date, so those rows stay off the
   // dashboard's Last Played until a real date is known.
   const all = source.filter((row) => !isImportDayDate(row));
@@ -2249,7 +2230,7 @@ async function buildHistoryPreview(all, safeLimit) {
   const showByEpisodeId = new Map();
   const showByAliasCoordinate = new Map();
   const previewShowRows = all.filter((row) => row.media_type === "episode" && isPlektTrackedWatchRow(row));
-  const tvDedupedAll = dedupeHistory(previewShowRows);
+  const tvDedupedAll = await dedupeHistoryYielding(previewShowRows);
   for (const group of await groupShowRowsYielding(tvDedupedAll)) {
     const hasProviderIdentity = Boolean(group.tvdb_id || group.tmdb_id || group.imdb_id);
     for (const episode of group.episodes || []) {
@@ -2286,7 +2267,7 @@ async function buildHistoryPreview(all, safeLimit) {
   }), safeLimit);
   // The dashboard shows at most this many movie cards (public/modules/dashboard.js
   // getRowFitLimit), so the preview sends no more than that.
-  const movieDeduped = dedupeHistory(movieRows).slice(0, Math.min(safeLimit, DASHBOARD_PREVIEW_MOVIE_CAP)).map((row) => {
+  const movieDeduped = (await dedupeHistoryYielding(movieRows)).slice(0, Math.min(safeLimit, DASHBOARD_PREVIEW_MOVIE_CAP)).map((row) => {
     const compact = compactHistoryPreviewRow(row);
     const canonicalPoster = getCanonicalPosterUrl({
       media_type: "movie",
@@ -2383,19 +2364,28 @@ export async function querySyncJobs({ limit = 100, offset = 0, status = "outstan
 
 export async function getWatchStats() {
   const caches = historyCaches();
-  const version = getDataVersion();
-  if (caches.statsCache.version === version && caches.statsCache.stats) return caches.statsCache.stats;
+  for (;;) {
+    const version = getDataVersion();
+    if (caches.statsCache.version === version && caches.statsCache.stats) return caches.statsCache.stats;
+    // The build yields part-way: later callers wait for it, then check the version again.
+    if (caches.statsBuild) { await caches.statsBuild.catch(() => null); continue; }
+    caches.statsBuild = buildWatchStats(caches, version).finally(() => { caches.statsBuild = null; });
+    return caches.statsBuild;
+  }
+}
+
+async function buildWatchStats(caches, version) {
   const statsRebuildStartedAt = performance.now();
 
   // Suppress same-event echoes consistently with the history views.
   // getCachedHistory is intentionally uncapped: the TV Shows library already
   // needs the complete identity context, and reusing it here preserves the
   // exact JS grouping/echo semantics instead of reimplementing them in SQL.
-  const rows = await enrichHistoryRowsWithShowArtwork(filterSameEventDuplicateRows(
+  const rows = await enrichHistoryRowsWithShowArtwork(await runInSlices(sameEventFilterSteps(
     (await getCachedHistory()).filter(isPlektTrackedWatchRow),
-  ));
+  )));
   const statsMovieKeys = buildStatsMovieKeys(rows);
-  const statsShowKeys = showGroupKeys(rows.filter((row) => row.media_type === "episode"));
+  const statsShowKeys = await runInSlices(showGroupKeySteps(rows.filter((row) => row.media_type === "episode")));
   const movieKeys = new Set();
   let episodes = 0;
   const bySource = new Map();
@@ -2406,8 +2396,11 @@ export async function getWatchStats() {
   const byYear = new Map();
   const statsMonthPeriods = new Map();
   const allPeriod = createStatsPeriod("all", "All time");
+  const pause = createLoopPause();
+  let counted = 0;
 
   for (const sourceRow of rows) {
+    if (++counted % 256 === 0) await pause();
     const row = sourceRow.media_type === "movie"
       ? { ...sourceRow, _statsMovieKey: statsMovieKeys.get(sourceRow) }
       : { ...sourceRow, _statsShowKey: statsShowKeys.get(sourceRow) };
@@ -2499,7 +2492,7 @@ const {
   invalidateAfterRowMetaWrite,
   async loadArtworkGroups() {
     const episodes = (await getCachedHistory()).filter(row => row?.media_type === "episode" && isPlektTrackedEpisodeRow(row));
-    return groupShowRowsYielding(dedupeHistory(episodes));
+    return groupShowRowsYielding(await dedupeHistoryYielding(episodes));
   },
 });
 
@@ -3575,11 +3568,9 @@ export function findLatestWatchedByAnyMediaKeySync(media) {
   if (type === "episode" && season != null && episode != null) {
     const showTitle = media.show_title || media.showTitle || media.title || "";
     const showKey = canonicalShowTitleKey(showTitleFrom(showTitle));
-    selectAllEpisodesStmt.all()
+    episodeRowsAtCoordinate(season, episode)
       .filter((row) => (
         isPlektTrackedWatchRow(row)
-          && Number(row.season) === season
-          && Number(row.episode) === episode
           && canonicalShowTitleKey(showTitleFrom(row.show_title || row.title)) === showKey
           && sameShow(row)
       ))
@@ -3675,19 +3666,19 @@ const libraryGrouping = createLibraryGrouping({
 });
 const {
   movieGroupKeys, dedupeMovies,
-  showGroupKeys, groupShowRows, groupShowRowsYielding,
+  showGroupKeys, showGroupKeySteps, groupShowRows, groupShowRowsYielding,
   showSummaryIdentityKey,
 } = libraryGrouping;
 export { groupShowRows, groupShowRowsYielding };
 
 export const {
   queryMovies, queryMovieDetail, queryShows, queryShowDetail,
-  loadTrackedEpisodeRows, getKnownShowIdentityForTitle,
+  loadTrackedEpisodeRows, loadTrackedEpisodeRowsYielding, getKnownShowIdentityForTitle,
 } = createLibraryQueries({
   grouping: libraryGrouping, historyCaches: () => historyCaches(),
   getCachedHistory, getCachedMovieSummaries, getCachedShows,
   rowToWatch, isPlektTrackedWatchRow, isPlektTrackedEpisodeRow,
-  titleContainsSearch, dedupeHistory, cachedShowTmdbId, cachedTmdbShowIdForTvdb,
+  titleContainsSearch, dedupeHistory, dedupeHistoryYielding, cachedShowTmdbId, cachedTmdbShowIdForTvdb,
 });
 
 // Classify retry candidates using the complete history as identity context.

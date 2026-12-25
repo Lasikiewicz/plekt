@@ -416,9 +416,11 @@ test("/api/test-connection resolves credentials by connectionId and blocks token
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.connectionId, conn2.id);
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].url, "http://192.168.30.20:32400/identity");
-  assert.equal(seen[0].token, "secret-2");
+  // The product is checked without the token, then the token with an endpoint that needs it.
+  assert.deepEqual(seen, [
+    { url: "http://192.168.30.20:32400/identity", token: "" },
+    { url: "http://192.168.30.20:32400/library/sections", token: "secret-2" },
+  ]);
 
   // Passing a different URL without an explicit token must be rejected
   const exfilRes = await callDispatch({

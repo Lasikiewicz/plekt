@@ -4,6 +4,7 @@ import { recordOutboundPlayedMarks, recordOutboundUnplayedMarks } from "./syncOr
 import { claimSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, loadRuntimeState, releaseSyncOperation, touchSyncOperation, SYNC_OPERATION_FORCE } from "./configStore.js";
 import { createLoopStore } from "./loopStore.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
+import { leftOutTitleReason } from "./leftOutTitles.js";
 import { executeForceSyncPlan } from "./forceSyncExecutor.js";
 import { configuredSyncConnections, groupWatchedItems, mapEmbyLikeWatchedItem, mapPlexWatchedItem } from "./forceSyncPlanner.js";
 import { canReceiveState } from "./syncRoles.js";
@@ -362,6 +363,7 @@ export async function runForceSync(logger = console.log, {
         if (!alreadyWatched) {
           const label = connLabel(targetConn);
           const markerTarget = markerTargetFor(targetConn);
+          if (leftOutTitleReason(mediaObj, targetConn)) { logger(`Left out: "${mediaObj.title}" was left out of ${label} on the Initial sync page.`); continue; }
           logger(`Propagating: marking played "${mediaObj.title}" on ${label}`);
           try {
             await recordOutboundPlayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);
@@ -397,6 +399,7 @@ export async function runForceSync(logger = console.log, {
         if (alreadyWatched) {
           const label = connLabel(targetConn);
           const markerTarget = markerTargetFor(targetConn);
+          if (leftOutTitleReason(mediaObj, targetConn)) { logger(`Left out: "${mediaObj.title}" was left out of ${label} on the Initial sync page.`); continue; }
           logger(`Propagating: marking unplayed "${mediaObj.title}" on ${label}`);
           try {
             await recordOutboundUnplayedMarks(mediaObj, [markerTarget], loopStore).catch(() => null);

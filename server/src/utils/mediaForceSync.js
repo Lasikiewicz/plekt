@@ -25,6 +25,7 @@ import { filterAuthorizedTargetItems, getProviderLibrarySelection, LIBRARY_MONIT
 import { createLoopStore } from "./loopStore.js";
 import { resolveOrderWatch } from "./episodeOrderWatch.js";
 import { runWithConcurrency } from "./concurrency.js";
+import { LEFT_OUT_APPROVED_KEY } from "./leftOutTitles.js";
 import { appendCanonicalTrackerDispatch, primeCanonicalTrackerDispatchIntents, syncCanonicalPlaystate } from "./syncOrchestrator.js";
 import {
   getCanonicalWatchState,
@@ -677,7 +678,8 @@ export async function forceSyncMediaState(input, { config = null, now = Date.now
       logger(`[pull] ${media.title}: imported ${canonicalState} state into Plekt.`);
     } else {
       const localTargets = requested.target ? [requested.target] : MEDIA_SERVERS;
-      const syncMedia = { ...media, syncTargets: localTargets };
+      // The person picked this title, so it may be sent to a server it was left out of.
+      const syncMedia = { ...media, syncTargets: localTargets, [LEFT_OUT_APPROVED_KEY]: true };
       const destination = requested.target ? sourceLabel(requested.target) : "local media servers";
       logger(`[${requested.mode}] ${media.title}: sending ${canonicalState} state to ${destination}.`);
       try {

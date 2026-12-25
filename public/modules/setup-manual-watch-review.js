@@ -44,7 +44,7 @@ export function filterSetupManualWatchReviews(reviews = [], { connectionId = "",
   const conn = String(connectionId || "").trim();
   const source = String(provider || "").trim().toLowerCase();
   return (Array.isArray(reviews) ? reviews : []).filter((review) => {
-    if (conn && String(review.connection_id || "").trim() === conn) return true;
+    if (conn && String(review.connectionId || review.connection_id || "").trim() === conn) return true;
     if (!conn && source && String(review.source || "").trim().toLowerCase() === source) return true;
     return false;
   });

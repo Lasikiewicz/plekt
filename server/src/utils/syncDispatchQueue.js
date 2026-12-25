@@ -5,6 +5,7 @@ import { isAuthoritativeRestoreActive, loadMediaConfig } from "./configStore.js"
 import { getTrackerConnection } from "./trackerConnectionRepo.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
 import { provenanceTelemetryLines } from "./watchProvenance.js";
+import { createLoopPause } from "./eventLoop.js";
 import { dispatchGroupsForRows, getCachedHistory, invalidateHistoryDerivedCaches, updateWatchSyncRetry, updateWatchTelemetry, upsertPlaystateForMediaSync } from "./dataRepo.js";
 import { db, getDataVersion } from "../db.js";
 import { recordSyncHistory, isTargetSynced, parseDispatchTelemetry, mergeTargetTelemetry, serializeDispatchTelemetry } from "./syncHistoryTelemetry.js";
@@ -173,7 +174,7 @@ const pendingManualDispatchSweepState = createPerUserState(() => ({ inFlight: fa
 const retryCandidateCacheState = createPerUserState(() => ({ key: "", rows: [], historyRows: null }));
 const dispatchGroupCache = new WeakMap();
 
-function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection) {
+async function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection) {
   const cache = retryCandidateCacheState();
   const key = [
     getDataVersion(),
@@ -183,7 +184,10 @@ function pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRet
   ].join("|");
   if (cache.key !== key || cache.historyRows !== rows) {
     const candidates = [];
+    const pause = createLoopPause();
+    let checked = 0;
     for (const row of rows) {
+      if (++checked % 256 === 0) await pause();
       if (row.source === "plex_personal_media") continue;
       const action = String(row.sync_action || "watched").toLowerCase();
       if (!["watched", "unwatched", "unplayed"].includes(action)) continue;
@@ -247,7 +251,7 @@ export async function syncPendingManualDispatches(config, loopStore, logger = co
     const intentRetryIds = includeTrakt ? new Set([...trackerRetryRecordIds(), ...rewatchUnsentTraktRecordIds()]) : new Set();
     const now = Date.now();
     const libraryDeferrals = pendingLibraryDeferrals(now);
-    const toRetry = pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection)
+    const toRetry = (await pendingRetryCandidates(rows, activeDescriptors, includeTrakt, intentRetryIds, traktConnection))
       .filter((row) => syncRetryEligible(row, now) && !isLibraryDeferred(row, libraryDeferrals, now));
     if (!toRetry.length) return syncedCount;
 

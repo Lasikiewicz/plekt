@@ -528,6 +528,9 @@ Plekt creates a local watch-history backup, inserts only selected plays not alre
 then queues outbound sync to connected Plex, Emby, Jellyfin, Trakt, and Simkl destinations.
 A later re-upload of the Viewing Activity CSV skips title+date rows already imported from
 Netflix before TMDB matching, so only new watches need scanning.
+A play from before you marked the title unwatched in Plekt is left out, and the result says how many
+were. A Plekt history file imported in Tools keeps such a play as history, but the title stays unwatched
+and nothing is sent.
 The per-server **Sync historical watched items to Plex** setting on each Plex server card still controls Plex writes.
 Tracker writes use their normal configured queue spacing.
 
@@ -563,6 +566,7 @@ Emby, and Jellyfin servers per user in expandable rows, with a **+ Add Media Ser
   shows Connect Jellyfin under the server URL for Quick Connect; fallback username/password and
   manual API-key fields stay under Optional manual credential setup when Quick Connect is
   disabled, with the same right-hand guide swap. Only one auth mode is active per connection.
+  A wrong Emby or Jellyfin username or password is reported as refused by that server.
 - **One Plex account, shares inside its card:** Each Plekt user connects one Plex account.
   Once Plex is connected, Plex leaves **+ Add Media Server**, the manual Plex URL and token form
   is no longer offered (**Re-authenticate** signs in with the Plex account only), and a sign-in
@@ -802,7 +806,8 @@ shows the checklist directly.
   select them. Renaming a library preserves selection because Plekt stores native server and
   library IDs rather than names. Replacing a server or recreating a library with a new ID
   requires refreshing the library list and saving a new selection. If discovery fails, Plekt
-  keeps the saved selection rather than erasing choices or falling back to all libraries.
+  keeps the saved selection rather than erasing choices or falling back to all libraries, and the
+  panel says why: the server could not be reached, or it refused the saved sign-in.
 - **Fail-closed verification:** Events and items from unselected libraries, or whose library
   membership is unknown, ambiguous across selected and unselected roots, or denied by server
   permissions, are skipped with bounded diagnostics and produce no new history, reviews, live
@@ -945,6 +950,33 @@ rows. Expanding a row opens its connection summary, settings, and monitored libr
 other servers under **Shared Libraries**, with their libraries and settings per connected share.
 Selecting **+ Add Media Server** opens the platform picker (Plex until a Plex account is
 connected, Emby, Jellyfin) and sign-in/manual setup dialog.
+
+### Connection checks
+
+Manual Plex, Emby and Jellyfin details, Seerr, Tautulli, TMDB, OMDb and YouTube are checked before
+they are saved. The check asks for the product first, then uses the key with a request that needs
+it; Emby and Jellyfin also need the user ID. When it fails, nothing is saved, the reason is shown,
+and **Save anyway** saves the details as they are. Those details show **Not working** instead of
+**Configured** or **Connected** until a check of them passes. A manual server that is not working
+cannot be a target for a first sync. **Save anyway** skips only the live check: address, required
+field and permission rules still apply. **Test** never saves.
+
+The page sends `connectionCheck: "required"` or `"save_anyway"` with `POST /api/config`. A failed
+required check answers 200 with `ok: false`, `saved: false` and `check: { section, code, error }`.
+Without that field a save is not checked. `POST /api/test-connection` takes the same services (the
+metadata keys for administrators only) and answers 200 with `ok: false` and a `code` on failure,
+because the message of every 5xx answer is hidden. Messages never repeat text from the other server.
+
+Results are kept in the `connectionChecks` settings row under a fingerprint of the details, so
+changed details never show an old result. Details with no result, such as those saved before checks
+existed, show and work as before.
+
+### Disconnecting
+
+**Disconnect** removes only that server. A server saved with manual details is
+`DELETE /api/media-connections/legacy:<provider>`: its saved address and key are cleared, and accounts
+of the same type stay connected. A server set by environment variables cannot be disconnected in Plekt
+(409 `SET_BY_ENVIRONMENT`). A request that removes nothing is an error.
 
 **Sync Rules and Up Next are the exception**. Sync Rules (route and anchor `sync-tuning`) holds the
 watched-flag policy and five numeric fields (watched threshold, minimum resume position,
@@ -1166,7 +1198,7 @@ present-set and Plex uses its account Universal Watchlist. Enabling sync takes a
 on the first run, imports Plex-only additions, and sends each newer local change to Plex.
 A Plex failure never deletes the local list. The same checkbox appears inside each Plex server
 card's editor under **Settings → Media servers** and on the Plex row of guided setup, where it
-is checked by default.
+is checked by default on a new install until you choose.
 
 The panel explains anything it cannot deliver instead of only reporting that attention is
 needed: a refused sign-in links to the Plex connection settings, and a rejected change
@@ -1269,7 +1301,8 @@ fallback default) likewise lives per Plex server inside each Plex card's editor.
   is the one exception: it also clears every remaining table, deletes cached artwork on disk,
   and calls `resetAdminAccount()` in `server/src/appConfig.js` to reset `data/config.json` back
   to a pristine, unclaimed install - which signs out every session, including the one that ran
-  it. Every action requires two sequential confirm dialogs in the browser, plus the request body
+  it, even when `SESSION_SECRET` is fixed. The install can be claimed again straight away, without a
+  restart. Every action requires two sequential confirm dialogs in the browser, plus the request body
   must include `confirm: "DELETE"` as a server-side backstop against a stray or replayed request.
 
 Wiping watch history (alone or with the other ticked boxes) and Wipe All / Fresh Start also clear the show rewatch tables
@@ -1279,6 +1312,8 @@ confirmation dialogs say so and advise stopping the rewatch first if the media a
 restored. The preview carries a rewatch revision that the wipe sends back. If the rewatch state has
 changed since the preview, the server returns HTTP 409 with a fresh preview, deletes nothing, and
 the user must confirm again. Without an active run or unresolved restore no revision is needed.
+Any wipe that includes watch history also cancels every watched or unwatched update still waiting to be sent to Trakt or
+Simkl, in the same transaction. Wiping only the watchlist or only the logs leaves those updates alone.
 Requests already sent to a media server or tracker can still finish on that side. Plekt ignores
 their late results. A cleared rewatch sends no follow-up requests and adds no Sync Activity entries.
 

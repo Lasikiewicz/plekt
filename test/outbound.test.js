@@ -328,3 +328,45 @@ test("fetchWithTimeout blocks redirects to metadata endpoints", async (t) => {
   await assert.rejects(fetchWithTimeout("https://media.example.test/image.jpg"), /blocked metadata endpoint/);
   assert.equal(fetchCalls, 1);
 });
+
+for (const [cause, code, label] of [
+  [{ code: "UND_ERR_SOCKET" }, "UND_ERR_SOCKET", "connection closed before the reply was complete"],
+  [{ code: "UND_ERR_CONNECT_TIMEOUT" }, "UND_ERR_CONNECT_TIMEOUT", "connection timed out"],
+  [{ code: "CERT_HAS_EXPIRED" }, "CERT_HAS_EXPIRED", "security certificate has expired"],
+  [{ errors: [{ code: "ECONNREFUSED" }] }, "ECONNREFUSED", "connection refused"],
+  [{ code: "HPE_INVALID_CONSTANT" }, "HPE_INVALID_CONSTANT", "the reply was not valid HTTP, HPE_INVALID_CONSTANT"],
+  [{ code: "SOME_NEW_CODE" }, "SOME_NEW_CODE", "connection failed before the service returned a response, SOME_NEW_CODE"],
+  [{ code: "https://media.example.test/?token=secret" }, "FETCH_FAILED", "connection failed before the service returned a response"],
+  [undefined, "FETCH_FAILED", "connection failed before the service returned a response"],
+]) {
+  test(`a failed request names its real cause: ${code} (${label})`, async (t) => {
+    t.mock.method(globalThis, "fetch", async () => {
+      throw Object.assign(new TypeError("fetch failed"), { cause: cause && { message: "connect media.example.test token=secret", ...cause } });
+    });
+    await assert.rejects(fetchWithTimeout("https://media.example.test/items"), (error) => {
+      assert.equal(error.failureCode, code);
+      assert.equal(error.message, `Upstream request failed (${label})`);
+      return true;
+    });
+  });
+}
+
+test("a server that drops the connection is named as such", async (t) => {
+  const server = http.createServer((req) => req.socket.destroy());
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  await assert.rejects(fetchWithTimeout(`http://127.0.0.1:${server.address().port}/`), /connection closed before the reply was complete|connection was reset/);
+});
+
+test("an https address for a plain http server says so", async (t) => {
+  const server = http.createServer((_req, res) => res.end("ok"));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  await assert.rejects(fetchWithTimeout(`https://127.0.0.1:${server.address().port}/`), /the server may only accept http/);
+});
+for (const code of ["ERR_SSL_WRONG_VERSION_NUMBER", "ERR_SSL_PACKET_LENGTH_TOO_LONG"]) {
+  test(`${code} is explained as a plain http server`, async (t) => {
+    t.mock.method(globalThis, "fetch", async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code } }); });
+    await assert.rejects(fetchWithTimeout("https://media.example.test/"), /the server may only accept http/);
+  });
+}

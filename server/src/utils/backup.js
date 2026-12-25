@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { bumpDataVersion, bumpUpNextVersion, db, parseJson, toCompressedJson, toJson } from "../db.js";
 import { extractTmdbExternalTvdbId, extractTmdbSeasonPosters } from "./sharedMetadataStore.js";
-import { clearWatchlistRemoteProjection, getWatchlistRestoreState, markWatchlistRestorePending } from "./personalWatchlistRepository.js";
+import { clearWatchlistRemoteProjection, getWatchlistRestoreState, listLatestWatchlistMutations, markWatchlistRestorePending } from "./personalWatchlistRepository.js";
 import { activityGroupKeyFor, activityItemKeyFor } from "./syncActivityIdentity.js";
 import { BACKUP_FORMAT, LEGACY_REDACTED_SECRETS_FIELD, REDACTED_SECRETS_FIELD, TYPE_FIELD, backupValueType } from "./backupNames.js";
 import { scheduleShowProgressRebuild } from "./showProgressCache.js";
@@ -29,6 +29,7 @@ export const BACKUP_COLLECTIONS = [
   "trackerObservations",
   "trackerWriteIntents",
   "initialSyncItems",
+  "leftOutTitles",
   "droppedTitleTrackerState",
   "droppedTitleTrackerCursors",
   "settings",
@@ -307,12 +308,16 @@ const collections = {
   },
   mediaAuthDevices: simpleCollection("media_auth_devices", "id", (r) => ({ provider: r.provider, deviceIdentifier: r.device_identifier, deviceName: r.device_name, publicJwk: parseJson(r.public_jwk), privateKeyCiphertext: r.private_key_ciphertext, privateKeyIv: r.private_key_iv, privateKeyTag: r.private_key_tag, keyVersion: r.key_version, retiredAt: r.retired_at, replacementDeviceId: r.replacement_device_id, createdAt: r.created_at, updatedAt: r.updated_at }), "INSERT OR REPLACE INTO media_auth_devices (id,provider,device_identifier,device_name,public_jwk,private_key_ciphertext,private_key_iv,private_key_tag,key_version,retired_at,replacement_device_id,created_at,updated_at) VALUES (@id,@provider,@device_identifier,@device_name,@public_jwk,@private_key_ciphertext,@private_key_iv,@private_key_tag,@key_version,@retired_at,@replacement_device_id,@created_at,@updated_at)", (id, d) => ({ id, provider: d.provider, device_identifier: d.deviceIdentifier, device_name: d.deviceName, public_jwk: toJson(d.publicJwk), private_key_ciphertext: d.privateKeyCiphertext || null, private_key_iv: d.privateKeyIv || null, private_key_tag: d.privateKeyTag || null, key_version: d.keyVersion || 1, retired_at: toMs(d.retiredAt), replacement_device_id: d.replacementDeviceId || null, created_at: toMs(d.createdAt), updated_at: toMs(d.updatedAt) })),
   mediaConnections: simpleCollection("media_connections", "id", (r) => ({ provider: r.provider, baseUrl: r.base_url, serverId: r.server_id, serverName: r.server_name, serverOwned: r.server_owned == null ? null : Boolean(r.server_owned), authDeviceId: r.auth_device_id, remoteUserId: r.remote_user_id, remoteUsername: r.remote_username, authKind: r.auth_kind, credentialCiphertext: r.credential_ciphertext, credentialIv: r.credential_iv, credentialTag: r.credential_tag, tokenVersion: r.token_version, serverCredentialCiphertext: r.server_credential_ciphertext, serverCredentialIv: r.server_credential_iv, serverCredentialTag: r.server_credential_tag, serverTokenVersion: r.server_token_version, accessTokenExpiresAt: r.access_token_expires_at, lastRefreshedAt: r.last_refreshed_at, refreshFailureCount: r.refresh_failure_count, status: r.status, lastValidatedAt: r.last_validated_at, createdAt: r.created_at, updatedAt: r.updated_at }), "INSERT OR REPLACE INTO media_connections (id,provider,base_url,server_id,server_name,server_owned,auth_device_id,remote_user_id,remote_username,auth_kind,credential_ciphertext,credential_iv,credential_tag,token_version,server_credential_ciphertext,server_credential_iv,server_credential_tag,server_token_version,access_token_expires_at,last_refreshed_at,refresh_failure_count,status,last_validated_at,created_at,updated_at) VALUES (@id,@provider,@base_url,@server_id,@server_name,@server_owned,@auth_device_id,@remote_user_id,@remote_username,@auth_kind,@credential_ciphertext,@credential_iv,@credential_tag,@token_version,@server_credential_ciphertext,@server_credential_iv,@server_credential_tag,@server_token_version,@access_token_expires_at,@last_refreshed_at,@refresh_failure_count,@status,@last_validated_at,@created_at,@updated_at)", (id, d) => ({ id, provider: d.provider, base_url: d.baseUrl, server_id: d.serverId, server_name: d.serverName || null, server_owned: d.serverOwned == null ? null : (d.serverOwned ? 1 : 0), auth_device_id: d.authDeviceId, remote_user_id: d.remoteUserId, remote_username: d.remoteUsername || null, auth_kind: d.authKind, credential_ciphertext: d.credentialCiphertext, credential_iv: d.credentialIv, credential_tag: d.credentialTag, token_version: d.tokenVersion || 1, server_credential_ciphertext: d.serverCredentialCiphertext || null, server_credential_iv: d.serverCredentialIv || null, server_credential_tag: d.serverCredentialTag || null, server_token_version: d.serverTokenVersion || 1, access_token_expires_at: toMs(d.accessTokenExpiresAt), last_refreshed_at: toMs(d.lastRefreshedAt), refresh_failure_count: d.refreshFailureCount || 0, status: d.status, last_validated_at: toMs(d.lastValidatedAt), created_at: toMs(d.createdAt), updated_at: toMs(d.updatedAt) })),
-  trackerConnections: rawCollection("tracker_connections", "id", ["provider","status","remote_user_id","remote_username","client_id","client_secret_ciphertext","client_secret_iv","client_secret_tag","access_token_ciphertext","access_token_iv","access_token_tag","refresh_token_ciphertext","refresh_token_iv","refresh_token_tag","token_version","access_token_expires_at","initial_sync_mode","baseline_complete","last_polled_at","last_validated_at","last_error","created_at","updated_at"]),
+  trackerConnections: rawCollection("tracker_connections", "id", ["provider","status","remote_user_id","remote_username","client_id","client_secret_ciphertext","client_secret_iv","client_secret_tag","access_token_ciphertext","access_token_iv","access_token_tag","refresh_token_ciphertext","refresh_token_iv","refresh_token_tag","token_version","access_token_expires_at","initial_sync_mode","baseline_complete","last_polled_at","last_validated_at","last_error","created_at","updated_at","prefer_earlier_watched_date","connected_at"],
+    // A backup from before these two were saved: the preference on, and connected when the row was created.
+    { prefer_earlier_watched_date: 1, connected_at: (data) => data.created_at }),
   trackerItemState: rawCollection("tracker_item_state", "media_key", ["provider","media_json","remote_watched_at","last_seen_at","last_outbound_state","last_outbound_at"]),
   trackerObservationCursors: rawCollection("tracker_observation_cursors", "provider", ["connection_id","account_id","cursor","activities_json","updated_at"]),
   trackerObservations: trackerLedgerCollection("tracker_observations", ["provider","connection_id","account_id","observation_key","kind","observation_json","status","reason","created_at","updated_at"]),
   trackerWriteIntents: trackerLedgerCollection("tracker_write_intents", ["provider","connection_id","account_id","logical_key","watch_record_id","media_key","media_json","action","watched_at","event_type","fingerprint","native_idempotency","remote_event_id","status","attempts","due_at","expires_at","last_error","created_at","updated_at","settled_at"]),
   initialSyncItems:initialSyncBackupCollection(),
+  leftOutTitles: rawCollection("left_out_titles", "id", ["connection_id","provider","media_type","title","show_title","title_key","season","episode","imdb_id","tmdb_id","tvdb_id","item_ids","reason","detail","created_at"],
+    { title: "", show_title: "", title_key: "", imdb_id: "", tmdb_id: "", tvdb_id: "", item_ids: "[]", reason: "", detail: "", created_at: 0 }),
   droppedTitleTrackerState: droppedTitleTrackerStateCollection(),
   droppedTitleTrackerCursors: rawCollection("dropped_title_tracker_cursors", "provider", ["connection_id","account_id","activities_json","updated_at"]),
   settings: browserSettingsCollection(),
@@ -393,7 +398,10 @@ function rawCollection(table, key, columns, defaults = {}) {
     key,
     (row) => Object.fromEntries(columns.map((column) => [column, row[column]])),
     `INSERT OR REPLACE INTO ${table} (${all.join(",")}) VALUES (${all.map((column) => `@${column}`).join(",")})`,
-    (id, data) => ({ [key]: id, ...Object.fromEntries(columns.map((column) => [column, data[column] ?? defaults[column] ?? null])) }),
+    (id, data) => ({ [key]: id, ...Object.fromEntries(columns.map((column) => {
+      const fallback = typeof defaults[column] === "function" ? defaults[column](data) : defaults[column];
+      return [column, data[column] ?? fallback ?? null];
+    })) }),
   );
 }
 
@@ -574,21 +582,13 @@ export function createWatchlistRestoreRevision() {
   const restoreState = getWatchlistRestoreState();
   const restoreId = restoreState.restoreId || crypto.randomUUID();
   const canonicalRows = db.prepare("SELECT * FROM personal_watchlist ORDER BY media_key").all();
-  const latestRows = db.prepare(`
-    SELECT mutation.*
-    FROM personal_watchlist_mutations mutation
-    INNER JOIN (
-      SELECT media_key, MAX(canonical_revision) AS revision
-      FROM personal_watchlist_mutations
-      GROUP BY media_key
-    ) latest ON latest.media_key = mutation.media_key AND latest.revision = mutation.canonical_revision
-    ORDER BY mutation.media_key
-  `).all();
+  // Only removals that count are repeated: see countedMutationsSql.
+  const latestRows = listLatestWatchlistMutations();
   const desired = new Map(canonicalRows.map((row) => [row.media_key, { state: "present", media: restoreWatchlistMedia(row) }]));
   for (const row of latestRows) {
     if (desired.has(row.media_key)) continue;
     if (row.desired_state !== "absent") continue;
-    desired.set(row.media_key, { state: "absent", media: parseJson(row.media_json, { media_key: row.media_key, media_type: "movie", title: "Untitled" }) });
+    desired.set(row.media_key, { state: "absent", media: row.media });
   }
 
   const insert = db.prepare(`

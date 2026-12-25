@@ -8,7 +8,7 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 
 | Path or pattern | Handler | File |
 | --- | --- | --- |
-| `/^tracker-auth\/[a-z0-9_-]+\/(?:start\|[a-f\d-]+\/status)$/i` | `handleTrackerAuth` | `routes/trackerAuth.js` |
+| `/^tracker-auth\/[a-z0-9_-]+\/(?:start\|pending\|[a-f\d-]+\/(?:status\|cancel))$/i` | `handleTrackerAuth` | `routes/trackerAuth.js` |
 | `active-sessions` | `handleActiveSessions` | `routes/sessionSync.js` |
 | `add-missing-watches` | `handleAddMissingWatches` | `routes/userSendHistory.js` |
 | `add-watch-date` | `handleAddWatchDate` | `routes/media.js` |
@@ -135,6 +135,8 @@ Each branch of `dispatch()` in `server/src/index.js`, sorted by path. Paths are 
 | `setup/cta-dismiss` | `handleSetupCtaDismiss` | `routes/onboarding.js` |
 | `setup/import` | `handleSetupImport` | `routes/onboarding.js` |
 | `setup/initial-sync/defer` | `handleInitialSyncDefer` | `routes/initialSync.js` |
+| `setup/initial-sync/held` | `handleInitialSyncHeld` | `routes/initialSync.js` |
+| `setup/initial-sync/left-out` | `handleInitialSyncLeftOutTitles` | `routes/initialSync.js` |
 | `setup/initial-sync/matches` | `handleInitialSyncMatches` | `routes/initialSync.js` |
 | `setup/initial-sync/never-watched` | `handleInitialSyncNeverWatched` | `routes/initialSync.js` |
 | `setup/initial-sync/resend` | `handleInitialSyncResend` | `routes/initialSync.js` |

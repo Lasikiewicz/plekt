@@ -3,6 +3,7 @@ import { countEmbyWatchedItems, fetchEmbyItemState, markEmbyPlayedById, markEmby
 import { countJellyfinWatchedItems, fetchJellyfinItemState, markJellyfinPlayedById, markJellyfinUnplayedById } from "./jellyfinClient.js";
 import { plexIdsFromItem, writePlexIds } from "./plexIdWrite.js";
 import { readSiloAuthoritativeItemState, markSiloPlayed, markSiloUnplayed } from "./siloWriteback.js";
+import { fetchAllSiloProgress } from "./siloSyncClient.js";
 import { isEmbyLikePlayed } from "./watchDates.js";
 import { embyMatchAdapter } from "./syncWizardMatchEmby.js";
 import { jellyfinMatchAdapter } from "./syncWizardMatchJellyfin.js";
@@ -14,6 +15,7 @@ import { MATCH_VERDICTS } from "./syncWizardMatchCore.js";
 // item the scan recorded. Tests inject fakes with the same shape; nothing here runs in them.
 //
 //   readPlayed(provider, config, itemId) -> true | false | null   (null: item missing or unknown)
+//   readState(provider, config, itemId) -> { played, positionMs, durationMs }
 //   markUnplayed(provider, config, { itemId, media, appConfig }) -> { status, ... }
 //   readIds(provider, config, itemId) -> { imdb, tmdb, tvdb } | null   (null: item missing; Plex only)
 //   writeIds(provider, config, { itemId, ids, title, year }) -> { status, ... }   (Plex only; Emby and Jellyfin get IDs
@@ -23,25 +25,43 @@ import { MATCH_VERDICTS } from "./syncWizardMatchCore.js";
 const clean = (value) => String(value ?? "").trim();
 
 export async function readPlayed(provider, config, itemId) {
+  return (await readState(provider, config, itemId)).played;
+}
+
+// The same read with the saved position in milliseconds and the running time (0 when not known). Silo's item answer
+// often leaves the position out; keptPositions.js reads its progress list for that.
+export async function readState(provider, config, itemId) {
   const id = clean(itemId);
-  if (!id) return null;
+  const missing = { played: null, positionMs: 0, durationMs: 0 };
+  if (!id) return missing;
   if (provider === "plex") {
     const item = await fetchPlexMetadataItem(config, id, { lane: "interactive" });
-    return item ? Number(item.viewCount || 0) > 0 : null;
+    return item ? { played: Number(item.viewCount || 0) > 0, positionMs: Number(item.viewOffset) || 0, durationMs: Number(item.duration) || 0 } : missing;
   }
   if (provider === "emby" || provider === "jellyfin") {
     const fetchState = provider === "emby" ? fetchEmbyItemState : fetchJellyfinItemState;
     const item = await fetchState(config, id, { lane: "interactive" });
-    return item ? isEmbyLikePlayed(item) : null;
+    return item ? { played: isEmbyLikePlayed(item), positionMs: (Number(item.UserData?.PlaybackPositionTicks) || 0) / 10_000, durationMs: (Number(item.RunTimeTicks) || 0) / 10_000 } : missing;
   }
   if (provider === "silo") {
-    const state = await readSiloAuthoritativeItemState({
-      baseUrl: clean(config?.baseUrl || config?.url), apiKey: clean(config?.apiKey || config?.credential),
-      profileId: clean(config?.profileId || config?.userId || config?.remoteUserId), contentId: id,
-    });
-    return state.notFound || !state.playedKnown ? null : state.played === true;
+    const state = await readSiloAuthoritativeItemState({ ...siloAccess(config), contentId: id });
+    return state.notFound ? missing : { played: state.playedKnown ? state.played === true : null, positionMs: (Number(state.positionSeconds) || 0) * 1000, durationMs: (Number(state.durationSeconds) || 0) * 1000 };
   }
   throw new Error(`Unsupported provider ${provider}`);
+}
+
+const siloAccess = (config) => ({
+  baseUrl: clean(config?.baseUrl || config?.url), apiKey: clean(config?.apiKey || config?.credential),
+  profileId: clean(config?.profileId || config?.userId || config?.remoteUserId),
+});
+
+// What a Silo profile is part way through: item id to { positionMs, durationMs }.
+export async function readSiloPositions(config) {
+  const { items, truncated } = await fetchAllSiloProgress({ ...siloAccess(config), status: "in_progress" });
+  if (truncated) throw new Error("Silo's progress list did not reach its last page");
+  return new Map(items.map((row) => [clean(row.media_item_id ?? row.content_id), {
+    positionMs: Number(row.position_ms) || (Number(row.position_seconds) || 0) * 1000, durationMs: (Number(row.duration_seconds) || 0) * 1000,
+  }]));
 }
 
 export async function markUnplayed(provider, config, { itemId, media, appConfig }) {
@@ -110,4 +130,4 @@ export async function libraryFingerprint(provider, config, libraryId) {
   return `watched:${await count(config, { libraryIds: [libraryId] })}`;
 }
 
-export const defaultProviderOps = Object.freeze({ readPlayed, markPlayed, markUnplayed, readIds, writeIds, libraryFingerprint });
+export const defaultProviderOps = Object.freeze({ readPlayed, readState, readSiloPositions, markPlayed, markUnplayed, readIds, writeIds, libraryFingerprint });

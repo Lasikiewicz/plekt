@@ -47,7 +47,7 @@ export function missingWatchesText(server = {}) {
     case "checking": return { text: "Checking...", tone: "muted" };
     case "ready": return server.missing
       ? { text: `${server.missing} missing`, tone: "warning" }
-      : { text: server.held ? "Nothing to send" : "Up to date", tone: server.held ? "muted" : "ready" };
+      : { text: server.held || server.leftOut ? "Nothing to send" : "Up to date", tone: server.held || server.leftOut ? "muted" : "ready" };
     case "waiting": return { text: "Waiting", tone: "muted" };
     case "running": return { text: server.total ? `Sending ${server.done || 0} of ${server.total}` : "Checking again before sending", tone: "muted" };
     case "completed": return { text: `${server.confirmed} sent`, tone: "ready" };
@@ -106,7 +106,10 @@ export function missingWatchesMarkup(view) {
       locked: busy,
       text,
       tone,
-      extra: server.held && !server.off && ["ready", "completed"].includes(server.status) ? `<small>${plural(server.held, "title")} left out because the match or watch date is uncertain. ${REVIEW_LINK}</small>` : "",
+      extra: server.off || !["ready", "completed"].includes(server.status) ? "" : [
+        server.held ? `<small>${plural(server.held, "title")} left out because the match or watch date is uncertain. ${REVIEW_LINK}</small>` : "",
+        server.leftOut ? `<small>${plural(server.leftOut, "title")} not sent because you left ${server.leftOut === 1 ? "it" : "them"} out on the <a href="/initial-sync">Initial sync</a> page.</small>` : "",
+      ].join(""),
       action: canAdd(server)
         ? `<button type="button" class="button-primary sync-action-btn sync-tool-button" data-add-missing="${escapeAttribute(server.connectionId)}" aria-label="Send ${server.missing} to ${escapeAttribute(name)}" ${view.running ? "disabled" : ""}>Send ${server.missing}</button>`
         : "",
@@ -221,10 +224,10 @@ export function createAddMissingPanel(host, { only = null, notice = "", onClose 
         view.servers = view.servers.map((server) => (server.connectionId === connectionId ? { ...server, ...values } : server));
         render();
       };
-      update({ status: "checking", missing: 0, held: 0, confirmed: 0, done: 0, total: 0, error: "" });
+      update({ status: "checking", missing: 0, held: 0, leftOut: 0, confirmed: 0, done: 0, total: 0, error: "" });
       try {
-        const { revision, missing, held } = await request({ body: { action: "preview", connectionId } });
-        update({ status: "ready", revision, missing, held });
+        const { revision, missing, held, leftOut = 0 } = await request({ body: { action: "preview", connectionId } });
+        update({ status: "ready", revision, missing, held, leftOut });
       } catch (error) {
         update({ status: "error", error: error.message });
       }

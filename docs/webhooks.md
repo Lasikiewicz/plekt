@@ -288,6 +288,13 @@ payload. They carry no playback evidence, so:
   when review is required, including when Plekt currently has an explicit
   unwatched state. It is not written to watch history or propagated until the
   user confirms it. Dismissing it sends the normal unwatched correction.
+- **Marking a title watched again** after its review was approved and the title was unwatched
+  brings the review back. Only an event that says the person marked it played does this: Emby
+  `item.markplayed`, Jellyfin `UserDataSaved` with the reason `TogglePlayed` (or
+  `ItemMarkPlayed`), for one title or a whole season or show, and a live Plex notification.
+  For Plex the view count or view time must have changed and the view must not be more than
+  2 minutes older than the unwatch. Polls, library scans, imports, ordinary flags and Plekt's
+  own writes never reopen an approved review.
 - **A playback event** (`media.scrobble`, `playback.stop` past the watched
   threshold) is real evidence of a play. For an item already watched, one on a
   later UTC day is recorded as a genuine rewatch: a new `watch_history` row is

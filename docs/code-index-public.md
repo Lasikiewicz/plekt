@@ -22,6 +22,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `card-art.js`: ART_RETRY_DELAYS_MS, artKey, cardArtAttribute, mediaArtKey, observeCardArtwork and 1 more
 - `cast-disclosure.js`: CAST_STEP, renderCastActor
 - `changelog-channels.js`: OFFICIAL_LINKS, baseVersionOf, bindChangelogChannelTabs, defaultChangelogChannel, developVersionForBuild and 11 more
+- `connection-check.js`: notWorking, rememberResult, saveCheckedConfig, serviceStatus, testConnectionById and 1 more
 - `dashboard-date-burst-card.js`: RESULT_VISIBLE_MS, dateBurstHtml, dateBurstModel, formatBurstDay, sourceLabel and 2 more
 - `dashboard-import-card.js`: importCardHtml, importCardModel, renderImportCard, startImportCard, stopImportCard
 - `dashboard-modern.js`: bindDashboardRuns, closeDashboardCompactCards, createDashboardHistoryLiveRefresh, dashboardTvRowUnits, isDashboardRowCompact and 5 more
@@ -56,8 +57,9 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `history-page.js`: invalidateHistoryPageSnapshots, loadHistoryPage, resetHistoryPage, syncHistoryPageScope
 - `history-poster-overlay.js`: historyPosterOverlay
 - `images.js`: batchedFallbackPosterUrl, bestTmdbLogo, bindPosterImageErrorHandler, cachedPosterLookup, clearPersistentPosterLookupCache and 24 more
+- `initial-sync-left-out.js`: handleLeftOutClick, heldTitlesMarkup, leftOutChoiceMarkup, refreshHeldTitleLists
 - `initial-sync-page.js`: initInitialSyncPage, loadInitialSyncPage, renderInitialSyncPage, startInitialSyncPage, stopInitialSyncPage
-- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, beginInitialSyncSave, clearInitialSyncMatches and 30 more
+- `initial-sync.js`: ACTIVE_INITIAL_SYNC_STATUSES, INITIAL_SYNC_RESULTS_PATH, VISIBLE_INITIAL_SYNC_STATUSES, applyInitialSyncSummary, beginInitialSyncSave and 32 more
 - `install-check.js`: initInstallCheck
 - `legacy-image-banner.js`: renderLegacyImageBanner
 - `library-monitoring.js`: formatLibraryDisambiguator, formatLibraryTypeLabel, formatManualWatchReviewBlockCopy, formatUnselectedBannerCopy, libraryMonitoringNeedsAttention and 8 more
@@ -82,9 +84,11 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `netflix-import.js`: initNetflixImport
 - `now-playing-options.js`: NOW_PLAYING_DEFAULTS, NOW_PLAYING_ITEM_COUNT_MAX, nowPlayingOptions, upNextSortOption
 - `onboarding-backups.js`: createOnboardingBackups
+- `onboarding-options.js`: UNKNOWN_WATCH_DATE_CHOICES, WATCH_IMPORT_MODES, createSetupOptions
 - `onboarding-sections.js`: createOnboardingSections, serverImportText
 - `onboarding-silo-actions.js`: handleSiloSetupClick
 - `onboarding-trackers.js`: createOnboardingTrackers
+- `onboarding-watchlist.js`: saveSetupWatchlistChoice, setupWatchlistChecked
 - `onboarding.js`: claimWithForm, initOnboarding, loadSetupStatus, renderSetupPage, renderSidebarOnboardingCta and 1 more
 - `page-card-open.js`: (no exports)
 - `page-topbar.js`: isPersonalMediaView, renderPageTopbar
@@ -117,7 +121,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `settings-servers.js`: PLEX_REAUTH_HELP_HTML, addServerItems, connectJellyfinAccount, connectPlexAccount, connectSiloServer and 13 more
 - `settings-services.js`: SEASON_SOURCE_FIELD, SERVICE_DEFS, applyConfigToSettingsUi, initSettingsServices, mountInlineServiceEditor and 13 more
 - `settings-shell.js`: SETTINGS_SECTIONS, applySettingsRoute, focusSettingsRoute, openLinkedSettingsItem, parseSettingsRoute and 5 more
-- `settings-ui.js`: closeSettingsModals, collectFieldValues, openSettingsEditModal, openSettingsPickerModal, renderFieldRow and 2 more
+- `settings-ui.js`: closeSettingsModals, collectFieldValues, offerSaveAnyway, openSettingsEditModal, openSettingsPickerModal and 3 more
 - `settings-users.js`: initSettingsUsers, loadSettingsUsers
 - `settings.js`: connectionLabel
 - `setup-manual-watch-review.js`: filterSetupManualWatchReviews, openSetupManualWatchReviewModal

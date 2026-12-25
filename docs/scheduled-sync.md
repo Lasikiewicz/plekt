@@ -44,6 +44,19 @@ earlier Trakt or Simkl date from before Continue does not replace the date of a 
 and Force Sync are not limited. Trackers and Silo need no such rule: their checks only bring in watches made after they
 were connected.
 
+Exception, **Leave these out and resume sync**: the person can leave the titles a media server held out of that server
+(`POST /api/setup/initial-sync/left-out`). `initialSyncHoldsScheduledSync()` stops holding once every destination is
+finished, left out or answered; the page's sidebar rule reads the same answer (`holdsSync`). Each title is stored per
+connection in `left_out_titles` (`utils/leftOutTitles.js`) and matched by type, season, episode and any ID both sides
+carry, or by title when they share no kind of ID. Nothing automatic writes such a title to that server: live events,
+scheduled sync, retries, unwatches, resume positions, Up Next refreshes and hides, rewatches, new library items, merge
+or overwrite, later transfers, and the clear and send of a restore. Each path checks before it records an echo marker.
+Other servers, a second one of the same app included, still get it. Allowed: single-title Force Sync, a Full Sync row
+approved by itself (never by approving a server or everything), Remove or Clear in Up Next, the webhook test's own
+unmark, and finishing a rewatch that had already unmarked the title. A confirmed write the person asked for, **Retry
+held** included, removes the record; **Hold sync again** removes all of that server's records. The choice is part of
+the backup.
+
 Exception, **Come back later**: once every media app is finished with nothing held and only trackers
 still hold titles, the Initial sync page offers *Come back later*
 (`POST /api/setup/initial-sync/defer`, stored as `deferredTrackers` on the job header). Scheduled

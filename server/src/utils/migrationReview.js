@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { getMediaConnectionById } from "./mediaConnectionRepo.js";
 import { listEffectiveServerConnections } from "./connectionConfig.js";
 import { getProviderLibrarySelection } from "./librarySelection.js";
+import { storedConnectionCheck } from "./connectionCheckStore.js";
 import { canReceiveState, describeSyncRole } from "./syncRoles.js";
 import { watchTargetPolicy, TARGET_DECISIONS } from "./watchSyncPolicy.js";
 import { watchedPlayedSyncEnabled } from "./syncFlags.js";
@@ -29,6 +30,8 @@ export function reviewServer(config, conn, { allowLinked = false } = {}) {
     : !canReceiveState(config, key, "watched") ? "This role does not receive watches."
     : provider === "silo" && !conn.writebackConfigured ? "Configure Silo outbound writeback."
     : !conn.isLegacy && !linked && (!account?.lastValidatedAt || account.status !== "connected") ? "Test or reconnect this account."
+    // Details saved with "Save anyway". Manual details never checked, from before checks existed, still work.
+    : conn.isLegacy && storedConnectionCheck(provider, conn)?.ok === false ? "Its last connection check failed. Fix its details or test it again."
     : !selection.selectedIds.length ? "Select monitored libraries."
     : watchTargetPolicy({ target: provider, config, connectionId: key, intent: "historical", state: "watched" }).decision !== TARGET_DECISIONS.SEND
       ? "Historical writes are disabled for this server." : "";

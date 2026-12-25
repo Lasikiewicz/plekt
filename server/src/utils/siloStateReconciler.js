@@ -45,6 +45,7 @@ import { rewatchInboundUnplayedBlock } from "./rewatchShield.js";
 import { corroborateRemovalCandidates } from "./upNextRemovalCorroboration.js";
 import { applyConfirmedContinueWatchingRemoval, guardPlaybackProgressAgainstDismissal, runSerializedForUpNextItem } from "./upNextRemovalPropagation.js";
 import { tryRewatchCompletion } from "./rewatchCompletion.js";
+import { setupImportIsPlektOnly } from "./initialSyncStore.js";
 import { keepOrderProvenance, resolveOrderMediaForPolling } from "./episodeOrderWatch.js";
 
 const WRITEBACK_ECHO_WINDOW_MS = 10 * 60 * 1000;
@@ -59,7 +60,7 @@ const ACTIVE_DELIVERY_STATUSES = Object.freeze(["pending", "uncertain", "confirm
 const DEFAULT_DEPS = Object.freeze({
   fetchSiloUserLibraries, fetchSiloPaged, fetchSiloCatalogItemDetail, fetchSiloCatalogItemMembership, fetchSiloSeriesSeasons,
   fetchSiloSeasonEpisodes, fetchSiloCompletedSince, fetchAllSiloProgress, fetchSiloContinueWatchingSection, fetchSiloHomeSectionItems, applyUnwatchedTransition, applyWatchedTransition,
-  syncMediaProgress, enqueueManualWatchReview, getPlaystateForMedia, getPlaystateForMediaSync, findWatchedByAnyMediaKey,
+  setupImportIsPlektOnly, syncMediaProgress, enqueueManualWatchReview, getPlaystateForMedia, getPlaystateForMediaSync, findWatchedByAnyMediaKey,
   getPlaybackProgressForMedia, upsertPlaybackProgress, deletePlaybackProgressSync, getCachedHistory,
   invalidateHistoryDerivedCaches, isDeletedWatchSuppressed, recordSyncHistory, isAuthoritativeRestoreActive,
   watchedPlayedSyncEnabled, watchImportMode, getSiloStateObservation, upsertSiloStateObservation,
@@ -388,6 +389,11 @@ function isConfirmedReviewOfOwnMark(existingWatch, playstate, scope) {
     && parseTimestampMs(existingWatch.watched_at) === parseTimestampMs(playstate.watched_at);
 }
 
+function isSiloHistoryImport(record) {
+  const { src, kind, ingest } = watchProvenanceMeta(record);
+  return src === "silo_import" || (src === "silo" && (kind === "import" || ingest === "historical_import"));
+}
+
 function hasImportedHistoryMatch({ existingWatch, playstate }) {
   if (!existingWatch || playstate?.state === "unwatched") return false;
   const { src, kind, ingest } = watchProvenanceMeta(existingWatch);
@@ -441,6 +447,9 @@ async function buildContext(connection, config, loopStore, options, deps) {
 async function reconcileObservedProgress(ctx, parsed, priorObservation, playstate) {
   const { scope, effectiveConfig, loopStore, deps, nowMs, nowIso, lane, stats } = ctx;
   const { userState, media, contentId, mediaKey } = parsed;
+  // Before Continue in setup a position is neither stored nor sent: writing it to Emby or Jellyfin clears a watched mark
+  // that may not be imported yet. Nothing is recorded, so the first check after Continue sees it as new.
+  if (deps.setupImportIsPlektOnly()) return { action: "waiting_for_setup" };
   const { positionSeconds, durationSeconds } = userState;
   const positionMs = Math.round(positionSeconds * 1000), durationMs = Math.round(durationSeconds * 1000);
   const progress = durationMs > 0 ? Math.min(100, Math.round((positionMs / durationMs) * 10_000) / 100) : 0;
@@ -492,6 +501,7 @@ async function reconcileObservedProgress(ctx, parsed, priorObservation, playstat
 async function reconcileClearedProgress(ctx, parsed, priorObservation, playstate) {
   const { scope, effectiveConfig, loopStore, deps, nowMs, nowIso, lane, stats } = ctx;
   const { media, contentId, mediaKey, userState } = parsed;
+  if (deps.setupImportIsPlektOnly()) return { action: "waiting_for_setup" };
   const clearedAtIso = userState.progressUpdatedAt || nowIso;
   const saveZero = (src) => saveUnplayedObs(ctx, parsed, src, { progressUpdatedAt: clearedAtIso });
 
@@ -634,8 +644,10 @@ async function reconcileUnplayedItem(ctx, parsed, priorObservation, playstate, e
     return reconcileObservedProgress(ctx, parsed, priorObservation, playstate);
   }
 
+  // Silo keeps the play history of a title after it is unmarked there. An imported play therefore does not prove the title
+  // was ever seen as watched; only a played observation does, and the first check after an import records one.
   const hasConfirmedPriorWatched = Boolean(priorObservation?.played && priorObservation?.confirmedPlayedAt)
-    || Boolean(existingWatch && deps.wasConfirmedWatchedOnConnection(existingWatch, "silo", { connectionId: scope.connectionId, isPrimary: scope.isPrimary }, totalSiloConnections));
+    || Boolean(existingWatch && !isSiloHistoryImport(existingWatch) && deps.wasConfirmedWatchedOnConnection(existingWatch, "silo", { connectionId: scope.connectionId, isPrimary: scope.isPrimary }, totalSiloConnections));
 
   if (hasConfirmedPriorWatched && playstate?.state === "watched") {
     const confirmedAt = Math.max(parseTimestampMs(priorObservation?.confirmedPlayedAt), parseTimestampMs(priorObservation?.observedAt));

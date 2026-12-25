@@ -427,3 +427,38 @@ test("a skipped dispatch is a failed target with its reason, never a reset", asy
   assert.match(row.error, /No enabled sync destinations/);
   assert.equal(runner.rewatchSummaryForShow(SHOW).seasons[0].episodes[0].targets[0].state, "reset_failed");
 });
+
+const leaveEpisodeOut = async (connectionId, provider, season, episode) => {
+  const { leaveOutTitles } = await import("../server/src/utils/leftOutTitles.js");
+  leaveOutTitles([{ connectionId, provider, type: "episode", title: `Test Show - S0${season}E0${episode}`, showTitle: "Test Show", season, episode, ids: { tvdb: "100" } }]);
+};
+const sentTo = (calls) => calls.map(({ media }) => `${media.syncTargetConnections[0].connectionId}:${media.season}:${media.episode}`).sort();
+
+test("a rewatch leaves out an episode left out of one server: neither half is sent there, other servers are unaffected", async () => {
+  reset();
+  const watched = allWatched(["1:1", "1:2"]);
+  await leaveEpisodeOut("conn-emby", "emby", 1, 1);
+  try {
+    const h = harness({ watched: { "conn-plex": watched, "conn-emby": watched, "conn-jelly": {} } });
+    const { runId } = await start(h);
+    assert.deepEqual(sentTo(h.log.unplayed), ["conn-emby:1:2", "conn-plex:1:1", "conn-plex:1:2"]);
+    const stop = await runner.stopRewatch({ runId }, h.deps);
+    await stop.work;
+    assert.deepEqual(sentTo(h.log.watched), ["conn-emby:1:2", "conn-plex:1:1", "conn-plex:1:2"]);
+  } finally { db.prepare("DELETE FROM left_out_titles").run(); }
+});
+
+test("an episode left out midway through a rewatch still gets its watch back", async () => {
+  reset();
+  try {
+    const h = harness({ watched: { "conn-plex": {}, "conn-emby": allWatched(["1:1"]), "conn-jelly": {} } });
+    const { runId } = await start(h);
+    assert.deepEqual(sentTo(h.log.unplayed), ["conn-emby:1:1"]);
+    await leaveEpisodeOut("conn-emby", "emby", 1, 1);
+    const stop = await runner.stopRewatch({ runId }, h.deps);
+    await stop.work;
+    assert.deepEqual(sentTo(h.log.watched), ["conn-emby:1:1"]);
+    assert.equal(h.log.watched[0].media.leftOutTitlesApproved, "restore", "allowed through every later check, without resolving the title");
+    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM left_out_titles").get().c, 1);
+  } finally { db.prepare("DELETE FROM left_out_titles").run(); }
+});

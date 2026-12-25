@@ -96,3 +96,19 @@ test("Jellyfin account authentication sends only the modern authorization header
     assert.equal(request.mediaBrowserToken, undefined);
   }
 });
+
+test("a refused username or password says so, without a status number", async () => {
+  const server = http.createServer((req, res) => { res.statusCode = 401; res.end("{}"); });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    for (const [provider, name] of [["emby", "Emby"], ["jellyfin", "Jellyfin"]]) {
+      await assert.rejects(
+        authenticateEmbyLike({ provider, baseUrl, username: "someone", password: "wrong", device: { deviceIdentifier: "d", deviceName: "Plekt" } }),
+        (error) => error.status === 401 && error.expose === true && error.message === `${name} refused that username or password.`,
+      );
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

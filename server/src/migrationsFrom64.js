@@ -623,4 +623,12 @@ export const migrationsFrom64 = [
       }
     },
   },
+  {
+    // The browser session that started a tracker sign-in, so its code can come back after a refresh or a restart.
+    id: 83,
+    up(database) {
+      const columns = new Set(database.pragma("table_info(tracker_auth_flows)").map((column) => column.name));
+      if (columns.size && !columns.has("owner_session")) database.exec("ALTER TABLE tracker_auth_flows ADD COLUMN owner_session TEXT");
+    },
+  },
 ];

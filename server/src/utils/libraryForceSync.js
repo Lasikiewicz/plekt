@@ -15,7 +15,7 @@ import { routeImplausibleDatesToReview } from "./forceSyncDateReview.js";
 import { queueUnwatchedImportReview } from "./manualWatchReview.js";
 import {
   countWatchedPlaystateRows,
-  dedupeHistory,
+  dedupeHistoryYielding,
   findWatchedByAnyMediaKey,
   getCachedHistory,
   getPlaystateForMedia,
@@ -55,6 +55,13 @@ function timestampValue(value) {
   return date && !Number.isNaN(date.getTime()) ? date.toISOString() : "";
 }
 
+// Where a server's item came from. A Manual Watch review needs it: without the item id its library cannot be checked,
+// and it can be neither confirmed nor dismissed.
+function reviewOriginOf(item = {}) {
+  const itemId = clean(item.nativeItemId || item.itemId);
+  return itemId ? { itemId, sourceConnectionId: clean(item.connectionId), sourceServerId: clean(item.serverId) } : null;
+}
+
 export function plannerMediaToSyncMedia(item = {}, _now = Date.now(), sourceOverride = "") {
   const source = sourceOverride || item.source || "force_sync";
   const type = item.type === "movie" ? "movie" : "episode";
@@ -64,6 +71,9 @@ export function plannerMediaToSyncMedia(item = {}, _now = Date.now(), sourceOver
   // import ran. If a server cannot supply its original play time, leave the
   // item out instead of manufacturing a recent watch-history entry.
   if (!watchedAt) return null;
+  const reviewOrigin = item.needsDateReview
+    ? item.reviewOrigins?.[source] || (item.source === source ? reviewOriginOf(item) : null)
+    : null;
   return {
     title: clean(item.title),
     type,
@@ -79,6 +89,7 @@ export function plannerMediaToSyncMedia(item = {}, _now = Date.now(), sourceOver
     watched_at: watchedAt,
     isValid: Boolean(clean(item.title)),
     ...(item.needsDateReview ? { needsDateReview: true, releaseDate: item.releaseDate || "" } : {}),
+    ...(reviewOrigin ? { reviewOrigin } : {}),
     watchProvenance: {
       source,
       ingest_path: "force_sync",
@@ -165,7 +176,7 @@ export async function listCanonicalWatchedItems(logger = () => {}, isCancelled =
   // history identity against all playstate aliases before replaying it: an
   // explicit unwatch must win over an older history entry.
   if (!await isCancelled()) {
-    const history = dedupeHistory(enrichHistoryAliases((await getCachedHistory()).filter(isPlektTrackedEpisodeRow))).filter(isPlektTrackedWatchRow);
+    const history = (await dedupeHistoryYielding(enrichHistoryAliases((await getCachedHistory()).filter(isPlektTrackedEpisodeRow)))).filter(isPlektTrackedWatchRow);
     for (const row of history) {
       if (await isCancelled()) break;
       if (await getPlaystateForMedia(watchRowToMedia(row, "manual"))) continue;
@@ -246,11 +257,13 @@ export function mergeLibraryItems(items = []) {
         releaseDate: item.releaseDate || "",
         episodeTitle: item.episodeTitle || null,
         watchedOn: new Set([item.source]),
+        reviewOrigins: { [item.source]: reviewOriginOf(item) },
       });
       indexGroup(groups.length - 1);
       continue;
     }
     group.watchedOn.add(item.source);
+    group.reviewOrigins[item.source] ||= reviewOriginOf(item);
     if (item.timestamp && (!group.timestamp || item.timestamp > group.timestamp)) {
       group.timestamp = item.timestamp;
       group.timestampInferredFromRelease = Boolean(item.timestampInferredFromRelease);

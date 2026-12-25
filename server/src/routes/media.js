@@ -20,6 +20,7 @@ import { markEmbyPlayed, setEmbyProgress, markEmbyUnplayedById, fetchEmbyWatched
 import { markJellyfinPlayed, setJellyfinProgress, markJellyfinUnplayedById, fetchJellyfinWatchedItems, findJellyfinItems, fetchJellyfinSeriesEpisodes } from "../utils/jellyfinClient.js";
 import { setJellyfinApiKey } from "../utils/jellyfinAuth.js";
 import { normalizeProviderIds, parseCustomWebhook, parseEmbyWebhook, parseJellyfinWebhook, parsePlexWebhook } from "../utils/parsers.js";
+import { leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { getTargetsForSource, recordOutboundPlayedMarks, shouldSyncResumeProgress, syncCanonicalPlaystate, syncMediaPlaystate, syncMediaProgress, syncMediaUnplayedPlaystate } from "../utils/syncOrchestrator.js";
 import { fetchPosterFromTmdb } from "../utils/tmdbClient.js";
 import { cacheBackdropFromUrl, cachePosterFromUrl, cacheProfileFromUrl, getPosterCache, markPosterMissing, usableCachedPoster } from "../utils/posterCache.js";
@@ -614,6 +615,7 @@ export async function handleFullSyncWatchstates(req, res) {
   const targets = configuredRestoreTargets(config, phase);
   const summary = emptyRestoreSummary(targets);
   const errors = [];
+  const leftOut = [];
   const loopStore = createLoopStore();
 
   if (!targets.length) {
@@ -680,6 +682,10 @@ export async function handleFullSyncWatchstates(req, res) {
         try {
           if (await fullSyncRestoreIsCancelled(runId)) {
             return { target, result: { status: "skipped", detail: "Restore was cancelled before this target was written." } };
+          }
+          if (leftOutTitleReason(media, { provider: target, connectionId: config[target]?.connectionId, isPrimary: true })) {
+            leftOut.push({ target, rowId: row.id || row.media_key || "", title: row.title || "" });
+            return { target, result: { status: "skipped", detail: "Left out of this server on the Initial sync page." } };
           }
           if (phase === "watched") {
             await recordOutboundPlayedMarks(media, [target], loopStore).catch(() => null);
@@ -755,6 +761,7 @@ export async function handleFullSyncWatchstates(req, res) {
       targets,
       summary,
       errors,
+      leftOut,
       note: "Restore stopped before the next batch.",
     });
   }
@@ -780,6 +787,7 @@ export async function handleFullSyncWatchstates(req, res) {
     targets,
     summary,
     errors,
+    leftOut,
     note: total ? "" : "No Plekt archive rows are available to restore.",
   });
 }

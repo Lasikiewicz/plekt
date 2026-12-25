@@ -145,6 +145,7 @@ async function wipe(scope) {
   const response = {
     status() { return this; },
     set() { return this; },
+    clearCookie() { return this; },
     send(data) {
       responseData = JSON.parse(data);
       return this;

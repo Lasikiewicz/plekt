@@ -139,6 +139,8 @@ async function buildStagePreview(runId, stage, deps, { rebuilt = false } = {}) {
 // everything else (held or new) waits unapproved.
 const decisionsOf = (preview) => ({
   approved: preview?.approvedAt ? new Set(listActionsByStatus(preview.id, "pending", { released: true }).map((action) => action.idempotencyKey)) : new Set(),
+  // Left-out titles the person had approved one by one. A title left out since then loses its approval.
+  picked: preview?.approvedAt ? new Set(listActionsByStatus(preview.id, "pending", { released: true }).filter((action) => action.payload?.leftOutTitle).map((action) => action.idempotencyKey)) : new Set(),
   rejected: preview ? new Set(listRejectedKeys(preview.id)) : new Set(),
 });
 
@@ -149,7 +151,8 @@ async function buildPushOutPreview(runId, deps, carried = decisionsOf(getCurrent
   const { preview } = await createPlannedPreview(runId, "push_out", deps);
   if (carried.rejected?.size) rejectPendingByKeys(preview.id, carried.rejected);
   if (carried.approved?.size) {
-    const ids = listActionsByStatus(preview.id, "pending").filter((action) => carried.approved.has(action.idempotencyKey)).map((action) => action.id);
+    const ids = listActionsByStatus(preview.id, "pending").filter((action) => carried.approved.has(action.idempotencyKey)
+      && (!action.payload?.leftOutTitle || carried.picked?.has(action.idempotencyKey))).map((action) => action.id);
     if (ids.length) approvePreviewSelection(preview.id, { actionIds: ids });
   }
   return getPreview(preview.id);
@@ -351,7 +354,7 @@ async function runRetryFailed(runId, deps) {
     const planned = listActionsByStatus(preview.id, "pending");
     settleFailedWritesNotPlanned(runId, planned.map((action) => action.idempotencyKey));
     for (const action of planned) {
-      if (keys.has(action.idempotencyKey)) ids.push(action.id); else skipWizardAction(action.id, "not_in_retry");
+      if (keys.has(action.idempotencyKey) && !action.payload?.leftOutTitle) ids.push(action.id); else skipWizardAction(action.id, "not_in_retry");
     }
     if (ids.length) approvePreviewSelection(preview.id, { actionIds: ids });
     kept = ids.length;

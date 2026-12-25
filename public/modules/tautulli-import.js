@@ -1,5 +1,7 @@
 import { state } from "./state.js?v=2.7.1.1.0";
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.1.0";
+import { notWorking, rememberResult, saveCheckedConfig, serviceStatus } from "./connection-check.js?v=2.7.1.1.0";
+import { offerSaveAnyway } from "./settings-ui.js?v=2.7.1.1.0";
 import { escapeAttribute, escapeHtml } from "./utils.js?v=2.7.1.1.0";
 import {
   PLEX_HISTORICAL_SYNC_LABEL,
@@ -502,6 +504,21 @@ function renderUsers(users = null, selected = "") {
   if (selected) select.value = selected;
   updateActionState();
 }
+function renderConnectionStatus() {
+  const config = state.savedConfig?.tautulli || {};
+  const ready = Boolean(config.configured);
+  const failed = ready && notWorking(config);
+  // The live connection card and the one-time import card share one saved
+  // Tautulli connection, so both pills follow the same state.
+  if (el("tautulliStatus")) {
+    el("tautulliStatus").textContent = serviceStatus(config);
+    el("tautulliStatus").className = `status-pill ${failed ? "status-error" : ready ? "status-success" : "status-muted"}`;
+  }
+  if (el("tautulliImportConnectionStatus")) {
+    el("tautulliImportConnectionStatus").textContent = failed ? "Not working" : ready ? "Ready" : "Connect Tautulli first";
+    el("tautulliImportConnectionStatus").className = `status-pill ${failed ? "status-error" : ready ? "status-success" : "status-muted"}`;
+  }
+}
 function renderConfig({ selectedUserId = "" } = {}) {
   const config = state.savedConfig?.tautulli || {};
   if (el("tautulliBaseUrl")) el("tautulliBaseUrl").value = config.baseUrl || "http://127.0.0.1:8181";
@@ -519,17 +536,7 @@ function renderConfig({ selectedUserId = "" } = {}) {
     : "Required when saving a new Tautulli connection.";
   renderUsers(knownUsers, selectedUserId || config.userId || "");
   renderPlexNotice();
-  const ready = Boolean(config.configured);
-  // The live connection card and the one-time import card share one saved
-  // Tautulli connection, so both pills follow the same state.
-  if (el("tautulliStatus")) {
-    el("tautulliStatus").textContent = ready ? "Configured" : "Not configured";
-    el("tautulliStatus").className = `status-pill ${ready ? "status-success" : "status-muted"}`;
-  }
-  if (el("tautulliImportConnectionStatus")) {
-    el("tautulliImportConnectionStatus").textContent = ready ? "Ready" : "Connect Tautulli first";
-    el("tautulliImportConnectionStatus").className = `status-pill ${ready ? "status-success" : "status-muted"}`;
-  }
+  renderConnectionStatus();
   updateActionState();
 }
 // Settings init and the saved-config event both ask within moments of each
@@ -557,6 +564,11 @@ async function testConnection() {
   message("Testing Tautulli…");
   const response = await fetch("/api/tautulli/test", { method: "POST", headers: headers(true), body: JSON.stringify(body) });
   const result = await response.json().catch(() => ({}));
+  // A blank key means the saved connection was tested.
+  if (response.ok && !body.apiKey && state.savedConfig?.tautulli?.configured) {
+    rememberResult("tautulli", result);
+    renderConnectionStatus();
+  }
   if (!response.ok || !result.ok) throw new Error(result.error || "Tautulli connection failed");
   // The test also returns the Tautulli users, which fill the one-time import's
   // user list without a second request.
@@ -584,8 +596,7 @@ async function saveSelectedUser() {
   state.savedConfig = result.config || state.savedConfig;
   if (state.savedConfig?.tautulli && !state.savedConfig.tautulli.userId) state.savedConfig.tautulli.userId = userId;
 }
-async function saveConnection(event) {
-  event.preventDefault();
+async function saveConnection({ saveAnyway = false } = {}) {
   const selectedUserId = el("tautulliUserId")?.value || state.savedConfig?.tautulli?.userId || "";
   const payload = {
     baseUrl: el("tautulliBaseUrl")?.value.trim(),
@@ -594,9 +605,14 @@ async function saveConnection(event) {
     disabled: false,
   };
   message("Saving Tautulli connection…");
-  const response = await fetch("/api/config", { method: "POST", headers: headers(true), body: JSON.stringify({ tautulli: payload }) });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || (result.details || []).join("; ") || "Could not save Tautulli");
+  let result;
+  try {
+    result = await saveCheckedConfig({ tautulli: payload }, { saveAnyway });
+  } catch (error) {
+    message(error.message, "error");
+    if (error.canSaveAnyway) offerSaveAnyway(el("tautulliConfigMessage"), el("tautulliConfigForm"), () => saveConnection({ saveAnyway: true }));
+    return;
+  }
   state.savedConfig = result.config || state.savedConfig;
   // Keep the user's selection even if a redacted/legacy config response omits
   // it. The server still receives and persists the value in the payload.
@@ -605,7 +621,8 @@ async function saveConnection(event) {
   }
   preview = null;
   renderConfig({ selectedUserId });
-  message("Tautulli connection saved. Plekt now uses it for the people you add from your server, Plex watch reviews and the one-time import.", "success");
+  if (notWorking(state.savedConfig?.tautulli)) message("Tautulli connection saved, but it is not working.", "warning");
+  else message("Tautulli connection saved. Plekt now uses it for the people you add from your server, Plex watch reviews and the one-time import.", "success");
   await loadStatus().catch(() => null);
 }
 async function previewImport() {
@@ -818,7 +835,7 @@ export function initTautulliImport(callbacks = {}) {
   if (callbacks.openConfirmDialog) _openConfirmDialog = callbacks.openConfirmDialog;
   if (bound) return;
   bound = true;
-  el("tautulliConfigForm")?.addEventListener("submit", (event) => saveConnection(event).catch((error) => message(error.message, "error")));
+  el("tautulliConfigForm")?.addEventListener("submit", (event) => { event.preventDefault(); saveConnection().catch((error) => message(error.message, "error")); });
   el("tautulliTestButton")?.addEventListener("click", () => testConnection().catch((error) => message(error.message, "error")));
   el("tautulliLoadUsersButton")?.addEventListener("click", () => loadSavedUsers().catch((error) => message(error.message, "error", "tautulliUserMessage")));
   el("tautulliUserId")?.addEventListener("change", () => saveSelectedUser().catch((error) => message(error.message, "error", "tautulliUserMessage")));

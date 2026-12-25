@@ -19,7 +19,7 @@ const ROLE = resolveProcessRole();
 const INSTANCE_ID = createInstanceId(ROLE);
 process.env.PLEKT_INSTANCE_ID = INSTANCE_ID;
 process.env.ROLE = ROLE;
-const { isDemoMode } = await import("./src/utils/demoMode.js");
+const { isDemoMode, markDemoIndexHtml } = await import("./src/utils/demoMode.js");
 const DEMO_MODE = isDemoMode();
 const { createTraksProxyHandler } = await import("./src/utils/traksProxy.js");
 
@@ -601,6 +601,17 @@ app.all(["/health", "/health/"], (req, res) => {
   });
 });
 
+// Only a server in demo mode marks index.html as the demo, on the paths the
+// static handler would answer with it and on the SPA fallback.
+function sendDemoIndex(req, res, next) {
+  fs.readFile(path.join(PUBLIC_DIR, "index.html"), "utf8", (error, html) => {
+    if (error) return next(error);
+    res.setHeader("Cache-Control", "no-cache");
+    res.type("html").send(markDemoIndexHtml(html));
+  });
+}
+if (DEMO_MODE) app.get(["/", "/index", "/index.html"], sendDemoIndex);
+
 // Static SPA assets, then SPA fallback to index.html for client-side routes.
 app.use(express.static(PUBLIC_DIR, {
   extensions: ["html"],
@@ -608,7 +619,8 @@ app.use(express.static(PUBLIC_DIR, {
     disableCaching: brandEnv("DEV_NO_CACHE_ASSETS") === "1",
   }),
 }));
-app.get("/*name", (req, res) => {
+app.get("/*name", (req, res, next) => {
+  if (DEMO_MODE) return sendDemoIndex(req, res, next);
   // The SPA fallback serves index.html for client-side routes, and bypasses the
   // static setHeaders hook, so it needs the same revalidation rule set here.
   // Use root + relative name so checkouts under a dot-segment path (e.g. ".t3"

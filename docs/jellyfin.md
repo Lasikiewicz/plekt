@@ -155,7 +155,8 @@ events and reconciles session state. See
 (every 15 minutes by default) pulls per `connectionId`:
 
 - **Recently watched** - `fetchJellyfinWatchedItems` → `syncRecentlyWatchedFromJellyfin`
-  records watches whose webhooks were missed. Full-history reads fetch this feed in pages
+  records watches whose webhooks were missed. A title marked by hand stays in
+  Manual Watch review, and recent dates wait while the event feed is down (`recentMarkEvidence.js`). Full-history reads fetch this feed in pages
   of 500 with `EnableImages=false`, so a large history never depends on one response
   finishing inside the outbound timeout.
 - **Resumable items** - `fetchJellyfinResumableItems` (`/Users/<id>/Items/Resume`) →

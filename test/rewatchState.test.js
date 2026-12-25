@@ -277,7 +277,7 @@ async function call(handler, req) {
     statusCode: 200,
     writeHead(code) { status = code; return this; },
     setHeader() {}, getHeader() {}, end(data) { if (data) body = JSON.parse(String(data)); },
-    status(code) { status = code; return this; }, set() { return this; }, send(data) { body = JSON.parse(data); return this; },
+    status(code) { status = code; return this; }, set() { return this; }, clearCookie() { return this; }, send(data) { body = JSON.parse(data); return this; },
   };
   await handler({ headers: { authorization: `Bearer ${AUTH.apiKey}` }, get(name) { return this.headers[name.toLowerCase()]; }, ...req }, res);
   return { status, body };

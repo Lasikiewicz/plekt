@@ -1,3 +1,4 @@
+import { leftOutTitleReason } from "../utils/leftOutTitles.js";
 import { REWATCH_WATCHED_SKIP, rewatchWatchedPushBlock } from "../utils/rewatchShield.js";
 import { createLoopStore } from "../utils/loopStore.js";
 import { loadMediaConfig } from "../utils/configStore.js";
@@ -126,6 +127,8 @@ export async function applyWatchedStateToNewItem(media, loadedConfig = null) {
   const loopStore = createLoopStore();
   const markTargets = [media.sourceConnectionId ? { provider: target, connectionId: media.sourceConnectionId } : target];
   if (rewatchWatchedPushBlock(media, markTargets[0])) return { applied: false, reason: REWATCH_WATCHED_SKIP };
+  const leftOut = leftOutTitleReason(media, { provider: target, connectionId: media.sourceConnectionId || config[target]?.connectionId, isPrimary: true }, { itemIds: [media.itemId] });
+  if (leftOut) return { applied: false, reason: leftOut };
   let summary;
   try {
     // Prime the durable echo ledger before the media-server request. Jellyfin

@@ -11,6 +11,8 @@ import { state } from "./state.js?v=2.7.1.1.0";
 import { loadRouteModule } from "./route-modules.js?v=2.7.1.1.0";
 import { buildAuthHeaders, isUserRoleSession } from "./auth.js?v=2.7.1.1.0";
 import { escapeAttribute, escapeHtml, openConfirmDialog, platformIconMarkup, serviceIconMarkup, trapDialogKey } from "./utils.js?v=2.7.1.1.0";
+import { notWorking, testConnectionById, testPlexNotificationsById } from "./connection-check.js?v=2.7.1.1.0";
+import { setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.7.1.1.0";
 import { openSettingsEditModal, openSettingsPickerModal } from "./settings-ui.js?v=2.7.1.1.0";
 import { linkedConnectionCardNote } from "./user-role-settings.js?v=2.7.1.1.0";
 import { formatLibraryDisambiguator, monitoringStateForTarget, renderLibraryMonitoringForConnection } from "./library-monitoring.js?v=2.7.1.1.0";
@@ -19,8 +21,7 @@ import { serverPluginLabel } from "./plugin-update-notice.js?v=2.7.1.1.0";
 import { mountServerPluginSection, renderServerPluginSection, serverPluginSectionVisible } from "./server-plugin-webhook.js?v=2.7.1.1.0";
 import { PLEX_HISTORICAL_SYNC_HELP_HTML, PROVIDER_DATE_NOTE_HTML, plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.7.1.1.0";
 import {
-  connectionOwnershipTag,
-  findConnection,
+  connectionOwnershipTag, findConnection,
   formatServerLabel,
   formatServerTooltip,
   listConfiguredConnections,
@@ -114,7 +115,7 @@ async function renderEmbyLikeLibraryPicker(ui, connection, { known } = {}) {
   const title = ui.dialog.querySelector(".settings-modal-head h3");
   if (title) title.textContent = `Choose ${name} libraries`;
   const foot = ui.dialog.querySelector(".settings-modal-foot");
-  if (foot) foot.hidden = true;
+  if (foot) foot.style.display = "none"; // `hidden` loses to the footer's display:flex
   setModalHelpHtml(ui, embyLikeLibraryPickerGuide(connected.provider));
   ui.setStatus(`Loading ${name} libraries…`, "muted");
   fields.innerHTML = `<p class="muted-copy">Loading libraries from ${escapeHtml(connected.serverName || name)}…</p>`;
@@ -229,6 +230,7 @@ function serverStatusBadge(conn, config) {
   const disabled = Boolean(conn.raw?.disabled || rawStatus === "disabled");
   if (disabled) return { tone: "status-muted", label: "Disabled" };
   if (rawStatus === "reauth_required") return { tone: "status-warning", label: "Reconnect required" };
+  if (notWorking(conn.raw)) return { tone: "status-error", label: "Not working" };
   if (rawStatus === "error" || !conn.connected) return { tone: "status-error", label: "Disconnected" };
   const mon = monitoringStateForTarget(conn.connectionId, config);
   if (mon?.serverMismatch) return { tone: "status-warning", label: "Re-select libraries" };
@@ -319,6 +321,7 @@ export function renderServerConnectionRows(conn, config) {
       <span class="link-remote">${escapeHtml(conn.remoteUsername || conn.serverName || providerDisplayName(conn.provider))}${address ? `<span class="link-server">${escapeHtml(address)}</span>` : ""}</span>
       <span class="user-card-meta">${escapeHtml(connectionOwnershipTag(conn))}</span>
     </div>
+    ${notWorking(conn.raw) ? `<div class="link-row"><span class="link-provider">Last check</span><span class="link-remote">${escapeHtml(conn.raw.check.error || "Failed")}</span></div>` : ""}
     ${siloRows}
     ${libs ? `<div class="link-row"><span class="link-provider">Libraries</span><span class="link-remote">${escapeHtml(libs)}</span></div>` : ""}
     ${shares.length ? `<div class="link-row"><span class="link-provider">Plex shares</span><span class="link-remote">${shares.map((item) => `<span class="server-editor-share-line">${escapeHtml(item)}</span>`).join("")}</span></div>` : ""}`;
@@ -417,68 +420,12 @@ export function renderUnifiedMediaServers() {
   rows.forEach((row) => row.remove());
 }
 
-async function testConnectionById(provider, connectionId, overrides = {}, { onProfiles, onVerified } = {}) {
-  const payload = {
-    type: provider,
-    provider,
-    ...(connectionId && !connectionId.startsWith("legacy:") ? { connectionId } : {}),
-    ...overrides,
-  };
-  const response = await fetch("/api/test-connection", {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify(payload),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (response.ok && body.ok) {
-    if (provider === "silo") {
-      if (body.needsProfileSelection && Array.isArray(body.profiles)) {
-        onProfiles?.(body.profiles);
-        return `✔ ${body.detail || "Key accepted. Choose your Silo profile, then click Connect Silo."}`;
-      }
-      onVerified?.(body);
-      const parts = [
-        body.serverName || "Silo",
-        body.profileName ? `profile ${body.profileName}` : "",
-        body.serverVersion ? `v${body.serverVersion}` : "",
-        body.hasMonitoringKey
-          ? (body.monitoringOk === false ? "monitoring key check failed" : (body.monitoringViaPrimaryKey ? "monitoring included via API key" : "monitoring key OK"))
-          : "no monitoring key",
-      ].filter(Boolean);
-      const wbNote = body.writebackAutoAvailable === true
-        ? " · webhook will be set up for you"
-        : body.writebackAutoAvailable === false && body.writebackCheckReason === "forbidden"
-          ? " · this key can't create the webhook for you"
-          : "";
-      return `✔ ${body.detail || parts.join(" · ")}${wbNote}`;
-    }
-    return `✔ ${body.detail || "Server identity verified"} in ${body.elapsedMs || 0}ms (HTTP ${body.status || response.status})`;
-  }
-  const statusText = body.status ? `HTTP ${body.status}` : `HTTP ${response.status}`;
-  throw new Error(`${body.error || "Connection failed"} (${statusText})`);
-}
-
-async function testPlexNotificationsById(connectionId) {
-  const payload = connectionId && !connectionId.startsWith("legacy:") ? { connectionId } : {};
-  const response = await fetch("/api/test-plex-notifications", {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify(payload),
-  });
-  const body = await response.json().catch(() => ({}));
-  if (response.ok && body.ok) {
-    return `✔ ${body.detail || "Plex WebSocket notifications reachable"}${body.elapsedMs ? ` in ${body.elapsedMs}ms` : ""}`;
-  }
-  throw new Error(body.error || `Plex notification test failed (HTTP ${response.status})`);
-}
-
 export async function disconnectServerConnection(connectionId) {
   const config = state.savedConfig || {};
   const conn = findConnection(config, connectionId);
   const label = conn ? formatServerLabel(config, conn) : connectionId;
-  const target = conn?.connectionId && !conn.connectionId.startsWith("legacy:")
-    ? conn.connectionId
-    : (conn?.provider || connectionId);
+  // A manual server is legacy:<provider>. The provider name alone means every account of that type.
+  const target = conn?.connectionId || connectionId;
   const sessionKey = settingsSessionKey();
   const response = await fetch(`/api/media-connections/${encodeURIComponent(target)}`, {
     method: "DELETE",
@@ -1198,7 +1145,7 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     fields = [
       { key: "baseUrl", label: "Server URL", type: "url", value: existingBaseUrl, placeholder: "http://127.0.0.1:32400", help: "Address Plekt uses to reach Plex.", optionalGroup: accountFlow },
       { key: "token", label: "Token", secret: true, placeholder: "Plex token", optionalGroup: accountFlow },
-      { key: "username", label: "Username", value: "", optional: true, help: "Plex account name used to match webhook events.", optionalGroup: accountFlow },
+      { key: "username", label: "Username", value: "", help: "Your Plex account name. Plekt needs it to pick out your plays from other people's.", optionalGroup: accountFlow },
     ];
     if (accountFlow) leadingAction = { label: "Connect Plex account", onClick: connectPlexAccount };
   } else if (normalized === "emby") {
@@ -1250,19 +1197,21 @@ export function openAddServerModal(provider, { existingBaseUrl = "", existingCon
     onTest: (values) => testConnectionById(normalized, "", {
       url: values.baseUrl,
       token: normalized === "plex" ? values.token : values.apiKey,
+      ...(normalized === "plex" ? {} : { userId: values.userId }),
     }),
-    onSave: async (values) => {
+    onSave: async (values, _ui, { saveAnyway = false } = {}) => {
       const known = knownConnectionIds();
       const session = settingsSessionKey();
       if (normalized === "plex") {
         if (!values.baseUrl || !values.token) throw new Error("Use Connect Plex account above, or enter a manual Server URL and token.");
-        await saveLegacyServiceConfig?.("plex", { baseUrl: values.baseUrl, token: values.token, username: values.username, disabled: false, authMode: "manual" });
+        if (!values.username) throw new Error("Enter your Plex username. Plekt needs it to pick out your plays.");
+        await saveLegacyServiceConfig?.("plex", { baseUrl: values.baseUrl, token: values.token, username: values.username, disabled: false, authMode: "manual" }, {}, { check: true, saveAnyway });
       } else {
         if (!values.baseUrl || !values.apiKey) throw new Error(`Use Connect ${label} above, or enter a manual Server URL and API key.`);
-        await saveLegacyServiceConfig?.(normalized, { baseUrl: values.baseUrl, apiKey: values.apiKey, userId: values.userId, disabled: false, authMode: "manual" });
+        await saveLegacyServiceConfig?.(normalized, { baseUrl: values.baseUrl, apiKey: values.apiKey, userId: values.userId, disabled: false, authMode: "manual" }, {}, { check: true, saveAnyway });
       }
       setTimeout(() => {
-        if (existingConn || session !== settingsSessionKey()) return;
+        if (existingConn || session !== settingsSessionKey() || notWorking(state.savedConfig?.[normalized])) return;
         const added = listConfiguredConnections(state.savedConfig).filter(c => c.provider === normalized);
         void promptInitialServerSyncForNewConnections(added, known);
       }, 0);
@@ -1432,7 +1381,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
                   <span class="settings-field-help">Keep your Plex account Watchlist aligned with Plekt's Watchlist.</span>
                 </span>
                 <span class="settings-modal-field-control">
-                  <input type="checkbox" data-editor-watchlist ${config.watchlistSync?.enabled ? "checked" : ""} />
+                  <input type="checkbox" data-editor-watchlist ${(onboarding ? setupWatchlistChecked(config) : config.watchlistSync?.enabled) ? "checked" : ""} />
                 </span>
               </label>
             ` : ""}
@@ -1529,6 +1478,7 @@ export function mountServerEditor(connectionId, details, { onboarding = false } 
     } catch (error) {
       setStatus(`✘ ${error?.message || "Connection failed."}`, "error");
     } finally {
+      renderUnifiedMediaServers();
       setBusy(false);
     }
   });

@@ -66,8 +66,12 @@ All accounts share one login form (`POST /api/login`) and one Node process:
   sessionSecret)` with `{ u, role, activeUser, iat, exp }` inside. Sessions expire after 7 days by default, or 90 days when **Remember me** is selected at login. Older cookies without `exp` retain their 7-day limit. Switching user preserves the original expiry.
 - Cookie flags: `HttpOnly`, `SameSite=Lax`, `Secure` when `COOKIE_SECURE=true`,
   path `/`.
-- Revocation: rotating `sessionSecret` (`POST /api/auth/sessions/revoke-all`) invalidates every cookie across the install and issues the admin caller a fresh cookie. For an individual non-admin user, the admin can click **Sign out now** or **Disable sign-in** in **Settings → Users**, which updates `sessionsValidAfter` / `disabled` in `data/users.json` and immediately invalidates that user's existing cookies.
+- Revocation: rotating `sessionSecret` (`POST /api/auth/sessions/revoke-all`) invalidates every cookie across the install and issues the admin caller a fresh cookie. Changing the administrator's username or password does the same. Both also store the time as `sessionsValidAfter` (below), so ended sessions stay ended after a restart with a fixed `SESSION_SECRET`. For an individual non-admin user, the admin can click **Sign out now** or **Disable sign-in** in **Settings → Users**, which updates `sessionsValidAfter` / `disabled` in `data/users.json` and immediately invalidates that user's existing cookies.
 - Session verification reuses the prepared revocation query, but executes it on every verification so a logout in another process is still observed.
+- Factory reset: `resetAdminAccount()` stores the reset time as `sessionsValidAfter` in the root
+  `data/config.json`. `verifySession()` refuses every session issued at or before it, for the
+  administrator and added users, so a fixed `SESSION_SECRET` cannot keep an old session alive.
+  Installs where none of these happened have no such value and nobody is signed out.
 - Creating or renaming an account and resetting its password also invalidate earlier
   cookies for that account name.
 
@@ -188,8 +192,9 @@ The frontend boots through `app.js` → `checkAuth()`:
 - Sessions use **HMAC-SHA256** with timing-safe comparison on verify.
 - Secrets (`API_KEY`, `WEBHOOK_SECRET`, `SESSION_SECRET`, `PLEKT_CREDENTIAL_KEY`) use
   `crypto.randomBytes(24|32)`.
-- Input validation on all credential changes: minimum 8 characters, maximum 128
-  characters, no control characters.
+- New passwords go through one shared check (`validateNewPassword`): at least 8 characters and
+  not only spaces. Claiming and changing your own password also cap it at 256 characters.
+  Existing passwords keep working.
 - Non-admin tenant isolation: tenant files live in `data/users/<name>/` with 0700/0600
   permissions; non-admin users cannot call administrative endpoints (`/api/users`,
   `/api/users/manage`, `/api/auth/credentials`, `/api/auth/sessions/revoke-all`, backup
@@ -201,7 +206,8 @@ The frontend boots through `app.js` → `checkAuth()`:
   and `preview-start` actions send a saved server token or API key only to the saved server
   URL; testing a different URL needs the token typed in (400 `TOKEN_REQUIRED_FOR_NEW_URL`).
   `/api/test-plex-notifications` also runs the outbound URL guard before opening its WebSocket
-  (app audit, 10 November 2026).
+  (app audit, 10 November 2026). The checks made while saving follow the same rule: a blank key is
+  never filled in for a changed address.
 - Path traversal guards on user names: validated against `/^[a-zA-Z0-9_-]{2,32}$/`,
   Windows reserved filenames (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`) forbidden,
   and case-insensitive duplicate prevention.

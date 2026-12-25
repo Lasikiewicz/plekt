@@ -27,6 +27,29 @@ const read = (id) => db.prepare("SELECT * FROM tracker_write_intents WHERE id=?"
 const intentMaintenanceState = createPerUserState(() => ({ lastPruneAt: null }));
 const INTENT_PRUNE_INTERVAL_MS = 5 * 60_000;
 
+// A data wipe or a watch-history restore closes unsent writes for the history it discards. Every row in this table is a
+// watched or unwatched write; watchlist, rating and dropped-title sends have their own queues. A write already being sent
+// is closed too: its late result must not reopen it (isDiscardedWrite). Unlinking the closed row and freeing its key lets
+// a restored row with the same id be sent again.
+export const WIPED_WRITE_REASON = "Cancelled by a data wipe";
+export const RESTORED_WRITE_REASON = "Cancelled by a watch-history restore";
+const isDiscardedWrite = (intent) => intent?.status === "cancelled"
+  && [WIPED_WRITE_REASON, RESTORED_WRITE_REASON].some((reason) => String(intent.last_error || "").startsWith(reason));
+const discardWrites = (where) => `UPDATE tracker_write_intents SET status='cancelled',last_error=?,settled_at=?,updated_at=?,
+    watch_record_id=NULL,logical_key='discarded:'||id WHERE status NOT IN ('settled','cancelled','rejected') AND (${where})`;
+
+export function discardAllTrackerWrites(now = Date.now()) {
+  return db.prepare(discardWrites("1")).run(WIPED_WRITE_REASON, now, now).changes;
+}
+
+// Keeps writes for rows the backup restored, and approved Full Sync runs, which only add. Trakt removals always close,
+// because a restore never removes anything from Trakt (decision 84).
+export function discardTrackerWritesReplacedByRestore(now = Date.now()) {
+  return db.prepare(discardWrites(`(provider='trakt' AND action='unwatched') OR (logical_key NOT LIKE 'simkl-full-sync:%' AND logical_key NOT LIKE 'wizard:%'
+    AND (watch_record_id IS NULL OR NOT EXISTS (SELECT 1 FROM watch_history w WHERE w.id=watch_record_id)))`))
+    .run(RESTORED_WRITE_REASON, now, now).changes;
+}
+
 export function trackerIntentConnectionCurrent(intent) {
   return Boolean(db.prepare("SELECT 1 FROM tracker_connections WHERE provider=? AND id=? AND remote_user_id=? AND status='connected'")
     .get(intent.provider, intent.connection_id, intent.account_id));
@@ -231,6 +254,7 @@ export function trackerIntentForDispatch(provider, connection, media, action) {
   if (media.trackerWriteIntentId) {
     const intent = read(media.trackerWriteIntentId);
     if (!intent || intent.provider !== provider || !trackerIntentConnectionCurrent(intent)) throw new Error("Tracker write belongs to an expired connection");
+    if (isDiscardedWrite(intent)) throw new Error(`Tracker write not sent: ${intent.last_error}`);
     if (intent.action !== action) return createTrackerWriteIntent({ provider, connection, media, action, watchRecordId: intent.watch_record_id, logicalKey: `${intent.id}:${action}` });
     return intent;
   }
@@ -285,7 +309,7 @@ export function claimTrackerWriteIntent(id, now = Date.now()) {
 export function finishTrackerWriteIntent(id, status, error = "", remoteEventId = null) {
   const now = Date.now();
   const intent = read(id);
-  if (!intent || !trackerIntentConnectionCurrent(intent)) return;
+  if (!intent || isDiscardedWrite(intent) || !trackerIntentConnectionCurrent(intent)) return;
   db.prepare("UPDATE tracker_write_intents SET status=?,last_error=?,remote_event_id=COALESCE(?,remote_event_id),settled_at=?,updated_at=?,due_at=? WHERE id=?")
     .run(status, error, remoteEventId == null ? null : String(remoteEventId), terminal.has(status) ? now : null, now, now + Math.min(6 * 3600_000, 60_000 * 5 ** Math.max(0, intent.attempts - 1)), id);
   if (intent.provider === "simkl" && ["settled", "review", "rejected", "cancelled"].includes(status)) {

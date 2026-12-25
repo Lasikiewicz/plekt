@@ -412,14 +412,14 @@ export function renderWatchBackups() {
   const clearMode = state.restoreClearMode || "wipe";
   const clearModeSelector = `
     <div class="restore-clear-mode" style="margin-bottom: var(--space-3);">
-      <div class="restore-clear-intro">Watch-history restore pushes the selected backup's watched history to every connected app. Choose whether to merge it into each app's existing state or replace that state completely:</div>
+      <div class="restore-clear-intro">Watch-history restore pushes the selected backup's watched history to every connected app. Choose whether to merge it into each app's existing state or replace that state completely. <b>Trakt</b> works the same with either choice: only plays missing from Trakt are added, nothing is removed, and titles it already has keep their dates.</div>
       <label>
         <input type="radio" name="restoreClearMode" value="reconcile" ${clearMode === "reconcile" ? "checked" : ""} data-restore-clear-mode>
-        <span><b>Merge into existing state</b> - adds this backup's watched items to each app without touching anything else. Faster, but watched items the apps have that this backup does not know about are left as they are.</span>
+        <span><b>Merge into existing state</b> - adds this backup's watched items to each media server without touching anything else. Faster, but watched items the servers have that this backup does not know about are left as they are.</span>
       </label>
       <label>
         <input type="radio" name="restoreClearMode" value="wipe" ${clearMode === "wipe" ? "checked" : ""} data-restore-clear-mode>
-        <span><b>Replace existing state</b> - marks every watched item in each app as unwatched, then re-applies only this backup's watched set, so each app ends up matching the backup exactly. Slower, but this is a true restore.</span>
+        <span><b>Replace existing state</b> - marks every watched item in Plex, Emby and Jellyfin as unwatched, then re-applies only this backup's watched set, so each server ends up matching the backup exactly. Slower, but this is a true restore.</span>
       </label>
     </div>`;
   const entryRow = (entry) => `
@@ -573,13 +573,14 @@ export function renderBackupDestinationCards() {
     openConfirmDialog: _openConfirmDialog,
   });
 }
+const TRAKT_RESTORE_NOTE = "Trakt: only plays missing from Trakt are added. Nothing is removed from Trakt, and titles it already has keep their dates.";
 export async function restoreRemoteBackupFromCard(card, filename, clearMode = "wipe") {
   const wipe = clearMode === "wipe";
   const approved = await _openConfirmDialog({
     title: "Restore watch history?",
     body: `⚠️ AUTHORITATIVE RESTORE - this backup becomes the source of truth.\n\nWill DELETE all current watch history, playstate and resume progress, restore from:\n\n${filename}\n\nand push that state to every connected app.\n\n${wipe
-      ? "Clear mode: FULL WIPE - every currently-watched item on each app is first marked unwatched."
-      : "Clear mode: RECONCILE - only items tracked by the backup are pushed."}\n\nAny ratings, watchlist, playlists or Up Next choices in the backup also replace yours, without being pushed: playlists come back unlinked and the watchlist waits for Publish restored watchlist.\n\nThis cannot be undone.`,
+      ? "Clear mode: FULL WIPE - every currently-watched item on Plex, Emby and Jellyfin is first marked unwatched."
+      : "Clear mode: RECONCILE - only items tracked by the backup are pushed."}\n\n${TRAKT_RESTORE_NOTE}\n\nAny ratings, watchlist, playlists or Up Next choices in the backup also replace yours, without being pushed: playlists come back unlinked and the watchlist waits for Publish restored watchlist.\n\nThis cannot be undone.`,
     confirmLabel: wipe ? "Wipe Apps and Restore" : "Restore and Push",
     danger: true,
   });
@@ -1163,9 +1164,9 @@ export async function restoreWatchBackup(filename, clearMode = "wipe", dryRun = 
   const wipe = clearMode === "wipe";
   const approved = await _openConfirmDialog({
     title: "⚠️ Wipe and restore watch history?",
-    body: `⚠️ AUTHORITATIVE RESTORE - this backup becomes the source of truth.\n\nWill DELETE all current watch history, playstate and resume progress, restore from ${filename}, and push that state to every connected app (Plex/Emby/Jellyfin).\n\n${wipe
-      ? "Clear mode: FULL WIPE - every currently-watched item on each app is first marked unwatched, so the apps end up matching the backup exactly."
-      : "Clear mode: RECONCILE - only items tracked by the backup are pushed; extra watched items on the apps are left as-is."}\n\nAny ratings, watchlist, playlists or Up Next choices in the backup also replace yours, without being pushed: playlists come back unlinked and the watchlist waits for Publish restored watchlist.\n\nThis cannot be undone.`,
+    body: `⚠️ AUTHORITATIVE RESTORE - this backup becomes the source of truth.\n\nWill DELETE all current watch history, playstate and resume progress, restore from ${filename}, and push that state to every connected media server.\n\n${wipe
+      ? "Clear mode: FULL WIPE - every currently-watched item on Plex, Emby and Jellyfin is first marked unwatched, so they end up matching the backup exactly."
+      : "Clear mode: RECONCILE - only items tracked by the backup are pushed; extra watched items on the servers are left as-is."}\n\n${TRAKT_RESTORE_NOTE}\n\nAny ratings, watchlist, playlists or Up Next choices in the backup also replace yours, without being pushed: playlists come back unlinked and the watchlist waits for Publish restored watchlist.\n\nThis cannot be undone.`,
     confirmLabel: wipe ? "Wipe Apps and Restore" : "Restore and Push",
     danger: true,
   });

@@ -1,4 +1,5 @@
 import { groupReconciliationRecords } from "./reconciliationIdentity.js";
+import { clearLeftOutTitle, leftOutTitleReason } from "./leftOutTitles.js";
 import { isRewatchTargetShielded } from "./rewatchShield.js";
 import { reconciliationRecordsFromSnapshot } from "./reconciliationSnapshot.js";
 import { loadMediaConfig } from "./configStore.js";
@@ -130,7 +131,7 @@ const recordOrder = (record) => [record.provider, record.connectionId, record.it
  * sends the date as stored, "hold" reports the title instead of writing it, and the other setup choices date it the
  * way they do for trackers, holding only what they cannot date. Plex can never store a date, so it is never held.
  */
-export function planPushOut({ snapshot, inventories: scanned, retryRejects = [], idFixes = [], supports = (provider) => WRITE_PROVIDERS.has(provider), orders = null, rewatchProtected = () => false, releaseDateOf = () => "", unknownDate = null }) {
+export function planPushOut({ snapshot, inventories: scanned, retryRejects = [], idFixes = [], supports = (provider) => WRITE_PROVIDERS.has(provider), orders = null, rewatchProtected = () => false, releaseDateOf = () => "", unknownDate = null, onConverged = null }) {
   // Shows Plekt keeps in an alternate order: server episodes are compared at their aired numbers.
   const inventories = orders?.size ? scanned.map((inventory) => ({ ...inventory, records: inventory.records.map((record) => placeOnAired(record, orders)) })) : scanned;
   const records = [
@@ -170,7 +171,7 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
     if (reported.has(key)) return;
     reported.add(key);
     server.unresolved[reason] = (server.unresolved[reason] || 0) + 1;
-    unresolved.push({ reason, detail, connectionId: server.connectionId, title: media.title || "", season: media.season ?? null, episode: media.episode ?? null, ...(label ? { ids: label } : {}), ...(wrongIdOn.length ? { wrongIdOn } : {}) });
+    unresolved.push({ reason, detail, connectionId: server.connectionId, title: media.title || "", season: media.season ?? null, episode: media.episode ?? null, ...(label ? { ids: label } : {}), identity: { ...ids }, itemIds: nativeIds.map(String), ...(wrongIdOn.length ? { wrongIdOn } : {}) });
   };
 
   for (const group of grouped.groups) {
@@ -192,7 +193,11 @@ export function planPushOut({ snapshot, inventories: scanned, retryRejects = [],
       }
       if (uncertain.length) { if (copies.some((record) => record.state === "unwatched")) report(server, "ambiguous_identity", uncertain.join(","), label, { ...identity, nativeIds: copies.map((record) => record.itemId) }); continue; }
       const unplayed = copies.filter((record) => record.state === "unwatched");
-      if (!unplayed.length) { server.converged += 1; continue; }
+      if (!unplayed.length) {
+        server.converged += 1;
+        onConverged?.({ connectionId: server.connectionId, provider: server.provider, media: writeMedia(group, copies[0]), itemIds: copies.map((record) => String(record.itemId)) });
+        continue;
+      }
       // Show rewatch: a copy that is intentionally unplayed for a rewatch is never pushed back to watched.
       const missing = unplayed.filter((record) => !rewatchProtected(record.media, server));
       if (missing.length < unplayed.length) server.rewatchSkipped = (server.rewatchSkipped || 0) + unplayed.length - missing.length;
@@ -348,6 +353,12 @@ export function createPushOutHandlers(deps = {}) {
   const target = (payload) => ({ provider: payload.provider, connectionId: payload.connectionId, serverId: "", serverName: "" });
   const media = (payload) => ({ ...payload.media, isValid: true });
 
+  const leftOutOf = (payload) => leftOutTitleReason(payload.media, payload, { itemIds: payload.itemIds?.length ? payload.itemIds : [payload.itemId] });
+  const settleLeftOut = (action, result) => {
+    if (result.applied === true) clearLeftOutTitle(action.payload.media, action.payload, { itemIds: action.payload.itemIds?.length ? action.payload.itemIds : [action.payload.itemId] });
+    return result;
+  };
+
   return {
     // Drift never voids a push-out preview (held actions would be skipped with it): each action is
     // rechecked against Plekt and the server item immediately before its own write.
@@ -357,6 +368,11 @@ export function createPushOutHandlers(deps = {}) {
       const orders = await d.loadOrders(inventories);
       const planned = orders?.size ? await d.fillEpisodeIds(inventories, orders).catch(() => inventories) : inventories;
       const plan = planPushOut({ snapshot, inventories: planned, retryRejects: d.loadRejectRetries(run), idFixes: d.loadIdFixes(run), orders, rewatchProtected: isRewatchTargetShielded });
+      // Left out of this server on the Initial sync page: shown unticked, and sent only when that very row is approved.
+      for (const action of [...plan.writes, ...plan.idWrites, ...plan.unwatches]) {
+        const leftOut = leftOutOf(action.payload);
+        if (leftOut) action.payload.leftOutTitle = leftOut;
+      }
       // Fresh per-library watched counts, taken now: the wizard's own writes adjust them as they land.
       const fingerprints = [];
       if (typeof fingerprint === "function") {
@@ -392,12 +408,15 @@ export function createPushOutHandlers(deps = {}) {
         if (!(run?.scope?.servers || []).some((server) => server.connectionId === action.payload.connectionId)) return { skip: true, reason: "out_of_scope" };
         const review = getManualWatchReview(action.payload.reviewId);
         if (!review || review.status !== "pending") return { skip: true, reason: "not_pending" };
+        if (!action.payload.leftOutTitle && leftOutOf(action.payload)) return { skip: true, reason: "left_out_title" };
         return review.media?.wizardReview ? { ok: true } : { skip: true, reason: "not_a_wizard_review" };
       }
       const payload = action.payload;
       if (!inScope(run, payload)) return { skip: true, reason: "out_of_scope" };
       const connection = await connectionOf(action, ctx);
       if (!connection) return { skip: true, reason: "connection_unavailable" };
+      // Left out since the preview was made. The first sync's own Retry (run "onboarding") is the person asking again.
+      if (ctx.runId !== "onboarding" && !payload.leftOutTitle && leftOutOf(payload)) return { skip: true, reason: "left_out_title" };
       if (action.kind === PUSH_IDS_KIND) {
         // Plekt's copy still carries the approved IDs, and the Plex item still exists and still lacks them.
         // A server-only fix may still have no local copy. Any new copy must agree.
@@ -414,13 +433,14 @@ export function createPushOutHandlers(deps = {}) {
       if (payload.plektToken != null && wizardItemStateToken(media(payload)) !== payload.plektToken) return { skip: true, reason: "plekt_changed_since_preview" };
       if (await getCanonicalWatchState(media(payload)) !== "watched") return { skip: true, reason: "plekt_no_longer_watched" };
       // Server side: this native item must still read unwatched.
-      const played = await d.ops.readPlayed(payload.provider, connection, payload.itemId);
+      const state = d.ops.readState ? await d.ops.readState(payload.provider, connection, payload.itemId) : { played: await d.ops.readPlayed(payload.provider, connection, payload.itemId) };
+      const { played } = state;
       if (played === null) return { skip: true, reason: "server_item_missing" };
       if (played === true) return { skip: true, reason: "already_watched_on_server" };
       // The remote read can outlive an intervening local unwatch or correction.
       if (payload.plektToken != null && wizardItemStateToken(media(payload)) !== payload.plektToken) return { skip: true, reason: "plekt_changed_since_preview" };
       if (await getCanonicalWatchState(media(payload)) !== "watched") return { skip: true, reason: "plekt_no_longer_watched" };
-      return { ok: true };
+      return { ok: true, ...(d.ops.readState ? { state } : {}) };
     },
 
     async apply(action, ctx) {
@@ -452,7 +472,7 @@ export function createPushOutHandlers(deps = {}) {
       await recordOutboundWizardPlayedMarks(echoMedia, [target(payload)], store).catch(() => null);
       d.assertLease(); // the last check before the only call that writes to a server
       const result = await d.ops.markPlayed(payload.provider, connection, { itemId: payload.itemId, media: { ...echoMedia, source: "manual" }, playedAt: payload.watchedAt, appConfig: config });
-      if (!result || ["error", "not_found", "skipped", "skipped_by_policy"].includes(result.status)) throw new Error(result?.error || result?.detail || result?.status || "no result");
+      if (!result || ["error", "not_found", "skipped", "skipped_by_policy"].includes(result.status)) throw Object.assign(new Error(result?.error || result?.detail || result?.status || "no result"), { reason: result?.reason || "" });
       await recordOutboundWizardPlayedMarks(echoMedia, [target(payload)], store).catch(() => null);
       if (result.itemId && String(result.itemId) !== payload.itemId) await recordOutboundWizardPlayedMarks({ ...echoMedia, itemId: result.itemId }, [target(payload)], store).catch(() => null);
       // Account for the write so the library's watched-count fingerprint does not read it as outside drift.
@@ -466,7 +486,7 @@ export function createPushOutHandlers(deps = {}) {
 
     // Reads the server item itself (or Plekt's review table for a reject), never the write's response.
     async readback(action, ctx) {
-      if (action.kind === "retry_reject") return { applied: getManualWatchReview(action.payload.reviewId)?.status === "dismissed" };
+      if (action.kind === "retry_reject") return settleLeftOut(action, { applied: getManualWatchReview(action.payload.reviewId)?.status === "dismissed" });
       const connection = await connectionOf(action, ctx);
       if (!connection) return { applied: null };
       if (action.kind === PUSH_IDS_KIND) {
@@ -492,7 +512,7 @@ export function createPushOutHandlers(deps = {}) {
       for (const itemId of (action.payload.itemIds || []).filter((id) => id !== action.payload.itemId)) {
         if (await d.ops.readPlayed(action.payload.provider, connection, itemId) !== true) limited.push(itemId);
       }
-      return { applied: true, outcome: { readPlayed: true, ...(limited.length ? { providerLimitation: limited, copyOutcomes: Object.fromEntries(limited.map((id) => [id, "provider_limitation"])) } : {}) } };
+      return settleLeftOut(action, { applied: true, outcome: { readPlayed: true, ...(limited.length ? { providerLimitation: limited, copyOutcomes: Object.fromEntries(limited.map((id) => [id, "provider_limitation"])) } : {}) } });
     },
   };
 }

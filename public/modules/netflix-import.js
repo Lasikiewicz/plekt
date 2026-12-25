@@ -830,7 +830,7 @@ async function commitImport() {
     preview = null;
     skippedShows.clear();
     renderReviews();
-    el("netflixImportSummary").textContent = `${result.inserted.toLocaleString()} watches imported; ${result.skipped.toLocaleString()} already present and ${result.reviewedSkipped.toLocaleString()} skipped after review. ${result.waitsForFirstTransfer ? "They are sent to the destinations you choose when you continue setup." : "Outbound sync is queued."}`;
+    el("netflixImportSummary").textContent = `${result.inserted.toLocaleString()} watches imported; ${result.skipped.toLocaleString()} already present and ${result.reviewedSkipped.toLocaleString()} skipped after review. ${result.skippedNewerUnwatch ? `${result.skippedNewerUnwatch.toLocaleString()} left out because you marked the title unwatched after that play. ` : ""}${result.waitsForFirstTransfer ? "They are sent to the destinations you choose when you continue setup." : "Outbound sync is queued."}`;
     el("netflixImportSummary").hidden = false;
     setStatus("Netflix import complete.", "success");
   } catch (error) {

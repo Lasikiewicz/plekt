@@ -1,4 +1,4 @@
-import { getTrackerConnection, listTrackerConnections, recordTrackerOutbound, recordTrackerOutboundBatch, replaceTrackerSnapshot, updateTrackerConnectionStatus, updateTrackerTokens } from "./trackerConnectionRepo.js";
+import { getTrackerConnection, listTrackerConnections, listTrackerItemStates, recordTrackerOutbound, recordTrackerOutboundBatch, replaceTrackerSnapshot, updateTrackerConnectionStatus, updateTrackerTokens } from "./trackerConnectionRepo.js";
 import { assertTrackerGeneration, currentTrackerGeneration, runInTrackerGeneration, StaleTrackerConnectionError } from "./trackers/generation.js";
 import { hydrateTraktAppCredentials } from "./traktAppConfig.js";
 import { getTmdbDetails } from "./tmdbGateway.js";
@@ -14,6 +14,7 @@ import { TARGET_DECISIONS } from "./watchSyncPolicy.js"; import { resolveOrderWa
 import { partitionTraktNotFoundBatch } from "./traktNotFoundPartition.js";
 import { closeUnsentTrackerWriteIntent, holdOpenTrackerWriteIntents, settleLinkedTrackerWriteIntent } from "./trackerWriteIntents.js";
 import { SIMKL_REWATCH_SKIP, isRewatchPlay, isRewatchSimklPlay } from "./rewatchTrackerPolicy.js";
+import { earlierRestoreSends, planMissingRestorePlays, snapshotAfterRestore } from "./trackers/traktRestorePlan.js";
 import { simklFullSyncContext } from "./trackers/simklFullSyncContext.js";
 
 export { withTraktRateLimitRetry } from "./trackers/traktWrites.js";
@@ -882,10 +883,9 @@ export async function dispatchTraktWatchStateBatch(items = [], state = "watched"
   return batchDispatchSummary(results);
 }
 
-// Replace Trakt's append-only play log with the restored Plembfin history.
-// This is intentionally a clear-and-replay operation: POST /sync/history does
-// not edit an existing play's timestamp, so simply adding the restored rows
-// would leave the incorrect "today" plays in place forever.
+// Add the restored plays Trakt is missing. A restore never removes anything from
+// Trakt (decision 84): plays that exist only there stay, and so does a play
+// with a wrong date, because Trakt cannot edit one.
 export async function replayTraktWatchHistory(rows = [], {
   logger = () => {},
   shouldCancel = async () => false,
@@ -893,7 +893,7 @@ export async function replayTraktWatchHistory(rows = [], {
   detailsResolver = getTmdbDetails,
 } = {}) {
   let connection = await withFreshTraktConnection();
-  if (!connection) return { skipped: true, reason: "Trakt is not connected", cleared: 0, replayed: 0 };
+  if (!connection) return { skipped: true, reason: "Trakt is not connected", replayed: 0 };
 
   const rawSourceRows = (Array.isArray(rows) ? rows : [])
     .filter((row) => !["unwatched", "unplayed"].includes(String(row.sync_action || row.syncAction || "watched").toLowerCase()))
@@ -993,41 +993,31 @@ export async function replayTraktWatchHistory(rows = [], {
   const desired = resolved.filter(Boolean);
 
   if (await shouldCancel()) throw replayCancellationError();
-  let existing = await fetchTraktPlayHistory(connection);
-  const existingByKey = new Map();
-  for (const entry of existing) {
-    const key = trackerMediaKey(entry.media);
-    if (key && !existingByKey.has(key)) existingByKey.set(key, entry.media);
-  }
+  const existing = await fetchTraktPlayHistory(connection);
+  const earlierSends = earlierRestoreSends(connection);
+  const { missing, alreadyOnTrakt, leftOnOtherDate } = planMissingRestorePlays({ desired, existing, earlierSends });
+  logger(`Trakt restore: ${missing.length} play(s) to add; ${alreadyOnTrakt} already on Trakt; ${leftOnOtherDate} left alone because Trakt has the title on another date. Nothing is removed from Trakt.`);
 
-  const callBatch = async (items, state) => {
+  const callBatch = async (items) => {
     if (await shouldCancel()) throw replayCancellationError();
+    // Mark the plays as Plekt's own first, so a check after a stopped restore does not read them as new watches.
+    recordTrackerOutboundBatch("trakt", items.map((media) => ({ mediaKey: trackerMediaKey(media), media, state: "watched" })));
     try {
-      return await setTraktWatchHistoryBatch(connection, items, state, { lane: "sync" });
+      return await setTraktWatchHistoryBatch(connection, items, "watched", { lane: "sync" });
     } catch (error) {
       if (error.status !== 401) throw error;
       connection = await withFreshTraktConnection(true);
       if (!connection) throw error;
-      return setTraktWatchHistoryBatch(connection, items, state, { lane: "sync" });
+      return setTraktWatchHistoryBatch(connection, items, "watched", { lane: "sync" });
     }
   };
 
-  const removeBatches = historyBatches([...existingByKey.values()], batchSize);
-  let cleared = 0;
-  for (const batch of removeBatches) {
-    const result = await callBatch(batch, "unwatched");
-    const notFound = traktNotFoundCount(result);
-    if (notFound) throw new Error(`Trakt rejected ${notFound} item(s) while clearing existing history`);
-    cleared += batch.length;
-    logger(`Trakt restore: cleared ${cleared}/${existingByKey.size} existing item(s).`);
-  }
-
-  const addBatches = historyBatches(desired, batchSize);
+  const addBatches = historyBatches(missing, batchSize);
   let replayed = 0;
   let replayRetryCalls = 0;
   let rejectedPlays = [];
   for (const batch of addBatches) {
-    const result = await callBatch(batch, "watched");
+    const result = await callBatch(batch);
     const notFound = traktNotFoundCount(result);
     if (notFound) {
       const partition = partitionTraktNotFoundBatch(batch, result);
@@ -1055,15 +1045,15 @@ export async function replayTraktWatchHistory(rows = [], {
       }
       rejectedPlays.push(...partition.rejected.map((media) => ({
         media,
-        desiredIndex: desired.indexOf(media),
+        missingIndex: missing.indexOf(media),
         sourceRow: restoreSourceByMedia.get(media)?.row || {},
       })));
       replayed += partition.accepted.length;
-      logger(`Trakt restore: queued ${partition.rejected.length} rejected play(s) for retry; replayed ${replayed}/${desired.length} historical play(s) so far.`);
+      logger(`Trakt restore: queued ${partition.rejected.length} rejected play(s) for retry; added ${replayed}/${missing.length} missing play(s) so far.`);
       continue;
     }
     replayed += batch.length;
-    logger(`Trakt restore: replayed ${replayed}/${desired.length} historical play(s).`);
+    logger(`Trakt restore: added ${replayed}/${missing.length} missing play(s).`);
   }
 
   const rejectedRetryCount = 3;
@@ -1083,25 +1073,30 @@ export async function replayTraktWatchHistory(rows = [], {
         });
         if (refreshedIds) retryMedia = { ...retryMedia, ids: refreshedIds };
       }
+      if (retryMedia !== original.media && !planMissingRestorePlays({ desired: [retryMedia], existing, earlierSends }).missing.length) {
+        missing[original.missingIndex] = null;
+        logger("Trakt restore: Trakt already has a rejected title under its refreshed ids; not added again.");
+        continue;
+      }
       replayRetryCalls += 1;
       try {
-        const result = await callBatch([retryMedia], "watched");
+        const result = await callBatch([retryMedia]);
         if (traktNotFoundCount(result)) {
           nextRejected.push({
             media: retryMedia,
-            desiredIndex: original.desiredIndex,
+            missingIndex: original.missingIndex,
             sourceRow: original.sourceRow || restoreSourceByMedia.get(original.media)?.row || {},
             reason: "Trakt returned not_found for this play after retrying its stored mapping.",
           });
           continue;
         }
-        if (original.desiredIndex >= 0) desired[original.desiredIndex] = retryMedia;
+        if (original.missingIndex >= 0) missing[original.missingIndex] = retryMedia;
         replayed += 1;
-        logger(`Trakt restore: replayed ${replayed}/${desired.length} historical play(s).`);
+        logger(`Trakt restore: added ${replayed}/${missing.length} missing play(s).`);
       } catch (error) {
         nextRejected.push({
           media: retryMedia,
-          desiredIndex: original.desiredIndex,
+          missingIndex: original.missingIndex,
           sourceRow: original.sourceRow || restoreSourceByMedia.get(original.media)?.row || {},
           reason: error.message || String(error),
         });
@@ -1129,32 +1124,28 @@ export async function replayTraktWatchHistory(rows = [], {
     );
   }
 
-  // Keep the local Trakt projection aligned with the remote replacement before
-  // the next scheduled poll can interpret the old snapshot as an unwatch.
-  const latestByKey = new Map();
-  for (const media of desired) latestByKey.set(trackerMediaKey(media), media);
-  const snapshot = [...latestByKey.entries()].map(([mediaKey, media]) => ({
-    mediaKey,
-    media,
-    watchedAt: Date.parse(String(media.watched_at || "")) || Date.now(),
-  }));
-  replaceTrackerSnapshot("trakt", snapshot);
-  recordTrackerOutboundBatch("trakt", snapshot.map(({ mediaKey, media }) => ({ mediaKey, media, state: "watched" })));
+  // Keep the stored Trakt snapshot aligned with what Trakt now holds before
+  // the next scheduled check compares against it.
+  const added = missing.filter(Boolean);
+  if (added.length) {
+    const snapshot = snapshotAfterRestore({ states: listTrackerItemStates("trakt"), existing, added });
+    replaceTrackerSnapshot("trakt", snapshot.items);
+    recordTrackerOutboundBatch("trakt", snapshot.added.map(({ mediaKey, media }) => ({ mediaKey, media, state: "watched" })));
+  }
   updateTrackerConnectionStatus("trakt", { lastError: "" });
-  existing = null;
   return {
     skipped: false,
-    cleared,
     replayed,
+    alreadyOnTrakt,
+    leftOnOtherDate,
     compoundMapped: compoundProjection.mapped,
     compoundCollapsed: compoundProjection.collapsed,
-    clearBatches: removeBatches.length,
     replayBatches: addBatches.length + replayRetryCalls,
   };
 }
 
-// Retry one rejected restore play without clearing or replaying the rest of
-// Trakt history. The route calls this only while the authoritative restore
+// Retry one rejected restore play without replaying the rest. Like the restore
+// itself, it adds the play only when Trakt is missing it and removes nothing. The route calls this only while the authoritative restore
 // fence still belongs to the failed run. Re-read the source row so a user can
 // open the item in Plembfin, fix its match, and then retry the corrected ids.
 export async function retryTraktRestoreItem(row = {}, {
@@ -1226,9 +1217,22 @@ export async function retryTraktRestoreItem(row = {}, {
     }
   };
 
+  // Titles come from the stored Trakt check, as in the Trakt card's compare;
+  // the live read covers a play whose first send landed but looked failed.
+  const existing = listTrackerItemStates("trakt").filter((item) => Number(item.remoteWatchedAt) > 0)
+    .map((item) => ({ media: item.media, watchedAt: item.remoteWatchedAt }));
+  const earlierSends = earlierRestoreSends(connection);
   let lastError = "Trakt could not match this restored play.";
   for (const candidate of candidates) {
     const mediaKey = trackerMediaKey(candidate);
+    try {
+      if (!planMissingRestorePlays({ desired: [candidate], existing, earlierSends }).missing.length
+        || await findExistingTraktPlay(connection, candidate, candidate.watched_at)) {
+        return { success: true, alreadyOnTrakt: true, media: candidate, mediaKey };
+      }
+    } catch (error) {
+      return { success: false, code: error.code || "history", error: `Trakt history could not be read, so nothing was added: ${error.message || error}` };
+    }
     recordTrackerOutbound("trakt", mediaKey, candidate, "watched");
     try {
       const result = await callBatch(candidate);

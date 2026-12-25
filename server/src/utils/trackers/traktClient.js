@@ -539,7 +539,9 @@ async function fetchAllHistoryPages(type, connection, { startAt, endAt } = {}) {
       ...connection,
       includePagination: true,
     });
-    const rows = Array.isArray(result.data) ? result.data : [];
+    // An unreadable page is not an empty history: callers add whatever looks missing.
+    if (!Array.isArray(result.data)) throw new Error(`Trakt returned an unreadable ${type} history page`);
+    const rows = result.data;
     items.push(...rows);
     if (result.pageCount > 0 ? page >= result.pageCount : rows.length < (result.pageLimit || limit)) return items;
   }

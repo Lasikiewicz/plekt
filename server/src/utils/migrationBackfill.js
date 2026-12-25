@@ -22,12 +22,12 @@ export function transferPreview(target, { plan, scope }) {
   const writes = plan.writes.map(w => [w.key, w.payload.media, w.payload.watchedAt, w.payload.itemIds]);
   const revision = createHash("sha256").update(JSON.stringify([target.revision, scope, writes])).digest("hex");
   return { revision, label: target.label, libraries: target.libraries, missing: writes.length,
-    held: plan.unresolved.filter(item => !isAbsent(item)).length, already: plan.servers[0]?.converged || 0 };
+    held: plan.unresolved.filter(item => !isAbsent(item)).length, already: plan.servers[0]?.converged || 0, leftOut: plan.leftOut?.length || 0 };
 }
 
 export async function previewBackfill(config, connectionId, isCancelled, { allowLinked = false } = {}) {
   const target = destination(config, connectionId, { allowLinked });
-  return transferPreview(target, await planInitialServerPush({ config, provider: target.provider, connectionIds: [connectionId], isCancelled }));
+  return transferPreview(target, await planInitialServerPush({ config, provider: target.provider, connectionIds: [connectionId], isCancelled, skipLeftOut: true }));
 }
 
 export async function runBackfill({ connectionId, revision, config, logger, isCancelled, allowLinked = false, onProgress = null }) {
@@ -43,13 +43,15 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
     return fresh;
   };
   const rows = new Map();
+  let leftOut = [];
   let already = 0;
   let planned = 0;
   let done = 0;
   let confirmed = 0;
   await runInitialServerPush({
-    config, provider: target.provider, connectionIds: [connectionId], current, lease, isCancelled,
+    config, provider: target.provider, connectionIds: [connectionId], current, lease, isCancelled, skipLeftOut: true,
     verifyPlan(result) {
+      leftOut = result.plan.leftOut || [];
       if (transferPreview(target, result).revision !== revision) throw new Error("The transfer changed. Preview it again.");
     },
     setItems(items, counts) {
@@ -78,6 +80,8 @@ export async function runBackfill({ connectionId, revision, config, logger, isCa
   if (held.length > 20) logger("Showing the first 20 held items. Review all unmatched titles in Full Sync.");
   const ownDates = all.filter(row => row.status === "completed" && row.reason === "date_not_kept").length;
   if (ownDates) logger(`The server set its own watch date on ${ownDates}.`);
+  for (const write of leftOut.slice(0, 20)) logger(`${write.payload.media.title}: left out of this server on the Initial sync page, so it was not sent.`);
+  if (leftOut.length > 20) logger(`${leftOut.length - 20} more left-out titles were not sent.`);
   logger(`${confirmed} added, ${already} already watched, ${held.length} held.`);
-  return { confirmed, already, held: held.length };
+  return { confirmed, already, held: held.length, leftOut: leftOut.length };
 }

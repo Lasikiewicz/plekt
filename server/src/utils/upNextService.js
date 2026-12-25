@@ -1,7 +1,7 @@
 import { db } from "../db.js";
 import { episodeOrderDisplay } from "./episodeOrder.js";
-import { yieldToEventLoop } from "./eventLoop.js";
-import { getCachedShows, loadTrackedEpisodeRows, queryShowDetail, showTitleFrom } from "./dataRepo.js";
+import { runInSlices, yieldToEventLoop } from "./eventLoop.js";
+import { getCachedShows, loadTrackedEpisodeRowsYielding, queryShowDetail, showTitleFrom } from "./dataRepo.js";
 import { availableUpNextEpisode, createUpNextMetadataCache, orderDetails as getCachedTmdbDetails, orderDisplayMap, orderSeason as getCachedTmdbSeason } from "./episodeOrderUpNext.js";
 import { getCanonicalPosterUrl, getCanonicalSeasonPosterUrls } from "./mediaArtwork.js";
 import { minResumePositionMs, watchedThresholdPercent } from "./tuning.js";
@@ -265,7 +265,7 @@ function aliasesIntersect(left, right) {
 //
 // The canonical rows are instead normalized once per projection into an alias index.
 // Lookup then touches only the candidate's own aliases.
-function buildCanonicalStateIndex(playstateRows = [], episodeRows = [], showIdentities = null) {
+function* canonicalStateIndexSteps(playstateRows = [], episodeRows = [], showIdentities = null) {
   const byAlias = new Map();
   const stateRows = [
     ...playstateRows.map((row) => ({ row, state: row.state })),
@@ -279,7 +279,8 @@ function buildCanonicalStateIndex(playstateRows = [], episodeRows = [], showIden
         : "watched",
     })),
   ];
-  const entries = stateRows.map(({ row, state }) => {
+  const entries = [];
+  for (const { row, state } of stateRows) {
     const stateRow = { ...row, state };
     const aliases = new Set(upNextIdentityAliases(rowCandidate(stateRow, { queueKind: "next_up", showIdentities })));
     // The title fill above gives a same-title show's row the other show's
@@ -291,14 +292,15 @@ function buildCanonicalStateIndex(playstateRows = [], episodeRows = [], showIden
       for (const alias of upNextIdentityAliases(rowCandidate(ownRow, { queueKind: "next_up" }))) aliases.add(alias);
       for (const alias of seriesKeyedStateAliases(row)) aliases.add(alias);
     }
-    return { stateRow, aliases };
-  });
+    if (entries.push({ stateRow, aliases }) % 64 === 0) yield;
+  }
   // An episode-level id names one episode. One claimed by rows at different
   // coordinates is a series id read as an episode id (seriesKeyedStateAliases)
   // and would let one episode's state answer for another, so it is not indexed.
   // A leaked real episode id (a single coordinate) stays reachable.
   const coordinatesByEpisodeAlias = new Map();
-  for (const { stateRow, aliases } of entries) {
+  for (const [order, { stateRow, aliases }] of entries.entries()) {
+    if (order % 256 === 0) yield;
     if (!coordinate(stateRow)) continue;
     for (const alias of aliases) {
       if (!/^episode:(imdb|tmdb|tvdb):/.test(alias)) continue;
@@ -306,14 +308,15 @@ function buildCanonicalStateIndex(playstateRows = [], episodeRows = [], showIden
       coordinatesByEpisodeAlias.get(alias).add(coordinate(stateRow));
     }
   }
-  entries.forEach(({ stateRow, aliases }, order) => {
+  for (const [order, { stateRow, aliases }] of entries.entries()) {
+    if (order % 256 === 0) yield;
     const updatedAt = number(stateRow.updated_at);
     for (const alias of aliases) {
       if ((coordinatesByEpisodeAlias.get(alias)?.size || 0) > 1) continue;
       const existing = byAlias.get(alias);
       if (!existing || updatedAt > existing.updatedAt) byAlias.set(alias, { row: stateRow, updatedAt, order });
     }
-  });
+  }
   return byAlias;
 }
 
@@ -402,9 +405,10 @@ function addTitleEvidence(titleIds, keys, item) {
   }
 }
 
-function buildShowStateKeys(episodeRows = [], playstateIndex, showIdentities, expectedState, titleIds = null, ambiguousTitles = null, rowStates = new WeakMap()) {
+function* showStateKeySteps(episodeRows = [], playstateIndex, showIdentities, expectedState, titleIds = null, ambiguousTitles = null, rowStates = new WeakMap()) {
   const keys = new Set();
-  for (const row of episodeRows) {
+  for (const [index, row] of episodeRows.entries()) {
+    if (index % 64 === 0) yield;
     if (!rowStates.has(row)) {
       const aliases = rowStateAliases(row, { showIdentities, ambiguousTitles });
       rowStates.set(row, newestStateForAliases(aliases, playstateIndex)?.state);
@@ -418,8 +422,8 @@ function buildShowStateKeys(episodeRows = [], playstateIndex, showIdentities, ex
   return keys;
 }
 
-function buildWatchedShowKeys(episodeRows = [], playstateIndex, showIdentities, shows = [], titleIds = null, ambiguousTitles = null, rowStates = new WeakMap()) {
-  const watchedShowKeys = buildShowStateKeys(episodeRows, playstateIndex, showIdentities, "watched", titleIds, ambiguousTitles, rowStates);
+function* watchedShowKeySteps(episodeRows = [], playstateIndex, showIdentities, shows = [], titleIds = null, ambiguousTitles = null, rowStates = new WeakMap()) {
+  const watchedShowKeys = yield* showStateKeySteps(episodeRows, playstateIndex, showIdentities, "watched", titleIds, ambiguousTitles, rowStates);
   for (const show of Array.isArray(shows) ? shows : []) {
     if (!text(show.latest_watched_at)) continue;
     const showKeys = showIdentityKeys(show);
@@ -1488,25 +1492,21 @@ export async function buildUpNextProjection({
   // both stores when deciding whether an episode is still actionable so a
   // provider feed cannot resurrect a locally watched episode between syncs.
   const trackedEpisodeRows = (localFallback || rawProviderCandidates.some((candidate) => candidate.media_type === "episode"))
-    ? loadTrackedEpisodeRows()
+    ? await loadTrackedEpisodeRowsYielding()
     : [];
-  // Each phase below takes 0.2-0.5 s on a large library and together they held
-  // the event loop for over 1 s. Their inputs are the snapshots loaded above,
-  // so yielding between phases cannot change the result.
-  await yieldToEventLoop();
-  const playstateIndex = buildCanonicalStateIndex(
+  // Each phase below takes seconds on a large library, so it runs in slices.
+  // Its inputs are snapshots, so yielding inside a phase cannot change the result.
+  const playstateIndex = await runInSlices(canonicalStateIndexSteps(
     playstateRows || selectPlaystateRowsStmt.all(),
     trackedEpisodeRows,
     showIdentities,
-  );
-  await yieldToEventLoop();
+  ));
   const watchedTitleIds = new Map();
   // Both state passes use the same rows and alias index. Resolve each row's
   // state once, including rows with no matching canonical state.
   const rowStates = new WeakMap();
-  const watchedShowKeys = buildWatchedShowKeys(trackedEpisodeRows, playstateIndex, showIdentities, showRows, watchedTitleIds, ambiguousTitles, rowStates);
-  await yieldToEventLoop();
-  const unwatchedShowKeys = buildShowStateKeys(trackedEpisodeRows, playstateIndex, showIdentities, "unwatched", null, ambiguousTitles, rowStates);
+  const watchedShowKeys = await runInSlices(watchedShowKeySteps(trackedEpisodeRows, playstateIndex, showIdentities, showRows, watchedTitleIds, ambiguousTitles, rowStates));
+  const unwatchedShowKeys = await runInSlices(showStateKeySteps(trackedEpisodeRows, playstateIndex, showIdentities, "unwatched", null, ambiguousTitles, rowStates));
   await yieldToEventLoop();
   const completedShowKeys = buildCompletedShowKeys(showRows);
   const showRecency = showRecencyIndex(showRows);

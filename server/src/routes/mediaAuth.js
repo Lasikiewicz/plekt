@@ -6,6 +6,8 @@ import { readJson } from "../utils/requestBody.js";
 import { disableStoredLegacyCredential, loadMediaConfig, mediaAccountAuthEnabled, saveConnectionLibraryMonitoring } from "../utils/configStore.js";
 import { getProviderLibrarySelection, validateLibrarySelectionSave } from "../utils/librarySelection.js";
 import { discoverPlexResourceLibraries, plexLibraryConfig, plexResourceId, verifyPlexServer } from "../utils/plexServerLibraries.js";
+import { describeSiloFailure } from "../utils/connectionChecks.js";
+import { clearManualServer } from "../utils/manualServerConfig.js";
 import { fetchWithTimeout } from "../utils/outbound.js";
 import {
   authoriseAuthFlow,
@@ -313,6 +315,31 @@ function siloErrorStatus(error) {
   return 502;
 }
 
+// A 5xx answer never carries its message, so a server that did not answer properly is a 424.
+function sendSiloFailure(res, error, baseUrl) {
+  const status = siloErrorStatus(error);
+  const { error: message, code } = describeSiloFailure(error, baseUrl);
+  return sendJson(res, { error: message, code }, status < 500 ? status : 424);
+}
+
+const NOTHING_REMOVED = { ok: false, removed: false, error: "Nothing was disconnected. This server is no longer connected; refresh the page.", code: "NOT_CONNECTED" };
+
+function disconnectManualServer(req, res, provider) {
+  const outcome = clearManualServer(provider);
+  if (outcome === "environment") {
+    return sendJson(res, {
+      ok: false, removed: false, code: "SET_BY_ENVIRONMENT",
+      error: `This server is set by environment variables (${provider.toUpperCase()}_...), so Plekt cannot disconnect it. Remove them from your container settings and restart Plekt.`,
+    }, 409);
+  }
+  if (outcome !== "removed") return sendJson(res, NOTHING_REMOVED, 404);
+  cleanupDeletedConnectionSettings({ id: `legacy:${provider}`, provider });
+  clearEmptyAppLinksCache();
+  clearSeerrMediaStatusCache();
+  writeAuditLog(`media-auth.${provider}.disconnected`, { ip: req.ip || req.socket?.remoteAddress, detail: { removed: true, manual: true } });
+  return sendJson(res, { ok: true, removed: true, connectionId: `legacy:${provider}`, provider, guidance: "Server disconnected. Its saved address and key were removed from Plekt." });
+}
+
 export async function handlePlexAuth(req, res, path) {
   if (req.method === "OPTIONS") return sendOptions(res);
   const principal = await requireAdmin(req, res);
@@ -509,6 +536,7 @@ export async function handlePlexConnection(req, res) {
   if (!principal || !(await requireMediaAuthAdmin(req, res, principal))) return;
   if (req.method !== "DELETE") return methodNotAllowed(res);
   const removed = disableMediaConnection("plex");
+  if (!removed) return sendJson(res, NOTHING_REMOVED, 404);
   clearEmptyAppLinksCache();
   clearSeerrMediaStatusCache();
   writeAuditLog("media-auth.plex.disconnected", { ip: req.ip || req.socket?.remoteAddress, detail: { removed } });
@@ -617,6 +645,7 @@ export async function handleEmbyLikeConnection(req, res, provider) {
   const connection = getMediaConnection(provider, { includeCredential: true });
   const revoked = await logoutEmbyLike(connection, getActiveAuthDevice(provider));
   const removed = disableMediaConnection(provider);
+  if (!removed) return sendJson(res, NOTHING_REMOVED, 404);
   clearEmptyAppLinksCache();
   clearSeerrMediaStatusCache();
   writeAuditLog(`media-auth.${provider}.disconnected`, { ip: req.ip || req.socket?.remoteAddress, detail: { removed, remoteLogout: revoked } });
@@ -681,10 +710,7 @@ export async function handleSiloConnect(req, res) {
         profiles: Array.isArray(error.profiles) ? error.profiles : [],
       }, 400);
     }
-    return sendJson(res, {
-      error: error?.message || "Could not verify Silo API key",
-      code: error?.code || "SILO_CONNECT_FAILED",
-    }, siloErrorStatus(error));
+    return sendSiloFailure(res, error, effectiveUrl);
   }
 
   if (existing) {
@@ -721,10 +747,7 @@ export async function handleSiloConnect(req, res) {
         profileId: verified.profileId,
       }, { lane: "interactive" });
     } catch (error) {
-      return sendJson(res, {
-        error: error?.message || "Could not verify Silo monitoring API key",
-        code: error?.code || "SILO_MONITORING_VERIFY_FAILED",
-      }, siloErrorStatus(error));
+      return sendSiloFailure(res, error, effectiveUrl);
     }
   } else {
     monitoringViaPrimaryKey = Boolean(await probeSiloMonitoringAccess(
@@ -1091,10 +1114,13 @@ export async function handleMediaConnections(req, res, path = "media-connections
   }
 
   if (req.method === "DELETE") {
+    const manualProvider = normalizedLower.match(/^legacy:(plex|emby|jellyfin)$/)?.[1];
+    if (manualProvider) return disconnectManualServer(req, res, manualProvider);
     if (isBareProvider) {
       if (normalizedLower === "plex") return handlePlexConnection(req, res);
       if (normalizedLower === "silo") {
         const removed = disableMediaConnection("silo");
+        if (!removed) return sendJson(res, NOTHING_REMOVED, 404);
         clearEmptyAppLinksCache();
         clearSeerrMediaStatusCache();
         writeAuditLog("media-auth.silo.disconnected", { ip: req.ip || req.socket?.remoteAddress, detail: { removed } });
@@ -1109,6 +1135,7 @@ export async function handleMediaConnections(req, res, path = "media-connections
       revoked = await logoutEmbyLike(conn, getActiveAuthDevice(conn.provider));
     }
     const removed = disableMediaConnection(conn.id);
+    if (!removed) return sendJson(res, NOTHING_REMOVED, 404);
     const promotedConnectionId = cleanupDeletedConnectionSettings(conn);
     clearEmptyAppLinksCache();
     clearSeerrMediaStatusCache();

@@ -1,6 +1,7 @@
 import { hidePlexFromContinueWatching, markPlexUnplayed } from "./plexClient.js";
 import { hideEmbyFromResume, setEmbyProgress } from "./embyClient.js";
 import { hideJellyfinFromResume, updateJellyfinUserData } from "./jellyfinClient.js";
+import { leftOutTitleReason } from "./leftOutTitles.js";
 import { forgetUpNextRailSeed, listUpNextRailSeeds } from "./upNextSeedLedger.js";
 import { runWithConcurrency } from "./concurrency.js";
 
@@ -34,6 +35,9 @@ export async function clearLegacyUpNextRailSeed(config, seed, { lane = "interact
     lane,
     isValid: true,
   };
+
+  const leftOut = leftOutTitleReason(media, { provider, connectionId: config[provider]?.connectionId, isPrimary: true }, { itemIds: [providerItemId] });
+  if (leftOut) return { platform: provider, status: "skipped", detail: leftOut };
 
   let result;
   if (provider === "plex") {
@@ -80,7 +84,7 @@ export async function clearLegacyUpNextRailSeeds({ config = {}, providers = [], 
           provider,
           provider_item_id: seed.providerItemId,
           title: seed.title || "Untitled",
-          status: result?.status === "fulfilled" ? "cleared" : "failed",
+          status: result?.status === "fulfilled" ? "cleared" : result?.status === "skipped" ? "skipped" : "failed",
           reason: result?.status === "fulfilled" ? undefined : result?.detail || "Provider rejected legacy rail cleanup.",
         });
       } catch (error) {

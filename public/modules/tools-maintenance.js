@@ -1051,6 +1051,7 @@ export async function runFullSyncWatchstates() {
           hasMore = false;
           break;
         }
+        for (const entry of body.leftOut || []) appendFullSyncLog(`Left out: ${entry.title || "a title"} was left out of ${entry.target} on the Initial sync page, so it was not sent.`);
         offset = Number(body.nextOffset || offset + Number(body.processed || 0));
         hasMore = Boolean(body.hasMore) && Number(body.processed || 0) > 0;
         batch += 1;

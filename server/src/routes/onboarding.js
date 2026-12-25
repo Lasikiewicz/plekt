@@ -29,7 +29,7 @@ import { listPendingManualWatchReviews } from "../utils/manualWatchReview.js";
 const MEDIA_SERVERS = ["plex", "emby", "jellyfin"];
 const CONNECTION_PROVIDERS = [...MEDIA_SERVERS, "silo"];
 
-function pendingManualWatchReviewsByConnection(connections = []) {
+export function pendingManualWatchReviewsByConnection(connections = []) {
   // Seed every media-server connection at 0 so a cleared queue is an explicit
   // zero (Needs review can dismiss) rather than a missing key.
   const counts = {};
@@ -41,7 +41,7 @@ function pendingManualWatchReviewsByConnection(connections = []) {
     counts[connectionId] = 0;
   }
   for (const review of listPendingManualWatchReviews()) {
-    const connectionId = String(review.connection_id || "").trim();
+    const connectionId = String(review.connectionId || review.connection_id || "").trim();
     if (!connectionId) continue;
     counts[connectionId] = (counts[connectionId] || 0) + 1;
   }
@@ -230,6 +230,8 @@ export async function handleSetupStatus(req, res) {
       plexHistoricalWatchedSync: config.tuning?.plexHistoricalWatchedSync?.value !== false,
       fastLocalPacing: config.pacing?.profile === "fast",
       upNextSync: config.upNextSync?.enabled !== false,
+      // Picked in setup, not in force until Continue on Import & sync: saving it asks for an Up Next push at once.
+      upNextSyncDraft: typeof state.acknowledgements?.upNextSyncDraft === "boolean" ? state.acknowledgements.upNextSyncDraft : null,
       unknownWatchDate: normalizeUnknownWatchDate(state.acknowledgements?.unknownWatchDate),
     },
     watchHistoryCount,
@@ -298,6 +300,9 @@ export async function handleSetupStep(req, res) {
     if (!UNKNOWN_WATCH_DATE_CHOICES.includes(body.unknownWatchDate)) return sendJson(res, { error: "Choose how to date watches with no known date." }, 400);
     const state = getOnboardingState();
     patch.acknowledgements = { ...(patch.acknowledgements || state.acknowledgements), unknownWatchDate: body.unknownWatchDate };
+  }
+  if (typeof body.upNextSyncDraft === "boolean" || body.upNextSyncDraft === null) {
+    patch.acknowledgements = { ...(patch.acknowledgements || getOnboardingState().acknowledgements), upNextSyncDraft: body.upNextSyncDraft };
   }
   if (body.manualWatchReviewDeferred && typeof body.manualWatchReviewDeferred === "object") {
     const state = getOnboardingState();

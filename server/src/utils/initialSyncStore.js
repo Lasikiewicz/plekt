@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { db } from '../db.js';
 import { getOnboardingState, saveOnboardingState } from './onboardingStore.js';
+import { leftOutTitleReason, listLeftOutTitles } from './leftOutTitles.js';
 
 const ID='initial-outward-sync';
+// A title left part watched on a server (keptPositions.js).
+export const POSITION_KEPT='in_progress_on_server';
 // Same statuses the sidebar chip shows: until these clear, scheduled sync stays held.
 export const INITIAL_SYNC_HOLDING_STATUSES = new Set([
   'waiting', 'planning', 'running', 'waiting_quota', 'interrupted', 'partial', 'failed',
@@ -31,6 +34,29 @@ export function settleDestination(jobId, destination) {
   return open.every((item) => item.status === 'review' && !isInterrupted(item) && isNotInLibrary(item))
     ? { ...destination, status: 'completed', error: '' } : destination;
 }
+// A server's own "No libraries are in scope" row stands for the whole server, so it cannot be left out like a title.
+export const WHOLE_SERVER_HOLD = 'no_library_scope';
+export const isHeldRow = (item) => item.status === 'review' && !isInterrupted(item) && !isNotInLibrary(item);
+/** The person left this held title out of the server it was held on. */
+export const isLeftOutRow = (destination, item) => destination.kind !== 'tracker' && isHeldRow(item) && item.reason !== WHOLE_SERVER_HOLD
+  && Boolean(leftOutTitleReason(item, { provider: destination.provider, connectionId: item.connectionId || destination.connectionId || '' }, { itemIds: item.itemIds }));
+/** Held titles still waiting for an answer, from rows read with their status. */
+export const openHeldRows = (destination, items) => items.filter((item) => isHeldRow(item) && !isLeftOutRow(destination, item));
+
+/** The rows a finished server still has open, or null while it is working, was interrupted or failed as a whole. */
+export function finishedRows(jobId, destination) {
+  if (destination.kind === 'tracker' || String(destination.status || '').toLowerCase() !== 'partial') return null;
+  const error = destination.error || '';
+  if (error && !(stoppedEarly(error) && destination.counts?.planned != null)) return null;
+  const open = destination.items ? destination.items.filter((item) => item.status !== 'completed')
+    : unfinishedRows.all(jobId, destination.key || destination.provider).map((row) => ({ ...JSON.parse(row.item_json), status: row.status, detail: row.detail }));
+  return open.every((item) => item.status === 'review' && !isInterrupted(item)) ? open : null;
+}
+// A server that finished with held titles is answered once every one of them was left out.
+export function serverHoldsAnswered(jobId, destination) {
+  const open = finishedRows(jobId, destination);
+  return Boolean(open?.length) && open.every((item) => isNotInLibrary(item) || isLeftOutRow(destination, item));
+}
 const allFinished = (destinations) => destinations.some((d) => ['completed', 'skipped'].includes(d.status))
   && destinations.every((d) => ['completed', 'skipped', 'waiting'].includes(d.status));
 
@@ -54,11 +80,23 @@ export function settleInitialSync() {
 export function deferredTrackersOnly(job = readInitialSyncHeader()) {
   if (job?.deferredTrackers !== true) return false;
   return !(job.destinations || []).some((destination) => destination.kind !== 'tracker'
-    && SERVER_BLOCKING_STATUSES.has(String(settleDestination(job.id, destination).status || '').toLowerCase()));
+    && SERVER_BLOCKING_STATUSES.has(String(settleDestination(job.id, destination).status || '').toLowerCase())
+    && !serverHoldsAnswered(job.id, destination));
+}
+// Every destination is finished, left out or answered, and at least one server's held titles were left out.
+function everyHoldAnswered(job) {
+  const destinations = job?.destinations || [];
+  let leftOut = false;
+  return destinations.every((destination) => {
+    if (['completed', 'skipped'].includes(settleDestination(job.id, destination).status)) return true;
+    if (destination.kind === 'tracker' || !serverHoldsAnswered(job.id, destination)) return false;
+    leftOut = true;
+    return true;
+  }) && leftOut;
 }
 export function initialSyncHoldsScheduledSync(job = settleInitialSync()) {
   if (deferredTrackersOnly(job)) return false;
-  return INITIAL_SYNC_HOLDING_STATUSES.has(String(job?.status || '').toLowerCase());
+  return INITIAL_SYNC_HOLDING_STATUSES.has(String(job?.status || '').toLowerCase()) && !everyHoldAnswered(job);
 }
 // The servers and trackers a person left out of the first sync (unticked before Continue, or left out on the Initial
 // sync page) and when it started. Scheduled sync sends them no watch from before that; Sync tools fills those gaps.
@@ -245,22 +283,30 @@ export function initialSyncSummary(job=readInitialSync()) {
     const completed = destination.items.filter(item => item.status === "completed");
     const interrupted = destination.items.filter((item) => item.status === "review" && isInterrupted(item)).length;
     const notInLibrary = destination.items.filter((item) => item.status === "review" && !isInterrupted(item) && isNotInLibrary(item)).length;
-    const held = destination.items.filter((item) => item.status === "review" && !isInterrupted(item) && !isNotInLibrary(item)).length;
+    const heldRows = destination.items.filter(isHeldRow);
+    const held = openHeldRows(destination, heldRows).length;
+    const answeredRows = heldRows.length - held;
+    // A left-out title can lose its row (a recheck no longer found it on the server); the choice still stands.
+    const leftOutTitles = destination.kind === 'tracker' ? 0
+      : Math.max(answeredRows, destination.connectionId ? listLeftOutTitles(destination.connectionId).length : 0);
     const known = destination.counts?.already;
-    const confirmed = completed.filter(item => !item.detail).length;
-    const datesNotKept = completed.filter(item => item.reason === 'date_not_kept').length;
-    const already = known == null ? null : known + completed.length - confirmed;
+    const added = completed.filter(item => !item.detail).length;
+    // What earlier runs added stays "added" after a retry (initialOutwardSync.js takes it off "already").
+    const confirmed = added + (destination.counts?.earlier || 0);
+    const datesNotKept = completed.filter(item => item.reason === 'date_not_kept').length + (destination.counts?.earlierDatesNotKept || 0);
+    const keptPositions = completed.filter(item => item.reason === POSITION_KEPT).length;
+    const already = known == null ? null : known + completed.length - added - keptPositions;
     // Destinations that stopped after planning still have reviewable items; show partial.
-    const pending = Math.max(0, remaining - held - interrupted - notInLibrary);
+    const pending = Math.max(0, remaining - heldRows.length - interrupted - notInLibrary);
     const settled = settleDestination(job.id, destination.status === "failed" && remaining > 0 ? { ...destination, status: "partial" } : destination);
-    const status = settled.status;
+    const status = serverHoldsAnswered(job.id, settled) ? "completed" : settled.status;
     let error = settled.error || "";
     if (stoppedEarly(error)) {
       error = interrupted || held
         ? "Stopped early. Use Continue sending to finish remaining watches."
         : "Stopped early before anything was planned. Use Recheck to try again.";
     }
-    return {key: destination.key || destination.provider, kind: destination.kind || null, confirmed, already, datesNotKept, held, interrupted, notInLibrary, pending, planned: destination.counts?.planned,
+    return {key: destination.key || destination.provider, kind: destination.kind || null, confirmed, already, datesNotKept, keptPositions, held, leftOutTitles, retryError: destination.retryError || '', interrupted, notInLibrary, pending, planned: destination.counts?.planned,
       connectionId: destination.kind === "server" ? destination.connectionId : undefined, provider:destination.provider,label:destination.label,status,total:destination.items.length,remaining,error,leftOut:destination.leftOut===true,
       nextRunAt:destination.nextRunAt||null,pacing:destination.pacing||null};
   });
@@ -269,7 +315,7 @@ export function initialSyncSummary(job=readInitialSync()) {
     "ambiguous_identity", "tracker_ambiguous", "no_verified_id",
     "no_watched_date", "implausible_watch_date", "plekt_no_longer_watched", "plekt_changed_since_preview",
   ]);
-  const holdItems=inFirstSync.flatMap(destination=>destination.items.filter(item=>item.status!=='completed' && !['pending','sending'].includes(item.status) && !isInterrupted(item))
+  const holdItems=inFirstSync.flatMap(destination=>destination.items.filter(item=>item.status!=='completed' && !['pending','sending'].includes(item.status) && !isInterrupted(item) && !isLeftOutRow(destination, item))
     .map(({media,...item})=>({...item,destination:destination.label,destinationKey:destination.key||destination.provider,provider:destination.provider,
       connectionId:destination.kind==='server'?destination.connectionId:undefined})));
   // Holds without a reason code carry their cause only in the detail text. Split them by cause so one
@@ -330,7 +376,7 @@ export function initialSyncSummary(job=readInitialSync()) {
   const jobActive = ['waiting', 'planning', 'running', 'waiting_quota'].includes(job.status);
   const deferred = deferredTrackersOnly(job) && trackersOpen;
   const deferrable = !deferred && !jobActive && trackersOpen && destinations.every(serverFinished) && destinations.some((d) => d.kind === 'tracker');
-  return {imports,status,deferred,deferrable,error:job.error||'',startedAt:job.startedAt,completedAt:job.completedAt,
+  return {imports,status,holdsSync:initialSyncHoldsScheduledSync(job),deferred,deferrable,error:job.error||'',startedAt:job.startedAt,completedAt:job.completedAt,
     nextRunAt:destinations.find(d=>d.status==='waiting_quota')?.nextRunAt||null,
     total:destinations.reduce((sum,d)=>sum+d.total,0),remaining:allItemsCount,held:holdTotal,interrupted:interruptedTotal,
     notInLibrary:destinations.reduce((sum, destination) => sum + destination.notInLibrary, 0),

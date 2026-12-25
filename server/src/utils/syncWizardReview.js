@@ -11,6 +11,7 @@ import { recordWatchAuditEvent } from "./watchAudit.js";
 import {
   actionCounts, approvePreview, assertWizardLease, createPreview, getCurrentPreview, getWizardRun, setWizardStage, wizardError,
 } from "./syncWizardStore.js";
+import { clearLeftOutTitle, leftOutTitleReason } from "./leftOutTitles.js";
 import { db } from "../db.js";
 import { isAuthoritativeRestoreActive } from "./configStore.js";
 import {
@@ -96,6 +97,7 @@ export async function rejectWizardReview(review, deps = {}) {
   }
   if (failed.length) throw recordFailure(failed.map((entry) => `${entry.itemId}: ${entry.error}`).join("; "), failed);
 
+  if (written.length) clearLeftOutTitle(media, marker, { itemIds: written });
   const updated = setManualWatchReviewStatus(review.id, "dismissed", WIZARD_REJECTED);
   updateWizardReviewMeta(review.id, { attempts, lastError: "", failedItems: [], rejectedAt: Date.now(), written, alreadyUnwatched });
   recordWatchAuditEvent({
@@ -148,10 +150,13 @@ export function groupWizardReviews(reviews = listPendingWizardReviews()) {
  * Pick the reviews a bulk decision covers: one server (required), optionally one show and
  * season, or explicit ids. Only pending wizard reviews of that server qualify.
  */
-export function selectWizardReviews({ connectionId, showKey = "", season, ids = null, reviews = listPendingWizardReviews() }) {
+export function selectWizardReviews({ connectionId, showKey = "", season, ids = null, decision = "", reviews = listPendingWizardReviews() }) {
   if (!connectionId) throw fail("Choose a server for the bulk decision.", 400);
   const wanted = Array.isArray(ids) ? new Set(ids.map(String)) : null;
-  return reviews.filter((review) => (review.media.wizardReview.connectionId || review.connectionId) === connectionId
+  // Rejecting marks the title unwatched on its server. A title left out of that server needs its own pick.
+  const leftOut = (review) => decision === "reject" && !wanted && Boolean(leftOutTitleReason(manualWatchReviewMedia(review),
+    { provider: String(review.media.wizardReview.provider || review.source || "").toLowerCase(), connectionId }, { itemIds: review.media.wizardReview.itemIds || [] }));
+  return reviews.filter((review) => (review.media.wizardReview.connectionId || review.connectionId) === connectionId && !leftOut(review)
     && (!wanted || wanted.has(review.id))
     && (!showKey || showKeyOf(review) === showKey)
     && (season === undefined || season === null || season === "" || Number(review.season) === Number(season)));

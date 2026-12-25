@@ -35,6 +35,7 @@ function fixture({ mode = "review", libraries = ["movies"] } = {}) {
     getPlaystateForMedia: async () => null, findWatchedByAnyMediaKey: async () => null,
     applyWatchedTransition: async (media) => { f.applied.push(media.title); return { inserted: false }; }, canSourceSendState: () => true,
   };
+  f.deps = deps;
   const options = (now) => ({ deps, now, selectedLibraryIds: f.libraries });
   f.scan = (now = RUN) => reconcileSiloStateForConnection(connection, {}, null, options(now));
   f.event = (id, now = RUN) => handleSiloUserStateEvent(connection, { content_id: id, profile_id: "profile" }, {}, null, options(now));
@@ -149,4 +150,49 @@ test("the watched list stops at the first older row and follows Silo's clock", a
   assert.deepEqual(same.cursors, ["", "p2"]);
   assert.equal(same.rows.get("b").positionSeconds, 60);
   assert.deepEqual((await read(600_000)).ids, ["a"], "Silo's clock is ten minutes ahead");
+});
+
+test("a resume position waits for Continue in setup, then goes out once", async () => {
+  const f = fixture();
+  f.movies = { m1: { at: 0 } };
+  const sent = [];
+  let beforeContinue = true;
+  const event = (now) => handleSiloUserStateEvent(f.connection, { content_id: "m1", profile_id: "profile" }, {}, null, {
+    now, selectedLibraryIds: f.libraries,
+    deps: {
+      ...f.deps, setupImportIsPlektOnly: () => beforeContinue, getPlaybackProgressForMedia: async () => null,
+      upsertPlaybackProgress: async () => { sent.push("stored"); }, syncMediaProgress: async (media) => { sent.push(media.positionMs); return {}; },
+      fetchSiloCatalogItemDetail: async () => ({ item: {
+        content_id: "m1", type: "movie", title: "m1", tmdb_id: "998877", library_id: "movies",
+        user_state: { played: false, position_seconds: 1200, duration_seconds: 6000, progress_updated_at: new Date(AFTER).toISOString() },
+      } }),
+    },
+  });
+  await event(RUN);
+  assert.deepEqual(sent, [], "a position written to Emby or Jellyfin would clear its watched mark");
+  assert.equal(f.source("m1"), undefined, "not recorded, so the next check sees it as new");
+  beforeContinue = false;
+  await event(RUN + 60_000);
+  assert.deepEqual(sent, ["stored", 1_200_000]);
+});
+
+test("an imported Silo play of a title now unmarked in Silo is not an unwatch, a real unmark still is", async () => {
+  const f = fixture();
+  f.movies = { m1: { at: 0 } };
+  const unwatched = [];
+  const row = { id: "row-1", source: "silo_import", source_connection_id: f.connection.connectionId, watched_at: new Date(BEFORE).toISOString() };
+  Object.assign(f.deps, {
+    findWatchedByAnyMediaKey: async () => row,
+    getPlaystateForMedia: async () => ({ state: "watched", watched_at: row.watched_at }), getPlaystateForMediaSync: () => null,
+    applyUnwatchedTransition: async (media) => { unwatched.push(media.title); return { summary: {} }; },
+    clearOutboundPlayedMarks: async () => {}, recordSyncHistory: async () => {}, watchedPlayedSyncEnabled: () => true,
+  });
+  await f.scan(RUN);
+  await f.scan(RUN + 900_000);
+  assert.deepEqual(unwatched, [], "the mark may be real on another server");
+  f.movies.m1.at = BEFORE;
+  await f.scan(RUN + 1_800_000);
+  f.movies.m1.at = 0;
+  await f.scan(RUN + 86_400_000);
+  assert.deepEqual(unwatched, ["m1"]);
 });

@@ -8,16 +8,16 @@ import { createOnboardingSections } from "./onboarding-sections.js?v=2.7.1.1.0";
 import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.7.1.1.0";
 import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.7.1.1.0";
 import { state, elements } from "./state.js?v=2.7.1.1.0";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.7.1.1.0";
 import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.7.1.1.0";
 import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.7.1.1.0";
 import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.7.1.1.0";
 import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.7.1.1.0";
 import { claimAdminAccount } from "./auth.js?v=2.7.1.1.0";
+import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.7.1.1.0";
 import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.7.1.1.0";
 import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.7.1.1.0";
-import {
-  plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.7.1.1.0";
+import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.7.1.1.0";
 import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.1.0";
 import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.7.1.1.0";
 import { loadInitialSyncSummary } from "./initial-sync.js?v=2.7.1.1.0";
@@ -29,6 +29,7 @@ export function initOnboarding(callbacks = {}) {
   _cb = callbacks;
   document.addEventListener("click", handleSetupClick);
   document.addEventListener("change", handleSetupChange);
+  window.addEventListener("pagehide", setupOptions.saveBeforeUnload);
   // A Settings modal (connect/save/disconnect) can change server/metadata
   // state while the wizard is open behind it - refresh so the step reflects
   // it as soon as the modal closes, without polling.
@@ -273,15 +274,13 @@ export async function loadSetupStatus({ preserveInlineEditors = false } = {}) {
   }
   if (statusLoading) return statusLoading;
   const epochAtStart = stepEpoch;
+  const savingAtStart = optimisticStep !== null;
   statusLoading = api("/api/setup/status")
     .then((data) => {
+      // The step shown wins over an answer asked for before that step was saved, even when the answer comes later.
+      const shownStep = cachedStatus?.onboarding?.currentStep;
       cachedStatus = data;
-      // A step advance that started after this fetch must win over a stale payload.
-      if (optimisticStep && stepEpoch !== epochAtStart && cachedStatus?.onboarding) {
-        cachedStatus.onboarding.currentStep = optimisticStep;
-      } else if (optimisticStep && data?.onboarding?.currentStep === optimisticStep) {
-        optimisticStep = null;
-      }
+      if (shownStep && data?.onboarding && (stepEpoch !== epochAtStart || savingAtStart || optimisticStep)) data.onboarding.currentStep = shownStep;
       if (preserveInlineEditors && state.activeView === "setup" && elements.setupPageRoot?.querySelector("[data-setup-service-details][open]")) {
         updateSetupServiceLabels();
       } else if (!preserveInlineEditors || !updateOpenServerCards()) {
@@ -309,19 +308,21 @@ export async function loadSetupStatus({ preserveInlineEditors = false } = {}) {
 
 function updateSetupServiceLabels() {
   const statuses = {
-    tmdb: cachedStatus.metadata?.tmdbConfigured ? "Configured" : "Not configured",
+    tmdb: serviceStatus({ configured: cachedStatus.metadata?.tmdbConfigured, check: state.savedConfig?.tmdb?.check }),
     tvdb: cachedStatus.metadata?.builtInAvailable?.tvdb ? "Using built-in access" : "Not configured",
     fanart: cachedStatus.metadata?.builtInAvailable?.fanart ? "Using built-in access" : "Not configured",
-    omdb: state.savedConfig?.omdb?.configured ? "Configured" : "Not configured",
-    youtube: state.savedConfig?.youtube?.configured ? "Configured" : "Not configured",
-    seerr: cachedStatus.seerr?.configured || state.savedConfig?.seerr?.configured ? "Configured" : "Not configured",
+    omdb: serviceStatus(state.savedConfig?.omdb),
+    youtube: serviceStatus(state.savedConfig?.youtube),
+    seerr: serviceStatus({ configured: cachedStatus.seerr?.configured || state.savedConfig?.seerr?.configured, check: state.savedConfig?.seerr?.check }),
   };
   elements.setupPageRoot?.querySelectorAll("[data-setup-service-details]").forEach((row) => {
     const label = row.querySelector(".setup-metadata-provider-status");
     if (!label) return;
     label.textContent = statuses[row.dataset.setupServiceDetails] || "Not configured";
+    const failed = label.textContent === "Not working";
     label.classList.toggle("status-dot", label.textContent !== "Not configured");
-    label.classList.toggle("status-ready", label.textContent !== "Not configured");
+    label.classList.toggle("status-ready", !failed && label.textContent !== "Not configured");
+    label.classList.toggle("status-error", failed);
   });
   const step = currentStep();
   const next = elements.setupPageRoot?.querySelector('[data-setup-action="continue"]');
@@ -410,40 +411,25 @@ function saveMigration(change) {
 function suggestedChoice(key, provider) {
   return migration().imports?.[key] ?? suggestedImport(migration().goal || DEFAULT_SETUP_GOAL, provider);
 }
-// Watchlist sync is on unless the user clears it here. This is first-run setup,
-// so an untouched box means "keep the default", not "the stored value" - the
-// stored value is still the pre-setup default of off at this point.
-let pendingWatchlistChoice = null;
-// Options are applied together when the user continues past the Options step,
-// so a radio/toggle change is only an in-wizard choice until it is accepted.
-let pendingWatchImportMode = null;
-let pendingFastLocalPacing = null;
-let pendingUpNextSync = null;
-let pendingPlexHistoricalSync = null;
-let pendingUnknownWatchDate = null;
 // Season source (TVDB or TMDB) is picked on the metadata step and saved when
-// the step is left, the same as the options above.
+// the step is left.
 let pendingSeasonSource = null;
 
-const WATCH_IMPORT_MODES = Object.freeze([
-  { value: "review", label: "Require review", description: "Hold the item for a decision in Manual Watch review." },
-  { value: "now", label: "Mark as watched now", description: "Use the time the scanner sees the watched flag." },
-  { value: "release_day", label: "Mark as watched on release day", description: "Use the movie or episode release date." },
-  { value: "episode_timing", label: "Mark as watched at the same time as other episodes", description: "Use the before/after timing from the media pages." },
-]);
-
-// What the initial sync dates a watch with when its date is not known (none, a placeholder, or only the import day).
-const UNKNOWN_WATCH_DATE_CHOICES = Object.freeze([
-  { value: "hold", label: "Ask me for each title", description: "Hold each one on the Initial sync page until I choose a date." },
-  { value: "release_date", label: "Use the release date", description: "Movies use the release date and episodes their air date." },
-  { value: "neighbour_episode", label: "Use the nearby episode date", description: "Episodes borrow the date of the closest watched episode of the show. Movies use the release date." },
-]);
+const setupOptions = createSetupOptions({
+  api, state, getStatus: () => cachedStatus, reloadStatus: async () => {
+    await loadSetupStatus();
+    document.dispatchEvent(new CustomEvent("plembfin:config-changed", { detail: { refreshSyncTuning: true } }));
+  },
+  // The page is not drawn again after a save, so the control just used keeps its focus.
+  onSaveResult: (error) => { if (currentStep() === "options") placeSetupError(error ? `${error.message} Your last change is not saved yet.` : ""); },
+});
 
 const sections = createOnboardingSections({
   getStatus: () => cachedStatus, getBackupData: () => backupSetupData,
-  MEDIA_SERVERS, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES, setupUnknownWatchDate, isPreClaimSetup, serverImportPending, trackerImportPending, watchlistSyncPending,
-  seasonSourcePending, setupWatchImportMode, setupFastLocalPacing, setupUpNextSync, setupPlexHistoricalSync,
-  currentStep, api, setMessage, openConfirmDialog, loadBackupSetupData, isNonAdminView, webhookPluginConfirmed,
+  MEDIA_SERVERS, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES, setupUnknownWatchDate: setupOptions.unknownWatchDate, isPreClaimSetup, serverImportPending, trackerImportPending, watchlistSyncPending,
+  seasonSourcePending, setupWatchImportMode: setupOptions.watchImportMode, setupFastLocalPacing: setupOptions.fastLocalPacing,
+  setupUpNextSync: setupOptions.upNextSync, setupPlexHistoricalSync: setupOptions.plexHistoricalSync, canChangeSharedOptions: setupOptions.canChangeShared,
+  currentStep, api, setMessage, showStepError: placeSetupError, openConfirmDialog, loadBackupSetupData, isNonAdminView, webhookPluginConfirmed,
   onDestinationsChanged: async () => {
     if (restoreView === "remote") await loadWatchBackups({ force: true }).catch(() => {});
   },
@@ -455,47 +441,12 @@ const trackers = createOnboardingTrackers({
   api,
   renderSetupPage,
   loadSetupStatus,
-  setMessage,
+  setMessage: (text, tone) => (currentStep() === "trackers" ? showSetupError(text) : setMessage(text, tone)),
+  sessionKey: () => state.token,
   persistImportChoice: (provider, enabled) => {
     saveMigration({ imports: { ...migration().imports, [provider]: enabled } });
   },
 });
-
-function savedWatchImportMode() {
-  const configured = state.savedConfig?.tuning?.watchImportMode ?? cachedStatus?.options?.watchImportMode;
-  const value = typeof configured === "object" ? configured?.value : configured;
-  return WATCH_IMPORT_MODES.some((option) => option.value === value) ? value : "review";
-}
-
-function setupWatchImportMode() {
-  return pendingWatchImportMode || savedWatchImportMode();
-}
-
-function setupFastLocalPacing() {
-  if (pendingFastLocalPacing !== null) return pendingFastLocalPacing;
-  if (state.savedConfig?.pacing?.profile) return state.savedConfig.pacing.profile === "fast";
-  return cachedStatus?.options?.fastLocalPacing === true;
-}
-
-function setupUpNextSync() {
-  if (pendingUpNextSync !== null) return pendingUpNextSync;
-  if (state.savedConfig?.upNextSync?.enabled !== undefined) return state.savedConfig.upNextSync.enabled !== false;
-  return cachedStatus?.options?.upNextSync !== false;
-}
-
-function setupUnknownWatchDate() {
-  if (pendingUnknownWatchDate !== null) return pendingUnknownWatchDate;
-  const saved = cachedStatus?.options?.unknownWatchDate;
-  return UNKNOWN_WATCH_DATE_CHOICES.some((option) => option.value === saved) ? saved : "hold";
-}
-
-function setupPlexHistoricalSync() {
-  if (pendingPlexHistoricalSync !== null) return pendingPlexHistoricalSync;
-  if (state.savedConfig?.tuning?.plexHistoricalWatchedSync !== undefined) {
-    return plexHistoricalSyncEnabled(state.savedConfig);
-  }
-  return cachedStatus?.options?.plexHistoricalWatchedSync !== false;
-}
 
 function serverImportPending(key, provider = key) {
   const existing = importState(provider || key, key !== provider ? key : "");
@@ -510,19 +461,15 @@ function trackerImportPending(provider) {
 }
 
 function watchlistSyncPending() {
-  return pendingWatchlistChoice === null ? true : pendingWatchlistChoice;
+  return setupWatchlistChecked(state.savedConfig);
 }
 
 // Applied on Continue rather than on click, for the same reason the import
 // toggles are: the choice should not take effect until the step is finished.
 async function savePendingWatchlistChoice() {
   const plexConnected = setupConnections(cachedStatus).some((server) => server.provider === "plex" && (server.connected || server.tested));
-  if (!plexConnected) return;
-  const enabled = watchlistSyncPending();
-  if (state.savedConfig?.watchlistSync?.enabled === enabled) return;
-  await api("/api/config", { method: "POST", body: JSON.stringify({ watchlistSync: { enabled } }) })
-    .then((body) => { if (body?.config) state.savedConfig = body.config; })
-    .catch(() => {});
+  const config = await saveSetupWatchlistChoice({ config: state.savedConfig, plexConnected, api });
+  if (config) state.savedConfig = config;
 }
 
 function seasonSourcePending() {
@@ -540,46 +487,15 @@ async function saveSeasonSourceChoice() {
   pendingSeasonSource = null;
 }
 
-async function saveSetupOptions() {
-  const mode = setupWatchImportMode();
-  const fastLocalPacing = setupFastLocalPacing();
-  const upNextSync = setupUpNextSync();
-  const plexHistoricalWatchedSync = setupPlexHistoricalSync();
-  const body = await api("/api/config", {
-    method: "POST",
-    body: JSON.stringify({
-      tuning: { watchImportMode: mode, plexHistoricalWatchedSync },
-      pacing: { profile: fastLocalPacing ? "fast" : "standard" },
-      upNextSync: { enabled: upNextSync },
-    }),
-  });
-  if (body?.config) state.savedConfig = body.config;
-  if (pendingUnknownWatchDate !== null) {
-    await api("/api/setup/step", { method: "POST", body: JSON.stringify({ unknownWatchDate: pendingUnknownWatchDate }) });
-    if (cachedStatus?.options) cachedStatus.options.unknownWatchDate = pendingUnknownWatchDate;
-    pendingUnknownWatchDate = null;
-  }
-  pendingWatchImportMode = null;
-  pendingFastLocalPacing = null;
-  pendingUpNextSync = null;
-  pendingPlexHistoricalSync = null;
-  document.dispatchEvent(new CustomEvent("plembfin:config-changed", { detail: { refreshSyncTuning: true } }));
+// False when a choice could not be saved: the wizard then stays on its step and shows why.
+async function finishOptions(choices) {
+  try { await setupOptions.finish(choices); return true; }
+  catch (error) { showSetupError(error.message); return false; }
 }
 
-// The options shape the imports and the first sync, and the Plex switch is part
-// of the revision Continue approves: save them, then reload that revision.
-async function applySetupOptions() {
-  await saveSetupOptions();
-  await loadSetupStatus();
-}
-
-// A step jump or Back keeps the options just picked instead of leaving them unsaved.
+// A step jump or Back waits for the options just picked instead of leaving them unsaved.
 async function jumpToStep(stepId) {
-  const picked = [pendingWatchImportMode, pendingFastLocalPacing, pendingUpNextSync, pendingPlexHistoricalSync, pendingUnknownWatchDate];
-  if (picked.some((value) => value !== null)) {
-    try { await applySetupOptions(); } catch (error) { showSetupError(error.message); return; }
-  }
-  setCurrentStep(stepId);
+  if (await finishOptions()) setCurrentStep(stepId);
 }
 
 function trackerImportNeedsRestart(provider) {
@@ -617,8 +533,8 @@ async function startPendingServerImports() {
     }
     await api("/api/setup/import", { method: "POST", body: JSON.stringify(payload) });
   }
-  await savePendingWatchlistChoice();
   await loadSetupStatus();
+  await savePendingWatchlistChoice();
 }
 
 // Import & sync starts the selected server pulls as soon as it opens (and
@@ -646,6 +562,17 @@ function showSetupError(text) {
   setMessage(text, "error");
   renderSetupPage();
 }
+
+// The same line, put in place without drawing the page again, so typed values and focus survive. "" removes it.
+function placeSetupError(text) {
+  const root = elements.setupPageRoot;
+  root?.querySelector(".setup-error")?.remove();
+  setupError = text ? { step: currentStep(), text } : null;
+  if (!text) return;
+  setMessage(text, "error");
+  root?.querySelector(".setup-actions")?.insertAdjacentHTML("beforebegin", setupErrorMarkup(text));
+}
+const setupErrorMarkup = (text) => `<div class="message setup-error" data-tone="error"><p role="alert">${escapeHtml(text)}</p></div>`;
 
 function setCurrentStep(stepId) {
   setupError = null;
@@ -682,7 +609,7 @@ function stepDone(id) {
   const testedServers = setupConnections(cachedStatus).filter((s) => s.tested);
   if (id === "overview") return !isPreClaimSetup();
   if (id === "servers") return testedServers.length > 0 && !serversMissingLibraries().length;
-  if (id === "metadata") return Boolean(metadata.tmdbConfigured);
+  if (id === "metadata") return Boolean(metadata.tmdbConfigured) && !notWorking(state.savedConfig?.tmdb);
   if (id === "webhooks") {
     return testedServers
       .filter((s) => webhookSetupRequired(s.provider))
@@ -800,7 +727,7 @@ export function renderSetupPage() {
         }).join("")}
       </div>
       <div class="setup-step-body">${renderStep(step, hasTestedServer)}</div>
-      ${setupError?.step === step ? `<p class="message setup-error" data-tone="error" role="alert">${escapeHtml(setupError.text)}</p>` : ""}
+      ${setupError?.step === step ? setupErrorMarkup(setupError.text) : ""}
       <div class="setup-actions">${setupActionsMarkup(step)}</div>
     </section>
     ${setupSwitchMarkup()}`;
@@ -816,6 +743,7 @@ export function renderSetupPage() {
     if (Date.now() - transferFetchedAt > 5000) refreshSetupTransfer();
     startArrivedImports();
   }
+  if (step === "trackers") trackers.restoreFlows();
   if (step === "seerr") mountConnections();
   if (step === "backup") {
     mountBackupDestinations();
@@ -1064,7 +992,7 @@ async function toggleImport(target, enabled, connectionId = "") {
 function handleSetupChange(event) {
   if (!elements.setupPageRoot?.contains(event.target)) return;
   if (event.target.matches("[data-setup-backup-field], [data-setup-backblaze-field]")) {
-    if (event.target.matches('[data-setup-backup-field="passphrase"], [data-setup-backup-field="rememberPassphrase"]')) setPassphraseError(false);
+    if (event.target.matches('[data-setup-backup-field="passphrase"], [data-setup-backup-field="rememberPassphrase"]')) { setPassphraseError(false); placeSetupError(""); }
     updateBackupContinueAction();
     return;
   }
@@ -1089,34 +1017,11 @@ function handleSetupChange(event) {
     return;
   }
   if (trackers.handleChange(event.target)) return;
-  if (event.target.matches("[data-setup-watchlist-toggle]")) {
-    pendingWatchlistChoice = event.target.checked;
-    return;
-  }
   if (event.target.matches("[data-setup-season-source] input")) {
     pendingSeasonSource = event.target.value;
     return;
   }
-  if (event.target.matches("[data-setup-watch-import-mode]")) {
-    pendingWatchImportMode = event.target.value;
-    return;
-  }
-  if (event.target.matches("[data-setup-fast-local-sync]")) {
-    pendingFastLocalPacing = event.target.checked;
-    return;
-  }
-  if (event.target.matches("[data-setup-up-next-sync]")) {
-    pendingUpNextSync = event.target.checked;
-    return;
-  }
-  if (event.target.matches("[data-setup-unknown-watch-date]")) {
-    pendingUnknownWatchDate = event.target.value;
-    return;
-  }
-  if (event.target.matches("[data-setup-plex-historical-sync]")) {
-    pendingPlexHistoricalSync = event.target.value === "on";
-    return;
-  }
+  if (setupOptions.handleChange(event.target)) return;
   const importToggle = event.target.closest("[data-setup-import-toggle]");
   if (importToggle) {
     const target = importToggle.dataset.setupImportToggle;
@@ -1285,11 +1190,15 @@ async function handleSetupClick(event) {
   }
   const trackerConnect = event.target.closest("[data-setup-tracker-connect]");
   if (trackerConnect) { trackers.connect(trackerConnect.dataset.setupTrackerConnect); return; }
+  const trackerCancel = event.target.closest("[data-setup-tracker-cancel]");
+  if (trackerCancel) { trackers.cancel(trackerCancel.dataset.setupTrackerCancel); return; }
   const action = event.target.closest("[data-setup-action]")?.dataset.setupAction;
   if (!action) return;
   if (action === "continue") {
     setupError = null;
     const step = currentStep();
+    const next = stepNeighbor(1);
+    const epoch = stepEpoch;
     // Destination-migration saves only matter on Import & sync. Awaiting them
     // on later steps left Continue stuck when a prior destination save hung or
     // failed after the first push had already started.
@@ -1312,10 +1221,13 @@ async function handleSetupClick(event) {
           const excluded = migration().excluded || [];
           const blocked = review?.targets.find(t => t.reason && !excluded.includes(t.key));
           if (blocked) { showSetupError(blocked.label + ": " + blocked.reason + " Fix or exclude this destination."); return; }
+          // Turning Up Next off sends nothing, so it comes first. Turning it on waits until the start is accepted.
+          await setupOptions.applyUpNextDraft(false);
           await api("/api/setup/step", { method: "POST", body: JSON.stringify({ startInitialSync: true, revision: review?.revision, excluded }) });
           transferFetchedAt = Date.now();
           loadInitialSyncSummary().catch(() => null);
         }
+        await setupOptions.applyUpNextDraft();
       } catch (error) {
         // A changed connection needs a fresh list before Continue can succeed.
         await loadSetupStatus().catch(() => {});
@@ -1340,10 +1252,12 @@ async function handleSetupClick(event) {
     }
     if (step === "backup") {
       try {
+        placeSetupError("");
         const saved = await saveBackupSetup();
         if (!saved) return;
       } catch (error) {
-        showSetupError(error.message);
+        // Not drawn again: the passphrase just typed must survive.
+        placeSetupError(error.message);
         return;
       }
     }
@@ -1353,12 +1267,7 @@ async function handleSetupClick(event) {
         continueBtn.disabled = true;
         continueBtn.textContent = "Saving…";
       }
-      try {
-        await applySetupOptions();
-      } catch (error) {
-        showSetupError(error.message);
-        return;
-      }
+      if (!(await finishOptions({ confirm: true }))) return;
     }
     if (step === "metadata") {
       try {
@@ -1368,7 +1277,8 @@ async function handleSetupClick(event) {
         return;
       }
     }
-    setCurrentStep(stepNeighbor(1));
+    // One press moves one step, and a step picked while this was saving wins.
+    if (epoch === stepEpoch) setCurrentStep(next);
   } else if (action === "back") {
     await jumpToStep(stepNeighbor(-1));
   } else if (action === "exit") {
@@ -1376,6 +1286,7 @@ async function handleSetupClick(event) {
       finishSetup("/settings");
       return;
     }
+    if (!(await finishOptions())) return;
     restoreView = null;
     homeRestoreSections();
     homeOneTimeImports();
@@ -1391,6 +1302,8 @@ async function handleSetupClick(event) {
 
 async function finishSetup(destination) {
   try {
+    // Import & sync can be passed over with the step tabs; the choice still counts.
+    await setupOptions.applyUpNextDraft();
     await api("/api/setup/complete", { method: "POST" });
   } catch (error) {
     showSetupError(error.message);

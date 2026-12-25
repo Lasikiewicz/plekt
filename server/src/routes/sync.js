@@ -10,6 +10,7 @@ import {
   activeSyncOperation, isAuthoritativeRestoreActive, loadMediaConfig, loadRuntimeState,
   setRuntimeState, SYNC_OPERATION_SCHEDULED,
 } from "../utils/configStore.js";
+import { missedFeedEvent, missedMarkIsOutdated } from "../utils/pluginEventFeedState.js";
 import { isPluginFeedRequest, noteConnectionEventArrival } from "../utils/liveSessionViewers.js";
 import { withSeriesIdentity } from "../utils/seriesIdentity.js";
 import { isUpNextSeedDeviceId } from "../utils/embyClient.js";
@@ -34,6 +35,7 @@ import { buildWatchProvenance } from "../utils/watchProvenance.js";
 import { storePlexPersonalWatch } from "../utils/plexPersonalWatch.js";
 import { buildLibrarySkipDiagnostic, LIBRARY_MONITORING_PROVIDERS, resolveItemLibraryMembership } from "../utils/librarySelection.js";
 import { checkIncomingEpisodeSourceMismatch } from "../utils/sourceMismatch.js";
+import { episodeTimingRows } from "../utils/historyTargetedReads.js";
 import { localCalendarDay, releaseDateForItem, resolveWatchImportDate, runtimeMinutesForSourceItem } from "../utils/watchDates.js";
 import { watchImportMode } from "../utils/tuning.js";
 import {
@@ -146,9 +148,17 @@ function isExplicitPlayedFlagEvent(media = {}) {
   return ["itemmarkplayed", "itemmarkedplayed", "itemmarkedasplayed", "itemplayed"].includes(eventKey);
 }
 
+// Emby and Jellyfin events that say the person marked it played. Jellyfin sends a user data save with the reason
+// TogglePlayed. Only these may put an approved Manual Watch review back in front of the person.
+function isRepeatPlayedMark(media = {}) {
+  if (!EMBY_LIKE_SOURCES.has(String(media.source || "").toLowerCase())) return false;
+  return isExplicitPlayedFlagEvent(media)
+    || (media.playedFlagOnly === true && String(media.saveReason || "").toLowerCase() === "toggleplayed");
+}
+
 async function resolveWebhookFlagWatchDate(media = {}) {
   const mode = watchImportMode();
-  const historyRows = mode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
+  const historyRows = mode === "episode_timing" ? episodeTimingRows(media) : [];
   const dateChoice = resolveWatchImportDate({
     mode,
     manualMark: true,
@@ -293,6 +303,11 @@ export async function handleWebhook(req, res) {
   // Resolve series identity before deriving keys or interpreting episode order.
   media = await withSeriesIdentity(media, scopedConfig, connOpts);
   if (["completed", "unplayed"].includes(media.phase)) { try { media = await resolveOrderWatch(media, config); } catch (error) { await recordSyncHistory(media, {status:"error",details:error.message,targetStates:[]}, "mapping").catch(()=>null); return sendJson(res,{error:error.message,code:"EPISODE_MAPPING_REQUIRED",inserted:false},409); } }
+
+  if (missedFeedEvent(req) && missedMarkIsOutdated(req, media, await getPlaystateForMedia(media).catch(() => null))) {
+    return sendJson(res, { ok: true, inserted: false, skipped: true, reason: "The title changed in Plekt after this missed mark" });
+  }
+  if (missedFeedEvent(req) && media.phase === "completed" && !media.playedFlagOnly && media.playedAt) media.watched_at = media.playedAt; // Not the time it reached Plekt
 
   recordWatchAuditEvent({
     eventType: "source_event",
@@ -698,6 +713,7 @@ export async function handleWebhook(req, res) {
 
           if (media.phase === "unplayed") {
             await deleteActiveSession(episodeMedia).catch(() => null);
+            await clearWebhookOutboundMarks(clearOutboundPlayedMarks, episodeMedia, media.source, loopStore, connOpts, config);
             const result = await applyManualUnwatch(episodeMedia, config, loopStore);
             results.push({
               episodeId: ep.Id,
@@ -707,6 +723,9 @@ export async function handleWebhook(req, res) {
             });
           } else {
             await deleteActiveSession(episodeMedia).catch(() => null);
+            // Plekt's own episode write coming back as a season or show event is not a repeat mark.
+            const reopenApproved = isRepeatPlayedMark(media)
+              && !await checkWebhookOutboundEcho(isRecentOutboundPlayedFlagEcho, [episodeMedia, media.source, loopStore], connOpts, config, media.source);
             const existingPlaystate = await getPlaystateForMedia(episodeMedia).catch(() => null);
             if (
               episodeMedia.playedFlagOnly
@@ -723,6 +742,7 @@ export async function handleWebhook(req, res) {
                   sourceFingerprint: webhookWatchFingerprint(episodeMedia, episodeMedia.releaseDate),
                   reason: "The app reported a watched flag for this episode while Plekt is unwatched.",
                   allowWhenUnwatched: true,
+                  reopenApproved,
                 });
                 await deletePlaybackProgress(episodeMedia).catch(() => null);
                 results.push({
@@ -769,6 +789,7 @@ export async function handleWebhook(req, res) {
                 observedWatchedAt: "",
                 sourceFingerprint: webhookWatchFingerprint(episodeMedia, episodeMedia.releaseDate),
                 reason: "The app reported a watched flag for this episode without playback evidence.",
+                reopenApproved,
               });
               await deletePlaybackProgress(episodeMedia).catch(() => null);
               results.push({
@@ -1090,6 +1111,7 @@ export async function handleWebhook(req, res) {
             sourceFingerprint: webhookWatchFingerprint(media, media.releaseDate),
             reason: existingProvenance.note || `${media.source || "The app"} reported a watched flag without playback evidence while Plekt is unwatched.`,
             allowWhenUnwatched: true,
+            reopenApproved: isRepeatPlayedMark(media),
           });
           await deletePlaybackProgress(media).catch(() => null);
           await setRuntimeState({ nowPlayingRefresh: Date.now() }).catch(() => null);
@@ -1157,6 +1179,7 @@ export async function handleWebhook(req, res) {
           observedWatchedAt: "",
           sourceFingerprint: webhookWatchFingerprint(media, media.releaseDate),
           reason: existingProvenance.note || `${media.source || "The app"} reported a watched flag without playback evidence.`,
+          reopenApproved: isRepeatPlayedMark(media),
         });
         if (queued.queued) {
           console.log("Webhook: queued manual watch review", {

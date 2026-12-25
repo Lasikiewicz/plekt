@@ -1,5 +1,6 @@
 import { buildAuthHeaders } from "./auth.js?v=2.7.1.1.0";
 import { state } from "./state.js?v=2.7.1.1.0";
+import { heldTitlesMarkup, leftOutChoiceMarkup, refreshHeldTitleLists } from "./initial-sync-left-out.js?v=2.7.1.1.0";
 import { listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.1.0";
 import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.1.0";
 
@@ -14,8 +15,10 @@ const ACTIVE_STATUSES = ACTIVE_INITIAL_SYNC_STATUSES;
 export const INITIAL_SYNC_RESULTS_PATH = "/initial-sync";
 
 // While the first transfer is visible (running, held, interrupted, failed),
-// scheduled sync stays on hold and the sidebar reads Sync - Hold.
+// scheduled sync stays on hold and the sidebar reads Sync - Hold. The server says so itself (holdsSync): it knows
+// when every held title was answered.
 export function initialSyncHoldsSync(data = summary) {
+  if (typeof data?.holdsSync === "boolean") return data.holdsSync;
   // "Come back later": the media apps are done and syncing has resumed, so the sidebar no longer reads Sync - Hold.
   if (data?.deferred) return false;
   return VISIBLE_STATUSES.has(String(data?.status || "").toLowerCase());
@@ -90,6 +93,10 @@ export function holdReasonCopy(reason = "", detail = "") {
   if (value === "pending_write") return "waiting on an open write";
   if (["connection_unavailable", "connection_changed"].includes(value)) return "blocked by a connection change";
   if (value === "provider_limitation") return "unsupported by this destination";
+  if (value === "check_failed") return "could not be checked on the server";
+  if (value === "write_not_confirmed") return "not confirmed by the server";
+  if (value === "newer_state_kept") return "the server has a newer change of its own";
+  if (value === "no_library_scope") return "no libraries are in scope on this server";
   if (/quota|quota reset/i.test(text)) return "waiting on tracker quota";
   if (/recorded 0 plays|not in its watched history/i.test(text)) return "accepted but not recorded by the tracker";
   if (/numbering/i.test(text)) return "need an episode-number check";
@@ -139,7 +146,10 @@ export function destinationDetail(destination, status) {
   if (status === "failed" && destination.error && !added) return escapeHtml(friendlyError(destination));
   // Plex always stamps its own date, and Emby, Jellyfin or Silo can refuse Plekt's.
   const ownDates = Number(destination.datesNotKept) || 0;
-  return `${count(added)} added${already}.${ownDates ? ` The server set its own watch date on ${count(ownDates)}.` : ""}`;
+  const leftOutTitles = Number(destination.leftOutTitles) ? ` ${count(destination.leftOutTitles)} left out.` : "";
+  const kept = Number(destination.keptPositions) || 0;
+  const keptNote = kept ? ` ${count(kept)} not marked: you are part way through ${kept === 1 ? "it" : "them"} there, so the position was kept.` : "";
+  return `${count(added)} added${already}.${leftOutTitles}${keptNote}${ownDates ? ` The server set its own watch date on ${count(ownDates)}.` : ""}`;
 }
 
 function friendlyError(destination) {
@@ -227,7 +237,7 @@ function resendActionMarkup(destination, { busy = false } = {}) {
   const key = transferDestinationKey(destination);
   const status = busy ? "planning" : String(destination?.status || "").toLowerCase();
   const interrupted = Math.max(Number(destination?.interrupted) || 0, 0);
-  const held = Math.max(Number(destination?.held) || 0, 0);
+  const held = Math.max(Number(destination?.held) || 0, 0) + Math.max(Number(destination?.leftOutTitles) || 0, 0);
   // A connection that changed is confirmed or left out on the Initial sync page; Recheck would be refused.
   const canResend = key && !destination?.change && !ACTIVE_STATUSES.has(status)
     && (interrupted || held > 0 || ["failed", "interrupted", "partial"].includes(status));
@@ -745,8 +755,13 @@ function pageCardMarkup(destination, holds = [], items = []) {
   const action = resendActionMarkup(destination, { busy });
   const label = destination?.label || destination?.provider || "Destination";
   const tracker = ["trakt", "simkl"].includes(destination?.provider);
-  const compactComplete = ["completed", "skipped"].includes(status) && !interrupted && !(Number(destination?.held) || 0);
+  const heldOrLeftOut = (Number(destination?.held) || 0) + (Number(destination?.leftOutTitles) || 0);
+  const compactComplete = ["completed", "skipped"].includes(status) && !interrupted && !heldOrLeftOut;
   const holdsMarkup = pageHoldGroupsMarkup(destination, holds, items);
+  const retryNote = destination?.retryError && !busy ? `<p class="setup-transfer-note">The last retry stopped before it sent anything: ${escapeHtml(destination.retryError)}</p>` : "";
+  const settled = !busy && !ACTIVE_STATUSES.has(status);
+  const choice = settled && !changed ? leftOutChoiceMarkup(destination, key, { disabled: resending.size > 0 || ACTIVE_STATUSES.has(String(summary?.status || "").toLowerCase()) }) : "";
+  const allTitles = settled ? heldTitlesMarkup(destination, key, { sampled: titleSamplesFor(destination, items).length }) : "";
   const kind = tracker ? "Watch tracker" : "Media server";
   // A partial or stopped destination must always say what is outstanding, even
   // when every hold is a "not in this server's libraries" one (hidden as information).
@@ -762,10 +777,13 @@ function pageCardMarkup(destination, holds = [], items = []) {
     : `<div class="tool-item-row">
         ${changed}
         ${notSent}
+        ${retryNote}
         ${holdsMarkup || unexplainedCopy || (compactComplete ? `<p class="muted-copy">Nothing left to send from this destination.</p>` : "")}
+        ${allTitles}
+        ${choice}
         ${action ? `<div class="media-force-sync-choice">
           <span class="media-force-sync-choice-copy">
-            <strong>${interrupted ? "Continue sending" : (Number(destination?.held) || 0) > 0 ? "Retry held watches" : "Recheck this destination"}</strong>
+            <strong>${interrupted ? "Continue sending" : heldOrLeftOut > 0 ? "Retry held watches" : "Recheck this destination"}</strong>
             <small>${tracker ? "Replans this tracker add-only and sends what is still missing." : "Replans this server add-only and sends what is still missing."}</small>
           </span>
           ${action}
@@ -797,7 +815,7 @@ export function initialSyncPageMarkup(data = summary, error = loadError) {
   }
   // Problems first. Finished destinations fold into one line once something else needs attention.
   const finished = (destination) => ["completed", "skipped"].includes(String(destination?.status || "").toLowerCase())
-    && !(Number(destination?.held) || 0) && !(Number(destination?.interrupted) || 0);
+    && !(Number(destination?.held) || 0) && !(Number(destination?.leftOutTitles) || 0) && !(Number(destination?.interrupted) || 0);
   const attention = destinations.filter((destination) => !finished(destination));
   const done = destinations.filter(finished);
   const cards = (list) => list.map((destination) => pageCardMarkup(destination, holds, items)).join("");
@@ -840,8 +858,19 @@ export async function setInitialSyncDeferred(deferred) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `Could not change that (${response.status}).`);
-  renderInitialSync(body, "");
+  applyInitialSyncSummary(body);
   return body;
+}
+
+/** A summary that came back with a choice: redraws the page and tells the sidebar and Sync Activity at once. */
+export function applyInitialSyncSummary(body) {
+  renderInitialSync(body, "");
+  announce();
+}
+
+/** Keeps open title lists in step with the summary, redrawing the page body when they load. */
+export function refreshOpenHeldLists(data = summary) {
+  refreshHeldTitleLists(data?.destinations, transferDestinationKey, () => renderInitialSync());
 }
 
 export function currentInitialSyncSummary() {

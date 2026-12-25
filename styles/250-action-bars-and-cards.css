@@ -186,6 +186,15 @@ body .page-topbar-actions #personalMediaTopbarControls > .page-action-bar {
   #pageTopbarActions :is(.explorer-search-box, .discover-filter-field) {
     grid-template-columns: auto minmax(0, 1fr);
   }
+
+  #pageTopbarActions #discoverTopbarControls .page-action-primary {
+    flex-wrap: nowrap;
+  }
+
+  #pageTopbarActions #discoverTopbarControls .discover-filter-field {
+    flex: 0 1 12rem;
+    min-width: 8.5rem;
+  }
 }
 
 body .page-topbar-actions #personalMediaTopbarControls > .page-action-bar > .page-action-primary {

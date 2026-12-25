@@ -1024,8 +1024,11 @@ export function applySettingsRoute(route, { keepAnchor = true } = {}) {
 
   const select = document.querySelector("#settingsSectionSelect");
   if (select) {
-    select.value = route.anchor ? `${route.path}#${route.anchor}` : route.path;
-    if (route.anchor && !select.value) select.value = route.path;
+    // A parent page has no option of its own, so it shows the section in view or its first one.
+    const group = SECTION_GROUPS.find((item) => `/settings/${item.id}` === route.path);
+    const first = group && visibleSettingsSections(group)[0];
+    const values = [route.anchor && `${route.path}#${route.anchor}`, route.section && `/settings/${route.section}`, route.path, first && `/settings/${first}`];
+    select.value = values.find((value) => value && [...select.options].some((option) => option.value === value)) || "";
   }
   applyAdvancedVisibility({
     subPanels: route.kind === "task" ? (route.views || [route]).flatMap((view) => view.subPanels || []) : [],

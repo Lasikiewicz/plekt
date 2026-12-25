@@ -17,7 +17,8 @@ import { getCachedShowProgress } from "./showProgressCache.js";
 import { getCachedTmdbExternalIdKind } from "./tmdbGateway.js";
 import { getCachedTvdbEpisodeKind } from "./tvdbGateway.js";
 import { createPerUserState } from "./perUserState.js";
-import { episodeTimingWatchMatch } from "./watchDates.js";
+import { episodeTimingWatchMatch, watchedAtForPlexItem } from "./watchDates.js";
+import { episodeRowsAtCoordinate } from "./historyTargetedReads.js";
 import { wizardReviewAiredMedia } from "./syncWizardOrderCoordinates.js";
 
 const EXPLICIT_PLAYED_EVENT_KEYS = new Set([
@@ -38,6 +39,7 @@ const selectManualUnwatchRowsStmt = db.prepare(`
   WHERE source = 'manual'
     AND sync_action IN ('unwatched', 'unplayed')
 `);
+const isManualUnwatchRow = (row) => row.source === "manual" && ["unwatched", "unplayed"].includes(row.sync_action);
 const selectWatchedEpisodesForTimingStmt = db.prepare(`
   SELECT title, show_title, season, episode, watched_at, sync_action
   FROM watch_history
@@ -570,12 +572,44 @@ function resolveReviewConnectionAndServer(source, media = {}, options = {}) {
   return { connectionId, serverId };
 }
 
+// Plex's clock may run behind Plekt's, and its view time is in whole seconds.
+const PLEX_CLOCK_TOLERANCE_MS = 2 * 60_000;
+
+/**
+ * True when a repeat watched mark puts an approved review back in front of the person. Only while the title is
+ * unwatched in Plekt. `reopenApproved` is true for a server event that says the person marked it played, or the raw
+ * Plex item of a live notification. Plex never says who set the flag, so its view count or view time must differ from
+ * the approved evidence and the view must not be older than the unwatch.
+ */
+function repeatMarkReopens(existing, media, reopenApproved) {
+  if (!reopenApproved || !plektHasUnwatch(media)) return false;
+  if (reopenApproved === true) return true;
+  const viewedAt = Date.parse(watchedAtForPlexItem(reopenApproved).watchedAt);
+  let unwatchedAt = 0;
+  try { unwatchedAt = Number(getPlaystateForMediaSync(media)?.updated_at || 0); } catch { unwatchedAt = 0; }
+  if (!Number.isFinite(viewedAt) || !unwatchedAt || viewedAt < unwatchedAt - PLEX_CLOCK_TOLERANCE_MS) return false;
+  // The parts providerWatchFingerprint() writes: the path the evidence came by (part 1) is not compared.
+  const approved = text(existing.source_fingerprint).split("|");
+  return approved[0] !== "plex"
+    || approved[3] !== text(reopenApproved.lastViewedAt ?? reopenApproved.viewedAt)
+    || approved[7] !== text(reopenApproved.viewCount);
+}
+
+// A scan can find a mark a server event reported first. Dated before the review was dismissed, it is the same mark.
+function dismissedEvidence(existing, source, observedWatchedAt) {
+  const observedAt = Date.parse(text(observedWatchedAt));
+  return existing.source === source && observedAt < Number(existing.reviewed_at || 0) - PLEX_CLOCK_TOLERANCE_MS;
+}
+
+export const LEFT_OUT_IN_SETUP = "left_out_in_setup";
+
 export function enqueueManualWatchReview(media = {}, {
   releaseDate = "",
   observedWatchedAt = "",
   sourceFingerprint = "",
   reason = "",
   allowWhenUnwatched = false,
+  reopenApproved = false,
   connectionId = null,
   serverId = null,
 } = {}) {
@@ -624,8 +658,16 @@ export function enqueueManualWatchReview(media = {}, {
 
   // A dismissed flag should not come back every minute while the provider's
   // snapshot is unchanged. A changed provider fingerprint is a new decision.
-  if (existing?.status === "approved") return { queued: false, status: "approved", review: rowToReview(existing) };
-  if (existing?.status === "dismissed" && existing.source_fingerprint === fingerprint) {
+  if (existing?.status === "approved" && !repeatMarkReopens(existing, normalizedMedia, reopenApproved)) return { queued: false, status: "approved", review: rowToReview(existing) };
+  // Emby and Jellyfin repeat the same evidence for every mark, so the event itself says the person marked it again.
+  if (existing?.status === "dismissed" && reopenApproved !== true
+    && (existing.source_fingerprint === fingerprint || dismissedEvidence(existing, source, observedWatchedAt))) {
+    return { queued: false, status: "dismissed", review: rowToReview(existing) };
+  }
+  // A title left out during setup stays out when a later check finds the same old mark. A new mark or play asks again.
+  if (existing?.status === "dismissed" && existing.decision_mode === LEFT_OUT_IN_SETUP && reopenApproved !== true
+    && !isExplicitPlayedMedia(normalizedMedia)
+    && !(Date.parse(text(observedWatchedAt) || text(normalizedMedia.watched_at)) > Number(existing.reviewed_at || 0))) {
     return { queued: false, status: "dismissed", review: rowToReview(existing) };
   }
   if (existing?.status === "pending") {
@@ -854,14 +896,20 @@ export function queueUnwatchedImportReview(media = {}) {
 }
 
 function hasManualUnwatchForMedia(media = {}) {
-  return selectManualUnwatchRowsStmt.all().some((row) => mediaMatchesReview(media, watchRowMedia(row)));
+  // Two episodes only match at the same coordinates, which are indexed.
+  const byCoordinate = text(media.type || media.media_type).toLowerCase() === "episode"
+    && [media.season, media.episode].every((value) => value != null && Number.isFinite(Number(value)));
+  const rows = byCoordinate ? episodeRowsAtCoordinate(media.season, media.episode).filter(isManualUnwatchRow) : selectManualUnwatchRowsStmt.all();
+  return rows.some((row) => mediaMatchesReview(media, watchRowMedia(row)));
 }
 
 function pendingReviewsMatchingMedia(media = {}, { before = Number.POSITIVE_INFINITY } = {}) {
   const normalizedMedia = serializableMedia(media);
   const matches = [];
   for (const row of selectPendingReviewsStmt.all()) {
-    const review = rowToReview(row);
+    // The watch context is for display, and building it for every pending review
+    // made each episode of a bulk change cost the whole queue.
+    const review = rowToReview(row, { includeWatchContext: false });
     if (Number(review.updated_at || 0) > Number(before)) continue;
     if (!mediaMatchesReview(normalizedMedia, review.media)) continue;
     // A title and coordinate match cannot tell two same-title shows apart: a
@@ -880,6 +928,14 @@ function pendingReviewsMatchingMedia(media = {}, { before = Number.POSITIVE_INFI
 // evidence the item was touched even though no watch was ever recorded.
 export function hasPendingManualWatchReviewForMedia(media = {}) {
   return pendingReviewsMatchingMedia(media).length > 0;
+}
+
+/** When the newest review waiting for this item on this server was reported, or 0. */
+export function pendingReviewUpdatedAt(media = {}, connectionId = "") {
+  const plain = (id) => text(id).replace(/^legacy:.*/, "");
+  return Math.max(0, ...pendingReviewsMatchingMedia(media)
+    .filter((review) => plain(review.connectionId || review.media?.sourceConnectionId) === plain(connectionId))
+    .map((review) => Number(review.updated_at) || 0));
 }
 
 // Explicit manual unwatches should retire any review rows that refer to the

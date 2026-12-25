@@ -534,6 +534,31 @@ CREATE TABLE IF NOT EXISTS initial_sync_items (
   PRIMARY KEY (job_id, destination, item_id)
 );
 
+-- Titles a person left out of one media server on the Initial sync page. Kept
+-- apart from the job rows so a retry, a restart or a restore keeps the choice.
+CREATE TABLE IF NOT EXISTS left_out_titles (
+  id TEXT PRIMARY KEY,
+  connection_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  media_type TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  show_title TEXT NOT NULL DEFAULT '',
+  title_key TEXT NOT NULL DEFAULT '',
+  season INTEGER,
+  episode INTEGER,
+  imdb_id TEXT NOT NULL DEFAULT '',
+  tmdb_id TEXT NOT NULL DEFAULT '',
+  tvdb_id TEXT NOT NULL DEFAULT '',
+  item_ids TEXT NOT NULL DEFAULT '[]',
+  reason TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_left_out_titles_title ON left_out_titles(title_key);
+CREATE INDEX IF NOT EXISTS idx_left_out_titles_imdb ON left_out_titles(imdb_id);
+CREATE INDEX IF NOT EXISTS idx_left_out_titles_tmdb ON left_out_titles(tmdb_id);
+CREATE INDEX IF NOT EXISTS idx_left_out_titles_tvdb ON left_out_titles(tvdb_id);
+
 CREATE TABLE IF NOT EXISTS settings (
   id TEXT PRIMARY KEY,
   data TEXT,              -- JSON
@@ -889,7 +914,9 @@ CREATE TABLE IF NOT EXISTS tracker_auth_flows (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   -- Connection generation (tracker_connections.id, '' for none) at flow start.
-  expected_connection_id TEXT
+  expected_connection_id TEXT,
+  -- Hash of the browser session that started this sign-in. Only that session may see or cancel it.
+  owner_session TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tracker_auth_flows_expiry ON tracker_auth_flows(expires_at);
 

@@ -23,7 +23,8 @@ const sampleKey = (entry) => [entry.connectionId || entry.provider || "", entry.
 export function unresolvedSample(list = [], cap = MAX_STORED_UNRESOLVED) {
   const seen = new Set();
   const sample = [];
-  for (const entry of list) {
+  // The planner's raw IDs and item IDs are for the first sync's held rows; the sample keeps the short label only.
+  for (const { identity, itemIds, ...entry } of list) {
     if (sample.length >= cap) break;
     if (!isActionableUnresolved(entry)) continue;
     const key = sampleKey(entry);

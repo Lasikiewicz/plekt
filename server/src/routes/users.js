@@ -10,7 +10,6 @@ import { closeTenantDatabase } from "../utils/tenantDatabase.js";
 import {
   ADMIN_KEY,
   ADMIN_ROLE,
-  MIN_PASSWORD_LENGTH,
   addUserAccount,
   checkRename,
   findUser,
@@ -27,6 +26,7 @@ import {
   setUserStopped,
   signOutUser,
   tenantDataDir,
+  validateNewPassword,
 } from "../utils/tenancy.js";
 import { runAsAdmin, runWithUserContext } from "../utils/userContext.js";
 import { listCreatedSiloKeys, removeLinksForUser, renameLinkedUser } from "../utils/userLinks.js";
@@ -126,9 +126,8 @@ export async function handleUserPassword(req, res) {
     if (!verifyRootAdminPassword(String(body.current || ""))) {
       return sendJson(res, { error: "The current password is not right.", code: "CURRENT_PASSWORD_WRONG" }, 403);
     }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      return sendJson(res, { error: `Use at least ${MIN_PASSWORD_LENGTH} characters for the password.`, code: "PASSWORD_TOO_SHORT" }, 400);
-    }
+    const passwordProblem = validateNewPassword(password);
+    if (passwordProblem) return sendJson(res, passwordProblem, 400);
     const adminUsername = getRootAdminUsername();
     updateRootAdminCredentials({ username: adminUsername, password });
     runAsAdmin(() => writeAuditLog("users.password.changed", {

@@ -174,9 +174,10 @@ defaults:
 
 `validateConfig` requires all three when Plex is enabled in manual mode. Only one mode is
 active: completing account setup removes the stored manual token, while saving manual
-setup switches Plex back to manual mode. Test the connection with
-Open the Plex card under **Settings → Media Servers** and select **Test**
-(`POST /api/test-connection`).
+setup switches Plex back to manual mode. The username is required, because Plekt uses it to pick
+out your plays. To test the connection, open the Plex card under **Settings → Media Servers** and
+select **Test Connection** (`POST /api/test-connection`). See
+[connection checks](settings.md#connection-checks).
 
 Choose which Plex libraries Plekt monitors in
 [Settings → Media servers](settings.md#media-servers-monitored-libraries). Plex "Personal Media"
@@ -297,7 +298,7 @@ episodes so bulk watched/unwatched actions propagate immediately. It is pure tra
 ratingKey (2.5s), then hand each changed ratingKey to `onLibraryItemChange` - capped at 2
 concurrent handlers, queueing the rest. Show and season containers fan out at most two
 episode handlers at a time, and repeated same-state notifications are coalesced for one
-minute. A notification burst therefore cannot multiply into a provider and database storm
+minute. A change between watched and unwatched ends that minute, so a second unwatch after a new mark still counts. A notification burst therefore cannot multiply into a provider and database storm
 while the current state is being verified.
 
 During a tracked rewatch below the watched threshold, a Plex notification carrying the

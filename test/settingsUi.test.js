@@ -462,3 +462,15 @@ test("refreshInitialServerSyncBanner renders running sync banner with cancel but
   assert.equal(cancelCall.method, "POST");
   assert.deepEqual(JSON.parse(cancelCall.body), { id: "op-banner-1" });
 });
+
+test("the Emby and Jellyfin library step hides the sign-in footer and never squashes the status line", () => {
+  const read = (file) => fs.readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8");
+  // The stylesheet gives this footer display:flex, which beats the hidden attribute.
+  assert.match(read("styles/190-setup.css"), /\.settings-modal-foot \{\s*display: flex;/);
+  const servers = read("public/modules/settings-servers.js");
+  const picker = servers.slice(servers.indexOf("async function renderEmbyLikeLibraryPicker"));
+  assert.match(picker.slice(0, 1200), /foot\.style\.display = "none"/);
+  // Without this a two-line status on a phone shrinks below its text and is cut off.
+  const dialog = read("public/modules/settings-ui.js").split("export function openSettingsEditModal")[1];
+  assert.match(dialog, /class="settings-modal-status message" style="flex: none"/);
+});

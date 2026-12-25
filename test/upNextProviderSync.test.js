@@ -1070,3 +1070,29 @@ test("a target lookup error is recorded as the reason the provider was not pushe
   assert.equal(status.status, "failed");
   assert.deepEqual(status.railFailedProviders, result.railFailedProviders);
 });
+
+test("the native rail refresh skips both halves for an episode left out of that server", async (t) => {
+  const { leaveOutTitles } = await import("../server/src/utils/leftOutTitles.js");
+  const { db } = await import("../server/src/db.js");
+  t.after(() => db.prepare("DELETE FROM left_out_titles").run());
+  const usual = unwatchRaceFixture(t, "left-out-usual");
+  await usual.run();
+  assert.ok(usual.calls.some((call) => call.method !== "GET"), "without the choice the preceding episode is restamped");
+  const { calls, run } = unwatchRaceFixture(t, "left-out-rail");
+  leaveOutTitles([{ connectionId: "legacy:jellyfin", provider: "jellyfin", type: "episode", title: "Unwatch Race - S01E01", showTitle: "Unwatch Race", season: 1, episode: 1, ids: { tmdb: "left-out-rail" } }]);
+  const result = await run();
+  assert.equal(result.refreshed_count, 0);
+  assert.match(result.results[0].reason, /left this title out/);
+  assert.equal(calls.filter((call) => call.method !== "GET").length, 0, "neither the unplayed nor the played mark is sent");
+});
+
+test("a choice made while the rail refresh is reading the server still stops it before the first mark", async (t) => {
+  const { leaveOutTitles } = await import("../server/src/utils/leftOutTitles.js");
+  const { db } = await import("../server/src/db.js");
+  t.after(() => db.prepare("DELETE FROM left_out_titles").run());
+  const { calls, run } = unwatchRaceFixture(t, "left-out-midway", {
+    onInventoryRead: () => leaveOutTitles([{ connectionId: "legacy:jellyfin", provider: "jellyfin", type: "episode", title: "Unwatch Race - S01E01", showTitle: "Unwatch Race", season: 1, episode: 1, ids: { tmdb: "left-out-midway" } }]),
+  });
+  await run();
+  assert.equal(calls.filter((call) => call.method !== "GET").length, 0);
+});

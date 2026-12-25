@@ -30,7 +30,7 @@ import { providerWatchFingerprint } from "./utils/recentWatchImport.js";
 import { recoverStaleSyncOperation, runScheduledSync } from "./scheduled.js";
 import { watchedPlayedSyncEnabled } from "./utils/syncFlags.js";
 import { watchedThresholdPercent, watchImportMode } from "./utils/tuning.js";
-import { isRecentOutboundPlayedEcho, isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, lastOutboundPlayedMarkAt, syncCanonicalPlaystate, syncMediaPlaystate } from "./utils/syncOrchestrator.js";
+import { clearOutboundPlayedMarks, isRecentOutboundPlayedEcho, isRecentOutboundUnplayedFlagEcho, isRecentWizardPlayedEcho, isRecentWizardUnplayedEcho, lastOutboundPlayedMarkAt, syncCanonicalPlaystate, syncMediaPlaystate } from "./utils/syncOrchestrator.js";
 import { keepOrderProvenance, plexUnwatchCheckTarget, resolveOrderMediaForPolling } from "./utils/episodeOrderWatch.js";
 import { applyUnwatchedTransition, playbackOutranksUnwatch as playbackOutranksCanonicalUnwatch } from "./utils/watchStateTransitions.js";
 import { isNewerPlexNotificationWatch, plexUnplayedHasWatchEvidence, plexUnplayedIsPartWatchedClear, shouldRepairRecentPlexUnwatch } from "./utils/plexWatchstate.js";
@@ -73,6 +73,7 @@ import {
   clearTraktProviderOverrides,
 } from "./utils/dataRepo.js";
 import { loadLiveTrackingCache } from "./utils/liveTrackingCache.js";
+import { episodeTimingRows } from "./utils/historyTargetedReads.js";
 import { resolvePlexWatchDate, resolveWatchImportDate, runtimeMinutesForSourceItem, watchedAtForPlexItem } from "./utils/watchDates.js";
 import { dismissPendingManualWatchReviewsForMedia, enqueueManualWatchReview, hasPendingManualWatchReviewForMedia } from "./utils/manualWatchReview.js";
 import { brandEnv } from "./utils/brandEnv.js";
@@ -605,17 +606,20 @@ function plexNotificationStateKey(ratingKey, metadata = {}, tenantKey = "", conn
   const viewOffset = state === "unplayed"
     ? Math.max(0, Math.floor(Number(metadata.viewOffset || 0)))
     : "";
-  return `${tenantKey}:${connectionId}:${String(ratingKey || "").trim()}:${type}:${state}:${viewCount}:${lastViewedAt}:${viewOffset}`;
+  const item = `${tenantKey}:${connectionId}:${String(ratingKey || "").trim()}:${type}`;
+  return { item, state, key: `${item}:${state}:${viewCount}:${lastViewedAt}:${viewOffset}` };
 }
 
-function claimRecentPlexNotificationState(stateKey) {
+// A state the poller saw first does not swallow the live notification of it: only the notification can reopen a review.
+// Once an item changes between watched and unwatched, what was seen before the change no longer counts as a duplicate.
+function claimRecentPlexNotificationState({ key: stateKey, item, state }, live = false) {
   const now = Date.now();
-  for (const [key, timestamp] of recentPlexNotificationStates) {
-    if (now - timestamp >= PLEX_NOTIFICATION_STATE_DEDUPE_MS) recentPlexNotificationStates.delete(key);
+  for (const [key, entry] of recentPlexNotificationStates) {
+    if (now - entry.at >= PLEX_NOTIFICATION_STATE_DEDUPE_MS || (entry.item === item && entry.state !== state)) recentPlexNotificationStates.delete(key);
   }
-  const previousAt = recentPlexNotificationStates.get(stateKey);
-  if (previousAt && now - previousAt < PLEX_NOTIFICATION_STATE_DEDUPE_MS) return false;
-  recentPlexNotificationStates.set(stateKey, now);
+  const previous = recentPlexNotificationStates.get(stateKey);
+  if (previous && (previous.live || !live)) return false;
+  recentPlexNotificationStates.set(stateKey, { at: now, live, item, state });
   return true;
 }
 
@@ -657,8 +661,8 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
 
   syncPlexCachedEpisodeState(plexConfig, metadata);
 
-  const notificationStateKey = plexNotificationStateKey(ratingKey, metadata, tenantKey, realConnId || "plex");
-  if (!claimRecentPlexNotificationState(notificationStateKey)) {
+  const notificationState = plexNotificationStateKey(ratingKey, metadata, tenantKey, realConnId || "plex");
+  if (!claimRecentPlexNotificationState(notificationState, context?.liveNotification === true)) {
     console.log("Plex notifications: coalesced duplicate library state", { ratingKey, type: metadata.type });
     return;
   }
@@ -678,7 +682,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
         handlePlexLibraryItemChange(String(episode.ratingKey || ""), episode, context),
       ));
     }
-    if (expansionFailed) recentPlexNotificationStates.delete(notificationStateKey);
+    if (expansionFailed) recentPlexNotificationStates.delete(notificationState.key);
     return;
   }
 
@@ -717,7 +721,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
       hasPlaybackEvidence: await hasRecentPlexThresholdPlayback(media, realConnId),
     });
     const importMode = watchImportMode();
-    const timingHistory = importMode === "episode_timing" ? await getCachedHistory().catch(() => []) : [];
+    const timingHistory = importMode === "episode_timing" ? episodeTimingRows(media) : [];
     media.runtimeMinutes = runtimeMinutesForSourceItem(metadata, "plex");
     const dateChoice = resolveWatchImportDate({
       mode: importMode,
@@ -796,6 +800,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
           sourceFingerprint: providerWatchFingerprint(metadata, "plex", "notification"),
           reason: watchDate.note || "Plex reported a watched library flag without playback evidence.",
           allowWhenUnwatched: true,
+          reopenApproved: context?.liveNotification === true && metadata,
         });
         if (queued.queued) {
           console.log("Plex notifications: queued manual watch review while Plekt is unwatched", {
@@ -957,6 +962,8 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
       console.log("Plex notifications: ignored outbound unplayed echo", { ratingKey, title: media.title });
       return;
     }
+    // A real unwatch in Plex ends the wait for our own played write, so marking it again is not taken for that echo.
+    await clearOutboundPlayedMarks({ ...media, itemId: ratingKey }, "plex", loopStore, { connectionId: realConnId });
   }
 
   console.log("Plex notifications: item marked unwatched, storing and propagating", {
@@ -990,7 +997,7 @@ async function processPlexLibraryItemChange(ratingKey, metadataOverride = null, 
   }
 }
 
-async function handlePlexLibraryItemChange(ratingKey, itemOrContext = null, maybeContext = null) {
+export async function handlePlexLibraryItemChange(ratingKey, itemOrContext = null, maybeContext = null) {
   const normalizedRatingKey = String(ratingKey || "").trim();
   if (!normalizedRatingKey) return;
   const isContextOnly = !maybeContext
@@ -1008,6 +1015,8 @@ async function handlePlexLibraryItemChange(ratingKey, itemOrContext = null, mayb
   const active = plexNotificationInFlight.get(inflightKey);
   if (active) {
     active.needsRefresh = true;
+    // A poll arriving meanwhile must not hide that a live notification is waiting.
+    active.liveNotification ||= context?.liveNotification === true;
     if (metadataOverride) active.latestMetadata = metadataOverride;
     if (context) active.latestContext = context;
     return active.promise;
@@ -1020,10 +1029,11 @@ async function handlePlexLibraryItemChange(ratingKey, itemOrContext = null, mayb
     while (true) {
       entry.needsRefresh = false;
       entry.latestMetadata = null;
+      entry.liveNotification = false;
       const result = await processPlexLibraryItemChange(normalizedRatingKey, nextMetadataOverride, nextContext);
       if (!entry.needsRefresh) return result;
       nextMetadataOverride = entry.latestMetadata;
-      nextContext = entry.latestContext || nextContext;
+      nextContext = { ...(entry.latestContext || nextContext), liveNotification: entry.liveNotification };
     }
   })();
   plexNotificationInFlight.set(inflightKey, entry);
@@ -1034,13 +1044,18 @@ async function handlePlexLibraryItemChange(ratingKey, itemOrContext = null, mayb
   }
 }
 
+/** A change Plex announced itself. The adaptive poller calls handlePlexLibraryItemChange directly. */
+export function handlePlexLiveNotification(ratingKey, context = null) {
+  return handlePlexLibraryItemChange(ratingKey, null, { ...(context || {}), liveNotification: true });
+}
+
 const runInTenantContext = (cfg, fn) => (cfg?.tenant ? runWithUserContext(cfg.tenant, fn) : fn());
 
 export function startPlexNotificationListener() {
   if (!plexNotificationListener) {
     plexNotificationListener = createPlexNotificationListenerPool({
       getPlexConfigs: collectAllTenantPlexConfigs,
-      onLibraryItemChange: handlePlexLibraryItemChange,
+      onLibraryItemChange: handlePlexLiveNotification,
       onPlayingFrame: (entries, cfg) => { setPlexWsDisconnected(cfg?.connectionId || "", false); return handlePlexWsPlayingFrames(entries, cfg, { onActivity: pokeLiveSessionPoller }); },
       onPlaySessionActivity: pokeLiveSessionPoller,
       onDisconnect: (cfg) => { setPlexWsDisconnected(cfg?.connectionId || ""); clearPlexWsSessions(cfg?.connectionId || ""); },

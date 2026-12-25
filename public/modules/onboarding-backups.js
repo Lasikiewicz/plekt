@@ -14,6 +14,7 @@ export function createOnboardingBackups({
   openConfirmDialog,
   loadBackupSetupData,
   onDestinationsChanged,
+  showStepError = (text) => setMessage(text, "error"),
 }) {
   function remoteDestinations() {
     const list = getBackupData()?.watch?.destinations;
@@ -142,7 +143,12 @@ export function createOnboardingBackups({
   }
 
   function setPassphraseError(active) {
-    elements.setupPageRoot?.querySelector(".setup-backup-security")?.classList.toggle("setup-field-error", Boolean(active));
+    const box = elements.setupPageRoot?.querySelector(".setup-backup-security");
+    box?.classList.toggle("setup-field-error", Boolean(active));
+    if (!active || !box) return;
+    // The box is in the local backup card, which can be closed when only remote backups are ticked.
+    box.closest("details")?.setAttribute("open", "");
+    box.querySelector('[data-setup-backup-field="passphrase"]')?.focus();
   }
 
   function passphraseSatisfied(previous, rememberPassphrase, passphrase) {
@@ -161,16 +167,16 @@ export function createOnboardingBackups({
     setPassphraseError(false);
     if (enabled && !passphraseSatisfied(previous, rememberPassphrase, passphrase)) {
       setPassphraseError(true);
-      setMessage("Enter and remember an encryption passphrase of at least 12 characters before enabling scheduled backups.", "error");
+      showStepError("Enter and remember an encryption passphrase of at least 12 characters before enabling scheduled backups.");
       return false;
     }
     if (remoteEnabled && !previous.remotePassphraseStored && !passphraseSatisfied(previous, rememberPassphrase, passphrase)) {
       setPassphraseError(true);
-      setMessage("Enter and remember an encryption passphrase of at least 12 characters before enabling scheduled remote backups.", "error");
+      showStepError("Enter and remember an encryption passphrase of at least 12 characters before enabling scheduled remote backups.");
       return false;
     }
     if (remoteEnabled && !hasEnabledDestination()) {
-      setMessage("Add and enable at least one remote backup destination before turning on remote backups.", "error");
+      showStepError("Add and enable at least one remote backup destination before turning on remote backups.");
       return false;
     }
     await api("/api/plembfin-backups", {

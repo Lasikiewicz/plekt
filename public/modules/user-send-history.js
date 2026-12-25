@@ -146,8 +146,8 @@ export function openSendHistoryDialog(name) {
     await Promise.all(view.servers.filter((server) => !server.reason).map(async (server) => {
       server.status = "checking";
       try {
-        const { revision, missing, already, held } = await request(name, { body: { action: "preview", connectionId: server.connectionId }, signal: controller.signal });
-        Object.assign(server, { status: "ready", revision, missing, already, held });
+        const { revision, missing, already, held, leftOut = 0 } = await request(name, { body: { action: "preview", connectionId: server.connectionId }, signal: controller.signal });
+        Object.assign(server, { status: "ready", revision, missing, already, held, leftOut });
       } catch (error) {
         if (!controller.signal.aborted) server.checkError = error.message;
       }
