@@ -24,7 +24,7 @@ release path and must remain untouched. Use the separate Pages project named
 - Website source: `website/`
 - Astro output: `website/dist/`
 - Build command: `npm run build` from `website/`
-- Current canonical site URL in `website/astro.config.mjs`: `https://plembfin.com`
+- Current canonical site URL in `website/astro.config.mjs`: `https://plekt.net`
 - The website is a static Astro build (`output: "static"`) with two Pages Functions:
   first-party `/t` serves the Traks tracker JavaScript and `/api/event` forwards event
   requests to the configured collector. The collector origin is a Pages runtime variable;
@@ -56,7 +56,7 @@ available. Wrangler uploads the Pages Functions together with `dist/`; a dashboa
 drag-and-drop upload does not compile or publish these Functions.
 
 The deployment must be verified at both the returned `pages.dev` URL and
-`https://plembfin.com`. Wrangler deploys the exact `website/dist/` output, so uncommitted
+`https://plekt.net`. Wrangler deploys the exact `website/dist/` output, so uncommitted
 website fixes in the current working tree are included after the checks and build pass.
 
 This path is independent of the GitHub release workflow below. Do not substitute a
@@ -75,7 +75,7 @@ npm --prefix website run dev
 
 Open the local URL printed by Astro, normally `http://localhost:4321/`, in the connected
 Chrome browser. Keep that server running while editing so changes reload locally. Do not
-open `https://plembfin.com` for this workflow, and do not run the application build or
+open `https://plekt.net` for this workflow, and do not run the application build or
 Cloudflare deployment as part of starting the local website.
 
 ## 1. Prepare the repository
@@ -177,7 +177,7 @@ assets, run Astro's static build, and publish `dist/`.
 ## 5. Add the production domain
 
 1. Open the Pages project and choose **Custom domains → Set up a domain**.
-2. Add the final public domain. The current Astro canonical URL is `plembfin.com`; if a
+2. Add the final public domain. The current Astro canonical URL is `plekt.net`; if a
    different hostname is selected, update `website/astro.config.mjs` before the first
    production deployment so canonical links and the sitemap agree with the domain.
 3. For an apex domain, put the zone on Cloudflare and configure its nameservers. For a

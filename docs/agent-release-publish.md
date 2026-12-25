@@ -11,7 +11,8 @@ switch it to the pinned alpha source (not a newly fetched or changed alpha tip):
 ```powershell
 Set-Location -LiteralPath $releaseRepo
 git checkout -B alpha $releaseAlpha
-git checkout develop -- website/
+git restore --source=develop --staged --worktree -- website/
+git diff --cached develop -- website/
 git status --short website/
 ```
 

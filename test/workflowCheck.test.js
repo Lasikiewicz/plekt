@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear, npmAuditFindings, isBlockingNpmAuditFinding } from '../scripts/workflow-check.js';
+import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertReconcileFile, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear, npmAuditFindings, isBlockingNpmAuditFinding } from '../scripts/workflow-check.js';
 
 test('only explicitly documented outstanding live or user tests bypass the bug gate', () => {
   const content = '- [ ] Fix needed\n- [ ] Await test <!-- push-awaiting-test: reporter tests released fix -->\n- [ ] Empty <!-- push-awaiting-test: -->\n- [x] Done';
@@ -233,4 +233,15 @@ test('reconcile accepts source/asset restamping but refuses missing product chan
   assert.throws(() => assertRestampOnly('const version = 1', 'const version = 2'));
   assertRestampOnly('{"version":"2.0.0","name":"plekt"}', '{"version":"2.1.0","name":"plekt"}', 'package.json');
   assert.throws(() => assertRestampOnly('{"version":"2.0.0","dependencies":{"x":"1.0.0"}}', '{"version":"2.1.0","dependencies":{"x":"2.0.0"}}', 'package.json'));
+});
+
+test('reconcile handles deleted tracked files cleanly and catches mismatches', () => {
+  // Both develop and HEAD deleted the file -> pass without reading either blob.
+  assertReconcileFile('website/old.astro', false, false, () => { throw Error('should not read'); }, () => { throw Error('should not read'); });
+  // Deleted on develop but still present on HEAD -> fail.
+  assert.throws(() => assertReconcileFile('website/old.astro', false, true, () => '', () => 'old'), /deleted on develop/);
+  // Present on develop but missing on HEAD -> fail.
+  assert.throws(() => assertReconcileFile('website/new.astro', true, false, () => 'new', () => ''), /missing on HEAD/);
+  // Both present and restamp-only -> pass.
+  assertReconcileFile('website/src/content/docs/a.mdx', true, true, () => 'sourceVersion: 2.0.0', () => 'sourceVersion: 2.1.0');
 });

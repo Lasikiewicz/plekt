@@ -373,6 +373,15 @@ async function getJson(url) {
   if (!response.ok) throw Error(`${new URL(url).pathname}: HTTP ${response.status}; authenticate using PLEKT_CHECK_COOKIE if needed (never print credentials).`);
   return response.json();
 }
+export function assertReconcileFile(file, developExists, headExists, readDevelop, readHead) {
+  if (!developExists && !headExists) return;
+  if (!developExists && headExists) throw Error(`Reconcile mismatch: ${file} was deleted on develop but still exists on HEAD.`);
+  if (developExists && !headExists) throw Error(`Reconcile mismatch: ${file} exists on develop but is missing on HEAD.`);
+  assertRestampOnly(readDevelop(), readHead(), file);
+}
+function gitObjectExists(spec) {
+  return spawnSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' }).status === 0;
+}
 async function main() {
   const [phase, workflow, ...args] = process.argv.slice(2);
   const option = name => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -471,7 +480,15 @@ async function main() {
     const base = git('merge-base', 'develop', 'HEAD');
     const files = git('diff', '--name-only', `${base}...develop`).split('\n').filter(Boolean);
     console.log(git('log', '--oneline', 'origin/main..develop'));
-    for (const file of files) assertRestampOnly(git('show', `develop:${file}`), git('show', `HEAD:${file}`), file);
+    for (const file of files) {
+      assertReconcileFile(
+        file,
+        gitObjectExists(`develop:${file}`),
+        gitObjectExists(`HEAD:${file}`),
+        () => git('show', `develop:${file}`),
+        () => git('show', `HEAD:${file}`),
+      );
+    }
     console.log('Develop content is carried or source/asset restamping only. Review listed commits before moving the branch.');
   } else throw Error('Usage: workflow-check.js precheck push|alpha|main [--dry-run] | audit | candidate <record.json> | staged | before-push push|alpha|main [--record=...] | reconcile');
 }
