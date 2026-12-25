@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.7.1.1.0";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.1.0";
+import { state } from "./state.js?v=2.7.1.1.1";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.1.1";
 import {
   ACTIVE_INITIAL_SYNC_STATUSES,
   clearInitialSyncMatches,
@@ -24,9 +24,9 @@ import {
   refreshOpenHeldLists,
   applyInitialSyncSummary,
   renderInitialSync,
-} from "./initial-sync.js?v=2.7.1.1.0";
-import { handleLeftOutClick } from "./initial-sync-left-out.js?v=2.7.1.1.0";
-import { isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.1.0";
+} from "./initial-sync.js?v=2.7.1.1.1";
+import { handleLeftOutClick } from "./initial-sync-left-out.js?v=2.7.1.1.1";
+import { isDemoMode, openConfirmDialog } from "./utils.js?v=2.7.1.1.1";
 
 let setMessage = () => {};
 let listenersBound = false;
@@ -48,7 +48,7 @@ let preloadedDialogs = false;
 function preloadDialogs() {
   if (preloadedDialogs) return;
   preloadedDialogs = true;
-  import("./route-modules.js?v=2.7.1.1.0").then(({ loadRouteModule }) => loadRouteModule("edit-dialogs")).catch(() => { preloadedDialogs = false; });
+  import("./route-modules.js?v=2.7.1.1.1").then(({ loadRouteModule }) => loadRouteModule("edit-dialogs")).catch(() => { preloadedDialogs = false; });
 }
 
 export function renderInitialSyncPage(data = currentInitialSyncSummary(), error = initialSyncLoadError()) {
@@ -175,7 +175,7 @@ async function openInPageFix(button) {
     setMessage?.(`Plekt has no history record for ${title} to fix. Run Recheck, or fix it from the title page once it appears.`, "error");
     return;
   }
-  const { loadRouteModule } = await import("./route-modules.js?v=2.7.1.1.0");
+  const { loadRouteModule } = await import("./route-modules.js?v=2.7.1.1.1");
   const dialogs = await loadRouteModule("edit-dialogs");
   const rowKey = button.dataset.rowKey || "";
   // The dialog closes the moment a show is chosen; the row shows the work and the rest happens in the background.
