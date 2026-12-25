@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 test("push preparation permits unstaged website work while protecting the app and index", (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "plekt-prepare-push-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
-  const run = () => spawnSync(process.execPath, [path.join(root, "scripts", "prepare-push.js")], { cwd: root, encoding: "utf8" });
+  // A push from a linked worktree hands its hook GIT_DIR, which would point these commands at the real repository.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_")));
+  const git = (...args) => execFileSync("git", args, { cwd: root, env, stdio: "pipe" });
+  const run = () => spawnSync(process.execPath, [path.join(root, "scripts", "prepare-push.js")], { cwd: root, env, encoding: "utf8" });
   mkdirSync(path.join(root, "scripts"));
   mkdirSync(path.join(root, "website"));
   const script = fileURLToPath(new URL("../scripts/prepare-push.js", import.meta.url));
