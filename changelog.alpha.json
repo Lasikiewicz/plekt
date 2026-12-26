@@ -1,10 +1,140 @@
 {
   "baseVersion": "2.7.1",
-  "build": 2,
-  "version": "2.7.1.2.0",
-  "updatedAt": "2026-12-25T03:18:42.623Z",
+  "build": 3,
+  "version": "2.7.1.3.0",
+  "updatedAt": "2026-12-26T22:13:43.327Z",
   "releaseMessage": "",
   "entries": [
+    {
+      "build": 3,
+      "version": "2.7.1.3.0",
+      "shortVersion": "2.7.1.3.0",
+      "date": "2026-12-26T22:13:43.327Z",
+      "commit": "1fa95936942b6d3b7fe8243574552197d4402c2c",
+      "message": "Plekt can now import your Netflix and Prime Video history through the Plekt Companion browser extension, move a Plex managed profile to its own account, and stay responsive while large libraries update, restore or wipe.",
+      "author": "Lasikiewicz",
+      "details": [
+        "Feature: Plekt Companion brings Netflix and Prime Video watches into Plekt with their original dates. Each user connects their own browsers under Settings, Connections, with links to the latest extension release and the installation guide, and can revoke a browser at any time. Signing out all Plekt sessions keeps Companion browsers connected",
+        "Feature: Companion matches films, episodes and combined episodes against TMDB, using Netflix title IDs, episode numbering, nearby episode names and what you watched next to settle more entries automatically. Prime Video clips are left out",
+        "Feature: Companion Review groups the entries that need an answer and shows the progress the service reported, Plekt's match and the episodes you have already watched. Netflix and Prime Video each have a tab for every type of question, with separate tabs for films and TV shows you started but may not have finished. Check a suggested match before confirming it, and see how many selected entries will be added or left out. You can leave entries out at any time, even while Plekt is still checking them",
+        "Feature: Companion avoids duplicates of plays already recorded from media servers, trackers or a Netflix CSV file. It adds only the missing episodes from combined entries, keeps confirmed rewatches as separate plays, and stops old imports bringing back titles you unwatched or deleted",
+        "Feature: Companion watches from the last 3 days also go to your media servers, Trakt and Simkl, and recent confirmed rewatches go to Trakt. First imports and older plays stay in Plekt, which backs up your watch history before adding the first one",
+        "Feature: Settings and Companion Review show each service's import stage, counts, last upload, result and the reason for any wait. Titles you may not have finished appear for review once the service finishes, and do not add to the number waiting",
+        "Feature: Move a Plex managed profile to its own account under Settings, Users. You preview the move, confirm the account and libraries, and get a summary that lists any titles it could not move",
+        "Feature: Profile moves keep original play dates and rewatches, skip plays already there, and preserve resume positions for supported Plex Home and shared accounts. Outgoing sync pauses during the move, an interrupted move can resume, and you can choose to mark approved titles on other media servers. The move itself sends nothing to Trakt or Simkl",
+        "Fix: Up Next puts earlier unwatched episodes ahead of a later season premiere, and suggests episode two once the premiere is watched. Resume cards are kept",
+        "Fix: Up Next drops an old suggestion when your connected libraries confirm the episode is missing",
+        "Fix: Restoring a watch history backup on a very large library no longer stops the whole app for up to half a minute, and wiping is much quicker too. Titles you mark watched during a restore are saved with the restored history",
+        "Fix: Pages and controls keep responding while Up Next and show progress rebuild on large libraries, instead of repeatedly freezing for a moment",
+        "Fix: Shows keep their episode totals and Fix Match season choice after a restore, and episodes watched during a rebuild stay counted",
+        "Fix: Open pages reload their lists by themselves after a restore or wipe",
+        "Fix: Sending watched marks to servers leaves part-watched titles alone",
+        "Fix: Tautulli can import films that share a title separately when their identities differ",
+        "Tweak: Watches imported from Netflix, including by CSV file, and Prime Video show that service's logo and name on the Dashboard, History, Movies, TV Shows and Watch Dates. Watches already imported get the badge without importing again",
+        "Tweak: Plekt explains when earlier unwatched episodes stop a media app showing an episode in its own Up Next row",
+        "Tweak: Movies updates only the films that changed instead of rereading every film, so large movie libraries refresh with a much shorter pause",
+        "Tweak: Netflix and Prime Video imports finish sooner, because matching continues while Plekt refreshes air dates"
+      ],
+      "sections": {
+        "newFeatures": [
+          "Plekt Companion brings Netflix and Prime Video watches into Plekt with their original dates. Each user connects their own browsers under Settings, Connections, with links to the latest extension release and the installation guide, and can revoke a browser at any time. Signing out all Plekt sessions keeps Companion browsers connected",
+          "Companion matches films, episodes and combined episodes against TMDB, using Netflix title IDs, episode numbering, nearby episode names and what you watched next to settle more entries automatically. Prime Video clips are left out",
+          "Companion Review groups the entries that need an answer and shows the progress the service reported, Plekt's match and the episodes you have already watched. Netflix and Prime Video each have a tab for every type of question, with separate tabs for films and TV shows you started but may not have finished. Check a suggested match before confirming it, and see how many selected entries will be added or left out. You can leave entries out at any time, even while Plekt is still checking them",
+          "Companion avoids duplicates of plays already recorded from media servers, trackers or a Netflix CSV file. It adds only the missing episodes from combined entries, keeps confirmed rewatches as separate plays, and stops old imports bringing back titles you unwatched or deleted",
+          "Companion watches from the last 3 days also go to your media servers, Trakt and Simkl, and recent confirmed rewatches go to Trakt. First imports and older plays stay in Plekt, which backs up your watch history before adding the first one",
+          "Settings and Companion Review show each service's import stage, counts, last upload, result and the reason for any wait. Titles you may not have finished appear for review once the service finishes, and do not add to the number waiting",
+          "Move a Plex managed profile to its own account under Settings, Users. You preview the move, confirm the account and libraries, and get a summary that lists any titles it could not move",
+          "Profile moves keep original play dates and rewatches, skip plays already there, and preserve resume positions for supported Plex Home and shared accounts. Outgoing sync pauses during the move, an interrupted move can resume, and you can choose to mark approved titles on other media servers. The move itself sends nothing to Trakt or Simkl"
+        ],
+        "majorBugFixes": [
+          "Up Next puts earlier unwatched episodes ahead of a later season premiere, and suggests episode two once the premiere is watched. Resume cards are kept",
+          "Up Next drops an old suggestion when your connected libraries confirm the episode is missing",
+          "Restoring a watch history backup on a very large library no longer stops the whole app for up to half a minute, and wiping is much quicker too. Titles you mark watched during a restore are saved with the restored history",
+          "Pages and controls keep responding while Up Next and show progress rebuild on large libraries, instead of repeatedly freezing for a moment",
+          "Shows keep their episode totals and Fix Match season choice after a restore, and episodes watched during a rebuild stay counted",
+          "Open pages reload their lists by themselves after a restore or wipe",
+          "Sending watched marks to servers leaves part-watched titles alone",
+          "Tautulli can import films that share a title separately when their identities differ"
+        ],
+        "tweaks": [
+          "Watches imported from Netflix, including by CSV file, and Prime Video show that service's logo and name on the Dashboard, History, Movies, TV Shows and Watch Dates. Watches already imported get the badge without importing again",
+          "Plekt explains when earlier unwatched episodes stop a media app showing an episode in its own Up Next row",
+          "Movies updates only the films that changed instead of rereading every film, so large movie libraries refresh with a much shorter pause",
+          "Netflix and Prime Video imports finish sooner, because matching continues while Plekt refreshes air dates"
+        ]
+      },
+      "sectionGroups": {
+        "newFeatures": [
+          {
+            "title": "Settings",
+            "details": [
+              "Plekt Companion brings Netflix and Prime Video watches into Plekt with their original dates. Each user connects their own browsers under Settings, Connections, with links to the latest extension release and the installation guide, and can revoke a browser at any time. Signing out all Plekt sessions keeps Companion browsers connected",
+              "Settings and Companion Review show each service's import stage, counts, last upload, result and the reason for any wait. Titles you may not have finished appear for review once the service finishes, and do not add to the number waiting",
+              "Move a Plex managed profile to its own account under Settings, Users. You preview the move, confirm the account and libraries, and get a summary that lists any titles it could not move"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Companion matches films, episodes and combined episodes against TMDB, using Netflix title IDs, episode numbering, nearby episode names and what you watched next to settle more entries automatically. Prime Video clips are left out",
+              "Companion Review groups the entries that need an answer and shows the progress the service reported, Plekt's match and the episodes you have already watched. Netflix and Prime Video each have a tab for every type of question, with separate tabs for films and TV shows you started but may not have finished. Check a suggested match before confirming it, and see how many selected entries will be added or left out. You can leave entries out at any time, even while Plekt is still checking them",
+              "Companion avoids duplicates of plays already recorded from media servers, trackers or a Netflix CSV file. It adds only the missing episodes from combined entries, keeps confirmed rewatches as separate plays, and stops old imports bringing back titles you unwatched or deleted",
+              "Companion watches from the last 3 days also go to your media servers, Trakt and Simkl, and recent confirmed rewatches go to Trakt. First imports and older plays stay in Plekt, which backs up your watch history before adding the first one",
+              "Profile moves keep original play dates and rewatches, skip plays already there, and preserve resume positions for supported Plex Home and shared accounts. Outgoing sync pauses during the move, an interrupted move can resume, and you can choose to mark approved titles on other media servers. The move itself sends nothing to Trakt or Simkl"
+            ]
+          }
+        ],
+        "majorBugFixes": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "Up Next puts earlier unwatched episodes ahead of a later season premiere, and suggests episode two once the premiere is watched. Resume cards are kept",
+              "Up Next drops an old suggestion when your connected libraries confirm the episode is missing",
+              "Pages and controls keep responding while Up Next and show progress rebuild on large libraries, instead of repeatedly freezing for a moment"
+            ]
+          },
+          {
+            "title": "Tautulli imports",
+            "details": [
+              "Tautulli can import films that share a title separately when their identities differ"
+            ]
+          },
+          {
+            "title": "Manual Watch & watch actions",
+            "details": [
+              "Shows keep their episode totals and Fix Match season choice after a restore, and episodes watched during a rebuild stay counted"
+            ]
+          },
+          {
+            "title": "Sync & provider recovery",
+            "details": [
+              "Restoring a watch history backup on a very large library no longer stops the whole app for up to half a minute, and wiping is much quicker too. Titles you mark watched during a restore are saved with the restored history",
+              "Open pages reload their lists by themselves after a restore or wipe",
+              "Sending watched marks to servers leaves part-watched titles alone"
+            ]
+          }
+        ],
+        "tweaks": [
+          {
+            "title": "Up Next & watch-state",
+            "details": [
+              "Plekt explains when earlier unwatched episodes stop a media app showing an episode in its own Up Next row"
+            ]
+          },
+          {
+            "title": "Sync & connection recovery",
+            "details": [
+              "Watches imported from Netflix, including by CSV file, and Prime Video show that service's logo and name on the Dashboard, History, Movies, TV Shows and Watch Dates. Watches already imported get the badge without importing again",
+              "Movies updates only the films that changed instead of rereading every film, so large movie libraries refresh with a much shorter pause",
+              "Netflix and Prime Video imports finish sooner, because matching continues while Plekt refreshes air dates"
+            ]
+          }
+        ]
+      },
+      "messageFragments": [
+        "Plekt can now import your Netflix and Prime Video history through the Plekt Companion browser extension, move a Plex managed profile to its own account, and stay responsive while large libraries update, restore or wipe."
+      ]
+    },
     {
       "build": 2,
       "version": "2.7.1.2.0",
@@ -379,5 +509,5 @@
       ]
     }
   ],
-  "shortVersion": "2.7.1.2.0"
+  "shortVersion": "2.7.1.3.0"
 }

@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.7";
-import { state } from "./state.js?v=2.7.1.2.7";
-import { escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.7.1.2.7";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.3.0";
+import { state } from "./state.js?v=2.7.1.3.0";
+import { escapeHtml, episodeCode, formatDate } from "./utils.js?v=2.7.1.3.0";
 
 // Two results of Check my library: suspicious watches and missing episode names.
 // Each has a read-only scan and a separate fix that asks first. Neither sends

@@ -1,6 +1,6 @@
 // The Companion review entry in the sidebar: shown only while items are waiting. What may only have been started has no number.
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.7";
-import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.7";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.3.0";
+import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.3.0";
 
 export function setCompanionReviewCount(value, unfinished = 0) {
   state.companionReviewCount = Math.max(Number(value) || 0, 0);

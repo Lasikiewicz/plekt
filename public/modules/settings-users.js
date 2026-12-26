@@ -2,15 +2,15 @@
 // and runs the admin actions on each user (open, restart/stop/start, reset
 // password, sign out, disable/enable, rename, remove).
 
-import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.2.7";
-import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.7.1.2.7";
-import { updateAdminCredentials } from "./auth.js?v=2.7.1.2.7";
-import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.2.7";
-import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.7.1.2.7";
-import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.7.1.2.7";
-import { initManagedMovePanel, renderManagedMovePanel } from "./managed-move-panel.js?v=2.7.1.2.7";
-import { bindSendHistory, renderSendHistoryOption } from "./user-send-history.js?v=2.7.1.2.7";
-import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.7.1.2.7";
+import { escapeAttribute, escapeHtml, isDemoMode } from "./utils.js?v=2.7.1.3.0";
+import { refreshSwitchUsers } from "./supervisor-switch.js?v=2.7.1.3.0";
+import { updateAdminCredentials } from "./auth.js?v=2.7.1.3.0";
+import { prepareHelpReadMore } from "./settings-shell.js?v=2.7.1.3.0";
+import { bindUserBackupsPanel, renderUserBackupsSection } from "./user-backups-panel.js?v=2.7.1.3.0";
+import { initUserSetupPanel, renderUserSetupPanel } from "./user-setup-panel.js?v=2.7.1.3.0";
+import { initManagedMovePanel, renderManagedMovePanel } from "./managed-move-panel.js?v=2.7.1.3.0";
+import { bindSendHistory, renderSendHistoryOption } from "./user-send-history.js?v=2.7.1.3.0";
+import { bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot } from "./user-setup-cards.js?v=2.7.1.3.0";
 
 let _authHeaders = () => ({ "Content-Type": "application/json" });
 let _supervised = false;

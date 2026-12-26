@@ -1,5 +1,5 @@
-import { state } from "./state.js?v=2.7.1.2.7";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.7";
+import { state } from "./state.js?v=2.7.1.3.0";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.3.0";
 
 // Callbacks injected by app.js at startup.
 export let _setMessage = () => {};
