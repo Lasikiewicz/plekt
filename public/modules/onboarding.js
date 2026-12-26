@@ -3,24 +3,24 @@
 // wherever possible - openServiceEditModal() for every provider connect/test
 // flow, and the webhook-guide functions - so setup and Settings never diverge
 // in behavior, only in presentation.
-import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.7.1.2.3";
-import { createOnboardingSections } from "./onboarding-sections.js?v=2.7.1.2.3";
-import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.7.1.2.3";
-import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.7.1.2.3";
-import { state, elements } from "./state.js?v=2.7.1.2.3";
-import { notWorking, serviceStatus } from "./connection-check.js?v=2.7.1.2.3";
-import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.7.1.2.3";
-import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.7.1.2.3";
-import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.7.1.2.3";
-import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.7.1.2.3";
-import { claimAdminAccount } from "./auth.js?v=2.7.1.2.3";
-import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.7.1.2.3";
-import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.7.1.2.3";
-import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.7.1.2.3";
-import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.7.1.2.3";
-import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.2.3";
-import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.7.1.2.3";
-import { loadInitialSyncSummary } from "./initial-sync.js?v=2.7.1.2.3";
+import { setupGoal, suggestedImport, destinationCountHint, destinationReview, DEFAULT_SETUP_GOAL, armedTransfer, importsActionsMarkup } from "./setup-migration.js?v=2.7.1.2.4";
+import { createOnboardingSections } from "./onboarding-sections.js?v=2.7.1.2.4";
+import { createOnboardingTrackers } from "./onboarding-trackers.js?v=2.7.1.2.4";
+import { handleSiloSetupClick } from "./onboarding-silo-actions.js?v=2.7.1.2.4";
+import { state, elements } from "./state.js?v=2.7.1.2.4";
+import { notWorking, serviceStatus } from "./connection-check.js?v=2.7.1.2.4";
+import { escapeHtml, escapeAttribute, isDemoMode, storageSet } from "./utils.js?v=2.7.1.2.4";
+import { setupSwitchMarkup } from "./supervisor-switch.js?v=2.7.1.2.4";
+import { openServiceEditModal, mountInlineServiceEditor } from "./settings-services.js?v=2.7.1.2.4";
+import { loadPluginUpdates, serverPluginLabel, onPluginStatusChange } from "./plugin-update-notice.js?v=2.7.1.2.4";
+import { claimAdminAccount } from "./auth.js?v=2.7.1.2.4";
+import { saveSetupWatchlistChoice, setupWatchlistChecked } from "./onboarding-watchlist.js?v=2.7.1.2.4";
+import { mountServerEditor, renderServerConnectionRows, renderServerSummary } from "./settings-servers.js?v=2.7.1.2.4";
+import { lazyExport, loadRouteModule, loadedRouteModule } from "./route-modules.js?v=2.7.1.2.4";
+import { createSetupOptions, WATCH_IMPORT_MODES, UNKNOWN_WATCH_DATE_CHOICES } from "./onboarding-options.js?v=2.7.1.2.4";
+import { findConnection, formatServerLabel, listConfiguredConnections } from "./server-disambiguation.js?v=2.7.1.2.4";
+import { isPlexShareConnection, monitoredLibraryNames } from "./plex-shares.js?v=2.7.1.2.4";
+import { loadInitialSyncSummary } from "./initial-sync.js?v=2.7.1.2.4";
 
 let _cb = {};
 const loadWatchBackups = lazyExport("tools-backups", "loadWatchBackups");
@@ -696,7 +696,7 @@ export function renderSetupPage() {
     root.innerHTML = `<div class="settings-content"><p class="muted-copy">Loading setup...</p></div>`;
     return;
   }
-  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.7.1.2.3" : "/plekt_header_logo_dark.png?v=2.7.1.2.3";
+  const logoSrc = document.documentElement.classList.contains("light-mode") ? "/plekt_header_logo_light.png?v=2.7.1.2.4" : "/plekt_header_logo_dark.png?v=2.7.1.2.4";
   if (restoreView) {
     renderRestoreView(root, logoSrc);
     return;

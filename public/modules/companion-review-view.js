@@ -1,8 +1,8 @@
 // What the Companion review page shows, built from GET /api/companion-review.
 // Pure: no requests and no page state. `view` holds what is ticked and open, and `image(path, size)`, the poster address.
-import { cardIssues, code, filterOf, FILTERS, hasUsableReportedDate, issueAnswers, missing, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.2.3";
-import { dayText, showEpisodesHtml, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.3";
-import { escapeAttribute, escapeHtml, movieTmdbHref, tvShowTmdbHref } from "./utils.js?v=2.7.1.2.3";
+import { cardIssues, code, filterOf, FILTERS, hasUsableReportedDate, issueAnswers, missing, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.2.4";
+import { dayText, showEpisodesHtml, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.4";
+import { escapeAttribute, escapeHtml, movieTmdbHref, tvShowTmdbHref } from "./utils.js?v=2.7.1.2.4";
 
 export { serviceName };
 

@@ -1,6 +1,6 @@
 // Pure helpers for the Companion Choose match dialog: splitting multi-part episode titles,
 // suggesting close episode matches (exact and fuzzy/typo), and filtering long episode lists.
-import { code } from "./companion-review-issues.js?v=2.7.1.2.3";
+import { code } from "./companion-review-issues.js?v=2.7.1.2.4";
 
 const ARTICLES = new Set(["a", "an", "the"]);
 const SUGGESTION_MIN_SCORE = 0.65;

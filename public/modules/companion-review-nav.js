@@ -1,6 +1,6 @@
 // The Companion review entry in the sidebar: shown only while items are waiting.
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.3";
-import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.3";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.4";
+import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.4";
 
 export function setCompanionReviewCount(value) {
   state.companionReviewCount = Math.max(Number(value) || 0, 0);

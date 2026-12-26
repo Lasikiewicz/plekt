@@ -1,16 +1,16 @@
 // The Companion review page: what the browser extension sent and Plekt could not
 // settle by itself. Each card asks its questions (companion-review-issues.js); this file does what the answers say.
-import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.3";
-import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.2.3";
-import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.2.3";
-import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.3";
-import { cardIssues, filterOf } from "./companion-review-issues.js?v=2.7.1.2.3";
-import { importActive, importProgressHtml, serviceActivity } from "./companion-review-progress.js?v=2.7.1.2.3";
-import { entryCount, groupHtml, groupReviewItems, isUnidentified, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, titlesText, unidentifiedHtml, unknownProgress, unknownProgressText } from "./companion-review-view.js?v=2.7.1.2.3";
-import { tmdbImage } from "./images.js?v=2.7.1.2.3";
-import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.3";
-import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.2.3";
-import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.3";
+import { setCompanionReviewCount } from "./companion-review-nav.js?v=2.7.1.2.4";
+import { companionRequest, openCompanionMatchDialog, openCompanionSeasonDialog } from "./companion-review-match.js?v=2.7.1.2.4";
+import { openCompanionConfirmDialog } from "./companion-review-confirm.js?v=2.7.1.2.4";
+import { seasonsToOpen, watchedOn } from "./companion-review-episodes.js?v=2.7.1.2.4";
+import { cardIssues, filterOf } from "./companion-review-issues.js?v=2.7.1.2.4";
+import { importActive, importProgressHtml, serviceActivity } from "./companion-review-progress.js?v=2.7.1.2.4";
+import { entryCount, groupHtml, groupReviewItems, isUnidentified, outcomeText, reviewFilters, selectionSummary, serviceName, serviceTabs, titlesText, unidentifiedHtml, unknownProgress, unknownProgressText } from "./companion-review-view.js?v=2.7.1.2.4";
+import { tmdbImage } from "./images.js?v=2.7.1.2.4";
+import { currentTenantCacheKey, state } from "./state.js?v=2.7.1.2.4";
+import { episodeCode, escapeHtml, openConfirmDialog } from "./utils.js?v=2.7.1.2.4";
+import { openWatchDatePrompt, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.4";
 
 const PAGE_SIZE = 100;
 const PROGRESS_MS = 5_000;

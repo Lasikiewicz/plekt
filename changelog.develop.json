@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1.2.3",
-  "build": 3,
+  "version": "2.7.1.2.4",
+  "build": 4,
   "resetCommit": "b6968019eaf646dc8acc564bb4411f5a44a472b8",
-  "updatedAt": "2026-12-26T20:35:16.890Z",
+  "updatedAt": "2026-12-26T21:33:28.264Z",
   "entries": [
     {
-      "build": 3,
-      "date": "2026-12-26T20:35:16.890Z",
-      "commit": "afdd196dd1b002a8066f7d5d91d6c1db036176a6",
-      "message": "This update includes add Companion imports and Plex profile moves, show Netflix and Prime Video logos for imported watches, and clarify Companion review and improve Up Next episode selection.",
+      "build": 4,
+      "date": "2026-12-26T21:33:28.264Z",
+      "commit": "4899a7729b7ec3bcb32870b9a7650f4b3141b1ff",
+      "message": "This update includes add Companion imports and Plex profile moves, show Netflix and Prime Video logos for imported watches, clarify Companion review and improve Up Next episode selection, and link Companion downloads and installation guide.",
       "author": "Lasikiewicz",
       "details": [
         "Connect and revoke Companion browsers for each Plekt user, and import Netflix and Prime Video watches with their original dates. Signing out all Plekt sessions keeps Companion browsers connected.",
@@ -34,12 +34,15 @@
         "Keep provisional counts and entries with unknown watch progress out of the manual review controls until the service finishes processing.",
         "Prioritize earlier unwatched episodes ahead of a later season premiere and suggest episode two after the premiere is watched, while preserving resume cards.",
         "Drop stale Up Next suggestions when the connected libraries confirm the episode is missing.",
-        "Explain when earlier unwatched episodes prevent a media app from showing an episode in its Up Next rail."
+        "Explain when earlier unwatched episodes prevent a media app from showing an episode in its Up Next rail.",
+        "Open the latest GitHub release from the Companion download buttons.",
+        "Link to the browser installation guide from the Companion settings card."
       ],
       "messageFragments": [
         "Feature - Add Companion imports and Plex profile moves",
         "Feature - Show Netflix and Prime Video logos for imported watches",
-        "Fix - Clarify Companion review and improve Up Next episode selection"
+        "Fix - Clarify Companion review and improve Up Next episode selection",
+        "Fix - Link Companion downloads and installation guide"
       ]
     }
   ]

@@ -1,4 +1,4 @@
-export { initEditDialogs, apiUpdateWatch } from "./edit-dialog-context.js?v=2.7.1.2.3";
-export { applyWatchedAtToLocalWatchRecord, episodeTimingFromButton, editDateOptionsFromButton, openEditDateDialog, openEditShowDateDialog, openEditSeasonDateDialog } from "./edit-watch-dates.js?v=2.7.1.2.3";
-export { applyArtworkToLocalWatchRecords, openEditImageDialog } from "./edit-artwork.js?v=2.7.1.2.3";
-export { sameShowTitle, fixMatchSearchTitle, isProviderSplitMatch, hasProviderSplitConflict, openFixMatchDialog, openMergeShowDialog } from "./edit-matches.js?v=2.7.1.2.3";
+export { initEditDialogs, apiUpdateWatch } from "./edit-dialog-context.js?v=2.7.1.2.4";
+export { applyWatchedAtToLocalWatchRecord, episodeTimingFromButton, editDateOptionsFromButton, openEditDateDialog, openEditShowDateDialog, openEditSeasonDateDialog } from "./edit-watch-dates.js?v=2.7.1.2.4";
+export { applyArtworkToLocalWatchRecords, openEditImageDialog } from "./edit-artwork.js?v=2.7.1.2.4";
+export { sameShowTitle, fixMatchSearchTitle, isProviderSplitMatch, hasProviderSplitConflict, openFixMatchDialog, openMergeShowDialog } from "./edit-matches.js?v=2.7.1.2.4";

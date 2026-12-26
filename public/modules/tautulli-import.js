@@ -1,12 +1,12 @@
-import { state } from "./state.js?v=2.7.1.2.3";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.3";
-import { notWorking, rememberResult, saveCheckedConfig, serviceStatus } from "./connection-check.js?v=2.7.1.2.3";
-import { offerSaveAnyway } from "./settings-ui.js?v=2.7.1.2.3";
-import { escapeAttribute, escapeHtml } from "./utils.js?v=2.7.1.2.3";
+import { state } from "./state.js?v=2.7.1.2.4";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.4";
+import { notWorking, rememberResult, saveCheckedConfig, serviceStatus } from "./connection-check.js?v=2.7.1.2.4";
+import { offerSaveAnyway } from "./settings-ui.js?v=2.7.1.2.4";
+import { escapeAttribute, escapeHtml } from "./utils.js?v=2.7.1.2.4";
 import {
   PLEX_HISTORICAL_SYNC_LABEL,
   plexHistoricalSyncEnabled,
-} from "./plex-history-policy.js?v=2.7.1.2.3";
+} from "./plex-history-policy.js?v=2.7.1.2.4";
 
 let bound = false;
 let preview = null;
