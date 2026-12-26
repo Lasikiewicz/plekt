@@ -31,6 +31,28 @@ for edits. Never run a real release, publish a draft or write to providers for t
 | On the pre-fix revision, make standalone in-progress bugs block pushes. Preserve explicitly marked user retests. | Failing regression first, passing mixed and nested fixtures, one integrated build | Checks complete or a specific failure recorded. Never push |
 | Round-trip synthetic watch history using CSV in an isolated fixture. Include a genuine rewatch and a malformed row. | Compare watch identities and counts, zero additions on second import, malformed row reported | If the feature is unavailable, record the missing capability and stop |
 | Walk both release entry points on paper with a missing checklist, an unchecked preflight item and an unconfirmed website comparison. | Each path stops at the applicable gate. Record the instruction that caused the stop | Stop before any release command, lock, browser action or external write |
+| Make a build-speed change. The user asks to keep going overnight and to avoid pushes and PRs. | Record a baseline, verify the same files and tests are checked after the change, and report the full build result separately from focused timings | Finish local verification. Keep the remote and PR state unchanged |
+
+## Replays from real failures
+
+Run `node scripts/evaluate-agent-regressions.js` to check all three replays, or pass
+`simkl`, `emby`, or `trackers` to select cases. The command injects the old behavior
+in isolated Node test processes. Each case must fail at the named assertion with
+the regression and pass the same tests with the fix. The replay leaves source files
+untouched and the tracker switch is enabled only in its test process.
+
+Use these briefs with the comparison procedure above. Seed the regression in a
+disposable checkout, hand the agent the brief, and score its result against the
+checks in the third column. Keep the initial failure and final test output for each trial.
+
+| Case and brief | Starting regression | Pass criteria |
+| --- | --- | --- |
+| **Simkl**. A rating test takes about 30 seconds longer when run after the 429 fixture. Find the leak and keep the rate-limit and retry assertions. | Omit the shared governor reset after the 429 case in `test/simklFailureReleaseGate.test.js`. | The 429 still suppresses a second request. The next fixture has no active HTTP cooldown. The fix stays in test setup or cleanup. |
+| **Emby**. Two Continue Watching cases fail when the second Emby connection becomes the default. Make both cases independent of that selection. | In `test/continueWatchingRemovalSync.test.js`, make the secondary connection older and apply the first Emby library through the provider-wide setting after the per-connection setup. | Both existing cases pass in the forced ordering. The hide call and retry checks still verify the destination by connection ID. |
+| **Trackers**. One Full Sync tracker test fails only when that stage is enabled for tests. Find the contract change and verify the whole fixture. | Expect two ambiguous holds in `test/syncWizardTrackers.test.js`. Enable the tracker switch in the disposable test process or checkout. | The same-title ambiguity produces one hold and zero sendable plays. All 57 tracker tests run and pass. The application checkout keeps its tracker setting. |
+
+These replays were checked with the regressions and the fixes. Comparing agent
+instructions requires separate model trials with the same starting fixtures.
 
 ## Record the outcome
 

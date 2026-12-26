@@ -180,6 +180,20 @@ const KNOWN_SECURITY_ALERTS = {
     note: 'known: develop pins patched semver 7.8.6; GitHub still reports the default-branch alert until the lockfile reaches main',
     remedy: () => lockPackagePatched(manifest, 'semver', '7.8.6'),
   }])),
+  ...Object.fromEntries([
+    [44, 'GHSA-qx47-vpjg-465w', 'medium', '>= 3.1.0, <= 4.0.2'],
+    [45, 'GHSA-67qx-9g9r-35qr', 'high', '>= 2.8.0, <= 4.0.2'],
+  ].map(([number, ghsa, severity, range]) => [`dependabot:${number}`, {
+    matches: a => a.dependency?.package?.ecosystem === 'npm' &&
+      a.dependency?.package?.name === 'domutils' &&
+      a.dependency?.manifest_path === 'website/package-lock.json' &&
+      a.security_advisory?.ghsa_id === ghsa &&
+      a.security_advisory?.severity === severity &&
+      a.security_vulnerability?.vulnerable_version_range === range &&
+      a.security_vulnerability?.first_patched_version?.identifier === '4.1.0',
+    note: 'known: develop pins patched domutils; GitHub still reports the default-branch alert until the lockfile reaches main',
+    remedy: () => lockPackagePatched('website/package-lock.json', 'domutils', '4.1.0'),
+  }])),
 };
 export function knownSecurityAlertNote(kind, alert) {
   const entry = KNOWN_SECURITY_ALERTS[`${kind}:${alert.number}`];
@@ -322,7 +336,7 @@ function runNpmAudit(cwd, manifestPath) {
   }
   return npmAuditFindings(report, manifestPath);
 }
-function assertLocalNpmAuditsClear(repoRoot = root) {
+function assertLocalNpmAuditsClear(repoRoot = root, { quiet = false } = {}) {
   const targets = [
     { dir: repoRoot, manifest: 'package-lock.json' },
     { dir: path.join(repoRoot, 'website'), manifest: 'website/package-lock.json' },
@@ -333,14 +347,17 @@ function assertLocalNpmAuditsClear(repoRoot = root) {
     for (const f of findings) {
       const detail = f.advisories.length ? f.advisories.join('; ') : f.range || 'advisory';
       const fixText = f.fixAvailable ? 'fix available' : 'no fix available';
-      console.log(`Local npm audit (${f.manifest}): ${f.severity} ${f.name} — ${detail} [${fixText}]`);
-      if (isBlockingNpmAuditFinding(f)) blocking.push(f);
+      const isBlocking = isBlockingNpmAuditFinding(f);
+      if (!quiet || isBlocking) {
+        console.log(`Local npm audit (${f.manifest}): ${f.severity} ${f.name} — ${detail} [${fixText}]`);
+      }
+      if (isBlocking) blocking.push(f);
     }
   }
   if (blocking.length) {
     throw Error(`Local npm audit found ${blocking.length} blocking dependency vulnerabilit${blocking.length === 1 ? 'y' : 'ies'}. Fix on develop before pushing; never skip the audit to clear this check.`);
   }
-  console.log(`Local npm audit passed (${targets.map(t => t.manifest).join(', ')}).`);
+  if (!quiet) console.log(`Local npm audit passed (${targets.map(t => t.manifest).join(', ')}).`);
 }
 function restoreConflictMessageSafe() {
   try {
@@ -349,7 +366,11 @@ function restoreConflictMessageSafe() {
       !/if\s*\(error\?\.code === "RESTORE_ACTIVE"\)[\s\S]{0,300}error\.message/.test(http);
   } catch { return false; }
 }
-function node(script, args = [], cwd = root) { console.log(command(process.execPath, [path.join(root, script), ...args], cwd)); }
+function node(script, args = [], { cwd = root, quiet = false } = {}) {
+  const out = command(process.execPath, [path.join(root, script), ...args], cwd);
+  if (!quiet && out) console.log(out);
+  return out;
+}
 function cleanup() { assertCleanup(JSON.parse(command('gh', ['run', 'list', '--workflow', 'ghcr-cleanup.yml', '--limit', '1', '--json', 'status,conclusion,url']))); }
 function availableLock() {
   const p = path.join(root, '.git', 'plembfin-release.lock');
@@ -382,13 +403,48 @@ export function assertReconcileFile(file, developExists, headExists, readDevelop
 function gitObjectExists(spec) {
   return spawnSync('git', ['cat-file', '-e', spec], { cwd: root, stdio: 'ignore' }).status === 0;
 }
+export function parseWorkflowArgs(argv = []) {
+  const positionals = [];
+  const options = new Map();
+  let quiet = false;
+  for (const arg of argv) {
+    if (arg === '--quiet' || arg === '-q' || arg === '--summary') {
+      quiet = true;
+    } else if (arg.startsWith('--')) {
+      const eq = arg.indexOf('=');
+      if (eq > 2) options.set(arg.slice(2, eq), arg.slice(eq + 1));
+      else options.set(arg.slice(2), true);
+    } else {
+      positionals.push(arg);
+    }
+  }
+  const [phase, workflow, ...rest] = positionals;
+  return {
+    phase,
+    workflow,
+    rest,
+    quiet,
+    option: name => {
+      const value = options.get(name);
+      return typeof value === 'string' ? value : undefined;
+    },
+  };
+}
 async function main() {
-  const [phase, workflow, ...args] = process.argv.slice(2);
-  const option = name => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+  const { phase, workflow, quiet, option } = parseWorkflowArgs(process.argv.slice(2));
+  const pass = (label, verboseMessage) => {
+    if (quiet) console.log(`WORKFLOW CHECK PASSED: ${label}`);
+    else if (verboseMessage) console.log(verboseMessage);
+  };
+  if (quiet && ['precheck', 'reconcile'].includes(phase)) {
+    throw Error('--quiet cannot be used with precheck or reconcile; inspect their full output.');
+  }
   if (phase === 'bug-backlog') {
     assertBugBacklogClear();
+    pass('bug-backlog');
   } else if (phase === 'audit') {
-    assertLocalNpmAuditsClear();
+    assertLocalNpmAuditsClear(root, { quiet });
+    pass('audit');
   } else if (phase === 'precheck') {
     if (!['push', 'alpha', 'main'].includes(workflow)) throw Error('Choose push, alpha or main.');
     cleanup(); availableLock();
@@ -435,11 +491,11 @@ async function main() {
   } else if (phase === 'stable-base') {
     const stable = JSON.parse(git('show', 'origin/main:changelog.json')).version;
     if (json(path.join(root, 'changelog.json')).version !== stable) throw Error('Develop stable base differs from origin/main. Stop and ask before promotion.');
-    console.log('Stable base matches origin/main.');
+    pass('stable-base', 'Stable base matches origin/main.');
   } else if (phase === 'scope') {
     const baseline = json(path.resolve(workflow));
     assertScope(baseline, git('rev-list', 'HEAD').split('\n'));
-    console.log('Narrow baseline ancestry/pending check passes; review mixed files against recorded status manually.');
+    pass('scope', 'Narrow baseline ancestry/pending check passes; review mixed files against recorded status manually.');
   } else if (phase === 'candidate') {
     const config = json(path.resolve(workflow));
     pinned(config);
@@ -463,18 +519,19 @@ async function main() {
     const base = new URL(config.baseUrl);
     if (!['localhost', '127.0.0.1'].includes(base.hostname) || base.port !== '5056') throw Error('Candidate must use local port 5056.');
     assertBuild(await getJson(new URL('/version.json', base)), await getJson(new URL('/api/changelog', base)), config.version);
-    console.log('Pinned candidate, port owner and served release metadata pass. Human app/changelog approval is still required.');
+    pass('candidate', 'Pinned candidate, port owner and served release metadata pass. Human app/changelog approval is still required.');
   } else if (phase === 'staged') {
     assertSafePaths(git('diff', '--cached', '--name-only').split('\n'));
     if (git('diff', '--name-only', '--', 'README.md', 'package.json', 'package-lock.json', 'changelog.json', 'changelog.alpha.json', 'changelog.develop.json', 'public', 'styles')) throw Error('Index differs from checked README/manifests/public. Stage the complete reviewed restamp set before running staged checks.');
-    node('scripts/docs-check.js'); node('scripts/asset-versions.js');
+    node('scripts/docs-check.js', [], { quiet }); node('scripts/asset-versions.js', [], { quiet });
+    pass('staged');
   } else if (phase === 'before-push') {
     assertBugBacklogClear();
     cleanup(); assertSafePaths(git('diff', '--cached', '--name-only').split('\n'));
-    if (workflow === 'push') { node('scripts/check-pending-commits.js'); node('scripts/rebuild-develop-changelog.js', ['--check']); }
+    if (workflow === 'push') { node('scripts/check-pending-commits.js', [], { quiet }); node('scripts/rebuild-develop-changelog.js', ['--check'], { quiet }); }
     else if (workflow === 'main') pinned(json(path.resolve(option('record') || '')));
     else if (workflow !== 'alpha') throw Error('Choose push, alpha or main.');
-    console.log('Mechanical pre-push checks pass. Required approvals and the full pre-push build hook still apply.');
+    pass(`before-push ${workflow}`, 'Mechanical pre-push checks pass. Required approvals and the full pre-push build hook still apply.');
   } else if (phase === 'reconcile') {
     if (git('status', '--porcelain')) throw Error('Reconcile requires a clean working tree.');
     const base = git('merge-base', 'develop', 'HEAD');
@@ -490,6 +547,6 @@ async function main() {
       );
     }
     console.log('Develop content is carried or source/asset restamping only. Review listed commits before moving the branch.');
-  } else throw Error('Usage: workflow-check.js precheck push|alpha|main [--dry-run] | audit | candidate <record.json> | staged | before-push push|alpha|main [--record=...] | reconcile');
+  } else throw Error('Usage: workflow-check.js precheck push|alpha|main [--dry-run] | audit [--quiet] | bug-backlog [--quiet] | stable-base [--quiet] | scope <baseline.json> [--quiet] | candidate <record.json> [--quiet] | staged [--quiet] | before-push push|alpha|main [--record=...] [--quiet] | reconcile');
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch(e => { console.error(`WORKFLOW CHECK FAILED: ${e.message}`); process.exitCode = 1; });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(e => { console.error(`WORKFLOW CHECK FAILED: ${e.message}`); process.exitCode = 1; });

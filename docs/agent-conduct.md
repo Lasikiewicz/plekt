@@ -5,52 +5,86 @@
 Cost is driven by context size multiplied by the number of calls: every call re-sends the whole
 conversation. Keep both small without cutting any verification.
 
-**Session hygiene** (the agent cannot open sessions itself, so it says so to the user):
+**Session hygiene**
 
-- **One task per session.** Hand off only at plan-step boundaries or when a task is finished;
-  compact and carry on within a step. At those boundaries, especially when the user asks "what's
-  next", recommend a fresh session and give a one-line
-  handoff to paste into it: the summary path plus the current step and its step file (for
-  example `Continue plan/custom-playlist-sync.md, step 6 (method in
-  plan/active/custom-playlist-sync/step6-live-verification.md)`).
-- **Checkpoint long runs.** A phase within a plan step does not require a fresh session: write
-  progress into the step file's Results and compact to continue. Recommend a fresh session only
-  at plan-step boundaries, starting from the summary.
+- **One task per session.** At a plan-step boundary or task completion, record the next item,
+  plan summary, step file and open decisions. When a handoff is due, start the next session
+  with that context if the host permits it and the continuation is authorized. Share its
+  link. If launching is unavailable, report where the handoff is recorded.
+- **Checkpoint long runs.** Within a plan step, write progress into the step file's Results
+  and compact to continue.
 - **Context budget.** A local hook (`.claude/hooks/context-budget.mjs`) reports the context size
   past 150k and 250k as cost warnings, at each prompt and once per level mid-task. Past 150k,
   mid plan step, write progress into the step file's Results, then auto-compact (target about
   200k tokens or less) and carry on within the step, including past 250k. At a plan-step boundary
-  or task completion, give the next item plus a one-line handoff instead of starting it here.
-  Past 250k when not mid-step, write the handoff into the summary and recommend a fresh session.
+  or task completion, use the handoff above for any next item. Past 250k, prepare the handoff
+  before starting another step.
   In a sample of ten Claude Code sessions, 91% of input tokens were spent above 200k context
   ([archived plan](../plan/archive/agent-token-efficiency/plan.md)). Evaluate workflow changes
   separately using the [evaluation guide](agent-evaluations.md). If a single
   plan step has already been compacted twice, finish the current item and, at the next natural
-  boundary within that step, write Results and the handoff, recommend a fresh session, and do not
-  compact a third time. Force to main is exempt: while its
+  boundary within that step, write Results and hand off. Force to main is exempt: while its
   release lock is held the hook stays silent, and the run continues in the same session (keeping
   reads bounded) until the next stop its skill names.
-- **Stale sessions.** When a large session resumes after an hour or more away, its cache has
-  expired and the whole context is paid for again; recommend starting fresh from the plan summary.
+- **Stale sessions.** When a large session resumes after an hour or more away, its cache may
+  have expired. Use the plan summary for the next handoff.
+
+## Orchestration
+
+1. **Main chat.** Decide inline or delegate using the criteria in [CLAUDE.md](../CLAUDE.md).
+   Keep lookups bounded, then brief workers, review their evidence, integrate their work
+   and own user decisions and gated steps. Quick edits and named workflows use their own
+   roles, checks and approvals.
+2. **Authorization.** Dispatch reads and edits already authorized by the user's request
+   where the host permits. Existing approvals apply to behavior choices, external writes,
+   commits, pushes, deploys and publishing. Pass through only the permissions the work needs.
+3. **One worker per job.** Have the same worker locate, edit and verify. Batch related
+   small items. Run independent read-only work in parallel when it saves time or isolates
+   large outputs. Workers carry out their own briefs without delegating further.
+4. **Model routing.** Check current availability, recent quota errors and remaining
+   allowance where visible. Prefer the current provider and start at the lowest tier
+   likely to succeed. Use standard service when offered. Switch providers only with user
+   authorization or when a named workflow specifies the provider. Check the host's model
+   list before dispatch. These are defaults and a workflow's specified model takes precedence.
+
+   | Tier | Claude | Codex | Antigravity | Work |
+   | --- | --- | --- | --- | --- |
+   | Light, low effort | Haiku 5.5 | Luna | Helium* | Bounded lookups, log filtering, known commands, mechanical docs edits |
+   | Standard, medium effort | Sonnet 5.6 | Terra or Sol for harder work | Hydrogen* or Carbon* | Features, refactors, fixes, tests and browser checks |
+   | Heavy, high effort | Opus 5.6 | Astra or Sol on high effort | Neon | Architecture, concurrency, sync, watch history, database, imports, sign-in, security and high-risk reviews |
+
+   *Antigravity's lighter tiers are provisional. Start Heavy work on a Heavy model.
+5. **Brief.** Give the outcome, exact checkout, owned paths, entry points or code-index
+   pointers, active permissions, checks and stop conditions. Tell the worker to preserve
+   other changes and return evidence without further delegation.
+6. **Return.** Aim for 15 lines. Include the outcome, every changed path, exact commands and
+   exit codes, pass/fail/skip counts when reported, blockers and a `Not verified` line.
+   Keep long logs and audits in the session scratchpad and return the path.
+7. **Shared checkouts.** Allow one writer at a time per checkout. Serialize writes to
+   shared test instances. Record status, owned-file diffs and any untracked owned files
+   in the scratchpad before dispatch. Have the worker recheck its files before editing
+   and stop on overlap. Review changes against that baseline and preserve edits owned by
+   others. Use isolated worktrees when they have the required inputs. Give workers absolute
+   paths to ignored instructions or skills missing from the worktree.
+8. **Verification.** Read small diffs and, on larger changes, inspect the stat, risky
+   hunks and verification evidence. Use focused output and quiet gates that preserve exit
+   status. Reuse passing checks while their inputs stay the same. When a build is required,
+   the last worker to write runs it after integration. Give Heavy logic changes an
+   independent read-only review where the host permits.
+9. **Retries.** After two different unsuccessful attempts at a blocker, return the
+   evidence. Escalate one tier when additional capability can help. Stop retrying promptly
+   on quota, permission or missing prerequisites. Expected failing tests during development
+   are part of verification.
+10. **Reuse and fallback.** Send corrections to the worker that owns the job when the host
+    supports follow-ups. Start fresh for a new job or a worker with a large context.
+    If delegation is unavailable, carry on inline within the task's permissions unless
+    the workflow requires an independent role.
 
 **Working style:**
 
-- **Delegate when the handoff pays off.** Handle bounded work directly when one agent can
-  implement and verify it efficiently. Delegate independent work when parallel execution, a
-  separate review or isolating large outputs is worth the handoff and the host permits it.
-  Give each worker a focused brief with ownership, environment, allowed actions, success
-  criteria and the evidence to return. Serialize shared-file edits and live-instance operations.
-  Always check provider allowances and rate-limit state first (including recent thread history
-  and quota errors) before delegating; never delegate to a provider whose allowance or rate
-  limit is exhausted, and choose an available provider instead. Use a capable model from the
-  current provider (or an available provider when cross-provider delegation is requested), with
-  standard service when offered. The same provider restriction applies to native and T3
-  delegation. Continue directly if a worker is unavailable or cannot complete its task. Browser,
-  provider-write and publication permissions
-  carry over only to the extent already authorized. The main agent owns integration, final
-  verification and user decisions. Named workflows keep their required roles and approvals.
-- **Run one integrated build for ordinary code changes.** Run focused tests during development.
-  After integration, run `npm run build`, which invokes the same suite as `npm test`. Confirm
+- **Verify code changes.** For small edits meeting the inline criteria, run the affected
+  tests and report the verification scope. For other code changes, run focused tests during
+  development and one final `npm run build`, which invokes the same suite as `npm test`. Confirm
   the build reached the tests before reporting test results. Repeat checks when their inputs
   change, when diagnosing a failure, or when the workflow requires a separate run.
   `npm run docs:check` checks the code indexes against generated content in memory.

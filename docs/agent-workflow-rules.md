@@ -25,6 +25,9 @@ Rules that hold regardless of which skill is running:
   gate and push command only. The pre-push hook checks the exact SHA and reports the
   exception. Keep the reports open and use the override only with explicit user authorization.
 - Never bypass a hook with `--no-verify`, and never bypass the changelog rebuild.
+- Run `node scripts/workflow-check.js` directly (use `--quiet` for a one-line pass summary on
+  `staged` and `before-push`). Never pipe a workflow gate into `tail` or `head` before `&&`
+  (such as `&& git commit`), because a pipeline without `set -o pipefail` masks non-zero exit codes.
 - The `.githooks/post-commit`, `post-merge`, and `post-rewrite` hooks regenerate the ignored
   `plan/updates.md` ledger from committed history since `origin/main`. Refresh it with
   `npm run updates:refresh` before Push to git or Force to main and use its changelog bullets

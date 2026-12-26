@@ -30,7 +30,7 @@ const {
   manualWatchReviewShowLookupUrl,
 } = await import("../public/modules/manual-watch-review.js");
 const { posterUrlFor } = await import("../public/modules/images.js?v=1.1.2.0.0");
-const { formatDate } = await import("../public/modules/utils.js");
+const { formatDate, formatTmdbDate } = await import("../public/modules/utils.js");
 
 test("manual watch review groups preserve newest incoming order and sort episodes within a show", () => {
   const reviews = [
@@ -547,6 +547,10 @@ test("manual watch review renders inline date choices without show/season confir
   assert.match(rows.innerHTML, /manual-watch-review-fact-label">Detected<\/span>/);
   assert.match(rows.innerHTML, /manual-watch-review-fact-label">Released<\/span>/);
   assert.match(rows.innerHTML, /manual-watch-review-fact-label">Will save<\/span>/);
+  for (const date of [episodeReview.release_date, movieReview.release_date]) {
+    const formattedRelease = formatTmdbDate(date);
+    assert.ok(rows.innerHTML.includes(formattedRelease), `Expected release date: ${formattedRelease}`);
+  }
   const detectedDate = `${formatDate(new Date(episodeReview.created_at).toISOString())} (when detected)`;
   assert.ok(rows.innerHTML.includes(detectedDate), `Expected detection date: ${detectedDate}`);
   assert.match(rows.innerHTML, /manual-watch-review-top-action[^>]*>[\s\S]*Dismiss \(mark unwatched\)/);

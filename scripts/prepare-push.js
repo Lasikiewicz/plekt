@@ -16,7 +16,7 @@
 // Safe to run repeatedly. When the changelog is already current it commits
 // nothing and says so.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 

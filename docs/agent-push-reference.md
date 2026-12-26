@@ -134,8 +134,7 @@ Documentation and README copy must stand on its own for a first-time reader. Sta
 For every changed feature or setting, check the relevant frontend module in `public/modules/` or `public/app.js`:
 - **Feature-owned help renderers and modal `helpHtml`** - update any setup copy if flows changed
 - **`renderSettingsInlineHelp()`** - check that the inline help content in each settings panel still matches the current behaviour
-- **`webhookWarning()` / `plexWebhookSetup()` / `embyWebhookSetup()` / `jellyfinWebhookSetup()`** - update if webhook setup steps changed (live in `modules/help-content.js` after refactor)
-- **`cronSyncGuide()`** - update if scheduler endpoint or behaviour changed
+- **`embyWebhookSetup()` / `jellyfinWebhookSetup()`** - update if webhook setup steps changed (live in `public/modules/help-content.js`)
 - **`adminTokenGuide()`** - update if auth flow changed
 
 ### Website decision on every new commit

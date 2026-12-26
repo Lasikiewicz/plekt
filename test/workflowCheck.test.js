@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertReconcileFile, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear, npmAuditFindings, isBlockingNpmAuditFinding } from '../scripts/workflow-check.js';
+import { fileURLToPath } from 'node:url';
+import { assertCleanup, assertScope, assertSafePaths, assertBuild, assertRestampOnly, assertReconcileFile, assertCandidateLauncher, knownSecurityAlertNote, versionAtLeast, vitePatched, bugBacklogOverrideApplies, blockingBugBacklogItems, assertBugBacklogClear, npmAuditFindings, isBlockingNpmAuditFinding, parseWorkflowArgs } from '../scripts/workflow-check.js';
 
 test('only explicitly documented outstanding live or user tests bypass the bug gate', () => {
   const content = '- [ ] Fix needed\n- [ ] Await test <!-- push-awaiting-test: reporter tests released fix -->\n- [ ] Empty <!-- push-awaiting-test: -->\n- [x] Done';
@@ -179,6 +181,19 @@ test('only the exact documented security alert fingerprints become notes', () =>
     assert.equal(knownSecurityAlertNote('dependabot', { ...semverAlert, dependency: { ...semverAlert.dependency, manifest_path: 'other/package-lock.json' } }), null);
     assert.equal(knownSecurityAlertNote('dependabot', { ...semverAlert, security_advisory: { ghsa_id: 'GHSA-other', severity: 'medium' } }), null);
   }
+  for (const [number, ghsa, severity, range] of [
+    [44, 'GHSA-qx47-vpjg-465w', 'medium', '>= 3.1.0, <= 4.0.2'],
+    [45, 'GHSA-67qx-9g9r-35qr', 'high', '>= 2.8.0, <= 4.0.2'],
+  ]) {
+    const alert = {
+      number,
+      dependency: { package: { ecosystem: 'npm', name: 'domutils' }, manifest_path: 'website/package-lock.json' },
+      security_advisory: { ghsa_id: ghsa, severity },
+      security_vulnerability: { vulnerable_version_range: range, first_patched_version: { identifier: '4.1.0' } },
+    };
+    assert.match(knownSecurityAlertNote('dependabot', alert), /patched domutils/);
+    assert.equal(knownSecurityAlertNote('dependabot', { ...alert, security_vulnerability: { ...alert.security_vulnerability, first_patched_version: { identifier: '4.2.0' } } }), null);
+  }
 });
 test('local npm audit parsing flags blocking vulnerabilities and fails closed on errors', () => {
   assert.deepEqual(npmAuditFindings({ vulnerabilities: {} }, 'package-lock.json'), []);
@@ -244,4 +259,54 @@ test('reconcile handles deleted tracked files cleanly and catches mismatches', (
   assert.throws(() => assertReconcileFile('website/new.astro', true, false, () => 'new', () => ''), /missing on HEAD/);
   // Both present and restamp-only -> pass.
   assertReconcileFile('website/src/content/docs/a.mdx', true, true, () => 'sourceVersion: 2.0.0', () => 'sourceVersion: 2.1.0');
+});
+
+test('parseWorkflowArgs separates quiet and key=value options from positionals', () => {
+  const staged = parseWorkflowArgs(['staged', '--quiet']);
+  assert.equal(staged.phase, 'staged');
+  assert.equal(staged.workflow, undefined);
+  assert.equal(staged.quiet, true);
+
+  const prefix = parseWorkflowArgs(['--summary', 'before-push', 'main', '--record=/tmp/rec.json']);
+  assert.equal(prefix.phase, 'before-push');
+  assert.equal(prefix.workflow, 'main');
+  assert.equal(prefix.quiet, true);
+  assert.equal(prefix.option('record'), '/tmp/rec.json');
+
+  const shortFlag = parseWorkflowArgs(['audit', '-q']);
+  assert.equal(shortFlag.phase, 'audit');
+  assert.equal(shortFlag.quiet, true);
+});
+
+test('workflow-check CLI --quiet emits one-line pass, preserves non-zero failure, and rejects precheck/reconcile', (t) => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const script = path.join(repoRoot, 'scripts', 'workflow-check.js');
+  const runCli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: repoRoot, encoding: 'utf8' });
+
+  for (const args of [['precheck', 'push', '--quiet'], ['reconcile', '--quiet']]) {
+    const result = runCli(...args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /WORKFLOW CHECK FAILED: --quiet cannot be used with precheck or reconcile/);
+  }
+
+  const headResult = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' });
+  assert.equal(headResult.status, 0);
+  const head = headResult.stdout.trim();
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plekt-wf-quiet-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const passBaseline = path.join(dir, 'pass.json');
+  fs.writeFileSync(passBaseline, JSON.stringify({ head, pending: [] }));
+  const passRun = runCli('scope', passBaseline, '--quiet');
+  assert.equal(passRun.status, 0);
+  assert.equal(passRun.stdout.trim(), 'WORKFLOW CHECK PASSED: scope');
+  assert.equal(passRun.stderr.trim(), '');
+
+  const failBaseline = path.join(dir, 'fail.json');
+  fs.writeFileSync(failBaseline, JSON.stringify({ head, pending: ['earlier'] }));
+  const failRun = runCli('scope', failBaseline, '--quiet');
+  assert.equal(failRun.status, 1);
+  assert.equal(failRun.stdout.trim(), '');
+  assert.match(failRun.stderr, /WORKFLOW CHECK FAILED: Baseline contains older unpushed commits/);
 });
