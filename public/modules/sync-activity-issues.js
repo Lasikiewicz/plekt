@@ -1,6 +1,6 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
-import { state } from "./state.js?v=2.7.1.2.0";
-import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.2.0";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.1";
+import { state } from "./state.js?v=2.7.1.2.1";
+import { escapeAttribute, escapeHtml, formatDate, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref } from "./utils.js?v=2.7.1.2.1";
 import {
   beginButtonBusy,
   describeDvdOrderWarning,
@@ -13,7 +13,7 @@ import {
   plainProviderLabel,
   plainTargetReason,
   plainTargetStatus,
-} from "./sync-activity-copy.js?v=2.7.1.2.0";
+} from "./sync-activity-copy.js?v=2.7.1.2.1";
 
 const PENDING_STATUSES = new Set(["pending", "queued", "in_progress", "in progress", "checking"]);
 const SIMKL_FULL_SYNC_URL = "/api/tracker-connections/simkl/full-sync";

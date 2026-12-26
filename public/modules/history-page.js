@@ -1,5 +1,5 @@
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.0";
-import { currentTenantCacheKey, elements, state } from "./state.js?v=2.7.1.2.0";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.1";
+import { currentTenantCacheKey, elements, state } from "./state.js?v=2.7.1.2.1";
 
 const SNAPSHOT_TTL_MS = 60_000;
 const MAX_SNAPSHOTS = 8;

@@ -1,6 +1,6 @@
 // Full Sync wizard, Summary (step 7d): the issues the run left, each with a plain next step and its fix.
 // Pure string builders: no fetches, no state. The controller (full-sync-wizard.js) wires the data-fs-* controls.
-import { esc, num, pill, actionsRow, stageHead, itemTitle, reasonLabel } from "./full-sync-wizard-render.js?v=2.7.1.2.0";
+import { esc, num, pill, actionsRow, stageHead, itemTitle, reasonLabel } from "./full-sync-wizard-render.js?v=2.7.1.2.1";
 
 const FIX_TONE = { retry: "warning", app_side: "muted", decide: "warning" };
 const PROVIDER_NAMES = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin", silo: "Silo" };

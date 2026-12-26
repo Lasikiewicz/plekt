@@ -1,7 +1,34 @@
 {
-  "version": "2.7.1.2.0",
-  "build": 0,
+  "version": "2.7.1.2.1",
+  "build": 1,
   "resetCommit": "b6968019eaf646dc8acc564bb4411f5a44a472b8",
-  "updatedAt": "2026-12-25T03:18:42.623Z",
-  "entries": []
+  "updatedAt": "2026-12-26T17:33:03.803Z",
+  "entries": [
+    {
+      "build": 1,
+      "date": "2026-12-26T17:33:03.803Z",
+      "commit": "c3f152f03a48ae33f9a552205a84d176a8f821db",
+      "message": "Feature - Add Companion imports and Plex profile moves",
+      "author": "Lasikiewicz",
+      "details": [
+        "Connect and revoke Companion browsers for each Plekt user, and import Netflix and Prime Video watches with their original dates. Signing out all Plekt sessions keeps Companion browsers connected.",
+        "Companion matches films, episodes and combined episodes against TMDB. It uses Netflix title IDs, episode numbering and nearby episode names to resolve more entries automatically.",
+        "Companion Review groups matching questions and shows the service's reported progress, Plekt's match and existing watched episodes. Match suggestions can be checked against the title and episode details before confirmation.",
+        "Choose a streaming service and review filter, then see how many selected entries can be added with their reported dates and how many will be left out. Unmatched or undated entries show what needs attention.",
+        "Companion uses Netflix's reported playback time once the title or episodes are matched. It rechecks older review entries flagged by a release date in the catalogue.",
+        "Companion skips titles already watched during the first import, adds only missing episodes from combined entries, and keeps later confirmed rewatches as separate plays.",
+        "Companion protects unwatched and deleted titles from old imports and reconciles existing plays from media servers, trackers and Netflix CSV files so a single play appears once.",
+        "Recent Companion watches can sync to connected apps. First imports and older plays stay in Plekt, and recent confirmed rewatches sync to Trakt.",
+        "Companion uses follow-on viewing to resolve some episodes with missing progress. Remaining entries are grouped for review, and Prime Video clips are left out.",
+        "Companion shows each import's stage, counts, pauses and result. Large imports run in short turns, and Plekt backs up watch history before adding the first imported watch.",
+        "Settings shows counts and the last upload for each streaming service, with browser setup instructions and a link to Companion Review.",
+        "Settings > Users can move a Plex managed profile through a preview, account and library confirmation, and a final summary. It reports any titles it could not move.",
+        "Profile moves keep original play dates and rewatches, skip existing plays, and preserve resume positions for supported Plex Home and shared accounts.",
+        "Profile moves pause outgoing sync, resume after interruption, and can optionally mark approved titles on other media servers. The move itself sends nothing to Trakt or Simkl.",
+        "Restoring, wiping or rebuilding a large history keeps pages and controls responsive. Watch marks made during a restore are saved with the restored history.",
+        "Open pages reload after a restore or wipe. Show progress retains new watched counts during a rebuild, and Movies rereads only changed items.",
+        "Sending watched marks to servers leaves part-watched titles alone. Tautulli can import same-title films independently when their identities differ."
+      ]
+    }
+  ]
 }

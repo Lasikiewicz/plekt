@@ -1,12 +1,12 @@
 // The confirm window of the Companion review page: what the title is, and which date the watch gets.
 // It offers the choices of Plekt's own "Mark watched" window, with the service's date first.
-import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.7.1.2.0";
-import { dayText } from "./companion-review-episodes.js?v=2.7.1.2.0";
-import { code, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.2.0";
-import { tmdbImage } from "./images.js?v=2.7.1.2.0";
-import { fetchTmdbDetails } from "./tmdb.js?v=2.7.1.2.0";
-import { escapeAttribute, escapeHtml, toDateTimeInputValue, trapDialogKey } from "./utils.js?v=2.7.1.2.0";
-import { watchedAtForChoice, watchedAtForEpisodeBatch, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.0";
+import { calendarStateFromIso, mountCalendarPicker } from "./calendar-picker.js?v=2.7.1.2.1";
+import { dayText } from "./companion-review-episodes.js?v=2.7.1.2.1";
+import { code, plural, sentFacts, serviceName } from "./companion-review-issues.js?v=2.7.1.2.1";
+import { tmdbImage } from "./images.js?v=2.7.1.2.1";
+import { fetchTmdbDetails } from "./tmdb.js?v=2.7.1.2.1";
+import { escapeAttribute, escapeHtml, toDateTimeInputValue, trapDialogKey } from "./utils.js?v=2.7.1.2.1";
+import { watchedAtForChoice, watchedAtForEpisodeBatch, watchedReferenceFor } from "./watch-action.js?v=2.7.1.2.1";
 
 const pick = (choice, title, sub, disabled = false) => `<button class="watch-date-pick" type="button" data-companion-date="${choice}"${disabled ? " disabled" : ""}><span class="watch-date-pick-title">${escapeHtml(title)}</span><span class="watch-date-pick-sub">${escapeHtml(sub)}</span></button>`;
 

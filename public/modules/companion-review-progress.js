@@ -1,7 +1,7 @@
 // What an import from Netflix or Prime Video is doing, at the top of the Companion
 // review page. Pure: no requests and no page state. Every number here counts entries.
-import { serviceName } from "./companion-review-view.js?v=2.7.1.2.0";
-import { escapeHtml } from "./utils.js?v=2.7.1.2.0";
+import { serviceName } from "./companion-review-view.js?v=2.7.1.2.1";
+import { escapeHtml } from "./utils.js?v=2.7.1.2.1";
 
 const STAGES = { reading: "Reading from your browser", matching: "Matching titles", saving: "Adding watches to your history", rules: "Applying the first-import rules", finished: "Finished" };
 const RESULTS = [["added", "Added to your history"], ["already", "Already in your history"], ["tooLittle", "Too little watched"], ["leftOut", "Left out"], ["review", "Waiting for review"]];
