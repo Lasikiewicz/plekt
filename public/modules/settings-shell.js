@@ -3,9 +3,9 @@
 // panel show/hide engine. Pure route logic lives at the top so it stays
 // testable under Node without a DOM.
 
-import { currentSettingsAnchor, NESTED_ANCHOR_SECTIONS } from "./settings-anchors.js?v=2.7.1.2.1";
-import { advancedSectionHidden, applyAdvancedVisibility, initAdvancedSettings, revealAdvancedForRoute } from "./settings-advanced.js?v=2.7.1.2.1";
-import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.7.1.2.1";
+import { currentSettingsAnchor, NESTED_ANCHOR_SECTIONS } from "./settings-anchors.js?v=2.7.1.2.2";
+import { advancedSectionHidden, applyAdvancedVisibility, initAdvancedSettings, revealAdvancedForRoute } from "./settings-advanced.js?v=2.7.1.2.2";
+import { USER_ROLE_ONLY_SECTIONS, settingsViewer, userRoleSectionAllowed } from "./user-role-settings.js?v=2.7.1.2.2";
 
 // Flat section definitions (each maps to a route + panel/subPanel combo)
 const SECTIONS = {

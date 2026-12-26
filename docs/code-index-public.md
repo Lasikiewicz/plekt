@@ -181,7 +181,7 @@ Exported names per source file, sorted. Rows with more than 5 exports list the f
 - `user-setup-cards.js`: bindUserSetupCards, refreshUserSetupCards, renderUserSetupSlot, siloStepsFor
 - `user-setup-logic.js`: MANAGED_PROFILE_WARNING, PROVIDER_LABELS, SERVER_COLUMNS, SERVER_ICON_ORDER, SILO_PASTE_CODES and 21 more
 - `user-setup-panel.js`: initUserSetupPanel, isInstallAdminView, renderUserSetupPanel
-- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 59 more
+- `utils.js`: actualWatchHistory, addDays, appendRestInChunks, computeProgress, csvRows and 60 more
 - `watch-action.js`: applyWatchDateChoice, closeWatchDatePrompt, confirmAndDeleteMedia, confirmAndMarkUnwatched, dateAtMiddayIso and 25 more
 - `watchlist-sync-settings.js`: applyWatchlistSyncConfig, initWatchlistSyncSettings, refreshWatchlistSyncStatus, resumeWatchlistSyncSettings, runWatchlistSyncNow and 1 more
 - `webhook-test.js`: WEBHOOK_TEST_PROVIDERS, webhookTestButton, webhookTestFailureAdvice, webhookTestFailureLabel, webhookTestPassedText

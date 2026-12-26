@@ -100,6 +100,14 @@ html:root .media-app-link--silo {
   --modern-provider: #a855f7;
 }
 
+html:root .source-netflix {
+  --modern-provider: #e50914;
+}
+
+html:root .source-primevideo {
+  --modern-provider: #00a8e1;
+}
+
 html:root .source-plembfin,
 html:root .source-companion,
 html:root .media-app-link--plembfin {

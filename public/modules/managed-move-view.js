@@ -1,7 +1,7 @@
 // The stages of "Move a managed profile" (Settings > Users) as HTML, and the wording of every reason a title stayed
 // behind. No requests and no state here; managed-move-panel.js decides which stage shows.
 
-import { escapeAttribute as attr, escapeHtml as esc } from "./utils.js?v=2.7.1.2.1";
+import { escapeAttribute as attr, escapeHtml as esc } from "./utils.js?v=2.7.1.2.2";
 
 export const DATE_WARNING = "Plex will treat these as watched today, because it has no way to accept older dates. Plekt keeps the real dates.";
 const LEFT_ALONE = ["part_watched", "not_available", "not_chosen", "changed"];

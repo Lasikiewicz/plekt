@@ -1,7 +1,7 @@
 // Connection checks on the page: saving details that are checked first, "Save anyway" when
 // the check fails, and the "Not working" state of details saved that way.
-import { state } from "./state.js?v=2.7.1.2.1";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.1";
+import { state } from "./state.js?v=2.7.1.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.2";
 
 const authHeaders = () => buildAuthHeaders(state.token);
 

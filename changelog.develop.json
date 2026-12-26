@@ -1,14 +1,14 @@
 {
-  "version": "2.7.1.2.1",
-  "build": 1,
+  "version": "2.7.1.2.2",
+  "build": 2,
   "resetCommit": "b6968019eaf646dc8acc564bb4411f5a44a472b8",
-  "updatedAt": "2026-12-26T17:33:03.803Z",
+  "updatedAt": "2026-12-26T19:00:57.211Z",
   "entries": [
     {
-      "build": 1,
-      "date": "2026-12-26T17:33:03.803Z",
-      "commit": "c3f152f03a48ae33f9a552205a84d176a8f821db",
-      "message": "Feature - Add Companion imports and Plex profile moves",
+      "build": 2,
+      "date": "2026-12-26T19:00:57.211Z",
+      "commit": "155bc3915850f5b5d09c6a3da74b78c0568c1d76",
+      "message": "This update includes add Companion imports and Plex profile moves and show Netflix and Prime Video logos for imported watches.",
       "author": "Lasikiewicz",
       "details": [
         "Connect and revoke Companion browsers for each Plekt user, and import Netflix and Prime Video watches with their original dates. Signing out all Plekt sessions keeps Companion browsers connected.",
@@ -27,7 +27,13 @@
         "Profile moves pause outgoing sync, resume after interruption, and can optionally mark approved titles on other media servers. The move itself sends nothing to Trakt or Simkl.",
         "Restoring, wiping or rebuilding a large history keeps pages and controls responsive. Watch marks made during a restore are saved with the restored history.",
         "Open pages reload after a restore or wipe. Show progress retains new watched counts during a rebuild, and Movies rereads only changed items.",
-        "Sending watched marks to servers leaves part-watched titles alone. Tautulli can import same-title films independently when their identities differ."
+        "Sending watched marks to servers leaves part-watched titles alone. Tautulli can import same-title films independently when their identities differ.",
+        "Watches imported from Netflix (via Companion or Netflix CSV) and Prime Video now display their own service logo and name across the Dashboard, History, Movies, TV Shows, and Watch Dates views instead of the Plekt icon.",
+        "Existing Companion watches already in Plekt history automatically show their Netflix or Prime Video badge without needing to re-import."
+      ],
+      "messageFragments": [
+        "Feature - Add Companion imports and Plex profile moves",
+        "Feature - Show Netflix and Prime Video logos for imported watches"
       ]
     }
   ]

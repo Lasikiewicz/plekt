@@ -1,7 +1,7 @@
 // The Options step of guided setup. A choice is saved when it is changed, one save at a time, so a refresh keeps it.
 // Leaving the step waits for the saves. Up Next is the exception: saving it asks for a push to the apps at once, so it
 // is kept as a draft and put in force by Continue on Import & sync.
-import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.7.1.2.1";
+import { plexHistoricalSyncEnabled } from "./plex-history-policy.js?v=2.7.1.2.2";
 
 export const WATCH_IMPORT_MODES = Object.freeze([
   { value: "review", label: "Require review", description: "Hold the item for a decision in Manual Watch review." },

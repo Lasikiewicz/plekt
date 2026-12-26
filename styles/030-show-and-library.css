@@ -565,6 +565,14 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
   border-color: rgba(168, 85, 247, 0.5);
 }
 
+.source-netflix {
+  border-color: rgba(229, 9, 20, 0.55);
+}
+
+.source-primevideo {
+  border-color: rgba(0, 168, 225, 0.55);
+}
+
 .source-companion,
 .source-plembfin {
   border-color: rgba(59, 130, 246, 0.55);
@@ -588,6 +596,16 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .source-meter .source-silo,
 .timeline-event.source-silo::before {
   background: #a855f7;
+}
+
+.source-meter .source-netflix,
+.timeline-event.source-netflix::before {
+  background: #e50914;
+}
+
+.source-meter .source-primevideo,
+.timeline-event.source-primevideo::before {
+  background: #00a8e1;
 }
 
 .source-meter .source-plembfin,

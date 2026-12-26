@@ -7,7 +7,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.7.1.2.1") format("woff2");
+  src: url("/fonts/outfit-latin-ext-wght-normal.woff2?v=2.7.1.2.2") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -16,7 +16,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.7.1.2.1") format("woff2");
+  src: url("/fonts/outfit-latin-wght-normal.woff2?v=2.7.1.2.2") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -25,7 +25,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.7.1.2.1") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-ext-wght-normal.woff2?v=2.7.1.2.2") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
@@ -34,7 +34,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 100 800;
-  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.7.1.2.1") format("woff2");
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2?v=2.7.1.2.2") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
@@ -3794,6 +3794,14 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
   border-color: rgba(168, 85, 247, 0.5);
 }
 
+.source-netflix {
+  border-color: rgba(229, 9, 20, 0.55);
+}
+
+.source-primevideo {
+  border-color: rgba(0, 168, 225, 0.55);
+}
+
 .source-companion,
 .source-plembfin {
   border-color: rgba(59, 130, 246, 0.55);
@@ -3817,6 +3825,16 @@ html #settings-view .settings-pane details.library-check-result:not([open]):is(:
 .source-meter .source-silo,
 .timeline-event.source-silo::before {
   background: #a855f7;
+}
+
+.source-meter .source-netflix,
+.timeline-event.source-netflix::before {
+  background: #e50914;
+}
+
+.source-meter .source-primevideo,
+.timeline-event.source-primevideo::before {
+  background: #00a8e1;
 }
 
 .source-meter .source-plembfin,
@@ -37005,6 +37023,14 @@ html:root .media-app-link--jellyfin {
 html:root .source-silo,
 html:root .media-app-link--silo {
   --modern-provider: #a855f7;
+}
+
+html:root .source-netflix {
+  --modern-provider: #e50914;
+}
+
+html:root .source-primevideo {
+  --modern-provider: #00a8e1;
 }
 
 html:root .source-plembfin,

@@ -76,12 +76,18 @@ test("a possible duplicate, a possible rewatch and an unsaved watch each say wha
   assert.equal(selectionSummary(waiting, new Set([6, 7, 8])).approvable.length, 3);
 });
 
-test("a Companion watch is named Companion and carries the Plekt icon", async () => {
-  const { platformIconUrl, platformName, sourceClass } = await import("../public/modules/utils.js");
+test("a Companion watch shows its streaming service icon when known, and falls back to Companion", async () => {
+  const { entrySourceValue, platformIconUrl, platformName, sourceClass } = await import("../public/modules/utils.js");
   for (const source of ["companion", "companion_history"]) {
     assert.deepEqual([platformName(source), sourceClass(source)], ["Companion", "source-companion"]);
     assert.match(platformIconUrl(source), /plekt\.png/);
   }
+  const netflixSource = entrySourceValue({ source: "companion_history", watch_provenance: { client: "Netflix" } });
+  assert.deepEqual([platformName(netflixSource), sourceClass(netflixSource)], ["Netflix", "source-netflix"]);
+  assert.match(platformIconUrl(netflixSource), /netflix\.svg/);
+  const primeSource = entrySourceValue({ source: "companion", watch_provenance: { client: "Prime Video" } });
+  assert.deepEqual([platformName(primeSource), sourceClass(primeSource)], ["Prime Video", "source-primevideo"]);
+  assert.match(platformIconUrl(primeSource), /primevideo\.svg/);
 });
 
 test("whatever the service did not say the progress of is one group, except what nothing was found for", () => {

@@ -94,6 +94,20 @@ test("frontend platform and title helpers normalize user-facing labels", () => {
   assert.match(iconOnlySilo, /<img\b/);
   assert.equal(platformName("silo"), "Silo");
   assert.equal(platformName("jellyfin_webhook"), "Jellyfin");
+  assert.equal(normalizePlatformSource("netflix_import"), "netflix");
+  assert.equal(normalizePlatformSource("primevideo"), "primevideo");
+  assert.equal(platformName("netflix"), "Netflix");
+  assert.equal(platformName("primevideo"), "Prime Video");
+  assert.match(platformIconUrl("netflix"), /^\/icons\/netflix\.svg\?v=.+$/);
+  assert.match(platformIconUrl("primevideo"), /^\/icons\/primevideo\.svg\?v=.+$/);
+  assert.deepEqual(
+    platformSourceValues({ source: "companion", watch_provenance: { client: "Netflix" } }),
+    ["netflix"],
+  );
+  assert.deepEqual(
+    platformSourceValues({ source: "companion_history", sources: ["companion", "primevideo"], watch_provenance: { client: "Prime Video" } }),
+    ["primevideo"],
+  );
   assert.equal(showName("Harbor Nine - S02E03 - Low Tide"), "Harbor Nine");
   assert.equal(episodeCode(2, 3), "S02E03");
   assert.equal(seasonLabel(1), "Season 1");

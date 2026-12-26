@@ -1,4 +1,4 @@
-import { escapeAttribute, escapeHtml, formatDate, sourceBadgeHtml } from "./utils.js?v=2.7.1.2.1";
+import { entrySourceValue, escapeAttribute, escapeHtml, formatDate, sourceBadgeHtml } from "./utils.js?v=2.7.1.2.2";
 
 // History poster overlay (plan/archive/theme-styles/plan.md, step 15). With
 // Posters only on, every folded History poster (grid, list and cards views)
@@ -19,5 +19,5 @@ export function historyPosterOverlay(entry = {}, episodeTitle = "") {
     ? `<div class="history-poster-overlay-episode" title="${escapeAttribute(episodeTitle)}">${escapeHtml(episodeTitle)}</div>`
     : "";
   const watched = `<time class="history-poster-overlay-date" datetime="${escapeAttribute(entry.watched_at || "")}" title="${escapeAttribute(formatDate(entry.watched_at))}">${escapeHtml(watchedDay(entry.watched_at))}</time>`;
-  return `<div class="history-poster-overlay">${episode}<div class="history-poster-overlay-meta">${watched}${sourceBadgeHtml(entry.source)}</div></div>`;
+  return `<div class="history-poster-overlay">${episode}<div class="history-poster-overlay-meta">${watched}${sourceBadgeHtml(entrySourceValue(entry))}</div></div>`;
 }

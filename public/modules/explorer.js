@@ -1,24 +1,24 @@
-import { initExplorerSearch } from "./explorer-search.js?v=2.7.1.2.1";
-import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.1";
-import { renderDroppedView } from "./dropped-title-views.js?v=2.7.1.2.1";
-import { storageGet, storageSet, escapeHtml, escapeAttribute, showTitleFrom, showName, tvShowBaseHrefFromEpisode, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, platformBadge, sourceClass, sourceBadgeHtml, formatDate, episodeCode, appendRestInChunks } from "./utils.js?v=2.7.1.2.1";
-import { state, elements, explorerCardModeKey, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS } from "./state.js?v=2.7.1.2.1";
-import { posterMarkup, posterOverflowMenu, hydratePosters, tmdbPoster } from "./images.js?v=2.7.1.2.1";
-import { renderSyncStatusDot } from "./sync.js?v=2.7.1.2.1";
-import { dedupeMediaRecords } from "./media-records.js?v=2.7.1.2.1";
-import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.7.1.2.1";
-import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.7.1.2.1";
-import { cardArtAttribute } from "./card-art.js?v=2.7.1.2.1";
-import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.7.1.2.1";
-import { renderHistoryDayGroups } from "./history-day-view.js?v=2.7.1.2.1";
-import { loadHistoryPage, resetHistoryPage, syncHistoryPageScope } from "./history-page.js?v=2.7.1.2.1";
-import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate } from "./stats.js?v=2.7.1.2.1";
-import { firstAlphaLetter, currentExplorerView, currentExplorerSort, resolvedTmdbCache, regularTmdbSeasonCount, rewatchBadge, renderShowRecord } from "./explorer-shows.js?v=2.7.1.2.1";
+import { initExplorerSearch } from "./explorer-search.js?v=2.7.1.2.2";
+import { buildAuthHeaders } from "./auth.js?v=2.7.1.2.2";
+import { renderDroppedView } from "./dropped-title-views.js?v=2.7.1.2.2";
+import { storageGet, storageSet, escapeHtml, escapeAttribute, showTitleFrom, showName, tvShowBaseHrefFromEpisode, movieHref, movieTmdbHref, tvShowTmdbHref, tvShowTvdbHref, entrySourceValue, platformBadge, sourceClass, sourceBadgeHtml, formatDate, episodeCode, appendRestInChunks } from "./utils.js?v=2.7.1.2.2";
+import { state, elements, explorerCardModeKey, EXPLORER_SORT_KEY_MOVIES, EXPLORER_SORT_KEY_SHOWS, EXPLORER_VIEW_KEY_MOVIES, EXPLORER_VIEW_KEY_SHOWS, HIDE_WATCHED_KEY_SHOWS, HIDE_ENDED_KEY_SHOWS, HISTORY_VIEW_KEY, HISTORY_FILTER_KEY, HISTORY_VIEW_MODES, HISTORY_FILTERS } from "./state.js?v=2.7.1.2.2";
+import { posterMarkup, posterOverflowMenu, hydratePosters, tmdbPoster } from "./images.js?v=2.7.1.2.2";
+import { renderSyncStatusDot } from "./sync.js?v=2.7.1.2.2";
+import { dedupeMediaRecords } from "./media-records.js?v=2.7.1.2.2";
+import { isStaleExplorerPage } from "./explorer-page-cache.js?v=2.7.1.2.2";
+import { renderDashboardHistoryPageCard } from "./dashboard.js?v=2.7.1.2.2";
+import { cardArtAttribute } from "./card-art.js?v=2.7.1.2.2";
+import { historyPosterOverlay } from "./history-poster-overlay.js?v=2.7.1.2.2";
+import { renderHistoryDayGroups } from "./history-day-view.js?v=2.7.1.2.2";
+import { loadHistoryPage, resetHistoryPage, syncHistoryPageScope } from "./history-page.js?v=2.7.1.2.2";
+import { nextAiringCell, nextAiringDateValue, mergeShowAiringMetadata, formatListDate } from "./stats.js?v=2.7.1.2.2";
+import { firstAlphaLetter, currentExplorerView, currentExplorerSort, resolvedTmdbCache, regularTmdbSeasonCount, rewatchBadge, renderShowRecord } from "./explorer-shows.js?v=2.7.1.2.2";
 
-export { triggerSearchPage, loadMoreSearchPeople, loadSearchCollection, renderSearchPage } from "./explorer-search.js?v=2.7.1.2.1";
-export { currentExplorerView, currentExplorerSort, resolvedTmdbCache, mergeShowDetail, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss, loadShowDetail, matchesExplorerSearch, sortExplorerItems, representativeEpisode, seasonsFromShowRecord, tmdbLookupIdsFromShow, renderShowRecord, renderShowFolder, renderSeasonFolder } from "./explorer-shows.js?v=2.7.1.2.1";
+export { triggerSearchPage, loadMoreSearchPeople, loadSearchCollection, renderSearchPage } from "./explorer-search.js?v=2.7.1.2.2";
+export { currentExplorerView, currentExplorerSort, resolvedTmdbCache, mergeShowDetail, cachedShowDetail, rememberShowDetail, cachedShowDetailMiss, rememberShowDetailMiss, loadShowDetail, matchesExplorerSearch, sortExplorerItems, representativeEpisode, seasonsFromShowRecord, tmdbLookupIdsFromShow, renderShowRecord, renderShowFolder, renderSeasonFolder } from "./explorer-shows.js?v=2.7.1.2.2";
 
-export { invalidateHistoryPageSnapshots } from "./history-page.js?v=2.7.1.2.1";
+export { invalidateHistoryPageSnapshots } from "./history-page.js?v=2.7.1.2.2";
 // ---------------------------------------------------------------------------
 // Callbacks shared by library navigation and search
 // ---------------------------------------------------------------------------
@@ -777,7 +777,8 @@ function renderListHeader(isShows) {
   `;
 }
 function renderMovieListCard(movie) {
-  const sourceBadge = movie.source ? `<span class="source-badge ${sourceClass(movie.source)}"><span>${escapeHtml(platformBadge(movie.source))}</span></span>` : "";
+  const resolvedSource = entrySourceValue(movie);
+  const sourceBadge = resolvedSource ? `<span class="source-badge ${sourceClass(resolvedSource)}"><span>${escapeHtml(platformBadge(resolvedSource))}</span></span>` : "";
   const tmdb = resolvedTmdbCache("movie", movie.tmdb_id, movie.title);
   const releaseDate = tmdb?.release_date ? formatListDate(tmdb.release_date) : "";
   const runtime = tmdb?.runtime ? `${tmdb.runtime} min` : "";
@@ -800,7 +801,8 @@ function renderMovieOverviewCard(movie) {
   const year = tmdb?.release_date?.slice(0, 4) || "";
   const genres = tmdb?.genres?.slice(0, 3).map((g) => escapeHtml(g.name)).join(" &middot; ") || "";
   const overview = tmdb?.overview || "";
-  const sourceBadge = movie.source ? `<span class="source-badge ${sourceClass(movie.source)}"><span>${escapeHtml(platformBadge(movie.source))}</span></span>` : "";
+  const resolvedSource = entrySourceValue(movie);
+  const sourceBadge = resolvedSource ? `<span class="source-badge ${sourceClass(resolvedSource)}"><span>${escapeHtml(platformBadge(resolvedSource))}</span></span>` : "";
   return `
     <a class="movie-card explorer-overview-card" href="${escapeAttribute(movieHref(movie))}" data-history-id="${escapeAttribute(movie.id)}" data-alpha-letter="${escapeAttribute(firstAlphaLetter(movie.title))}" data-prefetch-type="movie" data-prefetch-tmdb="${escapeAttribute(movie.tmdb_id || "")}" data-prefetch-title="${escapeAttribute(movie.title || "")}" style="text-decoration: none; color: inherit;">
       ${posterMarkup(movie, "overview-thumb-poster")}
@@ -1023,7 +1025,8 @@ function historyEntryDisplay(entry) {
   } else {
     href = entry.tmdb_id ? movieTmdbHref(entry.tmdb_id, entry.title) : movieHref(entry);
   }
-  const sourceBadge = entry.source ? sourceBadgeHtml(entry.source) : "None";
+  const resolvedSource = entrySourceValue(entry);
+  const sourceBadge = resolvedSource ? sourceBadgeHtml(resolvedSource) : "None";
   const mediaLabel = isEpisode || isTvShow ? "TV Show" : "Movie";
   const seasonEpisode = isEpisode ? episodeCode(entry.season, entry.episode) : "";
   return { isEpisode, isTvShow, displayTitle, epTitle, href, sourceBadge, mediaLabel, seasonEpisode };

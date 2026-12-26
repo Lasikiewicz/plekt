@@ -262,6 +262,8 @@ export function normalizePlatformSource(value) {
   if (source.startsWith("emby")) return "emby";
   if (source.startsWith("jellyfin")) return "jellyfin";
   if (source.startsWith("silo")) return "silo";
+  if (source.startsWith("netflix") || source === "companion_netflix") return "netflix";
+  if (source.startsWith("primevideo") || source.startsWith("prime_video") || source === "prime video" || source === "companion_primevideo") return "primevideo";
   // Bundled demo activity is local-only simulated playback, not Plex. Keep it
   // in the Plekt styling/icon lane while giving the UI a truthful label.
   if (source.startsWith("demo")) return "plembfin";
@@ -271,10 +273,22 @@ export function normalizePlatformSource(value) {
   return "plex";
 }
 
+export function entrySourceValue(entry = {}) {
+  const rawSource = String(entry?.source || "").trim();
+  if (normalizePlatformSource(rawSource) === "companion") {
+    const client = String(entry?.watch_provenance?.client || entry?.watchProvenance?.client || "").trim().toLowerCase();
+    if (client.includes("netflix")) return "netflix";
+    if (client.includes("prime")) return "primevideo";
+  }
+  return rawSource;
+}
+
 export function platformName(value) {
   if (String(value || "").trim().toLowerCase().startsWith("demo")) return "Demo Preview";
   const normalized = normalizePlatformSource(value);
   if (normalized === "plembfin") return "Plekt";
+  if (normalized === "netflix") return "Netflix";
+  if (normalized === "primevideo") return "Prime Video";
   const text = normalized.replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -293,9 +307,10 @@ export function platformSourceValues(entry = {}) {
   // sync targets rather than the origin to display for this watch event.
   if (normalizePlatformSource(entry.source) === "plembfin") return ["plembfin"];
 
+  const resolvedEntrySource = entrySourceValue(entry);
   const rawSources = [
     ...(Array.isArray(entry.sources) ? entry.sources : (entry.sources ? [entry.sources] : [])),
-    entry.source,
+    resolvedEntrySource,
     ...(Array.isArray(entry.playHistory) ? entry.playHistory.map((play) => play?.source) : []),
   ];
   const seen = new Set();
@@ -307,10 +322,15 @@ export function platformSourceValues(entry = {}) {
       seen.add(source);
       return true;
     });
-  const hasMediaAppSource = normalizedSources.some((source) => source !== "plembfin");
-  return hasMediaAppSource
-    ? normalizedSources.filter((source) => source !== "plembfin")
+  const hasCompanionStreamingService = normalizedSources.some((source) => source === "netflix" || source === "primevideo");
+  const withoutGenericCompanion = hasCompanionStreamingService
+    ? normalizedSources.filter((source) => source !== "companion")
     : normalizedSources;
+  const plektSource = normalizePlatformSource("manual");
+  const hasMediaAppSource = withoutGenericCompanion.some((source) => source !== plektSource);
+  return hasMediaAppSource
+    ? withoutGenericCompanion.filter((source) => source !== plektSource)
+    : withoutGenericCompanion;
 }
 
 // Plekt Companion shows Plekt's own icon.
@@ -321,9 +341,9 @@ function iconSource(value) {
 
 export function platformIconUrl(value) {
   const normalized = iconSource(value);
-  if (normalized === "plembfin") return "/icons/plekt.png?v=2.7.1.2.1";
+  if (normalized === "plembfin") return "/icons/plekt.png?v=2.7.1.2.2";
   if (!SERVICE_ICONS.has(normalized)) return "";
-  return `/icons/${normalized}.svg?v=2.7.1.2.1`;
+  return `/icons/${normalized}.svg?v=2.7.1.2.2`;
 }
 
 export function platformIconMarkup(value, className = "source-badge-icon", wrapperClass = "source-badge-icon-set") {
@@ -336,12 +356,12 @@ export function platformIconMarkup(value, className = "source-badge-icon", wrapp
   }
 
   return `<span class="${escapeAttribute(wrapperClass)} theme-aware-icon-set" aria-hidden="true">
-    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.7.1.2.1" alt="" loading="eager" decoding="async" />
-    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.7.1.2.1" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--light" src="/icons/plekt-light.png?v=2.7.1.2.2" alt="" loading="eager" decoding="async" />
+    <img class="${safeClassName} theme-aware-icon--dark" src="/icons/plekt.png?v=2.7.1.2.2" alt="" loading="eager" decoding="async" />
   </span>`;
 }
 
-const SERVICE_ICONS = new Set(["backblaze", "emby", "fanart", "imdb", "jellyfin", "netflix", "omdb", "plex", "seerr", "silo", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
+const SERVICE_ICONS = new Set(["backblaze", "emby", "fanart", "imdb", "jellyfin", "netflix", "omdb", "plex", "primevideo", "seerr", "silo", "simkl", "tautulli", "tmdb", "trakt", "tvdb", "youtube"]);
 // OMDb has no separate brand mark in public/icons; the IMDb badge matches what
 // OMDb ratings surface on movie pages.
 const SERVICE_ICON_FILES = Object.freeze({ omdb: "imdb" });
@@ -351,7 +371,7 @@ export function serviceIconMarkup(service) {
   const id = String(service || "").trim().toLowerCase();
   if (!SERVICE_ICONS.has(id)) return "";
   const file = SERVICE_ICON_FILES[id] || id;
-  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.7.1.2.1" alt="" />`;
+  return `<img class="settings-service-icon" src="/icons/${file}.svg?v=2.7.1.2.2" alt="" />`;
 }
 
 export function sourceBadgeHtml(value, { iconOnly = false, title = "", label = "" } = {}) {
